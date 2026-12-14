@@ -2353,6 +2353,7 @@ async def _simulate_async(
     viewport=None,
     recorder=None,
     impl_params=None,
+    report=True,
 ):
     """Run every declared simulation of what was selected, one after another.
 
@@ -2436,6 +2437,9 @@ async def _simulate_async(
             extra = {"viewport": viewport} if viewport else {}
             if impl_params:
                 extra["impl_params"] = impl_params
+            if not report:
+                # Not a verdict: what came of the run is said at DEBUG ('qual.sim.export').
+                extra["report"] = False
             result = await pc_simulation.run_async(ctx, shape, kind, declaration, plugin=plugin, **extra)
             results.append(result)
             if recorder is not None and _declared_plugin(pc, shape, declaration, plugin):
@@ -2682,22 +2686,46 @@ def qual_sim_export(session, params):
             "%s declares no simulation ('qual: sim:')%s"
             % (_qualified(package, object_name), " matching '%s'" % params["filter"] if params.get("filter") else ""),
         )
-    if not state:
-        for declaration in declarations:
+    # Before anything runs: what each plugin keeps (specification 8), and that
+    # it declares every parameter '-I' gives it.
+    for declaration in declarations:
+        try:
+            impl = pc_simulation.plugin_of(ctx, shape, declaration, plugin)
+        except Exception as e:  # pylint: disable=broad-except
+            raise JsonRpcError(USAGE_ERROR, "%s: %s" % (declaration.name, e))
+        who = "%s:%s" % (impl.project.name, impl.format_name)
+        if impl_params:
+            from partcad import implementation_parameters
+
             try:
-                impl = pc_simulation.plugin_of(ctx, shape, declaration, plugin)
-            except Exception as e:  # pylint: disable=broad-except
-                raise JsonRpcError(USAGE_ERROR, "%s: %s" % (declaration.name, e))
+                implementation_parameters.check(
+                    implementation_parameters.declarations(impl.project, impl.format_name, pc.output.SIMULATE),
+                    impl_params,
+                    who,
+                    error=ValueError,
+                    listed_by="pc sim params",
+                )
+            except ValueError as e:
+                raise JsonRpcError(USAGE_ERROR, str(e)) from e
+        if not state:
             kept = pc.records.kept_declared(impl.config)
             if fmt not in kept:
-                raise JsonRpcError(
-                    USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s:%s'" % (impl.project.name, impl.format_name))
-                )
+                raise JsonRpcError(USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s'" % who))
 
     with pc.logging.Process("Export", package, object_name):
         results = asyncio.run(
             _simulate_async(
-                ctx, pc, [package], object_name, kind, params.get("filter"), plugin=plugin, impl_params=impl_params
+                ctx,
+                pc,
+                [package],
+                object_name,
+                kind,
+                params.get("filter"),
+                plugin=plugin,
+                impl_params=impl_params,
+                # An export judges nothing: whether the validation held is
+                # 'pc qual test --simulation''s to say, not an error of this.
+                report=False,
             )
         )
 

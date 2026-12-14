@@ -12,7 +12,9 @@ and no colour, because nobody is looking. **Render** writes a view of it for a
 person - a picture, a drawing, a video, a document - and takes the options of
 how it is seen.
 
-Both are one daemon operation, `render.objects`, with the `verb` said: each
+Both are one daemon operation, `design.export` or `design.render` - which is
+`render.objects` with the `verb` said, and what a daemon from before those two
+names is asked instead: each
 command accepts its own verb's file types and is refused the other's with the
 command that writes them named (`pc design export -t png` answers `pc design
 render -t png`), and with no `-t` each writes the types the object declares for
@@ -100,4 +102,9 @@ def design_command(cli_ctx, verb: str, kwargs: dict):
         params.update(take(kwargs))
     if kwargs:
         raise click.ClickException("pc design %s does not send: %s" % (verb, ", ".join(sorted(kwargs))))
-    run(cli_ctx, "render.objects", params, needs_context=True)
+    # Each by name, as the boundary between the CLI and the daemon is read
+    # (see tests/partcad_cli/unit/test_command_boundary.py).
+    if verb == EXPORT:
+        run(cli_ctx, "design.export", params, needs_context=True, older="render.objects")
+    else:
+        run(cli_ctx, "design.render", params, needs_context=True, older="render.objects")

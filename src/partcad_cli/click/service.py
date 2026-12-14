@@ -45,6 +45,8 @@ def _on_event(method, params) -> None:
 # rendered like the legacy in-process CLI did.
 _INVALID_CONFIG = -32001
 _USAGE_ERROR = -32002
+# JSON-RPC's own: the daemon serves no such method - one from before it was added.
+_METHOD_NOT_FOUND = -32601
 
 
 class Refusal(click.UsageError):
@@ -60,13 +62,20 @@ class Refusal(click.UsageError):
         self.data = data
 
 
-def run(cli_ctx, method: str, params: dict = None, span_name: str = None, needs_context: bool = False):
+def run(
+    cli_ctx, method: str, params: dict = None, span_name: str = None, needs_context: bool = False, older: str = None
+):
     """Execute ``method`` on the daemon, wrapped in a client-side telemetry span.
 
     When ``needs_context`` is set, a context is created (or reused) on the daemon
     for this workspace's URL and its id is passed to the operation. Returns the
     operation result. Raises ``click.ClickException`` (so the CLI exits non-zero
     with a clean message) if the daemon reports an error.
+
+    ``older`` is the method a daemon from before ``method`` serves the same
+    request as - ``render.objects`` for ``design.export`` - asked instead when
+    the daemon answers that it has no ``method``: a warm daemon outlives an
+    upgrade of the client that started it.
     """
     conn = _client.connect()
     try:
@@ -104,7 +113,12 @@ def run(cli_ctx, method: str, params: dict = None, span_name: str = None, needs_
                     on_event=_on_event,
                 )
                 call_params["context"] = result.get("context")
-            return conn.call(method, call_params, on_event=_on_event)
+            try:
+                return conn.call(method, call_params, on_event=_on_event)
+            except _client.DaemonError as e:
+                if older is None or getattr(e, "code", None) != _METHOD_NOT_FOUND:
+                    raise
+                return conn.call(older, call_params, on_event=_on_event)
     except _client.DaemonStalled as e:
         # The command is over either way; this only decides how it reads. A
         # ClickException exits 1 with one line, where the traceback a bare

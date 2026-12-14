@@ -394,9 +394,11 @@ def test_the_shared_modules_are_read_and_their_methods_credited_to_the_commands_
     by_rel = {module.rel: module for module in ALL_MODULES}
     assert ("design", "design_command") in SHARED_FUNCTIONS
     assert ("analysis", "analysis_command") in SHARED_FUNCTIONS
-    assert {method for _, method in by_rel["click/design.py"].run_calls} == {"render.objects"}
+    assert {method for _, method in by_rel["click/design.py"].run_calls} == {"design.export", "design.render"}
     for command in ("design/export.py", "design/render.py"):
-        assert "render.objects" in {method for _, method in by_rel[command].run_calls}, command
+        assert "design.export" in {method for _, method in by_rel[command].run_calls}, command
+    assert "cae.export" in {method for _, method in by_rel["cae/export.py"].run_calls}
+    assert "qual.sim.export" in {method for _, method in by_rel["qual/sim/export.py"].run_calls}
     assert "cae.analyze" in {method for _, method in by_rel["cae/fea.py"].run_calls}
     # A method a shared function takes from its caller is the caller's literal.
     assert "sim.info" in {method for _, method in by_rel["sim/info.py"].run_calls}

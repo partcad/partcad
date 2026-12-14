@@ -25,9 +25,11 @@ from partcad_cli.click.command import cli
 class _Recorder:
     def __init__(self):
         self.calls = []
+        self.older = []
 
-    def run(self, cli_ctx, method, params, needs_context=False, **kwargs):
+    def run(self, cli_ctx, method, params, needs_context=False, older=None, **kwargs):
         self.calls.append((method, params))
+        self.older.append(older)
         return None
 
 
@@ -375,7 +377,10 @@ def test_a_design_command_says_its_verb(monkeypatch, verb, label):
 
     assert result.exit_code == 0, result.output
     ((method, params),) = recorder.calls
-    assert method == "render.objects"
+    # The command's own method, and the one a daemon from before it serves the
+    # same request as, asked when the daemon has no such method.
+    assert method == "design.%s" % verb
+    assert recorder.older == ["render.objects"]
     assert params["verb"] == verb
     assert params["label"] == label
     assert result.output == ""

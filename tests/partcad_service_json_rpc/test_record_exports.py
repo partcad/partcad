@@ -1,0 +1,433 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""`cae.export` and `qual.sim.export`: what a run kept, handed out (docs/design/export-and-render.md, 3.2, 7.1, 9).
+
+Specification 7, an export is the producer's own file; 8, a type that is not kept
+is refused by name; 20, bytes cross, paths do not. With a fixture implementation
+and a fixture plugin that keep files - no solver and no simulator.
+"""
+
+import asyncio
+import os
+import sys
+
+import pytest
+
+import partcad
+from partcad import records
+from partcad import simulation as pc_simulation
+from partcad.shape import Shape
+from partcad_service_json_rpc.core import operations
+from partcad_service_json_rpc.core.session import Session
+from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
+from partcad_utils import simulation_state
+
+sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
+import record  # noqa: E402
+
+PACKAGE = """\
+name: //
+parts:
+  bracket:
+    type: step
+    path: bracket.step
+    fea:
+      loaded:
+        fix: [m3-screw]
+        load: {hook: 5 kg}
+      light:
+        fix: [m3-screw]
+        load: {hook: 1 kg}
+cae:
+  fea:
+    path: solve.py
+    extension: vtu
+    keeps: [inp, case]
+  old:
+    path: solve.py
+    extension: vtu
+"""
+
+
+class Solver:
+    """A CAE implementation that keeps a deck and a case, and counts how often it ran."""
+
+    def __init__(self):
+        self.runs = []
+        self.keep = ("inp", "case")
+        # Off for an implementation from before records: it is handed a
+        # record and does nothing with it.
+        self.records = True
+        self.findings = [{"message": "the part yields"}]
+
+    def deck(self):
+        return ("*NODE\n** run %d\n" % len(self.runs)).encode("utf-8")
+
+    async def run(self, _ctx, impl, _script, request, final_filepath):
+        self.runs.append(impl.format_name)
+        with open(final_filepath, "w") as f:
+            f.write("model of run %d" % len(self.runs))
+        kept = record.Record(request)
+        if kept and self.records:
+            work = os.path.join(os.path.dirname(final_filepath), ".work-%d" % len(self.runs))
+            os.makedirs(os.path.join(work, "case", "system"), exist_ok=True)
+            if "inp" in self.keep:
+                with open(os.path.join(work, "job.inp"), "wb") as f:
+                    f.write(self.deck())
+                kept.keep("inp", os.path.join(work, "job.inp"))
+            if "case" in self.keep:
+                with open(os.path.join(work, "case", "system", "controlDict"), "w") as f:
+                    f.write("application simpleFoam;\n")
+                with open(os.path.join(work, "case", "boundary"), "w") as f:
+                    f.write("walls\n")
+                kept.keep("case", os.path.join(work, "case"))
+            kept.write()
+        return {"success": True, "findings": list(self.findings)}
+
+
+@pytest.fixture
+def solver(tmp_path, monkeypatch):
+    (tmp_path / "partcad.yaml").write_text(PACKAGE)
+    (tmp_path / "solve.py").write_text("def process(path, request):\n    return {'success': True}\n")
+    (tmp_path / "bracket.step").write_text("ISO-10303-21; bracket")
+    monkeypatch.chdir(tmp_path)
+    fake = Solver()
+
+    async def get_wrapped(shape, _ctx):
+        return {"brep": b"geometry"}
+
+    async def boundary(shape, _ctx, _config):
+        return [{"interface": "m3-screw", "role": "fix", "location": [[0, 0, 0], [0, 0, 1], 0]}]
+
+    monkeypatch.setattr(Shape, "get_wrapped", get_wrapped)
+    monkeypatch.setattr(Shape, "_analysis_boundary_async", boundary)
+    monkeypatch.setattr(Shape, "_run_implementation_async", fake.run)
+    return tmp_path, fake
+
+
+def _session(root, monkeypatch, implementation="//:fea"):
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.init(str(root))
+    monkeypatch.setattr(session.partcad_ctx.user_config, "cae_fea_implementation", implementation)
+    session.partcad_ctx.cache_artifacts = None
+    return session
+
+
+def _export(session, **params):
+    return operations.cae_export(session, {"object": "bracket", **params})
+
+
+# --- Specification 7: an export is the producer's own file ------------------
+
+
+def test_a_kept_file_is_handed_out_byte_for_byte_under_the_name_of_its_run(solver, monkeypatch):
+    root, fake = solver
+    session = _session(root, monkeypatch)
+
+    answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
+
+    (handed,) = answer["files"]
+    assert handed["name"] == "bracket.fea.loaded.inp"
+    # The deck the solver was run on, as it wrote it.
+    assert handed["content"] == b"*NODE\n** run 1\n"
+
+
+def test_every_scenario_is_exported_when_none_is_named(solver, monkeypatch):
+    root, fake = solver
+    answer = _export(_session(root, monkeypatch), format="inp")
+
+    assert sorted(entry["name"] for entry in answer["files"]) == ["bracket.fea.light.inp", "bracket.fea.loaded.inp"]
+    assert len(fake.runs) == 2
+
+
+def test_a_type_kept_as_a_directory_is_every_file_of_it_in_its_layout(solver, monkeypatch):
+    root, _fake = solver
+    answer = _export(_session(root, monkeypatch), format="case", scenario="loaded")
+
+    assert sorted(entry["name"] for entry in answer["files"]) == [
+        "bracket.fea.loaded.case/boundary",
+        "bracket.fea.loaded.case/system/controlDict",
+    ]
+    assert {entry["content"] for entry in answer["files"]} == {b"walls\n", b"application simpleFoam;\n"}
+
+
+def test_bytes_cross_and_paths_do_not(solver, monkeypatch):
+    """Specification 20: neither the export nor the analysis says where on the daemon anything is."""
+    root, _fake = solver
+    session = _session(root, monkeypatch)
+
+    answer = _export(session, format="inp", scenario="loaded")
+    analysed = operations.cae_analyze(session, {"object": "bracket", "analysis": "fea", "scenario": "loaded"})
+
+    assert set(answer) == {"object", "format", "files"} and set(answer["files"][0]) == {"name", "content"}
+    (entry,) = analysed["analyses"]
+    assert records.KEY not in entry and entry["kept"] == ["case", "inp"]
+    assert operations.RECORD_KEY == records.KEY == record.KEY and records.MANIFEST == record.MANIFEST
+
+
+def test_an_export_judges_nothing(solver, monkeypatch, caplog):
+    """A finding is the analysis's answer and 'pc cae fea''s verdict, and no failure of an export."""
+    root, fake = solver
+    import logging
+
+    with caplog.at_level(logging.INFO):
+        answer = _export(_session(root, monkeypatch), format="inp", scenario="loaded")
+
+    assert answer["files"] and fake.findings
+    assert not [record_ for record_ in caplog.records if record_.levelno >= logging.ERROR]
+
+
+# --- Specification 8: a type that is not kept is refused by name -------------
+
+
+def test_a_type_the_implementation_does_not_keep_is_refused_with_the_ones_it_does_before_anything_runs(
+    solver, monkeypatch
+):
+    root, fake = solver
+    with pytest.raises(JsonRpcError) as refused:
+        _export(_session(root, monkeypatch), format="msh")
+
+    assert refused.value.code == operations.USAGE_ERROR
+    assert "'//:fea' keeps no 'msh': it keeps 'case', 'inp'" == str(refused.value)
+    assert fake.runs == []
+
+
+def test_an_implementation_from_before_records_keeps_nothing_and_says_so(solver, monkeypatch):
+    root, fake = solver
+    with pytest.raises(JsonRpcError) as refused:
+        _export(_session(root, monkeypatch, "//:old"), format="inp")
+
+    assert "keeps no files of its own (it declares no 'keeps:')" in str(refused.value)
+    assert fake.runs == []
+
+
+def test_a_kept_type_this_run_did_not_write_is_an_answer_and_not_a_failure(solver, monkeypatch, caplog):
+    root, fake = solver
+    fake.keep = ("inp",)
+    import logging
+
+    with caplog.at_level(logging.WARNING):
+        answer = _export(_session(root, monkeypatch), format="case", scenario="loaded")
+
+    assert answer["files"] == []
+    assert "keeps 'case', and this run wrote none: it wrote 'inp'" in caplog.text
+    assert not [record_ for record_ in caplog.records if record_.levelno >= logging.ERROR]
+
+
+# --- The record ----------------------------------------------------------------
+
+
+def test_the_record_is_cached_whole_and_read_back_without_running_again(solver, monkeypatch, tmp_path):
+    import types
+
+    from partcad.cache import Cache
+
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    session.partcad_ctx.cache_artifacts = Cache(
+        "artifacts",
+        types.SimpleNamespace(
+            cache=True,
+            internal_state_dir=str(tmp_path / "state"),
+            cache_min_entry_size=1,
+            cache_max_entry_size=10 * 1024 * 1024,
+        ),
+    )
+
+    first = _export(session, format="case", scenario="loaded")
+    again = _export(session, format="case", scenario="loaded")
+
+    assert fake.runs == ["fea"]
+    assert again["files"] == first["files"]
+
+
+def test_a_record_of_an_implementation_from_before_records_is_its_model(solver, monkeypatch):
+    root, fake = solver
+    fake.records = False
+    session = _session(root, monkeypatch, "//:old")
+    shape = session.partcad_ctx.get_part("//:bracket")
+
+    result = asyncio.run(shape.analyze_async(session.partcad_ctx, "fea", scenario="loaded"))
+
+    assert result["kept"] == []
+    assert os.listdir(result[records.KEY]) == [records.MODEL_STEM + ".vtu"]
+    with open(os.path.join(result[records.KEY], records.MODEL_STEM + ".vtu")) as f, open(result["filepath"]) as g:
+        assert f.read() == g.read() == "model of run 1"
+
+
+# --- qual.sim.export -------------------------------------------------------------
+
+SIM_PACKAGE = """\
+name: //sim
+simulation:
+  stub:
+    path: stub_sim.py
+    format: stubfmt
+    keeps: [mjcf]
+    timestep: 0.002
+export:
+  stubfmt:
+    path: write_scene.py
+    extension: txt
+parts:
+  block:
+    type: step
+    path: cube.step
+    qual:
+      sim:
+        stays:
+          path: :stub
+          validation: after["bodies"]["block"]["pos"][2] > 50.0
+"""
+
+KEEPING_SIMULATOR = """
+import os
+import record
+
+def process(path, request):
+    model = os.path.join(path, "model.xml")
+    with open(model, "w") as f:
+        f.write("<mujoco timestep=\\"%s\\"/>" % request.get("timestep", 0.002))
+    kept = record.Record(request)
+    kept.keep("mjcf", model)
+    kept.write()
+    return {
+        "success": True,
+        "before": {"bodies": {"block": {"pos": [0.0, 0.0, 10.0]}}},
+        "after": {"bodies": {"block": {"pos": [0.0, 0.0, 9.9]}}},
+    }
+"""
+
+
+@pytest.fixture
+def simulated(tmp_path, monkeypatch):
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "partcad", "unit"))
+    try:
+        import test_sim_check as sim_fixtures
+    finally:
+        sys.path.pop(0)
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "cube.step").write_text("ISO-10303-21; cube", encoding="utf-8")
+    (root / "stub_sim.py").write_text(KEEPING_SIMULATOR, encoding="utf-8")
+    (root / "write_scene.py").write_text("output = {'success': True}\n", encoding="utf-8")
+    (root / "partcad.yaml").write_text(SIM_PACKAGE, encoding="utf-8")
+    monkeypatch.chdir(root)
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.init(str(root))
+    sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
+    session.partcad_ctx.cache_artifacts = None
+    return session
+
+
+def _sim_export(session, **params):
+    return operations.qual_sim_export(session, {"object": "block", **params})
+
+
+def test_a_type_the_plugin_keeps_is_handed_out_as_it_wrote_it(simulated):
+    answer = _sim_export(simulated, format="mjcf")
+
+    (handed,) = answer["files"]
+    assert handed["name"] == "block.stays.xml"
+    assert handed["content"] == b'<mujoco timestep="0.002"/>'
+
+
+def test_a_state_is_written_as_pc_qual_test_writes_it_and_the_validation_judges_nothing(simulated, caplog):
+    import logging
+
+    with caplog.at_level(logging.INFO):
+        after = _sim_export(simulated, format="yaml")
+        before = _sim_export(simulated, format="json", at="before")
+
+    assert after["files"][0]["name"] == "block.stays.after.yaml"
+    assert after["files"][0]["content"].decode("utf-8") == simulation_state.text(
+        {"bodies": {"block": {"pos": [0.0, 0.0, 9.9]}}}, "yaml"
+    )
+    assert before["files"][0]["name"] == "block.stays.before.json"
+    assert before["files"][0]["content"].decode("utf-8") == simulation_state.text(
+        {"bodies": {"block": {"pos": [0.0, 0.0, 10.0]}}}, "json"
+    )
+    # The validation does not hold ('> 50'), and no export fails on it.
+    assert not [record_ for record_ in caplog.records if record_.levelno >= logging.ERROR]
+
+
+def test_a_type_the_plugin_does_not_keep_is_refused_with_the_ones_it_does(simulated, monkeypatch):
+    started = []
+    monkeypatch.setattr(pc_simulation, "_run_plugin_async", lambda *args, **kwargs: started.append(1))
+
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_export(simulated, format="world")
+
+    assert str(refused.value) == "'//sim:stub' keeps no 'world': it keeps 'mjcf'"
+    assert started == []
+
+
+def test_at_is_for_a_state(simulated):
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_export(simulated, format="mjcf", at="before")
+    assert "'--at' says which state to write" in str(refused.value)
+
+
+def test_a_parameter_of_the_plugin_for_one_run_reaches_it_checked_against_its_declarations(simulated, monkeypatch):
+    answer = _sim_export(simulated, format="mjcf", impl_params=["timestep=0.01"])
+    assert answer["files"][0]["content"] == b'<mujoco timestep="0.01"/>'
+
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_export(simulated, format="mjcf", impl_params=["gravity=0"])
+    assert refused.value.code == operations.USAGE_ERROR
+    assert "'//sim:stub' declares no parameter 'gravity'" in str(refused.value)
+
+
+def test_a_sandbox_that_is_sent_files_is_told_the_record_comes_back(solver, monkeypatch):
+    """Upload mode: the record is on the command line, to be rewritten, and named to the runtime as written."""
+    from partcad import request_paths
+    from partcad import runtime as pc_runtime
+    from partcad import shape_envelope
+
+    root, _fake = solver
+    monkeypatch.undo()
+    calls = []
+
+    class Runtime:
+        EXCHANGES_FILES = True
+
+        def get_session(self, name):
+            return None
+
+        async def prepare_for_package(self, project, session=None):
+            return None
+
+        async def ensure_async(self, requirement, session=None):
+            return None
+
+        async def run_async(self, command, stdin, **kwargs):
+            calls.append((command, shape_envelope.deserialize(pc_runtime.stdin_bytes(stdin)), kwargs))
+            with open(command[1], "w") as f:
+                f.write("model")
+            return 0, shape_envelope.serialize({"success": True}), ""
+
+    async def get_wrapped(shape, _ctx):
+        return {"brep": b"geometry"}
+
+    async def boundary(shape, _ctx, _config):
+        return []
+
+    monkeypatch.setattr(Shape, "get_wrapped", get_wrapped)
+    monkeypatch.setattr(Shape, "_analysis_boundary_async", boundary)
+    monkeypatch.chdir(root)
+    session = _session(root, monkeypatch)
+    monkeypatch.setattr(session.partcad_ctx, "get_python_runtime", lambda *args, **kwargs: Runtime())
+    shape = session.partcad_ctx.get_part("//:bracket")
+
+    result = asyncio.run(shape.analyze_async(session.partcad_ctx, "fea", scenario="loaded"))
+
+    ((command, request, kwargs),) = calls
+    kept_at = result[records.KEY]
+    assert command[-2:] == [request_paths.ARGUMENT, kept_at]
+    assert request[records.KEY] == kept_at and request[request_paths.KEY] == [[records.KEY, None]]
+    assert kwargs["output_dirs"] == [kept_at]

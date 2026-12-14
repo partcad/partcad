@@ -470,3 +470,51 @@ def test_the_step_assembly_reader_sends_the_file_and_has_the_parts_come_back(tmp
     assert command[-3:] == [request_paths.ARGUMENT, str(source), str(folder)]
     assert request[request_paths.KEY] == [["assembly_file", None], ["output_folder", None]]
     assert kwargs == {"output_dirs": [str(folder)]}
+
+
+ANALYSIS = """
+import os
+import record
+
+
+def process(path, request):
+    with open(path, "w") as f:
+        f.write("model")
+    deck = os.path.join(os.path.dirname(path), "job.inp")
+    with open(deck, "w") as f:
+        f.write("*NODE\\n")
+    kept = record.Record(request)
+    kept.keep("inp", deck)
+    kept.write()
+    return {"success": True}
+"""
+
+
+def test_an_analysis_keeps_its_files_in_a_record_that_comes_back(server, tmp_path):
+    """The record of an analysis is named in its request, written over there, and sent back here."""
+    from partcad import records
+
+    solver = tmp_path / "solver"
+    solver.mkdir()
+    (solver / "solve.py").write_text(ANALYSIS)
+    out = tmp_path / "out"
+    out.mkdir()
+    record_dir = tmp_path / "state" / "analyze" / "0123"
+    record_dir.mkdir(parents=True)
+    request = {records.KEY: str(record_dir)}
+    command = request_paths.carry(
+        [
+            os.path.join(WRAPPERS, "wrapper_export.py"),
+            str(out / "bracket.fea.vtu"),
+            str(solver),
+            str(solver / "solve.py"),
+        ],
+        request,
+        [records.KEY],
+    )
+
+    answer = _sent_and_run(server, command, request, [str(record_dir)], [solver])
+
+    assert answer["success"] is True, answer.get("exception")
+    assert (record_dir / "job.inp").read_text() == "*NODE\n"
+    assert records.read(str(record_dir))["kept"] == {"inp": ["job.inp"]}

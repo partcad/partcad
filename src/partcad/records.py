@@ -31,6 +31,7 @@ A type is kept as one file, several, or a directory - a solver's case - and
 handed out as all of them ('files_of').
 """
 
+import collections
 import hashlib
 import json
 import os
@@ -119,13 +120,19 @@ def _inside(directory, relative):
     return path if os.path.commonpath([root, path]) == root else None
 
 
-def files_of(directory, manifest, kind) -> list:
-    """Every file the record keeps as 'kind': '[(name, path)]', a directory's files each under its own name.
+# One file a record keeps: the name it is handed out under, where it is, and
+# whether it is a file of a directory kept whole - a case - rather than a file
+# kept on its own.
+KeptFile = collections.namedtuple("KeptFile", ["name", "path", "in_directory"])
 
-    'name' is the kept name, '/'-separated: a file's own, and for a directory
-    kept whole the directory's name and the path within it. In the order kept,
-    a directory's in sorted order. A name that would lead out of the record is
-    no file of it.
+
+def files_of(directory, manifest, kind) -> list:
+    """Every file the record keeps as 'kind', as 'KeptFile's: a directory's files each under its own name.
+
+    'name' is '/'-separated: a file's kept name, and for a directory kept whole
+    - a solver's case - the path within that directory, which is the layout
+    the case is read back in. In the order kept, a directory's in sorted
+    order. A name that would lead out of the record is no file of it.
     """
     found = []
     for relative in manifest.get("kept", {}).get(kind) or ():
@@ -139,9 +146,9 @@ def files_of(directory, manifest, kind) -> list:
                     full = os.path.join(root, name)
                     if os.path.islink(full):
                         continue
-                    found.append((os.path.relpath(full, directory).replace(os.sep, "/"), full))
+                    found.append(KeptFile(os.path.relpath(full, path).replace(os.sep, "/"), full, True))
         else:
-            found.append((relative.replace(os.sep, "/"), path))
+            found.append(KeptFile(relative.replace(os.sep, "/"), path, False))
     return found
 
 
@@ -152,13 +159,12 @@ def exported_names(stem, kind, files) -> list:
     so that 'pc cae export --fea -f loaded -t inp :bracket' writes
     'bracket.fea.loaded.inp'. Several, or a directory, go under '<stem>.<type>/'
     as the record keeps them, since the names they have are what they refer to
-    each other by.
+    each other by: a case is 'bracket.cfd.duct.case/system/controlDict'.
     """
-    if len(files) == 1 and "/" not in files[0][0]:
-        name, path = files[0]
-        extension = os.path.splitext(name)[1].lstrip(".") or kind
-        return [("%s.%s" % (stem, extension), path)]
-    return [("%s.%s/%s" % (stem, kind, name), path) for name, path in files]
+    if len(files) == 1 and not files[0].in_directory and "/" not in files[0].name:
+        extension = os.path.splitext(files[0].name)[1].lstrip(".") or kind
+        return [("%s.%s" % (stem, extension), files[0].path)]
+    return [("%s.%s/%s" % (stem, kind, kept.name), kept.path) for kept in files]
 
 
 def not_kept(kind, kept, who) -> str:

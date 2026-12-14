@@ -45,13 +45,16 @@ def _invoke(*args):
 # 'pc cae' sends from 'analysis', which its four analyses share.
 COMMANDS = [
     # 'pc design export' and 'pc design render' send from 'design', which the
-    # two share; 'pc render' and 'pc export', the hidden names they had before,
-    # from modules of their own.
-    ("design", "render.objects", ["design", "render"]),
-    ("design", "render.objects", ["design", "export"]),
+    # two share, each its own method; 'pc render' and 'pc export', the hidden
+    # names they had before, from modules of their own, the method they always sent.
+    ("design", "design.render", ["design", "render"]),
+    ("design", "design.export", ["design", "export"]),
     ("commands.render", "render.objects", ["render"]),
     ("commands.export", "render.objects", ["export"]),
     ("commands.qual.test", "qual.run", ["qual", "test"]),
+    # What a run kept, handed out: '-t' is required, so the command line names one.
+    ("commands.cae.export", "cae.export", ["cae", "export", "-t", "inp"]),
+    ("commands.qual.sim.export", "qual.sim.export", ["qual", "sim", "export", "-t", "yaml"]),
     ("commands.qual.test", "qual.simulate", ["qual", "test", "--simulation"]),
     # 'pc req test' is 'pc qual test', and sends from there.
     ("commands.qual.test", "qual.run", ["req", "test"]),
