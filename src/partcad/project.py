@@ -5050,7 +5050,7 @@ class Project(project_config.Configuration):
             self.test_log_wrapper_async(ctx, tests, fast_only=fast_only, subtypes=subtypes, prefix=prefix)
         )
 
-    def _output_cfg(self, shape, options_project=None) -> dict:
+    def _output_cfg(self, shape, options_project=None, verb=None) -> dict:
         """Which output file types are configured for a shape, and how.
 
         Used to decide what a package produces, not how: it is the union of the
@@ -5065,12 +5065,19 @@ class Project(project_config.Configuration):
         'render_cfg_merge', not 'output.merge': what this is read for is
         'exclude', and a shape's exclusions have always added to its package's
         rather than replacing them.
+
+        Under a verb, a type that is both ('output.BOTH') is configured by that
+        verb's section alone, 'exclude' included: 'render: dxf: {exclude:
+        [parts]}' says nothing about which objects 'pc design export -t dxf'
+        writes. With no verb both sections are read, as they always were.
         """
         cfg = {}
         for config_obj in [p.config_obj for p in (options_project, self) if p is not None] + [shape.config]:
             for section in output.config_sections(output.EXPORT):
                 section_obj = config_obj.get(section)
                 if isinstance(section_obj, dict):
+                    if verb is not None and section != verb:
+                        section_obj = {name: value for name, value in section_obj.items() if name not in output.BOTH}
                     cfg = render_cfg_merge(cfg, copy.deepcopy(section_obj))
         return cfg
 
@@ -5228,7 +5235,7 @@ class Project(project_config.Configuration):
             options_layer = [(options_project, options_project.config_obj)] if options_project else []
 
             for shape in shapes:
-                shape_cfg = self._output_cfg(shape, options_project)
+                shape_cfg = self._output_cfg(shape, options_project, verb)
                 configured[(shape.kind, shape.name)] = shape_cfg
                 formats = output_formats + [
                     name

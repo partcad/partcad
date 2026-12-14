@@ -65,11 +65,22 @@ def test_the_verb_says_which_and_no_verb_is_the_render(ctx, name):
 
 
 @pytest.mark.parametrize("name", sorted(output.BOTH))
-def test_neither_falls_back_to_the_other(name):
-    assert output.config_sections(output.EXPORT, name) == (output.EXPORT,)
-    assert output.config_sections(output.RENDER, name) == (output.RENDER,)
+def test_under_a_verb_neither_falls_back_to_the_other(name):
+    assert output.config_sections(output.EXPORT, name, output.EXPORT, "//pkg") == (output.EXPORT,)
+    assert output.config_sections(output.RENDER, name, output.RENDER, "//pkg") == (output.RENDER,)
     # Every other type still does.
-    assert output.config_sections(output.EXPORT, "step") == (output.RENDER, output.EXPORT)
+    assert output.config_sections(output.EXPORT, "step", output.EXPORT, "//pkg") == (output.RENDER, output.EXPORT)
+
+
+@pytest.mark.parametrize("name", sorted(output.BOTH))
+def test_with_no_verb_a_packages_two_sections_are_layered_as_they_always_were(name):
+    """'pc render' and 'pc export' read 'export: svg:' under 'render: svg:', as before 'svg' was an export.
+
+    The built-in package is read in its one section either way: its 'export:'
+    entry is the export it declares, not a fallback for its render.
+    """
+    assert output.config_sections(output.RENDER, name, None, "//pkg") == (output.EXPORT, output.RENDER)
+    assert output.config_sections(output.RENDER, name, None, output.BUILTIN_PACKAGES[output.RENDER]) == (output.RENDER,)
 
 
 def test_the_export_is_data_and_the_render_a_picture(ctx):
@@ -99,6 +110,107 @@ def test_a_packages_render_tuning_does_not_reach_the_export(ctx):
     assert render.section == output.RENDER and render.config["precision"] == 3
     assert export.section == output.EXPORT and export.config["precision"] == 10
     assert export.config[output.FLATTEN_KEY] is False and render.config[output.FLATTEN_KEY] is True
+
+
+LAYERED = """\
+name: //layered
+export:
+  dxf:
+    prefix: data/
+    exclude: [parts]
+render:
+  svg:
+    prefix: pictures/
+sketches:
+  outline:
+    type: basic
+    rectangle:
+      side-x: 120
+      side-y: 40
+parts:
+  plate:
+    type: basic
+    cuboid: 10
+    export:
+      svg:
+        line_weight: 7.0
+"""
+
+
+@pytest.fixture
+def layered(tmp_path):
+    """A package that wrote 'export: dxf:' and 'export: svg:' before either was an export."""
+    (tmp_path / "partcad.yaml").write_text(LAYERED)
+    context = pc.Context(str(tmp_path))
+    return context, context.get_project("//")
+
+
+def test_the_shims_honour_what_a_package_wrote_under_export_for_a_type_that_is_both(layered):
+    """At f77899a 'pc render' wrote ./data/outline.dxf and drew the plate at 'line_weight: 7.0'."""
+    context, project = layered
+    outline = project.get_sketch("outline")
+    plate = project.get_part("plate")
+
+    _, path = outline.output_getopts(context, "dxf", project=project)
+    impl, _ = plate.output_getopts(context, "svg", project=project)
+
+    assert os.path.relpath(path, project.config_dir) == os.path.join("data", "outline.dxf")
+    assert impl.section == output.RENDER and impl.config["line_weight"] == 7.0
+    # And 'render:' still wins where both say something: it is read last.
+    _, picture = plate.output_getopts(context, "svg", project=project)
+    assert os.path.relpath(picture, project.config_dir) == os.path.join("pictures", "plate.svg")
+
+
+def test_under_a_verb_a_type_that_is_both_is_configured_by_its_own_section_alone(layered):
+    context, project = layered
+    outline = project.get_sketch("outline")
+    plate = project.get_part("plate")
+
+    _, rendered = outline.output_getopts(context, "dxf", project=project, verb=output.RENDER)
+    _, exported = outline.output_getopts(context, "dxf", project=project, verb=output.EXPORT)
+    picture, _ = plate.output_getopts(context, "svg", project=project, verb=output.RENDER)
+    drawing, _ = plate.output_getopts(context, "svg", project=project, verb=output.EXPORT)
+
+    assert os.path.relpath(rendered, project.config_dir) == "outline.dxf"
+    assert os.path.relpath(exported, project.config_dir) == os.path.join("data", "outline.dxf")
+    assert picture.config["line_weight"] != 7.0
+    assert drawing.config["line_weight"] == 7.0
+
+
+def _selected(project, monkeypatch, **kwargs):
+    """What 'Project.render_async' asks each object for: '{name: [file types]}', nothing rendered."""
+    asked = {}
+
+    async def record(self, ctx=None, format_name=None, **_kwargs):
+        asked.setdefault(self.name, []).extend(format_name if isinstance(format_name, list) else [format_name])
+
+    monkeypatch.setattr(pc.shape.Shape, "render_async", record)
+    asyncio.run(project.render_async(**kwargs))
+    return {name: sorted(set(formats) & output.BOTH) for name, formats in asked.items()}
+
+
+def test_with_no_verb_an_exclude_written_under_export_still_holds(layered, monkeypatch):
+    """'export: dxf: {exclude: [parts]}' kept 'pc render -t dxf' off the plate before, and does now."""
+    _, project = layered
+
+    assert "plate" not in _selected(project, monkeypatch, format="dxf")
+    assert _selected(project, monkeypatch, format="dxf")["outline"] == ["dxf"]
+
+
+def test_an_exclude_under_one_verbs_section_says_nothing_about_the_other(layered, monkeypatch):
+    """'export: dxf: {exclude: [parts]}' is the export's: 'pc design render -t dxf' writes the plate."""
+    _, project = layered
+
+    assert _selected(project, monkeypatch, format="dxf", verb=output.RENDER)["plate"] == ["dxf"]
+    assert "plate" not in _selected(project, monkeypatch, format="dxf", verb=output.EXPORT)
+
+
+def test_a_render_exclusion_does_not_refuse_the_export_of_a_part(ctx, monkeypatch):
+    """examples/feature_render says 'render: dxf: {exclude: [parts]}': 'pc design export -t dxf :cube' writes it."""
+    project = ctx.get_project("//feature_render")
+
+    assert _selected(project, monkeypatch, parts=["cube"], format="dxf", verb=output.EXPORT) == {"cube": ["dxf"]}
+    assert _selected(project, monkeypatch, parts=["cube"], format="dxf", verb=output.RENDER) == {}
 
 
 # --------------------------------------------------------------------------- #

@@ -2036,6 +2036,10 @@ class Shape(ShapeConfiguration):
             # awkward characters out of the filesystem.
             filepath = os.path.join(temp_dir, f"shape.{extension}")
 
+            # The object as data, which is what a conversion is read back as: of
+            # a type that is both ('output.BOTH'), the export - every layer, at
+            # the object's size, no credit line to come back as geometry.
+            kwargs.setdefault("verb", output.EXPORT)
             await self.render_async(ctx, part_type, filepath=filepath, **kwargs)
 
             if not os.path.exists(filepath):
@@ -2309,7 +2313,15 @@ class Shape(ShapeConfiguration):
         return output.type_section(ctx, format_name, configs, impl_project, verb)
 
     def _output_getopts(
-        self, ctx, format_name, section, project=None, options_project=None, impl_project=None, defaults_only=False
+        self,
+        ctx,
+        format_name,
+        section,
+        project=None,
+        options_project=None,
+        impl_project=None,
+        defaults_only=False,
+        verb=None,
     ):
         """Layer every configuration of a file type, lowest priority first.
 
@@ -2351,7 +2363,10 @@ class Shape(ShapeConfiguration):
         opts = {}
         output_dir = None
         for package_name, config_obj in layers:
-            for section_name in output.config_sections(section, format_name):
+            # 'verb' and the package decide which sections a type that is both
+            # is read from here ('output.config_sections'): its own under a
+            # verb, both for a caller with none, the built-in package's own.
+            for section_name in output.config_sections(section, format_name, verb, package_name):
                 section_obj = config_obj.get(section_name)
                 if not isinstance(section_obj, dict):
                     continue
@@ -2420,7 +2435,7 @@ class Shape(ShapeConfiguration):
         format_name, impl_project = self._output_implementor(ctx, format_name)
         section = self._output_section(ctx, format_name, project, options_project, impl_project, verb)
         opts, configured_output_dir = self._output_getopts(
-            ctx, format_name, section, project, options_project, impl_project, defaults_only=defaults_only
+            ctx, format_name, section, project, options_project, impl_project, defaults_only=defaults_only, verb=verb
         )
         # An explicitly requested output directory (e.g. 'pc design export -O') beats
         # whatever the configuration asked for.
@@ -2431,7 +2446,7 @@ class Shape(ShapeConfiguration):
             # the file goes, not the file.
             output_dir, filepath = filepath, None
 
-        impl = output.Implementation(section, format_name, opts)
+        impl = output.Implementation(section, format_name, opts, verb=verb)
         # 'jpeg' is the format's name but '.jpg' is the file's; the render-only
         # mapping is consulted first so a format whose extension differs from
         # its name keeps it even when no configuration spells 'extension' out.

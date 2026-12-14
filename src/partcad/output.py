@@ -978,11 +978,14 @@ class Implementation:
     'Shape._materialize_output_script()', which also fills 'project' in.
     """
 
-    def __init__(self, section: str, format_name: str, config: dict, project=None):
+    def __init__(self, section: str, format_name: str, config: dict, project=None, verb=None):
         self.section = section
         self.format_name = format_name
         self.config = config
         self.project = project
+        # The verb that asked for it, None for a caller from before there were
+        # two: what a type that is both is read as (see 'config_sections').
+        self.verb = verb
         self.script = config.get("path")
 
     @property
@@ -1142,7 +1145,7 @@ class Implementation:
         what the owning section states wins, 'false' included, and only what it
         leaves unsaid is the other section's.
         """
-        return declared_by(self.project, self.section, self.format_name, key)
+        return declared_by(self.project, self.section, self.format_name, key, verb=self.verb)
 
     def python_version(self) -> str:
         """Which sandbox interpreter runs this implementation.
@@ -1440,12 +1443,20 @@ def stamp(config: dict, package_name: str) -> dict:
 BOTH = frozenset({"svg", "dxf"})
 
 
-def config_sections(section: str, format_name=None) -> tuple:
+def config_sections(section: str, format_name=None, verb=None, package=None) -> tuple:
     """The 'partcad.yaml' sections a file type's configuration is read from.
 
-    'format_name', when given, is the file type: one of BOTH is read from the
-    section of the verb that writes it and no other, since its export and its
-    render are two types that happen to share a name.
+    'format_name', when given, is the file type, and 'package' the name of the
+    package whose configuration is being read. One of BOTH asked for by a verb
+    ('pc design export -t svg') is read from that verb's section and no other,
+    since its export and its render are two types that happen to share a name:
+    neither falls back to the other. Asked for with no verb - 'pc render',
+    'pc export', every caller from before there were two verbs - it is the
+    render, and a package's two sections are layered as they always were,
+    'export:' under 'render:', so that what a package wrote under
+    'export: svg:' before 'svg' was an export means what it meant then. The
+    built-in package is read in the one section either way: its 'export:'
+    section is the export it declares, which is no fallback for its render.
 
     'cae:' and 'cam:' are each read alone. Neither has a fallback and neither is
     anybody's: an analysis is not a file another CAD tool opens, a route is a
@@ -1476,7 +1487,9 @@ def config_sections(section: str, format_name=None) -> tuple:
     'export:' request never falls back to a 'render:' implementation for a
     format that 'render:' owns.
     """
-    if section in (CAE, CAM, SIMULATE, QUAL, IMPORT, OPEN) or format_name in BOTH:
+    if section in (CAE, CAM, SIMULATE, QUAL, IMPORT, OPEN):
+        return (section,)
+    if format_name in BOTH and (verb is not None or package in BUILTIN_PACKAGES.values()):
         return (section,)
     return (RENDER, EXPORT) if section == EXPORT else (EXPORT, RENDER)
 
@@ -1625,7 +1638,7 @@ def type_section(ctx, format_name: str, config_objs=(), impl_project=None, verb=
     return EXPORT
 
 
-def declared_by(project, section: str, format_name: str, key, config_obj=None):
+def declared_by(project, section: str, format_name: str, key, config_obj=None, verb=None):
     """What 'project' itself says of 'key' for a file type of 'section', or None.
 
     Read from that package's own configuration rather than from the layered
@@ -1640,7 +1653,8 @@ def declared_by(project, section: str, format_name: str, key, config_obj=None):
             return None
         config_obj = project.config_obj
     value = None
-    for section_name in config_sections(section, format_name):
+    package = getattr(project, "name", None)
+    for section_name in config_sections(section, format_name, verb, package):
         section_obj = config_obj.get(section_name)
         if isinstance(section_obj, dict):
             declaration = normalize(section_obj.get(format_name))
@@ -1650,7 +1664,7 @@ def declared_by(project, section: str, format_name: str, key, config_obj=None):
     return value
 
 
-def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_project=None):
+def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_project=None, verb=None):
     """Where the script that writes a file type for an object is chosen: '(project, configuration)'.
 
     'layers' are what 'Shape._output_getopts()' merges above the built-in
@@ -1671,7 +1685,7 @@ def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_proj
     for project, config_obj in stack:
         if not isinstance(config_obj, dict):
             continue
-        for section_name in config_sections(section, format_name):
+        for section_name in config_sections(section, format_name, verb, getattr(project, "name", None)):
             section_obj = config_obj.get(section_name)
             declaration = normalize(section_obj.get(format_name)) if isinstance(section_obj, dict) else None
             if isinstance(declaration, dict) and declaration.get("path"):
@@ -1699,10 +1713,10 @@ def declared_reads(ctx, format_name: str, layers=(), impl_project=None, unknown=
     """
     layers = tuple(layers)
     section = type_section(ctx, format_name, [config for _, config in reversed(layers)], impl_project, verb)
-    project, config_obj = implementing_layer(ctx, format_name, section, layers, impl_project)
+    project, config_obj = implementing_layer(ctx, format_name, section, layers, impl_project, verb)
     package = getattr(project, "name", None)
     said = (lambda entry: unknown((format_name, package, entry))) if unknown is not None else None
-    return option_reads(declared_by(project, section, format_name, READS_KEY, config_obj), said)
+    return option_reads(declared_by(project, section, format_name, READS_KEY, config_obj, verb), said)
 
 
 def object_configs(project) -> list:
