@@ -118,6 +118,9 @@ pc --no-ansi adhoc render part --reproducible bracket.step bracket.svg          
 pc --no-ansi adhoc render part -e //pub/feature/render/draftwright -t pdf bracket.step
 ```
 
+- Every picture says "Rendered by PartCAD", small, in its bottom left corner;
+  `--no-credit` leaves it off (here and in `pc design render`), which is what
+  anything that *measures* the picture asks for. Nothing else in it changes.
 - `-O` writes into a directory, under the input's name, when no output file is
   named; `-t` then says the file type.
 - `-p <name>=<value>` sets a parameter of a script — a build123d or CadQuery

@@ -45,7 +45,7 @@ import os
 
 import rich_click as click
 
-from .canvas import reproducible_option, reproducible_params
+from .canvas import NO_CREDIT, credit_params, reproducible_option, reproducible_params
 from .parameters import param_option
 
 ADHOC_PARAM_HELP = (
@@ -90,6 +90,8 @@ _ADHOC_OPTIONS = (
     ),
     lambda command: param_option(command, help=ADHOC_PARAM_HELP),
     reproducible_option,
+    # A picture says who drew it unless told not to; what measures one asks not.
+    NO_CREDIT,
 )
 
 
@@ -100,7 +102,9 @@ def adhoc_options(command):
     return command
 
 
-def adhoc_params(output_type, projections, output_dir, options_package, params, reproducible, output_filename):
+def adhoc_params(
+    output_type, projections, output_dir, options_package, params, reproducible, output_filename, no_credit=False
+):
     """The ad-hoc options as JSON-RPC params, checked as far as can be without the daemon.
 
     A file type no built-in projection writes is refused here unless a package
@@ -126,4 +130,5 @@ def adhoc_params(output_type, projections, output_dir, options_package, params, 
         "options_package": options_package,
         "params": list(params or ()),
         **reproducible_params(reproducible),
+        **credit_params(no_credit),
     }

@@ -139,8 +139,8 @@ be read, and measure what it read:
 
 ```sh
 mkdir -p /tmp/pc-sketch/ref
-pc --no-ansi adhoc render sketch --no-reproducible outline.dxf /tmp/pc-sketch/ref/outline.svg
-pc --no-ansi adhoc render sketch --reproducible outline.dxf /tmp/pc-sketch/ref/outline.exact.svg
+pc --no-ansi adhoc render sketch --no-reproducible --no-credit outline.dxf /tmp/pc-sketch/ref/outline.svg
+pc --no-ansi adhoc render sketch --reproducible --no-credit outline.dxf /tmp/pc-sketch/ref/outline.exact.svg
 python3 <this skill's directory>/measure.py compare /tmp/pc-sketch/ref/outline.exact.svg /tmp/pc-sketch/ref/outline.svg
 python3 <this skill's directory>/measure.py svg /tmp/pc-sketch/ref/outline.exact.svg
 ```
@@ -183,8 +183,8 @@ show_object(study.part)
 ```sh
 cd /tmp/pc-sketch
 for view in front top right; do
-  pc --no-ansi adhoc render part --input build123d --view $view --no-reproducible study.py $view.svg
-  pc --no-ansi adhoc render part --input build123d --view $view --reproducible study.py $view.exact.svg
+  pc --no-ansi adhoc render part --input build123d --view $view --no-reproducible --no-credit study.py $view.svg
+  pc --no-ansi adhoc render part --input build123d --view $view --reproducible --no-credit study.py $view.exact.svg
 done
 python3 <this skill's directory>/measure.py compare top.exact.svg top.svg
 python3 <this skill's directory>/measure.py svg top.exact.svg
@@ -220,8 +220,8 @@ Project it into the views the sketch is of — both ways, as §5.2 asks:
 
 ```sh
 for view in front top right; do
-  pc --no-ansi adhoc render part --view $view --no-reproducible bracket.step /tmp/pc-sketch/$view.svg
-  pc --no-ansi adhoc render part --view $view --reproducible bracket.step /tmp/pc-sketch/$view.exact.svg
+  pc --no-ansi adhoc render part --view $view --no-reproducible --no-credit bracket.step /tmp/pc-sketch/$view.svg
+  pc --no-ansi adhoc render part --view $view --reproducible --no-credit bracket.step /tmp/pc-sketch/$view.exact.svg
 done
 ```
 
