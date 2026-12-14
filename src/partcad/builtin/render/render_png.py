@@ -31,7 +31,10 @@ import render_raster
 # 8: the credit line outlined in the background it was decided on, black or
 # white over anything else, and a pixel wide at least below its legible size
 # (see 'credit.draw_on_image')
-CACHE_VERSION = 8
+# 9: black or white only over what is under a stroke or its outline, not
+# anything in the box around the letters; and where the background is not said,
+# the colour most of the box is, not their mean.
+CACHE_VERSION = 9
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.process()'. A literal, because it is read without running this.

@@ -396,28 +396,37 @@ def blend(color, background, coverage):
 
 
 def _background_of(region):
-    """What a Pillow image region is, as one RGB colour - None where it is mostly transparent."""
+    """What a Pillow image region is drawn on, as one RGB colour - None where it is mostly transparent.
+
+    The colour most of its pixels are, not their mean: a picture whose object
+    reaches into the box has its background there all the same, exactly, and a
+    mean would be a colour no pixel is - which the outline would then paint over
+    the background around every letter, one off here and there.
+    """
     if region.mode == "RGBA":
         alpha = region.getchannel("A")
         if sum(alpha.getdata()) < 128 * alpha.size[0] * alpha.size[1]:
             return None
-        region = region.convert("RGB")
-    elif region.mode == "L":
-        region = region.convert("RGB")
-    elif region.mode != "RGB":
-        region = region.convert("RGB")
-    pixels = region.size[0] * region.size[1]
-    return tuple(sum(band.getdata()) / pixels for band in region.split())
+    region = region.convert("RGB")
+    counts = region.getcolors(region.size[0] * region.size[1])
+    return tuple(float(channel) for channel in max(counts, key=lambda count: count[0])[1])
 
 
-def _only(region, color, tolerance=2):
-    """Whether every pixel of a Pillow image region is 'color' (within 'tolerance'), transparent ones aside."""
+def _only(region, color, where, tolerance=2):
+    """Whether every pixel of a Pillow image region 'where' covers is 'color' (within 'tolerance'), transparent ones aside.
+
+    'where' is a mask of the region's size: the pixels the line draws on, its
+    strokes and their outline. A picture whose object comes into the box the line
+    is drawn in, between its letters, has nothing under the line - only the
+    pixels the line changes are what it is drawn over.
+    """
     if color is None:
         return True
     import numpy
 
     pixels = numpy.asarray(region.convert("RGBA") if region.mode != "RGBA" else region, dtype=numpy.int16)
-    seen = pixels[pixels[:, :, 3] > 0][:, :3] if pixels.ndim == 3 else pixels
+    covered = numpy.asarray(where) > 0
+    seen = pixels[covered & (pixels[:, :, 3] > 0)][:, :3]
     return bool(numpy.all(numpy.abs(seen - numpy.array(color[:3], dtype=numpy.int16)) <= tolerance))
 
 
@@ -438,7 +447,7 @@ def draw_on_image(image, background=None):
     each letter stands on the background it was chosen to be read on. Its mode is
     kept: RGB, RGBA (a transparent PNG) or L.
     """
-    from PIL import Image
+    from PIL import Image, ImageChops
 
     left, top, coverage, outline = masks(*image.size)
     if coverage is None:
@@ -447,10 +456,12 @@ def draw_on_image(image, background=None):
     region = image.crop(box)
     decided = background if background is not None else _background_of(region)
     # Black or white where it is drawn small, or where anything but the
-    # background is under it: see 'ink'. Only a picture whose background is
-    # all there is under the line keeps the grey - which is every picture's
-    # line on the background it was drawn on, pixel for pixel as it was.
-    color = ink(decided, strong=raster_cap(*image.size) < MIN_PIXELS or not _only(region, decided))
+    # background is under it - under a stroke or its outline, not merely in the
+    # box around them: see 'ink'. Only a picture whose background is all there is
+    # under the line keeps the grey - which is every picture's line on the
+    # background it was drawn on, pixel for pixel as it was.
+    footprint = ImageChops.lighter(coverage, outline)
+    color = ink(decided, strong=raster_cap(*image.size) < MIN_PIXELS or not _only(region, decided, footprint))
 
     def stamp(rgb):
         if image.mode == "L":

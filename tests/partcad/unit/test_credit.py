@@ -600,6 +600,62 @@ def test_r4_on_the_background_a_picture_was_drawn_on_only_the_letters_change(bac
     assert np.all(np.abs(box - np.rint(drawn)) <= 1.0)
 
 
+def _object_in_the_box(width, height, under_the_line):
+    """A white picture with the object's pixels in the line's box: under a stroke or its outline, or only between them."""
+    from PIL import Image
+
+    picture = Image.new("RGB", (width, height), (255, 255, 255))
+    left, top, ink_cover, outline_cover = credit.masks(width, height)
+    footprint = (np.asarray(ink_cover) > 0) | (np.asarray(outline_cover) > 0)
+    rows, columns = np.nonzero(footprint if under_the_line else ~footprint)
+    for row, column in list(zip(rows, columns))[:: max(1, len(rows) // 40)]:
+        picture.putpixel((left + int(column), top + int(row)), (218, 165, 32))
+    return picture
+
+
+def test_r4_an_object_in_the_box_but_under_no_stroke_is_not_under_the_line():
+    """The examples' cube reaches into the box between the letters: that kept the grey before, and is to keep it."""
+    width, height = 170, 192
+    picture = _object_in_the_box(width, height, under_the_line=False)
+    before = _pixels(picture)
+    credit.draw_on_image(picture, background=(255, 255, 255))
+    after = _pixels(picture)
+
+    left, top, ink_cover, _ = credit.masks(width, height)
+    ink_cover = np.asarray(ink_cover, dtype=np.float64) / 255.0
+    changed = np.any(after != before, axis=2)
+    inked = np.zeros_like(changed)
+    inked[top : top + ink_cover.shape[0], left : left + ink_cover.shape[1]] = ink_cover > 0
+    assert not np.any(changed & ~inked)
+    box = after[top : top + ink_cover.shape[0], left : left + ink_cover.shape[1]]
+    white = (255.0, 255.0, 255.0)
+    drawn = np.array([credit.blend(credit.COLOR, white, c) for c in ink_cover.ravel()]).reshape(box.shape)
+    assert np.all(np.abs(box[ink_cover > 0] - np.rint(drawn[ink_cover > 0])) <= 1.0)
+
+
+def test_r4_unsaid_the_background_is_the_colour_most_of_the_box_is_not_their_mean():
+    """A transparent PNG says no background: the cube's pixels in the box moved the mean, and the outline painted it."""
+    width, height = 170, 192
+    said = _object_in_the_box(width, height, under_the_line=False)
+    unsaid = said.copy()
+    credit.draw_on_image(said, background=(255, 255, 255))
+    credit.draw_on_image(unsaid)
+    assert np.array_equal(_pixels(said), _pixels(unsaid))
+
+
+def test_r1_an_object_under_a_stroke_or_its_outline_is_under_the_line():
+    width, height = 170, 192
+    picture = _object_in_the_box(width, height, under_the_line=True)
+    credit.draw_on_image(picture, background=(255, 255, 255))
+
+    left, top, ink_cover, _ = credit.masks(width, height)
+    ink_cover = np.asarray(ink_cover, dtype=np.float64) / 255.0
+    box = _pixels(picture)[top : top + ink_cover.shape[0], left : left + ink_cover.shape[1]]
+    strongest = min(box[ink_cover > 0], key=lambda pixel: credit._luminance(pixel))
+    assert credit._as_rgb(strongest) == credit._as_rgb(credit.DARK)
+    assert _letters_against_outline(picture, width, height) >= credit.MIN_CONTRAST
+
+
 def test_r3_at_the_smallest_size_what_is_drawn_meets_the_contrast():
     """At the 4-pixel floor the strongest pixel was 3.2:1 on white and the median inked one 1.4:1."""
     from PIL import Image

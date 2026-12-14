@@ -499,10 +499,20 @@ Every picture, every drawing and every frame of a video carries that line, small
   built-in renderer knows and says - grey where it reads, black or white where it does not - and every stroke is
   outlined a pixel wide (`HALO_PIXELS`) in that background's own colour: where the background is under the line the
   outline is no change at all (R4), and where anything else is, each letter stands on what it was chosen to be read
-  against (R1). Where anything but the background is under a still picture's line, and wherever the line is drawn
-  below its legible size, the ink is black or white rather than the grey, and below the legible size the strokes
-  are a pixel wide at least (`MIN_STROKE_PIXELS`) (R3). A video decides its ink and its outline once, against its
-  background (R2). A picture whose background is not said is decided against what is under its line.
+  against (R1). Where anything but the background is under a still picture's line - under a stroke or its outline,
+  not merely in the box around the letters - and wherever the line is drawn below its legible size, the ink is black
+  or white rather than the grey, and below the legible size the strokes are a pixel wide at least
+  (`MIN_STROKE_PIXELS`) (R3). A video decides its ink and its outline once, against its background (R2). A picture
+  whose background is not said (a transparent PNG) is decided against the colour most of what is under its line is -
+  not their mean, which an object reaching into the box would move to a colour no pixel is.
+
+  What R4 does not reach: a checked-in picture whose object lies under the letters. The outline that R1 needs puts
+  the background back around each stroke there, so such a picture moves whatever ink is chosen -
+  `examples/feature_render/images/cylinder.png` and `.jpg` did, in the review of the stage-2 fixes (the cylinder's
+  bottom edge crosses 'PartCAD'). The cube beside it reaches into the box between the letters and stays as it was.
+  And at exactly the legible size (7 pixels) on white, the grey's weakest letter measures 2.88:1 on the pixels,
+  short of 3:1: R3 would have it black there and R4 keeps every checked-in picture as it was. R4 holds, which is
+  the owner's call to revisit.
 - **One way of writing it.** In an SVG or a DXF it is `stroke_text` - line segments, as port labels are written
   today, the same on every machine and with no font, so a `reproducible` drawing stays one. On a raster it is drawn
   into the picture, and into each frame before the frame is encoded, so both encoders
