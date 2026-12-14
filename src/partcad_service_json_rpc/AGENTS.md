@@ -313,11 +313,16 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   extension asks it once, when it is being debugged from a checkout, to decide whether to replace the daemon
   with one that attaches to the debugger (`debugger.py`, `PC_DEBUGPY`).
 * `render.objects` with a `verb`, which is `pc design export` and `pc design render`
-  (`docs/design/export-and-render.md`). `verb` is `export` or `render`; a file type the other verb writes is
-  refused naming the command that writes it (`_hold_to_verb`, over `output.type_section`, the one answer to
-  which section a type is of), a run naming no file type writes the declared types of its verb and, for `render`,
-  the documents (`Project.render_async(verb=...)`), and an option a file type's `reads:` does not list is said
-  (`_say_unread`, over `output.declared_reads`). Additive, like the rest of the protocol: a request without a
+  (`docs/design/export-and-render.md`). `verb` is `export` or `render`. Which of the two a file type is, is each
+  object's to say, by the layers its configuration is merged from (`output.type_section`, the one answer to which
+  section a type is of): `Project.render_async(verb=..., tally=...)` writes a type for the objects it is of that verb
+  for and passes over the rest, and a run naming no file type writes the declared types of its verb and, for
+  `render`, the documents. Only a type no object can change -- a `<package>:<type>`, a built-in one, a document --
+  is refused before anything is built (`_hold_to_verb`, over `output.fixed_section`); the rest is said once the run
+  is over, from the `output.VerbTally` (`_say_tally`): a run nothing of was the verb's is refused naming the
+  command that writes it, each package with objects passed over is said once, and an option a file type's
+  `reads:` does not list is said, by the name it was typed as, reading `reads:` from the declaration that chose
+  that object's script (`output.declared_reads`). Additive, like the rest of the protocol: a request without a
   verb -- `pc render`, `pc export`, an older client -- is answered as it always was, any type of either section
   and no warning, and a client that sends one to a daemon from before it is answered that way too. `section`
   is the cut `render.inline` already takes, now taken here too (`pc design render --section`).

@@ -34,6 +34,31 @@ def _package(tmp_path, monkeypatch, sections):
     return tmp_path
 
 
+def _two_packages(tmp_path, monkeypatch, root_sections, other_sections, cube="", bolt=""):
+    """'//' with a part 'cube', and '//other' beside it with a part 'bolt', each declaring its own sections.
+
+    The two disagree wherever a test says they do, which is how what decides is
+    told apart from what happens to come first.
+    """
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //\nparts:\n  cube:\n    type: stl\n"
+        + cube
+        + "dependencies:\n  other:\n    type: local\n    path: other\n"
+        + root_sections
+    )
+    (tmp_path / "cube.stl").write_bytes(STL)
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "partcad.yaml").write_text("parts:\n  bolt:\n    type: stl\n" + bolt + other_sections)
+    (tmp_path / "other" / "bolt.stl").write_bytes(STL)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+# A file type each package implements itself: a render in '//', an export in '//other'.
+SHEET_RENDER = "render:\n  sheet:\n    path: sheet.py\n"
+SHEET_EXPORT = "export:\n  sheet:\n    path: sheet.py\n"
+
+
 @pytest.fixture
 def package(tmp_path, monkeypatch):
     """Specification 2's package: 'export: step:' and 'render: png:', and a README."""
@@ -117,6 +142,104 @@ def test_a_type_a_package_declares_is_held_to_the_section_it_declares_it_in(tmp_
     assert "pc design render -t sheet" in refused.value.message
 
 
+# --- Specification 1: which verb a type is, is each object's to say ------------
+
+
+@pytest.mark.parametrize("verb, written", [("export", [("bolt", "sheet")]), ("render", None)])
+def test_a_qualified_object_is_held_to_its_own_packages_verb(tmp_path, monkeypatch, verb, written):
+    """'//other:bolt' writes '//other's export 'sheet', whatever '//', where the command is typed, says it is."""
+    package = _two_packages(tmp_path, monkeypatch, SHEET_RENDER, SHEET_EXPORT)
+    recorded = Recorded(monkeypatch)
+
+    if written is None:
+        with pytest.raises(JsonRpcError) as refused:
+            render(package, verb=verb, format="sheet", object="//other:bolt")
+        assert "pc design export -t sheet" in refused.value.message
+        assert recorded.files == []
+    else:
+        render(package, verb=verb, format="sheet", object="//other:bolt")
+        assert recorded.files == written
+        assert recorded.warnings == []
+
+
+@pytest.mark.parametrize(
+    "obj, options_package, verb, written",
+    [
+        # The object's package says more than the options package does: '//'
+        # declares 'sheet' a render, and the export '-e //other' brings is not it.
+        ("cube", "//other", "render", [("cube", "sheet")]),
+        ("cube", "//other", "export", None),
+        # And the other way round, with '//' as the options package.
+        ("//other:bolt", "//", "export", [("bolt", "sheet")]),
+        ("//other:bolt", "//", "render", None),
+    ],
+)
+def test_the_objects_package_says_more_than_the_options_package(
+    tmp_path, monkeypatch, obj, options_package, verb, written
+):
+    package = _two_packages(tmp_path, monkeypatch, SHEET_RENDER, SHEET_EXPORT)
+    recorded = Recorded(monkeypatch)
+
+    if written is None:
+        with pytest.raises(JsonRpcError) as refused:
+            render(package, verb=verb, format="sheet", object=obj, options_package=options_package)
+        assert "pc design %s -t sheet" % ("render" if verb == "export" else "export") in refused.value.message
+        assert recorded.files == []
+    else:
+        render(package, verb=verb, format="sheet", object=obj, options_package=options_package)
+        assert recorded.files == written
+
+
+def test_the_object_says_more_than_its_package(tmp_path, monkeypatch):
+    package = _two_packages(
+        tmp_path, monkeypatch, SHEET_RENDER, "", cube="    " + SHEET_EXPORT.replace("\n  ", "\n      ")
+    )
+    recorded = Recorded(monkeypatch)
+
+    render(package, verb="export", format="sheet", object="cube")
+
+    assert recorded.files == [("cube", "sheet")]
+
+
+@pytest.mark.parametrize(
+    "verb, written, passed_over",
+    [
+        (
+            "export",
+            [("bolt", "sheet")],
+            "'sheet' is a render type for the part 'cube' of '//', which is not written: " "pc design render -t sheet",
+        ),
+        (
+            "render",
+            [("cube", "sheet")],
+            "'sheet' is an export type for the part 'bolt' of '//other', which is not "
+            "written: pc design export -t sheet",
+        ),
+    ],
+)
+def test_a_recursive_run_decides_object_by_object_and_says_once_per_package_what_it_passed_over(
+    tmp_path, monkeypatch, verb, written, passed_over
+):
+    package = _two_packages(tmp_path, monkeypatch, SHEET_RENDER, SHEET_EXPORT)
+    recorded = Recorded(monkeypatch)
+
+    render(package, verb=verb, format="sheet", recursive=True)
+
+    assert recorded.files == written
+    assert recorded.warnings == [passed_over]
+
+
+def test_a_recursive_run_nothing_of_which_is_the_verbs_is_refused(tmp_path, monkeypatch):
+    package = _two_packages(tmp_path, monkeypatch, SHEET_RENDER, SHEET_RENDER)
+    recorded = Recorded(monkeypatch)
+
+    with pytest.raises(JsonRpcError) as refused:
+        render(package, verb="export", format="sheet", recursive=True)
+
+    assert refused.value.message == "'sheet' is a render type, not an export one: pc design render -t sheet"
+    assert recorded.files == []
+
+
 def test_a_type_the_built_in_packages_own_is_theirs_wherever_a_package_lists_it(tmp_path, monkeypatch):
     """A 'render: stl:' from before 'export:' existed is the STL export, re-tuned: 'pc design export' writes it."""
     package = _package(tmp_path, monkeypatch, "render:\n  stl:\n    ascii: true\n  svg:\n")
@@ -183,22 +306,40 @@ def test_an_object_named_and_declaring_nothing_of_the_verb_is_said_to_be(package
 
 
 def test_an_option_a_file_type_does_not_read_is_said(package, monkeypatch):
-    """'pc design render -t dxf --style shaded' warns that 'dxf' reads no 'style'."""
+    """'pc design render -t dxf --style shaded' warns that 'dxf' reads no '--style'."""
     recorded = Recorded(monkeypatch)
 
     render(package, verb="render", format="dxf", object="cube", style="shaded")
 
     assert recorded.files == [("cube", "dxf")]
-    assert any("'dxf' reads no 'style'" in warning for warning in recorded.warnings), recorded.warnings
+    assert recorded.warnings == ["'dxf' reads no '--style': it is written without it"]
 
 
-def test_a_view_is_said_by_its_own_name(package, monkeypatch):
+def test_an_option_is_named_as_it_is_typed_and_counted_by_its_names(package, monkeypatch):
+    """'visuals' is only ever asked for as '--no-visuals'; two names are 'them', and one is 'it'."""
     recorded = Recorded(monkeypatch)
 
-    render(package, verb="render", format="mp4", object="cube", view="top", with_ports=True)
+    render(package, verb="render", format="dxf", object="cube", style="shaded", visuals=False)
 
-    assert any("'mp4' reads no 'with_ports'" in warning for warning in recorded.warnings), recorded.warnings
-    assert not any("view" in warning for warning in recorded.warnings), recorded.warnings
+    assert recorded.warnings == ["'dxf' reads no '--no-visuals' or '--style': it is written without them"]
+
+
+def test_a_view_is_said_by_the_name_it_was_asked_by(package, monkeypatch):
+    """'--view' sets two fields of the type, and is one option: 'it', by the name it was typed as."""
+    recorded = Recorded(monkeypatch)
+
+    render(package, verb="export", format="step", object="cube", view="top")
+
+    assert recorded.files == [("cube", "step")]
+    assert recorded.warnings == ["'step' reads no '--view': it is written without it"]
+
+
+def test_a_view_a_type_reads_is_not_said(package, monkeypatch):
+    recorded = Recorded(monkeypatch)
+
+    render(package, verb="render", format="mp4", object="cube", view="top", with_ports=True, with_port_names=False)
+
+    assert recorded.warnings == ["'mp4' reads no '--with-ports' or '--without-port-names': it is written without them"]
 
 
 def test_an_option_the_file_type_reads_is_not_said(package, monkeypatch):
@@ -226,7 +367,7 @@ def test_with_no_type_named_only_an_option_no_type_reads_is_said(tmp_path, monke
     assert recorded.warnings == []
 
     render(package, verb="render", fps=12)
-    assert any("reads 'fps'" in warning for warning in recorded.warnings), recorded.warnings
+    assert recorded.warnings == ["No file type this run writes reads '--fps' (it writes png, svg): it is ignored"]
 
 
 def test_a_file_type_that_says_nothing_of_what_it_reads_is_warned_about_nothing(tmp_path, monkeypatch):
@@ -236,6 +377,52 @@ def test_a_file_type_that_says_nothing_of_what_it_reads_is_warned_about_nothing(
     render(package, verb="render", format="sheet", object="cube", style="shaded", fps=12)
 
     assert recorded.warnings == []
+
+
+# 'dxf' replaced by a script that says nothing of what it reads.
+DXF_REPLACED = "render:\n  dxf:\n    path: dxf.py\n"
+
+
+def test_what_a_type_reads_is_what_the_package_its_script_comes_from_says_object_by_object(tmp_path, monkeypatch):
+    """'//' replaces 'dxf' and says nothing, '//other' keeps PartCAD's: only the bolt is warned about."""
+    package = _two_packages(tmp_path, monkeypatch, DXF_REPLACED, "")
+    recorded = Recorded(monkeypatch)
+
+    render(package, verb="render", format="dxf", recursive=True, style="shaded")
+
+    assert sorted(recorded.files) == [("bolt", "dxf"), ("cube", "dxf")]
+    assert recorded.warnings == ["'dxf' reads no '--style' for the part '//other:bolt': it is written without it"]
+
+
+@pytest.mark.parametrize(
+    "root, other, warned",
+    [
+        # Typed in '//', which keeps PartCAD's 'dxf'; the bolt's package replaced it.
+        ("", DXF_REPLACED, []),
+        # Typed in '//', which replaced it; the bolt's package keeps PartCAD's.
+        (DXF_REPLACED, "", ["'dxf' reads no '--style': it is written without it"]),
+    ],
+)
+def test_what_a_qualified_object_reads_is_its_own_packages_to_say(tmp_path, monkeypatch, root, other, warned):
+    package = _two_packages(tmp_path, monkeypatch, root, other)
+    recorded = Recorded(monkeypatch)
+
+    render(package, verb="render", format="dxf", object="//other:bolt", style="shaded")
+
+    assert recorded.files == [("bolt", "dxf")]
+    assert recorded.warnings == warned
+
+
+def test_what_an_object_that_replaces_a_script_reads_is_what_it_says(tmp_path, monkeypatch):
+    """The object's own 'dxf', which reads the look and not the overlays."""
+    package = _two_packages(
+        tmp_path, monkeypatch, "", "", cube="    render:\n      dxf:\n        path: dxf.py\n        reads: [look]\n"
+    )
+    recorded = Recorded(monkeypatch)
+
+    render(package, verb="render", format="dxf", object="cube", style="shaded", with_ports=True)
+
+    assert recorded.warnings == ["'dxf' reads no '--with-ports': it is written without it"]
 
 
 # --- '--section' --------------------------------------------------------------

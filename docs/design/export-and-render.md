@@ -553,7 +553,13 @@ pc qual sim render -f climbs -t glb :rover                 # the run, to walk ar
   which section its configuration is layered from, now `output.type_section`: a type the built-in packages own is
   theirs wherever a package lists it - a `render: stl:` from before `export:` existed is the STL export, re-tuned, and
   `pc design export` writes it - and a type of a package's own is the section it declares it in. So `pc design export`
-  and `pc design render` together write what `pc render` writes.
+  and `pc design render` together write what `pc render` writes. It is asked **per object**, by the precedence that
+  object's configuration is layered by - the package a `<package>:<type>` names, the built-ins, the object, its own
+  package, the `-e` package - never by where the command was typed (built, in the review of stage 1): a type of a
+  package's own is written for the objects it is of the verb for and passed over for the rest, which is said once per
+  package with the command that writes theirs, and only a run nothing of which is the verb's is refused. A type no
+  object can change - a `<package>:<type>`, a built-in one, a document - is refused before anything is built
+  (`output.fixed_section`).
 - `pc cae export|render` choose the analysis with `--fea`, `--dynamic`, `--thermal`, `--cfd`, combinable, the way
   `pc qual test` chooses subtypes; none of them is every analysis the part declares. `-f` names a scenario and `-i` an
   implementation, as on `pc cae fea`. `-I`/`--impl-param <name>=<value>` is a parameter of the implementation for this
@@ -598,8 +604,12 @@ A file type says which groups it reads, the way a `cae:` type says `reads: [forc
 key, `reads:`, and as groups or as single options of a group, so that a file type that reads one option of a group
 and not the next can say so: a video reads `[camera, look, size, quality, video]` - a size and a quality, and nothing
 `reproducible` would change - and a DXF `[camera, reproducible, overlays]` (built: `output.OPTION_GROUPS`,
-`option_reads`). Like `visuals`, it is the implementing package's word; a type that says nothing reads whatever it is
-handed, as far as PartCAD can tell, and is warned about nothing, which keeps every package of the index as it is.
+`option_reads`). Like `visuals`, it is the implementing package's word: it describes a script, so it is read from the
+declaration that named the script's `path` for that object - the built-in package's, a package's that replaced it,
+the object's own - and not from a layer that only re-tunes it (built: `output.declared_reads`). A type that says
+nothing reads whatever it is handed, as far as PartCAD can tell, and is warned about nothing, which keeps every
+package of the index as it is, and a type whose script was replaced and says nothing again is such a type.
+A warning names an option as it is typed (`--no-visuals`, `--view`).
 The subset and the cut are PartCAD's to do to the shape before any script is handed it, so every type takes them and
 none lists them. Asked for an option it does not read, PartCAD says so, where today the option is handed over and
 silently ignored; with no `-t`, an option is said only when no type the run writes reads it, since `--style shaded`
@@ -973,7 +983,7 @@ Each is a requirement and the scenario that pins it.
     an export carry none.
 13. **A legacy producer is served.** With a plugin that leaves only `video.webm`, `-t mp4 --from 1 --to 3` writes a
     two-second MP4; `--view front` is refused, saying the recording is from one viewpoint and which.
-14. **An unread option is said.** `pc design render -t dxf --style shaded` warns that `dxf` reads no `style`.
+14. **An unread option is said.** `pc design render -t dxf --style shaded` warns that `dxf` reads no `--style`.
 15. **One viewpoint, said once.** A scene's `render: png: viewport_origin` aims `pc design render -t png`,
     `pc qual sim render -t png` and `-t webm` of it, unless the simulation's own `render:` says otherwise.
 16. **Colours are the answer.** A pixel inside a face of `pc cae render -t png` is the colour map's colour for the

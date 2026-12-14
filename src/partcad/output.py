@@ -1514,6 +1514,12 @@ def type_section(ctx, format_name: str, config_objs=(), impl_project=None) -> st
     from that section ('Shape.output_getopts'), 'pc design export|render' hold
     a type to their verb by it, and a run of either that names no type writes
     the declared types it gives that verb ('Project.render_async').
+
+    One section per name is what configurations say today, and not a rule to
+    build on: 'svg' and 'dxf' are to be a type of each verb under one name
+    ('docs/design/export-and-render.md', "A type can be both"), where the verb
+    chooses between the two declarations rather than being held to one. So it
+    is asked per object and per run, and its answer is kept by nobody.
     """
     if impl_project is not None:
         for candidate in SECTIONS:
@@ -1535,66 +1541,139 @@ def type_section(ctx, format_name: str, config_objs=(), impl_project=None) -> st
     return EXPORT
 
 
-def declared_by(project, section: str, format_name: str, key):
+def declared_by(project, section: str, format_name: str, key, config_obj=None):
     """What 'project' itself says of 'key' for a file type of 'section', or None.
 
     Read from that package's own configuration rather than from the layered
     options, in both sections a file type is read from, owning section last, so
     that what the owning section states wins, 'false' included, and only what
     it leaves unsaid is the other section's (see 'Implementation._declared').
+    'config_obj' is the configuration to read instead of the package's own: an
+    object's, where the object itself declares the implementation.
     """
-    if project is None:
-        return None
+    if config_obj is None:
+        if project is None:
+            return None
+        config_obj = project.config_obj
     value = None
     for section_name in config_sections(section):
-        section_obj = project.config_obj.get(section_name)
+        section_obj = config_obj.get(section_name)
         if isinstance(section_obj, dict):
-            stated = normalize(section_obj.get(format_name)).get(key)
+            declaration = normalize(section_obj.get(format_name))
+            stated = declaration.get(key) if isinstance(declaration, dict) else None
             if stated is not None:
                 value = stated
     return value
 
 
-def implementer_of(ctx, format_name: str, section: str, projects=(), impl_project=None):
-    """The package whose script writes a file type, worked out from the declarations alone.
+def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_project=None):
+    """Where the script that writes a file type for an object is chosen: '(project, configuration)'.
 
-    The layers 'Shape.output_getopts()' merges, lowest first: the built-in
-    package, the package a '<package>:<type>' name points at, then 'projects'
-    (the options package, the object's package), and the top one that names a
-    'path' - or the 'package' it says the path is in - is who implements it,
-    as 'output.stamp()' records it. Nothing is built and no script is fetched,
-    so it can be asked before a run, of a type a run will only name.
+    'layers' are what 'Shape._output_getopts()' merges above the built-in
+    package, lowest first, each a project and the configuration it states: the
+    options package's, the object's package's, and the object's own (with its
+    package as the project). A '<package>:<type>' name puts that package
+    directly above the built-in one. The top layer that names a 'path' is the
+    one whose script is run, and with none, the built-in package's. A layer
+    whose 'path' is in another package ('package:') still chose that script,
+    and what it says of the script is what it reads; nothing is looked for in
+    the other package, whose declaration of the same name may be another
+    script's. Nothing is built and no script is fetched, so it is asked of an
+    object before its file is written.
     """
-    implementer = builtin_project(ctx, section)
-    for project in (impl_project, *projects):
-        if project is None:
+    builtin = builtin_project(ctx, section)
+    found = (builtin, builtin.config_obj if builtin is not None else None)
+    stack = ([(impl_project, impl_project.config_obj)] if impl_project is not None else []) + list(layers)
+    for project, config_obj in stack:
+        if not isinstance(config_obj, dict):
             continue
         for section_name in config_sections(section):
-            section_obj = project.config_obj.get(section_name)
-            if not isinstance(section_obj, dict) or format_name not in section_obj:
-                continue
-            declaration = normalize(section_obj[format_name])
-            if declaration.get("path"):
-                named = declaration.get("package")
-                implementer = ctx.get_project(named) if named else project
-    return implementer
+            section_obj = config_obj.get(section_name)
+            declaration = normalize(section_obj.get(format_name)) if isinstance(section_obj, dict) else None
+            if isinstance(declaration, dict) and declaration.get("path"):
+                found = (project, config_obj)
+    return found
 
 
-def declared_reads(ctx, format_name: str, projects=(), impl_project=None) -> Optional[frozenset]:
-    """The options of one run a file type reads, as its implementing package says ('option_reads').
+def declared_reads(ctx, format_name: str, layers=(), impl_project=None) -> Optional[frozenset]:
+    """The options of one run a file type reads for one object, as whoever ships its script says ('option_reads').
 
-    None where that package says nothing, which is every file type a package
-    declared before there was a 'reads:': PartCAD cannot tell what such a script
-    ignores, and says nothing about it.
+    'reads' describes a script, so it is read where the script's 'path' was
+    resolved from for this object ('implementing_layer'), as the script's
+    requirements are - the built-in package's, a package's that replaced it, or
+    the object's own. None where that declaration says nothing, which is every
+    file type declared before there was a 'reads:', and every built-in type a
+    package replaced with a script of its own and said nothing more: PartCAD
+    cannot tell what such a script ignores, and says nothing about it.
 
-    'projects' are in the order 'implementer_of' layers them, lowest first;
-    which section the type is of is asked of them the other way round, the
-    object's package before the options package, as 'Shape' asks it.
+    Which section the type is of is asked of the layers the other way round,
+    the object before its package before the options package, as 'Shape' asks.
     """
-    configs = [p.config_obj for p in reversed(tuple(projects)) if p is not None]
-    section = type_section(ctx, format_name, configs, impl_project)
-    implementer = implementer_of(ctx, format_name, section, projects, impl_project)
-    return option_reads(declared_by(implementer, section, format_name, READS_KEY))
+    layers = tuple(layers)
+    section = type_section(ctx, format_name, [config for _, config in reversed(layers)], impl_project)
+    project, config_obj = implementing_layer(ctx, format_name, section, layers, impl_project)
+    return option_reads(declared_by(project, section, format_name, READS_KEY, config_obj))
+
+
+def object_configs(project) -> list:
+    """A package's configuration and every object's it declares: everywhere a file type may be declared."""
+    configs = [project.config_obj]
+    for kind in ("sketches", "parts", "assemblies", "scenes"):
+        declarations = project.config_obj.get(kind)
+        if isinstance(declarations, dict):
+            configs.extend(config for config in declarations.values() if isinstance(config, dict))
+    return configs
+
+
+def fixed_section(ctx, format_name: str, impl_project=None, projects=()) -> Optional[str]:
+    """The section a file type is of whatever object it is written for, or None where that is the object's to say.
+
+    A '<package>:<type>' name is that package's; a type the built-in packages
+    implement is theirs wherever it is listed ('type_section'); and a document
+    PartCAD writes (a README, an instruction book) is a render, unless one of
+    'projects', or an object of theirs, implements it with a script of its own.
+    Anything else is decided per object, by its own layers.
+    """
+    if impl_project is not None:
+        return type_section(ctx, format_name, (), impl_project)
+    section = section_of(ctx, format_name)
+    if section is not None:
+        return section
+    if format_name in NON_WRAPPER_FORMATS:
+        for project in projects:
+            if project is None:
+                continue
+            for config_obj in object_configs(project):
+                for candidate in SECTIONS:
+                    section_obj = config_obj.get(candidate)
+                    if format_name in format_names(section_obj) and not is_document_format(format_name, section_obj):
+                        return None
+        return RENDER
+    return None
+
+
+class VerbTally:
+    """What a run held to a verb wrote, and what it passed over as the other verb's, across its packages.
+
+    Filled by 'Project.render_async(tally=...)' one object at a time, because
+    which verb a type is of, and what its script reads, is each object's own
+    layers' to say; read once the run is over by whoever asked, to refuse what
+    nothing in the run was of this verb and to say what was passed over.
+    """
+
+    def __init__(self, verb: str):
+        self.verb = verb
+        # (package, kind, name, file type, the options its script reads or None)
+        self.written = []
+        # package -> [(kind, name, file type, the section it is of there)]
+        self.passed_over = {}
+        self.documents = 0
+
+    def write(self, package: str, kind: str, name: str, format_name: str, reads) -> None:
+        self.written.append((package, kind, name, format_name, reads))
+
+    def pass_over(self, package: str, kind: str, name: str, format_name: str, section: str) -> None:
+        self.passed_over.setdefault(package, []).append((kind, name, format_name, section))
 
 
 def builtin_part_type(ctx, name):

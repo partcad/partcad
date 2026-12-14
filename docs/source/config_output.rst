@@ -98,8 +98,12 @@ script, and declaring or changing it writes nothing again: it is in no cache key
 ``reads`` says which options of one run the script reads, so that a run asking
 it for one it does not read says so rather than handing it over to be ignored:
 ``pc design render -t dxf --style shaded`` draws the DXF it always drew, and
-warns that ``'dxf' reads no 'style'``. Each entry is a group of options, as the
-command line offers them, or one option of a group:
+warns that ``'dxf' reads no '--style'``. It describes a script, so it is read
+from the declaration that names the script's ``path`` for that object: a
+package, or an object, that writes a file type with a script of its own says
+what that script reads, and one that says nothing is warned about nothing. Each
+entry is a group of options, as the command line offers them, or one option of
+a group:
 
 - ``camera``: ``viewport_origin``, ``viewport_up``, ``turn`` (``--view``,
   ``--viewport-origin``, ``--viewport-up``, ``--turn``);

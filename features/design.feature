@@ -64,4 +64,4 @@ Feature: `pc design export` and `pc design render`, and the names they had befor
     When I run "pc --no-ansi -p $PARTCAD_ROOT/examples design render --package //feature_export -t dxf --style shaded -O ./rendered :bolt"
     Then the command should exit with a status code of "0"
     Then a file named "rendered/bolt.dxf" should be created
-    And STDERR should contain "'dxf' reads no 'style'"
+    And STDERR should contain "'dxf' reads no '--style'"

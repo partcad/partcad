@@ -1760,8 +1760,16 @@ Object commands
   ``--speed``, ``--append``, ``--preset``) and **documents** (``--ignore-manufacturability``). Each of them is
   also a field of the file type in ``partcad.yaml``, and a file type says which of them it reads (``reads:``, see
   :ref:`output-files`). Asked for one it does not read, the run says so, rather than handing it over to be
-  ignored -- ``pc design render -t dxf --style shaded`` draws the DXF and warns ``'dxf' reads no 'style'``.
-  With no ``-t``, an option is said only when no type the run writes reads it.
+  ignored -- ``pc design render -t dxf --style shaded`` draws the DXF and warns ``'dxf' reads no '--style'``.
+  With no ``-t``, an option is said only when no type the run writes reads it. What a file type reads is what the
+  declaration that chose its script says -- a package or an object that replaces PartCAD's ``dxf`` with a script of
+  its own says it again, or nothing is said about it.
+
+  Which of the two commands writes a file type is each object's to say, by the configuration it is written with:
+  the object's own, then its package's, then the ``-e`` package's, under the package a ``-t <package>:<type>``
+  names and PartCAD's own types, which are what they are wherever they are listed. So ``pc design export -t sheet
+  -r`` writes the ``sheet`` of every object it is an export of, and says once per package which objects it passed
+  over and the command that writes theirs; a run nothing of which is an export is refused, naming that command.
 
   ``--section AXIS=FROM:TO`` cuts the object to a box before it is drawn, in millimetres in the frame of its
   root -- ``--section z=0:10`` keeps what lies between those two planes -- and is repeated, or comma-separated

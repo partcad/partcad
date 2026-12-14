@@ -1498,13 +1498,60 @@ def test_a_type_a_package_implements_reads_what_that_package_says_and_not_the_bu
         name = "//replacing"
         config_obj = {"render": {"png": {"path": "my_png.py"}}}
 
-    assert output.declared_reads(ctx, "png", [Replacing()]) is None
+    assert output.declared_reads(ctx, "png", [(Replacing(), Replacing.config_obj)]) is None
 
     class Retuning:
         name = "//retuning"
         config_obj = {"render": {"png": {"size": "64x64"}}}
 
-    assert output.declared_reads(ctx, "png", [Retuning()]) == output.declared_reads(ctx, "png")
+    assert output.declared_reads(ctx, "png", [(Retuning(), Retuning.config_obj)]) == output.declared_reads(ctx, "png")
+
+
+def test_what_a_type_reads_is_read_from_the_top_layer_that_chose_its_script(ctx):
+    """The layers are the options package's, the package's and the object's, lowest first, as 'Shape' merges them."""
+
+    class Package:
+        name = "//package"
+        config_obj = {"render": {"png": {"path": "my_png.py", "reads": ["size"]}}}
+
+    package = (Package(), Package.config_obj)
+    # The object's own script, which says what it reads, over its package's.
+    shape = (Package(), {"type": "stl", "render": {"png": {"path": "obj_png.py", "reads": ["look"]}}})
+    assert output.declared_reads(ctx, "png", [package, shape]) == output.option_reads(["look"])
+    # An object that only re-tunes the package's script reads what the package says it does.
+    retuned = (Package(), {"type": "stl", "render": {"png": {"size": "64x64", "reads": ["video"]}}})
+    assert output.declared_reads(ctx, "png", [package, retuned]) == frozenset({"size"})
+    # A package's script under the options package's: the package's is the one that runs.
+    assert output.declared_reads(ctx, "png", [shape, package]) == frozenset({"size"})
+
+
+def test_a_qualified_types_package_is_a_layer_under_the_rest(ctx):
+    class Named:
+        name = "//named"
+        config_obj = {"export": {"sheet": {"path": "sheet.py", "reads": []}}}
+
+    assert output.declared_reads(ctx, "sheet", (), Named()) == frozenset()
+    replacing = (Named(), {"export": {"sheet": {"path": "mine.py"}}})
+    assert output.declared_reads(ctx, "sheet", [replacing], Named()) is None
+
+
+def test_a_type_is_fixed_whatever_the_object_only_where_no_object_can_say_otherwise(ctx):
+    class Named:
+        name = "//named"
+        config_obj = {"render": {"sheet": {"path": "sheet.py"}}}
+
+    class Declaring:
+        name = "//declaring"
+        config_obj = {"parts": {"cube": {"type": "stl", "export": {"pdf": {"path": "drawing.py"}}}}}
+
+    assert output.fixed_section(ctx, "sheet", Named()) == output.RENDER
+    assert output.fixed_section(ctx, "png") == output.RENDER
+    assert output.fixed_section(ctx, "step") == output.EXPORT
+    # A type packages declare for themselves is each object's to say.
+    assert output.fixed_section(ctx, "sheet") is None
+    # A document PartCAD writes is a render - unless something here writes it with a script.
+    assert output.fixed_section(ctx, "pdf") == output.RENDER
+    assert output.fixed_section(ctx, "pdf", None, [Declaring()]) is None
 
 
 @pytest.mark.parametrize("section", [output.EXPORT, output.RENDER, output.CAE, output.SIMULATE])

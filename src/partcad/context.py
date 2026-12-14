@@ -2303,6 +2303,7 @@ class Context:
         compound=False,
         verb=None,
         section=None,
+        tally=None,
     ):
         if project_path is None:
             project_path = self.get_current_project_path()
@@ -2319,6 +2320,7 @@ class Context:
             compound=compound,
             verb=verb,
             section=section,
+            tally=tally,
         )
 
     def render(
