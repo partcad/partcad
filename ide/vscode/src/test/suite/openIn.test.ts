@@ -60,7 +60,7 @@ suite('Opening an object in another application', () => {
     test('a drawing is told apart from the rest of its kind', () => {
         assert.strictEqual(contextOf('dxf', ITEM_TYPE_SKETCH, '/pkg/outline.dxf'), 'sketchDrawing');
         assert.strictEqual(contextOf('svg', ITEM_TYPE_SKETCH, '/pkg/outline.svg'), 'sketchWithCode');
-        // A script sketch has a file the tree does not open for editing, and PartCAD can still draw it.
+        // A script sketch is told apart from a drawing: PartCAD draws it before it is handed over.
         assert.strictEqual(contextOf('cadquery', ITEM_TYPE_SKETCH, undefined, '/pkg/slot.py'), 'sketchScript');
         assert.strictEqual(contextOf('build123d', ITEM_TYPE_SKETCH, undefined, '/pkg/slot.py'), 'sketchScript');
         // One with no file of its own has nothing to open.
