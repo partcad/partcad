@@ -437,3 +437,12 @@ def test_another_error_is_not_retried_as_the_older_method(monkeypatch):
     with pytest.raises(Exception, match="refused"):
         service.run(None, "design.export", {}, older="render.objects")
     assert connection.asked == ["design.export"]
+
+
+def test_what_is_written_is_said_on_standard_error(answered, tmp_path):
+    """E5: standard output is the command's answer, and a 'Wrote' line there is in the way of whoever reads it."""
+    result = CliRunner().invoke(cli, ["--no-ansi", "cae", "export", "-t", "inp", "-O", str(tmp_path), ":b"])
+
+    assert result.exit_code == 0, result.output
+    assert "Wrote %s" % (tmp_path / "bracket.fea.loaded.inp") in result.stderr
+    assert "Wrote" not in result.stdout

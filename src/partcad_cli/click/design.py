@@ -89,9 +89,13 @@ def design_options(verb: str):
     return decorate
 
 
-def design_command(cli_ctx, verb: str, kwargs: dict):
+def design_command(cli_ctx, verb: str, method: str, kwargs: dict):
     """Send the request of 'pc design <verb>' to the daemon, which writes the files and reports them.
 
+    'method' is the daemon's for the verb, 'design.<verb>', named by the command
+    itself: the boundary between the CLI and the daemon is read off each
+    command's literals (tests/partcad_cli/unit/test_command_boundary.py), and
+    one shared function holding both would credit each command with both.
     'kwargs' is every option the command was given, as click hands them over;
     each group takes its own out, and one that no group takes is a command
     offering an option it never sends, which is a mistake here rather than the
@@ -102,9 +106,6 @@ def design_command(cli_ctx, verb: str, kwargs: dict):
         params.update(take(kwargs))
     if kwargs:
         raise click.ClickException("pc design %s does not send: %s" % (verb, ", ".join(sorted(kwargs))))
-    # Each by name, as the boundary between the CLI and the daemon is read
-    # (see tests/partcad_cli/unit/test_command_boundary.py).
-    if verb == EXPORT:
-        run(cli_ctx, "design.export", params, needs_context=True, older="render.objects")
-    else:
-        run(cli_ctx, "design.render", params, needs_context=True, older="render.objects")
+    if method != "design.%s" % verb:
+        raise click.ClickException("pc design %s asks the daemon for %s, which is another verb's" % (verb, method))
+    run(cli_ctx, method, params, needs_context=True, older="render.objects")

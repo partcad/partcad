@@ -29,4 +29,4 @@ def cli(cli_ctx, **kwargs):
     export`; the verb is what holds `-t` to the types of `render:`, and what
     tells the daemon to say which options a file type does not read.
     """
-    design_command(cli_ctx, RENDER, kwargs)
+    design_command(cli_ctx, RENDER, "design.render", kwargs)

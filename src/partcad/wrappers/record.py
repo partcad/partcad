@@ -44,11 +44,11 @@ The fields, the steps and the limits an analysis's record holds are a later
 stage's (6): the manifest has room for them, and nothing here writes them yet.
 
 A record needs a PartCAD that makes one: this module is part of PartCAD, in
-its wrappers, and is there for an implementation to import only from the
-release that introduced records (a package that imports it says so with its
-'partcad:' floor). Handed no directory - run by an older wrapper of this
-release, or outside PartCAD - 'Record' keeps nothing and writes nothing, and
-the implementation goes on writing its model exactly as it did.
+its wrappers, from the release that introduced records on - an implementation
+that imports it says so with its package's 'partcad:' floor, and on an older
+release the import fails. Handed no directory - run outside PartCAD - 'Record'
+keeps nothing and writes nothing, and the implementation writes its model as
+it would have.
 
 Standard library only: it is imported in the CAE sandbox (through 'cae_support')
 and in a simulation plugin's, which has no OCP.

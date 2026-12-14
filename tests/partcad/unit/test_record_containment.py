@@ -506,3 +506,32 @@ def test_a_source_on_another_drive_is_not_inside_the_record(monkeypatch):
 
     monkeypatch.setattr(os.path, "commonpath", across_drives)
     assert record._inside("D:\\work\\job.inp", "C:\\state\\rec") is False
+
+
+@pytest.mark.parametrize("name", ["../secret", "a/../../secret", "/etc/hostname", "", "a//b"])
+def test_a_name_that_leads_out_of_the_record_opens_nothing(tmp_path, name):
+    """R1: read by a name that climbs, a file beside the record - there, readable - came back as the record's."""
+    (tmp_path / "secret").write_text("not the record's")
+    rec = tmp_path / "rec"
+    (rec / "a").mkdir(parents=True)
+
+    assert records.read_kept(str(rec), name) is None
+    assert records.open_kept(str(rec), name) is None
+    assert not records.is_kept_file(str(rec), name)
+
+
+def test_several_kept_files_are_each_written_under_its_own_name(tmp_path):
+    """R8: two files of one type were written as one, '<stem>.<type>', and the second was lost."""
+    rec = tmp_path / "rec"
+    rec.mkdir()
+    (rec / "a.inp").write_text("a")
+    (rec / "b.inp").write_text("b")
+    _manifest(rec, {"inp": ["a.inp", "b.inp"]})
+
+    kept, _problems = records.files_of(str(rec), records.read(str(rec)), "inp")
+
+    assert records.exported("s", "inp", kept) == {
+        "stem": "s",
+        "whole": True,
+        "files": [("a.inp", "a.inp"), ("b.inp", "b.inp")],
+    }

@@ -4356,10 +4356,11 @@ class Shape(ShapeConfiguration):
                     else:
                         result = None
                         records.empty(record)
-                        # Named in a copy of the request, the question asked:
-                        # where this machine keeps it is no part of the question,
-                        # which is worked out of the request it was asked with.
-                        request = {**request, records.KEY: record}
+                        # Named once the key is worked out (above), so that where
+                        # this machine keeps it is in no key: the same question
+                        # asked on another machine, or with another state
+                        # directory, is the same question.
+                        request[records.KEY] = record
                         result = await self._run_implementation_async(ctx, impl, script, request, final_filepath)
 
                     if result is None:

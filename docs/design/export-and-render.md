@@ -298,6 +298,22 @@ directory was already cached whole; `wrapper_simulate` now names it to the plugi
 keeps files in it the same way. In a container the record is mounted (`input_dirs`, `output_dirs`); a sandbox that
 is sent files carries it behind `--request-paths` and gets it back through `request_paths.written`.
 
+What this cost, said plainly (the review of part A found it said otherwise): **every analysis's and every
+simulation's cache key moved once**, with this stage. Nothing the user writes went into a key - `keeps:` is in none,
+and a run with no `-I` hands its implementation the request it handed before - but the record writer is one of the
+wrappers each such key covers (`source_key.wrappers_key`), and `wrapper_simulate` raised its version (1 to 2, which
+said the same thing a second time), so the first run of each after upgrading is a run, not a read.
+`cache_artifacts.VERSION` stays 1 although an analysis's entry changed layout (`files/model` to
+`directory/partcad-model<ext>`): safe only because of that move, and said where the version is. And `record.py` is
+importable only from this release on: a solver package that keeps files raises its `partcad:` floor to it
+([11.5](#115-the-order-they-move-in)); one that does not import it goes on working with any release.
+
+Hardened in the review of part A: everything PartCAD reads or writes in a record after its implementation ran
+goes through no link and opens only a regular file (`records.open_kept`, `records.put`); the manifest is read
+strictly and a malformed one keeps nothing, said once; a record too large for a cache entry keeps the model and the
+manifest in it and says so, and an export of a kept type then runs again; the record writer refuses two sources
+under one name and copies a directory without its links or anything not a file or a directory.
+
 ### 3.3 The matrix
 
 | | **export** - for the next tool | **render** - for a person |
@@ -845,16 +861,20 @@ Method names mirror the commands, as the registry says they do:
   builds nothing, so it is asked whenever the dialog opens. `render.formats`, which answers for one package, stays.
 - `live: true` on a render asks for the feed's events ([4.3](#43-a-feed-is-live-and-its-frames-live-in-the-cache)).
 - Built in stage 1: `verb` and `section` on `render.objects`, each sent only when it says something, so that `pc
-  render`, `pc export` and every older client are answered as they were. The six method names of the table are not
-  registered yet; `pc design export|render` send `render.objects`, which a daemon from before the verb answers as it
-  always did. **Stage 3 registers all six** (`design.export|render`, `cae.export|render`, `qual.sim.export|render`),
-  when the body becomes one over three subjects (decided in the review of stage 1).
+  render`, `pc export` and every older client are answered as they were. None of the six method names of the table
+  was registered in stage 1; `pc design export|render` sent `render.objects`, which a daemon from before the verb
+  answers as it always did. The six were to be registered in stage 3, when the body becomes one over three subjects
+  (decided in the review of stage 1); stage 3 registers four and stage 4 the two renders (decided in the review of
+  stage 3 part A, below).
 - Built in stage 3 (part A): `design.export`, `design.render`, `cae.export` and `qual.sim.export` are registered.
   The first two are `render.objects` with the verb set (`render.inline` when `inline` is); `pc design export|render`
   send them and fall back to `render.objects` on a daemon that answers `-32601`. The two exports answer with every
   file of the type as an attachment and its name, and take and return no daemon path. `cae.render` and
-  `qual.sim.render` are not registered yet: they have no body before the renders of stage 4, and a registered name
-  that answers nothing is one a client can call.
+  `qual.sim.render` are registered with stage 4 (decided in the review of part A): they have no body before the
+  renders of that stage, and a registered name that answers nothing is one a client can call. In the review of
+  part A, `inline` was made to return every file a type wrote (`beside`, beside the one `filename` names), and an
+  export's answer one entry per run - `{stem, whole, files, model}` - out of which a client composes every name it
+  writes (`partcad_utils.exported_names`).
 - `render.objects`, `render.inline`, `render.formats` and `export.part|assembly|scene` stay, answering as they do
   today; `cae.analyze` and `qual.simulate` keep `inline`, so an older extension still gets its model, its pictures and
   its recording. The protocol stays additive: a parameter is sent only when it says something.
@@ -928,9 +948,14 @@ of every rule lives:
 - **the verdicts**, so that a limit is reported by every solver as the same structure: the quantity, its peak, the
   limit, the unit, and *where* on the part the peak is. Today the peak is a sentence in a warning and `where` is a
   label; the place is what lets a finding be pinned on the model, and the numbers are what the legend
-  ([5.1](#51-the-legend-of-an-analysis)) prints (built in stage 3: `cae_support.verdict` and `yields`,
-  `safety_factor`, `displacement`, `frequency`, `temperature`, `flow_not_settled`, each a finding with `kind`,
-  `quantity`, `peak`, `limit`, `unit`, `message` and `where`, or `None`);
+  ([5.1](#51-the-legend-of-an-analysis)) prints (built in stage 3 and reworked in the review of part A to be the
+  packages' own findings, so that moving the packages onto them changes no message: `cae_support.verdict`, `stress`
+  (`yields`, `safety_factor`), `displacement`, `temperature`, `frequency`, `velocity`, `pressure_drop`,
+  `flow_rate`, `turbulent`, `flow_not_settled`, `nothing_covered`, `unmatched_surfaces`. Each is a package's finding
+  - `severity`, `message`, `where` a label, `limit` the parameter that decided it - with the numbers added as
+  `kind`, `quantity`, `peak`, `threshold`, `unit` and `at`, a point; `limit` keeps the meaning the packages gave it,
+  so the number a legend prints is `threshold`. A measured value that is not finite is an ERROR of its own
+  (`cannot_judge`), where a NaN passed every check: a change of verdict, in the corrections below);
 - **a feed writer** beside `wrapper_simulate.py`: frames written as they are made, atomically, into the spool.
 
 The material's *name* never reaches a solver, only its numbers; the legend takes the name from the core, which
@@ -1163,7 +1188,7 @@ Each stage ships on its own and leaves everything before it working. The documen
 |---|---|---|---|
 | 1 | **The commands.** `pc design export\|render\|cam`; `pc render`, `pc export`, `pc cam` hidden; verbs held to; the option groups as modules; `--section`; `verb` on the daemon; `nickname` in the schema; `launch_config` reads both spellings; the corrections below | `partcad_cli`, `operations.py`, `launch_config.py`, `schema/partcad.json` | specifications 1-3, 14, 21; `test_command_help`, `test_command_boundary`, `test_param_option` |
 | 2 | **What a design's picture carries.** The credit line; `svg` and `dxf` as exports with their layers and metadata, and flattened as renders; everything under `examples/` rendered again | `builtin/render`, `builtin/export`, `wrappers`, `examples/` | 4, 12 |
-| 3 | **Records and exports.** An analysis caches a directory with a manifest; `keeps:`; `-I`/`--impl-param` on the new commands; `pc cae export`, `pc qual sim export`; the six method names of section 9; the record writer and the verdicts in `cae_support` | `shape.py`, `simulation.py`, `cache_artifacts.py`, `cae_support.py`; `keeps` in the eight plugins | 7, 8 |
+| 3 | **Records and exports.** An analysis caches a directory with a manifest; `keeps:`; `-I`/`--impl-param` on the new commands; `pc cae export`, `pc qual sim export`; four of the six method names of section 9 (the two renders with stage 4); the record writer and the verdicts in `cae_support` | `shape.py`, `simulation.py`, `cache_artifacts.py`, `cae_support.py`; `keeps` in the eight plugins | 7, 8 |
 | 4 | **Renders of what there is.** The sheet of a run from its two pictures; a recorded WebM trimmed, transcoded and sampled; the coloured GLB as a picture with the verdict in its legend; the FFmpeg backend | `builtin/render`, `raster_scene.py`, `video_encode.py` | 10, 13, 16; no plugin changes |
 | 5 | **Feeds.** `partcad_utils.feed`; frames live out of a sandbox and out of a container (`collect`); frames as cache entries; posing; pictures and video out of a run's key; animated `glb` | `simulation.py`, `wrapper_simulate.py`, `runtime_python.py`, `containers`, `container_service.py`, `builtin/render`; the two simulation plugins | 5, 6, 9, 15, 17 |
 | 6 | **Fields, not colours.** The result record; fields, limits and modes; the legend with the material; `vtu` and `csv` | `cae_support.py`, `builtin/render`; the six solver packages | 11, 16 |
@@ -1189,6 +1214,9 @@ Each stage starts when the review of the one before it says so.
 | CalculiX is said to be the default CFD implementation; OpenFOAM is | `partcad-cae-calculix/README.md` | 3 |
 | The `supply_*` and `prices` tests replaced `partcad` with a fake package and reached the real `partcad.supply_quote` through it, which works only when a test before them in the same worker imported it - an order dependence CLAUDE.md forbids, hidden by the order a serial run happens to keep (found in the review of the stage 1 fixes) | `tests/partcad_service_json_rpc/test_operations.py` (`install_fake_supply`) | 1 |
 | A video whose frame row is not a multiple of four bytes - `--size 480p`, 854 pixels of RGB, 2562 bytes - comes out sheared, credit or not (found in stage 2): `rawvideoparse` takes a row of `format=rgb` to be padded to four bytes, 2564, while the frames are written packed, so every row starts two bytes later than the one above it; and `decode_frames` reads `width*height*3` bytes a frame from a `video/x-raw,format=RGB` that GStreamer pads the same way, so it shears what it reads back too. A few lines, and the encoder half tried: `plane-strides=<width*3>` on both `rawvideoparse` elements (the new frames and the prefix) makes an 854-wide frame of vertical stripes come back vertical; `decode_frames` reads rows of `width*3` rounded up to four and drops the padding. A width whose RGB row is a multiple of four - 640, 1280, 1920 - was never affected | `src/partcad/builtin/render/video_encode.py` (`Pipeline.argv`, `decode_frames`) | 4 |
+| `test_upgrade_never_touches_the_package_graph` ran `pc upgrade`'s real hook, which stops every PartCAD daemon of the user in every state directory: three daemons alive, that one test run, none alive, and an export in flight died with "the PartCAD service closed the connection" (found in the review of stage 3 part A) | `tests/partcad_cli/unit/test_upgrade.py` | 3 |
+| Stage 3 part A was said, in its commits and its documentation, to change no cache key ("in no cache key", "asked as it always was"); every analysis's and simulation's key moved, once (found in the review of part A) | this record, 3.2 | 3 |
+| A solver that answered NaN passed every limit: each package compares with `>` or `<`, and a NaN compares false - but Elmer's thermal and dynamic checks are written the other way round and failed it, with "nan C" in the sentence. Decided in the review of stage 3 part A: a measured value that is not a finite number is an ERROR of its own, "its answer cannot be judged", written as plain JSON (`cae_support.cannot_judge`). A deliberate change of verdict, made in every package as it moves onto the shared verdicts (part B) | `cae_support`; the six solver packages | 3 |
 | The MCP server's `render` tool has no `credit` parameter, so an agent cannot ask it for a picture without the line - which is what anything that measures a picture asks for (found in the review of stage 2) | `src/partcad_client/mcp_server` | 8 |
 
 ## 18. Open questions

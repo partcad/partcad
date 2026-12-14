@@ -518,3 +518,37 @@ def test_an_analysis_keeps_its_files_in_a_record_that_comes_back(server, tmp_pat
     assert answer["success"] is True, answer.get("exception")
     assert (record_dir / "job.inp").read_text() == "*NODE\n"
     assert records.read(str(record_dir))["kept"] == {"inp": ["job.inp"]}
+
+
+def test_wrapper_export_takes_the_request_s_paths_off_before_the_package_groups(tmp_path):
+    """X1: read the other way round, '--package-dir 0 <dir>' was taken for a second file to write."""
+    import subprocess
+
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "rec").mkdir()
+    (tmp_path / "impl.py").write_text(
+        "import json\n"
+        "def process(path, request):\n"
+        "    with open(path, 'w') as f:\n"
+        "        json.dump({'record': request.get('record'), 'package_dir': request.get('package_dir')}, f)\n"
+        "    return {'success': True}\n"
+    )
+    from partcad import output
+
+    request = {"record": str(tmp_path / "rec")}
+    command = [
+        os.path.join(WRAPPERS, "wrapper_export.py"),
+        str(tmp_path / "out.json"),
+        str(tmp_path),
+        str(tmp_path / "impl.py"),
+    ]
+    command += [output.PACKAGE_DIR_ARGUMENT, "0", str(tmp_path / "pkg")]
+    command = request_paths.carry(command, request, ["record"])
+
+    ran = subprocess.run([sys.executable, *command], input=shape_envelope.serialize(request), capture_output=True)
+
+    assert ran.returncode == 0, ran.stderr.decode(errors="replace")
+    assert json.loads((tmp_path / "out.json").read_text()) == {
+        "record": str(tmp_path / "rec"),
+        "package_dir": str(tmp_path / "pkg"),
+    }

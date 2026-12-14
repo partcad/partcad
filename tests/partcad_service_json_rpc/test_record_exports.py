@@ -11,6 +11,7 @@ and a fixture plugin that keep files - no solver and no simulator.
 """
 
 import asyncio
+import json
 import os
 import sys
 
@@ -650,3 +651,190 @@ def test_a_record_too_large_for_the_cache_keeps_the_analysis_cached_and_says_so(
     answer = _export(session, format="inp", scenario="loaded")
     assert fake.runs == ["fea", "fea"]
     assert len(_written(answer, "inp")["bracket.fea.loaded.inp"]) > 256 * 1024
+
+
+# --- The surviving mutants of the review of stage 3 part A (P12) --------------------
+
+
+def _cached_session(root, monkeypatch, tmp_path, state="state"):
+    import types
+
+    from partcad.cache import Cache
+
+    session = _session(root, monkeypatch)
+    session.partcad_ctx.cache_artifacts = Cache(
+        "artifacts",
+        types.SimpleNamespace(
+            cache=True,
+            internal_state_dir=str(tmp_path / "cache"),
+            cache_min_entry_size=1,
+            cache_max_entry_size=10 * 1024 * 1024,
+        ),
+    )
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(tmp_path / state))
+    return session
+
+
+def _analyse(session):
+    shape = session.partcad_ctx.get_part("//:bracket")
+    return asyncio.run(shape.analyze_async(session.partcad_ctx, "fea", scenario="loaded"))
+
+
+def test_a_record_is_emptied_before_the_cache_is_asked(solver, monkeypatch, tmp_path):
+    """S1: what an earlier run left in the record is not this run's, read from the cache or not."""
+    root, fake = solver
+    session = _cached_session(root, monkeypatch, tmp_path)
+    record_at = _analyse(session)[records.KEY]
+    (tmp_path / "state").joinpath(os.path.relpath(record_at, tmp_path / "state"), "stale.txt").write_text("old")
+
+    again = _analyse(session)
+
+    assert fake.runs == ["fea"]
+    assert "stale.txt" not in os.listdir(again[records.KEY])
+
+
+def test_what_a_failed_read_put_back_is_removed_before_the_run(solver, monkeypatch, tmp_path):
+    """S2: a hit dismissed after it was put back - the model missing - leaves nothing of itself behind."""
+    root, fake = solver
+    session = _cached_session(root, monkeypatch, tmp_path)
+    _analyse(session)
+    fake.keep = ("inp",)
+    real = records.is_kept_file
+    monkeypatch.setattr(
+        records,
+        "is_kept_file",
+        lambda directory, name: False if name.startswith(records.MODEL_STEM) else real(directory, name),
+    )
+
+    again = _analyse(session)
+
+    assert fake.runs == ["fea", "fea"]
+    # The case the first run kept came back with the dismissed hit, and is gone.
+    assert "case" not in os.listdir(again[records.KEY])
+    assert again["kept"] == ["inp"]
+
+
+def test_where_the_record_is_is_in_no_key(solver, monkeypatch, tmp_path):
+    """S3: two state directories, one question - the second run is a read."""
+    root, fake = solver
+    first = _analyse(_cached_session(root, monkeypatch, tmp_path, state="one"))
+    second = _analyse(_cached_session(root, monkeypatch, tmp_path, state="two"))
+
+    assert first[records.KEY] != second[records.KEY]
+    assert fake.runs == ["fea"]
+    assert sorted(os.listdir(second[records.KEY])) == sorted(os.listdir(first[records.KEY]))
+
+
+def test_a_hit_without_the_model_in_the_record_is_a_miss(solver, monkeypatch, tmp_path):
+    """S4: an answer read back with no model is no answer: the run is made."""
+    root, fake = solver
+    session = _cached_session(root, monkeypatch, tmp_path)
+    _analyse(session)
+
+    async def answer_without_files(cache, hash, files=None, directory=None):
+        return {"success": True, "findings": []}
+
+    monkeypatch.setattr(cache_artifacts_module(), "restore_async", answer_without_files)
+    _analyse(session)
+
+    assert fake.runs == ["fea", "fea"]
+
+
+def cache_artifacts_module():
+    from partcad import cache_artifacts
+
+    return cache_artifacts
+
+
+def test_a_container_is_handed_the_record_and_told_it_comes_back(solver, monkeypatch):
+    """S6, S8: mounted in, and named as written - or what the implementation keeps stays in the container."""
+    from partcad import runtime as pc_runtime
+
+    root, _fake = solver
+    monkeypatch.undo()
+    (root / "partcad.yaml").write_text(
+        PACKAGE.replace(
+            "    keeps: [inp, case]\n", "    keeps: [inp, case]\n    container:\n      image: example/solver:1\n", 1
+        )
+    )
+    calls = []
+
+    class ContainerRuntime:
+        async def run_async(self, command, stdin, **kwargs):
+            calls.append((command, kwargs))
+            with open(command[2], "w") as f:
+                f.write("model")
+            return 0, '{"success": true}', ""
+
+    async def container_runtime(container):
+        return ContainerRuntime()
+
+    async def get_wrapped(shape, _ctx):
+        return {"brep": b"geometry"}
+
+    async def boundary(shape, _ctx, _config):
+        return []
+
+    monkeypatch.setattr(Shape, "get_wrapped", get_wrapped)
+    monkeypatch.setattr(Shape, "_analysis_boundary_async", boundary)
+    monkeypatch.chdir(root)
+    session = _session(root, monkeypatch)
+    monkeypatch.setattr(session.partcad_ctx, "get_container_runtime", container_runtime)
+    monkeypatch.setattr(pc_runtime, "stdin_bytes", lambda stdin: stdin if isinstance(stdin, bytes) else stdin())
+
+    result = _analyse(session)
+
+    ((_command, kwargs),) = calls
+    assert result[records.KEY] in kwargs["input_dirs"]
+    assert kwargs["output_dirs"] == [result[records.KEY]]
+
+
+def test_with_one_analysis_named_a_parameter_scoped_to_another_is_refused(solver, monkeypatch):
+    """O9: '-I cfd.x=1' with only '--fea' asked is a mistake, said before anything runs."""
+    root, fake = solver
+    with pytest.raises(JsonRpcError) as refused:
+        _export(_session(root, monkeypatch), format="inp", analyses=["fea"], impl_params=["cfd.mesh_size=1"])
+
+    assert refused.value.code == operations.USAGE_ERROR and "cfd" in str(refused.value)
+    assert fake.runs == []
+
+
+def test_a_parameter_for_one_run_is_in_the_simulation_s_key(simulated, tmp_path):
+    """M1: '-I timestep=0.02' after '-I timestep=0.01' was answered from the cache with the first run's scene."""
+    import types
+
+    from partcad.cache import Cache
+
+    simulated.partcad_ctx.cache_artifacts = Cache(
+        "artifacts",
+        types.SimpleNamespace(
+            cache=True, internal_state_dir=str(tmp_path / "c"), cache_min_entry_size=1, cache_max_entry_size=1 << 24
+        ),
+    )
+    first = _sim_export(simulated, format="mjcf", impl_params=["timestep=0.01"])
+    second = _sim_export(simulated, format="mjcf", impl_params=["timestep=0.02"])
+
+    assert _written(first, "mjcf") == {"block.stays.mjcf.xml": b'<mujoco timestep="0.01"/>'}
+    assert _written(second, "mjcf") == {"block.stays.mjcf.xml": b'<mujoco timestep="0.02"/>'}
+
+
+def test_a_run_says_what_it_kept(simulated):
+    """M3: 'kept' stayed empty, and the IDE's Export menu had nothing to offer."""
+    answer = operations.qual_simulate(simulated, {"object": "block"})
+
+    assert '"kept": ["mjcf"]' in json.dumps(answer)
+
+
+def test_a_parameter_for_one_run_reaches_the_plugin_as_its_declaration_types_it(simulated, monkeypatch):
+    """M6: the values were checked and then handed on as the text they were typed as."""
+    handed = []
+    real = pc_simulation._run_plugin_async
+
+    async def run(*args, **kwargs):
+        handed.append(kwargs.get("impl_params"))
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(pc_simulation, "_run_plugin_async", run)
+    _sim_export(simulated, format="mjcf", impl_params=["timestep=0.01"])
+
+    assert handed == [{"timestep": 0.01}] and isinstance(handed[0]["timestep"], float)

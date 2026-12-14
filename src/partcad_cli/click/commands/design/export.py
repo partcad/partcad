@@ -28,4 +28,4 @@ def cli(cli_ctx, **kwargs):
     Everything about the run is `design_command`, shared with `pc design
     render`; the verb is what holds `-t` to the types of `export:`.
     """
-    design_command(cli_ctx, EXPORT, kwargs)
+    design_command(cli_ctx, EXPORT, "design.export", kwargs)
