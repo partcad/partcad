@@ -28,6 +28,7 @@ from partcad_utils import timeouts
 from . import cache_artifacts
 from . import cae as pc_cae
 from . import cae_material as pc_cae_material
+from . import cae_remesh as pc_cae_remesh
 from . import cam as pc_cam
 from . import code_version
 from . import implementation_parameters as pc_impl_parameters
@@ -3981,6 +3982,7 @@ class Shape(ShapeConfiguration):
         output_dir=None,
         scenario: Optional[str] = None,
         impl_params: Optional[dict] = None,
+        remesh=None,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -4007,6 +4009,11 @@ class Shape(ShapeConfiguration):
                 value of the wrong type or out of bounds is a 'CaeConfigError')
                 and then over everything else, 'kwargs' included. See
                 'partcad.implementation_parameters'.
+            remesh: What the shape is remade as before it is meshed, over the
+                scenario's own 'remesh:' ('pc cae fea --remesh'): None leaves
+                it to the scenario, False or '' asks for none ('--no-remesh'),
+                and anything else is read as a 'remesh:' is (see
+                'partcad.cae_remesh').
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
 
@@ -4033,6 +4040,14 @@ class Shape(ShapeConfiguration):
             )
         chosen = pc_cae.choose(scenarios, scenario, what, analysis)
         config = chosen.conditions()
+        # The run's remesh over the scenario's, as its implementation is.
+        if remesh is None:
+            remeshed = config.remesh
+        else:
+            try:
+                remeshed = pc_cae_remesh.parse(remesh, "The remesh asked for")
+            except pc_cae_remesh.RemeshError as e:
+                raise pc_cae.CaeConfigError(str(e)) from e
         # The scenario's own parameters under the caller's: a scenario that
         # says 'params: {mesh_size: 0.01}' asks this question on a finer mesh,
         # and a run that says otherwise is the more specific of the two.
@@ -4064,7 +4079,18 @@ class Shape(ShapeConfiguration):
 
         try:
             result = await self._analysis_run_async(
-                ctx, analysis, chosen, config, project, options_project, format_name, filepath, output_dir, kwargs
+                ctx,
+                analysis,
+                chosen,
+                config,
+                project,
+                options_project,
+                format_name,
+                filepath,
+                output_dir,
+                kwargs,
+                # Only when there is one, so that a run without is asked as it always was.
+                **({"remesh": remeshed} if remeshed is not None else {}),
             )
         except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable):
             # Neither is the implementation failing, and neither gets the
@@ -4112,6 +4138,7 @@ class Shape(ShapeConfiguration):
         filepath,
         output_dir,
         kwargs: dict,
+        remesh=None,
     ) -> dict:
         """`analyze_async` once it knows what to run and who runs it.
 
@@ -4151,6 +4178,9 @@ class Shape(ShapeConfiguration):
             # before this shape's lock is taken: a print is built by routing
             # it, and the route takes the lock of the part it is for.
             subject = await pc_cae_material.subject_async(ctx, self)
+            # And what that is remade as, where the scenario or the run asks
+            # for a remesh: a part of the remesh plugin's type, made of it.
+            subject = await pc_cae_remesh.subject_async(ctx, self, subject, remesh)
             if subject.note:
                 pc_logging.info("%s:%s: %s" % (self.project_name, self.name, subject.note))
             # What is meshed is then the design, and a print kept in a file of its
@@ -4275,6 +4305,9 @@ class Shape(ShapeConfiguration):
             "filepath": final_filepath,
             "extension": os.path.splitext(final_filepath)[1].lstrip("."),
             "findings": pc_cae.normalize_findings(result.get("findings")),
+            # What the part was remade as before it was meshed, by its full
+            # name; None where it was meshed as it is.
+            "remesh": remesh.name if remesh is not None else None,
             # The numbers it worked out, by name: what a scenario's
             # 'validation:' reads (see 'partcad.cae.MEASUREMENTS').
             pc_cae.MEASUREMENTS_KEY: pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY)),

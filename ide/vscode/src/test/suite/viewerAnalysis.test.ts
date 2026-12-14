@@ -17,7 +17,11 @@
 // the one a show asked for - is selected, that each is run once for an object
 // however often it is looked at, per implementation, and that the toolbar is
 // the Simulation tab's: the solver a scenario runs with unasked is selected,
-// and choosing another runs it with that one.
+// and choosing another runs it with that one. Beside it "Remeshed with" is a box
+// and a field of the same kind: ticked with the scenario's own 'remesh:' when it
+// says one, unticked with the first registered remesh plugin waiting otherwise,
+// the field enabled only while the box is ticked; ticking, unticking or naming
+// another runs the scenario that way, and each answer is kept beside the others.
 //
 
 import * as assert from 'assert';
@@ -25,10 +29,12 @@ import * as assert from 'assert';
 import {
     AnalysisView,
     CaeResultView,
+    RemeshAsk,
     analysisGroupHint,
     analysisTabSpecs,
     hollowReason,
     implementationChoices,
+    remeshChoices,
     uncutReason,
 } from '../../webview/analysis';
 import {
@@ -38,6 +44,7 @@ import {
     CaeData,
     CaeListData,
     CaeRunData,
+    REMESH_PLUGINS,
     SCENARIO_TABS,
     analysisName,
     groupOf,
@@ -55,6 +62,7 @@ class FakeElement {
     public tabIndex = -1;
     public type = '';
     public value = '';
+    public checked = false;
     public placeholder = '';
     public spellcheck = true;
     public readonly dataset: Record<string, string> = {};
@@ -169,6 +177,7 @@ const CALCULIX = '//pub/feature/cae/calculix:fea';
 /** A model's bytes, as the host posts them: what the daemon sent, or its base64 decoded. */
 const PNG = new TextEncoder().encode('PNG');
 const ELMER = '//pub/feature/cae/elmer:fea';
+const QUADWILD = '//pub/feature/remesh/quadwild-bimdf:quadmesh';
 
 /** What 'cae.list' answers for a part with two FEA scenarios and a heat transfer one, plus the host's defaults. */
 function listed(overrides: Partial<CaeListData> = {}): CaeListData {
@@ -225,23 +234,26 @@ function pane(tab: AnalysisTabId = 'fea'): {
     result: FakeResult;
     runs: [string, string | undefined][];
     asked: [AnalysisId, string, string | undefined][];
+    remeshes: RemeshAsk[];
 } {
     const root = new FakeElement('div');
     const result = new FakeResult();
     const runs: [string, string | undefined][] = [];
     const asked: [AnalysisId, string, string | undefined][] = [];
+    const remeshes: RemeshAsk[] = [];
     const view = new AnalysisView(
         root as unknown as HTMLElement,
         tab,
         {
-            onRun: (analysis, scenario, implementation) => {
+            onRun: (analysis, scenario, implementation, remesh) => {
                 runs.push([scenario, implementation]);
                 asked.push([analysis, scenario, implementation]);
+                remeshes.push(remesh);
             },
         },
         () => result,
     );
-    return { root, view, result, runs, asked };
+    return { root, view, result, runs, asked, remeshes };
 }
 
 function rows(root: FakeElement): FakeElement[] {
@@ -273,9 +285,29 @@ function solvers(root: FakeElement): FakeElement {
     return root.find('cae-implementation')[0];
 }
 
-/** The quick choices "Analysed by" offers, in order. */
-function offered(root: FakeElement): string[] {
-    return root.find('package-picker-option').map((option) => option.find('package-picker-value')[0].textContent);
+/** The quick choices a field of the toolbar offers, in order: "Analysed by", the first; "Remeshed with", the second. */
+function offered(root: FakeElement, field = 0): string[] {
+    return root
+        .find('package-picker')
+        [field].find('package-picker-option')
+        .map((option) => option.find('package-picker-value')[0].textContent);
+}
+
+/** The box of "Remeshed with". */
+function remeshBox(root: FakeElement): FakeElement {
+    return root.find('cae-remesh-on')[0];
+}
+
+/** The field of "Remeshed with": a combo box, as "Analysed by" is. */
+function remeshField(root: FakeElement): FakeElement {
+    return root.find('cae-remesh')[0];
+}
+
+/** Tick or untick "Remeshed with", the way the user would. */
+function tick(root: FakeElement, on: boolean): void {
+    const box = remeshBox(root);
+    box.checked = on;
+    box.fire('change');
 }
 
 /** Name a solver in "Analysed by", the way the user would: typed into the field, and the field left. */
@@ -757,6 +789,110 @@ suite('Digital Thread Analysis tabs', () => {
         assert.strictEqual(runs.length, 3);
     });
 
+    test('Remeshed with is unticked for a scenario that names no remesh, the first plugin in its disabled field', () => {
+        const { root, view, remeshes } = pane();
+        view.setScenarios(listed());
+        view.start();
+        assert.strictEqual(remeshBox(root).checked, false);
+        assert.strictEqual(remeshField(root).value, REMESH_PLUGINS[0]);
+        assert.strictEqual(remeshField(root).disabled, true);
+        assert.deepStrictEqual(offered(root, 1), [QUADWILD]);
+        // Run as the scenario says, which is not to be remeshed: nothing is asked of it.
+        assert.deepStrictEqual(remeshes, [undefined]);
+    });
+
+    test('ticking Remeshed with runs the scenario remeshed, and its answer is kept beside the first', () => {
+        const { root, view, remeshes, result } = pane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', ran('loaded'));
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
+
+        tick(root, true);
+        assert.deepStrictEqual(remeshes, [undefined, QUADWILD]);
+        assert.strictEqual(remeshField(root).disabled, false);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '…');
+        assert.strictEqual(view.state().scenarios[0].remesh, QUADWILD);
+        view.showRun('fea', 'loaded', ran('loaded', 1), undefined, QUADWILD);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✗');
+
+        // Unticked: the answer meshed as it is is still here, and nothing is run again.
+        tick(root, false);
+        assert.deepStrictEqual(remeshes, [undefined, QUADWILD]);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
+        assert.strictEqual(remeshField(root).disabled, true);
+        assert.strictEqual(result.last?.kind, 'render');
+        assert.strictEqual(view.state().scenarios[0].remesh, null);
+
+        // And ticked again, the remeshed one.
+        tick(root, true);
+        assert.strictEqual(remeshes.length, 2);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✗');
+    });
+
+    test('a scenario that names a remesh is ticked with it in the field, and unticking runs it as it is', () => {
+        const own = `${QUADWILD};quadSize=2`;
+        const data = listed();
+        data.analyses.fea[0].remesh = own;
+        const { root, view, remeshes } = pane();
+        view.setScenarios(data);
+        view.start();
+        assert.strictEqual(remeshBox(root).checked, true);
+        assert.strictEqual(remeshField(root).value, own);
+        assert.strictEqual(remeshField(root).disabled, false);
+        // Its own first, as itself, since it carries parameters; then the ones registered.
+        assert.deepStrictEqual(offered(root, 1), [own, QUADWILD]);
+        // Its own is no override: the daemon reads it from the scenario.
+        assert.deepStrictEqual(remeshes, [undefined]);
+
+        tick(root, false);
+        assert.deepStrictEqual(remeshes, [undefined, false]);
+        // Another scenario says no remesh and is asked none.
+        view.showRun('fea', 'loaded', ran('loaded'), undefined, false);
+        rows(root)[1].fire('click');
+        assert.deepStrictEqual(remeshes, [undefined, false, undefined]);
+        assert.strictEqual(remeshBox(root).checked, false);
+    });
+
+    test('any remesh plugin may be named in Remeshed with, parameters and all, and Analyse takes what is typed', () => {
+        const { root, view, remeshes } = pane();
+        view.setScenarios(listed());
+        view.start();
+        tick(root, true);
+
+        const field = remeshField(root);
+        field.value = `${QUADWILD};quadSize=1`;
+        field.fire('blur');
+        assert.deepStrictEqual(remeshes, [undefined, QUADWILD, `${QUADWILD};quadSize=1`]);
+        assert.strictEqual(view.state().scenarios[0].remesh, `${QUADWILD};quadSize=1`);
+
+        // Typed and not entered: "Analyse" runs it with that.
+        field.value = '//acme/remesh/instant:quads';
+        analyseButton(root).fire('click');
+        assert.deepStrictEqual(remeshes[remeshes.length - 1], '//acme/remesh/instant:quads');
+    });
+
+    test('the remesh plugins a scenario is offered, and which of them is in the field unasked', () => {
+        const spelt = (own: string | null) =>
+            remeshChoices(own).map((choice) => [choice.value, choice.configured] as [string, boolean]);
+        assert.deepStrictEqual(spelt(null), [[QUADWILD, true]]);
+        assert.deepStrictEqual(spelt(QUADWILD), [[QUADWILD, true]]);
+        assert.deepStrictEqual(spelt(`${QUADWILD};quadSize=2`), [
+            [`${QUADWILD};quadSize=2`, true],
+            [QUADWILD, false],
+        ]);
+    });
+
+    test('another list forgets what Remeshed with was set to, as it forgets the solvers chosen', () => {
+        const { root, view } = pane();
+        view.setScenarios(listed());
+        view.start();
+        tick(root, true);
+        view.setScenarios(listed());
+        assert.strictEqual(remeshBox(root).checked, false);
+        assert.strictEqual(remeshField(root).disabled, true);
+    });
+
     test('an answer is the one of the solver it was asked with', () => {
         const { root, view, result, runs } = pane();
         view.setScenarios(listed());
@@ -858,12 +994,13 @@ suite('Digital Thread Analysis tabs', () => {
         assert.deepStrictEqual(view.state(), {
             selected: { analysis: 'fea', scenario: 'loaded' },
             scenarios: [
-                { analysis: 'fea', name: 'loaded', implementation: CALCULIX, verdict: 'failed' },
-                { analysis: 'fea', name: 'dropped', implementation: ELMER, verdict: null },
+                { analysis: 'fea', name: 'loaded', implementation: CALCULIX, remesh: null, verdict: 'failed' },
+                { analysis: 'fea', name: 'dropped', implementation: ELMER, remesh: null, verdict: null },
                 {
                     analysis: 'thermal',
                     name: 'sunlit',
                     implementation: '//pub/feature/cae/elmer:thermal',
+                    remesh: null,
                     verdict: null,
                 },
             ],

@@ -70,8 +70,9 @@ lists on the analysis's tab. Beside the conditions a scenario may say what it is
 (`desc:`), which feature of the part's `requirements:` it demonstrates
 (`feature:`, a name or a list, read by `partcad.requirements` and by nothing that
 runs it), who runs it (`implementation:`), what the implementation is told
-beyond its configuration (`params:`) and what the answer has to be
-(`validation:`, below). A scenario cannot be named after any of
+beyond its configuration (`params:`), what the part is remade as before it is
+meshed (`remesh:`, a remesh plugin: see `partcad.cae_remesh`) and what the answer
+has to be (`validation:`, below). A scenario cannot be named after any of
 those keys, nor after a key any analysis reads, and the reason is the one form
 there was before scenarios: a section holding the conditions themselves --
 `fea: {fix: [...], load: {...}}` -- is still read, as one scenario named
@@ -193,6 +194,7 @@ import re
 import sys
 from typing import Callable, Optional
 
+from . import cae_remesh
 from . import validation as pc_validation
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
@@ -630,14 +632,17 @@ READS = ("force", "gravity")
 # lands on the part: what it is, which requirement feature it demonstrates (see
 # 'partcad.requirements'), who runs it, the parameters its implementation is
 # handed beyond its configuration -- a finer mesh for this question alone, say --
-# and what the answer has to be ('MEASUREMENTS'). None of them is sent to the
-# implementation as a condition, and the last is not sent at all.
+# what the part is remade as before it is meshed (a remesh plugin, see
+# 'partcad.cae_remesh') and what the answer has to be ('MEASUREMENTS'). None of
+# them is sent to the implementation as a condition, and the last is not sent at
+# all.
 DESC = "desc"
 FEATURE = "feature"
 IMPLEMENTATION = "implementation"
 PARAMS = "params"
+REMESH = cae_remesh.REMESH
 VALIDATION = "validation"
-SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, VALIDATION)
+SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, REMESH, VALIDATION)
 
 # What an implementation answers with beside 'findings': the numbers it worked
 # out, by name.
@@ -753,6 +758,10 @@ class AnalysisConfig:
             what the implementation measured, or None to leave the verdict to
             its findings (see `judge`). Never part of `to_data()`: it is not
             sent to the implementation, so it is in no cached answer's key.
+        remesh: what the part is remade as before it is meshed, a
+            `cae_remesh.Remesh`, or None to mesh it as it is. Not part of
+            `to_data()` either: what it changes is the shape the implementation
+            is handed, which the cached answer is keyed on already.
     """
 
     def __init__(self, analysis: str, config: Optional[dict], name: Optional[str] = None) -> None:
@@ -784,6 +793,7 @@ class AnalysisConfig:
         # its configuration says -- and under what a caller passes for one run.
         self.params: dict = {}
         self.validation: Optional[str] = None
+        self.remesh: Optional[cae_remesh.Remesh] = None
 
         label = self.label
         if config is None:
@@ -816,6 +826,10 @@ class AnalysisConfig:
         self.params = dict(params or {})
         self._parse_implementation(config.get("implementation"))
         self._parse_validation(config.get(VALIDATION))
+        try:
+            self.remesh = cae_remesh.parse(config.get(REMESH), "'%s: %s:'" % (label, REMESH))
+        except cae_remesh.RemeshError as e:
+            raise CaeConfigError(str(e)) from e
         for role in self.roles:
             if role.is_set:
                 self._parse_set(role, config.get(role.key))
@@ -1036,8 +1050,8 @@ class Scenario:
             one unnamed set of conditions.
         legacy: whether it is that unnamed set.
         config: what the part wrote under the name, as written.
-        desc, features, implementation, params, validation: the keys of
-            `SCENARIO_KEYS`, as far as they can be read without failing.
+        desc, features, implementation, params, remesh, validation: the keys
+            of `SCENARIO_KEYS`, as far as they can be read without failing.
     """
 
     def __init__(self, analysis: str, name: str, config, legacy: bool = False) -> None:
@@ -1057,6 +1071,9 @@ class Scenario:
         self.params = dict(raw.get(PARAMS)) if isinstance(raw.get(PARAMS), dict) else {}
         validation = raw.get(VALIDATION)
         self.validation = validation.strip() if isinstance(validation, str) and validation.strip() else None
+        # None where it asks for none and where it cannot be read: the second
+        # is the scenario's run to report ('conditions()').
+        self.remesh = cae_remesh.lenient(raw.get(REMESH))
 
     @property
     def label(self) -> str:
@@ -1086,6 +1103,9 @@ class Scenario:
             "features": list(self.features),
             "legacy": self.legacy,
             "validation": self.validation,
+            # Its full name, parameters and all, which is what the IDE's
+            # "Remeshed with" offers and what 'pc cae --remesh' takes.
+            REMESH: self.remesh.name if self.remesh is not None else None,
         }
 
     def __repr__(self) -> str:

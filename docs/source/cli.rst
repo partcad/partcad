@@ -1057,6 +1057,8 @@ Object commands
       pc cae info fea :bracket            # who analyses the bracket, with what, and its scenarios
       pc cae params fea                   # what the FEA implementation can be tuned with
       pc cae fea -I mesh_size=0.02 :bracket   # a finer mesh, for this run only
+      pc cae fea --remesh //pub/feature/remesh/quadwild-bimdf:quadmesh :bracket   # remeshed into quads first
+      pc cae fea --no-remesh :bracket     # as it is, whatever the scenario's 'remesh:' says
 
   The part declares its boundary conditions in a section named after the analysis, as a map of named
   **scenarios** -- every question of that kind it is asked, each under a name of its own, the way ``qual: sim:``

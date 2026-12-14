@@ -61,6 +61,25 @@ _OPTIONS = (
         show_envvar=True,
     ),
     click.option(
+        "--remesh",
+        help=(
+            "Remake the part with this remesh plugin before it is meshed, over the scenario's own 'remesh:': "
+            "its full name, '<package>:<part type>', with its parameters after it as an object's name carries "
+            "them ('//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2')"
+        ),
+        type=str,
+        default=None,
+        metavar="PLUGIN",
+        show_envvar=True,
+    ),
+    click.option(
+        "--no-remesh",
+        help="Mesh the part as it is, even where the scenario says 'remesh:'",
+        is_flag=True,
+        default=False,
+        show_envvar=True,
+    ),
+    click.option(
         "-O",
         "--output-dir",
         help="Write the model into the given directory instead of where the configuration puts it",
@@ -94,8 +113,30 @@ def analysis_options(command):
     return command
 
 
+def _remesh_param(remesh, no_remesh) -> dict:
+    """What 'cae.analyze' is told about the remesh: nothing, a plugin's full name, or false for none."""
+    if remesh and no_remesh:
+        raise click.UsageError("--remesh and --no-remesh are two answers to one question: give one of them")
+    if no_remesh:
+        return {"remesh": False}
+    if remesh:
+        return {"remesh": remesh}
+    return {}
+
+
 def analysis_command(
-    cli_ctx, analysis, package, filter_name, implementation, output_dir, as_json, params, object, impl_params=()
+    cli_ctx,
+    analysis,
+    package,
+    filter_name,
+    implementation,
+    output_dir,
+    as_json,
+    params,
+    object,
+    impl_params=(),
+    remesh=None,
+    no_remesh=False,
 ):
     """Run the scenarios of one analysis on the daemon and let it report.
 
@@ -116,6 +157,9 @@ def analysis_command(
             **param_params(params),
             **impl_param_params(impl_params),
             "implementation": implementation,
+            # Only when the run says something about it: absent, the scenario's
+            # own 'remesh:' decides, as it does for a daemon that predates it.
+            **_remesh_param(remesh, no_remesh),
             # Resolved to absolute so the model lands in the user's working
             # directory rather than the daemon's, which is somewhere else.
             "output_dir": os.path.abspath(output_dir) if output_dir else None,

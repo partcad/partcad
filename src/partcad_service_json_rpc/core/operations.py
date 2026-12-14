@@ -5617,7 +5617,12 @@ def cae_analyze(session, params):
     what the IDE's analysis tabs ask for, one scenario at a time. The
     implementation is whatever ``implementation`` -- or, failing that, the
     scenario's own ``implementation:``, or the caller's user configuration --
-    names, as ``<package>:<file type>``.
+    names, as ``<package>:<file type>``. What the part is remade as before it
+    is meshed is ``remesh`` -- a remesh plugin's full name, parameters and all,
+    or ``{plugin, with}``, or ``false`` for none (``pc cae fea --remesh`` and
+    ``--no-remesh``, the IDE's "Remeshed with") -- or, absent, the scenario's
+    own ``remesh:`` (see ``partcad.cae_remesh``); each entry says which it was,
+    under ``remesh``.
 
     Each model is written to ``<part>.<analysis>.<scenario>.<extension>`` beside
     the package, as it stands: which format that is, and whether it is 2D or 3D,
@@ -5836,6 +5841,9 @@ def _cae_run_key(ctx, path, analysis, scenario, params):
         params.get("implementation") or None,
         params.get("output_dir") or None,
         json.dumps(given, sort_keys=True, default=str) if given else None,
+        # The remesh asked for, as it was asked: another remesh is another
+        # mesh, and a section of that is not a section of this one.
+        json.dumps(params.get("remesh"), sort_keys=True, default=str) if params.get("remesh") is not None else None,
     )
 
 
@@ -5888,6 +5896,9 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
         "desc": scenario.desc,
         "legacy": scenario.legacy,
         "implementation": params.get("implementation") or scenario.implementation,
+        # What the part is remade as before it is meshed: the scenario's own,
+        # until the run says what it used.
+        "remesh": scenario.remesh.name if scenario.remesh is not None else None,
         "filepath": None,
         "extension": None,
         "findings": [],
@@ -5906,6 +5917,9 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
             scenario=scenario.name,
             # Only when there are any, so that a shape that predates them is asked as it always was.
             **({"impl_params": impl_params} if impl_params else {}),
+            # The run's remesh over the scenario's: a name or '{plugin, with}',
+            # or false (or '') for none. Absent, or null, the scenario decides.
+            **({"remesh": params["remesh"]} if params.get("remesh") is not None else {}),
         )
     except pc.cae.CaeConfigError as e:
         # The scenario is wrong: the sentence names it, and is what the tab

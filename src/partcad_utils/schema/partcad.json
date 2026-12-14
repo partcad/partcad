@@ -242,7 +242,7 @@
       "pattern": "^[a-zA-Z0-9_/./-]+$",
       "description": "A scenario's name: what 'pc cae <analysis> -f' selects, what a report prints beside the findings, and what names the model file a run writes ('<part>.<analysis>.<name>.<extension>'). It cannot be a key a scenario takes, which is what tells a section of named scenarios from the one unnamed set of conditions a section used to be",
       "not": {
-        "enum": ["desc", "feature", "implementation", "params", "validation", "fix", "load", "gravity", "outlet", "temperature", "heat", "convection"]
+        "enum": ["desc", "feature", "implementation", "params", "remesh", "validation", "fix", "load", "gravity", "outlet", "temperature", "heat", "convection"]
       }
     },
     "cae-scenario-feature": {
@@ -255,6 +255,29 @@
     "cae-scenario-params": {
       "type": "object",
       "description": "Parameter values handed to the implementation for this scenario, overriding what its 'cae:' configuration says (e.g. 'mesh_size'); a run's own parameters override these in turn"
+    },
+    "cae-scenario-remesh": {
+      "description": "What the object is remade as before it is meshed: a remesh plugin, which is a part type that reads a file, by its full name '<package>:<part type>' with its parameters after it as an object's name carries them ('//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2'), or as 'plugin:' and 'with:'. The boundary conditions still land on this object's own ports. 'pc cae <analysis> --remesh' and '--no-remesh' override it for one run",
+      "oneOf": [
+        { "type": "string", "pattern": "^[^:;]*:[^;]+(;.*)?$" },
+        {
+          "type": "object",
+          "properties": {
+            "plugin": { "type": "string", "pattern": "^[^:;]*:[^;]+(;.*)?$", "description": "The remesh plugin's full name, '<package>:<part type>'" },
+            "with": {
+              "description": "The plugin's parameters: a map of names to values, or a list of one-entry maps and '<param>=<value>' strings",
+              "oneOf": [
+                { "type": "object" },
+                { "type": "array", "items": { "oneOf": [{ "type": "object", "minProperties": 1, "maxProperties": 1 }, { "type": "string", "pattern": "=" }] } }
+              ]
+            }
+          },
+          "required": ["plugin"],
+          "additionalProperties": false
+        },
+        { "const": false },
+        { "type": "null" }
+      ]
     },
     "cae-scenario-validation": {
       "type": "string",
@@ -320,6 +343,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "fix": { "$ref": "#/definitions/cae-set" },
@@ -354,6 +378,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "fix": { "$ref": "#/definitions/cae-set" },
@@ -382,6 +407,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "fix": { "$ref": "#/definitions/cae-set" }
@@ -408,6 +434,7 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
         "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "temperature": { "$ref": "#/definitions/cae-values" },

@@ -41,12 +41,18 @@
 // others registered at '//pub/feature/cae' for the analysis beside it, and
 // taking any other name typed into it. Another than its own runs the scenario
 // with that one ('pc cae <analysis> --implementation'), the way another plugin
-// runs a simulation with it. Under the toolbar is what the scenario says it is ('desc:'), as under
-// the Simulation tab's.
+// runs a simulation with it. Beside it, "Remeshed with" says whether the part is
+// remade by a remesh plugin before it is meshed, and with which: a box, ticked
+// for a scenario that says 'remesh:' and unticked otherwise, and the same kind
+// of field, enabled while the box is ticked, filled in with the scenario's own
+// remesh or else the first registered at '//pub/feature/remesh'. Ticking it,
+// unticking it or choosing another runs the scenario that way ('pc cae
+// <analysis> --remesh', '--no-remesh'). Under the toolbar is what the scenario
+// says it is ('desc:'), as under the Simulation tab's.
 //
 // A run is minutes of daemon time the first time - the solver is installed into
 // a sandbox - so each answer is kept for as long as the object is on screen, per
-// scenario and per implementation, as the Simulation tab keeps its answers per
+// scenario, per implementation and per remesh, as the Simulation tab keeps its answers per
 // simulation and plugin: going back to one already run shows it rather than
 // starting a solver again.
 //
@@ -80,6 +86,7 @@ import {
     CaeListData,
     CaeRunData,
     CaeScenario,
+    REMESH_PLUGINS,
     analysisName,
 } from './messages';
 import { PackageChoice, PackagePicker, quickChoices, unaskedChoice } from './packagePicker';
@@ -115,19 +122,33 @@ export interface CaeResultView {
     clip?(box: Bounds | null, solid?: boolean): boolean;
 }
 
+/**
+ * What a run is remeshed with, as the toolbar asks for it: a remesh plugin's
+ * full name, parameters and all; false for none ('--no-remesh'); undefined for
+ * what the scenario says itself ('remesh:'), which is what is asked until
+ * "Remeshed with" says otherwise.
+ */
+export type RemeshAsk = string | false | undefined;
+
 export interface AnalysisCallbacks {
     /**
      * Run this scenario of this analysis, with this implementation or --
      * undefined -- the one the scenario names, and failing that the configured
-     * default; the answer comes back through 'showRun' or 'showRunError',
-     * quoting all three back.
+     * default, remeshed as 'remesh' asks; the answer comes back through
+     * 'showRun' or 'showRunError', quoting all four back.
      */
-    onRun: (analysis: AnalysisId, scenario: string, implementation: string | undefined) => void;
+    onRun: (analysis: AnalysisId, scenario: string, implementation: string | undefined, remesh?: RemeshAsk) => void;
     /**
      * Cut this scenario's result to 'section': the same run asked again with the
-     * section, answered through 'showCut' or 'showCutError', quoting all four back.
+     * section, answered through 'showCut' or 'showCutError', quoting all five back.
      */
-    onCut?: (analysis: AnalysisId, scenario: string, implementation: string | undefined, section: Section) => void;
+    onCut?: (
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        section: Section,
+        remesh?: RemeshAsk,
+    ) => void;
     /** What is said under the section sliders: "Cutting…", why a cut failed, or nothing. */
     onSectionNote?: (note: string | undefined, error: boolean) => void;
     /** An answer arrived and could not be drawn: the pane says so, and this is for the log. */
@@ -268,6 +289,24 @@ export function implementationChoices(
 }
 
 /**
+ * The remesh plugins "Remeshed with" offers a scenario, and which of them is
+ * in the field until another is chosen: the ones '//pub/feature/remesh'
+ * registers ('REMESH_PLUGINS'), always, and the scenario's own 'remesh:' -
+ * first, as itself, when it is none of them, or carries parameters - or
+ * failing that the first registered.
+ */
+export function remeshChoices(own: string | null | undefined): PackageChoice[] {
+    const unasked = own || REMESH_PLUGINS[0];
+    return quickChoices(
+        REMESH_PLUGINS,
+        unasked,
+        (value, named) => value === named,
+        own ? `What this scenario names: ${own}` : `The remesh plugin offered first: ${unasked}`,
+        own ? 'named by the scenario' : undefined,
+    );
+}
+
+/**
  * One analysis tab: the list of the part's scenarios for the analyses it shows
  * down the left - under a group each, Static, Dynamic and Thermal, on the FEA
  * tab - and on the right the selected one under the Simulation tab's toolbar,
@@ -289,6 +328,9 @@ export class AnalysisView {
      */
     private readonly toolbar = el('div', 'render-header cae-toolbar');
     private readonly picker: PackagePicker;
+    /** "Remeshed with": whether the scenario is remeshed before it is meshed, and the field naming with which. */
+    private readonly remeshBox = el('input', 'cae-remesh-on');
+    private readonly remeshPicker: PackagePicker;
     private readonly analyse = el('button', 'render-save cae-run', 'Analyse');
     /** What the selected scenario says it is, under the toolbar. */
     private readonly desc = el('p', 'simulation-desc cae-desc');
@@ -307,6 +349,10 @@ export class AnalysisView {
     private readonly runs = new Map<string, RunState>();
     /** The implementation each scenario is to be run with, by row, as chosen or typed; absent, the one it runs with unasked. */
     private readonly chosen = new Map<string, string>();
+    /** Whether each scenario is to be remeshed, by row, as ticked; absent, as it says itself ('remesh:'). */
+    private readonly remeshOn = new Map<string, boolean>();
+    /** The remesh plugin each scenario is to be remeshed with, by row, as chosen or typed; absent, its own or the first. */
+    private readonly remeshChosen = new Map<string, string>();
     /** What the tab's result is cut to, as its view panel says; null for the whole of it. */
     private section: Section | null = null;
     /**
@@ -342,8 +388,29 @@ export class AnalysisView {
         });
         this.toolbar.appendChild(el('span', 'render-label', 'Analysed by'));
         this.toolbar.appendChild(this.picker.element);
+
+        // The box and its words are one label, so that a click on either ticks it.
+        this.remeshBox.type = 'checkbox';
+        this.remeshBox.title =
+            "Remake the part with a remesh plugin before it is meshed: 'pc cae <analysis> --remesh'; " +
+            "unticked, it is meshed as it is ('--no-remesh')";
+        this.remeshBox.addEventListener('change', () => this.tickRemesh(this.remeshBox.checked));
+        const remeshLabel = el('label', 'render-label cae-remesh-label');
+        remeshLabel.appendChild(this.remeshBox);
+        remeshLabel.appendChild(el('span', undefined, 'Remeshed with'));
+        this.remeshPicker = new PackagePicker({
+            label: 'Remeshed with',
+            title:
+                "The remesh plugin the part is remade by before it is meshed ('pc cae <analysis> --remesh'), " +
+                "parameters after it as ';<param>=<value>,...'",
+            className: 'cae-remesh',
+            onCommit: (plugin) => this.chooseRemesh(plugin),
+        });
+        this.toolbar.appendChild(remeshLabel);
+        this.toolbar.appendChild(this.remeshPicker.element);
+
         this.analyse.type = 'button';
-        this.analyse.title = 'Run this scenario afresh, with the implementation named';
+        this.analyse.title = 'Run this scenario afresh, with the implementation named, remeshed as the toolbar says';
         // Pressed without leaving the field, so that a name typed and not yet
         // entered is the one it runs with, once.
         this.analyse.addEventListener('mousedown', (event?: { preventDefault?: () => void }) =>
@@ -378,7 +445,13 @@ export class AnalysisView {
      */
     public state(): {
         selected: ScenarioRef | null;
-        scenarios: { analysis: AnalysisId; name: string; implementation: string | null; verdict: string | null }[];
+        scenarios: {
+            analysis: AnalysisId;
+            name: string;
+            implementation: string | null;
+            remesh: string | null;
+            verdict: string | null;
+        }[];
     } {
         return {
             selected: this.current ?? null,
@@ -389,6 +462,7 @@ export class AnalysisView {
                     analysis: entry.analysis,
                     name: entry.scenario,
                     implementation: this.implementationOf(row) || null,
+                    remesh: this.remeshedOf(row) ? this.remeshPluginOf(row) : null,
                     verdict: verdict === 'unrun' ? null : verdict,
                 };
             }),
@@ -398,7 +472,7 @@ export class AnalysisView {
     /** Whether this scenario has been asked for with the implementation it is set to, and its answer is kept or awaited. */
     public has(analysis: AnalysisId, scenario: string): boolean {
         const row = rowKey({ analysis, scenario });
-        return this.runs.has(this.key(row, this.override(row)));
+        return this.runs.has(this.key(row, this.override(row), this.remeshOverride(row)));
     }
 
     /** What the toolbar's field says it is, for a scenario of 'analysis'. */
@@ -455,7 +529,58 @@ export class AnalysisView {
         if (typed !== '') {
             this.chosen.set(this.selected!, typed);
         }
+        const remesh = this.remeshPicker.value;
+        if (this.remeshedOf(this.selected!) && remesh !== '') {
+            this.remeshChosen.set(this.selected!, remesh);
+        }
         this.run(this.selected!);
+    }
+
+    /** The quick choices of a scenario's "Remeshed with". */
+    private remeshChoicesOf(key: string): PackageChoice[] {
+        return remeshChoices(this.row(key)?.declared.remesh);
+    }
+
+    /** Whether a scenario is set to be remeshed: as ticked, or as it says itself. */
+    private remeshedOf(key: string): boolean {
+        return this.remeshOn.get(key) ?? Boolean(this.row(key)?.declared.remesh);
+    }
+
+    /** The remesh plugin in a scenario's "Remeshed with", ticked or not: as chosen or typed, or its own, or the first. */
+    private remeshPluginOf(key: string): string {
+        return this.remeshChosen.get(key) ?? unaskedChoice(this.remeshChoicesOf(key))?.value ?? REMESH_PLUGINS[0];
+    }
+
+    /** What to ask the daemon to remesh a scenario with: undefined while that is what it says itself. */
+    private remeshOverride(key: string): RemeshAsk {
+        const own = this.row(key)?.declared.remesh || undefined;
+        if (!this.remeshedOf(key)) {
+            return own === undefined ? undefined : false;
+        }
+        const plugin = this.remeshPluginOf(key);
+        return plugin === own ? undefined : plugin;
+    }
+
+    /** "Remeshed with" was ticked or unticked: run the scenario on screen that way, unless it has been. */
+    private tickRemesh(on: boolean): void {
+        if (this.row(this.selected) === undefined) {
+            return;
+        }
+        this.remeshOn.set(this.selected!, on);
+        this.drawList();
+        this.showSelected();
+        this.start();
+    }
+
+    /** A remesh plugin was chosen or typed into "Remeshed with": run the scenario on screen with it, unless it has. */
+    private chooseRemesh(plugin: string): void {
+        if (this.row(this.selected) === undefined) {
+            return;
+        }
+        this.remeshChosen.set(this.selected!, plugin);
+        this.drawList();
+        this.showSelected();
+        this.start();
     }
 
     /**
@@ -481,6 +606,8 @@ export class AnalysisView {
         this.selected = undefined;
         this.runs.clear();
         this.chosen.clear();
+        this.remeshOn.clear();
+        this.remeshChosen.clear();
         this.cuts.clear();
         // Nothing asked before this is answered: the host drops what is out when
         // another show arrives, which is what this is the start of.
@@ -557,9 +684,10 @@ export class AnalysisView {
         implementation: string | undefined,
         section: Section,
         data: CaeRunData | CaeData | undefined,
+        remesh?: RemeshAsk,
     ): void {
         const entry = entryOf(scenario, data);
-        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'done', entry });
+        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'done', entry }, remesh);
     }
 
     /** A cut PartCAD could not even start. */
@@ -569,8 +697,9 @@ export class AnalysisView {
         implementation: string | undefined,
         section: Section,
         error: string,
+        remesh?: RemeshAsk,
     ): void {
-        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'failed', error });
+        this.cutAnswered(rowKey({ analysis, scenario }), implementation, section, { state: 'failed', error }, remesh);
     }
 
     /** What the part declares could not be had: the tab says why, in the model's place. */
@@ -608,6 +737,8 @@ export class AnalysisView {
         }
         this.runs.clear();
         this.chosen.clear();
+        this.remeshOn.clear();
+        this.remeshChosen.clear();
         const keys = this.rows().map((row) => row.name);
         const requested = this.requested;
         this.requested = undefined;
@@ -660,16 +791,28 @@ export class AnalysisView {
         scenario: string,
         data: CaeRunData | CaeData | undefined,
         implementation?: string,
+        remesh?: RemeshAsk,
     ): void {
-        this.answered(rowKey({ analysis, scenario }), implementation, {
-            state: 'done',
-            entry: entryOf(scenario, data),
-        });
+        this.answered(
+            rowKey({ analysis, scenario }),
+            implementation,
+            {
+                state: 'done',
+                entry: entryOf(scenario, data),
+            },
+            remesh,
+        );
     }
 
     /** A run PartCAD could not even start: the request failed rather than the scenario. */
-    public showRunError(analysis: AnalysisId, scenario: string, error: string, implementation?: string): void {
-        this.answered(rowKey({ analysis, scenario }), implementation, { state: 'failed', error });
+    public showRunError(
+        analysis: AnalysisId,
+        scenario: string,
+        error: string,
+        implementation?: string,
+        remesh?: RemeshAsk,
+    ): void {
+        this.answered(rowKey({ analysis, scenario }), implementation, { state: 'failed', error }, remesh);
     }
 
     public resize(): void {
@@ -678,21 +821,23 @@ export class AnalysisView {
 
     /** Whether a row's scenario has been asked for with the implementation it is set to. */
     private hasRow(row: string): boolean {
-        return this.runs.has(this.key(row, this.override(row)));
+        return this.runs.has(this.key(row, this.override(row), this.remeshOverride(row)));
     }
 
-    private key(row: string, implementation: string | undefined): string {
-        return `${row}\u0000${implementation ?? ''}`;
+    /** Which run: the scenario, the implementation and the remesh it is asked with. No plugin is called '\u0001'. */
+    private key(row: string, implementation: string | undefined, remesh?: RemeshAsk): string {
+        const remeshed = remesh === undefined ? '' : remesh === false ? '\u0001' : remesh;
+        return `${row}\u0000${implementation ?? ''}\u0000${remeshed}`;
     }
 
     /** Which cut of which run: the run's key and the section, as the request carries it. */
-    private cutKey(row: string, implementation: string | undefined, section: Section): string {
-        return `${this.key(row, implementation)}\u0000${JSON.stringify(sectionRequest(section))}`;
+    private cutKey(row: string, implementation: string | undefined, section: Section, remesh?: RemeshAsk): string {
+        return `${this.key(row, implementation, remesh)}\u0000${JSON.stringify(sectionRequest(section))}`;
     }
 
-    /** What is known of the run a scenario is set to, with the implementation it is set to. */
+    /** What is known of the run a scenario is set to, with the implementation and the remesh it is set to. */
     private runState(row: string): RunState | undefined {
-        return this.runs.get(this.key(row, this.override(row)));
+        return this.runs.get(this.key(row, this.override(row), this.remeshOverride(row)));
     }
 
     private run(row: string): void {
@@ -701,29 +846,36 @@ export class AnalysisView {
             return;
         }
         const implementation = this.override(row);
-        this.runs.set(this.key(row, implementation), { state: 'running' });
+        const remesh = this.remeshOverride(row);
+        this.runs.set(this.key(row, implementation, remesh), { state: 'running' });
         // A run afresh is a result afresh, and what was cut of the last one is not of it.
         if (this.section !== null) {
-            this.cuts.delete(this.cutKey(row, implementation, this.section));
+            this.cuts.delete(this.cutKey(row, implementation, this.section, remesh));
         }
         this.drawList();
         if (row === this.selected) {
             this.showSelected();
         }
-        this.callbacks.onRun(scenario.analysis, scenario.scenario, implementation);
+        this.callbacks.onRun(scenario.analysis, scenario.scenario, implementation, remesh);
     }
 
-    private answered(row: string, implementation: string | undefined, state: RunState): void {
-        this.runs.set(this.key(row, implementation), state);
+    private answered(row: string, implementation: string | undefined, state: RunState, remesh?: RemeshAsk): void {
+        this.runs.set(this.key(row, implementation, remesh), state);
         this.drawList();
         if (row === this.selected) {
             this.showSelected();
         }
     }
 
-    private cutAnswered(row: string, implementation: string | undefined, section: Section, state: RunState): void {
-        const key = this.cutKey(row, implementation, section);
-        const run = this.key(row, implementation);
+    private cutAnswered(
+        row: string,
+        implementation: string | undefined,
+        section: Section,
+        state: RunState,
+        remesh?: RemeshAsk,
+    ): void {
+        const key = this.cutKey(row, implementation, section, remesh);
+        const run = this.key(row, implementation, remesh);
         if (this.cutting.get(run) === key) {
             this.cutting.delete(run);
         }
@@ -809,6 +961,11 @@ export class AnalysisView {
         this.toolbar.hidden = false;
         this.picker.retitle(this.pickerTitle(scenario.analysis));
         this.picker.set(this.implementationOf(row), this.choices(row));
+        // The field says the remesh it would be, ticked or not, and is enabled while it is.
+        const remeshed = this.remeshedOf(row);
+        this.remeshBox.checked = remeshed;
+        this.remeshPicker.set(this.remeshPluginOf(row), this.remeshChoicesOf(row));
+        this.remeshPicker.disabled = !remeshed;
         this.analyse.disabled = this.runState(row)?.state === 'running';
 
         const desc = scenario.declared.desc?.trim() ?? '';
@@ -900,8 +1057,9 @@ export class AnalysisView {
             return;
         }
         const implementation = this.override(row);
-        const run = this.key(row, implementation);
-        const key = this.cutKey(row, implementation, section);
+        const remesh = this.remeshOverride(row);
+        const run = this.key(row, implementation, remesh);
+        const key = this.cutKey(row, implementation, section, remesh);
         let cut = this.cuts.get(key);
         if (cut === undefined) {
             cut = { state: 'running' };
@@ -911,7 +1069,7 @@ export class AnalysisView {
             // Asked once its run has no other cut out: one that is out is waited
             // for, and this one asked when it is back ('cutAnswered').
             this.cutting.set(run, key);
-            this.callbacks.onCut?.(scenario.analysis, scenario.scenario, implementation, section);
+            this.callbacks.onCut?.(scenario.analysis, scenario.scenario, implementation, section, remesh);
         }
         const answer = cut.state === 'done' ? cut.entry : undefined;
         if (answer?.content && answer.section && !answer.error) {

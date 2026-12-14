@@ -883,6 +883,10 @@ class JsonRpcBackend implements PartcadBackend {
                     analysis: a.analysis,
                     scenario: a.scenario,
                     implementation: a.implementation,
+                    // What the part is remade as before it is meshed: a remesh
+                    // plugin's full name, or false for none; left out (undefined
+                    // is not sent), the scenario's own 'remesh:'.
+                    remesh: a.remesh,
                     // The panel has no file system in reach, so the model comes back
                     // as bytes rather than as a path on the daemon's machine.
                     inline: a.inline === true,

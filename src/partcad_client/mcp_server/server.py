@@ -17,7 +17,7 @@ import base64
 import json
 import logging
 import os
-from typing import Annotated, Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 
 import anyio
 import anyio.from_thread
@@ -638,6 +638,16 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         ] = None,
         params: Parameters = None,
         impl_params: ImplParameters = None,
+        remesh: Annotated[
+            Optional[Union[str, bool]],
+            Field(
+                description=(
+                    "Remake the part with this remesh plugin before it is meshed, over the scenario's own 'remesh:': "
+                    "'<package>:<part type>[;<param>=<value>,...]' ('--remesh'), or false to mesh it as it is "
+                    "('--no-remesh'). Left out, the scenario decides."
+                )
+            ),
+        ] = None,
     ) -> CallToolResult:
         """Run the scenarios of one analysis of a part, and return each one's model path, findings and measurements.
 
@@ -657,6 +667,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             "output_dir": None,
             "json": True,
         }
+        if remesh is not None:
+            # As it is: true names no plugin, and the daemon says so as the scenario's error.
+            request["remesh"] = remesh
         try:
             outcome = await call(ctx, "cae.analyze", request)
         except CallFailed as e:

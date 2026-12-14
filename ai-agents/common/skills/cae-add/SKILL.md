@@ -139,8 +139,11 @@ from), `feature:` (the requirement it is evidence for: a name or a list, declare
 by `/pc:req-add`), `implementation:` (who runs it; left out, the
 configuration's `caeFeaImplementation`, `caeDynamicImplementation`,
 `caeThermalImplementation` or `caeCfdImplementation` decides, which
-`pc --no-ansi config 2>&1` prints as `cae_fea_implementation` and so on), and
-`params:` (§5). Conditions: `fea` takes `fix`, `load`, `gravity`; `dynamic`
+`pc --no-ansi config 2>&1` prints as `cae_fea_implementation` and so on),
+`params:` (§5), and `remesh:` (the part remade by a remesh plugin before it is
+meshed: `//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2`, or
+`{plugin: ..., with: {quadSize: 2}}`; `pc cae <analysis> --remesh`/`--no-remesh`
+override it for a run). Conditions: `fea` takes `fix`, `load`, `gravity`; `dynamic`
 `fix`; `thermal` `temperature`, `heat`, `convection` (every other surface is
 insulated); `cfd` `load`, `outlet`, `fix` (every unnamed surface is a wall). A
 name under an interface is an instance or a port: `load: {rail: {left: 30 N}}`.
