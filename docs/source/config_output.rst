@@ -1115,6 +1115,46 @@ is: clipped to the box with everything a point of it carries, colours and
 texture included, and drawn hollow, the inside of its own walls showing where
 the cut face would be. A cut result says what it was cut to, under ``section``.
 
+.. _cae-keeps:
+
+**What a run keeps.** Beside its model, every run of an analysis leaves a
+*record*: a directory PartCAD makes for the run and names in the request, under
+``record``, which the implementation keeps the solver's own files in -- the deck
+and the results CalculiX wrote, an OpenFOAM case directory -- and which is
+cached whole with the model, under the same key, so that a run read back from
+the cache brings them back too. ``pc cae export -t <type>`` hands a kept type out
+byte for byte (see :ref:`pc cae export <cae-export>`). Which types a run keeps is
+declared on the file type, in ``keeps:``, so that what an export can ask for is
+known without running anything -- as a list, or as a map that says more of each:
+
+.. code-block:: yaml
+
+  cae:
+    fea:
+      path: solve_fea.py
+      extension: glb
+      keeps: [inp, frd]        # CalculiX's deck and its results; no mesh
+
+    cfd:
+      path: solve_cfd.py
+      extension: glb
+      keeps:
+        case:
+          directory: true      # a directory, kept whole and handed out as its files
+          desc: The OpenFOAM case, as it was run
+
+A type that is not declared is refused by ``pc cae export``, naming the ones
+that are; a declared one that a run did not write after all -- a solver that
+stopped before writing its results -- is said, not failed. ``keeps:`` is
+PartCAD's, as ``reads:`` is: it is not handed to the script as a parameter, and
+it is no part of the run's key. An implementation that declares none keeps
+nothing, and its record is its model alone, which is what an implementation
+written before records leaves: it goes on working unchanged. The script keeps
+its files through the record writer, ``Record`` in ``cae_support``, which copies
+each into the record and writes the manifest that says which file is of which
+type; see :doc:`/plugins/analyses`. A simulation plugin's ``simulation:`` file
+type declares ``keeps:`` the same way, for ``pc qual sim export``.
+
 .. _cam-section:
 
 Routes

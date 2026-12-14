@@ -104,6 +104,48 @@ bounds, allowed values and a description. ``pc cae params`` and ``pc cae info``
 list them, and ``-I``/``--impl-param`` is checked against them; see
 :ref:`cae-section`.
 
+**It keeps what the solver wrote**, for ``pc cae export`` to hand out byte for
+byte. PartCAD makes a directory for each run -- its *record* -- and names it in
+the request under ``record``; the script keeps files in it by type, and declares
+the types on its file type, so that which an export can ask for is known
+without running anything (see :ref:`what a run keeps <cae-keeps>`):
+
+.. code-block:: yaml
+
+  cae:
+    fea:
+      path: solve_fea.py
+      extension: glb
+      keeps: [inp, frd]
+
+.. code-block:: python
+
+  from cae_support import Record
+
+  kept = Record(request)
+  kept.keep("inp", os.path.join(work, "job.inp"))
+  kept.keep("frd", os.path.join(work, "job.frd"))
+  kept.keep("case", os.path.join(work, "case"))   # a directory is kept whole
+  kept.write()                                     # the manifest: which file is of which type
+
+Keep them before the solver's working directory is deleted: what is not in the
+record is gone. The record is cached whole with the model, so a run read back
+from the cache hands out the same files. A script run by a PartCAD from before
+records is handed no ``record``, and ``Record`` then keeps nothing and writes
+nothing: it goes on working there exactly as it did. One that keeps nothing at
+all has a record of one file, its model.
+
+**It judges its limits one way.** ``cae_support`` has the verdicts every solver
+package reports, each returning a finding or ``None``: ``yields`` (the peak von
+Mises stress past the yield strength), ``safety_factor`` (the allowable stress
+over the peak under the factor required), ``displacement``, ``frequency`` (the
+lowest natural frequency under the minimum), ``temperature`` and
+``flow_not_settled`` (a final residual above the tolerance). Each finding has the
+same fields whichever solver judged it -- ``kind``, ``quantity``, ``peak``,
+``limit``, ``unit``, ``message`` and, where it is known, ``where`` the peak is --
+so that a picture's legend and the Digital Thread can read any of them;
+``verdict`` makes one for a limit of the package's own.
+
 A plugin that needs a solver ``pip`` cannot install names a ``dockerImage``
 carrying it, which is the one case where a check that could not run is excused
 rather than failed -- and only on a machine with no container runtime at all.

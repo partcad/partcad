@@ -795,6 +795,20 @@ at all).
   placeholder, so a hit read through a shared tier points at this machine's copy. One entry, so a hit is never
   a result whose model went missing.
 
+  **An analysis leaves a record too** (`./src/partcad/records.py`): a directory under the internal state
+  directory, one per object, analysis, scenario, implementation and package path (`records.analysis_directory`),
+  emptied before each run and named to the implementation in the request (`records.KEY`), into which it keeps the
+  solver's own files by type with the record writer (`wrappers/record.py`, `cae_support.Record`), which writes the
+  manifest (`records.MANIFEST`). The model is copied into the record as `partcad-model<ext>`
+  (`records.model_in`) and the record is stored **whole** (`directory=`), because `restore_async` refuses a role
+  file outside the directory: a hit puts the record back and copies the model to where it is asked for. The
+  request the key is worked out from is not touched -- the record's path goes into a copy -- since the key is
+  computed lazily from it. An implementation from before records writes no manifest, and its record is the model
+  alone. `keeps:` (`output.KEEPS_KEY`) is reserved and kept out of `keyed_config`: which types a script keeps is
+  the declaration's to say, read without running (`records.kept_by`), and no part of what a run computes. A
+  container sandbox mounts the record (`input_dirs`, `output_dirs`), and one that is sent files carries it
+  behind `--request-paths` and gets it back through `request_paths.written`.
+
   An export or a render writes into a directory it shares with every other object's output, so it cannot be
   taken whole: the implementation says what it wrote besides `path` -- `files` in its result
   (`output.FILES_KEY`), relative to that directory, `[]` for nothing -- and only those come back with the file.

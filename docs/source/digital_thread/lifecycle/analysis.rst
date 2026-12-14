@@ -288,6 +288,14 @@ no such file type), a plugin that resolves and cannot run (no mesher, no solver,
 a sandbox that will not build, a crash), and an analysis that ran and found
 something.
 
+A run leaves more than its model: what the solver wrote in its own formats --
+its deck, its results, a case directory -- that the implementation keeps, cached
+with the run. ``pc cae export --fea -f loaded -t inp :bracket`` writes the deck
+as the solver read it, byte for byte, for the next tool, and refuses a type the
+implementation does not keep, naming the ones it does (see :ref:`pc cae export
+<cae-export>`, and :ref:`what a run keeps <cae-keeps>` for how an implementation says what it
+keeps). An export runs what is not cached and judges nothing.
+
 Not running is deliberately not a skip. A skip says the question does not apply
 here; a part that declares ``fea:`` has asked, and a plugin that was asked and
 delivered nothing has failed. The consequence is the point: declaring ``fea:``

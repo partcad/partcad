@@ -61,7 +61,10 @@ options and the body, the way `click/viewport.py` holds the four that `pc design
 share, so the commands are a name and a docstring each and cannot drift apart.
 
 **`pc design export` and `pc design render` are one daemon operation with a verb, and `click/design.py` is the
-command.** Both send `render.objects` with `verb` (`export` or `render`), and the daemon holds a run to it
+command.** They send `design.export` and `design.render` -- `render.objects` with its `verb` set, under the names
+of the vocabulary (`docs/design/export-and-render.md`, section 9) -- and fall back to `render.objects` on a daemon
+from before those names, which answers `-32601` (`service.run(..., older=...)`: a warm daemon outlives an upgrade
+of the client that started it). The daemon holds a run to its verb
 (`docs/design/export-and-render.md`): a file type of the other verb is written for no object and a run nothing
 of was the verb's is refused naming the command that writes it, no `-t` writes the types the object declares for
 that verb (and, for `render`, the documents), and an option a file type's `reads:` does not list is said, as it
@@ -72,8 +75,19 @@ The options are **groups**, one module each under `click/` -- `what.py`, `where_
 that adds the group (under a `--help` panel of its name) and a `*_params(kwargs)` that takes the group's options
 out of a command's keyword arguments and returns what goes over the wire. A command gains a group by a
 decorator and cannot spell any of it differently; `design_command` refuses an option no group took, which is a
-command offering an option it never sends. A later command of the vocabulary -- `pc cae export|render`, `pc qual
-sim export|render` -- is the groups that apply to it, not a copy of them.
+command offering an option it never sends. A later command of the vocabulary -- `pc cae render`, `pc qual sim
+render` -- is the groups that apply to it, not a copy of them.
+
+**`pc cae export` and `pc qual sim export` hand out what a run kept, and write it here.** A run of an analysis or
+a simulation leaves a *record* -- its model and what the implementation keeps of the solver's or the simulator's
+own files, by type -- cached whole with the run (`partcad/records.py`). The commands send `cae.export` and
+`qual.sim.export`, and the daemon runs what is not cached, refuses a type the implementation's `keeps:` does not
+declare before running anything, and answers with every file of the type as bytes and a name, never a path of its
+own (specification 20: it may be on another machine). `click/exported.py` writes them under `-O` or the current
+directory and refuses a name that leads out of it. An export judges nothing: a finding is no failure of these
+commands, unlike `pc cae fea`. A state (`pc qual sim export -t yaml|json --at before|after`) is written by
+`partcad_utils.simulation_state`, the code `pc qual test --simulation --before|--after` writes it with, so the two
+cannot write different bytes. `pc qual sim` is a group under `pc qual` with `export` alone for now.
 
 `pc render`, `pc export` and `pc cam` are what the three were called before, and are kept **hidden and silent**
 (`click/shims.py`): not in `--help`, and saying nothing about being old -- unlike `pc open`, whose

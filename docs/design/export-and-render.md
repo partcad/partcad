@@ -258,8 +258,8 @@ each line still in its colour, weight and dashes. `pc adhoc convert` of a sketch
 | Subject | Named by | Produced by | What the run leaves (cached) |
 |---|---|---|---|
 | **design** | an object | its part, assembly, scene or sketch type | the **shape** (built) |
-| **analysis** | an object, an analysis, a scenario | a `cae:` implementation | a **result record** (proposed) |
-| **simulation** | an object, a `qual: sim:` entry | a `simulation:` plugin | a **run record** (partly built) |
+| **analysis** | an object, an analysis, a scenario | a `cae:` implementation | a **result record** (kept files built in stage 3; fields, steps and limits in stage 6) |
+| **simulation** | an object, a `qual: sim:` entry | a `simulation:` plugin | a **run record** (kept files built in stage 3; the feed in stage 5) |
 
 A **record** is a directory and a manifest, cached under the producer's key and nothing else. Simulation has most of
 one already: the whole run directory is cached with the result. An analysis caches one file; it is to cache a
@@ -275,13 +275,26 @@ directory the same way, through the same `cache_artifacts` code. A record holds:
 A producer that leaves less is still served: today's coloured GLB is a record with one pre-coloured field and no
 steps, and today's `video.webm` is a feed of pictures ([4.2](#42-feeds)).
 
+Built in stage 3 (part A): an analysis's record is a directory under the internal state directory, one per object,
+analysis, scenario, implementation and package path (`partcad.records.analysis_directory`), emptied before each run
+and named to the implementation in the request (`record`). The implementation keeps files in it by type through the
+record writer (`wrappers/record.py`, also `cae_support.Record`), which copies a file or a directory in and writes the
+manifest (`record.json`: `{"version": 1, "kept": {type: [relative path, ...]}}`, with room for the fields, steps and
+limits of stage 6). PartCAD copies the model into the record as `partcad-model<ext>` and stores the directory whole
+through `cache_artifacts` (`directory=`), so a hit brings back the record and the model goes back where it is asked
+for - the model is in the record because a restore refuses a file outside the directory it restores. An
+implementation from before records writes no manifest, and its record is the model alone. A simulation's run
+directory was already cached whole; `wrapper_simulate` now names it to the plugin as `record` too, and the plugin
+keeps files in it the same way. In a container the record is mounted (`input_dirs`, `output_dirs`); a sandbox that
+is sent files carries it behind `--request-paths` and gets it back through `request_paths.written`.
+
 ### 3.3 The matrix
 
 | | **export** - for the next tool | **render** - for a person |
 |---|---|---|
 | **design** | `step`, `brep`, `iges`, `stl`, `3mf`, `obj`, `gltf`, `threejs`, `urdf`, and a package's own (`sim-mujoco:mjcf`) - **built**; `svg` and `dxf` with their layers - **decided** | `svg`, `png`, `jpeg`, `dxf`, ten video types, `readme`, `pdf`/`html` - **built**; the drawing - **decided** ([6.1](#61-the-drawing)) |
-| **analysis** | the solver's deck, mesh and results (`inp`, `msh`, `med`, `frd`, `vtu`, a case directory); converted data (`vtu`, `csv`) - **none today** | a picture with its legend; a video (a turn, the steps, a mode oscillating); coloured 3D geometry (`glb`, `3mf`, `step`) - **one GLB today** |
-| **simulation** | the model as simulated (`mjcf`, `world`); a state (`yaml`, `json`); the trajectory (`csv`, `json`) - **two states today** | the run on one sheet; a picture at a time; a video of a time range; a 3D video (`glb`, `vmesh`) - **two PNGs and one WebM today** |
+| **analysis** | the solver's deck, mesh and results (`inp`, `msh`, `med`, `frd`, `vtu`, a case directory) - **built** (stage 3: `pc cae export`, of what an implementation declares in `keeps:`); converted data (`vtu`, `csv`) - stage 6 | a picture with its legend; a video (a turn, the steps, a mode oscillating); coloured 3D geometry (`glb`, `3mf`, `step`) - **one GLB today** |
+| **simulation** | the model as simulated (`mjcf`, `world`) and a state (`yaml`, `json`) at `before` or `after` - **built** (stage 3: `pc qual sim export`, a kept type as the plugin declares it in `keeps:`); the trajectory (`csv`, `json`) - stage 5 | the run on one sheet; a picture at a time; a video of a time range; a 3D video (`glb`, `vmesh`) - **two PNGs and one WebM today** |
 
 ### 3.4 A render never runs the producer again
 
@@ -617,6 +630,16 @@ pc qual sim render -f climbs -t glb :rover                 # the run, to walk ar
   `--set`: one spelling); `-p` is a parameter of the *object*, here as everywhere ([17](#17-roadmap), the
   corrections).
 - `pc qual sim export|render` take `-f` and `--plugin`, as `pc qual test --simulation` does.
+- Built in stage 3 (part A): `pc cae export` and `pc qual sim export` (in a `sim` group under `pc qual`, `export`
+  alone for now), each with `-I`; `-I` of a simulation is a parameter of its plugin, checked against the plugin's
+  declaration before anything runs. A kept type is written byte for byte - one file as
+  `<object>.<analysis>.<scenario>.<ext>` or `<object>.<simulation>.<ext>`, several or a directory under
+  `<...>.<type>/` with the layout the record keeps (specification 7) - and a type that is not kept is refused before
+  anything runs, naming the kept ones (specification 8); a kept type a run did not write is a warning. A state is
+  `-t yaml|json --at before|after` (`after` by default; `--at` with any other type is refused), written by
+  `partcad_utils.simulation_state`, which `--before`/`--after` now write with too. Both commands always take the
+  files' bytes back and write them under `-O` or the current directory: there is no daemon-side `output_dir` for a
+  record's files, since they are named, not built, and a daemon path is what specification 20 rules out.
 - An export or a render **runs what it needs**: `pc cae render` of a scenario that has no cached result runs the
   solver, exactly as `pc design render` builds the shape. It does not judge: only `pc cae <analysis>` and
   `pc qual test` exit non-zero on a finding or a failed validation.
@@ -760,7 +783,9 @@ assemblies:
   stage 2, see [5.3](#53-rendered-by-partcad)).
 - `render` and `export` become reserved names inside `cae:` and `simulation:`, and inside a scenario and a
   `qual: sim:` entry, as `output_dir` is reserved in a section today. `keeps:` and `feed:` are new reserved keys of an
-  implementation. Nothing existing changes meaning.
+  implementation. Nothing existing changes meaning. (`keeps:` built in stage 3: `output.KEEPS_KEY`, in
+  `RESERVED_KEYS` and out of `keyed_config`, a list or a map of `{desc, directory}` in the schema; read without
+  running by `partcad.records.kept_by`.)
 
 ## 9. The daemon and the MCP server
 
@@ -786,6 +811,12 @@ Method names mirror the commands, as the registry says they do:
   registered yet; `pc design export|render` send `render.objects`, which a daemon from before the verb answers as it
   always did. **Stage 3 registers all six** (`design.export|render`, `cae.export|render`, `qual.sim.export|render`),
   when the body becomes one over three subjects (decided in the review of stage 1).
+- Built in stage 3 (part A): `design.export`, `design.render`, `cae.export` and `qual.sim.export` are registered.
+  The first two are `render.objects` with the verb set (`render.inline` when `inline` is); `pc design export|render`
+  send them and fall back to `render.objects` on a daemon that answers `-32601`. The two exports answer with every
+  file of the type as an attachment and its name, and take and return no daemon path. `cae.render` and
+  `qual.sim.render` are not registered yet: they have no body before the renders of stage 4, and a registered name
+  that answers nothing is one a client can call.
 - `render.objects`, `render.inline`, `render.formats` and `export.part|assembly|scene` stay, answering as they do
   today; `cae.analyze` and `qual.simulate` keep `inline`, so an older extension still gets its model, its pictures and
   its recording. The protocol stays additive: a parameter is sent only when it says something.
@@ -854,11 +885,14 @@ So the shared half lands in PartCAD's wrappers first, which is where `simulation
 of every rule lives:
 
 - **a record writer** in `cae_support`: the mesh, the fields with their units, the steps, the limits, and the list
-  of kept files - in place of `write_glb`;
+  of kept files - in place of `write_glb` (built in stage 3: the kept files and the manifest, `cae_support.Record`;
+  the rest is stage 6's);
 - **the verdicts**, so that a limit is reported by every solver as the same structure: the quantity, its peak, the
   limit, the unit, and *where* on the part the peak is. Today the peak is a sentence in a warning and `where` is a
   label; the place is what lets a finding be pinned on the model, and the numbers are what the legend
-  ([5.1](#51-the-legend-of-an-analysis)) prints;
+  ([5.1](#51-the-legend-of-an-analysis)) prints (built in stage 3: `cae_support.verdict` and `yields`,
+  `safety_factor`, `displacement`, `frequency`, `temperature`, `flow_not_settled`, each a finding with `kind`,
+  `quantity`, `peak`, `limit`, `unit`, `message` and `where`, or `None`);
 - **a feed writer** beside `wrapper_simulate.py`: frames written as they are made, atomically, into the spool.
 
 The material's *name* never reaches a solver, only its numbers; the legend takes the name from the core, which

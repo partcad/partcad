@@ -164,7 +164,9 @@ pc --no-ansi qual test -f sim <object> 2>&1          # the same runs, as the che
 ```
 
 `--before`/`--after` save the two states (YAML, or JSON with `--json`), and
-`--video` the run as WebM. `--plugin //pub/feature/simulate/gazebo:gazebo` runs
+`--video` the run as WebM. `pc --no-ansi qual sim export -f stands -t yaml --at after -O ./sim-out <object>`
+writes the same state without judging the run, and `-t <type>` what the plugin keeps of it (the model as
+simulated), byte for byte; a type it does not keep is refused with the ones it does. `--plugin //pub/feature/simulate/gazebo:gazebo` runs
 it in another engine for comparison. Results are cached;
 `pc --no-ansi --cache-bypass qual test ...` runs again. A run that could not be made (no engine, no container
 runtime) is not evidence either way: say so.

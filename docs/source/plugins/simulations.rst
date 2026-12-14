@@ -120,7 +120,33 @@ being run, and then ``scene_file`` (the absolute path of the exported scene),
 ``scene_format``, ``scene_name``, ``subject`` (the full path of the object being
 simulated), ``subject_kind`` and ``simulation`` (the declaration's name).
 ``path`` is a directory the run may write anything into -- a trajectory, a log
--- which is kept and cached with the result. The script sets ``output``, or
+-- which is kept and cached with the result: the run's *record*, which
+``request`` names under ``record`` too. What the plugin wants an export to hand
+out -- the model exactly as the simulator was handed it, the scene it was started
+with -- it keeps there by type, through the record writer, and declares the
+types on its file type, so that ``pc qual sim export`` can refuse one that is not
+kept without running anything (see :ref:`pc qual sim export <qual-sim-export>`):
+
+.. code-block:: yaml
+
+  simulation:
+    mujoco:
+      path: simulate.py
+      format: mjcf
+      keeps: [mjcf]          # or a map: '{world: {directory: true, desc: ...}}'
+
+.. code-block:: python
+
+  import record
+
+  kept = record.Record(request)
+  kept.keep("mjcf", request["scene_file"])   # already in the run directory: kept where it is
+  kept.write()
+
+A file already in the run directory stays where it is; one elsewhere is copied
+in, and a directory is kept whole. A plugin that declares no ``keeps:`` keeps
+nothing, and goes on working unchanged; the states before and after are
+exported as YAML or JSON whatever it keeps. The script sets ``output``, or
 defines ``process(path, request)`` returning it:
 
 .. code-block:: python

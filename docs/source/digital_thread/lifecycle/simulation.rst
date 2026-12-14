@@ -688,6 +688,13 @@ ending in ``.json``. ``--video`` writes the video the plugin recorded of the run
 when it declares several, the simulation with ``-f``, and they write it on the
 machine the command runs on, whichever machine ran the simulation.
 
+``pc qual sim export`` writes the same states without judging the run -- ``-t
+yaml`` or ``-t json``, ``--at before`` or ``--at after`` -- and what the plugin
+keeps of the run besides, such as the model exactly as the engine was handed it,
+byte for byte (see :ref:`pc qual sim export <qual-sim-export>`)::
+
+  pc qual sim export -f sinks -t yaml --at before block   # block.sinks.before.yaml
+
 .. _sim-test:
 
 ``pc qual test``'s ``sim`` check

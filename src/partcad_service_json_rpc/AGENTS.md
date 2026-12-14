@@ -312,7 +312,22 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
 * `daemon.debug`, which reports where the service runs from and whether a debugger is attached. The editor
   extension asks it once, when it is being debugged from a checkout, to decide whether to replace the daemon
   with one that attaches to the debugger (`debugger.py`, `PC_DEBUGPY`).
-* `render.objects` with a `verb`, which is `pc design export` and `pc design render`
+* `design.export` and `design.render`, which are `render.objects` with its `verb` set (`render.inline` when
+  `inline` is), registered under the names of the vocabulary (section 9 of `docs/design/export-and-render.md`).
+  `pc design export|render` send them, and ask `render.objects` instead of a daemon that answers `-32601`.
+* `cae.export` and `qual.sim.export`, which are `pc cae export` and `pc qual sim export`: the files a run of an
+  analysis or a simulation **kept**, of one type, read from its *record* (`partcad/records.py`) after running
+  what is not cached -- the same `Shape.analyze_async()` and `Simulation.run_async()` `cae.analyze` and
+  `qual.simulate` run, so an export of a run those made is read from the cache. Every file of the type comes
+  back as an attachment with the name it is to be written under -- `<object>.<analysis>.<scenario>.<ext>` for one
+  file, `<...>.<type>/<path>` for several or a directory -- and **no method takes or returns a daemon path**
+  (specification 20). A type the implementation's `keeps:` does not declare is a usage error naming the ones it
+  does, raised before anything runs (`records.kept_by`, `records.not_kept`); a declared type a run did not write
+  is a warning. A simulation's `-I` is checked against the plugin's declaration first, too. An export judges
+  nothing: `qual.sim.export` runs with `report=False`, so a validation that did not hold logs nothing at
+  `ERROR` and records no receipt. A state (`-t yaml|json`, `at: before|after`) is serialized by
+  `partcad_utils.simulation_state`, which the CLI's `--before`/`--after` write with too.
+* `render.objects` with a `verb`, which is what `design.export` and `design.render` are
   (`docs/design/export-and-render.md`). `verb` is `export` or `render`. Which of the two a file type is, is each
   object's to say, by the layers its configuration is merged from (`output.type_section`, the one answer to which
   section a type is of): `Project.render_async(verb=..., tally=...)` writes a type for the objects it is of that verb
@@ -523,6 +538,7 @@ because a route is a file and one object's broken section must not cost the othe
 ### Files cross as attachments
 
 A method that hands a file back -- `render.inline`, `cae.analyze` with `inline`, `qual.simulate` with `inline`,
+`cae.export` and `qual.sim.export`,
 the thumbnails of `manufacturing.details`, the `file` of `assembly.guide`, and the model's pictures with
 `image_bytes` -- returns its **bytes**, and the transport decides how they cross (`partcad_utils.framing`). To a
 client that said it reads them, they are raw segments after the message, named in the JSON as

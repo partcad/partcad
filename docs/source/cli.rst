@@ -201,7 +201,8 @@ bolt;length=30`` unquoted renders the bolt at its default length and then sets a
     pc design render ...:bolt -p length=30               # every bolt from here down, each thirty long
 
 ``pc design render``, ``pc design export``, ``pc design cam``, ``pc qual test``, ``pc qual test --simulation``,
-``pc cae`` (``info`` and ``params`` included), ``pc sim info``, ``pc sim params``, ``pc instructions``, ``pc info``,
+``pc cae`` (``info``, ``params`` and ``export`` included), ``pc qual sim export``, ``pc sim info``, ``pc sim params``,
+``pc instructions``, ``pc info``,
 ``pc params``, ``pc bom`` and ``pc ide view`` take it. A list is written with commas, ``-p include=BEND_UP,BEND_DOWN``, and each
 value is read as the type its parameter declares. ``-p`` with no object to give the values to is refused.
 
@@ -819,6 +820,30 @@ Object commands
   have a built-in default -- an empty world holding the object -- so a simulation of a part standing on its
   own is a few lines. See :doc:`/digital_thread/lifecycle/simulation` and ``examples/feature_simulate``.
 
+.. _qual-sim-export:
+
+``pc qual sim export``
+  Write what a simulation's run kept, of one type, or the state it started from or ended at -- the export
+  ``pc cae export`` is for an analysis (see :ref:`pc cae export <cae-export>`). A run leaves a *record*: its run directory,
+  holding what the plugin keeps -- the model exactly as it was simulated, the scene the simulator was started
+  with -- cached whole with the run. ``-t <type>`` names a type the plugin keeps, written byte for byte, and
+  ``-t yaml`` or ``-t json`` a state, with ``--at before`` or ``--at after`` (the default) saying which: the
+  same file ``--before`` and ``--after`` of ``pc qual test --simulation`` save, written by the same code. It
+  takes the object, ``-a``, ``-S``, ``-f``, ``--plugin`` and ``-p`` as that command does, plus ``-I <name>=<value>``
+  for a parameter of the plugin for this run (``pc sim params`` lists them; an unknown name is refused before
+  anything runs), and runs whatever of the simulation is not cached::
+
+      pc qual sim export -t yaml --at before -f sinks :block   # block.sinks.before.yaml
+      pc qual sim export -t json :block                        # block.<simulation>.after.json, for each one
+      pc qual sim export -t mjcf :block      # block.<simulation>.xml, from a plugin that keeps 'mjcf'
+
+  A kept file is written as ``<object>.<simulation>.<extension>``, several or a directory under
+  ``<object>.<simulation>.<type>/``, and a state as ``<object>.<simulation>.<at>.<yaml|json>``, under ``-O`` or
+  the current directory -- the daemon sends their bytes, and no path of its own. A type the plugin does not
+  keep is refused naming the ones it does, as ``keeps:`` on its ``simulation:`` declaration says (see
+  :doc:`/plugins/simulations`), and ``--at`` with a type that is not a state is refused. An export judges
+  nothing: a ``validation:`` that does not hold does not make it exit non-zero, and it writes no receipt.
+
 ``pc qual add``
   Declare a qualification test of an object, writing ``<object>.qual.<subtype>.<name>`` into its package:
   ``pc qual add --other --path <package>:<plugin> --set lockfile=rover.yaml rover budgets`` declares a test
@@ -1208,6 +1233,32 @@ Object commands
   ships no solver: an implementation is a package like any other, declared in a ``cae:`` section exactly as an
   export or a render implementation is declared in its own (see :ref:`output-files`), and installed as a
   dependency.
+
+  .. _cae-export:
+
+  **What a run kept** is ``pc cae export``. Beside its model, a run leaves a *record*: what the solver wrote in
+  its own formats that the implementation keeps -- CalculiX's deck (``inp``) and results (``frd``), OpenFOAM's
+  case directory -- cached whole with the run, under the same key. ``pc cae export -t <type>`` writes the files
+  of one type exactly as the solver wrote them, byte for byte, for the next tool -- ParaView, the solver run
+  again by hand, a report. It takes the options ``pc cae <analysis>`` takes, with the analysis as a flag
+  (``--fea``, ``--dynamic``, ``--thermal``, ``--cfd``; none is every analysis the part declares), and runs
+  whatever of the analysis is not cached::
+
+      pc cae export --fea -f loaded -t inp :bracket       # bracket.fea.loaded.inp
+      pc cae export --cfd -t case -O out :duct            # out/duct.cfd.inlet.case/system/controlDict, ...
+
+  One file is written as ``<part>.<analysis>.<scenario>.<extension>``; several, or a directory, under
+  ``<part>.<analysis>.<scenario>.<type>/`` as the record keeps them, since a case's files refer to each other by
+  those names. They go under ``-O`` or the current directory: the daemon sends their bytes and names, and no
+  path of its own, so this works the same against a daemon on another machine. **A type the implementation
+  does not keep is refused before anything runs**, naming the ones it does -- a CalculiX implementation keeping
+  its deck and its results, and writing no mesh, answers ``'<package>:fea' keeps no 'msh': it keeps 'frd',
+  'inp'``. Which types it keeps is what its package declares on its file type (``keeps:``, see
+  :ref:`cae-section`), so it is known without running anything. A type it keeps that a run did not write after
+  all is said as a warning, and is not a failure. An implementation that declares no ``keeps:`` keeps nothing,
+  and every type is refused: its record is the model alone, which is what an implementation written before
+  records leaves -- the solver packages of the public index declare theirs as each is updated. An export judges
+  nothing, so a finding of the analysis does not make it exit non-zero.
 
   .. _cae-params:
 
