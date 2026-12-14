@@ -77,7 +77,7 @@ class DrawingDXF(b3d.ExportDXF):
     differently on every save (see 'write').
     """
 
-    def __init__(self, reproducible=False, credit=False):
+    def __init__(self, reproducible=False, credit=False, flatten=True, described=None):
         # Set before anything is written, and for this process alone: it is a
         # global on the ezdxf module rather than an argument to 'saveas', and
         # the renderer runs once per process.
@@ -100,6 +100,10 @@ class DrawingDXF(b3d.ExportDXF):
         # "Rendered by PartCAD", drawn into the corner of the drawing's
         # extents once everything else is in it (see 'write').
         self.credit = bool(credit)
+        # A picture is one layer; data keeps every layer and says what the object
+        # is in its header (see 'render_svg.flattens').
+        self.flatten = bool(flatten)
+        self.described = described
 
     def add_layer(self, name, *, line_color=None, line_weight=None, line_type=None, fill_color=None):
         super().add_layer(name, line_type=line_type)
@@ -128,7 +132,44 @@ class DrawingDXF(b3d.ExportDXF):
         with contextlib.redirect_stdout(sys.stderr):
             return super().add_shape(shape, layer=layer)
 
+    def _flatten(self):
+        """Everything on layer '0', each entity in the colour, weight and line type its layer gave it.
+
+        What a render of a drawing is: one layer of what is seen, drawn as it
+        was. The layers it was drawn on are taken out of the table with it.
+        """
+        document = self._document
+        for entity in document.modelspace():
+            name = entity.dxf.get("layer", "0")
+            layer = document.layers.get(name) if name != "0" else None
+            if layer is not None:
+                if layer.rgb is not None and not entity.dxf.hasattr("true_color"):
+                    entity.rgb = layer.rgb
+                # Group code 370: a weight is 0 or more; below that it defers -
+                # -1 to the layer, -2 to the block, -3 to the default.
+                weight = layer.dxf.get("lineweight", -3)
+                if weight >= 0 and entity.dxf.get("lineweight", -1) < 0:
+                    entity.dxf.lineweight = weight
+                line_type = layer.dxf.get("linetype", "Continuous")
+                if line_type.upper() != "CONTINUOUS" and entity.dxf.get("linetype", "BYLAYER").upper() == "BYLAYER":
+                    entity.dxf.linetype = line_type
+            entity.dxf.layer = "0"
+        for name in [layer.dxf.name for layer in document.layers]:
+            if name not in ("0", "Defpoints"):
+                document.layers.remove(name)
+
+    def _describe(self):
+        """What the object is, in the header: millimetres, and PARTCAD_* custom properties (see 'render_svg.description')."""
+        header = self._document.header
+        header["$INSUNITS"] = 4
+        for key, value in self.described:
+            header.custom_vars.append("PARTCAD_%s" % key.upper(), value)
+
     def write(self, path):
+        if self.flatten:
+            self._flatten()
+        elif self.described:
+            self._describe()
         if self.credit:
             # In the bottom left corner of what is drawn, so that nothing moves
             # for it: a DXF has no frame but its extents.
@@ -218,12 +259,19 @@ class DxfWriter:
         # It used to default on here alone, which made 'dxf' the one file type
         # where this word meant something different from what it means
         # everywhere else; see 'output.REPRODUCIBLE_KEY'.
+        flatten = render_svg.flattens(request)
         return DrawingDXF(
             reproducible=bool(request.get("reproducible", False)),
             credit=wrapper_common.credit_wanted(request),
+            flatten=flatten,
+            # A DXF is the object at its own size: one millimetre to the millimetre.
+            described=None if flatten else render_svg.description(request, 1.0),
         )
 
-    def finish(self, path, request):
+    def scale(self, request, max_dimension):
+        return 1.0
+
+    def finish(self, path, request, scale=1.0):
         if bool(request.get("reproducible", False)):
             normalize(path, render_svg.precision(request))
 

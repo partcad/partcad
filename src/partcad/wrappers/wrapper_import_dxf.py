@@ -28,6 +28,7 @@ from cadquery.occ_impl.importers.dxf import DXF_CONVERTERS
 sys.path.append(os.path.dirname(__file__))
 import dxf_drawing
 import dxf_metadata
+import edge_layers
 import line_weights
 import ocp_serialize
 import outlines
@@ -96,6 +97,29 @@ def weighed(drawing):
     return sorted(sources.items())
 
 
+def layered(drawing):
+    """The edges each selected layer of the drawing draws, by layer: '[(name, [edge, ...]), ...]'.
+
+    For 'edge_layers.section', which records which edges of the sketch each
+    layer drew: each entity converted on its own, as 'weighed' converts it.
+    """
+    sources = []
+    for name, entities in drawing.layers.items():
+        edges = []
+        for entity in entities:
+            converter = DXF_CONVERTERS.get(entity.dxftype())
+            if converter is None:
+                continue
+            try:
+                edges.extend(edge.wrapped for edge in converter(entity))
+            except Exception:
+                # What cannot be converted is not in the sketch either.
+                continue
+        if edges:
+            sources.append((name, edges))
+    return sources
+
+
 def process(path, request):
     try:
         drawing = dxf_drawing.read(request["path"], request["include"], request["exclude"], request.get("units"))
@@ -141,6 +165,11 @@ def process(path, request):
         weights = line_weights.section(shape, weighed(drawing))
         if weights:
             metadata[line_weights.KEY] = weights
+        # And which layer each of them is on, which is how an export of it is a
+        # drawing with the layers it was read with (see 'edge_layers').
+        layers = edge_layers.section(shape, layered(drawing))
+        if layers:
+            metadata[edge_layers.KEY] = layers
         shape = ocp_serialize.encode_shape(
             shape,
             name=request.get("name"),

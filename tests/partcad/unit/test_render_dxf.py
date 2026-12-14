@@ -160,12 +160,22 @@ def test_the_drawing_says_it_is_in_millimetres(render_dxf, tmp_path):
 
 
 def test_its_lines_are_on_the_layer_the_svg_draws_them_on_in_its_colour(render_dxf, tmp_path):
-    """A part that states no colour is drawn in goldenrod, on 'Visible', as in an SVG."""
-    _render(render_dxf, tmp_path / "plate.dxf", reproducible=False)
+    """A part that states no colour is drawn in goldenrod, on 'Visible', as in an SVG.
+
+    In the drawing as data ('flatten: false', what 'pc design export -t dxf'
+    writes), whose hidden edges are on a layer of their own. The picture of it
+    is one layer, its lines in the colour they were drawn in.
+    """
+    _render(render_dxf, tmp_path / "plate.dxf", reproducible=False, flatten=False)
 
     document = _read(tmp_path / "plate.dxf")
     assert tuple(document.layers.get("Visible").rgb) == (218, 165, 32)
-    assert {entity.dxf.layer for entity in document.modelspace()} == {"Visible"}
+    assert {entity.dxf.layer for entity in document.modelspace()} - {"Hidden"} == {"Visible"}
+
+    _render(render_dxf, tmp_path / "picture.dxf", reproducible=False)
+    picture = _read(tmp_path / "picture.dxf")
+    assert {entity.dxf.layer for entity in picture.modelspace()} == {"0"}
+    assert {tuple(entity.rgb) for entity in picture.modelspace()} == {(218, 165, 32)}
 
 
 def test_a_layer_colour_is_the_colour_meant(render_dxf, tmp_path):
@@ -230,7 +240,14 @@ def test_only_measurements_are_rounded(render_dxf, tmp_path):
 def test_an_overlay_is_a_layer_of_its_own(render_dxf, tmp_path):
     """What is drawn over the object -- here, an annotation -- lands on its own layer, dashed, as in an SVG."""
     # An annotation is a pair of points in the shape's coordinates.
-    _render(render_dxf, tmp_path / "plate.dxf", reproducible=True, annotations=[[[30, 5, 2.5], [70, 35, 2.5]]])
+    _render(
+        render_dxf,
+        tmp_path / "plate.dxf",
+        reproducible=True,
+        annotations=[[[30, 5, 2.5], [70, 35, 2.5]]],
+        # The drawing as data, which keeps its layers: the picture is one.
+        flatten=False,
+    )
 
     document = _read(tmp_path / "plate.dxf")
     (line,) = document.modelspace().query('LINE[layer=="Annotations"]')

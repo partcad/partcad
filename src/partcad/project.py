@@ -5260,7 +5260,12 @@ class Project(project_config.Configuration):
                     for name in selected:
                         bare, package_path = output.split_format(self.name, name)
                         impl_project = self.ctx.get_project(package_path) if package_path else None
-                        if output.type_section(self.ctx, bare, configs, impl_project) != verb:
+                        if format is None and bare in output.BOTH and not output.declares(configs, bare, verb):
+                            # A type of both verbs is this verb's declared type
+                            # only where it is declared under this verb: an
+                            # object's 'render: svg:' is no export of it.
+                            continue
+                        if output.type_section(self.ctx, bare, configs, impl_project, verb) != verb:
                             if format is not None and tally is not None:
                                 tally.pass_over(self.name, shape.kind, shape.name, name)
                             continue
@@ -5271,7 +5276,7 @@ class Project(project_config.Configuration):
                             reads = None
                             if tally.asked:
                                 reads = output.declared_reads(
-                                    self.ctx, bare, layers, impl_project, tally.unknown_reads.add
+                                    self.ctx, bare, layers, impl_project, tally.unknown_reads.add, verb
                                 )
                             tally.write(self.name, shape.kind, shape.name, name, reads)
                     if format is not None and selected and not kept:
@@ -5282,7 +5287,7 @@ class Project(project_config.Configuration):
                         format is not None
                         and not selected
                         and asked
-                        and output.type_section(self.ctx, format, configs) != verb
+                        and output.type_section(self.ctx, format, configs, None, verb) != verb
                     ):
                         # Named, and no file of it as this verb's type - an
                         # assembly whose 'render: pdf:' is the instruction
@@ -5315,6 +5320,9 @@ class Project(project_config.Configuration):
                             compound=compound,
                             # One run's '--section', if there was one.
                             section=section,
+                            # Which of the two a type that is both is written
+                            # as ('output.BOTH'): the command's.
+                            verb=verb,
                             # One run's worth of export parameters (the
                             # viewport of 'pc render --view'), on top of
                             # everything the configuration resolved to.

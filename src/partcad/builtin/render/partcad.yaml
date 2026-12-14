@@ -84,6 +84,9 @@ render:
     path: render_svg.py
     extension: svg
     visuals: true
+    # A picture: one layer of what is seen, no metadata (see 'export:' below
+    # for the drawing as data).
+    flatten: true
     line_weight: 1.0
     # 'viewport_origin' and 'viewport_up' have no defaults here: the wrapper
     # picks them from the kind of shape it was handed (a sketch is looked at
@@ -229,6 +232,8 @@ render:
     extension: dxf
     pythonRequirements:
       - ezdxf==1.4.4
+    # A picture: one layer of what is seen, no metadata (see 'export:' below).
+    flatten: true
     line_weight: 1.0
     viewport_origin: [0, 0, 100]
     viewport_up: [0, 1, 0]
@@ -610,3 +615,48 @@ render:
     quality: 65
     reproducible: false
     credit: true
+
+# The same two drawings as data rather than as pictures: what 'pc design export
+# -t svg' and 'pc design export -t dxf' write ('output.BOTH'). Declared here,
+# beside the renders, because the scripts are these and this package's
+# declaration is what says what they need; '//builtin/export' is the 3D and CAD
+# formats' alone. Neither falls back to the render of the same name, nor the
+# render to it.
+#
+# 'flatten: false' is the difference: every layer the projection has - each
+# colour, the annotations, the overlays - the edges a picture hides on a layer
+# of their own ('Hidden'), a sketch's own layers as it was read (its DXF's,
+# see 'edge_layers'), and what the object is: in an SVG's '<metadata>', in a
+# DXF's header (PARTCAD_* custom properties, and millimetres as its units).
+# No credit line: an export carries none. And no 'reads': an export is written
+# from the object, not from where somebody stood to look at it - the viewpoint
+# is the type's own, or the one the kind of object has.
+export:
+  svg:
+    desc: The 2D projection of the shape as SVG data - every layer, the hidden edges, and what the object is.
+    nickname: SVG drawing
+    reads: []
+    path: render_svg.py
+    extension: svg
+    flatten: false
+    line_weight: 1.0
+    port_marker_size: 0.1
+    port_label_size: 0.035
+    precision: 10
+    reproducible: false
+
+  dxf:
+    desc: The 2D projection of the shape as DXF data - every layer, a sketch's own included, the hidden edges, and what the object is.
+    nickname: DXF drawing
+    reads: []
+    path: render_dxf.py
+    extension: dxf
+    pythonRequirements:
+      - ezdxf==1.4.4
+    flatten: false
+    line_weight: 1.0
+    viewport_origin: [0, 0, 100]
+    viewport_up: [0, 1, 0]
+    port_marker_size: 0.1
+    port_label_size: 0.035
+    reproducible: false

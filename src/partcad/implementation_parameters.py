@@ -81,7 +81,7 @@ def _own_declaration(project, format_name: str, section: str) -> dict:
     """The file type as the implementing package itself writes it."""
     declared = {}
     config_obj = getattr(project, "config_obj", None) or {}
-    for section_name in output.config_sections(section):
+    for section_name in output.config_sections(section, format_name):
         section_obj = config_obj.get(section_name)
         if isinstance(section_obj, dict) and format_name in section_obj:
             declared = output.merge(declared, output.normalize(section_obj[format_name]))
@@ -103,7 +103,7 @@ def declared_in(project, format_name: str, section: str = output.CAE) -> bool:
     config_obj = getattr(project, "config_obj", None) or {}
     return any(
         isinstance(config_obj.get(name), dict) and format_name in config_obj[name]
-        for name in output.config_sections(section)
+        for name in output.config_sections(section, format_name)
     )
 
 

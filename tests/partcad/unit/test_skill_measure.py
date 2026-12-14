@@ -502,3 +502,25 @@ def test_calibration_is_pixels_per_millimetre(measure, pillow, tmp_path, capsys)
 
     assert measure.main(["image", str(path), "--row", "50", "--calibrate", "150=50"]) == 0
     assert "centre to previous centre 150.00 px (50.000 mm)" in capsys.readouterr().out
+
+
+def test_a_picture_partcad_rendered_is_read_with_its_credit_line_left_out(measure, tmp_path):
+    """A render is one layer ('Drawing') and says who drew it in a corner: the corner is not the object."""
+    picture = (
+        render(PLATE)
+        .replace('<g transform="scale(1,-1)"', '<g id="Drawing" transform="scale(1,-1)"')
+        .replace(' id="Visible"', "")
+        .replace(
+            "</svg>",
+            '  <path id="partcad-credit" d="M -49,-29 L -20,-29 L -20,-27" fill="none" stroke="#808080" />\n</svg>',
+        )
+    )
+    path = tmp_path / "picture.svg"
+    path.write_text(picture)
+
+    drawing = measure.read_svg(str(path))
+    report = measure.analyse(drawing)
+
+    assert close(report["extent"]["width"], 100.0) and close(report["extent"]["height"], 60.0)
+    assert drawing.layers == ["Drawing"]
+    assert measure._rendered_by_partcad(drawing.layers)

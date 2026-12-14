@@ -19,8 +19,12 @@ dimension and a candidate's dimension are compared as numbers:
                             [--crop X0,Y0,X1,Y1] [--threshold N] [--background R,G,B]
                             [--px-per-mm K | --calibrate PX=MM] [--json]
 
-`svg` reads an SVG -- written for what `pc design render -t svg` and `pc adhoc render
-... x.svg` write, and good for any other SVG too -- and reports, in the drawing's
+`svg` reads an SVG -- written for what `pc design render -t svg --no-credit`, `pc design
+export -t svg` and `pc adhoc render ... x.svg` write, and good for any other SVG too.
+A render is the picture, one layer of what is seen; ask it for `--no-credit`, since the
+"Rendered by PartCAD" it otherwise draws in a corner is not the object (and is skipped
+here all the same). An export is the drawing as data: every layer, the hidden edges on
+a layer of their own, which is not read unless asked for. It reports, in the drawing's
 own units with Y up: the extent; every circle (diameter and centre); every arc
 (radius, centre, sweep), its pieces put together; every ellipse (both
 diameters, centre, angle); the vertical and horizontal edges, grouped by the X
@@ -484,6 +488,17 @@ def _page(root):
     return page or None
 
 
+# The "Rendered by PartCAD" a render draws in the corner of its picture, which is
+# no part of the object; and the one layer a render is flattened to.
+CREDIT_ID = "partcad-credit"
+FLAT_LAYER = "Drawing"
+
+
+def _rendered_by_partcad(layers):
+    """Whether these are the layers of a drawing PartCAD made: its picture (one layer) or its data."""
+    return any(layer.startswith("Visible") or layer == FLAT_LAYER for layer in layers)
+
+
 def _wanted(layer, names, visible_only):
     """Whether an element on 'layer' is read."""
     layer = layer or ""
@@ -500,7 +515,7 @@ def read_svg(path, layers=None, all_layers=False):
 
     def walk(element, transform, layer):
         tag = element.tag.rsplit("}", 1)[-1]
-        if tag in _SKIPPED:
+        if tag in _SKIPPED or element.get("id") == CREDIT_ID:
             return
         transform = transform @ parse_transform(element.get("transform"))
         if tag == "g" and element.get("id"):
@@ -1365,8 +1380,8 @@ def format_svg(report, digits=4, limit=40):
     e = report["extent"]
     out.append("layers read: %s (of %s); Y is up" % (", ".join(report["read"]) or "all", report["layers"] or "none"))
     page = report.get("page") or {}
-    if any(layer.startswith("Visible") for layer in report["layers"]):
-        out.append("a PartCAD render: the numbers below are the model's mm, and its page size is for display only")
+    if _rendered_by_partcad(report["layers"]):
+        out.append("a PartCAD drawing: the numbers below are the model's mm, and its page size is for display only")
     elif page.get("mm_per_unit"):
         out.append(
             "page: %s x %s mm over a viewBox %s wide, so %s mm per unit as printed -- the scale an `svg` sketch"

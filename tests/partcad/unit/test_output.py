@@ -185,6 +185,9 @@ def test_builtin_formats_cover_what_the_exporters_supported(ctx):
         "iges",
         "threejs",
         "urdf",
+        # The drawings as data, declared beside their renders ('output.BOTH').
+        "svg",
+        "dxf",
     }
     assert set(output.builtin_formats(ctx, output.RENDER)) == {
         "svg",
@@ -1439,7 +1442,9 @@ def test_the_dxf_renderer_writes_fixed_metadata_only_when_asked():
     tree = ast.parse(open(script).read(), filename=script)
     drawing = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "DrawingDXF")
     init = next(node for node in drawing.body if isinstance(node, ast.FunctionDef) and node.name == "__init__")
-    assert ast.literal_eval(init.args.defaults[-1]) is False
+    # By name: the arguments after it ('credit', 'flatten', ...) have defaults of their own.
+    names = [arg.arg for arg in init.args.args][-len(init.args.defaults) :]
+    assert ast.literal_eval(init.args.defaults[names.index("reproducible")]) is False
 
 
 def test_a_request_names_a_file_of_its_package_only_where_there_is_one(tmp_path):

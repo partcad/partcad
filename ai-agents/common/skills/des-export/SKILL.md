@@ -1,6 +1,6 @@
 ---
 name: des-export
-description: Write a CAD file out of an object a PartCAD package declares - STEP, BREP, STL, 3MF, OBJ, IGES, glTF, three.js, URDF, or a file type the package declares under 'export:' - using `pc design export`, which changes nothing in `partcad.yaml`; a sketch's SVG or DXF is written by `pc design render`. Use for /pc:des-export or when the user asks to export, save out, dump, hand off, or produce a CAD file of a part, sketch, assembly or whole package - for a printer, a supplier, a simulator, or another CAD tool. For a bare file with no package use /pc:des-convert; for a 2D picture use /pc:des-render.
+description: Write a CAD file out of an object a PartCAD package declares - STEP, BREP, STL, 3MF, OBJ, IGES, glTF, three.js, URDF for 3D, SVG or DXF for a sketch or a drawing as data, or a file type the package declares under 'export:' - using `pc design export`, which changes nothing in `partcad.yaml`. Use for /pc:des-export or when the user asks to export, save out, dump, hand off, or produce a CAD file of a part, sketch, assembly or whole package - for a printer, a supplier, a simulator, or another CAD tool. For a bare file with no package use /pc:des-convert; for a 2D picture use /pc:des-render.
 ---
 
 # pc:des-export
@@ -63,22 +63,28 @@ pc --no-ansi design export -t stl -O ./out bracket          # a part
 pc --no-ansi design export -t step -O ./out gearbox         # an assembly, found by its name
 pc --no-ansi design export -t stl -O ./out -P //pub/std bolt  # an object in another package
 pc --no-ansi design export -t stl -O ./out bolt -p length=30  # with a value for one of its parameters
+pc --no-ansi design export -t dxf -O ./out -s outline       # a sketch, with the layers it was read with
 ```
 
 Formats: `step`, `brep`, `stl`, `3mf`, `threejs`, `obj`, `gltf`, `iges`, `urdf`,
-plus any file type a package declares under `export:`. `-t urdf` writes a
+`svg`, `dxf`, plus any file type a package declares under `export:`. `-t urdf` writes a
 `.urdf` plus the directory of mesh files it references — it is the one that
 produces more than one file. With no `-t`, every type the object declares under
 `export:`, and nothing a person looks at.
 
 `pc design export` writes data for the next tool and nothing else: asked for a
 type that is a view for a person — `png`, a video, a README — it refuses, naming
-`pc design render -t <type>`. `svg` and `dxf` are that command's for now, and
-are what a **sketch** is written to: a sketch is already 2D, so
-`pc --no-ansi design render -t dxf -O ./out outline` is its geometry and not a
-picture of it. A part or an assembly written to them is a projection, from the
-viewing angle that command takes. (`pc export`, the name this command had
-before, still writes any type of either section.)
+`pc design render -t <type>`. `svg` and `dxf` are both commands', as two
+different files: exported, they are **data** — every layer the drawing has, a
+sketch's own layers as it was read, the edges a picture hides on a layer of
+their own, and what the object is (name, package, parameters, units) — which is
+what a **sketch** is written to for another CAD tool or a laser cutter, and what
+reads back as the sketch it was. Rendered (`pc design render -t svg`), they are a
+**picture**: one layer of what is seen, with "Rendered by PartCAD" in a corner. A
+part or an assembly exported to them is a projection, from the viewpoint its
+kind has (an export takes no `--view`). (`pc export`, the name this command had
+before, still writes any type of either section, and `svg` or `dxf` as the
+picture, as it always did.)
 
 Useful options:
 

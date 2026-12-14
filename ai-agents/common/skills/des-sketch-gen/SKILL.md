@@ -226,9 +226,13 @@ done
 ```
 
 An object a package already declares is rendered with `pc design render` instead —
-`pc --no-ansi design render -t svg --view <view> --reproducible -O <dir> <name>` and
+`pc --no-ansi design render -t svg --view <view> --reproducible --no-credit -O <dir> <name>` and
 the same with `--no-reproducible` — so that its package's own render options
-apply.
+apply. `--no-credit` leaves off the "Rendered by PartCAD" every render draws in its
+bottom left corner: it is not the object, and a measurement should not see it
+(`measure.py` skips it all the same). `pc design export -t svg` is the drawing as
+data instead — every layer, the hidden edges on a layer of their own — but from the
+viewpoint the kind of object has, since an export takes no `--view`.
 `pc --no-ansi info <name>` adds the kernel's `BoundingBox` — exact, and the
 first thing to check every measured extent against.
 
@@ -450,8 +454,8 @@ leaves.
 ```sh
 D=/tmp/pc-sketch/<name>/1                                  # one directory per iteration
 mkdir -p $D/polygonal $D/exact
-pc --no-ansi design render -t svg --no-reproducible -O $D/polygonal <name>
-pc --no-ansi design render -t svg --reproducible -O $D/exact <name>
+pc --no-ansi design render -t svg --no-reproducible --no-credit -O $D/polygonal <name>
+pc --no-ansi design render -t svg --reproducible --no-credit -O $D/exact <name>
 python3 <this skill's directory>/measure.py compare $D/exact/<name>.svg $D/polygonal/<name>.svg
 python3 <this skill's directory>/measure.py svg $D/exact/<name>.svg
 pc --no-ansi info <name> 2>&1                              # BoundingBox: the kernel's extent

@@ -688,7 +688,7 @@ Measure the rows of the layout's table on SVG renders with `measure.py`, in the
 ```sh
 D=/tmp/pc-render/svg/top-<a>-<b>
 mkdir -p $D
-pc --no-ansi design render -t svg -S --view top --no-reproducible -O $D --filter '[<a>, <b>]' <scene>
+pc --no-ansi design render -t svg -S --view top --no-reproducible --no-credit -O $D --filter '[<a>, <b>]' <scene>
 python3 <the /pc:des-sketch-gen skill's directory>/measure.py svg $D/<scene>.svg
 ```
 

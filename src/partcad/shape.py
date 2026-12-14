@@ -2288,7 +2288,9 @@ class Shape(ShapeConfiguration):
             raise Exception("The package implementing the '%s' file type is not found: %s" % (format_name, package))
         return format_name, impl_project
 
-    def _output_section(self, ctx, format_name, project=None, options_project=None, impl_project=None) -> str:
+    def _output_section(
+        self, ctx, format_name, project=None, options_project=None, impl_project=None, verb=None
+    ) -> str:
         """Whether a file type is an 'export:' or a 'render:' one.
 
         A package named explicitly ('pc design export -t sim-mujoco:mjcf') answers
@@ -2304,7 +2306,7 @@ class Shape(ShapeConfiguration):
         and 'pc design render' to their verbs.
         """
         configs = (self.config, *(p.config_obj for p in (project, options_project) if p is not None))
-        return output.type_section(ctx, format_name, configs, impl_project)
+        return output.type_section(ctx, format_name, configs, impl_project, verb)
 
     def _output_getopts(
         self, ctx, format_name, section, project=None, options_project=None, impl_project=None, defaults_only=False
@@ -2337,7 +2339,7 @@ class Shape(ShapeConfiguration):
         or a 'with_ports:' it declared for its own drawings, would be wrong.
         """
         layers = []
-        builtin = output.builtin_project(ctx, section)
+        builtin = output.builtin_project(ctx, section, format_name)
         if builtin is not None:
             layers.append((builtin.name, builtin.config_obj))
         if not defaults_only:
@@ -2349,7 +2351,7 @@ class Shape(ShapeConfiguration):
         opts = {}
         output_dir = None
         for package_name, config_obj in layers:
-            for section_name in output.config_sections(section):
+            for section_name in output.config_sections(section, format_name):
                 section_obj = config_obj.get(section_name)
                 if not isinstance(section_obj, dict):
                     continue
@@ -2397,17 +2399,26 @@ class Shape(ShapeConfiguration):
         return filepath
 
     def output_getopts(
-        self, ctx, format_name, project=None, filepath=None, options_project=None, output_dir=None, defaults_only=False
+        self,
+        ctx,
+        format_name,
+        project=None,
+        filepath=None,
+        options_project=None,
+        output_dir=None,
+        defaults_only=False,
+        verb=None,
     ):
         """Resolve one output file type: its implementation, options and path.
 
         This is the whole of what a format's configuration means, in one place:
         which script writes the file, what it is handed, and where the file
         lands. 'pc design export' and 'pc design render' differ only in which section the
-        answer is read from.
+        answer is read from - which 'verb' says, for a type that is both
+        ('output.BOTH'); without one, the render.
         """
         format_name, impl_project = self._output_implementor(ctx, format_name)
-        section = self._output_section(ctx, format_name, project, options_project, impl_project)
+        section = self._output_section(ctx, format_name, project, options_project, impl_project, verb)
         opts, configured_output_dir = self._output_getopts(
             ctx, format_name, section, project, options_project, impl_project, defaults_only=defaults_only
         )
@@ -2474,6 +2485,19 @@ class Shape(ShapeConfiguration):
             "package_name": self.project_name,
         }
         request.update(impl.parameters)
+        if request.get(output.FLATTEN_KEY) is False:
+            # A drawing written as data rather than as a picture says what the
+            # object is ('output.FLATTEN_KEY'): its name, kind and package are
+            # above, and these are the values it was built with. Only then, so
+            # that no other request - and no other cache key - changes.
+            request[output.SHAPE_PARAMETERS_KEY] = {
+                name: (
+                    declaration.get("value", declaration.get("default"))
+                    if isinstance(declaration, dict)
+                    else declaration
+                )
+                for name, declaration in (self.config.get("parameters") or {}).items()
+            }
         # The projection PartCAD's own DXF is drawn with, unless a layer named
         # one: filled in here rather than declared by '//builtin/render', where
         # it would reach every implementation of 'dxf' (see
@@ -3258,6 +3282,7 @@ class Shape(ShapeConfiguration):
         visuals=None,
         outsides=False,
         compound=False,
+        verb=None,
     ):
         """Produce one output file, whatever its type.
 
@@ -3279,7 +3304,7 @@ class Shape(ShapeConfiguration):
         'compound: true' is written of the compound either way.
         """
         impl, final_filepath = self.output_getopts(
-            ctx, format_name, project, filepath, options_project, output_dir, defaults_only=defaults_only
+            ctx, format_name, project, filepath, options_project, output_dir, defaults_only=defaults_only, verb=verb
         )
         # What the file type is called from here on. The caller may have named
         # it by its full path ('sim-mujoco:mjcf'), which said where to resolve it
@@ -3442,6 +3467,7 @@ class Shape(ShapeConfiguration):
         visuals: Optional[bool] = None,
         outsides: bool = False,
         compound: bool = False,
+        verb: Optional[str] = None,
         **kwargs,
     ) -> dict:
         """Write this shape out as one output file type, several, or all of them.
@@ -3488,6 +3514,9 @@ class Shape(ShapeConfiguration):
                 Nothing for a part or a sketch, which are one shape already. A
                 file type that declares 'compound: true' is written that way
                 whether or not this asks.
+            verb: 'export' or 'render': which of the two a type that is both
+                ('output.BOTH') is written as - 'pc design export -t svg' or
+                'pc design render -t svg'. None is the render.
             kwargs: Export parameters, overriding what the configuration says.
 
         Several file types - a list, or None - are written together: each is
@@ -3550,6 +3579,7 @@ class Shape(ShapeConfiguration):
                 visuals=visuals,
                 outsides=outsides,
                 compound=compound,
+                verb=verb,
             )
 
         if isinstance(format_name, (list, tuple)):

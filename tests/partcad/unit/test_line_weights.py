@@ -345,6 +345,9 @@ def _request(shape, recorded, **request):
         "shape_tree": {"name": "plate", "metadata": metadata},
         "shape_kind": "sketch",
         "reproducible": True,
+        # The drawing as data, whose layers and markers say the weights: what
+        # 'pc design export -t dxf' and a sketch converted into one write.
+        "flatten": False,
         **request,
     }
     request.setdefault("viewport_origin", [0, 0, 100])

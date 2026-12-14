@@ -729,6 +729,18 @@ REPRODUCIBLE_KEY = "reproducible"
 # rather than an output: those ask for none.
 CREDIT_KEY = "credit"
 
+# Whether a 2D projection is a picture or data: a field of the 'svg' and 'dxf'
+# '//builtin/render' writes, true unless a file type says false. A render
+# flattens it - one layer, nothing but what is seen, nothing that is not visual
+# - and the export, which is those two declared under 'export:' (BOTH), says
+# 'flatten: false': every layer the projection has, the edges a picture hides
+# on a layer of their own, a sketch's own layers as it was read, and what the
+# object is - its name, kind, package and the parameters it was built with
+# (SHAPE_PARAMETERS_KEY, handed to such a request alone), its units and scale -
+# so that the file read back is the object it was.
+FLATTEN_KEY = "flatten"
+SHAPE_PARAMETERS_KEY = "shape_parameters"
+
 # The file-type field that names the hidden-line algorithm a 2D projection goes
 # through: 'exact', which keeps the curves the surfaces have, or 'polygonal',
 # which draws a triangulation of them. Unset, 'reproducible' decides (exact when
@@ -1413,8 +1425,27 @@ def stamp(config: dict, package_name: str) -> dict:
     return config
 
 
-def config_sections(section: str) -> tuple:
+# The file types PartCAD implements as both verbs, two types under one name each
+# (docs/design/export-and-render.md, 3.1, decision 9): '//builtin/export' declares
+# them as data another tool reads back - every layer of the projection, what a
+# picture leaves out for not being seen, a sketch's own layers, what the object
+# is - and '//builtin/render' as a view for a person - flattened to one layer of
+# what is seen, with the credit line. Neither falls back to the other, and which
+# is meant is the command's to say ('section_of'): 'pc design export -t svg' is
+# the one, 'pc design render -t svg' the other, and a command that names no verb
+# - 'pc render', 'pc export', the IDE - the render, as it always was.
+#
+# A literal, because 'config_sections' is asked without a context; a test holds
+# it to the two built-in packages.
+BOTH = frozenset({"svg", "dxf"})
+
+
+def config_sections(section: str, format_name=None) -> tuple:
     """The 'partcad.yaml' sections a file type's configuration is read from.
+
+    'format_name', when given, is the file type: one of BOTH is read from the
+    section of the verb that writes it and no other, since its export and its
+    render are two types that happen to share a name.
 
     'cae:' and 'cam:' are each read alone. Neither has a fallback and neither is
     anybody's: an analysis is not a file another CAD tool opens, a route is a
@@ -1445,7 +1476,7 @@ def config_sections(section: str) -> tuple:
     'export:' request never falls back to a 'render:' implementation for a
     format that 'render:' owns.
     """
-    if section in (CAE, CAM, SIMULATE, QUAL, IMPORT, OPEN):
+    if section in (CAE, CAM, SIMULATE, QUAL, IMPORT, OPEN) or format_name in BOTH:
         return (section,)
     return (RENDER, EXPORT) if section == EXPORT else (EXPORT, RENDER)
 
@@ -1482,8 +1513,13 @@ def split_format(project_name: str, format_name):
     return name, package
 
 
-def builtin_project(ctx, section: str):
-    """The package that declares the built-in implementations of a section.
+def builtin_project(ctx, section: str, format_name=None):
+    """The package that declares the built-in implementations of a section - of 'format_name' in it, if given.
+
+    A type of BOTH is declared for export by '//builtin/render' itself, under an
+    'export:' section of its own, beside the render it shares its scripts with:
+    the package whose script runs is the one whose declaration says what the
+    script needs, and '//builtin/export' is left as the 3D and CAD formats'.
 
     None for 'cae:', which has no built-in implementations and is not meant to
     get one: PartCAD ships no solver, and the default implementation of each
@@ -1495,34 +1531,52 @@ def builtin_project(ctx, section: str):
     'cam:' is not that case and has a built-in package like the first three: see
     BUILTIN_PACKAGES for why a route ships where a solver does not.
     """
-    package = BUILTIN_PACKAGES.get(section)
+    if section == EXPORT and format_name in BOTH:
+        package = BUILTIN_PACKAGES[RENDER]
+    else:
+        package = BUILTIN_PACKAGES.get(section)
     return ctx.get_project(package) if package else None
 
 
 def builtin_formats(ctx, section: str) -> dict:
-    """The file types a section declares built-in implementations for."""
+    """The file types a section declares built-in implementations for (see 'builtin_project' for BOTH)."""
     if section not in BUILTIN_PACKAGES:
         return {}
     project = builtin_project(ctx, section)
     if project is None:
         pc_logging.error("The built-in package is missing: %s" % BUILTIN_PACKAGES[section])
         return {}
-    return project.config_obj.get(section) or {}
+    formats = dict(project.config_obj.get(section) or {})
+    if section == EXPORT:
+        render_project = builtin_project(ctx, RENDER)
+        declared = (render_project.config_obj.get(EXPORT) or {}) if render_project is not None else {}
+        formats.update({name: declaration for name, declaration in declared.items() if name in BOTH})
+    return formats
 
 
-def section_of(ctx, format_name: str) -> Optional[str]:
+def section_of(ctx, format_name: str, verb=None) -> Optional[str]:
     """Which section a file type belongs to, or None if nothing declares it.
 
     Decided by the built-in packages rather than by a hard-coded list, so a
-    format is wherever its implementation is declared.
+    format is wherever its implementation is declared. A type they implement in
+    both (BOTH) is the one 'verb' asks for, and with none the render: what
+    'pc render' and 'pc export -t svg' have always written.
     """
-    for section in SECTIONS:
-        if format_name in builtin_formats(ctx, section):
-            return section
-    return None
+    found = [section for section in SECTIONS if format_name in builtin_formats(ctx, section)]
+    if len(found) > 1:
+        return verb if verb in found else RENDER
+    return found[0] if found else None
 
 
-def type_section(ctx, format_name: str, config_objs=(), impl_project=None) -> str:
+def declares(config_objs, format_name: str, section: str) -> bool:
+    """Whether any of 'config_objs' lists 'format_name' in its 'section:'."""
+    return any(
+        isinstance(config_obj, dict) and format_name in format_names(config_obj.get(section))
+        for config_obj in config_objs
+    )
+
+
+def type_section(ctx, format_name: str, config_objs=(), impl_project=None, verb=None) -> str:
     """Whether a file type is an 'export:' or a 'render:' one: which of the two verbs writes it.
 
     A package named explicitly ('pc design export -t sim-mujoco:mjcf') answers
@@ -1546,18 +1600,17 @@ def type_section(ctx, format_name: str, config_objs=(), impl_project=None) -> st
     a type to their verb by it, and a run of either that names no type writes
     the declared types it gives that verb ('Project.render_async').
 
-    One section per name is what configurations say today, and not a rule to
-    build on: 'svg' and 'dxf' are to be a type of each verb under one name
-    ('docs/design/export-and-render.md', "A type can be both"), where the verb
-    chooses between the two declarations rather than being held to one. So it
-    is asked per object and per run, and its answer is kept by nobody.
+    One section per name is not a rule to build on: 'svg' and 'dxf' are a type
+    of each verb under one name (BOTH), and 'verb' - the command's - says which
+    is meant, the render where none does. So it is asked per object and per
+    run, and its answer is kept by nobody.
     """
     if impl_project is not None:
         for candidate in SECTIONS:
             if format_name in format_names(impl_project.config_obj.get(candidate)):
                 return candidate
 
-    section = section_of(ctx, format_name)
+    section = section_of(ctx, format_name, verb)
     if section is not None:
         return section
 
@@ -1587,7 +1640,7 @@ def declared_by(project, section: str, format_name: str, key, config_obj=None):
             return None
         config_obj = project.config_obj
     value = None
-    for section_name in config_sections(section):
+    for section_name in config_sections(section, format_name):
         section_obj = config_obj.get(section_name)
         if isinstance(section_obj, dict):
             declaration = normalize(section_obj.get(format_name))
@@ -1612,13 +1665,13 @@ def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_proj
     script's. Nothing is built and no script is fetched, so it is asked of an
     object before its file is written.
     """
-    builtin = builtin_project(ctx, section)
+    builtin = builtin_project(ctx, section, format_name)
     found = (builtin, builtin.config_obj if builtin is not None else None)
     stack = ([(impl_project, impl_project.config_obj)] if impl_project is not None else []) + list(layers)
     for project, config_obj in stack:
         if not isinstance(config_obj, dict):
             continue
-        for section_name in config_sections(section):
+        for section_name in config_sections(section, format_name):
             section_obj = config_obj.get(section_name)
             declaration = normalize(section_obj.get(format_name)) if isinstance(section_obj, dict) else None
             if isinstance(declaration, dict) and declaration.get("path"):
@@ -1626,7 +1679,7 @@ def implementing_layer(ctx, format_name: str, section: str, layers=(), impl_proj
     return found
 
 
-def declared_reads(ctx, format_name: str, layers=(), impl_project=None, unknown=None) -> Optional[frozenset]:
+def declared_reads(ctx, format_name: str, layers=(), impl_project=None, unknown=None, verb=None) -> Optional[frozenset]:
     """The options of one run a file type reads for one object, as whoever ships its script says ('option_reads').
 
     'reads' describes a script, so it is read where the script's 'path' was
@@ -1645,7 +1698,7 @@ def declared_reads(ctx, format_name: str, layers=(), impl_project=None, unknown=
     being the one whose declaration it is.
     """
     layers = tuple(layers)
-    section = type_section(ctx, format_name, [config for _, config in reversed(layers)], impl_project)
+    section = type_section(ctx, format_name, [config for _, config in reversed(layers)], impl_project, verb)
     project, config_obj = implementing_layer(ctx, format_name, section, layers, impl_project)
     package = getattr(project, "name", None)
     said = (lambda entry: unknown((format_name, package, entry))) if unknown is not None else None
@@ -1662,7 +1715,7 @@ def object_configs(project) -> list:
     return configs
 
 
-def fixed_section(ctx, format_name: str, impl_project=None, projects=()) -> Optional[str]:
+def fixed_section(ctx, format_name: str, impl_project=None, projects=(), verb=None) -> Optional[str]:
     """The section a file type is of whatever object it is written for, or None where that is the object's to say.
 
     A '<package>:<type>' name is that package's; a type the built-in packages
@@ -1672,8 +1725,8 @@ def fixed_section(ctx, format_name: str, impl_project=None, projects=()) -> Opti
     Anything else is decided per object, by its own layers.
     """
     if impl_project is not None:
-        return type_section(ctx, format_name, (), impl_project)
-    section = section_of(ctx, format_name)
+        return type_section(ctx, format_name, (), impl_project, verb)
+    section = section_of(ctx, format_name, verb)
     if section is not None:
         return section
     if format_name in NON_WRAPPER_FORMATS:

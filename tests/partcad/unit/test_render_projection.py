@@ -109,6 +109,7 @@ def _svg_implementation():
         raise e
 
     wrapper_common.handle_exception = handle_exception
+    wrapper_common.credit_wanted = lambda request: bool(request.get("credit", False))
     ocp_serialize = types.ModuleType("ocp_serialize")
     ocp_serialize.compound_of = lambda shapes: list(shapes)
 
@@ -459,7 +460,9 @@ def _render(context, tmp_path, name, reproducible, **viewport):
     part = context.get_part(name)
     assert part is not None
     path = str(tmp_path / ("%s.svg" % name))
-    part.render(context, "svg", filepath=path, reproducible=reproducible, **viewport)
+    # Measured: without the credit line, which is drawn in a corner of the
+    # drawing and is not the object.
+    part.render(context, "svg", filepath=path, reproducible=reproducible, credit=False, **viewport)
     assert os.path.exists(path), "nothing was rendered"
     with open(path, encoding="utf-8") as f:
         segments = _segments(f.read())

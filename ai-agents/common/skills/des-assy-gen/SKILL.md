@@ -597,7 +597,7 @@ views the layout covered as SVG and measure them with `measure.py`, in the
 ```sh
 for view in top front; do                          # the polygonal projection: a whole assembly is cheap in it
   mkdir -p /tmp/pc-render/svg/$view
-  pc --no-ansi design render -t svg --view $view --no-reproducible -O /tmp/pc-render/svg/$view <name>
+  pc --no-ansi design render -t svg --view $view --no-reproducible --no-credit -O /tmp/pc-render/svg/$view <name>
   python3 <the /pc:des-sketch-gen skill's directory>/measure.py svg /tmp/pc-render/svg/$view/<name>.svg
 done
 ```
@@ -616,8 +616,8 @@ outright.
 ```sh
 D=/tmp/pc-render/svg/top-<a>-<b>
 mkdir -p $D/polygonal $D/exact
-pc --no-ansi design render -t svg --view top --no-reproducible -O $D/polygonal --filter '[<a>, <b>]' <name>
-pc --no-ansi design render -t svg --view top --reproducible -O $D/exact --filter '[<a>, <b>]' <name>
+pc --no-ansi design render -t svg --view top --no-reproducible --no-credit -O $D/polygonal --filter '[<a>, <b>]' <name>
+pc --no-ansi design render -t svg --view top --reproducible --no-credit -O $D/exact --filter '[<a>, <b>]' <name>
 python3 <the /pc:des-sketch-gen skill's directory>/measure.py compare $D/exact/<name>.svg $D/polygonal/<name>.svg
 ```
 

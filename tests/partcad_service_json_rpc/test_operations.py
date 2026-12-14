@@ -3556,6 +3556,7 @@ def test_render_hands_reproducible_to_the_context(monkeypatch, given, sent):
         format_names=lambda section: [],
         split_format=lambda project_name, fmt: (fmt, None),
         REPRODUCIBLE_KEY="reproducible",
+        CREDIT_KEY="credit",
         as_flag=_flag,
     )
     rendered = []
@@ -3872,7 +3873,7 @@ def _flag(value):
 
 
 def _with_output(session):
-    session.partcad.output = types.SimpleNamespace(REPRODUCIBLE_KEY="reproducible", as_flag=_flag)
+    session.partcad.output = types.SimpleNamespace(REPRODUCIBLE_KEY="reproducible", CREDIT_KEY="credit", as_flag=_flag)
     return session
 
 

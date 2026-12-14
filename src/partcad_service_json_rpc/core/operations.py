@@ -7464,7 +7464,7 @@ def _hold_to_verb(pc, ctx, fmt, bare, verb, packages, impl_project=None):
     nothing of was this verb's is refused once it is over ('_say_tally').
     """
     projects = [ctx.get_project(package) for package in packages if package]
-    section = pc.output.fixed_section(ctx, bare, impl_project, projects)
+    section = pc.output.fixed_section(ctx, bare, impl_project, projects, verb)
     if section is None or section == verb:
         return
     raise JsonRpcError(USAGE_ERROR, _other_verb(bare, fmt, section, verb))
@@ -7505,7 +7505,7 @@ def _hold_named_object_to_verb(pc, ctx, params, package, object_name, recursive,
         return
     options_project = ctx.get_project(options_package) if options_package else None
     configs = (shape.config, project.config_obj, options_project.config_obj if options_project else None)
-    section = pc.output.type_section(ctx, bare, configs)
+    section = pc.output.type_section(ctx, bare, configs, None, verb)
     if section != verb:
         raise JsonRpcError(USAGE_ERROR, _other_verb(bare, fmt, section, verb))
 
@@ -8186,9 +8186,9 @@ def _render_options(pc, params):
     # for a picture without "Rendered by PartCAD" in its corner. Only a 'false'
     # says anything - a render carries the line unless told not to - so only a
     # 'false' is sent on, and a request without it is the one it always was.
-    if params.get(pc.output.CREDIT_KEY) is not None:
+    if params.get("credit") is not None:
         try:
-            if not pc.output.as_flag(params[pc.output.CREDIT_KEY], pc.output.CREDIT_KEY):
+            if not pc.output.as_flag(params["credit"], pc.output.CREDIT_KEY):
                 options[pc.output.CREDIT_KEY] = False
         except ValueError as e:
             raise JsonRpcError(USAGE_ERROR, str(e)) from e

@@ -473,8 +473,8 @@ package's file type decides:
 for view in front top right; do
   D=/tmp/pc-render/svg/$view
   mkdir -p $D/polygonal $D/exact
-  pc --no-ansi design render -t svg --view $view --no-reproducible -O $D/polygonal <name>
-  pc --no-ansi design render -t svg --view $view --reproducible -O $D/exact <name>
+  pc --no-ansi design render -t svg --view $view --no-reproducible --no-credit -O $D/polygonal <name>
+  pc --no-ansi design render -t svg --view $view --reproducible --no-credit -O $D/exact <name>
   python3 <the /pc:des-sketch-gen skill's directory>/measure.py compare $D/exact/<name>.svg $D/polygonal/<name>.svg
   python3 <the /pc:des-sketch-gen skill's directory>/measure.py svg $D/exact/<name>.svg
 done

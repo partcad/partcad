@@ -270,6 +270,11 @@ METADATA_SECTIONS = "sections"
 # what it is for. The core reads it only to move it with the shape (see
 # 'moved_annotations').
 METADATA_LINE_WEIGHTS = "line_weights"
+# Which edges of a drawing are on which of its layers, as a reader of a DXF
+# recorded them: '[{"layer": <name>, "edges": [...]}, ...]', the edges as
+# METADATA_LINE_WEIGHTS writes them. The sandbox's 'edge_layers.KEY' is its twin.
+# Read by the core only to move it with the shape, as the weights are.
+METADATA_EDGE_LAYERS = "edge_layers"
 # What the shape's CMF comes to (docs/design/cmf.md): the sets of colour,
 # material and finish it is in, with how many faces and solids each covers, and
 # what is unspecified. A summary of the CMF section the payload carries after its
@@ -755,10 +760,12 @@ def moved_annotations(metadata, move_point):
     reason: each is the points it is found again by, and a drawing of the moved
     sketch is drawn from the moved edges. The weights are not scaled: a line
     weight is how wide a line is plotted, whatever the size of what it draws.
+    So are the edges METADATA_EDGE_LAYERS names, whose layers stay what they are.
     """
     annotations = metadata_section(metadata, METADATA_ANNOTATIONS)
     weights = metadata_section(metadata, METADATA_LINE_WEIGHTS)
-    if not annotations and not weights:
+    layers = metadata_section(metadata, METADATA_EDGE_LAYERS)
+    if not annotations and not weights and not layers:
         return metadata
 
     def moved(point):
@@ -778,16 +785,18 @@ def moved_annotations(metadata, move_point):
                 record["points"] = [moved(point) for point in record["points"]]
             records.append(record)
         result[METADATA_ANNOTATIONS] = records
-    if isinstance(weights, list):
+    for key, section in ((METADATA_LINE_WEIGHTS, weights), (METADATA_EDGE_LAYERS, layers)):
+        if not isinstance(section, list):
+            continue
         entries = []
-        for entry in weights:
+        for entry in section:
             if isinstance(entry, dict) and isinstance(entry.get("edges"), list):
                 entry = dict(entry)
                 entry["edges"] = [
                     [moved(point) for point in edge] if isinstance(edge, list) else edge for edge in entry["edges"]
                 ]
             entries.append(entry)
-        result[METADATA_LINE_WEIGHTS] = entries
+        result[key] = entries
     return result
 
 

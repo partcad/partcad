@@ -32,6 +32,7 @@ import build123d as b3d
 
 sys.path.append(os.path.dirname(__file__))
 import appearance
+import edge_layers
 import label_layout
 import line_weights
 import material_clusters
@@ -107,6 +108,16 @@ MATERIALS_KEY = "materials"
 
 # The colour an annotation is drawn in, dashed.
 ANNOTATIONS_COLOR = (192, 64, 64)
+
+# What a drawing written as data rather than as a picture adds (see 'flattens'):
+# the edges a picture leaves out for not being seen, on a layer of their own,
+# dashed and grey; and what the object is, in an SVG's '<metadata>' under this
+# namespace and in a DXF's header (see 'description').
+HIDDEN_LAYER = "Hidden"
+HIDDEN_COLOR = (128, 128, 128)
+METADATA_NAMESPACE = "https://partcad.org/xmlns/drawing/1"
+# The one layer a drawing is flattened to.
+FLAT_LAYER = "Drawing"
 
 # The colour the callouts on the components - their names, their prices - are
 # drawn in: the near-black of a drawing's own callouts, which reads against the
@@ -1204,6 +1215,93 @@ def weighed_layer(color, weight):
     return layer if weight is None else "%s-%smm" % (layer, line_weights.label(weight))
 
 
+def flattens(request):
+    """Whether the drawing is a picture, flattened to what is seen, or data another tool reads back.
+
+    'flatten' in the request: true - what a render is, and what a request that
+    says nothing means - draws one layer, nothing that is hidden and nothing
+    that is not visual, with the credit line where the request asks for it. False,
+    which the 'svg' and 'dxf' exports declare (see 'partcad.output.FLATTEN_KEY'),
+    draws every layer the projection has, the hidden edges on a layer of their
+    own, a sketch's own layers as it was read, and what the object is.
+    """
+    value = request.get("flatten", True)
+    if isinstance(value, str):
+        return value.strip().lower() not in ("false", "no", "off", "0")
+    return value is not False
+
+
+def description(request, scale):
+    """What the object a drawing is of is, for a drawing written as data: '[(key, text), ...]'.
+
+    Its name, kind, type and package, the parameters it was built with, the
+    units the drawing's numbers are in and how many of them there are per
+    millimetre of the object.
+    """
+    import json
+
+    described = [
+        ("name", request.get("shape_name")),
+        ("kind", request.get("shape_kind")),
+        ("type", request.get("shape_type")),
+        ("package", request.get("package_name")),
+        ("units", "mm"),
+        ("scale", "%.10g" % float(scale)),
+    ]
+    parameters = request.get("shape_parameters")
+    if parameters:
+        described.append(("parameters", json.dumps(parameters, sort_keys=True, default=str)))
+    return [(key, str(value)) for key, value in described if value is not None]
+
+
+def project_hidden(whole, origin, up, look_at, reproducible=False):
+    """The edges of 'whole' a picture leaves out for not being seen from 'origin'.
+
+    The hidden half of the same hidden-line algorithm '_project_exact' and
+    '_project_polygonal' take the visible half of: sharp edges and the outlines
+    of curved surfaces, behind something.
+    """
+    if reproducible:
+        carrier = b3d.Solid.make_box(1, 1, 1)
+        carrier.wrapped = whole
+        return list(carrier.project_to_viewport(viewport_origin=origin, viewport_up=up, look_at=look_at)[1])
+
+    import instances
+    from OCP.HLRBRep import HLRBRep_PolyAlgo, HLRBRep_PolyHLRToShape
+    from OCP.TopAbs import TopAbs_ShapeEnum
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    instances.mesh(whole, _deflection(whole), 0.5, parallel=False)
+    algo = HLRBRep_PolyAlgo()
+    algo.Load(whole)
+    algo.Projector(_projector(origin, up, look_at))
+    algo.Update()
+    to_shape = HLRBRep_PolyHLRToShape()
+    to_shape.Update(algo)
+    edges = []
+    for compound in (to_shape.HCompound(), to_shape.OutLineHCompound()):
+        if compound is None or compound.IsNull():
+            continue
+        explorer = TopExp_Explorer(compound, TopAbs_ShapeEnum.TopAbs_EDGE)
+        while explorer.More():
+            edges.append(b3d.Edge(TopoDS.Edge_s(explorer.Current())))
+            explorer.Next()
+    return edges
+
+
+def _layers_of(request):
+    """Which layer of the drawing a sketch was read from each edge of the shape is on, as 'layer_of(edge)'; or None.
+
+    What the sketch's reader recorded (see 'edge_layers'): a DXF's layers. Only
+    a shape drawn whole says it, as only one says its line weights.
+    """
+    tree = request.get("shape_tree")
+    if not isinstance(tree, dict):
+        return None
+    return edge_layers.of_metadata(tree.get(ocp_serialize.KEY_METADATA))
+
+
 def _weights_of(request):
     """How heavy each edge of the shape in 'request' is drawn, as 'weight_of(edge)'; None if it does not say.
 
@@ -1253,7 +1351,19 @@ class SvgWriter:
     def exporter(self, request, max_dimension):
         return DrawingSVG(scale=scale_of(request, max_dimension), precision=precision(request))
 
-    def finish(self, path, request):
+    def scale(self, request, max_dimension):
+        """How many of the drawing's millimetres there are per millimetre of the object."""
+        return scale_of(request, max_dimension)
+
+    def finish(self, path, request, scale=1.0):
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if flattens(request):
+            text = _flattened_svg(text)
+        else:
+            text = _described_svg(text, description(request, scale))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
         # "Rendered by PartCAD", in the corner of the viewBox the drawing
         # already has, so that nothing in it moves (see 'credit'). Before the
         # numbers are rounded, so that its own are too.
@@ -1261,6 +1371,36 @@ class SvgWriter:
             wrapper_common.draw_credit_svg(path)
         if bool(request.get("reproducible", False)):
             _normalize(path, precision(request))
+
+
+_GROUP_TAG = re.compile(r"<g\b[^>]*>")
+_NOT_VISUAL = re.compile(r'\s(?:id|%s)="[^"]*"' % re.escape(line_weights.MARKER))
+
+
+def _flattened_svg(text):
+    """An SVG drawn with a layer per colour and per overlay, as one layer: the group they are all in, named FLAT_LAYER.
+
+    The groups inside it keep how they are drawn - the colour, the width and the
+    dashes of their lines - and lose their names, and with them what is not
+    visual: the line weight a sketch stated, which the width of the lines shows.
+    """
+    text = _GROUP_TAG.sub(lambda match: _NOT_VISUAL.sub("", match.group(0)), text)
+    return text.replace("<g ", '<g id="%s" ' % FLAT_LAYER, 1)
+
+
+def _described_svg(text, described):
+    """An SVG with what the object is in a '<metadata>' element, first in the drawing."""
+    from xml.sax.saxutils import quoteattr
+
+    attributes = " ".join("%s=%s" % (key, quoteattr(value)) for key, value in described)
+    element = '<metadata id="partcad-object"><partcad:object xmlns:partcad="%s" %s /></metadata>' % (
+        METADATA_NAMESPACE,
+        attributes,
+    )
+    opening = re.search(r"<svg\b[^>]*>", text)
+    if opening is None:
+        return text
+    return text[: opening.end()] + "\n  " + element + text[opening.end() :]
 
 
 SVG = SvgWriter()
@@ -1304,11 +1444,19 @@ def draw(path, request, writer):
         # own at that weight. A shape that recorded none is one group per
         # colour, as it always was.
         weight_of = _weights_of(request)
+        # And, for a drawing written as data, each by the layer of the drawing
+        # the sketch was read from that its edges are on (see 'edge_layers'),
+        # each written on that layer again. A picture is one layer.
+        flattened = flattens(request)
+        layer_of = None if flattened else _layers_of(request)
         groups = [
-            ((color, weight), part)
+            ((color, weight, sketch_layer), piece)
             for color, shape in groups
             for weight, part in (
                 line_weights.split(shape, weight_of, by_edge=reproducible) if weight_of else [(None, shape)]
+            )
+            for sketch_layer, piece in (
+                edge_layers.split(part, layer_of, by_edge=reproducible) if layer_of else [(None, part)]
             )
         ]
         layers = project_by_color(whole, groups, origin, up, look_at, reproducible)
@@ -1318,13 +1466,19 @@ def draw(path, request, writer):
             max_dimension = 4
         exporter = writer.exporter(request, max_dimension)
         line_weight = request.get("line_weight", 1.0)
-        for (color, weight), edges in layers:
+        named = set()
+        for (color, weight, sketch_layer), edges in layers:
             # A part hidden behind the others altogether has nothing to draw,
             # and a layer of nothing is only noise in the file. A shape in one
             # colour always gets its layer, empty or not, as it always did.
             if not edges and len(layers) > 1:
                 continue
             layer = weighed_layer(color, weight)
+            if sketch_layer is not None:
+                # The layer the sketch's drawing had them on - under its own
+                # name, unless two colours or weights of it need two.
+                layer = sketch_layer if sketch_layer not in named else "%s-%s" % (sketch_layer, layer)
+            named.add(layer)
             exporter.add_layer(
                 layer,
                 line_color=line_color(legible(color)),
@@ -1341,6 +1495,23 @@ def draw(path, request, writer):
                 exporter.add_shape(edges, layer=layer)
             except Exception as e:
                 wrapper_common.handle_exception(e)
+
+        # What a picture leaves out for not being seen, in a drawing written as
+        # data: on a layer of its own, dashed, so that the drawing read back has
+        # the whole of the object's outline in it.
+        if not flattened:
+            hidden = drawable(project_hidden(whole, origin, up, look_at, reproducible))
+            if hidden:
+                exporter.add_layer(
+                    HIDDEN_LAYER,
+                    line_color=line_color(HIDDEN_COLOR),
+                    line_weight=line_weight,
+                    line_type=b3d.LineType.ISO_DASH,
+                )
+                try:
+                    exporter.add_shape(hidden, layer=HIDDEN_LAYER)
+                except Exception as e:
+                    wrapper_common.handle_exception(e)
 
         # The annotations go through the very same projection, so that a line
         # pointing at a feature of the shape still points at it once both are
@@ -1396,7 +1567,7 @@ def draw(path, request, writer):
                 wrapper_common.handle_exception(e)
 
         exporter.write(path)
-        writer.finish(path, request)
+        writer.finish(path, request, writer.scale(request, max_dimension))
 
         result = {"success": True, "exception": None, "files": []}
         # A colour a part states that is not one: drawn in the colour it would
