@@ -25,6 +25,7 @@ analysis has tests of its own.
 """
 
 import asyncio
+import json
 
 import jsonschema
 import pytest
@@ -829,6 +830,11 @@ def test_a_router_that_does_not_say_leaves_the_print_unjudged(tmp_path, monkeypa
 
     context = _routed(tmp_path, {"gcode": {"path": "router.py", "extension": "gcode"}})
     asked = _print_answers(monkeypatch)
+
+    async def route(self, ctx, implementation=None, project=None, filepath=None, output_dir=None, **kwargs):
+        return {"stats": {"print_time": 600.0, "print_time_model": {"version": 2, "feed": 45.0}}}
+
+    monkeypatch.setattr(pc.shape.Shape, "route_async", route)
     check = PrintabilityTest()
     verdict, said = _said_by(check, context, "stated", monkeypatch)
     assert verdict is check.TEST_FAILED
@@ -841,9 +847,58 @@ def test_a_router_that_does_not_say_leaves_the_print_unjudged(tmp_path, monkeypa
         )
     ]
     assert asked == []
-    # The time is the route's, and the route needs no allowance.
+    # The time is its router's program's, and a program needs no allowance.
     verdict, said = _said_by(PrintTimeTest(), context, "stated", monkeypatch)
     assert verdict is PrintTimeTest.TEST_PASSED
+
+
+def test_a_slicer_routed_part_is_timed_by_its_router_s_program(tmp_path, monkeypatch):
+    """The program 'pc cam' would send the printer: the slicer's, supports and all, not PartCAD's own route."""
+    from partcad.qual.basic.print_time import PrintTimeTest
+
+    context = _routed(tmp_path, {"gcode": {"path": "router.py", "extension": "gcode", "maxOverhangArea": float("inf")}})
+    asked = _print_answers(monkeypatch)
+    routed = []
+
+    async def route(self, ctx, implementation=None, project=None, filepath=None, output_dir=None, **kwargs):
+        routed.append((self.name, implementation, kwargs.get("machine"), kwargs.get("own_directory")))
+        return {"stats": {"print_time": 840.0, "print_time_model": {"version": 2, "feed": 45.0, "rapid": 180.0}}}
+
+    monkeypatch.setattr(pc.shape.Shape, "route_async", route)
+    check = PrintTimeTest()
+    verdict, said = _said_by(check, context, "stated", monkeypatch)
+    assert verdict is check.TEST_PASSED
+    assert said == [
+        (
+            "info",
+            "prints in about 14 min on its router's program ('//test:gcode'), as its printer states it "
+            "(printing at 45 mm/s, travelling at 180 mm/s, no heating)",
+        )
+    ]
+    # Routed by the part's own router, in a directory nobody else writes; PartCAD's route is not asked.
+    assert routed == [("stated", None, "fff", True)]
+    assert asked == []
+
+
+def test_the_time_of_a_slicer_s_program_moves_with_what_the_slicer_reads(tmp_path):
+    """Its code, its options and the files of the package it reads: none of them is in the part's hash."""
+    from partcad.qual.basic.print_time import router_key
+
+    # Two packages side by side: one inside the other would be its sub-package.
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    builtin = _routed(plain, {})
+    assert router_key(builtin, builtin.get_part("//test:stated")) == "//builtin/cam:gcode"
+    routed = tmp_path / "routed"
+    routed.mkdir()
+    cam = {"gcode": {"path": "router.py", "extension": "gcode", "packageFiles": ["profile"], "profile": "p.ini"}}
+    context = _routed(routed, cam)
+    part = context.get_part("//test:stated")
+    (routed / "p.ini").write_text("temperature = 210\n")
+    before = router_key(context, part)
+    assert json.loads(before)["router"] == "//test:gcode"
+    (routed / "p.ini").write_text("temperature = 215\n")
+    assert router_key(context, part) != before
 
 
 def test_a_router_s_statement_is_never_handed_to_it():

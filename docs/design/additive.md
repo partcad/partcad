@@ -501,8 +501,9 @@ whose geometry is its route's deposit:
   of an overhang or a long bridge, and `print-time` says how long the route takes, read off its program by `partcad.print_time` (a firmware-like planner, within 1% of PrusaSlicer's own estimate of PrusaSlicer's program). What it does not see:
   a feature thinner than a layer along the build direction can fall between two sections, the overhang area near the
   threshold angle is a few percent low (7% on a sphere) from the noise floor, lines are taken to be of fixed width
-  unless `minWall` says otherwise, and the time is PartCAD's own route's, with heating, homing, supports and slowing
-  a layer to cool not counted. Against PrusaSlicer 2.7.2 on the examples' printed parts at an Original Prusa i3 MK3S's
+  unless `minWall` says otherwise, and the time is the program of the part's router: PartCAD's own route's, with
+  heating, homing, supports and slowing a layer to cool not counted, or, for a part a slicer package routes
+  (`implementation:`), that slicer's program, routed by it and timed by the same estimator. Against PrusaSlicer 2.7.2 on the examples' printed parts at an Original Prusa i3 MK3S's
   figures (`examples/produce_part_cadquery_logo`): PartCAD's estimate of PrusaSlicer's own program is within 1% of
   PrusaSlicer's; set the same way (one speed, 45 mm/s), PrusaSlicer's program takes -1% to +9% of PartCAD's time,
   laying 1-20% more filament; on the stock `0.20mm QUALITY @MK3` profile, +8% (a 2.5 mm plate) to +66% (a 20 mm

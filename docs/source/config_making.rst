@@ -298,11 +298,13 @@ same layers ``pc cam`` writes the route from, in the orientation ``fff:`` names:
   a free edge, which needs a support its router does not lay, and of a
   bridge longer than its material holds up, which sags. Each is drawn on the
   part in the IDE's Topology tab.
-- ``print-time`` says how long the route takes at the speeds its printer states
-  (``prints in about 1 h 09 min on PartCAD's own route, as its printer states it
-  (...)``), and on an assembly how long all of its printed parts take, each as
-  often as it is placed. It fails only where the part or the assembly says how
-  long it may take.
+- ``print-time`` says how long the part's program takes at the speeds its
+  printer states (``prints in about 1 h 09 min on PartCAD's own route, as its
+  printer states it (...)``), and on an assembly how long all of its printed
+  parts take, each as often as it is placed. The program is the one ``pc cam``
+  writes: PartCAD's own route, or a slicer package's where the part names one
+  (``implementation:``), supports and all (``on its router's program (...)``).
+  It fails only where the part or the assembly says how long it may take.
 
 **Every limit is the part's printer's or its material's; PartCAD assumes none.**
 How thin a wall prints is the line the printer lays; how steep an overhang and
@@ -364,9 +366,9 @@ first remedy for an overhang is often a different ``along:``, and then a chamfer
 its material holds up under the hanging edge, or a round hole printed on its
 side made a teardrop.
 
-What either says is about PartCAD's own route: a slicer adds supports, brims and
-seams PartCAD does not see, and its program for the same part takes a different
-time. Set the same way, PrusaSlicer's program for the examples' printed parts
+For a part PartCAD routes itself, what either says is about PartCAD's own route:
+a slicer adds supports, brims and seams PartCAD does not see, and its program for
+the same part takes a different time. Set the same way, PrusaSlicer's program for the examples' printed parts
 takes from 1% less to 9% more, laying 1% to 20% more filament; on its stock
 profile for the same printer, which slows each layer to at least 10 s for PLA to
 cool and lays outer walls slower and infill faster, from 8% more on a plate to

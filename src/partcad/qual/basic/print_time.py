@@ -11,10 +11,15 @@ moves of that program, at the speeds and accelerations the part's printer
 states -- its `fff:` `feed`, `travel`, `acceleration` and `jerk`, and the
 `lineWidth` and `layerHeight` the route is drawn with. PartCAD assumes none of
 them (see 'partcad.print_limits'): a printer that does not state them is not
-timed, and the check fails naming what to state. It is PartCAD's own route, so
-the figure is the time *that* program takes -- no supports, no heating -- which
-the message says, because a slicer's program for the same part is a different
-program.
+timed, and the check fails naming what to state.
+
+Whose program it times is the part's router's: the program `pc cam` would send
+the printer. PartCAD's own route ('//builtin/cam:gcode', unless the part or its
+package names another) is asked once for both checks of a part, and its time is
+that program's -- no supports, no heating -- which the message says. A part
+routed by a slicer package is routed by it, and the time is of the slicer's
+program, supports and all, read by the same estimator; the message names the
+router.
 
 It applies to what is to be made: a part or an assembly that says
 `manufacturable: false`, or that is bought, is not printed by anybody this
@@ -27,12 +32,18 @@ the bill of materials walks but not into a sub-assembly that is bought whole
 either. A part that says it is not manufacturable is printed all the same when
 an assembly that is made holds it.
 
-Each part's figure comes from the same cached question 'printability' asks
-('Shape.printability_async'), with that check's limits where they are all
-stated, so that the two checks of one part are answered by one route run.
+For a part PartCAD routes itself, the figure comes from the same cached question
+'printability' asks ('Shape.printability_async'), with that check's limits where
+they are all stated, so that the two checks of one part are answered by one
+route run; a part a slicer routes is routed by it ('route_async'), cached as
+every route is.
 """
 
 import hashlib
+import json
+import os
+import shutil
+import tempfile
 
 from ... import cam as pc_cam
 from ... import print_limits
@@ -57,8 +68,8 @@ def _max_minutes(params: dict):
     return float(value)
 
 
-def _model(stats: dict) -> str:
-    """What the time is the time of, as the message says it: the printer's figures it was timed at."""
+def _model(stats: dict, router: str = None) -> str:
+    """What the time is the time of, as the message says it: whose program, and the printer's figures it was timed at."""
     model = stats.get("print_time_model") or {}
     said = []
     if model.get("feed"):
@@ -70,8 +81,44 @@ def _model(stats: dict) -> str:
     jerk = [value for value in model.get("jerk") or [] if value is not None]
     if jerk:
         said.append("jerk %s mm/s" % pc_printability.number(jerk[0]))
-    said += ["no supports", "no heating"]
-    return "on PartCAD's own route, as its printer states it (%s)" % ", ".join(said)
+    if router is None or router == Part.PRINTABILITY_IMPLEMENTATION:
+        said += ["no supports", "no heating"]
+        return "on PartCAD's own route, as its printer states it (%s)" % ", ".join(said)
+    said.append("no heating")
+    return "on its router's program ('%s'), as its printer states it (%s)" % (router, ", ".join(said))
+
+
+def router_key(ctx, part) -> str:
+    """Who writes 'part''s program and how, for a verdict on its time: what moves it when nothing else does.
+
+    PartCAD's own route is keyed by the declaration ('printability.declaration_key').
+    Another router's program moves with its code, the options it is run with
+    and the files of the package it reads ('packageFiles', by content), none of
+    which is in the part's hash.
+    """
+    try:
+        name, implementation = part.print_router(ctx)
+    except Exception as e:  # pylint: disable=broad-except
+        return "unresolved:%s" % e
+    if name == Part.PRINTABILITY_IMPLEMENTATION:
+        return name
+    try:
+        code = implementation.source_cache_key()
+    except Exception as e:  # pylint: disable=broad-except
+        code = "unkeyed:%s" % e
+    project = ctx.get_project(part.project_name)
+    root = getattr(project, "config_dir", None) or "."
+    files = {}
+    for field in implementation.package_files:
+        values = implementation.config.get(field)
+        for value in values if isinstance(values, list) else [values]:
+            path = value.get("path") if isinstance(value, dict) else value
+            if isinstance(path, str) and os.path.isfile(os.path.join(root, path)):
+                with open(os.path.join(root, path), "rb") as f:
+                    files[path] = hashlib.sha256(f.read()).hexdigest()
+    return json.dumps(
+        {"router": name, "code": code, "options": implementation.config, "files": files}, sort_keys=True, default=str
+    )
 
 
 async def _walk(assembly, counts: dict, parts: dict) -> None:
@@ -131,11 +178,10 @@ class PrintTimeTest(BasicQualification):
         if isinstance(shape, Part):
             if not pc_printability.is_printed(shape):
                 return ""
+            declared = await pc_printability.declaration_key(ctx, shape)
             return (
                 ".print-time="
-                + hashlib.sha256(
-                    (params + "\n" + await pc_printability.declaration_key(ctx, shape)).encode()
-                ).hexdigest()[:16]
+                + hashlib.sha256((params + "\n" + declared + "\n" + router_key(ctx, shape)).encode()).hexdigest()[:16]
             )
         if not isinstance(shape, Assembly):
             return ""
@@ -145,7 +191,13 @@ class PrintTimeTest(BasicQualification):
         except Exception as e:  # pylint: disable=broad-except
             return ".print-time=unwalked:%s" % hashlib.sha256(str(e).encode()).hexdigest()[:16]
         keys = [params] + [
-            "%s*%d:%s" % (name, counts[name], await pc_printability.declaration_key(ctx, parts[name]))
+            "%s*%d:%s:%s"
+            % (
+                name,
+                counts[name],
+                await pc_printability.declaration_key(ctx, parts[name]),
+                router_key(ctx, parts[name]),
+            )
             for name in sorted(parts)
         ]
         return ".print-time=" + hashlib.sha256("\n".join(keys).encode()).hexdigest()[:16]
@@ -177,7 +229,7 @@ class PrintTimeTest(BasicQualification):
         if not isinstance(timed, tuple):
             return timed
         seconds, stats = timed
-        self.info(shape, "prints in about %s %s", pc_print_time.describe(seconds), _model(stats))
+        self.info(shape, "prints in about %s %s", pc_print_time.describe(seconds), _model(stats, stats.get("router")))
         if limit is not None and seconds > limit * 60.0:
             return self.failed(
                 shape,
@@ -188,11 +240,21 @@ class PrintTimeTest(BasicQualification):
         return self.TEST_PASSED
 
     async def _time(self, ctx, shape, part, test_ctx):
-        """(seconds, stats) for 'part', or the verdict on 'shape' that it could not be timed."""
+        """(seconds, stats) for 'part', or the verdict on 'shape' that it could not be timed.
+
+        'stats["router"]' says whose program it is.
+        """
         name = part.name if part.project_name == shape.project_name else "%s:%s" % (part.project_name, part.name)
         whose = "" if part is shape else "'%s': " % name
         try:
-            answer = await part.printability_async(ctx, _request(ctx, part))
+            router, _ = part.print_router(ctx)
+        except Exception as e:  # pylint: disable=broad-except
+            return self.failed(shape, "%sits router cannot be resolved: %s", whose, e)
+        try:
+            if router == Part.PRINTABILITY_IMPLEMENTATION:
+                answer = await part.printability_async(ctx, _request(ctx, part))
+            else:
+                answer = await self._routed(ctx, part)
         except pc_cam.CamConfigError as e:
             return self.failed(shape, "%s%s", whose, e)
         except pc_runtime.SandboxUnavailable as e:
@@ -202,7 +264,7 @@ class PrintTimeTest(BasicQualification):
                 "not timed: %s",
                 pc_cam.dysfunction_report(
                     "%s:%s" % (part.project_name, part.name),
-                    Part.PRINTABILITY_IMPLEMENTATION,
+                    router,
                     e,
                     remedy=pc_cam.NO_RUNTIME_REMEDY,
                 ),
@@ -211,12 +273,28 @@ class PrintTimeTest(BasicQualification):
         except Exception as e:  # pylint: disable=broad-except
             test_ctx[self.NOT_CACHEABLE] = True
             return self.failed(shape, "%s%s", whose, e)
-        stats = answer.get("stats") or {}
+        stats = dict(answer.get("stats") or {})
+        stats["router"] = router
         seconds = stats.get("print_time")
         if seconds is None:
             test_ctx[self.NOT_CACHEABLE] = True
             return self.failed(shape, "%sits route could not be timed", whose)
         return float(seconds), stats
+
+    @staticmethod
+    async def _routed(ctx, part) -> dict:
+        """The part's program as its router writes it, into a scratch directory thrown away after: its route's answer.
+
+        Timed as every printer's route is ('Shape._time_print_async'), and
+        cached as every route is, under its request.
+        """
+        from ...part_config_manufacturing import MACHINE_FFF
+
+        scratch = tempfile.mkdtemp(prefix="partcad-print-time-")
+        try:
+            return await part.route_async(ctx, output_dir=scratch, machine=MACHINE_FFF, own_directory=True)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
 
     async def _assembly(self, ctx, shape, limit, test_ctx) -> bool:
         counts, parts = {}, {}

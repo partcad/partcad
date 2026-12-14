@@ -137,9 +137,9 @@ also told how the print goes (`pc --no-ansi qual test -f print <object> 2>&1`):
 missing from the print, and warns of an overhang that needs support or a bridge
 that sags past what the part's material states (`fff: maxOverhangAngle:`,
 `maxBridge:`), each in the orientation `fff:` names; `print-time` says how long
-PartCAD's own route takes at the printer's stated `feed`, `travel`,
-`acceleration` and `jerk` (no supports, no heating), and fails only above a
-stated `maxMinutes`. Neither assumes a figure: a part to be made whose printer or
+the part's program takes -- PartCAD's own route, or a slicer package's where the
+part names one -- at the printer's stated `feed`, `travel`, `acceleration` and
+`jerk` (no heating), and fails only above a stated `maxMinutes`. Neither assumes a figure: a part to be made whose printer or
 material leaves one out fails `not checked: ...` or `not timed: ...`, naming it
 -- report that as missing data to ask the user for, not as a defect of the
 design. Neither applies to a part that is `manufacturable: false` or bought. A requirement that the part "prints without support" or "prints in

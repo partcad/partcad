@@ -933,18 +933,20 @@ implementation, in its own `cam:` declaration of the file type:
         "How long it takes to print",
         "a part made by `additive` that is to be made, and an assembly holding one",
         """
-How long PartCAD's own route for a printed part takes to run, said on every
-printed part that is to be made: a planner of the kind a printer's firmware runs
+How long a printed part's program takes to run, said on every printed part
+that is to be made: the program its router writes - PartCAD's own route
+(`//builtin/cam:gcode`) unless the part or its package names a slicer package
+(`implementation:`) - timed by a planner of the kind a printer's firmware runs
 (accelerating and slowing at corners), over the moves of that program, at the
 speeds its printer states - `fff:` `feed` (printing), `travel`, `acceleration`
 and `jerk`, with the route drawn at its `lineWidth` and `layerHeight`. PartCAD
 assumes none of them: the feed is most of the time, and the same program takes
 nearly 40% longer on a printer that accelerates at 500 mm/s² than on one at
 10 000, so a printer that does not state them is not timed, and the check fails
-naming what to state. It is that program's time - no supports, no
-heating - and the message says so. Held to within 1 % of PrusaSlicer's own
-estimate of PrusaSlicer's program at the same machine limits; a slicer's program
-for the same part is a different program and takes a different time.
+naming what to state. It is that program's time, and the message says whose:
+PartCAD's own route lays no support, and no program counts heating. Held to
+within 1 % of PrusaSlicer's own estimate of PrusaSlicer's program at the same
+machine limits.
 
 On an assembly it is the sum over the printed parts it holds, each counted as
 often as it is placed, not counting a part that is bought, nor what is inside a

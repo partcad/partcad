@@ -270,8 +270,9 @@ orientation `fff:` names:
 - It **fails** `not checked: ...` when the printer or the material does not
   state a figure it needs: ask the user for it (see the printer above).
 - `print-time` says `prints in about 1 h 09 min on PartCAD's own route, as its
-  printer states it (...)`. Report it as PartCAD's estimate of its own route,
-  which has no supports and no heating; a slicer's will differ. It fails
+  printer states it (...)`, or `on its router's program (...)` for a part a
+  slicer package routes (`implementation:`). Report it as PartCAD's estimate of
+  that program, with no heating (and, on PartCAD's own route, no supports). It fails
   `not timed: ...` where the printer does not say how it moves, and otherwise
   only above a stated `qual: basic: print-time: maxMinutes:`. Raise
   `fff: feed:` or `layerHeight:`, or print less infill, to bring it down.
