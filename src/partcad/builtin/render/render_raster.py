@@ -497,7 +497,12 @@ def _shaded(path, request, fmt, config_pil):
     image = shaded.draw()
     # 'transparent' is renderPM's, which the lines style is written through.
     options = {key: value for key, value in (config_pil or {}).items() if key != "transparent"}
-    Image.fromarray(image, "RGB").save(path, format=fmt, **options)
+    picture = Image.fromarray(image, "RGB")
+    if wrapper_common.credit_wanted(request):
+        # "Rendered by PartCAD", into the corner of the picture once it is drawn
+        # (see 'credit'): not one other pixel of it changes.
+        wrapper_common.draw_credit_image(picture)
+    picture.save(path, format=fmt, **options)
 
     result = {"success": True, "exception": None, "files": []}
     if warnings:
@@ -523,7 +528,10 @@ def _lines(path, request, fmt, config_pil):
     with tempfile.TemporaryDirectory(prefix="partcad-render-") as temp_dir:
         svg_path = os.path.join(temp_dir, "projection.svg")
 
-        svg_response = render_svg.process(svg_path, request)
+        # Without the credit line: it is drawn into the picture below, in the
+        # margin the picture has around the drawing, rather than into the
+        # drawing, which is all the SVG has.
+        svg_response = render_svg.process(svg_path, {**request, "credit": False})
         # Report why the projection failed instead of the "Failed to convert
         # to RLG" that an absent or empty SVG would produce below.
         if not svg_response.get("success", False):
@@ -547,12 +555,18 @@ def _lines(path, request, fmt, config_pil):
     drawing.translate(pad / scale, pad / scale)
     drawing.width = drawing.width * scale + 2.0 * pad
     drawing.height = drawing.height * scale + 2.0 * pad
+    options = dict(config_pil or {})
+    if wrapper_common.credit_wanted(request):
+        # "Rendered by PartCAD", drawn into the rasterized picture before it is
+        # encoded, by the hook renderPM gives for it: everything else is what it
+        # is without the line (see 'credit').
+        options["preConvertCB"] = wrapper_common.draw_credit_image
     renderPM.drawToFile(
         drawing,
         path,
         fmt=fmt,
         bg=parse_background(request.get("background")),
-        configPIL=config_pil,
+        configPIL=options,
     )
 
     result = {"success": True, "exception": None, "files": []}

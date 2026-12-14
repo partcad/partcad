@@ -64,7 +64,8 @@ import wrapper_common
 # light it pixel by pixel ('raster_scene._mapped_light').
 # 4: every frame is lit as its look and its file type's 'lighting' say
 # ('render_raster.lighting_of'), which it was handed before and did not read.
-CACHE_VERSION = 4
+# 5: "Rendered by PartCAD" in the bottom left corner of every frame, with 'credit'.
+CACHE_VERSION = 5
 
 # The size a video is when nothing says: the vertical 9:16 every short-video
 # feed plays full screen. 'size' names the others ('render_raster.SIZES').
@@ -385,11 +386,16 @@ def soundtrack(request, seconds):
 # ---------------------------------------------------------------------------
 
 
-def frames(shaded, painters, start, speed, fps, count, fade_in, fade_out, fade_color):
+def frames(shaded, painters, start, speed, fps, count, fade_in, fade_out, fade_color, credit=None):
     """The new frames, drawn by as many threads as there are 'painters', in order.
 
     Frame 'index' is the picture 'shaded' draws turned by 'start' plus 'speed'
-    times its time: what 'pc render -t png' draws with the same fields.
+    times its time: what 'pc design render -t png' draws with the same fields.
+
+    'credit', when the video carries the credit line, is what draws it into a
+    frame ('wrapper_common.credit_frame_drawer'): into every frame, after its
+    fade, before it is encoded - so whichever encoder writes the video, and
+    whatever text or logo it lays over it, the line is in the picture.
 
     numpy lets go of the interpreter while it works on whole arrays, which is
     most of what drawing a frame is, so frames drawn side by side take less time
@@ -405,7 +411,8 @@ def frames(shaded, painters, start, speed, fps, count, fade_in, fade_out, fade_c
             image = shaded.draw(angles_at(start, speed, index / float(fps)), painter)
         finally:
             pool.put(painter)
-        return faded(image, index, fps, count, fade_in, fade_out, fade_color)
+        image = faded(image, index, fps, count, fade_in, fade_out, fade_color)
+        return credit(image) if credit is not None else image
 
     if len(painters) == 1:
         for index in range(count):
@@ -603,7 +610,23 @@ def _process(path, request):
             )
         try:
             written_before, written = pipeline.run(
-                frames(shaded, painters, start, speed, fps, count, fade_in, fade_out, fade_color), prefix=prefix
+                frames(
+                    shaded,
+                    painters,
+                    start,
+                    speed,
+                    fps,
+                    count,
+                    fade_in,
+                    fade_out,
+                    fade_color,
+                    credit=(
+                        wrapper_common.credit_frame_drawer(width, height)
+                        if wrapper_common.credit_wanted(request)
+                        else None
+                    ),
+                ),
+                prefix=prefix,
             )
             if previous is not None and not written_before:
                 # Written over, the video appended to would be gone, and

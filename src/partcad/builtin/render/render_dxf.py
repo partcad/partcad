@@ -38,8 +38,9 @@ import render_svg
 # raise it with any change that changes that, and everything it produced
 # before is produced again. 3: curves are written as curves, and the layers of
 # the drawing as layers. 4: a node's location composes onto its geometry's
-# root location rather than replacing it ('ocp_serialize.placed').
-CACHE_VERSION = 4
+# root location rather than replacing it ('ocp_serialize.placed'). 5: "Rendered
+# by PartCAD" in the bottom left corner, with 'credit'.
+CACHE_VERSION = 5
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.draw()'. A literal, because it is read without running this.
@@ -76,7 +77,7 @@ class DrawingDXF(b3d.ExportDXF):
     differently on every save (see 'write').
     """
 
-    def __init__(self, reproducible=False):
+    def __init__(self, reproducible=False, credit=False):
         # Set before anything is written, and for this process alone: it is a
         # global on the ezdxf module rather than an argument to 'saveas', and
         # the renderer runs once per process.
@@ -96,6 +97,9 @@ class DrawingDXF(b3d.ExportDXF):
         # would read the drawing a thousand times too large if it said metres.
         super().__init__(version=DXF_VERSION, unit=b3d.Unit.MM)
         self.reproducible = bool(reproducible)
+        # "Rendered by PartCAD", drawn into the corner of the drawing's
+        # extents once everything else is in it (see 'write').
+        self.credit = bool(credit)
 
     def add_layer(self, name, *, line_color=None, line_weight=None, line_type=None, fill_color=None):
         super().add_layer(name, line_type=line_type)
@@ -125,6 +129,14 @@ class DrawingDXF(b3d.ExportDXF):
             return super().add_shape(shape, layer=layer)
 
     def write(self, path):
+        if self.credit:
+            # In the bottom left corner of what is drawn, so that nothing moves
+            # for it: a DXF has no frame but its extents.
+            import ezdxf.bbox
+
+            box = ezdxf.bbox.extents(self._document.modelspace())
+            if box.has_data:
+                wrapper_common.draw_credit_dxf(self._document, (box.extmin.x, box.extmin.y, box.extmax.x, box.extmax.y))
         if self.reproducible:
             # The other half of writing the same bytes twice. ezdxf registers a
             # CLASS entry for every DXF type the document uses, and it discovers
@@ -206,7 +218,10 @@ class DxfWriter:
         # It used to default on here alone, which made 'dxf' the one file type
         # where this word meant something different from what it means
         # everywhere else; see 'output.REPRODUCIBLE_KEY'.
-        return DrawingDXF(reproducible=bool(request.get("reproducible", False)))
+        return DrawingDXF(
+            reproducible=bool(request.get("reproducible", False)),
+            credit=wrapper_common.credit_wanted(request),
+        )
 
     def finish(self, path, request):
         if bool(request.get("reproducible", False)):

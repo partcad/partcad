@@ -1013,3 +1013,48 @@ def handle_exception(exc, cqscript=None):
             sys.stderr.write("No traceback details available")
     sys.stderr.write("]\n")
     sys.stderr.flush()
+
+
+# --------------------------------------------------------------------------- #
+# "Rendered by PartCAD"                                                       #
+# --------------------------------------------------------------------------- #
+#
+# What a render script draws the credit line with (see 'credit' and
+# 'partcad.output.CREDIT_KEY'): PartCAD's own, and a package's own render type
+# alike, so that the line looks the same whoever drew the picture and means the
+# same thing. PartCAD stamps no file somebody else drew - a script that does not
+# call these writes no line - so these are the whole of how a package gives its
+# pictures one.
+
+
+def credit_wanted(request) -> bool:
+    """Whether the file 'request' asks for carries the credit line: its 'credit', which PartCAD always sets."""
+    return bool(request.get("credit", False))
+
+
+def draw_credit_svg(path) -> bool:
+    """Draw the credit line into the SVG at 'path', in the bottom left corner of its viewBox."""
+    import credit
+
+    return credit.add_to_svg(path)
+
+
+def draw_credit_dxf(document, extents, layer="0") -> bool:
+    """Draw the credit line into an ezdxf document, in the bottom left corner of '(xmin, ymin, xmax, ymax)'."""
+    import credit
+
+    return credit.add_to_dxf(document, extents, layer)
+
+
+def draw_credit_image(image):
+    """Draw the credit line into a Pillow image, in place, and hand it back."""
+    import credit
+
+    return credit.draw_on_image(image)
+
+
+def credit_frame_drawer(width, height):
+    """A function that draws the credit line into an RGB numpy frame 'width' by 'height', in place."""
+    import credit
+
+    return credit.frame_drawer(width, height)
