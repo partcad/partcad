@@ -19,12 +19,15 @@ dimension and a candidate's dimension are compared as numbers:
                             [--crop X0,Y0,X1,Y1] [--threshold N] [--background R,G,B]
                             [--px-per-mm K | --calibrate PX=MM] [--json]
 
-`svg` reads an SVG -- written for what `pc design render -t svg --no-credit`, `pc design
-export -t svg` and `pc adhoc render ... x.svg` write, and good for any other SVG too.
-A render is the picture, one layer of what is seen; ask it for `--no-credit`, since the
-"Rendered by PartCAD" it otherwise draws in a corner is not the object (and is skipped
-here all the same). An export is the drawing as data: every layer, the hidden edges on
-a layer of their own, which is not read unless asked for. It reports, in the drawing's
+`svg` reads an SVG -- written for what `pc design export -t svg`, `pc adhoc convert
+sketch ... x.svg`, `pc design render -t svg` and `pc adhoc render ... x.svg` write, and
+good for any other SVG too. Measure the **export** where it has the view you need: it is
+the drawing as data, at the object's size, and says which element is what -- the object
+on its `Visible*` layers, the hidden edges on a layer of their own, which is not read
+unless asked for, and the ports, interfaces and annotations on theirs. A render is the
+picture, one layer of what is seen: it is read whole, but for the "Rendered by PartCAD"
+under it, which is not the object, and it cannot tell an overlay drawn on it from the
+object -- so measure a render drawn without one. It reports, in the drawing's
 own units with Y up: the extent; every circle (diameter and centre); every arc
 (radius, centre, sweep), its pieces put together; every ellipse (both
 diameters, centre, angle); the vertical and horizontal edges, grouped by the X
@@ -45,9 +48,11 @@ silhouette, which that projection works out from the triangulation and so draws
 only near the curve, is taken as more of the curve whose edge it carries on, or
 as an approximate one, and said to be.
 Only the `Visible*` layers of an export are read when there are any, so the
-ports, interfaces and annotations an overlay adds are not mistaken for geometry;
-in a render, which is one layer, what is drawn in an overlay's colour is left out
-for the same reason (`--all-layers` reads both whole).
+ports, interfaces and annotations an overlay adds are not mistaken for geometry
+(`--all-layers` reads every layer). A render is one layer, and what it draws is
+read whole: colour is not evidence of what an element is - a part may well be
+red - so nothing is left out for its colour, and the report says that a render
+cannot tell an overlay from the object and the export can.
 
 `image` reads a raster picture (Pillow is needed for it, and for it only) and
 reports, in pixels: the bounding box of everything that is not background; and,
@@ -235,6 +240,7 @@ class Drawing:
         self.read = set()
         self.page = None
         self.rounding = None  # half the last decimal place the file's numbers are written to
+        self.notes = []  # what is to be said of the drawing as read, a line each
 
 
 def _add_conic(drawing, transform, center, rx, ry, rotation, t0=0.0, dt=2.0 * math.pi):
@@ -495,18 +501,12 @@ def _page(root):
 CREDIT_ID = "partcad-credit"
 FLAT_LAYER = "Drawing"
 
-# The colours PartCAD draws its overlays in - the ports, the interfaces, the
-# annotations, the components' callouts, the materials' - which in a render, one
-# layer, are what tells an overlay from the object. A copy of the constants of
-# PartCAD's 'render_svg', which this script cannot import; a test holds the two
-# together.
-OVERLAY_COLORS = frozenset({(32, 96, 224), (176, 48, 192), (192, 64, 64), (48, 48, 48), (0, 112, 96)})
-
-
-def _rgb(stroke):
-    """'rgb(r,g,b)' as a triple, or None for any other way of saying a colour."""
-    match = re.match(r"\s*rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)\s*$", stroke or "")
-    return tuple(int(value) for value in match.groups()) if match else None
+# What is said of a render, read whole: it is the one thing measuring it cannot
+# know (see the module docstring).
+RENDER_NOTE = (
+    "a render is one layer: it cannot tell an overlay (ports, interfaces, callouts) from the object, and "
+    "everything on it is measured -- `pc design export -t svg` says which element is what"
+)
 
 
 def _rendered_by_partcad(layers):
@@ -547,12 +547,11 @@ def read_svg(path, layers=None, all_layers=False):
     drawing.rounding = _rounding(root)
     drawing.layers = sorted({layer for _e, _t, _m, layer, _s in found if layer})
     visible_only = not all_layers and any((layer or "").startswith("Visible") for _e, _t, _m, layer, _s in found)
-    # A render: one layer, the overlays told apart by their colour alone.
-    flattened = not visible_only and not all_layers and not layers and FLAT_LAYER in drawing.layers
+    # A render: one layer, read whole - which is said (see RENDER_NOTE).
+    if not visible_only and FLAT_LAYER in drawing.layers:
+        drawing.notes.append(RENDER_NOTE)
     for element, tag, transform, layer, stroke in found:
         if not _wanted(layer, layers, visible_only):
-            continue
-        if flattened and _rgb(stroke) in OVERLAY_COLORS:
             continue
         if layer:
             drawing.read.add(layer)
@@ -1167,7 +1166,13 @@ def _signed_sweep(conic):
 def analyse(drawing, tolerance=None):
     """Classify a drawing into the features the module docstring lists, as a JSON-ready dict."""
     if not drawing.points and not drawing.conics:
-        return {"extent": None, "layers": drawing.layers, "read": drawing.read, "page": drawing.page}
+        return {
+            "extent": None,
+            "layers": drawing.layers,
+            "read": drawing.read,
+            "page": drawing.page,
+            "notes": drawing.notes,
+        }
     points = list(drawing.points)
     for conic in drawing.conics:
         points.extend(_conic_extremes(conic))
@@ -1373,6 +1378,7 @@ def analyse(drawing, tolerance=None):
         "layers": drawing.layers,
         "read": drawing.read,
         "page": drawing.page,
+        "notes": drawing.notes,
         "tolerance": tolerance,
         "extent": extent,
         "circles": circles,
@@ -1399,6 +1405,7 @@ def format_svg(report, digits=4, limit=40):
         return "\n".join(out)
     e = report["extent"]
     out.append("layers read: %s (of %s); Y is up" % (", ".join(report["read"]) or "all", report["layers"] or "none"))
+    out.extend("note: %s" % note for note in report.get("notes") or [])
     page = report.get("page") or {}
     if _rendered_by_partcad(report["layers"]):
         out.append("a PartCAD drawing: the numbers below are the model's mm, and its page size is for display only")

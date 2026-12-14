@@ -67,7 +67,9 @@ import wrapper_common
 # 5: "Rendered by PartCAD" in the bottom left corner of every frame, with 'credit'.
 # 6: the line drawn smaller in frames too small for it, or left out, and in
 # black or white on a background too close to its grey.
-CACHE_VERSION = 6
+# 7: one look for the whole video's credit line, decided against its background,
+# and outlined in it (see 'credit.frame_drawer')
+CACHE_VERSION = 7
 
 # The size a video is when nothing says: the vertical 9:16 every short-video
 # feed plays full screen. 'size' names the others ('render_raster.SIZES').
@@ -623,7 +625,9 @@ def _process(path, request):
                     fade_out,
                     fade_color,
                     credit=(
-                        wrapper_common.credit_frame_drawer(width, height)
+                        # One look for the whole video, against what its
+                        # frames are drawn on (see 'credit.frame_drawer').
+                        wrapper_common.credit_frame_drawer(width, height, tuple(shaded.background))
                         if wrapper_common.credit_wanted(request)
                         else None
                     ),

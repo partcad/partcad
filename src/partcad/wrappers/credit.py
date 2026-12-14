@@ -69,6 +69,18 @@ LIGHT = (255, 255, 255)
 # has about 4 against white and against a video's #1F1F1F, and 1 against itself.
 MIN_CONTRAST = 3.0
 
+# How wide the outline around every stroke of a raster's line is, in pixels: in
+# the colour of the background the line was decided on (see 'draw_on_image'),
+# so that where that background is under it the outline is not there at all,
+# and where something else is - an object, a picture dark on one side and light
+# on the other, something moving under it in a video - each letter still stands
+# on what it was chosen to be read against.
+HALO_PIXELS = 1.0
+# The narrowest a raster's stroke is drawn below its legible size (MIN_PIXELS),
+# in pixels: a stroke of half a pixel is no pixel's colour, only a smear of it,
+# and what is drawn of it falls short of the contrast the ink was chosen for.
+MIN_STROKE_PIXELS = 1.0
+
 # What the render says when a raster is too small for the line.
 LEFT_OUT = (
     "the credit line is left out of a picture %d by %d pixels: it would have to be drawn "
@@ -85,9 +97,23 @@ def _measure():
 TEXT_WIDTH, TEXT_HEIGHT = _measure()
 
 
-def cap_height(width, height, minimum=0.0):
+def extent(width, height, flat=0.0):
+    """The side of a drawing 'width' by 'height' the line is sized from: the smaller one that is there.
+
+    A side is there when it is more than 'flat': nothing, for a DXF's extents,
+    which are what is drawn; the widest stroke, for an SVG's page, which is what
+    is drawn with half a stroke around it. A drawing flat in one direction - a
+    sketch of one horizontal line - is sized from the side it has, in either,
+    rather than given no line or one sized from the stroke. 0 for a drawing of
+    a point or of nothing, which has no side to size it from.
+    """
+    sides = [float(side) for side in (width, height) if float(side) > float(flat)]
+    return min(sides) if sides else 0.0
+
+
+def cap_height(width, height, minimum=0.0, flat=0.0):
     """How tall a capital is, in the units of a picture 'width' by 'height', when nothing else constrains it."""
-    return max(CAP_HEIGHT * min(float(width), float(height)), minimum)
+    return max(CAP_HEIGHT * extent(width, height, flat), minimum)
 
 
 def _at(x0, baseline, cap, y_down):
@@ -121,16 +147,18 @@ def stroke_width(width, height, minimum=0.0, cap=None):
 # --------------------------------------------------------------------------- #
 
 
-def strip(width, height):
+def strip(width, height, flat=0.0):
     """How much taller a drawing 'width' by 'height' is for the strip the line stands in, and the cap height in it.
 
     '(strip, cap)'. The strip is a cap height of space above the line, the line,
-    and a cap height under it.
+    and a cap height under it. 'flat' is what a side has to be more than to be
+    one (see 'extent').
     """
-    cap = cap_height(width, height)
+    cap = cap_height(width, height, flat=flat)
     return cap * (2 * INSET + TEXT_HEIGHT), cap
 
 
+_STROKE_WIDTH = re.compile(r'stroke-width="([0-9.eE+-]+)"')
 _VIEWBOX = re.compile(r'(<svg\b[^>]*?\bviewBox=")([^"]+)(")', re.S)
 _SVG_HEIGHT = re.compile(r'(<svg\b[^>]*?\sheight=")([0-9.eE+-]+)([a-z%]*)(")', re.S)
 
@@ -141,12 +169,12 @@ def _number(value):
     return "0" if text in ("", "-0") else text
 
 
-def svg_element(left, top, width, height):
+def svg_element(left, top, width, height, flat=0.0):
     """The line as one SVG path, in the strip under a drawing whose viewBox is 'left top width height'.
 
     The strip itself is the caller's to add to the viewBox ('add_to_svg').
     """
-    extra, cap = strip(width, height)
+    extra, cap = strip(width, height, flat)
     baseline = float(top) + float(height) + (INSET + TEXT_HEIGHT) * cap
     path = " ".join(
         "M " + " L ".join("%s,%s" % (_number(x), _number(y)) for x, y in line)
@@ -176,10 +204,13 @@ def with_strip(text):
         left, top, width, height = (float(value) for value in tokens)
     except ValueError:
         return None
-    if width <= 0 or height <= 0:
+    # The page is what is drawn with half the widest stroke around it, which
+    # is no side of the drawing (see 'extent').
+    stroke = max([float(value) for value in _STROKE_WIDTH.findall(text)] or [0.0])
+    if height <= 0 or extent(width, height, stroke) <= 0:
         return None
-    extra, _ = strip(width, height)
-    element = svg_element(left, top, width, height)
+    extra, _ = strip(width, height, stroke)
+    element = svg_element(left, top, width, height, stroke)
     text = text[:end] + "  " + element + "\n" + text[end:]
     # Only the height changes, and every other number is left as it was written.
     box = " ".join(tokens[:3] + [_precise(height + extra)])
@@ -220,7 +251,8 @@ def add_to_dxf(document, extents, layer="0"):
 
     xmin, ymin, xmax, ymax = (float(value) for value in extents)
     width, height = xmax - xmin, ymax - ymin
-    if width <= 0 or height <= 0:
+    if extent(width, height) <= 0:
+        # A drawing of a point, or of nothing: no side to size the line from.
         return False
     _, cap = strip(width, height)
     space = document.modelspace()
@@ -260,41 +292,66 @@ def left_out(width, height):
     return LEFT_OUT % (int(width), int(height), FLOOR_PIXELS)
 
 
-def mask(width, height):
-    """How much of the line covers each pixel of a picture 'width' by 'height' pixels.
+def raster_stroke(cap):
+    """How wide a raster's strokes are, in pixels, at cap height 'cap': STROKE of it, and no less than MIN_STROKE_PIXELS
+    where the line is drawn smaller than its legible size to fit."""
+    stroke = STROKE * float(cap)
+    return max(stroke, MIN_STROKE_PIXELS) if float(cap) < MIN_PIXELS else stroke
 
-    '(left, top, coverage)': the corner of the box it is drawn in, and that box
-    as a Pillow 'L' image, 0 where the line is not and 255 where it is wholly;
-    coverage None where the picture is too small for it ('raster_cap'). Worked
-    out once and laid over as many frames as a video has.
-    """
+
+def _coverage(lines, width, left, top, size):
+    """How much of the strokes 'width' pixels wide along 'lines' covers each pixel of a box: a Pillow 'L' image."""
     from PIL import Image, ImageDraw
 
+    scale = _SUPERSAMPLE
+    big = Image.new("L", (size[0] * scale, size[1] * scale), 0)
+    draw = ImageDraw.Draw(big)
+    radius = width * scale / 2.0
+    for line in lines:
+        points = [((x - left) * scale, (y - top) * scale) for x, y in line]
+        draw.line(points, fill=255, width=max(1, int(round(width * scale))))
+        # Round ends and joints, as the drawing's strokes have.
+        for x, y in points:
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
+    return big.resize(size, Image.BOX)
+
+
+def masks(width, height):
+    """How much of the line, and of the outline around it, covers each pixel of a picture 'width' by 'height' pixels.
+
+    '(left, top, ink, outline)': the corner of the box they are drawn in, and
+    over that box the coverage of the strokes and of the strokes HALO_PIXELS
+    wider on every side, as Pillow 'L' images, 0 where nothing is and 255 where
+    it is wholly; the coverages None where the picture is too small for the line
+    ('raster_cap'). Worked out once and laid over as many frames as a video has.
+    """
     cap = raster_cap(width, height)
     if cap is None:
-        return 0, 0, None
+        return 0, 0, None, None
     lines = polylines(0, 0, width, height, cap=cap)
-    stroke = STROKE * cap
+    stroke = raster_stroke(cap)
     xs = [x for line in lines for x, _ in line]
     ys = [y for line in lines for _, y in line]
-    pad = stroke
+    pad = stroke + HALO_PIXELS + 1
     left = max(0, int(min(xs) - pad))
     top = max(0, int(min(ys) - pad))
     right = min(int(width), int(max(xs) + pad) + 1)
     bottom = min(int(height), int(max(ys) + pad) + 1)
     if right <= left or bottom <= top:
-        return left, top, None
-    scale = _SUPERSAMPLE
-    big = Image.new("L", ((right - left) * scale, (bottom - top) * scale), 0)
-    draw = ImageDraw.Draw(big)
-    radius = stroke * scale / 2.0
-    for line in lines:
-        points = [((x - left) * scale, (y - top) * scale) for x, y in line]
-        draw.line(points, fill=255, width=max(1, int(round(stroke * scale))))
-        # Round ends and joints, as the drawing's strokes have.
-        for x, y in points:
-            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
-    return left, top, big.resize((right - left, bottom - top), Image.BOX)
+        return left, top, None, None
+    size = (right - left, bottom - top)
+    return (
+        left,
+        top,
+        _coverage(lines, stroke, left, top, size),
+        _coverage(lines, stroke + 2 * HALO_PIXELS, left, top, size),
+    )
+
+
+def mask(width, height):
+    """'masks' without the outline: '(left, top, coverage)'."""
+    left, top, coverage, _outline = masks(width, height)
+    return left, top, coverage
 
 
 def _luminance(rgb):
@@ -314,15 +371,28 @@ def contrast(one, other):
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def ink(background):
+def ink(background, strong=False):
     """The colour the line is drawn in on 'background' (an RGB triple, or None for nothing known: transparent).
 
     The grey wherever it can be read; on a background too close to it, black or
-    white, whichever stands out more.
+    white, whichever stands out more. 'strong' asks for black or white whatever
+    the background: for a line drawn below its legible size, whose strokes cover
+    only part of most of the pixels they cross - what is drawn of a grey there is
+    a paler grey still, short of the contrast the grey has - and for one with
+    something other than the background under it, where the grey on its outline
+    is only as readable as it is on the background, and a picture with something
+    under the line is no reason for a fainter one.
     """
-    if background is None or contrast(COLOR, background) >= MIN_CONTRAST:
+    if background is None:
+        return COLOR
+    if not strong and contrast(COLOR, background) >= MIN_CONTRAST:
         return COLOR
     return DARK if contrast(DARK, background) >= contrast(LIGHT, background) else LIGHT
+
+
+def blend(color, background, coverage):
+    """What a pixel 'coverage' (0 to 1) covered by 'color' over 'background' is drawn as."""
+    return tuple(c * coverage + b * (1.0 - coverage) for c, b in zip(color, background))
 
 
 def _background_of(region):
@@ -340,51 +410,93 @@ def _background_of(region):
     return tuple(sum(band.getdata()) / pixels for band in region.split())
 
 
-def draw_on_image(image):
+def _only(region, color, tolerance=2):
+    """Whether every pixel of a Pillow image region is 'color' (within 'tolerance'), transparent ones aside."""
+    if color is None:
+        return True
+    import numpy
+
+    pixels = numpy.asarray(region.convert("RGBA") if region.mode != "RGBA" else region, dtype=numpy.int16)
+    seen = pixels[pixels[:, :, 3] > 0][:, :3] if pixels.ndim == 3 else pixels
+    return bool(numpy.all(numpy.abs(seen - numpy.array(color[:3], dtype=numpy.int16)) <= tolerance))
+
+
+def _as_rgb(color):
+    return tuple(int(round(channel)) for channel in color[:3])
+
+
+def draw_on_image(image, background=None):
     """Draw the line into a Pillow image, in place: True if it was drawn, False if the picture is too small.
 
-    Its mode is kept: RGB, RGBA (a transparent PNG) or L. Its colour is chosen
-    against what is under it ('ink').
+    'background' is what the picture was drawn on, '(r, g, b)', where the
+    renderer knows it - and every one of PartCAD's does - or None to take it from
+    what is under the line (and transparent for a picture mostly transparent
+    there). The ink is chosen against it ('ink'), and every stroke is outlined
+    HALO_PIXELS wide in it: where that background is under the line the outline
+    is no change at all, so the picture is what it was but for the letters, and
+    where anything else is - the object, half a picture dark and half light -
+    each letter stands on the background it was chosen to be read on. Its mode is
+    kept: RGB, RGBA (a transparent PNG) or L.
     """
     from PIL import Image
 
-    left, top, coverage = mask(*image.size)
+    left, top, coverage, outline = masks(*image.size)
     if coverage is None:
         return False
     box = (left, top, left + coverage.size[0], top + coverage.size[1])
     region = image.crop(box)
-    color = ink(_background_of(region))
-    if image.mode == "L":
-        stamp = Image.new("L", region.size, int(round(_luminance(color) * 255)) if color != COLOR else COLOR[0])
-    elif image.mode == "RGBA":
-        stamp = Image.new("RGBA", region.size, color + (255,))
-    else:
-        stamp = Image.new(image.mode, region.size, color)
-    region.paste(stamp, (0, 0), coverage)
+    decided = background if background is not None else _background_of(region)
+    # Black or white where it is drawn small, or where anything but the
+    # background is under it: see 'ink'. Only a picture whose background is
+    # all there is under the line keeps the grey - which is every picture's
+    # line on the background it was drawn on, pixel for pixel as it was.
+    color = ink(decided, strong=raster_cap(*image.size) < MIN_PIXELS or not _only(region, decided))
+
+    def stamp(rgb):
+        if image.mode == "L":
+            return Image.new("L", region.size, rgb[0] if len(set(rgb[:3])) == 1 else int(round(_luminance(rgb) * 255)))
+        if image.mode == "RGBA":
+            return Image.new("RGBA", region.size, _as_rgb(rgb) + (255,))
+        return Image.new(image.mode, region.size, _as_rgb(rgb))
+
+    if decided is not None:
+        region.paste(stamp(decided), (0, 0), outline)
+    region.paste(stamp(color), (0, 0), coverage)
     image.paste(region, box)
     return True
 
 
-def frame_drawer(width, height):
+def frame_drawer(width, height, background=None):
     """What draws the line into each frame of a video 'width' by 'height': a function of an RGB numpy array.
 
-    The coverage is worked out here, once; each call blends it into the frame it
-    is handed, in place, in the colour that frame's background under it asks for
-    ('ink'), and hands the frame back. None where the frames are too small for
-    the line ('raster_cap').
+    One look for the whole video: the ink and the outline are decided once -
+    against 'background', what the frames are drawn on, or where that is not
+    said against what is under the line in the first frame - and every frame
+    gets the same, so that nothing about the line changes while the object
+    moves under it (see 'draw_on_image', which a frame is drawn as). The
+    coverages are worked out here, once; each call blends them into the frame
+    it is handed, in place, and hands the frame back. None where the frames are
+    too small for the line ('raster_cap').
     """
     import numpy
 
-    left, top, coverage = mask(width, height)
+    left, top, coverage, outline = masks(width, height)
     if coverage is None:
         return None
     alpha = numpy.asarray(coverage, dtype=numpy.float32)[:, :, None] / 255.0
+    beta = numpy.asarray(outline, dtype=numpy.float32)[:, :, None] / 255.0
     rows, columns = alpha.shape[0], alpha.shape[1]
+    small = raster_cap(width, height) < MIN_PIXELS
+    decided = {}
 
     def draw(frame):
         region = frame[top : top + rows, left : left + columns, :3].astype(numpy.float32)
-        color = numpy.array(ink(tuple(region.reshape(-1, 3).mean(axis=0))), dtype=numpy.float32)
-        blended = region * (1.0 - alpha) + color * alpha
+        if not decided:
+            under = background if background is not None else tuple(region.reshape(-1, 3).mean(axis=0))
+            decided["background"] = numpy.array(under, dtype=numpy.float32)
+            decided["ink"] = numpy.array(ink(tuple(under), strong=small), dtype=numpy.float32)
+        region = region * (1.0 - beta) + decided["background"] * beta
+        blended = region * (1.0 - alpha) + decided["ink"] * alpha
         frame[top : top + rows, left : left + columns, :3] = numpy.rint(blended).astype(frame.dtype)
         return frame
 

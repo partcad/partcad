@@ -603,7 +603,10 @@ done
 ```
 
 Where a part declares a `visual:`, these SVGs draw the visual; add
-`--no-visuals` to measure the part itself, which is what the layout placed.
+`--no-visuals` to measure the part itself, which is what the layout placed. A
+render is one layer, and `measure.py` reads all of it: render what you measure
+without `--with-ports` or `--with-interfaces`, which it cannot tell from the
+parts (an export can, but takes no `--view`).
 
 A whole assembly is a crowded drawing. To measure between two components,
 render only those two — `--filter '[<a>, <b>]'` (`/pc:des-render` §8), into a

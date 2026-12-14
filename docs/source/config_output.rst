@@ -145,7 +145,12 @@ one element of the drawing moves or scales. A raster keeps the size it was asked
 for: the line is drawn in its bottom left corner, in the margin the picture has,
 smaller in a small picture and never cut off, and left out of one too small to
 read it in, which the run says at INFO. It is grey, or black or white where the
-picture under it is too close to grey to read it against. In an SVG or a DXF it
+background the picture was drawn on is too close to grey to read it against,
+where anything but that background is under it, and where it is drawn below its
+legible size - and every letter is outlined a pixel wide in that background's
+colour, which is no change where the background is under it and is what the
+letters are read against where an object, or anything else, is. A video decides
+all of this once, for every frame. In an SVG or a DXF it
 is line segments, the same on every machine; on a raster it is drawn into the
 pixels, and into each frame of a video before the frame is encoded, so a picture
 with it and one without differ only in the pixels of the line. It is ``true`` for

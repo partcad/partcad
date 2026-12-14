@@ -501,7 +501,7 @@ def _shaded(path, request, fmt, config_pil):
     if wrapper_common.credit_wanted(request):
         # "Rendered by PartCAD", into the corner of the picture once it is drawn
         # (see 'credit'): not one other pixel of it changes.
-        wrapper_common.draw_credit_image(picture)
+        wrapper_common.draw_credit_image(picture, tuple(shaded.background))
     picture.save(path, format=fmt, **options)
 
     result = {"success": True, "exception": None, "files": []}
@@ -561,7 +561,11 @@ def _lines(path, request, fmt, config_pil):
         # "Rendered by PartCAD", drawn into the rasterized picture before it is
         # encoded, by the hook renderPM gives for it: everything else is what it
         # is without the line (see 'credit').
-        options["preConvertCB"] = wrapper_common.draw_credit_image
+        # Against the background it is drawn on - none known for a transparent
+        # picture, which the line is read against wherever it is shown.
+        options["preConvertCB"] = wrapper_common.credit_drawer(
+            None if (config_pil or {}).get("transparent") else rgb_of(request)
+        )
     renderPM.drawToFile(
         drawing,
         path,

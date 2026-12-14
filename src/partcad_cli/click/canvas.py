@@ -21,10 +21,12 @@ algorithms draw one geometry as different shapes and different numbers of them
 run of short lines -- which is why measuring a drawing means drawing it both
 ways (see the `des-sketch-gen` skill).
 
-`--no-credit` leaves off the "Rendered by PartCAD" every picture, drawing and frame
-of a video carries in its bottom left corner (`credit:` of a file type; the
-record's 5.3). It changes nothing else in the picture, which is why whatever
-measures a picture asks for it.
+`--no-credit` leaves off the "Rendered by PartCAD" every render carries (`credit:`
+of a file type; the record's 5.3): in a strip of its own under a drawing - an SVG
+or a DXF, whose canvas is that much taller with it - and in the bottom left corner
+of a raster and of each frame of a video, which keep their size. It changes
+nothing that is drawn of the object; a drawing's canvas is the drawing's alone
+without it.
 """
 
 import rich_click as click
@@ -78,8 +80,9 @@ NO_CREDIT = click.option(
     "--no-credit",
     is_flag=True,
     help=(
-        "Leave off the 'Rendered by PartCAD' in the bottom left corner of a picture, a drawing or a video's "
-        "frames: the 'credit' of a render file type. Nothing else in the picture changes"
+        "Leave off the 'Rendered by PartCAD' a render carries: in a strip under a drawing (an SVG or a DXF, "
+        "whose canvas is then the drawing's alone), and in the bottom left corner of a raster or a video's "
+        "frames. The 'credit' of a render file type. Nothing drawn of the object changes"
     ),
     show_envvar=True,
 )

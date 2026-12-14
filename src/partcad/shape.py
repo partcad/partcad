@@ -2856,7 +2856,23 @@ class Shape(ShapeConfiguration):
                 extra = {"output_files": written, "session": session, **request_paths.written(runtime, *recorded)}
             else:
                 extra = {"session": session}
-            exitcode, response_serialized, errors = await runtime.run_async(command, request_serialized, **extra)
+            # A drawing projected the exact way says nothing for minutes on an
+            # assembly, so the client is told how long to wait, and why
+            # ('output.PROJECTION_WINDOW_SECONDS'); any other run is nothing.
+            exact = [output_ for output_ in outputs if output.projects_exactly(output_.impl, output_.request)]
+            window = pc_logging.Timeout(
+                output.PROJECTION_WINDOW_SECONDS if exact else None,
+                self.project_name,
+                self.name,
+                reason=(
+                    "drawing %s the exact hidden-line way (%s)"
+                    % (self.name, ", ".join(sorted({output_.impl.format_name for output_ in exact})))
+                    if exact
+                    else None
+                ),
+            )
+            with window:
+                exitcode, response_serialized, errors = await runtime.run_async(command, request_serialized, **extra)
             if exitcode != 0 and len(errors) == 0:
                 errors = command_failure(command, exitcode)
             # A projection asked for the exact way, whose sandbox died of a

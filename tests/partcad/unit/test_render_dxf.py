@@ -254,3 +254,16 @@ def test_an_overlay_is_a_layer_of_its_own(render_dxf, tmp_path):
     assert (line.dxf.start.x, line.dxf.start.y, line.dxf.end.x, line.dxf.end.y) == pytest.approx((30, 5, 70, 35))
     # ISO 128's dash, under the name DXF gives it.
     assert document.layers.get("Annotations").dxf.linetype == "ACAD_ISO02W100"
+
+
+@pytest.mark.cad
+def test_a_layer_every_dxf_has_takes_the_line_type_it_is_asked_for(render_dxf):
+    """'0' and 'Defpoints' exist from the start; asked for dashed lines, '0' is dashed, as a layer added afresh is."""
+    import build123d as b3d
+
+    drawing = render_dxf.DrawingDXF(flatten=False)
+    drawing.add_layer("0", line_type=b3d.LineType.ISO_DASH)
+    drawing.add_layer("Fresh", line_type=b3d.LineType.ISO_DASH)
+
+    layers = drawing._document.layers
+    assert layers.get("0").dxf.linetype == layers.get("Fresh").dxf.linetype != "Continuous"

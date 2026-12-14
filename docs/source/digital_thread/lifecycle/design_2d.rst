@@ -16,10 +16,11 @@ In the UI
 A format is chosen from a list: **PNG**, **JPEG** or **SVG**. The picture is
 zoomed with the mouse wheel, dragged with the pointer, and put back with a
 double-click. It is the file **Save** writes, so it says "Rendered by PartCAD",
-small, in its bottom left corner, as every picture ``pc design render`` writes
-does (``--no-credit`` leaves it off); and an SVG is the picture, one layer of
-what is seen -- the drawing as data, with its layers, is ``pc design export -t
-svg``.
+small, as every picture ``pc design render`` writes does -- in the bottom left
+corner of a PNG or a JPEG, and in a strip of its own under an SVG, which is that
+much taller for it (``--no-credit`` leaves it off); and an SVG is the picture,
+one layer of what is seen -- the drawing as data, with its layers, is ``pc design
+export -t svg``.
 
 The tab has the same tree down its left as the 3D tab, and it means the same
 thing: what is ticked is what is drawn, and a port ticked here is a port drawn

@@ -53,8 +53,10 @@ import wrapper_common
 # by it (see 'credit'); and the export exact and at the object's size.
 # 9: the export says where its (0, 0) is ('ORIGIN_ATTRIBUTE'), and a sketch
 # read from it is where it was; a DXF's layer it cannot name is written under
-# one it can (see 'render_dxf.DrawingDXF.layer_name').
-CACHE_VERSION = 9
+# one it can (see 'render_dxf.DrawingDXF.layer_name'). 10: a drawing as flat as a
+# line has its credit sized from its length, not from the stroke around it
+# (see 'credit.extent').
+CACHE_VERSION = 10
 
 # How this implementation meshes what it is handed, for the files of one
 # object to share a decoding and a mesh when they are written together (see
@@ -844,7 +846,32 @@ def _visible_of(to_shape, shape):
     return edges
 
 
-def _project_exact_each(shapes, origin, up, look_at):
+def _hidden_of(to_shape, exact):
+    """The edges 'to_shape' found hidden, of every shape the algorithm was given, as OCCT edges.
+
+    The kinds 'project_to_viewport' takes for the exact algorithm - sharp
+    edges, outlines and smooth creases behind something - and the two the
+    polygonal one has always been asked for.
+    """
+    from OCP.TopAbs import TopAbs_ShapeEnum
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    compounds = (to_shape.HCompound(), to_shape.OutLineHCompound())
+    if exact:
+        compounds += (to_shape.Rg1LineHCompound(),)
+    edges = []
+    for compound in compounds:
+        if compound is None or compound.IsNull():
+            continue
+        explorer = TopExp_Explorer(compound, TopAbs_ShapeEnum.TopAbs_EDGE)
+        while explorer.More():
+            edges.append(TopoDS.Edge_s(explorer.Current()))
+            explorer.Next()
+    return edges
+
+
+def _project_exact_each(shapes, origin, up, look_at, hidden=False):
     """'_project_exact', of several shapes at once, answered shape by shape.
 
     One hidden-line removal over all of them, so that a part behind another is
@@ -853,6 +880,10 @@ def _project_exact_each(shapes, origin, up, look_at):
     'project_to_viewport' does to it, curves rebuilt to the same tolerance, so a
     shape drawn this way is drawn as it would be on its own - only with the
     other shapes in front of it.
+
+    With 'hidden', '(projected, hidden edges)': what the same removal hid, which
+    a drawing written as data draws too - from this one run rather than a second
+    over the whole (see 'project_with_hidden').
     """
     from OCP.BRepLib import BRepLib
     from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape
@@ -871,16 +902,22 @@ def _project_exact_each(shapes, origin, up, look_at):
         for edge in edges:
             BRepLib.BuildCurves3d_s(edge, CURVE_TOLERANCE)
         projected.append([b3d.Edge(edge) for edge in edges])
-    return projected
+    if not hidden:
+        return projected
+    behind = _hidden_of(to_shape, exact=True)
+    for edge in behind:
+        BRepLib.BuildCurves3d_s(edge, CURVE_TOLERANCE)
+    return projected, [b3d.Edge(edge) for edge in behind]
 
 
-def _project_polygonal_each(whole, shapes, origin, up, look_at):
+def _project_polygonal_each(whole, shapes, origin, up, look_at, hidden=False):
     """'_project_polygonal', of several shapes at once, answered shape by shape.
 
     'whole' is all of 'shapes' together. It is what is triangulated, once and to
     one deflection worked out from its size, so that every part of the picture
     is as fine as every other; the triangulation lives on the faces, which the
-    shapes share with it.
+    shapes share with it. With 'hidden', '(projected, hidden edges)', from the
+    same run (see '_project_exact_each').
     """
     import instances
     from OCP.HLRBRep import HLRBRep_PolyAlgo, HLRBRep_PolyHLRToShape
@@ -896,7 +933,10 @@ def _project_polygonal_each(whole, shapes, origin, up, look_at):
 
     to_shape = HLRBRep_PolyHLRToShape()
     to_shape.Update(algo)
-    return [[b3d.Edge(edge) for edge in _visible_of(to_shape, shape)] for shape in shapes]
+    projected = [[b3d.Edge(edge) for edge in _visible_of(to_shape, shape)] for shape in shapes]
+    if not hidden:
+        return projected
+    return projected, [b3d.Edge(edge) for edge in _hidden_of(to_shape, exact=False)]
 
 
 def project_by_color(whole, groups, origin, up, look_at, reproducible=False):
@@ -921,6 +961,32 @@ def project_by_color(whole, groups, origin, up, look_at, reproducible=False):
     else:
         projected = _project_polygonal_each(whole, shapes, origin, up, look_at)
     return [(color, drawable(edges)) for (color, _shape), edges in zip(groups, projected)]
+
+
+def project_with_hidden(whole, groups, origin, up, look_at, reproducible=False):
+    """'project_by_color', and the edges of 'whole' it hid: '(layers, hidden edges)', from one hidden-line run.
+
+    What a drawing written as data draws: the visible edges of each colour and,
+    on a layer of their own, what is behind something. Both halves are what one
+    removal answers, and asking for them separately ran the removal twice - on
+    an assembly the exact algorithm takes minutes over, a drawing that took
+    twice as long as the picture of the same thing (the review of the stage-2
+    fixes, F3).
+    """
+    if len(groups) == 1:
+        carrier = b3d.Solid.make_box(1, 1, 1)
+        carrier.wrapped = whole
+        if reproducible:
+            visible, behind = carrier.project_to_viewport(viewport_origin=origin, viewport_up=up, look_at=look_at)
+            return [(groups[0][0], drawable(visible))], list(behind)
+        projected, behind = _project_polygonal_each(whole, [whole], origin, up, look_at, hidden=True)
+        return [(groups[0][0], drawable(projected[0]))], behind
+    shapes = [shape for _color, shape in groups]
+    if reproducible:
+        projected, behind = _project_exact_each(shapes, origin, up, look_at, hidden=True)
+    else:
+        projected, behind = _project_polygonal_each(whole, shapes, origin, up, look_at, hidden=True)
+    return [(color, drawable(edges)) for (color, _shape), edges in zip(groups, projected)], behind
 
 
 # The kinds of edge build123d's SVG exporter writes from their own parameters,
@@ -1263,42 +1329,6 @@ def description(request, scale):
     return [(key, str(value)) for key, value in described if value is not None]
 
 
-def project_hidden(whole, origin, up, look_at, reproducible=False):
-    """The edges of 'whole' a picture leaves out for not being seen from 'origin'.
-
-    The hidden half of the same hidden-line algorithm '_project_exact' and
-    '_project_polygonal' take the visible half of: sharp edges and the outlines
-    of curved surfaces, behind something.
-    """
-    if reproducible:
-        carrier = b3d.Solid.make_box(1, 1, 1)
-        carrier.wrapped = whole
-        return list(carrier.project_to_viewport(viewport_origin=origin, viewport_up=up, look_at=look_at)[1])
-
-    import instances
-    from OCP.HLRBRep import HLRBRep_PolyAlgo, HLRBRep_PolyHLRToShape
-    from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
-
-    instances.mesh(whole, _deflection(whole), 0.5, parallel=False)
-    algo = HLRBRep_PolyAlgo()
-    algo.Load(whole)
-    algo.Projector(_projector(origin, up, look_at))
-    algo.Update()
-    to_shape = HLRBRep_PolyHLRToShape()
-    to_shape.Update(algo)
-    edges = []
-    for compound in (to_shape.HCompound(), to_shape.OutLineHCompound()):
-        if compound is None or compound.IsNull():
-            continue
-        explorer = TopExp_Explorer(compound, TopAbs_ShapeEnum.TopAbs_EDGE)
-        while explorer.More():
-            edges.append(b3d.Edge(TopoDS.Edge_s(explorer.Current())))
-            explorer.Next()
-    return edges
-
-
 def _layers_of(request):
     """Which layer of the drawing a sketch was read from each edge of the shape is on, as 'layer_of(edge)'; or None.
 
@@ -1377,9 +1407,9 @@ class SvgWriter:
             text = _described_svg(text, description(request, scale) + [(ORIGIN_ATTRIBUTE, "drawing")])
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
-        # "Rendered by PartCAD", in the corner of the viewBox the drawing
-        # already has, so that nothing in it moves (see 'credit'). Before the
-        # numbers are rounded, so that its own are too.
+        # "Rendered by PartCAD", in a strip of its own under the drawing: the
+        # viewBox and the height grow downward by it, and nothing drawn moves
+        # (see 'credit'). Before the numbers are rounded, so that its own are too.
         if wrapper_common.credit_wanted(request):
             wrapper_common.draw_credit_svg(path)
         if bool(request.get("reproducible", False)):
@@ -1472,7 +1502,12 @@ def draw(path, request, writer):
                 edge_layers.split(part, layer_of, by_edge=reproducible) if layer_of else [(None, part)]
             )
         ]
-        layers = project_by_color(whole, groups, origin, up, look_at, reproducible)
+        # A drawing written as data draws what is hidden as well: both halves
+        # from the one removal (see 'project_with_hidden').
+        if flattened:
+            layers, behind = project_by_color(whole, groups, origin, up, look_at, reproducible), []
+        else:
+            layers, behind = project_with_hidden(whole, groups, origin, up, look_at, reproducible)
         visible = [edge for _key, edges in layers for edge in edges]
         max_dimension = max(*b3d.Compound(children=visible).bounding_box().size)
         if max_dimension == 0:
@@ -1515,7 +1550,7 @@ def draw(path, request, writer):
         # data: on a layer of its own, dashed, so that the drawing read back has
         # the whole of the object's outline in it.
         if not flattened:
-            hidden = drawable(project_hidden(whole, origin, up, look_at, reproducible))
+            hidden = drawable(behind)
             if hidden:
                 exporter.add_layer(
                     HIDDEN_LAYER,

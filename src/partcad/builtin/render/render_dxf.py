@@ -43,8 +43,10 @@ import render_svg
 # strip under the drawing, the extents growing downward by it; and a sketch drawn
 # on '0' or 'Defpoints' exported on them. 7: a layer named as a DXF cannot name
 # it is written under a name it can, said; and a nameless one is '0', with no
-# nameless entry in the layer table (see 'DrawingDXF.layer_name').
-CACHE_VERSION = 7
+# nameless entry in the layer table (see 'DrawingDXF.layer_name'). 8: the header
+# says where the drawing is ($EXTMIN, $EXTMAX), and a drawing as flat as a line
+# has its credit line, sized from its length (see 'credit.extent').
+CACHE_VERSION = 8
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.draw()'. A literal, because it is read without running this.
@@ -235,13 +237,19 @@ class DrawingDXF(b3d.ExportDXF):
         elif self.described:
             self._describe()
         if self.credit:
-            # In the bottom left corner of what is drawn, so that nothing moves
-            # for it: a DXF has no frame but its extents.
+            # In a strip of its own under what is drawn, so that nothing moves
+            # for it: a DXF has no frame but its extents, which grow downward
+            # by the strip (set below).
             import ezdxf.bbox
 
             box = ezdxf.bbox.extents(self._document.modelspace())
-            if box.has_data:
-                wrapper_common.draw_credit_dxf(self._document, (box.extmin.x, box.extmin.y, box.extmax.x, box.extmax.y))
+            drawn = box.has_data and wrapper_common.draw_credit_dxf(
+                self._document, (box.extmin.x, box.extmin.y, box.extmax.x, box.extmax.y)
+            )
+            if not drawn:
+                # A point, or nothing at all: no side to size the line from
+                # (see 'credit.extent'). Said, rather than left to be noticed.
+                self.warnings.append("The drawing has no extent to size the credit line from, so it has none")
         if self.reproducible:
             # The other half of writing the same bytes twice. ezdxf registers a
             # CLASS entry for every DXF type the document uses, and it discovers
@@ -260,7 +268,27 @@ class DrawingDXF(b3d.ExportDXF):
             # what is left and cannot reorder what is already there.
             for dxftype in sorted(self._document.entitydb.dxf_types_in_use()):
                 self._document.classes.add_class(dxftype)
+        self._state_extents()
         return super().write(path)
+
+    def _state_extents(self):
+        """Say in the header where the drawing is: '$EXTMIN' and '$EXTMAX', the box of everything drawn in it.
+
+        ezdxf leaves them at their 'nothing drawn' values (1e20) unless they are
+        set, so a DXF said nothing of its extents, and "the extents grow by the
+        strip the credit line stands in" was true of nobody's reading of the
+        file. Rounded as the drawing's numbers are, when it is asked for the same
+        bytes every time ('normalize' leaves the header alone).
+        """
+        import ezdxf.bbox
+
+        box = ezdxf.bbox.extents(self._document.modelspace())
+        if not box.has_data:
+            return
+        rounded = (lambda value: round(value, 10)) if self.reproducible else float
+        self._document.modelspace().reset_extents(
+            tuple(rounded(value) for value in box.extmin), tuple(rounded(value) for value in box.extmax)
+        )
 
 
 def _is_float_code(code):

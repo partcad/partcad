@@ -141,3 +141,62 @@ def test_a_dxf_export_has_its_circles_and_the_real_header_unless_asked_for_the_s
     fixed = _export(washer, "dxf", name="fixed", reproducible=True)
     assert float(_header(fixed, "$TDCREATE")) == 2451545.0
     assert set(_header(fixed, "$VERSIONGUID").strip("{}").replace("-", "")) == {"0"}
+
+
+# --- A projection that takes minutes is waited for (F3) ---------------------------
+
+
+@pytest.mark.parametrize(
+    "script, request_, exact",
+    [
+        ("render_dxf.py", {"projection": "exact"}, True),
+        ("render_svg.py", {"projection": "exact", "reproducible": False}, True),
+        ("render_svg.py", {"reproducible": True}, True),
+        ("render_svg.py", {"reproducible": False}, False),
+        ("render_svg.py", {"projection": "polygonal", "reproducible": True}, False),
+        ("render_png.py", {"reproducible": True, "style": "shaded"}, False),
+        ("render_png.py", {"reproducible": True, "style": "lines"}, True),
+        ("write_step.py", {"projection": "exact"}, False),
+    ],
+)
+def test_which_runs_project_the_exact_way(script, request_, exact):
+    impl = output.Implementation(output.RENDER, "x", {"path": script})
+    assert output.projects_exactly(impl, request_) is exact
+
+
+@pytest.fixture
+def markers():
+    """The timeout windows the code under test opened, as a daemon forwards them."""
+    import logging
+
+    from partcad_utils import logging_remote_server as remote_server
+
+    saved = logging.getLogger("partcad").level
+    events = []
+    remote_server.init(events.append)
+    try:
+        yield lambda: [e for e in events if e["kind"] in ("timeout_start", "timeout_end")]
+    finally:
+        remote_server.fini()
+        logging.getLogger("partcad").setLevel(saved)
+
+
+@pytest.mark.cad
+@pytest.mark.slow
+def test_an_exact_projection_opens_a_window_the_client_waits_in_and_a_fast_one_none(washer, markers):
+    """Silent for minutes on an assembly, so the client is told to wait, and why - not left to give up at five."""
+    context, part, tmp_path = washer
+    # Drawn, not read back from what another test drew: a window is opened around a run.
+    config = pc.UserConfig()
+    config.cache_bypass = True
+    context = pc.Context(str(tmp_path), user_config=config)
+    washer = (context, context.get_part("//:washer"), tmp_path)
+    _export(washer, "dxf")
+    opened = [marker for marker in markers() if marker["kind"] == "timeout_start"]
+    assert len(opened) == 1 and opened[0]["seconds"] == output.PROJECTION_WINDOW_SECONDS
+    assert "the exact hidden-line way (dxf)" in opened[0]["reason"] and opened[0]["item"] == "washer"
+    assert [marker["kind"] for marker in markers()] == ["timeout_start", "timeout_end"]
+
+    context, part, tmp_path = washer
+    asyncio.run(part.render_async(context, "svg", filepath=str(tmp_path / "picture.svg"), verb=output.RENDER))
+    assert len(markers()) == 2

@@ -391,22 +391,30 @@ def test_a_dxf_is_the_same_but_for_the_line_and_its_strip(tmp_path):
 
 
 @pytest.mark.slow
+@pytest.mark.parametrize("format_name", ["png", "jpeg"])
 @pytest.mark.parametrize("style", ["lines", "shaded"])
-def test_a_png_drawn_as_a_run_draws_it_is_the_same_in_every_other_pixel(style):
-    """Specification 12 end to end: the sandbox, the declared file type and '--no-credit' as the daemon hands it on."""
+def test_a_png_drawn_as_a_run_draws_it_is_the_same_in_every_other_pixel(style, format_name):
+    """Specification 12 end to end: the sandbox, the declared file type and '--no-credit' as the daemon hands it on.
+
+    Both rasters in both styles: a picture of lines is drawn through renderPM,
+    whose hook ('preConvertCB') is what draws the line, and the JPEG's is set
+    apart from the PNG's.
+    """
     ctx = pc.Context("examples")
     bolt = ctx.get_part("//feature_export:bolt")
     assert bolt is not None
     with tempfile.TemporaryDirectory(prefix="partcad-credit-") as directory:
         paths = {}
         for name, extra in (("with", {}), ("without", {output.CREDIT_KEY: False})):
-            paths[name] = os.path.join(directory, "%s.png" % name)
-            asyncio.run(bolt.render_async(ctx, "png", filepath=paths[name], style=style, **extra))
+            paths[name] = os.path.join(directory, "%s.%s" % (name, "jpg" if format_name == "jpeg" else "png"))
+            asyncio.run(bolt.render_async(ctx, format_name, filepath=paths[name], style=style, **extra))
             assert os.path.exists(paths[name]), name
 
         (count, (left, top, right, bottom)), (height, width, _) = _differing(paths["with"], paths["without"])
     assert count > 50
-    assert right < width / 2 + 1 and top > height * (1 - 0.075) - 1
+    # A JPEG is coded in blocks of eight: what moved is in the blocks the line is in.
+    slack = 9 if format_name == "jpeg" else 1
+    assert right < width / 2 + slack and top > height * (1 - 0.075) - slack
 
 
 @pytest.mark.slow
@@ -420,3 +428,237 @@ def test_a_picture_drawn_somewhere_carries_the_line_unless_its_caller_says_no(cr
         asyncio.run(bolt.render_svg_somewhere_async(ctx=ctx, filepath=path, credit=credit_argument))
         with open(path, encoding="utf-8") as f:
             assert ('id="partcad-credit"' in f.read()) == carries
+
+
+# --- A drawing flat in one direction (the review of the stage-2 fixes, F9) -----------
+
+
+def _line(vertical):
+    import build123d as b3d
+
+    end = (0, 80, 0) if vertical else (80, 0, 0)
+    return b3d.Edge.make_line((0, 0, 0), end).wrapped
+
+
+def _credit_caps_dxf(path):
+    """The cap height the DXF's credit line was drawn at: its polylines' height over the text's."""
+    import ezdxf
+
+    lines = [e for e in ezdxf.readfile(path).modelspace() if e.dxftype() == "LWPOLYLINE"]
+    ys = [point[1] for line in lines for point in line.get_points("xy")]
+    return (max(ys) - min(ys)) / credit.TEXT_HEIGHT if ys else None
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("vertical", [False, True], ids=["horizontal", "vertical"])
+def test_a_line_s_dxf_has_the_credit_sized_from_its_length_as_its_svg_does(tmp_path, vertical):
+    """A DXF as flat as a line got no credit, silently; its SVG had one sized from the stroke around it."""
+    import re
+
+    import render_dxf
+    import render_svg
+
+    request = {"wrapped": _line(vertical), "credit": True, "viewport_origin": [0, 0, 100], "viewport_up": [0, 1, 0]}
+    dxf, svg = str(tmp_path / "line.dxf"), str(tmp_path / "line.svg")
+    assert render_dxf.process(dxf, dict(request))["success"]
+    assert render_svg.process(svg, {**request, "scale": 1.0})["success"]
+
+    expected = credit.CAP_HEIGHT * 80
+    assert _credit_caps_dxf(dxf) == pytest.approx(expected, rel=0.05)
+    text = open(svg, encoding="utf-8").read()
+    assert 'id="partcad-credit"' in text or "partcad-credit" in text
+    path = re.search(r'<path[^>]*partcad-credit[^>]*\bd="([^"]+)"|<path[^>]*\bd="([^"]+)"[^>]*partcad-credit', text)
+    numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", next(group for group in path.groups() if group))]
+    ys = numbers[1::2]
+    assert (max(ys) - min(ys)) / credit.TEXT_HEIGHT == pytest.approx(expected, rel=0.05)
+
+
+@pytest.mark.cad
+def test_a_drawing_of_a_point_has_no_credit_and_says_so(tmp_path):
+    import build123d as b3d
+    import render_dxf
+
+    result = render_dxf.process(str(tmp_path / "point.dxf"), {"wrapped": b3d.Vertex(1, 2, 3).wrapped, "credit": True})
+
+    assert any("no extent to size the credit line from" in warning for warning in result.get("warnings") or []) or (
+        not result["success"]
+    )
+
+
+def test_a_side_is_one_only_where_it_is_more_than_the_stroke_around_it():
+    assert credit.extent(80, 0) == 80
+    assert credit.extent(0, 80) == 80
+    assert credit.extent(80, 0.5, flat=0.5) == 80
+    assert credit.extent(80, 30, flat=0.5) == 30
+    assert credit.extent(0, 0) == 0
+
+
+# --- Readable on what it is drawn over (the review of the stage-2 fixes, F5 and F8) ---
+
+
+def _pixels(image):
+    return np.asarray(image.convert("RGB"), dtype=np.float64)
+
+
+def _letters_against_outline(picture, width, height, columns=None):
+    """The least contrast of a letter against what stands around it, read off the pixels.
+
+    Letter by letter - in windows a cap height and a half wide along the line,
+    in 'columns' of its box or all of it - the strongest pixel the strokes cover
+    against the median of the pixels only the outline covers: the "strongest
+    drawn pixel" the review measured, which is what makes a letter a letter.
+    """
+    left, top, ink_cover, outline_cover = credit.masks(width, height)
+    ink_cover = np.asarray(ink_cover, dtype=np.float64) / 255.0
+    outline_only = (np.asarray(outline_cover, dtype=np.float64) / 255.0 >= 0.99) & (ink_cover == 0)
+    box = _pixels(picture)[top : top + ink_cover.shape[0], left : left + ink_cover.shape[1]]
+    span = range(ink_cover.shape[1])[columns] if columns is not None else range(ink_cover.shape[1])
+    window = max(2, int(round(1.5 * credit.raster_cap(width, height))))
+    worst = None
+    for start in range(span.start, span.stop, window):
+        stop = min(start + window, span.stop)
+        inked = ink_cover[:, start:stop] > 0
+        around = outline_only[:, start:stop]
+        if not inked.any() or not around.any():
+            continue
+        ring = tuple(np.median(box[:, start:stop][around], axis=0))
+        strongest = max(credit.contrast(tuple(pixel), ring) for pixel in box[:, start:stop][inked])
+        worst = strongest if worst is None else min(worst, strongest)
+    return worst
+
+
+def test_r1_a_picture_dark_on_one_side_and_light_on_the_other_is_read_on_both(tmp_path):
+    """The ink was one colour from the mean under the box: black on the left half, and 'RENDERED' gone into it."""
+    from PIL import Image
+
+    width, height = 1024, 256
+    picture = Image.new("RGB", (width, height), (255, 255, 255))
+    left, top, ink_cover, _ = credit.masks(width, height)
+    middle = left + ink_cover.size[0] // 2
+    picture.paste((0, 0, 0), (0, 0, middle, height))
+
+    assert credit.draw_on_image(picture)
+
+    half = ink_cover.size[0] // 2
+    assert _letters_against_outline(picture, width, height, slice(0, half)) >= credit.MIN_CONTRAST
+    assert _letters_against_outline(picture, width, height, slice(half, None)) >= credit.MIN_CONTRAST
+
+
+def test_r1_an_object_under_the_line_does_not_make_it_unreadable():
+    """A goldenrod part under grey letters was about 1.9:1; the outline puts the background they were chosen on back."""
+    from PIL import Image
+
+    width, height = 200, 40
+    picture = Image.new("RGB", (width, height), (255, 255, 255))
+    picture.paste((218, 165, 32), (0, 0, width, height))
+
+    assert credit.draw_on_image(picture, background=(255, 255, 255))
+
+    assert _letters_against_outline(picture, width, height) >= credit.MIN_CONTRAST
+
+
+def test_r1_without_a_background_said_it_is_decided_from_what_is_under_the_line_not_the_whole_picture():
+    from PIL import Image
+
+    width, height = 1024, 512
+    picture = Image.new("RGB", (width, height), (255, 255, 255))
+    left, top, ink_cover, _ = credit.masks(width, height)
+    picture.paste((10, 10, 10), (left, top, left + ink_cover.size[0], top + ink_cover.size[1]))
+
+    assert credit.draw_on_image(picture)
+
+    assert _letters_against_outline(picture, width, height) >= credit.MIN_CONTRAST
+    # Decided on what is under the line, not on the white of the rest: the outline
+    # is the box's own colour, so nothing but the letters changed in it.
+    _, _, ink_cover, outline_cover = credit.masks(width, height)
+    outline_only = (np.asarray(outline_cover) > 0) & (np.asarray(ink_cover) == 0)
+    box = _pixels(picture)[top : top + ink_cover.size[1], left : left + ink_cover.size[0]]
+    assert np.all(np.abs(box[outline_only] - 10.0) <= 1.0)
+
+
+@pytest.mark.parametrize("background", [(255, 255, 255), (31, 31, 31)], ids=["white", "video"])
+def test_r4_on_the_background_a_picture_was_drawn_on_only_the_letters_change(background):
+    """The outline is the background's own colour: where the background is under it, it is no change at all."""
+    from PIL import Image
+
+    width, height = 1024, 768
+    picture = Image.new("RGB", (width, height), background)
+    before = _pixels(picture)
+    credit.draw_on_image(picture, background=background)
+    after = _pixels(picture)
+
+    left, top, ink_cover, _ = credit.masks(width, height)
+    ink_cover = np.asarray(ink_cover, dtype=np.float64) / 255.0
+    changed = np.any(after != before, axis=2)
+    expected = np.zeros_like(changed)
+    expected[top : top + ink_cover.shape[0], left : left + ink_cover.shape[1]] = ink_cover > 0
+    assert not np.any(changed & ~expected)
+    # And each inked pixel is the ink over the background by its coverage, as it always was.
+    color = credit.ink(background)
+    box = after[top : top + ink_cover.shape[0], left : left + ink_cover.shape[1]]
+    drawn = np.array([credit.blend(color, background, c) for c in ink_cover.ravel()]).reshape(box.shape)
+    assert np.all(np.abs(box - np.rint(drawn)) <= 1.0)
+
+
+def test_r3_at_the_smallest_size_what_is_drawn_meets_the_contrast():
+    """At the 4-pixel floor the strongest pixel was 3.2:1 on white and the median inked one 1.4:1."""
+    from PIL import Image
+
+    width = height = 72
+    assert credit.raster_cap(width, height) < credit.MIN_PIXELS
+    picture = Image.new("RGB", (width, height), (255, 255, 255))
+    credit.draw_on_image(picture, background=(255, 255, 255))
+
+    left, top, ink_cover, _ = credit.masks(width, height)
+    ink_cover = np.asarray(ink_cover, dtype=np.float64) / 255.0
+    box = _pixels(picture)[top : top + ink_cover.shape[0], left : left + ink_cover.shape[1]]
+    white = (255.0, 255.0, 255.0)
+    strongest = min(box[ink_cover > 0], key=lambda pixel: credit._luminance(pixel))
+    assert credit.contrast(tuple(strongest), white) >= credit.MIN_CONTRAST
+    median = np.median(box[ink_cover >= 0.5], axis=0)
+    assert credit.contrast(tuple(median), white) >= credit.MIN_CONTRAST
+
+
+def test_r2_one_video_has_one_look_and_is_read_when_something_moves_under_it():
+    """The look was decided per frame - grey, white or black by how much object was under the box - and flipped."""
+    width, height = 640, 360
+    background = (31, 31, 31)
+    draw = credit.frame_drawer(width, height, background)
+    left, top, ink_cover, _ = credit.masks(width, height)
+    inked = np.asarray(ink_cover) >= 128
+
+    inks = []
+    for covered in (0.0, 0.2, 0.5, 0.8, 1.0):
+        frame = np.full((height, width, 3), background, dtype=np.uint8)
+        # An object passing under the line, from the left.
+        frame[:, : int(left + covered * ink_cover.size[0])] = (218, 165, 32)
+        draw(frame)
+        box = frame[top : top + ink_cover.size[1], left : left + ink_cover.size[0]].astype(np.float64)
+        inks.append(tuple(np.median(box[inked], axis=0)))
+        assert _letters_against_outline_array(frame, width, height) >= credit.MIN_CONTRAST
+
+    assert len(set(inks)) == 1
+
+
+def _letters_against_outline_array(frame, width, height):
+    from PIL import Image
+
+    return _letters_against_outline(Image.fromarray(frame, "RGB"), width, height)
+
+
+def test_a_frame_drawer_without_a_background_decides_on_its_first_frame_and_keeps_it():
+    width, height = 640, 360
+    draw = credit.frame_drawer(width, height)
+    left, top, ink_cover, _ = credit.masks(width, height)
+    inked = np.asarray(ink_cover) >= 128
+    first = np.full((height, width, 3), 255, dtype=np.uint8)
+    later = np.full((height, width, 3), 20, dtype=np.uint8)
+
+    draw(first)
+    draw(later)
+
+    def ink_of(frame):
+        box = frame[top : top + ink_cover.size[1], left : left + ink_cover.size[0]].astype(np.float64)
+        return tuple(np.median(box[inked], axis=0))
+
+    assert ink_of(first) == ink_of(later)

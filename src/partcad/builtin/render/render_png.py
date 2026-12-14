@@ -28,7 +28,10 @@ import render_raster
 # 6: "Rendered by PartCAD" in the bottom left corner, with 'credit'.
 # 7: the line drawn smaller in a picture too small for it, or left out, and in
 # black or white on a background too close to its grey.
-CACHE_VERSION = 7
+# 8: the credit line outlined in the background it was decided on, black or
+# white over anything else, and a pixel wide at least below its legible size
+# (see 'credit.draw_on_image')
+CACHE_VERSION = 8
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.process()'. A literal, because it is read without running this.

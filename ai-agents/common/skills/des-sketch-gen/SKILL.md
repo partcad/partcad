@@ -225,14 +225,19 @@ for view in front top right; do
 done
 ```
 
-An object a package already declares is rendered with `pc design render` instead —
-`pc --no-ansi design render -t svg --view <view> --reproducible --no-credit -O <dir> <name>` and
-the same with `--no-reproducible` — so that its package's own render options
-apply. `--no-credit` leaves off the "Rendered by PartCAD" every render draws in its
-bottom left corner: it is not the object, and a measurement should not see it
-(`measure.py` skips it all the same). `pc design export -t svg` is the drawing as
-data instead — every layer, the hidden edges on a layer of their own — but from the
-viewpoint the kind of object has, since an export takes no `--view`.
+An object a package already declares is measured from its **export** where the
+export has the view: `pc --no-ansi design export -t svg -O <dir> <name>` is the
+drawing as data — at the object's size, drawn the exact way, and saying which
+element is what: the object on its `Visible*` layers, the hidden edges on a layer
+of their own, any overlay on its own. An export takes no `--view`: it is drawn
+from the viewpoint the kind of object has — a sketch in its own plane, as `top`
+sees it. For any other view, and for the two projections §5.2 reads against each
+other, render it: `pc --no-ansi design render -t svg --view <view> --reproducible
+-O <dir> <name>` and the same with `--no-reproducible`, so that its package's
+own render options apply. A render is one layer: `measure.py` reads all of it
+but the "Rendered by PartCAD" in the strip under the drawing, and says that it
+cannot tell an overlay from the object — so render what you measure without
+`--with-ports` or `--with-interfaces`. `--no-credit` leaves that strip off too.
 `pc --no-ansi info <name>` adds the kernel's `BoundingBox` — exact, and the
 first thing to check every measured extent against.
 

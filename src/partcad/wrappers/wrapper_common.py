@@ -1046,16 +1046,24 @@ def draw_credit_dxf(document, extents, layer="0") -> bool:
     return credit.add_to_dxf(document, extents, layer)
 
 
-def draw_credit_image(image):
+def draw_credit_image(image, background=None):
     """Draw the credit line into a Pillow image, in place, and hand it back.
 
     In its bottom left corner, smaller where the picture is small, and not at
     all where it is too small ('credit_left_out' says which, for a note).
+    'background' is what the picture was drawn on, '(r, g, b)', which the line
+    is read against (see 'credit.draw_on_image'); None to take it from the
+    picture.
     """
     import credit
 
-    credit.draw_on_image(image)
+    credit.draw_on_image(image, background)
     return image
+
+
+def credit_drawer(background=None):
+    """'draw_credit_image' against 'background', as a function of the image alone: what renderPM's hook takes."""
+    return lambda image: draw_credit_image(image, background)
 
 
 def credit_left_out(width, height):
@@ -1069,12 +1077,14 @@ def credit_left_out(width, height):
     return credit.left_out(width, height)
 
 
-def credit_frame_drawer(width, height):
+def credit_frame_drawer(width, height, background=None):
     """A function that draws the credit line into an RGB numpy frame 'width' by 'height', in place.
 
     It leaves frames too small for the line as they are ('credit_left_out').
+    'background' is what the frames are drawn on, '(r, g, b)': the one look of
+    the whole video is decided against it (see 'credit.frame_drawer').
     """
     import credit
 
-    drawer = credit.frame_drawer(width, height)
+    drawer = credit.frame_drawer(width, height, background)
     return drawer if drawer is not None else (lambda frame: frame)

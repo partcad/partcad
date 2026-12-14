@@ -526,40 +526,54 @@ def test_a_picture_partcad_rendered_is_read_with_its_credit_line_left_out(measur
     assert measure._rendered_by_partcad(drawing.layers)
 
 
-def test_in_a_render_the_overlays_are_told_apart_by_their_colour_and_left_out(measure, tmp_path):
-    """A render is one layer, so a '--with-ports' line is known by its colour, not its group's name."""
-    ports = '    <g fill="none" stroke="rgb(32,96,224)" stroke-width="0.2">\n%s\n    </g>' % line(0, 0, 500, 0)
-    picture = (
-        render(PLATE, overlays=ports)
-        .replace('<g transform="scale(1,-1)"', '<g id="Drawing" transform="scale(1,-1)"')
-        .replace(' id="Visible"', "")
+def _flattened(svg):
+    """'svg' as a render is written: one layer, named 'Drawing', and no 'Visible'."""
+    return svg.replace('<g transform="scale(1,-1)"', '<g id="Drawing" transform="scale(1,-1)"').replace(
+        ' id="Visible"', ""
     )
 
-    assert close(measured(measure, tmp_path, picture)["extent"]["width"], 100.0)
-    assert close(measured(measure, tmp_path, picture, all_layers=True)["extent"]["width"], 550.0)
+
+def test_in_a_render_everything_is_measured_whatever_its_colour_and_that_is_said(measure, tmp_path):
+    """Colour is not evidence of what an element is: a part in an overlay's red is a part, and is measured.
+
+    measure.py left out anything drawn in one of the five overlay colours, so a
+    part declared '#C04040' measured as nothing drawn, and an assembly of it and
+    a gold cube measured as the gold cube alone, without a word. A render cannot
+    tell an overlay from the object; it is measured whole, and the report says
+    that the export can.
+    """
+    red = '    <g fill="none" stroke="rgb(192,64,64)" stroke-width="0.2">\n%s\n    </g>' % line(0, 0, 500, 0)
+    picture = _flattened(render(PLATE, overlays=red))
+
+    report = measured(measure, tmp_path, picture)
+
+    assert close(report["extent"]["width"], 550.0)
+    assert report["notes"] == [measure.RENDER_NOTE]
+    assert "pc design export -t svg" in measure.RENDER_NOTE
+    assert not hasattr(measure, "OVERLAY_COLORS")
 
 
-def test_the_overlay_colours_are_the_renderers():
-    """measure.py's copy of the colours PartCAD draws its overlays in, held to 'render_svg's own."""
-    import importlib.util as util
-    import os
+def test_a_render_in_one_red_part_is_measured(measure, tmp_path):
+    """The reviewer's case: a part rendered in '#C04040' alone was "nothing drawn on the layers read"."""
+    red_part = render(PLATE).replace("rgb(218,165,32)", "rgb(192,64,64)")
 
-    from partcad import output
+    report = measured(measure, tmp_path, _flattened(red_part))
 
-    render_dir = output.BUILTIN_PATHS[output.BUILTIN_PACKAGES[output.RENDER]]
-    wrappers = os.path.join(os.path.dirname(output.__file__), "wrappers")
-    sys.path[:0] = [p for p in (wrappers, render_dir) if p not in sys.path]
-    spec = util.spec_from_file_location("render_svg_for_measure", os.path.join(render_dir, "render_svg.py"))
-    render_svg = util.module_from_spec(spec)
-    spec.loader.exec_module(render_svg)
-    spec = util.spec_from_file_location("measure_colors", HELPER)
-    measure = util.module_from_spec(spec)
-    spec.loader.exec_module(measure)
+    assert close(report["extent"]["width"], 100.0) and close(report["extent"]["height"], 60.0)
 
-    assert measure.OVERLAY_COLORS == {
-        render_svg.PORTS_COLOR,
-        render_svg.INTERFACES_COLOR,
-        render_svg.ANNOTATIONS_COLOR,
-        render_svg.COMPONENTS_COLOR,
-        render_svg.MATERIALS_COLOR,
-    }
+
+def test_an_export_says_what_is_what_and_its_overlays_are_not_read(measure, tmp_path):
+    ports = '    <g id="Ports">\n%s\n    </g>' % line(0, 0, 500, 0)
+
+    report = measured(measure, tmp_path, render(PLATE, overlays=ports))
+
+    assert close(report["extent"]["width"], 100.0) and report["notes"] == []
+
+
+def test_the_command_line_says_a_render_cannot_tell_an_overlay_from_the_object(measure, tmp_path, capsys):
+    path = tmp_path / "picture.svg"
+    path.write_text(_flattened(render(PLATE)))
+
+    measure.main(["svg", str(path)])
+
+    assert "note: " + measure.RENDER_NOTE in capsys.readouterr().out

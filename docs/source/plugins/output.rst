@@ -108,9 +108,13 @@ so a script that wants its pictures to carry the line draws it, with what
         return {"success": True}
 
 ``draw_credit_dxf(document, extents)`` draws it into an ezdxf document, in a strip
-under the extents; ``draw_credit_image(image)`` into a Pillow image, in its bottom
-left corner; and ``credit_frame_drawer(width, height)`` hands back a function that
-draws it into each RGB frame of a video. A drawing grows downward by the strip and
+under the extents; ``draw_credit_image(image, background)`` into a Pillow image, in
+its bottom left corner, read against ``background`` - the ``(r, g, b)`` the picture
+was drawn on, or None to take it from what is under the line - with every letter
+outlined in it; ``credit_drawer(background)`` is that as a function of the image
+alone, which is what renderPM's ``preConvertCB`` takes; and
+``credit_frame_drawer(width, height, background)`` hands back a function that draws
+it into each RGB frame of a video, its look decided once for all of them. A drawing grows downward by the strip and
 nothing in it moves; a raster keeps its size, and the line is drawn smaller in a
 small one and left out of one too small for it, which
 ``credit_left_out(width, height)`` says in words for the result's ``notes``.

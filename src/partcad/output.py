@@ -792,6 +792,40 @@ PROJECTION_FALLBACK_KEY = "projection_fallback"
 PROJECTING_SCRIPTS = frozenset({"render_svg.py", "render_dxf.py"})
 
 
+# How long a client waits, in silence, for a file drawn the exact way: an hour.
+# The exact hidden-line algorithm says nothing while it works, and on an
+# assembly it works for minutes - a DXF of examples/produce_assembly_assy's logo
+# took 477 seconds on four cores, and the client, waiting five minutes of
+# silence by default, gave up on a projection that was progressing ("the
+# PartCAD service stopped responding"). The run opens a window this long with
+# a reason, as a sandbox install does ('partcad_utils.timeouts'), and the
+# client waits that long while it is open. Long enough for the largest
+# drawing PartCAD has been asked for; short enough that one that will never
+# finish is still given up on.
+PROJECTION_WINDOW_SECONDS = 3600.0
+
+# The scripts of '//builtin/render' whose picture or drawing is a hidden-line
+# projection: the two that draw it, and the two rasters made of the SVG.
+PROJECTING = frozenset({"render_svg.py", "render_dxf.py", "render_png.py", "render_jpeg.py"})
+
+
+def projects_exactly(impl, request) -> bool:
+    """Whether running 'impl' on 'request' draws the exact hidden-line projection: the one that can take minutes.
+
+    The rule its scripts apply ('render_svg.exact_projection'): what 'projection'
+    says, and where it says nothing, 'reproducible'. A shaded raster draws no
+    projection, whatever it says.
+    """
+    if posixpath.basename(str(getattr(impl, "script", "") or "")) not in PROJECTING:
+        return False
+    if str(request.get("style") or "").lower() == "shaded":
+        return False
+    projection = request.get(PROJECTION_KEY)
+    if projection is not None:
+        return projection == PROJECTIONS[0]
+    return as_flag(request.get(REPRODUCIBLE_KEY))
+
+
 def implied_projection(impl) -> Optional[str]:
     """The projection 'impl' is asked for when no layer of its file type names one, or None.
 

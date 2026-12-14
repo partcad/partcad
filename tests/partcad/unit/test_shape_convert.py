@@ -239,3 +239,22 @@ def test_get_cadquery_still_works_but_warns():
     with pytest.deprecated_call():
         obj = asyncio.run(cube.get_cadquery(ctx))
     _assert_wraps_an_ocp_shape(obj)
+
+
+@pytest.mark.parametrize("part_type", ["svg", "dxf"])
+def test_a_conversion_of_a_type_that_is_both_asks_for_the_export(part_type, tmp_path):
+    """The object as data - every layer, at its size, no credit line to come back as geometry - never the picture."""
+    from partcad import output
+
+    asked = []
+
+    async def render_async(self, ctx, format_name, filepath=None, **kwargs):
+        asked.append(kwargs.get("verb"))
+        with open(filepath, "w") as f:
+            f.write("drawn")
+
+    ctx, shape = _cube()
+    with mock.patch.object(type(shape), "render_async", render_async):
+        assert asyncio.run(shape.convert(part_type, ctx=ctx)) == "drawn"
+
+    assert asked == [output.EXPORT]

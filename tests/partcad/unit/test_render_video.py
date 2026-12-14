@@ -1410,3 +1410,65 @@ def test_every_frame_says_who_drew_it_in_its_corner_and_nothing_else_changes(tmp
         assert len(xs) > 20
         # In the bottom left corner, and nowhere else, through a lossy encoder.
         assert xs.max() < 160 and ys.min() > 240 * 0.85
+
+
+# --- A picture too small for the credit line says so, once (the review of the stage-2 fixes) ---
+
+
+def test_a_video_too_small_for_the_credit_line_says_so_once(monkeypatch, tmp_path):
+    import credit
+
+    class Pipeline:
+        def __init__(self, output, *args, **kwargs):
+            self.output = output
+
+        def run(self, frames, prefix=()):
+            count = sum(1 for _ in frames)
+            with open(self.output, "wb") as stream:
+                stream.write(b"video")
+            return 0, count
+
+    monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
+    monkeypatch.setattr(video_encode, "has_element", lambda name: True)
+    monkeypatch.setattr(video_encode, "Pipeline", Pipeline)
+    request = {"wrapped": _box(), "container_format": "mp4", "size": "40x30", "fps": 2, "duration": 1, "antialias": 1}
+
+    said = render_video.process(str(tmp_path / "small.mp4"), {**request, "credit": True})
+    unsaid = render_video.process(str(tmp_path / "quiet.mp4"), {**request, "credit": False})
+
+    assert said["notes"] == [credit.left_out(40, 30)]
+    assert "notes" not in unsaid
+
+
+@pytest.mark.parametrize("credit_wanted", [True, False])
+def test_a_shaded_picture_too_small_for_the_credit_line_says_so(tmp_path, credit_wanted):
+    import credit
+
+    result = render_png.process(
+        str(tmp_path / "small.png"),
+        {"wrapped": _box(), "style": "shaded", "size": "40x30", "antialias": 1, "credit": credit_wanted},
+    )
+
+    assert result["success"], result.get("exception")
+    assert (result.get("notes") or []) == ([credit.left_out(40, 30)] if credit_wanted else [])
+
+
+@pytest.mark.slow
+def test_a_picture_of_lines_too_small_for_the_credit_line_says_so(caplog):
+    """Through the sandbox, where svglib draws it: the note reaches the log once, at INFO."""
+    import asyncio
+    import logging
+    import tempfile
+
+    import credit
+
+    ctx = pc.Context("examples")
+    bolt = ctx.get_part("//feature_export:bolt")
+    with tempfile.TemporaryDirectory(prefix="partcad-credit-") as directory, caplog.at_level(logging.INFO):
+        path = os.path.join(directory, "small.png")
+        asyncio.run(bolt.render_async(ctx, "png", filepath=path, style="lines", size="40x30"))
+        assert os.path.exists(path)
+
+    # The picture is the size its lines were fitted to, which the note says.
+    said = credit.LEFT_OUT.split("%d")[0]
+    assert sum(said in record.getMessage() for record in caplog.records) == 1
