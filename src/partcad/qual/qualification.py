@@ -211,6 +211,13 @@ class Qualification(ABC):
     # is one of them, never this class directly.
     SUBTYPE: str = BASIC
 
+    # Whether what 'info()' says is kept with the verdict, and said again when it
+    # is read back (see '_replay_async'). Off for a note about one run -- what a
+    # check could not reach this time -- and on for a check whose answer is the
+    # note: 'print-time', whose pass is how long the print takes, and which read
+    # back from the cache as a bare pass would have said nothing at all.
+    KEEP_INFO: bool = False
+
     def __init__(self, name: str) -> None:
         self.name = name
 
@@ -436,6 +443,9 @@ class Qualification(ABC):
                 self.warned(
                     shape, "%s (remembered from an earlier run; 'pc --cache-bypass qual test' checks again)", warning
                 )
+            note = entry.get("info")
+            if isinstance(note, str) and note:
+                self.info(shape, "%s", note)
             if "not-applicable" in entry:
                 why = entry.get("not-applicable")
                 self.not_applicable(shape, why if isinstance(why, str) and why else None)
@@ -550,6 +560,9 @@ class Qualification(ABC):
         if not _quiet.get():
             pc_logging.info(f"Qualification: {shape.project_name}:{shape.name}: {self.name}{message}")
         self._note(shape, "info", message)
+        collecting = _reasons.get()
+        if self.KEEP_INFO and collecting is not None and collecting[0] is self and collecting[1] is shape and message:
+            collecting[2].append({"info": message[2:]})
 
     def warned(self, shape, *args) -> bool:
         """What the check found, as a finding that does not fail the run.

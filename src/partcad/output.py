@@ -423,6 +423,18 @@ RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url"})
 # are held out of the plugin's request for the same reason 'path' is.
 SIMULATION_KEYS = frozenset({"format", "formatOptions"})
 
+# The same, for the 'cam:' section: what a route implementation says about the
+# routes it writes rather than a parameter of one. 'maxOverhangArea' is how much
+# of a print may hang over air, past what its material holds up, and still be
+# printed by this implementation (mm²): none for one that lays no support, as
+# '//builtin/cam:gcode' does not, and `.inf` for a slicer that lays support
+# wherever a print needs it. The 'printability' check reads it from the
+# package whose script writes a printed part's route, never from the layers of
+# options around it, because what an implementation lays is not a setting a
+# package re-tuning it can change (see 'Implementation.max_overhang_area').
+MAX_OVERHANG_AREA_KEY = "maxOverhangArea"
+CAM_KEYS = frozenset({MAX_OVERHANG_AREA_KEY})
+
 # The same, for the 'qual:' section: 'subtype' says what the check produces
 # ('basic', 'topology' or 'other'), 'kinds' which kinds of object it can be asked
 # of, 'format' and 'formatOptions' how the object reaches it, as for a
@@ -904,6 +916,32 @@ class Implementation:
             return False
 
     @property
+    def max_overhang_area(self):
+        """How much overhang (mm²) the routes this implementation writes carry; None if it does not say.
+
+        0 for one that lays no support, and infinite (YAML's `.inf`) for one
+        that lays support wherever a print needs it.
+
+        A 'cam:' file type's own statement (MAX_OVERHANG_AREA_KEY), read from the
+        implementing package's declaration as 'visuals' is: a package that
+        re-tunes '//builtin/cam:gcode' does not make it lay support.
+
+        Raises:
+            ValueError: a statement that is not a number of mm² from 0.
+        """
+        if self.section != CAM:
+            return None
+        value = self._declared(MAX_OVERHANG_AREA_KEY)
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not value >= 0:
+            raise ValueError(
+                "The '%s' implementation's '%s' is %r: it has to be a number of mm² from 0"
+                % (self.format_name, MAX_OVERHANG_AREA_KEY, value)
+            )
+        return float(value)
+
+    @property
     def reserved(self) -> frozenset:
         """The fields of this configuration that are not parameters."""
         if self.section == SIMULATE:
@@ -912,6 +950,8 @@ class Implementation:
             return RESERVED_KEYS | QUAL_KEYS
         if self.section == IMPORT:
             return RESERVED_KEYS | IMPORT_KEYS
+        if self.section == CAM:
+            return RESERVED_KEYS | CAM_KEYS
         if self.section in ANALYSIS_SECTIONS:
             return RESERVED_KEYS | ANALYSIS_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
         if self.section in SECTIONS:

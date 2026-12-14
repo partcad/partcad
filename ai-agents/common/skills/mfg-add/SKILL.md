@@ -98,11 +98,24 @@ parts:
         infillPattern: grid
 ```
 
-`fff:` also takes `nozzle`, `filament`, `lineWidth` and `feed`. The built-in
-route draws `rectilinear`, `grid`, `lines` and `concentric` infill and refuses
-any other pattern. Temperatures, cooling and speeds other than the feed have no
-key: they are left to whoever prints it, so tell the user rather than invent
+`fff:` also takes `nozzle`, `filament`, `lineWidth`, `feed`, and how the printer
+moves: `travel` (its speed between lines), `acceleration` (`1500 mm/s^2`) and
+`jerk` (`8 mm/s`). The built-in route draws `rectilinear`, `grid`, `lines` and
+`concentric` infill and refuses any other pattern. Temperatures and cooling have
+no key: they are left to whoever prints it, so tell the user rather than invent
 one.
+
+**The print checks judge a part by its own printer and material, and assume
+neither.** `printability` reads the thinnest wall from `lineWidth:` and how much
+of an overhang and how long a bridge hold up from the part's material, whose
+`fff:` states `maxOverhangAngle:` and `maxBridge:`; `print-time` plans at
+`feed:`, `travel:`, `acceleration:` and `jerk:`. A part to be made that leaves
+one out fails `not checked: ...` or `not timed: ...`, naming the key. Ask the
+user for their printer's figures (its firmware's `M203`/`M204`/`M205`, or its
+slicer profile) rather than inventing them, and name a material that states its
+`fff:` (the standard catalogue's `pla`, `abs` and `petg` do) or state the
+figures on the part under `qual: topology: printability:` when the user knows
+better. A part that says `manufacturable: false`, or is bought, is not checked.
 
 A routed part, with the stock it is cut from:
 
@@ -200,8 +213,9 @@ asked for that. The command exits non-zero and names every object that produced
 no route.
 
 `--json` reports the machine, the operation, layers and passes, the cut length,
-and for a print the filament length, the volume it deposits and warnings. At
-the material's density, that volume is what the print weighs.
+and for a print the filament length, the volume it deposits, how long the route
+takes (`print_time`, seconds) and warnings. At the material's density, that
+volume is what the print weighs.
 
 **A printer's route is PartCAD's model of the print, not a file for a
 printer.** It has no homing, no heating, no start or end G-code, and its Z is
@@ -224,6 +238,7 @@ pc --no-ansi lint 2>&1
 pc --no-ansi qual test -f manufacturability <part> 2>&1   # every manufacturability-* check
 pc --no-ansi qual test -f cam <part> 2>&1
 pc --no-ansi qual test -f materialize <part> 2>&1         # a part with geometry of its own
+pc --no-ansi qual test -f print <part> 2>&1               # a print: printability and print-time
 pc --no-ansi info <part> 2>&1                             # the print's mass and volume
 ```
 
@@ -231,6 +246,39 @@ A check that passes prints nothing, and the exit status is the verdict. Each
 failure names its fix, and PartCAD's documentation lists them all (Digital
 Thread → Qualification → Qualification tests). Fix the declaration and run
 again.
+
+For a print, `-f print` asks the layers the route is written from, in the
+orientation `fff:` names:
+
+- `printability` **fails** `a wall 0.30 mm thick, thinner than the 0.45 mm line
+  its printer lays ('fff: lineWidth') ...: nothing is printed there`. The
+  feature is missing from the print. Thicken the wall in the design, or narrow
+  `fff: lineWidth:` if the user's nozzle lays one that thin, or state
+  `qual: topology: printability: minWall:` when the user says their slicer
+  prints thinner.
+- It **warns** `... mm² hangs past vertical by more than the 45° PLA holds up
+  ('fff: maxOverhangAngle'), with a free edge`: the print needs support. Try
+  another `fff: along:` first, and run the check again: the orientation decides
+  it. Otherwise a chamfer the material holds up under the hanging edge, or a
+  teardrop for a round hole on its side, is a change to the design: ask before
+  making it. PartCAD's own router lays no support, so any overhang warns;
+  `qual: topology: printability: maxOverhangArea:` accepts what the user is
+  happy to support themselves.
+- It **warns** `a bridge spans 25.0 mm ..., longer than the 10 mm PLA holds up`:
+  shorten the span, add a pillar, or print along another axis; the part's own
+  `maxBridge:` raises the limit when the user knows their material does better.
+- It **fails** `not checked: ...` when the printer or the material does not
+  state a figure it needs: ask the user for it (see the printer above).
+- `print-time` says `prints in about 1 h 09 min on PartCAD's own route, as its
+  printer states it (...)`, or `on its router's program (...)` for a part a
+  slicer package routes (`implementation:`). Report it as PartCAD's estimate of
+  that program. On PartCAD's own route it counts no supports and no heating. On
+  a slicer's program it counts the supports the slicer lays, and no heating. It fails
+  `not timed: ...` where the printer does not say how it moves, and otherwise
+  only above a stated `qual: basic: print-time: maxMinutes:`. Raise
+  `fff: feed:` or `layerHeight:`, or print less infill, to bring it down.
+
+Each finding is drawn on the part in the IDE's Topology tab.
 
 ## 6. Show it in the IDE
 
@@ -248,4 +296,6 @@ pc --no-ansi ide view --manufacturing-build <part> 2>&1
 Say what was declared (method, source, machine and each setting) and which
 settings the user still has to choose (a cutter, a printer's temperatures).
 Say where the route was written and what `--json` said (layers, filament,
-mass), whether `--materialize` added a file, and each check's verdict.
+mass), whether `--materialize` added a file, and each check's verdict. For a
+print, say how long it takes and what `printability` found, with the
+orientation it was asked in.

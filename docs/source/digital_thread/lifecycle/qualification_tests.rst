@@ -541,6 +541,35 @@ When it fails
 
 It does not fail. When it says ``the geometry is a solid but not a well formed one``, look at ``defects`` in the Topology tab, which shows the faces and edges that are the reason; rebuild the part more simply where it can be - fewer tiny faces, no self-intersections - or re-export it from its source.
 
+.. _test-print-time:
+
+``print-time``: How long it takes to print
+------------------------------------------
+
+**Applies to** a part made by ``additive`` that is to be made, and an assembly holding one. ``pc qual test -f print-time <object>`` runs it alone.
+
+How long a printed part's program takes to run, said on every printed part that is to be made: the program its router writes - PartCAD's own route (``//builtin/cam:gcode``) unless the part or its package names a slicer package (``implementation:``) - timed by a planner of the kind a printer's firmware runs (accelerating and slowing at corners), over the moves of that program, at the speeds its printer states - ``fff:`` ``feed`` (printing), ``travel``, ``acceleration`` and ``jerk``, with the route drawn at its ``lineWidth`` and ``layerHeight``. PartCAD assumes none of them: the feed is most of the time, and the same program takes nearly 40% longer on a printer that accelerates at 500 mm/s² than on one at 10 000, so a printer that does not state them is not timed, and the check fails naming what to state. It is that program's time, and the message says whose: PartCAD's own route lays no support, and no program counts heating. Held to within 1 % of PrusaSlicer's own estimate of PrusaSlicer's program at the same machine limits.
+
+On an assembly it is the sum over the printed parts it holds, each counted as often as it is placed, not counting a part that is bought, nor what is inside a sub-assembly that is bought whole (``vendor:`` and ``sku:``). A part that says it is not manufacturable is counted all the same: an assembly that is made prints it. Every part it cannot time is named at once.
+
+When it does not apply
+^^^^^^^^^^^^^^^^^^^^^^
+
+Anything that is not a printed part, and an assembly none of whose parts is printed. A part or an assembly that is not to be made: one that says ``manufacturable: false``, or one that is bought. A printed part whose design ``manufacturability-additive`` reports.
+
+When it fails
+^^^^^^^^^^^^^
+
+* ``not timed: its printer does not say how fast it travels between lines ('fff: travel:')``, and the same for ``feed``, ``acceleration``, ``jerk``, ``lineWidth`` and ``layerHeight``: state it in the printer's ``fff:`` subsection (``travel: 150 mm/s``, ``acceleration: 1500 mm/s^2``, ``jerk: 8 mm/s``).
+* ``prints in about 1 h 09 min, longer than the 60 min it allows``: raise the speed (``fff: feed:``), the layer height (``fff: layerHeight:``) or the line width, print less infill, or allow more time.
+* ``its printed parts take about ...`` on an assembly: the same, for the parts that take longest - the message names the longest.
+* A route that could not be written or timed: ``pc cam`` on the part says why.
+
+Settings
+^^^^^^^^
+
+On the part's printer, under ``manufacturing: fff:``: ``feed:``, ``travel:``, ``jerk:`` (speeds; a bare number is mm/min, so write ``60 mm/s``), ``acceleration:`` (mm/s²), ``lineWidth:`` and ``layerHeight:``. On a part or an assembly, under ``qual: basic: print-time:``: ``maxMinutes:`` (minutes, above 0). No limit unless it is stated.
+
 .. _test-cam:
 
 ``cam``: A machine route can be produced
@@ -796,6 +825,45 @@ Settings
 ^^^^^^^^
 
 On the part, under ``qual: topology: tolerance-edges:``: ``minLength:`` (mm), below which an edge is not reported, and ``general: false``, as for ``tolerance-surfaces``.
+
+.. _test-printability:
+
+``printability``: Prints without support or missing walls
+---------------------------------------------------------
+
+**Applies to** a part with ``manufacturing: method: additive`` that is to be made. ``pc qual test -f printability <object>`` runs it alone.
+
+Whether a printed part prints as it is drawn, asked of the layers PartCAD's own route lays down (the same sections ``pc cam`` writes the route from), in the orientation the printer's subsection names (``fff: along:`` or ``toolAxis:``) and at the layer height and line width it states. What is asked is the part's design (``manufacturing: source:``) where it names one, and the part itself otherwise. Three things are looked for:
+
+* a **thin wall**: narrower than the line its printer lays (``fff: lineWidth:``), or than the part's own ``minWall``. The route has nothing to put there, so the feature is missing from the print. A failure.
+* an **overhang**: layer area with nothing under it, hanging past vertical by more than its material holds up (the material's ``fff: maxOverhangAngle:``), with a free edge. It needs support. A warning, above what the part's router supports (``maxOverhangArea``).
+* a **long bridge**: area spanning air between two anchors, longer than its material holds up (the material's ``fff: maxBridge:``). It prints, and sags. A warning.
+
+**No limit is PartCAD's.** Each is its printer's, its material's (the part's ``properties: material:``, and the ``fff:`` under that material), or the part's own under ``qual: topology: printability:``, which outranks both - and every message says which. A part that is to be made and whose printer or material does not state one fails, naming where to state it; nothing is assumed in its place. How much may hang without support is the part's router's: the package whose script writes its route states ``maxOverhangArea:`` in its own declaration of the file type, and ``//builtin/cam:gcode`` - what ``pc cam`` writes a printer's route with unless the part or its package names another - states 0, because it lays no support. A package re-tuning that router does not change it; a router of a package's own that states nothing leaves the part unjudged, as a printer that does not state its line does.
+
+The orientation decides overhangs and bridges: a T printed stem down hangs its plate over air, and printed plate down hangs nothing. Each kind found is left behind to look at - the layers it is on, drawn in red, with a callout on each place - in the IDE's Topology tab. A finding that is all of the part is said and not drawn.
+
+It does not see what a slicer adds (supports, brims, seams), does not judge the finish of a surface or the strength of a print, does not know about a second material, and reads the roof of a round hole printed on its side as the overhang it is.
+
+When it does not apply
+^^^^^^^^^^^^^^^^^^^^^^
+
+Anything that is not a part made by ``additive``. A part that is not to be made: one that says ``manufacturable: false`` (unless an assembly that is made holds it to being made), or one that is bought (``vendor:`` and ``sku:``). A part whose additive declaration cannot be read, whose design is not found, does not build or is not a closed solid: ``manufacturability-additive`` reports those.
+
+When it fails
+^^^^^^^^^^^^^
+
+* ``not checked: its printer does not say how wide a line it lays ('fff: lineWidth:')``, ``... it names no material ...``, ``... its material '...' does not say how long a bridge it holds up ...``: state the figure where the sentence says - the printer's ``fff:``, the material's ``fff:`` in its catalogue, or the part's own ``qual: topology: printability:``.
+* ``a wall 0.30 mm thick, thinner than the 0.45 mm line its printer lays ('fff: lineWidth'), ...: nothing is printed there``: thicken the wall in the design, narrow the line (``fff: lineWidth:``, with a nozzle that lays it), or state the thinnest wall the part means to have (``minWall:``). Walls alike - one thickness over one stretch of height, such as the four beside a motor's screw holes - are one sentence (``4 walls 0.30 mm thick, ...``), and so are bridges alike.
+* ``... hangs past vertical by more than the 45° PLA holds up ...`` (a warning): print it along another axis (``fff: along:``), turn the hanging edge into a chamfer its material holds up, make a round hole printed on its side a teardrop, or have a router that lays support write its route (one whose declaration states the ``maxOverhangArea`` it carries).
+* ``a bridge spans 25.0 mm ..., longer than the 10 mm PLA holds up ...`` (a warning): shorten the span, add a pillar under it, or print it along another axis.
+* A sentence about a parameter: it is not the number it has to be.
+* A verdict remembered from an earlier run says so; ``pc --cache-bypass qual test`` asks again.
+
+Settings
+^^^^^^^^
+
+On the part's printer, under ``manufacturing: fff:``: ``lineWidth:`` and ``layerHeight:``. On its material, under the material's ``fff:``: ``maxOverhangAngle:`` (degrees from vertical, from 0 to under 90) and ``maxBridge:`` (mm). On the part, under ``qual: topology: printability:``, each outranking the printer's or the material's: ``maxOverhangAngle:``, ``maxBridge:``, ``minWall:`` (mm) and ``maxOverhangArea:`` (mm², over what its router states). On a route implementation, in its own ``cam:`` declaration of the file type: ``maxOverhangArea:`` (mm² of overhang it supports: 0 for one that lays no support, ``.inf`` for one that lays it wherever a print needs it).
 
 .. _qual-sim:
 

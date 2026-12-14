@@ -162,6 +162,26 @@ unions/differences/intersections and fillets/chamfers — with every dimension
 taken from the table. This mirrors the legacy "CSG" step and usually cuts
 iterations.
 
+**A part to be 3D printed is designed for the printer** when the user says it
+will be printed, or it is declared `manufacturing: method: additive`. Choose
+which way up it prints first (the face it stands on), and then:
+
+- keep every wall at least one line thick -- its printer's `lineWidth` -- and
+  two lines where it carries anything. A thinner wall is not printed at all;
+- let nothing hang past vertical, with a free edge, further than its material
+  holds up: chamfer the underside of an overhang rather than filleting it, and
+  give a round hole that prints on its side a teardrop top;
+- keep a span over air between two supports shorter than its material
+  bridges, or add a pillar.
+
+Until the printer and the material are chosen, design to common figures -- a
+0.45 mm line, 45° from vertical, 10 mm bridges -- as **provisional guidance
+only**. They are not what the part is held to: `pc qual test -f print` holds
+the printed part to its own printer's `lineWidth`, its material's
+`maxOverhangAngle` and `maxBridge`, and what the part states for itself, in the
+orientation its `fff:` names (§6) -- a 0.5 mm wall fails with a 0.6 mm line, and
+a 15 mm bridge passes in a material that bridges 25 mm.
+
 ## 5. Author, register, and mark it
 
 Write the script file **first** from `$ARGUMENTS` (plain type — never `ai-*`),
@@ -189,7 +209,12 @@ Language conventions for the script:
   external modules; no export.
 
 Then mark the part **not manufacturable** in `partcad.yaml` — a generated part is
-not a catalog/supplier item, and this is what lets `pc qual test` pass:
+not a catalog/supplier item, and this is what lets `pc qual test` pass. A part
+that is **to be printed** is the exception: what is printed is made, so either
+leave `manufacturable: false` off it and give it its `manufacturing:` section
+(see `/pc:mfg-add`), or keep this design `manufacturable: false` and declare the
+print as a part of its own with `source: <name>` -- the print checks (§6) judge
+only a part that is to be made, and say "not applicable" of one that is not:
 
 ```yaml
 parts:
@@ -404,6 +429,25 @@ no such setting, and inventing one is rejected by `pc lint`. Fix the geometry:
 close the shape, keep the feature that collapsed, orient the faces outward. A
 part that fails one of these is a part nothing downstream can compute with,
 however good the picture of it looks.
+
+A printed part is asked about the print as well — `printability` fails a
+wall thinner than its printer's line and warns of overhangs and long bridges its
+material does not hold up, and `print-time` says how long it takes at its
+printer's speeds. Every figure is the printer's (`fff:`) or the material's
+(`fff:` in the material); where one is missing the check fails naming it, so
+ask the user for it rather than inventing one:
+
+```sh
+pc --no-ansi qual test -f print <the printed part>
+```
+
+Run it on the part that is printed -- the one with the `manufacturing:` section
+(§5) -- not on a design marked `manufacturable: false`: of that, both checks say
+"not applicable", which is no verdict on the print. Do not report a print as
+checked on that answer.
+
+Fix a thin wall in the geometry. For an overhang, try the part's other
+orientations (`fff: along:`) before changing the design.
 
 Then weigh it. `pc --no-ansi info <name>` reports `MassProperties` — `mass` in
 kg, `centerOfMass` in mm, `inertia` in kg·m² — each with the `source` it came

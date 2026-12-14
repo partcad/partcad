@@ -100,6 +100,29 @@ NUMBERS = {
     "transmission": {"minimum": 0, "maximum": 1},
 }
 
+# What a material says about being printed on a filament printer, under its own
+# 'fff:' mapping -- the subsection a part names its filament printer with, so
+# that a material's printing facts and a printer's settings are found under the
+# one name. Two figures, each a property of the substance laid down a bead at a
+# time and nowhere stated by PartCAD for it (see 'partcad.print_limits'):
+#
+#   maxOverhangAngle  the steepest overhang, in degrees from vertical, a print
+#                     in it holds up with nothing under it: 45 is the usual
+#                     rule for PLA, a well-cooled one does more and an ABS less
+#   maxBridge         the longest span, in mm, it bridges between two anchors
+#                     without sagging
+#
+# What 'pc qual test''s 'printability' check holds a part made of the material
+# to, unless the part states its own ('qual: topology: printability:'). Each has
+# a range, as the numbers above do, and the schema gives the same one.
+PRINT_NUMBERS = {
+    "maxOverhangAngle": {"minimum": 0, "exclusiveMaximum": 90},
+    "maxBridge": {"minimum": 0},
+}
+
+# The key a material's printing facts are under: a filament printer's.
+PRINT_KEY = "fff"
+
 _RANGE_WORDS = {
     "minimum": ("at least", lambda value, bound: value >= bound),
     "exclusiveMinimum": ("above", lambda value, bound: value > bound),
@@ -131,6 +154,12 @@ def read_numbers(config: dict) -> dict:
         value = config.get(key)
         if isinstance(value, str) and "%" not in value and _spells_a_number(value.strip()):
             config[key] = float(value)
+    printing = config.get(PRINT_KEY)
+    if isinstance(printing, dict):
+        for key in PRINT_NUMBERS:
+            value = printing.get(key)
+            if isinstance(value, str) and "%" not in value and _spells_a_number(value.strip()):
+                printing[key] = float(value)
     return config
 
 
@@ -142,18 +171,37 @@ def number_problems(config: dict) -> list:
     string where a density belongs is the fault, not something to read a
     number out of later - in the range 'NUMBERS' gives it.
     """
+    problems = _range_problems(config, NUMBERS, "")
+    printing = config.get(PRINT_KEY)
+    if printing is not None and not isinstance(printing, dict):
+        problems.append("its '%s' is %r, which is not a mapping of what it does on a printer" % (PRINT_KEY, printing))
+    elif printing:
+        unknown = sorted(str(key) for key in printing if key not in PRINT_NUMBERS)
+        if unknown:
+            problems.append(
+                "its '%s' does not take %s; it takes %s"
+                % (PRINT_KEY, ", ".join("'%s'" % key for key in unknown), ", ".join("'%s'" % k for k in PRINT_NUMBERS))
+            )
+        problems += _range_problems(printing, PRINT_NUMBERS, PRINT_KEY + ": ")
+    return problems
+
+
+def _range_problems(config: dict, numbers: dict, prefix: str) -> list:
+    """What is wrong with the numbers 'config' states against 'numbers', as clauses naming '<prefix><key>'."""
     problems = []
-    for key, bounds in NUMBERS.items():
+    for key, bounds in numbers.items():
         value = config.get(key)
         if value is None:
             continue
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            problems.append("its '%s' is %r, which is text and not a number" % (key, value))
+            problems.append("its '%s%s' is %r, which is text and not a number" % (prefix, key, value))
             continue
         for keyword, bound in bounds.items():
             words, holds = _RANGE_WORDS[keyword]
             if not holds(value, bound):
-                problems.append("its '%s' is %s, and has to be %s %s" % (key, "%g" % value, words, "%g" % bound))
+                problems.append(
+                    "its '%s%s' is %s, and has to be %s %s" % (prefix, key, "%g" % value, words, "%g" % bound)
+                )
     return problems
 
 
@@ -327,6 +375,19 @@ class Material(cmf.Declaration):
         value = self.config.get("mu")
         return None if value is None else float(value)
 
+    def printing(self) -> dict:
+        """What the material says about being printed on a filament printer: its 'fff:' figures, as numbers.
+
+        Only the figures it states ('PRINT_NUMBERS'): the steepest overhang it
+        holds up, in degrees from vertical, and the longest bridge, in mm. Empty
+        for a material that says nothing about printing, which is not a
+        material that prints anything: it is one whose catalogue has not said.
+        """
+        printing = self.config.get(PRINT_KEY)
+        if not isinstance(printing, dict):
+            return {}
+        return {key: float(printing[key]) for key in PRINT_NUMBERS if printing.get(key) is not None}
+
     @property
     def tags(self) -> list[str]:
         """What the material is good at, as the package chose to say it.
@@ -396,6 +457,11 @@ class Material(cmf.Declaration):
             info["Ior"] = "%g" % self.ior
         if self.transmission is not None:
             info["Transmission"] = "%g" % self.transmission
+        printing = self.printing()
+        if "maxOverhangAngle" in printing:
+            info["Printed overhang"] = "%g deg from vertical" % printing["maxOverhangAngle"]
+        if "maxBridge" in printing:
+            info["Printed bridge"] = "%g mm" % printing["maxBridge"]
         if self.tags:
             info["Tags"] = ", ".join(self.tags)
         if self.url:

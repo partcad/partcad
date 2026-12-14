@@ -494,6 +494,10 @@ def process(script, path, request):
     # problem nor a finding -- a summary of the numbers an analysis that found
     # nothing worth reporting arrived at -- and is logged as INFO where
     # 'warnings' is logged as WARNING (see 'output.report_messages').
+    #
+    # 'printability' is a printer's route's, asked for by name: where the
+    # print hangs over air, spans a gap or is thinner than a line, with the
+    # regions as shapes (see 'Shape.printability_async').
     for key in (
         "warnings",
         "notes",
@@ -505,6 +509,7 @@ def process(script, path, request):
         "product",
         "product_step",
         "sdf_script",
+        "printability",
     ):
         if output.get(key):
             result[key] = output[key]

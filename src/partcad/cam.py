@@ -168,6 +168,15 @@ REPRESENTATION_KEY = "representation"
 # shape, as STEP text, and a print as an SDF script.
 PRODUCT_KEYS = ("product", "product_step", "sdf_script")
 
+# The request key that asks a printer's route implementation, beside the route,
+# where the print hangs over air, spans air and is thinner than a line (see
+# 'Shape.printability_async' and '//builtin/cam''s 'cam_printability'); its
+# value is the check's limits, '{"maxOverhangAngle": 50, "minWall": 0.45, "maxBridge": 20}'.
+# The answer comes back under the same key. It is in the request, so a route
+# asked with it is cached apart from one asked without, and the same question
+# asked again is a read.
+PRINTABILITY_KEY = "printability"
+
 
 def value_parsers() -> dict:
     """Which parser reads each key, for whoever holds a section of these.
@@ -322,6 +331,43 @@ def parse_feed(value, what: str = "value") -> float:
     if rate <= 0:
         raise CamConfigError("%s is not a positive feed: %r" % (what, value))
     return rate
+
+
+# How each spelling of an acceleration's denominator is written: a length per
+# second per second. Only seconds: nobody states a printer's acceleration per
+# minute squared, and a bare number is mm/s², which is what firmware takes
+# ('M204') and what a slicer's machine limits show.
+_PER_SECOND_SQUARED = ("s^2", "s²", "s2", "s/s", "sec^2", "sec²")
+
+
+def parse_acceleration(value, what: str = "value") -> float:
+    """One acceleration, in millimetres per second squared.
+
+    A bare number is mm/s². A string may name the length unit: "1500",
+    "1500 mm/s^2", "1500 mm/s²", "1.5 m/s^2", "60 in/s^2".
+
+    Raises:
+        CamConfigError: the value cannot be read as an acceleration, or is not
+            positive. A head that never speeds up never moves.
+    """
+    if isinstance(value, bool):
+        raise CamConfigError("%s is not a number: %r" % (what, value))
+    if isinstance(value, (int, float)):
+        amount = float(value)
+    elif isinstance(value, str):
+        text = value.strip()
+        if "/" in text:
+            text, _, denominator = text.partition("/")
+            if denominator.strip().lower().replace(" ", "") not in _PER_SECOND_SQUARED:
+                raise CamConfigError(
+                    "%s is not an acceleration: %r. Write it per second squared, as '1500 mm/s^2'" % (what, value)
+                )
+        amount = _parse_scaled(text, what, _LENGTH_UNITS, _LENGTH_NAMES, "an acceleration")
+    else:
+        raise CamConfigError("%s is not a number: %r" % (what, value))
+    if not amount > 0:
+        raise CamConfigError("%s is not a positive acceleration: %r" % (what, value))
+    return amount
 
 
 def parse_number(value, what: str = "value") -> float:
@@ -783,6 +829,8 @@ def route_report(name: str, result: dict) -> str:
     how many passes that took. An implementation that reports none of them is
     still reported -- the file and where it went is the answer to the command.
     """
+    from . import print_time
+
     lines = ["%s: %s" % (name, result.get("filepath", ""))]
     stats = result.get("stats") or {}
     described = (
@@ -790,6 +838,13 @@ def route_report(name: str, result: dict) -> str:
         ("passes", "%s pass(es)"),
         ("depth", "%.3f mm deep"),
         ("cut_length", "%.1f mm of cutting moves"),
+        # A printer's, read off the program at the speeds its printer states
+        # (see 'Shape._time_print_async'), or what it does not state.
+        ("print_time", lambda seconds: "about %s to print" % print_time.describe(seconds)),
+        (
+            "print_time_missing",
+            lambda keys: "not timed: its printer does not say %s" % ", ".join("'fff: %s'" % key for key in keys),
+        ),
     )
     details = []
     for key, template in described:
@@ -797,7 +852,7 @@ def route_report(name: str, result: dict) -> str:
         if value is None:
             continue
         try:
-            details.append(template % value)
+            details.append(template(value) if callable(template) else template % value)
         except (TypeError, ValueError):
             details.append("%s: %s" % (key, value))
     if details:

@@ -7,8 +7,9 @@
 
 A printer is a router run once per layer that lays a bead down where a router
 cuts one away, so its route is made of the same pieces `cam_gcode` cuts with:
-the section of the design at a height (`_faces_at`), its outline as a polyline
-within a tolerance (`_wire_points`), and the program (`Program`). What a cut
+the section of the design at a height (`_Slicer`, `_faces_at` taken one layer
+after another), its outline as a polyline within a tolerance (`_wire_points`),
+and the program (`Program`). What a cut
 never needed, and a print does on every layer, is offsetting a region that has
 holes in it -- every hole of a printed part is an island its perimeters go round
 -- and clipping lines to a region, which is what infill is. OCCT's 2D offset
@@ -29,6 +30,15 @@ Per layer, at `z_i = z_min + (i + 1/2) h`:
   degrees on alternate layers ('rectilinear'; 'grid' crosses both on every
   layer), or with rings that far apart ('concentric', a pocket's rings).
 
+Within a layer the walls are laid first, then the skins, then the infill, and
+within each the head goes to the nearest path it has not laid (`ordered`): an
+open line from whichever end is nearer, a ring from its nearest point. Laid in
+the order they are found, every line of a fill starts on the same side and the
+head travels back across the part after each one -- on a 2.5 mm plate, 53 m of
+travel to 47 m of print where PrusaSlicer travels 2 m -- and the print took 43%
+longer than PrusaSlicer's program set the same way (docs/design/additive.md,
+section 9.3).
+
 What it deposits (`deposit`) is that route stroked at the line spacing -- the
 rectangle with the stadium's area -- and extruded by a layer: a compound of
 planar prisms, never fused (fusing ten layers of a 20 mm cube takes longer than
@@ -38,6 +48,7 @@ printed part with no geometry of its own is.
 
 import math
 
+import numpy as np
 import pyclipper
 
 # Clipper's integer units per millimetre: 10 nm, far below anything a nozzle
@@ -112,6 +123,64 @@ class Path:
         return sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
 
 
+def ordered(paths, start):
+    """'paths' in the order the head lays them from 'start', each the nearest to where the last ended.
+
+    Greedy nearest-neighbour, as slicers order a layer: an open path is laid
+    from whichever end is nearer, and reversed for it; a closed one is entered
+    at its vertex nearest the head, which is where its seam falls. Returns the
+    paths, reoriented, and where the head ends.
+    """
+    if not paths:
+        return [], start
+    vertices = []
+    owners = []
+    ends = []
+    for index, path in enumerate(paths):
+        # A closed path may be entered anywhere; an open one only at an end.
+        each = path.points if path.closed else [path.points[0], path.points[-1]]
+        vertices.extend(each)
+        owners.extend([index] * len(each))
+        ends.extend(range(len(each)))
+    vertices = np.asarray(vertices, dtype=float)
+    owners = np.asarray(owners)
+    ends = np.asarray(ends)
+    left = np.ones(len(vertices), dtype=bool)
+    out = []
+    here = start
+    for _ in range(len(paths)):
+        candidates = np.flatnonzero(left)
+        offsets = vertices[candidates] - here
+        nearest = candidates[int(np.argmin(np.einsum("ij,ij->i", offsets, offsets)))]
+        index, end = int(owners[nearest]), int(ends[nearest])
+        left[owners == index] = False
+        path = paths[index]
+        if path.closed:
+            points = path.points[end:] + path.points[:end]
+            here = points[0]
+        else:
+            points = path.points if end == 0 else path.points[::-1]
+            here = points[-1]
+        out.append(Path(path.layer, path.z, path.role, points, path.closed))
+    return out, here
+
+
+def in_order(paths):
+    """Every path, layer by layer and role by role as 'layers' made them, each role laid nearest first ('ordered')."""
+    out = []
+    here = (0.0, 0.0)
+    group = []
+    for path in paths:
+        if group and (path.layer, path.role) != (group[0].layer, group[0].role):
+            laid, here = ordered(group, here)
+            out.extend(laid)
+            group = []
+        group.append(path)
+    laid, here = ordered(group, here)
+    out.extend(laid)
+    return out
+
+
 def _to_clipper(points):
     return [(int(round(x * SCALE)), int(round(y * SCALE))) for x, y in points]
 
@@ -120,14 +189,13 @@ def _from_clipper(path):
     return [(x / SCALE, y / SCALE) for x, y in path]
 
 
-def section(obj, z, tolerance, faces_at, wire_points):
+def section(z, tolerance, wires_at, wire_points):
     """The design's region at height z, as Clipper paths, from `pc cam`'s own section and polylines."""
     wires = []
-    for face in faces_at(obj, z):
-        for wire in [face.outer_wire()] + list(face.inner_wires()):
-            points = wire_points(wire, tolerance)
-            if len(points) >= 4:
-                wires.append(_to_clipper(points[:-1]))
+    for wire in wires_at(z):
+        points = wire_points(wire, tolerance)
+        if len(points) >= 4:
+            wires.append(_to_clipper(points[:-1]))
     if not wires:
         return []
     clipper = pyclipper.Pyclipper()
@@ -214,13 +282,16 @@ def rings(region, first, step, tolerance, limit=100000):
     return loops
 
 
-def layers(obj, settings, faces_at, wire_points):
-    """Every path of the route, layer by layer, and each layer's height and section."""
+def layers(obj, settings, wires_at, wire_points):
+    """Every path of the route, layer by layer, and each layer's height and section.
+
+    `wires_at(z)` is the object's outlines at height z (`cam_gcode._Slicer`).
+    """
     box = obj.bounding_box()
     h = settings.layer_height
     count = int(math.floor((box.max.Z - box.min.Z) / h + 0.5))
     heights = [box.min.Z + (index + 0.5) * h for index in range(count)]
-    sections = [section(obj, z, settings.tolerance, faces_at, wire_points) for z in heights]
+    sections = [section(z, settings.tolerance, wires_at, wire_points) for z in heights]
     w, s = settings.line_width, settings.spacing
     paths = []
     for index, (z, region) in enumerate(zip(heights, sections)):
@@ -261,13 +332,17 @@ def layers(obj, settings, faces_at, wire_points):
 def route(request, obj, units, helpers):
     """The program a filament printer runs, and the paths it was written from.
 
-    'helpers' are `cam_gcode`'s own: `faces_at`, `wire_points` and `Program`.
-    Returns (program, warnings, stats, paths).
+    'helpers' are `cam_gcode`'s own: `slicer`, `wire_points` and `Program`.
+    Returns (program, warnings, stats, paths, heights, sections): the last two
+    are each layer's height and region, which the route is built from and which
+    `cam_printability` reads, so that nothing is sectioned twice and the checks
+    and the route cannot disagree.
     """
     settings = Settings(request)
-    paths, heights, sections = layers(obj, settings, helpers.faces_at, helpers.wire_points)
+    paths, heights, sections = layers(obj, settings, helpers.slicer(obj).wires_at, helpers.wire_points)
     if not paths:
         raise Exception("This object has no section to print at any layer")
+    paths = in_order(paths)
 
     feed = float(request.get("feed") or 1800.0)
     per_mm = settings.bead_area / (math.pi * (settings.filament / 2.0) ** 2)
@@ -333,7 +408,7 @@ def route(request, obj, units, helpers):
         "volume": volume,
         "solid_volume": sum(area(region) for region in sections) * settings.layer_height,
     }
-    return program, [], stats, paths
+    return program, [], stats, paths, heights, sections
 
 
 def footprint(paths, width, tolerance):

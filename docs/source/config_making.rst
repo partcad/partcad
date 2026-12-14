@@ -260,7 +260,10 @@ apart from itself, and say how it is filled:
   other pattern rather than drawing a different one; a slicer package named by
   ``implementation:`` can draw the rest. ``pc cam --json`` reports the layers,
   the filament the route feeds, and the volume it deposits -- which, at the
-  material's density, is what the print weighs. A part that names no printer is
+  material's density, is what the print weighs -- and how long the route takes
+  (``print_time``, in seconds, with the printer limits it was timed by in
+  ``print_time_model``), which ``pc cam`` also says (``about 1 h 09 min to
+  print``). A part that names no printer is
   printed with the usual settings when it is asked for by name (``pc cam -m fff
   :knob``), and passed over by ``pc cam`` over a package, as a part only a saw
   cuts is.
@@ -283,6 +286,94 @@ and the print settings the part states (``request["cart"]`` item
 ``pc qual test`` checks that the declaration can be read and that the design is a
 closed solid (``manufacturability-additive``), and that a part with a geometry
 of its own is what the printer makes of the design (``materialize``).
+
+**And it says how the print will go** (``pc qual test -f print``), asked of the
+same layers ``pc cam`` writes the route from, in the orientation ``fff:`` names:
+
+- ``printability`` **fails** a wall thinner than the line its printer lays --
+  the route has nothing to put there, so the feature is missing from the print
+  (``a wall 0.30 mm thick, thinner than the 0.45 mm line its printer lays
+  ('fff: lineWidth'), from z 2.0 to 12.0 mm: nothing is printed there``). It
+  **warns** of what hangs past vertical by more than its material holds up, with
+  a free edge, which needs a support its router does not lay, and of a
+  bridge longer than its material holds up, which sags. Each is drawn on the
+  part in the IDE's Topology tab.
+- ``print-time`` says how long the part's program takes at the speeds its
+  printer states (``prints in about 1 h 09 min on PartCAD's own route, as its
+  printer states it (...)``), and on an assembly how long all of its printed
+  parts take, each as often as it is placed. The program is the one ``pc cam``
+  writes: PartCAD's own route, or a slicer package's where the part names one
+  (``implementation:``), supports and all (``on its router's program (...)``).
+  It fails only where the part or the assembly says how long it may take.
+
+**Every limit is the part's printer's or its material's; PartCAD assumes none.**
+How thin a wall prints is the line the printer lays; how steep an overhang and
+how long a bridge hold up is what the material does on a printer; how long a
+print takes is how fast the printer moves. A figure built into PartCAD would be
+right for one printer and one material and silently wrong for every other, so
+both checks read them from the declaration, and a part that is to be made and
+leaves one out fails, naming where to state it (``not checked: its printer does
+not say how wide a line it lays ('fff: lineWidth:')``). Neither applies to a
+part that is not to be made -- ``manufacturable: false``, unless an assembly
+that is made holds it -- nor to one that is bought (``vendor:`` and ``sku:``).
+
+The printer states what it lays and how it moves, in its ``fff:`` subsection;
+the material states what it holds up, under its own ``fff:``; and the part may
+state better for itself, under ``qual:``:
+
+.. code-block:: yaml
+
+    materials:
+      pla:
+        fff:
+          maxOverhangAngle: 50     # degrees from vertical it holds up
+          maxBridge: 20            # mm it bridges without sagging
+
+    parts:
+      bracket-printed:
+        properties:
+          material: :pla
+        manufacturing:
+          method: additive
+          source: bracket
+          fff:
+            along: -Y
+            lineWidth: 0.45 mm     # the thinnest wall it prints
+            layerHeight: 0.2 mm
+            feed: 60 mm/s          # how fast it prints
+            travel: 150 mm/s       # how fast it moves between lines
+            acceleration: 1500 mm/s^2
+            jerk: 8 mm/s           # Marlin's classic jerk
+        qual:
+          topology:
+            printability:
+              maxOverhangArea: 20  # mm² allowed to hang, over what its router lays (none)
+              maxBridge: 25        # mm, this part's own, over its material's
+              minWall: 0.4         # mm, over the printer's lineWidth
+          basic:
+            print-time:
+              maxMinutes: 90       # no limit unless stated
+
+A bare number for a speed is millimetres per minute, as for every feed, so write
+the unit. The standard plastics catalogue
+(``//pub/std/manufacturing/material/plastic``) states ``fff:`` for PLA, ABS and
+PETG, with a source for each figure; for a material it states none for, state
+the figures on the part.
+
+**The orientation decides overhangs and bridges.** A T printed stem down hangs its
+plate over air; printed plate down (``fff: along: +Z``), nothing hangs. So the
+first remedy for an overhang is often a different ``along:``, and then a chamfer
+its material holds up under the hanging edge, or a round hole printed on its
+side made a teardrop.
+
+For a part PartCAD routes itself, what either says is about PartCAD's own route:
+a slicer adds supports, brims and seams PartCAD does not see, and its program for
+the same part takes a different time. Set the same way, PrusaSlicer's program for the examples' printed parts
+takes from 1% less to 9% more, laying 1% to 20% more filament; on its stock
+profile for the same printer, which slows each layer to at least 10 s for PLA to
+cool and lays outer walls slower and infill faster, from 8% more on a plate to
+66% more on a small, tall part. PartCAD's route does not slow a layer to cool. A feature thinner than a layer
+along the build direction can fall between two layers and go unseen.
 
 **An analysis of a print is an analysis of its design, at the print's density.**
 The print itself -- tens of thousands of beads that touch without sharing a node
@@ -1144,6 +1235,9 @@ can do applies to it. What it is, is a set of facts about a substance:
       yieldStrength: <(optional) yield strength in Pa>
       thermalConductivity: <(optional) thermal conductivity in W/(m*K)>
       mu: <(optional) coefficient of sliding friction, dimensionless>
+      fff:                 # (optional) what it does on a filament printer
+        maxOverhangAngle: <(optional) the steepest overhang it holds up, in degrees from vertical>
+        maxBridge: <(optional) the longest bridge it holds up without sagging, in mm>
       tags: <(optional) a list of free-form tags, or a single tag>
 
 A material is one of the three kinds of CMF declaration, and takes the fields they share -- ``display``,
@@ -1205,6 +1299,17 @@ the part, the scenario nor the run states it.
 ``W/(m*K)`` near room temperature -- PLA is about ``0.13``, aluminium 6061-T6
 ``167``. It fills a heat conduction analysis's ``conductivity``, which is what
 every thermal implementation in the index calls it, on the same terms.
+
+``fff:`` is what the material does on a filament printer: how steep an overhang
+it holds up with nothing under it (``maxOverhangAngle``, in degrees from
+vertical, below 90) and how long a bridge it spans without sagging
+(``maxBridge``, in mm). They are what ``printability`` judges a part printed in
+it by (see :ref:`the print checks <additive>`), and a printed part to be
+made whose material states neither, and which states neither itself, is not
+checked but failed, naming them: no figure is assumed for a material that does
+not state one. Both depend on the printer's cooling as much as on the
+substance, so give the figure a well-cooled desktop printer holds, with its
+source, and let a part with a printer of its own state better under ``qual:``.
 
 A catalogue states each of these only where it is known for the substance it
 names, and says where the number comes from: a value nobody stated leaves the
