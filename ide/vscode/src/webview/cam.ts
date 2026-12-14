@@ -109,9 +109,9 @@ export function keptOf(data: CamSettingsData): string {
         return 'It has a geometry of its own; what is drawn here is what its machine makes of it.';
     }
     if (kept.exists) {
-        return `Its geometry is kept in ${kept.path} ('pc cam --materialize'); Save writes it again with the settings saved.`;
+        return `Its geometry is kept in ${kept.path} ('pc design cam --materialize'); Save writes it again with the settings saved.`;
     }
-    return `Its geometry is made on demand: nothing is materialized yet ('pc cam --materialize' writes ${kept.path}).`;
+    return `Its geometry is made on demand: nothing is materialized yet ('pc design cam --materialize' writes ${kept.path}).`;
 }
 
 /** A number for a person: a few significant places, no trailing zeros. */

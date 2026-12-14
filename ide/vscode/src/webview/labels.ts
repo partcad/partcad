@@ -75,14 +75,14 @@ export const LABEL_BOXES: readonly { key: LabelKey; label: string; title: string
     {
         key: 'componentNames',
         label: 'Component names',
-        title: 'A callout on every component that is drawn, with its name (pc render --with-component-names)',
+        title: 'A callout on every component that is drawn, with its name (pc design render --with-component-names)',
     },
     {
         key: 'componentPrices',
         label: 'Component prices',
         title:
             'A callout on every component that is drawn, with its share of what the object costs to buy - the ' +
-            'cheapest quote of each thing to order, as the Buy tab finds it (pc render --with-component-prices)',
+            'cheapest quote of each thing to order, as the Buy tab finds it (pc design render --with-component-prices)',
     },
     {
         key: 'materials',
@@ -90,17 +90,17 @@ export const LABEL_BOXES: readonly { key: LabelKey; label: string; title: string
         title:
             'A callout on every cluster of a material that is drawn, naming it: the faces of one material that ' +
             'touch or are closer than materialClusterDistance in the user configuration, 10 mm unless it says ' +
-            'otherwise (pc render --with-materials)',
+            'otherwise (pc design render --with-materials)',
     },
     {
         key: 'portNames',
         label: 'Port names',
-        title: 'The name of every port that is drawn (pc render --without-port-names to leave them off)',
+        title: 'The name of every port that is drawn (pc design render --without-port-names to leave them off)',
     },
     {
         key: 'interfaceNames',
         label: 'Interface names',
-        title: 'The name of every interface that is drawn (pc render --without-interface-names to leave them off)',
+        title: 'The name of every interface that is drawn (pc design render --without-interface-names to leave them off)',
     },
     {
         key: 'comments',

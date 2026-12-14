@@ -473,7 +473,7 @@
           },
           "partcad.viewer.background": {
             "default": "",
-            "markdownDescription": "The colour the Digital Thread's 3D view is drawn against: a CSS colour (`#20232A`, `slategray`), or `editor` for the editor's own background from the colour theme. Empty uses PartCAD's: its configuration's `look: background` where it says one (what `pc render` draws a shaded picture on too), else `#1F1F1F`. A scene that states a `background:` is drawn against its own.",
+            "markdownDescription": "The colour the Digital Thread's 3D view is drawn against: a CSS colour (`#20232A`, `slategray`), or `editor` for the editor's own background from the colour theme. Empty uses PartCAD's: its configuration's `look: background` where it says one (what `pc design render` draws a shaded picture on too), else `#1F1F1F`. A scene that states a `background:` is drawn against its own.",
             "type": "string"
           },
           "partcad.viewer.studioLighting": {

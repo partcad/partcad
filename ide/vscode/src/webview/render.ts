@@ -105,7 +105,7 @@ export class RenderView {
         if (options.plugins !== undefined) {
             const plugins = new PackagePicker({
                 label: 'Drawn by',
-                title: "The package that makes the drawing: 'pc render -e'",
+                title: "The package that makes the drawing: 'pc design render -e'",
                 onCommit: (plugin) => options.onPlugin?.(plugin),
             });
             const first = options.plugins[0];

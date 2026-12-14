@@ -139,7 +139,7 @@ suite('The callout boxes under the tree', () => {
         assert.strictEqual(note.hidden, true);
         // Each says what it is on the command line too.
         for (const row of host.children.filter((child) => child.tagName === 'label')) {
-            assert.match(row.title, /pc render --with|pc comment list/);
+            assert.match(row.title, /pc design render --with|pc comment list/);
         }
     });
 
