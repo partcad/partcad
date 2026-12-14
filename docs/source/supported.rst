@@ -167,8 +167,8 @@ What the part does before anything is cut.
 - ``pc cae cfd``, computational fluid dynamics: where the flow goes in and out, the rest a wall
 - Each a map of named scenarios, as ``qual: sim:`` is of simulations: ``pc cae fea`` runs them all, ``-f`` one,
   and ``pc qual test`` holds the part to every one
-- The **FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD** tabs of the Digital Thread list the scenarios of
-  the object on screen, and run the one selected
+- The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of the object on screen -- the FEA tab
+  under a **Static**, a **Dynamic** and a **Thermal** group -- and run the one selected
 
 =========
 Materials

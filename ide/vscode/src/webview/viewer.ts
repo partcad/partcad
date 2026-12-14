@@ -100,6 +100,8 @@
 // contents are asked for ('fetchTab') and delivered ('tabData'), never fetched.
 //
 
+import { marked } from 'marked';
+
 import { AnalysisView, CaeListState, analysisGroupHint, analysisTabSpecs, isAnalysed, uncutReason } from './analysis';
 import { AssemblyView } from './assembly';
 import { panelBackground } from './background';
@@ -110,6 +112,7 @@ import { hasCallouts } from './callouts';
 import { CaeResult } from './cae';
 import { CamView, sameSettings } from './cam';
 import { CommentDialog } from './commentDialog';
+import { ContentsView } from './contents';
 import {
     CommentAdded,
     CommentLocated,
@@ -136,6 +139,7 @@ import {
     fetchFormats,
     cancelTab,
     fetchTab,
+    openFile,
     openPackage,
     openSource,
     ready,
@@ -152,8 +156,10 @@ import {
     writeOps,
 } from './host';
 import {
+    ANALYSES_ON,
     ANALYSIS_TABS,
     BomData,
+    AnalysisId,
     AnalysisTabId,
     BvbData,
     CMF_KINDS,
@@ -167,6 +173,7 @@ import {
     Choices,
     CommentsAnswerMessage,
     CmfData,
+    ContentsData,
     DESIGN_TABS,
     DRAFT_PLUGINS,
     DetailsMessage,
@@ -200,8 +207,13 @@ import {
     TestResult,
     isQualTestTab,
     ViewportData,
+    FetchedId,
+    ShowTabId,
+    analysisTabOf,
     groupOf,
+    isAnalysis,
     isAnalysisTab,
+    tabOf,
     isDeclaration,
     isRenderTab,
 } from './messages';
@@ -240,6 +252,7 @@ import { Viewpoint } from './viewpoint';
 
 const panes: Record<TabId, HTMLElement> = {
     requirements: byId('pane-requirements'),
+    contents: byId('pane-contents'),
     design: byId('pane-design'),
     analysis: byId('pane-analysis'),
     manufacturing: byId('pane-manufacturing'),
@@ -258,8 +271,6 @@ const panes: Record<TabId, HTMLElement> = {
     supply: byId('pane-supply'),
     assembly: byId('pane-assembly'),
     fea: byId('pane-fea'),
-    dynamic: byId('pane-dynamic'),
-    thermal: byId('pane-thermal'),
     cfd: byId('pane-cfd'),
     basic: byId('pane-basic'),
     topology: byId('pane-topology'),
@@ -344,10 +355,11 @@ const assemblyView = new AssemblyView(panes.assembly, {
     onChange: () => requestGuide(),
     onSave: () => saveRendered('assembly'),
 });
-// Each analysis owns its pane for the life of the panel: the implementation
+// Each Analysis tab owns its pane for the life of the panel: the implementation
 // field is the user's, and rebuilding the pane on every show would take back
 // what they typed into it. Like the simulation pane, each keeps what every run
-// of every scenario answered for as long as the object is on screen.
+// of every scenario answered for as long as the object is on screen - the FEA
+// tab, of the static, dynamic and thermal ones alike.
 const caeViews: Partial<Record<TabId, AnalysisView>> = {};
 /** What each analysis tab draws its scenario's result with: what its view panel turns. */
 const caeResults: Partial<Record<AnalysisTabId, CaeResult>> = {};
@@ -364,16 +376,29 @@ for (const tab of ANALYSIS_TABS) {
         panes[tab],
         tab,
         {
-            onRun: (scenario, implementation) => runAnalysis(tab, scenario, implementation),
-            onCut: (scenario, implementation, section) => runAnalysis(tab, scenario, implementation, section),
+            onRun: (analysis, scenario, implementation) => runAnalysis(analysis, scenario, implementation),
+            onCut: (analysis, scenario, implementation, section) =>
+                runAnalysis(analysis, scenario, implementation, section),
             onSectionNote: (note, error) => viewPanels[tab]?.setSectionNote(note, error),
             onFailure: (message) => reportError(message),
         },
-        (host) => (caeResults[tab] = new CaeResult(host, tab)),
+        (host) => (caeResults[tab] = new CaeResult(host)),
     );
 }
 const requirementsView = new RequirementsView(panes.requirements, {
     onEdit: (edit) => sendRequirementEdit(edit),
+});
+/**
+ * A package's Contents tab: its README, parsed here into a document of the
+ * parser's own and copied out of it node by node (see 'contents.ts'). A file it
+ * links to opens as the explorer's Edit action opens one; a package of the same
+ * tree is shown in its place, as the host shows any package.
+ */
+const contentsView = new ContentsView(panes.contents, {
+    parse: (markdown) =>
+        new DOMParser().parseFromString(marked.parse(markdown, { async: false, gfm: true }), 'text/html').body,
+    openFile: (directory, path) => openFile(directory, path),
+    openPackage: (name) => showObject({ type: 'showObject', package: name, name, kind: 'package' }),
 });
 /**
  * The Operations tabs. Each asks the daemon several questions - the Revisions
@@ -2200,7 +2225,7 @@ let analyses: CaeListState;
  */
 const analysisRuns = new Map<
     number,
-    { tab: AnalysisTabId; scenario: string; implementation: string | undefined; section?: Section }
+    { analysis: AnalysisId; scenario: string; implementation: string | undefined; section?: Section }
 >();
 
 /** The thumbnails and measurements still to ask for, and the batch in flight. */
@@ -2339,9 +2364,12 @@ function tabsFor(message: ShowMessage | undefined): TabSpec[] {
         return [...required, design, operations];
     }
     if (kind === 'package') {
-        // Not an object: no shape at all. Its own requirements, and its
-        // history - opened on the history, as an object opens on its design.
-        return [...required, operations];
+        // Not an object: no shape at all. Its own requirements, what it holds
+        // - the document 'pc render' writes of it - and its history. The tab
+        // last opened is opened again, as on any strip, when a package has it
+        // (Operations); otherwise Contents, the first that is not secondary,
+        // as an object opens on its design.
+        return [...required, { id: 'contents', label: 'Contents', pane: panes.contents }, operations];
     }
     return [
         ...required,
@@ -2410,10 +2438,10 @@ function operationsTabsFor(message: ShowMessage | undefined): TabSpec[] {
 }
 
 /**
- * Analysis: FEA, Dynamic FEA, Heat Transfer and CFD, all four always shown, in
- * the order and under the names 'ANALYSIS_TABS' and 'ANALYSIS_LABELS' give
- * them, and each enabled once the daemon has said the part declares a scenario
- * for it (see 'analysisTabSpecs').
+ * Analysis: FEA - the static, dynamic and thermal scenarios, a group each - and
+ * CFD, both always shown, in the order and under the names 'ANALYSIS_TABS' and
+ * 'ANALYSIS_TAB_LABELS' give them, and each enabled once the daemon has said
+ * the part declares a scenario it lists (see 'analysisTabSpecs').
  *
  * Everything but the 3D view is a question put to the daemon about
  * '<package>:<name>', so an object whose package the sender did not tell us
@@ -2687,7 +2715,8 @@ async function show(message: ShowMessage): Promise<void> {
     // pane to tell whether an analysis is still to come ('tests/ide').
     resetAnalyses(
         isAnalysed(message)
-            ? (tab) => `Asking PartCAD what this declares under ${tab}:…`
+            ? (tab) =>
+                  `Asking PartCAD what this declares under ${ANALYSES_ON[tab].map((analysis) => `${analysis}:`).join(', ')}…`
             : () => 'Waiting for a part to analyse: only a part is analysed.',
     );
     resetRenderTabs('Select this tab to render it.');
@@ -2750,9 +2779,13 @@ async function show(message: ShowMessage): Promise<void> {
         requirements = undefined;
         requirementEditing = undefined;
     }
+    // A package's tab opens by saying where its requirements apply, while it
+    // waits as much as once it is drawn.
+    requirementsView.about(message.kind);
     if (requirements === undefined) {
         requirementsView.setBusy('Asking PartCAD what this is required to be…');
     }
+    contentsView.setBusy('Select this tab to see what this package contains.');
     if (message.package && REQUIRED_KINDS.includes(message.kind ?? '')) {
         request('requirements', { verify: false });
     } else {
@@ -2888,25 +2921,34 @@ async function show(message: ShowMessage): Promise<void> {
 /**
  * Have every pane that lists scenarios select the one a show asked for, on the
  * tab it asked for it on, once its list arrives - and forget an earlier request
- * everywhere else. Every show says, as for the tab itself.
+ * everywhere else. Every show says, as for the tab itself. An analysis is asked
+ * for by its own name ('dynamic'), which is a group of the FEA tab: that tab
+ * opens on the group, on the scenario named or its first.
  */
 function requestScenario(message: ShowMessage): void {
     const scenario = message.scenario ?? undefined;
+    const analysis = isAnalysis(message.tab) ? message.tab : undefined;
     for (const tab of ANALYSIS_TABS) {
-        caeViews[tab]?.request(message.tab === tab ? scenario : undefined);
+        caeViews[tab]?.request(
+            analysis !== undefined && analysisTabOf(analysis) === tab ? analysis : undefined,
+            scenario,
+        );
     }
     simulationView.request(message.tab === 'simulation' ? scenario : undefined);
 }
 
-/** Have every strip open on 'tab' when it next can, or forget any earlier request. */
-function requestTab(tab: TabId | null | undefined): void {
+/**
+ * Have every strip open on 'tab' when it next can, or forget any earlier
+ * request - on the tab an alias stands for, when it is one ('dynamic' opens FEA).
+ */
+function requestTab(tab: ShowTabId | null | undefined): void {
     const group = groupOf(tab);
     if (tab && group === undefined) {
         // From a 'partcad' newer than this extension, most likely.
         console.warn(`[Digital Thread] there is no '${tab}' tab to open`);
     }
     for (const [id, strip] of Object.entries(groups)) {
-        strip?.request(id === group ? (tab as TabId) : undefined);
+        strip?.request(id === group ? tabOf(tab) : undefined);
     }
     tabs.request(group);
 }
@@ -3000,7 +3042,9 @@ function clear(): void {
     resetManufacturing('Nothing to show.');
     eachTestView((view) => view.setBusy('Nothing to test: select an object.'));
     requirements = undefined;
+    requirementsView.about(undefined);
     requirementsView.setBusy('Nothing to show.');
+    contentsView.setBusy('Nothing to show.');
     resetOperations(() => 'Nothing to show.');
     resetSimulations('Nothing to simulate.');
     simulationView.setViewpoint(undefined);
@@ -3034,7 +3078,7 @@ function resetAnalyses(text: (tab: AnalysisTabId) => string): void {
  * of. The daemon runs them one after another either way.
  */
 function runAnalysis(
-    tab: AnalysisTabId,
+    analysis: AnalysisId,
     scenario: string,
     implementation: string | undefined,
     section?: Section,
@@ -3043,11 +3087,12 @@ function runAnalysis(
         return;
     }
     lastToken += 1;
-    analysisRuns.set(lastToken, { tab, scenario, implementation, section });
+    analysisRuns.set(lastToken, { analysis, scenario, implementation, section });
     // A cut is the same run asked again with the section: PartCAD reads the
     // result rather than solving it again, and cuts it (see 'cae.analyze').
+    // Asked by the analysis rather than by the tab: the FEA tab runs three.
     const cut = section === undefined ? undefined : (sectionRequest(section) ?? undefined);
-    fetchTab({ type: 'fetchTab', tab, token: lastToken, scenario, implementation, section: cut });
+    fetchTab({ type: 'fetchTab', tab: analysis, token: lastToken, scenario, implementation, section: cut });
 }
 
 /**
@@ -3375,7 +3420,7 @@ function choicesOf(formats: RenderFormat[]): Choice[] {
 
 /** The panel's strip opened a group: open whichever of its tabs it is on. */
 function onTabSelected(tab: TabId): void {
-    if (tab === 'requirements') {
+    if (tab === 'requirements' || tab === 'contents') {
         // A tab of its own, with no strip under it.
         onLeafSelected(tab);
         return;
@@ -3446,6 +3491,14 @@ function onLeafSelected(tab: TabId): void {
         verifyRequirements();
         return;
     }
+    if (tab === 'contents') {
+        // Asked when looked at: an object listed whose picture was never
+        // rendered is rendered for it, which takes a while the first time.
+        requested.add('contents');
+        contentsView.setBusy('Asking PartCAD for the contents of this package…');
+        request('contents');
+        return;
+    }
     if (isOpsTab(tab)) {
         // Each asks what it needs itself, and is answered through the callback
         // it asked with (see 'opsAnswers').
@@ -3502,7 +3555,7 @@ function onLeafSelected(tab: TabId): void {
     request(tab);
 }
 
-function onTabData(tab: TabId, token: number, data: unknown, error: string | undefined): void {
+function onTabData(tab: FetchedId, token: number, data: unknown, error: string | undefined): void {
     const asked = tab === 'simulation' ? simulationRuns.get(token) : undefined;
     if (asked !== undefined) {
         // A run, which is answered under a token of its own: see 'runSimulation'.
@@ -3519,28 +3572,29 @@ function onTabData(tab: TabId, token: number, data: unknown, error: string | und
         }
         return;
     }
-    const analysed = isAnalysisTab(tab) ? analysisRuns.get(token) : undefined;
-    if (analysed !== undefined) {
+    if (isAnalysis(tab)) {
         // A run of one scenario, answered under a token of its own as well: see
         // 'runAnalysis'. A scenario that could not run is in the answer, as its
-        // 'error'; what arrives as 'error' here is a request that failed.
+        // 'error'; what arrives as 'error' here is a request that failed. An
+        // analysis is fetched for no other reason, so an answer with no run
+        // waiting for it is one for an object no longer on screen.
+        const analysed = analysisRuns.get(token);
+        if (analysed === undefined) {
+            return;
+        }
         analysisRuns.delete(token);
-        const view = caeViews[analysed.tab];
-        if (analysed.section !== undefined) {
+        const view = caeViews[analysisTabOf(analysed.analysis)];
+        const { analysis, scenario, implementation, section } = analysed;
+        if (section !== undefined) {
             if (error !== undefined) {
-                view?.showCutError(analysed.scenario, analysed.implementation, analysed.section, error);
+                view?.showCutError(analysis, scenario, implementation, section, error);
             } else {
-                view?.showCut(
-                    analysed.scenario,
-                    analysed.implementation,
-                    analysed.section,
-                    data as CaeRunData | undefined,
-                );
+                view?.showCut(analysis, scenario, implementation, section, data as CaeRunData | undefined);
             }
         } else if (error !== undefined) {
-            view?.showRunError(analysed.scenario, error, analysed.implementation);
+            view?.showRunError(analysis, scenario, error, implementation);
         } else {
-            view?.showRun(analysed.scenario, data as CaeRunData | undefined, analysed.implementation);
+            view?.showRun(analysis, scenario, data as CaeRunData | undefined, implementation);
         }
         return;
     }
@@ -3606,6 +3660,10 @@ function onTabData(tab: TabId, token: number, data: unknown, error: string | und
     }
     if (tab === 'requirements') {
         onRequirements(data as RequirementsData | undefined, error);
+        return;
+    }
+    if (tab === 'contents') {
+        onContents(data as ContentsData | undefined, error);
         return;
     }
     if (isQualTestTab(tab)) {
@@ -3756,6 +3814,20 @@ function onRequirements(data: RequirementsData | undefined, error: string | unde
             requirementsView.showError(`Failed to display this: ${e}`);
             reportError(`failed to render the 'requirements' tab: ${e}`);
         }
+    }
+}
+
+/** The package's document has arrived, or could not be made. */
+function onContents(data: ContentsData | undefined, error: string | undefined): void {
+    if (error !== undefined || data === undefined || data === null) {
+        contentsView.showError(error ?? 'PartCAD had nothing to say about what this package contains.');
+        return;
+    }
+    try {
+        contentsView.show(data);
+    } catch (e: unknown) {
+        contentsView.showError(`Failed to display this: ${e}`);
+        reportError(`failed to render the 'contents' tab: ${e}`);
     }
 }
 

@@ -14,7 +14,15 @@
 
 import * as assert from 'assert';
 
-import { ANALYSIS_LABELS, ANALYSIS_TABS, TabId, isAnalysisTab } from '../../webview/messages';
+import {
+    ANALYSES,
+    ANALYSES_ON,
+    ANALYSIS_LABELS,
+    ANALYSIS_TABS,
+    ANALYSIS_TAB_LABELS,
+    TabId,
+    isAnalysisTab,
+} from '../../webview/messages';
 import { TabSpec, Tabs } from '../../webview/tabs';
 
 class FakeElement {
@@ -214,6 +222,61 @@ suite('The tab strips', () => {
         assert.strictEqual(tabs.current, 'fea');
     });
 
+    test('a package opens on the tab last opened when it has that tab, and on Contents otherwise', () => {
+        // The panel's own strip, as 'tabsFor' builds it for a part and for a
+        // package: Requirements in front of both, secondary.
+        const bar = new FakeElement('div');
+        const tabs = new Tabs(bar as unknown as HTMLElement, () => undefined);
+        const pane = (id: string) => ({ [id]: new FakeElement('div') });
+        const panes: Record<string, FakeElement> = {
+            ...pane('requirements'),
+            ...pane('design'),
+            ...pane('contents'),
+            ...pane('operations'),
+        };
+        const tab = (id: TabId, label: string, extra: Partial<TabSpec> = {}): TabSpec => ({
+            id,
+            label,
+            pane: panes[id] as unknown as HTMLElement,
+            ...extra,
+        });
+        const part = () => [
+            tab('requirements', 'Requirements', { secondary: true }),
+            tab('design', 'Design'),
+            tab('operations', 'Operations'),
+        ];
+        const pkg = (operations = true) => [
+            tab('requirements', 'Requirements', { secondary: true }),
+            tab('contents', 'Contents'),
+            tab('operations', 'Operations', { disabled: !operations }),
+        ];
+
+        // Nothing opened before: Contents, not Requirements in front of it.
+        tabs.setTabs(pkg());
+        assert.strictEqual(tabs.current, 'contents');
+
+        // A part on its design, then a package, which has no Design.
+        tabs.setTabs(part());
+        assert.strictEqual(tabs.current, 'design');
+        tabs.setTabs(pkg());
+        assert.strictEqual(tabs.current, 'contents');
+
+        // The history of a part, then a package: its history too.
+        tabs.setTabs(part());
+        button(bar, 'Operations').click();
+        tabs.setTabs(pkg());
+        assert.strictEqual(tabs.current, 'operations');
+        // ... unless it has none to show.
+        tabs.setTabs(pkg(false));
+        assert.strictEqual(tabs.current, 'contents');
+
+        // Requirements, clicked, is not chosen for the next one either.
+        tabs.setTabs(part());
+        button(bar, 'Requirements').click();
+        tabs.setTabs(pkg());
+        assert.strictEqual(tabs.current, 'contents');
+    });
+
     test('a rebuild for the same object keeps the tab on screen, secondary or not', () => {
         const { tabs, bar, panes } = strip();
         tabs.setTabs(specs(panes, { fea: true, cfd: true }));
@@ -335,23 +398,29 @@ suite('The tab strips', () => {
         assert.strictEqual(tabs.current, 'cfd');
     });
 
-    test('the Analysis strip is FEA, Dynamic FEA, Heat Transfer and CFD, in that order', () => {
-        // The id is what 'pc cae' and 'cae.analyze' call the analysis; the label
-        // is what the tab, and the field over its model, call it.
+    test('the Analysis strip is FEA and CFD, and FEA lists the static, dynamic and thermal analyses', () => {
+        // The id is what the tab is opened by; the label is what the strip says.
         assert.deepStrictEqual(
-            ANALYSIS_TABS.map((id) => [id, ANALYSIS_LABELS[id]]),
+            ANALYSIS_TABS.map((id) => [id, ANALYSIS_TAB_LABELS[id], ANALYSES_ON[id]]),
             [
-                ['fea', 'FEA'],
-                ['dynamic', 'Dynamic FEA'],
-                ['thermal', 'Heat Transfer'],
-                ['cfd', 'CFD'],
+                ['fea', 'FEA', ['fea', 'dynamic', 'thermal']],
+                ['cfd', 'CFD', ['cfd']],
             ],
         );
-        // A label for an analysis the strip does not show is one nobody reads.
-        assert.deepStrictEqual(Object.keys(ANALYSIS_LABELS).sort(), [...ANALYSIS_TABS].sort());
+        // Every analysis is listed by one tab, and called something there.
+        assert.deepStrictEqual(
+            ANALYSIS_TABS.flatMap((id) => ANALYSES_ON[id]),
+            ANALYSES,
+        );
+        assert.deepStrictEqual(
+            ANALYSES.map((analysis) => ANALYSIS_LABELS[analysis]),
+            ['Static', 'Dynamic', 'Thermal', 'CFD'],
+        );
         for (const tab of ANALYSIS_TABS) {
             assert.strictEqual(isAnalysisTab(tab), true, tab);
         }
+        // An analysis the FEA tab groups is not a tab of its own.
+        assert.strictEqual(isAnalysisTab('dynamic'), false);
         assert.strictEqual(isAnalysisTab('3d'), false);
         assert.strictEqual(isAnalysisTab('analysis'), false);
 
@@ -362,16 +431,16 @@ suite('The tab strips', () => {
         tabs.setTabs(
             ANALYSIS_TABS.map((id) => ({
                 id,
-                label: ANALYSIS_LABELS[id],
+                label: ANALYSIS_TAB_LABELS[id],
                 pane: new FakeElement('div') as unknown as HTMLElement,
             })),
         );
         assert.deepStrictEqual(
             bar.children.map((child) => child.textContent),
-            ['FEA', 'Dynamic FEA', 'Heat Transfer', 'CFD'],
+            ['FEA', 'CFD'],
         );
         assert.strictEqual(tabs.current, 'fea');
-        button(bar, 'Heat Transfer').click();
-        assert.strictEqual(tabs.current, 'thermal');
+        button(bar, 'CFD').click();
+        assert.strictEqual(tabs.current, 'cfd');
     });
 });

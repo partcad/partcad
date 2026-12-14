@@ -20,6 +20,7 @@ import * as assert from 'assert';
 import { RequirementCheck, RequirementEdit, RequirementsData } from '../../webview/messages';
 import {
     LLM_HINT,
+    PACKAGE_INTRO,
     PROBLEMS,
     RequirementsView,
     bannersOf,
@@ -393,8 +394,8 @@ suite('The Requirements tab', () => {
             bannersOf(feature).map((banner) => [banner.label, banner.kind]),
             [
                 ['upright', 'simulation'],
-                ['FEA: loaded', 'analysis'],
-                ['Heat Transfer: sunlit', 'analysis'],
+                ['Static FEA: loaded', 'analysis'],
+                ['Thermal FEA: sunlit', 'analysis'],
                 ['acoustic: hum', 'analysis'],
                 ['LLM', 'llm'],
             ],
@@ -402,17 +403,35 @@ suite('The Requirements tab', () => {
         // The tooltip is the command that runs it, by the analysis's own id.
         assert.strictEqual(
             bannersOf(feature)[1].title,
-            "Demonstrated by the FEA scenario 'loaded' (pc cae fea -f loaded)",
+            "Demonstrated by the Static FEA scenario 'loaded' (pc cae fea -f loaded)",
         );
         assert.strictEqual(
             bannersOf(feature)[2].title,
-            "Demonstrated by the Heat Transfer scenario 'sunlit' (pc cae thermal -f sunlit)",
+            "Demonstrated by the Thermal FEA scenario 'sunlit' (pc cae thermal -f sunlit)",
         );
         // A daemon from before analyses had scenarios says nothing of them.
         assert.deepStrictEqual(
             bannersOf({ name: 'stands', desc: '', simulations: [] }).map((banner) => banner.kind),
             ['llm'],
         );
+    });
+
+    test("a scenario's validation is the number the feature is held to, said in its banner's tooltip", () => {
+        const feature = {
+            name: 'carries-a-shelf',
+            desc: 'Holds a full shelf',
+            simulations: [],
+            analyses: [
+                { analysis: 'fea', name: 'loaded', validation: 'peak_von_mises <= 120\nand reaction >= 95' },
+                { analysis: 'fea', name: 'dropped', validation: null },
+            ],
+        };
+        const [loaded, dropped] = bannersOf(feature);
+        assert.strictEqual(
+            loaded.title,
+            "Demonstrated by the Static FEA scenario 'loaded' (pc cae fea -f loaded), held to: peak_von_mises <= 120 and reaction >= 95",
+        );
+        assert.strictEqual(dropped.title, "Demonstrated by the Static FEA scenario 'dropped' (pc cae fea -f dropped)");
     });
 
     test('the line over the lists says how it stands', () => {
@@ -448,7 +467,7 @@ suite('The Requirements tab', () => {
         const banners = find(root, 'banner');
         assert.deepStrictEqual(
             banners.map((banner) => banner.textContent),
-            ['upright', 'LLM', 'LLM', 'FEA: loaded', 'Heat Transfer: sunlit', 'LLM'],
+            ['upright', 'LLM', 'LLM', 'Static FEA: loaded', 'Thermal FEA: sunlit', 'LLM'],
         );
         assert.deepStrictEqual(
             find(root, 'analysis').map((banner) => banner.className),
@@ -664,5 +683,38 @@ suite('The Requirements tab', () => {
 
         assert.strictEqual(find(root, 'subtitle')[0].textContent, 'No requirements are declared.');
         assert.strictEqual(find(root, 'requirements-add').length, 1);
+        // An object says nothing about where its requirements apply: they are its own.
+        assert.deepStrictEqual(find(root, 'requirements-intro'), []);
+    });
+
+    test('a package opens by saying its requirements apply to everything in it, whatever it requires', () => {
+        const root = new FakeElement('div');
+        const view = new RequirementsView(root as unknown as HTMLElement, { onEdit: () => undefined });
+        const opening = () => root.children[0];
+
+        // While the tab waits, and when it fails, as much as once it is drawn.
+        view.about('package');
+        view.setBusy('Asking PartCAD what this is required to be…');
+        assert.strictEqual(opening().className, 'requirements-intro');
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+        view.showError('PartCAD had nothing to say.');
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+
+        // Nothing declared: first, over the line saying so.
+        const pkg = { object: '//pkg', kind: 'package', kinds: ['feature', 'has'] };
+        view.show(editable({ ...pkg, defined: false, features: [], requirements: [], section: null }), false);
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+        assert.strictEqual(root.children[1].textContent, 'No requirements are declared.');
+
+        // And just as first where it declares some.
+        view.show(editable(pkg), false);
+        assert.strictEqual(opening().textContent, PACKAGE_INTRO);
+        assert.strictEqual(find(root, 'requirements-intro').length, 1);
+        assert.ok(find(root, 'requirement-checks').length > 0);
+
+        // Another kind of subject after it: not said.
+        view.about('part');
+        view.setBusy('Asking PartCAD what this is required to be…');
+        assert.deepStrictEqual(find(root, 'requirements-intro'), []);
     });
 });

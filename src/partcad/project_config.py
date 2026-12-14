@@ -6,6 +6,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 
+import re
 import sys
 
 from packaging.specifiers import SpecifierSet
@@ -16,6 +17,65 @@ from . import consts
 from . import exception as pc_exception
 from . import logging as pc_logging
 from . import sandbox_versions, telemetry
+
+# What Windows does not allow in a file name, which a package that names a file
+# with it cannot be used there: refused as the package is parsed (see
+# 'non_portable_paths'), so that nothing past it has to cope with such a name.
+NON_PORTABLE_PATH_CHARACTERS = re.compile(r'[<>:"|?*\x00-\x1f]')
+WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+
+# The kinds of object whose 'path:' names a file of the package.
+FILE_OBJECT_KINDS = ("parts", "sketches", "assemblies", "scenes", "software")
+
+
+def non_portable_paths(config_obj) -> list:
+    """Every file path of a package's configuration that is not portable, as '(key, value)'.
+
+    The keys that name a file: an object's 'path:' (the value itself, for the
+    short form of a 'software:' entry - the short form of any other kind names
+    the object it is an alias of, which is no file), every 'render:' and 'export:' file
+    type's 'prefix:' - the package's and each object's own - and 'readme:
+    path:'. A key is spelled the way 'partcad.yaml' nests it ('parts: cube:
+    path:').
+    """
+    found = []
+
+    def check(key, value):
+        # An absolute path on Windows starts with its drive ('D:/'), whose ':' is
+        # no part of a file name.
+        if isinstance(value, str) and NON_PORTABLE_PATH_CHARACTERS.search(WINDOWS_DRIVE.sub("", value)):
+            found.append((key, value))
+
+    def outputs(section, where):
+        if not isinstance(section, dict):
+            return
+        for file_type, options in section.items():
+            if isinstance(options, str):
+                check("%s: %s:" % (where, file_type), options)
+            elif isinstance(options, dict):
+                field = "path" if file_type == "readme" else "prefix"
+                check("%s: %s: %s:" % (where, file_type, field), options.get(field))
+
+    if not isinstance(config_obj, dict):
+        return found
+    outputs(config_obj.get("render"), "render")
+    outputs(config_obj.get("export"), "export")
+    for kind in FILE_OBJECT_KINDS:
+        section = config_obj.get(kind)
+        if not isinstance(section, dict):
+            continue
+        for name, config in section.items():
+            if isinstance(config, str):
+                # The short form: the file for 'software:', and for every other
+                # kind the object it is an alias of (':m-major;size=1'), which is
+                # no file.
+                if kind == "software":
+                    check("%s: %s:" % (kind, name), config)
+            elif isinstance(config, dict):
+                check("%s: %s: path:" % (kind, name), config.get("path"))
+                outputs(config.get("render"), "%s: %s: render" % (kind, name))
+                outputs(config.get("export"), "%s: %s: export" % (kind, name))
+    return found
 
 
 @telemetry.instrument()
@@ -197,6 +257,16 @@ class Configuration:
                 del import_section[entry_name]
             if not import_section:
                 del self.config_obj["import"]
+
+        # A file the package names in a way Windows cannot is an error in the
+        # package, like any other 'partcad.yaml' PartCAD cannot read: said, and
+        # the package broken.
+        for key, value in non_portable_paths(self.config_obj):
+            pc_logging.error(
+                "%s: '%s %s' is not a portable file name: Windows does not allow any of %s in one."
+                % (name, key, value, '< > : " | ? * or a control character')
+            )
+            self.broken = True
 
         # option: "partcad"
         # description: the version of PartCAD required to handle this package

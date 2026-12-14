@@ -144,6 +144,9 @@ _OPERATIONS = {
     # and save it where the user says rather than into the package.
     "render.inline": operations.render_inline,
     "render.formats": operations.render_formats,
+    # The package document 'pc render' leaves, returned rather than written:
+    # the IDE's Contents tab of a package.
+    "render.readme": operations.render_readme,
     "convert.object": operations.convert_object,
     # 'pc filter': a second object made of some of the links of the first. It
     # writes a declaration, which is what makes it a daemon method like every

@@ -1841,6 +1841,17 @@ def test_the_scenario_asked_for_goes_with_the_tab():
     assert (part.shown_on, part.shown_scenario) == ("fea", "loaded")
 
 
+def test_a_group_of_the_fea_tab_goes_with_the_show_by_its_own_name():
+    """'pc ide view --analysis-dynamic': no tab of its own any more, and the viewer opens the FEA tab on it."""
+    session, _ = make_session()
+    part = FakeShape(name="widget")
+    session.partcad_ctx.shapes[("part", "//:widget")] = part
+
+    operations.inspect_object(session, {"package": "//", "object": "widget", "tab": "dynamic", "scenario": "ringing"})
+
+    assert (part.shown_on, part.shown_scenario) == ("dynamic", "ringing")
+
+
 class FakeSectionable(FakeShape):
     """A shape whose show takes a section, as 'Shape.show()' does."""
 
@@ -4321,9 +4332,15 @@ class FakeCae:
     titled = staticmethod(_real.titled)
     dysfunction_report = staticmethod(_real.dysfunction_report)
     client_model_async = staticmethod(_real.client_model_async)
+    VALIDATION = _real.VALIDATION
+    MEASUREMENTS_KEY = _real.MEASUREMENTS_KEY
+    MEASUREMENTS = _real.MEASUREMENTS
+    judge = staticmethod(_real.judge)
+    validation_finding = staticmethod(_real.validation_finding)
+    validation_report = staticmethod(_real.validation_report)
 
     @staticmethod
-    def findings_report(path, analysis, findings, scenario=None):
+    def findings_report(path, analysis, findings, scenario=None, validated=False):
         return "%s %s%s: %d finding(s)" % (path, analysis, "" if scenario is None else " " + scenario, len(findings))
 
 
@@ -4439,6 +4456,89 @@ def test_cae_analyze_runs_every_scenario_one_after_another():
     assert (result["total"], result["failed"], result["ok"]) == (2, 0, False)
     # Several ran, so nothing is promoted to the top for an older client.
     assert "filepath" not in result
+
+
+def _validated(expression, measurements):
+    """What 'Shape.analyze_async' answers for a scenario stating 'validation:', judged by the real rule."""
+    from partcad import cae
+
+    return {
+        "findings": [],
+        "filepath": "/w/bracket.fea.loaded.glb",
+        "measurements": measurements,
+        "validation": cae.validate("fea", expression, measurements, "//:bracket", "//pkg:fea", "loaded"),
+    }
+
+
+def test_cae_analyze_judges_a_scenario_by_its_validation_and_lists_one_that_does_not_hold():
+    """'ok' is each scenario's verdict by the rule 'pc qual test' judges by, so no client works it out itself."""
+    held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
+    # A finding of the implementation's own threshold, which a validation that holds does not fail over.
+    held["findings"] = [{"message": "The part does not reach the safety factor of 1.50", "limit": "safety_factor"}]
+    broken = _validated("peak_von_mises <= 120", {"peak_von_mises": 180.0})
+    broken["filepath"] = "/w/bracket.fea.dropped.glb"
+    session, part = make_cae_session(
+        FakeAnalysablePart("bracket", config=TWO, results={"loaded": held, "dropped": broken})
+    )
+
+    result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea"})
+
+    loaded, dropped = result["analyses"]
+    assert (loaded["ok"], dropped["ok"]) == (True, False)
+    assert loaded["measurements"] == {"peak_von_mises": 180.0}
+    assert loaded["validation"]["holds"] is True
+    # The one that does not hold is among the findings, where '--json' and the IDE's tab look.
+    assert dropped["findings"] == [
+        {
+            "severity": "error",
+            "message": "The 'validation' does not hold: peak_von_mises <= 120",
+            "where": "validation",
+        }
+    ]
+    assert [finding["scenario"] for finding in result["findings"]] == ["loaded", "dropped"]
+    assert (result["total"], result["failed"], result["ok"]) == (2, 0, False)
+
+
+def test_cae_analyze_passes_a_validation_that_holds_over_the_implementation_s_findings():
+    held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
+    held["findings"] = [{"message": "The part does not reach the safety factor of 1.50", "limit": "safety_factor"}]
+    session, part = make_cae_session(FakeAnalysablePart("bracket", config=TWO, results={"dropped": held}))
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "scenario": "dropped"}
+    )
+
+    assert result["ok"] is True
+    # Said, and not the verdict: what '--json' prints, with the exit status 0.
+    assert [finding["message"] for finding in result["findings"]] == [
+        "The part does not reach the safety factor of 1.50"
+    ]
+    # The one it ran is where a client written before scenarios looks for it.
+    assert result["validation"]["holds"] is True
+    assert result["measurements"] == {"peak_von_mises": 180.0}
+
+
+def test_cae_analyze_fails_a_validation_that_holds_over_a_finding_that_is_not_a_threshold_s():
+    """A port that reached nothing, or a flow that did not settle: numbers no limit can be held against."""
+    held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
+    held["findings"] = [{"message": "The flow did not settle in 50 iterations"}]
+    session, part = make_cae_session(FakeAnalysablePart("bracket", config=TWO, results={"dropped": held}))
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "scenario": "dropped"}
+    )
+
+    assert result["ok"] is False
+    assert result["validation"]["holds"] is True
+
+
+def test_a_scenario_that_did_not_run_is_not_ok():
+    session, part = make_cae_session(
+        FakeAnalysablePart("bracket", config=TWO, errors={"loaded": FakeCae.CaeFailed("no solver")})
+    )
+    result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea"})
+    assert [entry["ok"] for entry in result["analyses"]] == [False, True]
+    assert result["ok"] is False
 
 
 def test_cae_analyze_runs_the_scenario_it_is_asked_for():
@@ -4918,6 +5018,7 @@ def test_cae_list_says_what_each_analysis_declares_without_running_any():
         "implementation": None,
         "features": ["shelf"],
         "legacy": False,
+        "validation": None,
     }
     assert listed["analyses"]["fea"][1]["implementation"] == "//pkg:fea"
     # Nothing declared is nothing listed, and not an error.
@@ -5348,6 +5449,98 @@ def test_render_formats_of_a_package_that_renders_nothing():
     session = _inline_session(projects={"//plain": {"parts": {}}})
 
     assert operations.render_formats(session, {"package": "//plain"}) == {"package": "//plain", "formats": []}
+
+
+# 'render.readme': the IDE's Contents tab of a package. The package document
+# 'pc render' leaves, returned rather than written, with its pictures as bytes:
+# the daemon may be on another machine, and the tab is a webview on no file
+# system at all.
+
+
+class FakeDocumentedProject(FakeProject):
+    """A package whose document is one picture in the package and one rendered for the page."""
+
+    def __init__(self, name, path):
+        super().__init__(name=name, path=path)
+        self.pages_asked = []
+
+    async def readme_page_async(self, scratch_dir, render_missing=True, checkpoint=None):
+        self.pages_asked.append({"scratch": scratch_dir, "render_missing": render_missing})
+        checkpoint()
+        rendered = os.path.join(scratch_dir, "images", "new.svg")
+        os.makedirs(os.path.dirname(rendered))
+        with open(rendered, "wb") as f:
+            f.write(b"<svg>new</svg>")
+        return {
+            "path": os.path.join(self.config_dir, "README.md"),
+            "lines": [
+                "# //pkg",
+                "",
+                "### old",
+                '<img src="./images/old.png">',
+                "### new",
+                '<img src="./images/new.svg">',
+            ],
+            "images": {
+                "./images/old.png": os.path.join(self.config_dir, "images", "old.png"),
+                "./images/new.svg": rendered,
+            },
+            "packages": {"./child/README.md": "//pkg/child"},
+        }
+
+
+def _readme_session(tmp_path):
+    from partcad import output as pc_output
+
+    package = tmp_path / "pkg"
+    (package / "images").mkdir(parents=True)
+    (package / "images" / "old.png").write_bytes(b"\x89PNG")
+    session = _inline_session()
+    session.partcad.output.as_flag = pc_output.as_flag
+    project = FakeDocumentedProject("//pkg", str(package))
+    session.partcad_ctx.projects["//pkg"] = project
+    return session, project
+
+
+def test_render_readme_returns_the_document_and_its_pictures_as_bytes(tmp_path):
+    session, project = _readme_session(tmp_path)
+
+    result = operations.render_readme(session, {"package": "//pkg"})
+
+    assert result["package"] == "//pkg"
+    assert result["markdown"].splitlines()[0] == "# //pkg"
+    assert result["markdown"].endswith('<img src="./images/new.svg">\n')
+    # Where its relative links - a source file, a sub-package - are relative to.
+    assert result["directory"] == str(tmp_path / "pkg")
+    assert result["packages"] == {"./child/README.md": "//pkg/child"}
+    assert result["images"] == [
+        {"src": "./images/old.png", "type": "image/png", "content": b"\x89PNG"},
+        {"src": "./images/new.svg", "type": "image/svg+xml", "content": b"<svg>new</svg>"},
+    ]
+    # Each picture after the message for a client that reads attachments.
+    assert framing.encode_message(result, attachments=True)[2:] == [b"\x89PNG", b"<svg>new</svg>"]
+    # What was rendered for the page is not kept: the cache is what keeps it.
+    (asked,) = project.pages_asked
+    assert asked["render_missing"] is True
+    assert not os.path.exists(asked["scratch"])
+
+
+def test_render_readme_renders_nothing_when_asked_not_to(tmp_path):
+    session, project = _readme_session(tmp_path)
+
+    operations.render_readme(session, {"package": "//pkg", "render_missing": "false"})
+
+    assert project.pages_asked[0]["render_missing"] is False
+
+
+def test_render_readme_of_a_package_that_is_not_there():
+    session = _inline_session()
+
+    with pytest.raises(JsonRpcError) as caught:
+        operations.render_readme(session, {"package": "//nowhere"})
+
+    assert caught.value.code == operations.USAGE_ERROR
+    assert "//nowhere" in caught.value.message
 
 
 # ---- --fast-only -------------------------------------------------------------
@@ -6900,6 +7093,12 @@ def test_cae_info_says_who_runs_the_analysis_and_why_and_what_it_is():
     assert (described["package_desc"], described["path"], described["extension"]) == ("A solver", "solve.py", "glb")
     assert [row["name"] for row in described["parameters"]] == ["order", "mesh_size", "timeout"]
     assert result["object"] is None and result["scenarios"] is None
+    # The names a scenario's 'validation:' reads, whoever implements the analysis.
+    assert result["measurements"]["peak_von_mises"] == {
+        "unit": "MPa",
+        "desc": "the highest von Mises stress anywhere in the part",
+    }
+    assert list(result["measurements"]) == ["peak_von_mises", "peak_displacement", "reaction"]
 
 
 def test_cae_info_of_the_default_names_the_option_it_came_from_and_logs_the_description():
@@ -6913,6 +7112,11 @@ def test_cae_info_of_the_default_names_the_option_it_came_from_and_logs_the_desc
     assert logged[0] == ("INFO: Analysis: fea, run by //solver:fea (the user configuration's 'caeFeaImplementation')")
     assert "INFO: Extension: glb" in logged
     assert any(line.startswith("INFO: Parameters: //solver:fea: 3 parameter(s):") for line in logged)
+    assert (
+        "INFO: Measurement a 'validation:' reads: reaction, in N: "
+        + ("the magnitude of the total force the fixtures hold the part with")
+        in logged
+    )
 
 
 ENGINE = {

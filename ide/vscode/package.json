@@ -4,7 +4,7 @@
   "description": "Build system and package manager for CAD files, and assembly modeling framework",
   "markdown": "github",
   "icon": "resources/logo_128x128.png",
-  "version": "0.10.85",
+  "version": "0.10.88",
   "serverInfo": {
     "name": "PartCAD",
     "module": "partcad"
@@ -1486,6 +1486,7 @@
   "dependencies": {
     "@videojs/html": "^10.2.0",
     "fs-extra": "^11.4.0",
+    "marked": "^18.4.1",
     "three": "^0.187.0",
     "vscode-jsonrpc": "^8.2.0"
   },

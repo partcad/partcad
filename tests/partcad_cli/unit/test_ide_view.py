@@ -70,6 +70,10 @@ def shown(monkeypatch):
         ("--design-cmf", "cmf"),
         ("--design-cam", "cam"),
         ("--analysis-fea", "fea"),
+        # Groups of the FEA tab now, and the flags that opened them as tabs
+        # still do: the FEA tab, on that group.
+        ("--analysis-dynamic", "dynamic"),
+        ("--analysis-thermal", "thermal"),
         ("--analysis-cfd", "cfd"),
         ("--manufacturing-bvb", "bvb"),
         ("--manufacturing-build", "build"),
@@ -92,9 +96,19 @@ def test_a_tab_flag_asks_the_viewer_to_open_on_that_tab(click_runner, shown, fla
 
 
 def test_every_viewer_tab_has_a_flag():
-    from partcad_ide_client.protocol import viewer_tab_ids
+    from partcad_ide_client.protocol import show_tab_ids
 
-    assert sorted(tab for _, tab in view._tab_flags()) == sorted(viewer_tab_ids())
+    assert sorted(tab for _, tab in view._tab_flags()) == sorted(show_tab_ids())
+
+
+def test_an_alias_s_flag_follows_the_tab_it_opens():
+    flags = [flag for flag, _ in view._tab_flags()]
+    assert flags[flags.index("analysis-fea") :][:4] == [
+        "analysis-fea",
+        "analysis-dynamic",
+        "analysis-thermal",
+        "analysis-cfd",
+    ]
 
 
 def test_no_tab_flag_sends_no_tab(click_runner, shown):

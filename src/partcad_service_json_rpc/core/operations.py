@@ -3022,10 +3022,10 @@ def _viewer_tab(params):
     tab = params.get("tab")
     if tab is None:
         return None
-    from partcad_ide_client.protocol import viewer_tab_ids
+    from partcad_ide_client.protocol import show_tab_ids
 
-    if tab not in viewer_tab_ids():
-        raise JsonRpcError(USAGE_ERROR, "Not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(viewer_tab_ids())))
+    if tab not in show_tab_ids():
+        raise JsonRpcError(USAGE_ERROR, "Not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(show_tab_ids())))
     return tab
 
 
@@ -3351,7 +3351,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.85"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.88"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -4677,9 +4677,11 @@ def cae_info(session, params):
     Which implementation runs it and why that one (``source``), and what that
     implementation is (``partcad.implementation_info.describe``): its package,
     its description, its script and model format, what it reads, what it runs
-    in, and every parameter it declares. With ``object``, the part's scenarios
+    in, and every parameter it declares -- and ``measurements``, the names a
+    scenario's ``validation:`` reads, with the unit of each (see
+    ``partcad.cae.MEASUREMENTS``). With ``object``, the part's scenarios
     of the analysis too -- each one's description, feature, implementation,
-    conditions as PartCAD hands them over, and its ``params:`` -- and each
+    validation, conditions as PartCAD hands them over, and its ``params:`` -- and each
     parameter's ``value`` where the part's package re-tunes it. Logged as
     ``pc info`` logs an object unless ``json``; a scenario that cannot be read
     is reported in its entry rather than failing the rest.
@@ -4707,6 +4709,11 @@ def cae_info(session, params):
         "described": described,
         "object": None,
         "scenarios": None,
+        # The names a scenario's 'validation:' reads, in PartCAD's units: what
+        # somebody writing one asks this for.
+        "measurements": {
+            name: {"unit": unit, "desc": desc} for name, (unit, desc) in pc.cae.MEASUREMENTS.get(analysis, {}).items()
+        },
     }
     if shape is not None:
         result["object"] = "%s:%s" % (shape.project_name, shape.name)
@@ -4717,6 +4724,7 @@ def cae_info(session, params):
                 "desc": scenario.desc,
                 "implementation": None,
                 "params": {},
+                "validation": None,
                 "conditions": None,
                 "error": None,
             }
@@ -4725,6 +4733,7 @@ def cae_info(session, params):
                 entry["implementation"] = conditions.implementation
                 entry["params"] = dict(conditions.params)
                 entry["feature"] = list(conditions.features)
+                entry["validation"] = conditions.validation
                 entry["conditions"] = conditions.to_data()
             except pc.cae.CaeConfigError as e:
                 entry["error"] = str(e)
@@ -4734,6 +4743,11 @@ def cae_info(session, params):
         pc.logging.info("INFO: Analysis: %s, run by %s (%s)" % (analysis, described["implementation"], source))
         for line in implementation_info.lines(described):
             pc.logging.info(line)
+        for name, measurement in result["measurements"].items():
+            pc.logging.info(
+                "INFO: Measurement a 'validation:' reads: %s, %s: %s"
+                % (name, "in %s" % measurement["unit"] if measurement["unit"] else "a number", measurement["desc"])
+            )
         if shape is not None:
             pc.logging.info("INFO: Object: %s" % result["object"])
             if not result["scenarios"]:
@@ -5631,6 +5645,13 @@ def cae_analyze(session, params):
     --json`` prints. One scenario's failure is that entry's and does not stop
     the next: somebody fixing one wants to know about the others now.
 
+    Each entry carries what its implementation ``measurements`` and, where the
+    scenario states a ``validation:``, what that made of them (see
+    ``partcad.cae.validate``) -- a validation that does not hold is listed among
+    the findings too -- and ``ok``, the scenario's verdict by the rule
+    ``pc qual test`` judges it by (``partcad.cae.judge``). The answer's ``ok`` is
+    every entry's.
+
     What is refused as a ``USAGE_ERROR`` is what leaves nothing to run: an
     analysis PartCAD does not run, a part that is not there, a part that
     declares no such section or one that cannot be read, and a ``scenario`` the
@@ -5737,7 +5758,22 @@ def cae_analyze(session, params):
                 )
         if not params.get("json"):
             named = None if entry.get("legacy") else entry["scenario"]
-            pc.logging.info(pc.cae.findings_report(path, analysis, entry["findings"], scenario=named))
+            pc.logging.info(
+                pc.cae.findings_report(
+                    path, analysis, entry["findings"], scenario=named, validated=bool(entry.get(pc.cae.VALIDATION))
+                )
+            )
+            if entry.get(pc.cae.VALIDATION):
+                pc.logging.info(
+                    pc.cae.validation_report(
+                        path,
+                        analysis,
+                        entry[pc.cae.VALIDATION],
+                        entry.get(pc.cae.MEASUREMENTS_KEY) or {},
+                        entry.get("implementation") or "the implementation",
+                        scenario=named,
+                    )
+                )
             pc.logging.info("%s model: %s" % (pc.cae.titled(analysis, named), entry["filepath"]))
 
     failed = [entry for entry in entries if entry["error"] is not None]
@@ -5750,9 +5786,11 @@ def cae_analyze(session, params):
         "total": len(entries),
         "failed": len(failed),
         # What the CLI exits non-zero on, said once here rather than derived
-        # from the list by every caller: a finding is what the user asked
-        # about, so a run that produced one is a run whose answer is "no".
-        "ok": not failed and not findings,
+        # from the list by every caller: each scenario's verdict, which is its
+        # 'validation:' where it states one and its findings where it does not
+        # (see 'partcad.cae.judge') -- a finding is what the user asked about,
+        # unless the part said what it is held to instead.
+        "ok": not failed and all(entry["ok"] for entry in entries),
     }
     if len(entries) == 1:
         # The one scenario's model where a client written before there were
@@ -5762,6 +5800,8 @@ def cae_analyze(session, params):
             "implementation",
             "filepath",
             "extension",
+            "measurements",
+            "validation",
             "boundary",
             "content",
             "scenario",
@@ -5851,8 +5891,11 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
         "filepath": None,
         "extension": None,
         "findings": [],
+        "measurements": {},
+        "validation": None,
         "boundary": [],
         "error": None,
+        "ok": False,
     }
     try:
         result = await shape.analyze_async(
@@ -5897,8 +5940,18 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
         )
     else:
         entry.update(result)
+        # A validation that does not hold is listed among the findings, where a
+        # reader looks for what to act on: what '--json' prints, and what the
+        # IDE's tab shows under the model.
+        finding = pc.cae.validation_finding(entry.get(pc.cae.VALIDATION))
+        if finding is not None:
+            entry["findings"] = list(entry["findings"]) + [finding]
         entry["legacy"] = scenario.legacy
         entry["error"] = None
+        # This scenario's verdict, said once here by the rule 'pc qual test'
+        # judges it by, so that no client works it out from the findings: under
+        # a 'validation:' the implementation's findings do not decide.
+        entry["ok"] = pc.cae.judge(entry)
         return entry
     pc.logging.error(entry["error"])
     return entry
@@ -7638,6 +7691,77 @@ def render_formats(session, params):
         config = config if isinstance(config, dict) else {}
         formats.append({"name": name, "desc": config.get("desc"), "extension": config.get("extension") or name})
     return {"package": project.name, "formats": formats}
+
+
+def render_readme(session, params):
+    """Return the package document ``pc render`` leaves, rather than write it.
+
+    What the IDE's Contents tab of a package shows: the README the package is
+    rendered to (see ``Project.readme_page_async``), as its own ``render:``
+    section configures it -- which objects it lists (``readme: exclude:``) and
+    which file type pictures them -- without the "Generated by PartCAD" line at
+    its bottom, and written nowhere. A picture ``pc render`` has not written yet
+    is rendered for it, into a temporary directory that is removed afterwards
+    (the cache keeps it for the next time), unless ``render_missing`` is false.
+
+    The answer: ``markdown``, the document; ``images``, each picture it links
+    to by the link it is written with (``src``), with its media type and its
+    bytes (an attachment to a client that reads them, base64 to any other, see
+    ``partcad_utils.framing``); ``packages``, each local sub-package's link by
+    the package it is to; and ``directory``, where the document's other relative
+    links -- a part's source file, a file of the package -- are relative to, on
+    the daemon's machine: the reader is the one to open them, and may be on
+    another machine, or none.
+    """
+    import mimetypes
+    import shutil
+    import tempfile
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    project = _package_of_request(ctx, pc, {"package": params.get("package")})
+    if project is None:
+        return None
+    render_missing = params.get("render_missing")
+    if render_missing is not None:
+        try:
+            render_missing = pc.output.as_flag(render_missing, "render_missing")
+        except ValueError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+
+    scratch = tempfile.mkdtemp(prefix="partcad-readme-")
+    try:
+        with pc.logging.Process("Readme", project.name):
+            page = asyncio.run(
+                project.readme_page_async(
+                    scratch,
+                    render_missing=render_missing is not False,
+                    # Between file types: what renders the pictures is the long part.
+                    checkpoint=cancellation.check,
+                )
+            )
+        images = []
+        for src, file in page["images"].items():
+            with open(file, "rb") as f:
+                content = f.read()
+            images.append(
+                {
+                    "src": src,
+                    "type": mimetypes.guess_type(file)[0] or "application/octet-stream",
+                    "content": content,
+                }
+            )
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    return {
+        "package": project.name,
+        "markdown": "".join(line + "\n" for line in page["lines"]),
+        "directory": os.path.dirname(page["path"]),
+        "images": images,
+        "packages": page["packages"],
+    }
 
 
 # The kinds of object 'render.inline' draws, and how each is found. An interface
