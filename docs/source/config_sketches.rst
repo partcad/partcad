@@ -354,15 +354,22 @@ element in the annotations carries its weight (``lineweight``, in millimetres),
 and each layer ``pc info`` lists carries the one it states.
 
 A drawing of the sketch is drawn at them again (see :ref:`line weights in a drawing <output-line-weights>`):
-a DXF as each layer's line weight, an SVG as each layer's stroke width, with the
-weight marked on the layer as well (``data-partcad-line-weight``, in
-millimetres). An SVG sketch reads that mark back, so a DXF converted to an SVG
-and back again (``pc convert sketch``) keeps its weights; it is the only thing
-an SVG is read for a weight from -- a stroke width is how a line is painted, and
-every SVG has one whether or not its author thought of a weight. The recorded
-edges move with the sketch when it is offset or scaled; the weights do not
-change, since a line weight is how wide a line is plotted, whatever the size of
-what it draws.
+a DXF as each layer's line weight, an SVG as each layer's stroke width. The
+drawing as data (``pc design export -t svg``, and what ``pc convert sketch``
+writes) marks the weight on the layer as well (``data-partcad-line-weight``, in
+millimetres); a picture of it (``pc design render -t svg``) is one layer, whose
+lines show the weights and say nothing more. An SVG sketch reads that mark back,
+so a DXF converted to an SVG and back again keeps its weights; it is the only
+thing an SVG is read for a weight from -- a stroke width is how a line is
+painted, and every SVG has one whether or not its author thought of a weight. The
+recorded edges move with the sketch when it is offset or scaled; the weights do
+not change, since a line weight is how wide a line is plotted, whatever the size
+of what it draws.
+
+The layers of a DXF are kept the same way: which edges of the sketch each layer
+drew is recorded beside it, moved with it, and ``pc design export -t dxf`` of the
+sketch writes each edge on the layer it came from -- so the DXF read back as a
+sketch has the layers it had. A rendered DXF is one layer, as a picture is.
 
 SVG
 ===

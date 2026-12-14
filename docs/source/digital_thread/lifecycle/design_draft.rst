@@ -27,7 +27,9 @@ and PNG are the sheet, and its DWG and DXF a single view unless a package sets
 ``sheet: true`` -- and **Save…** writes the file.
 
 A picture is shown on the tab and can be zoomed, dragged and put back with a
-double-click. A PDF or a DXF cannot be drawn there; it is saved and opened in
+double-click. It is what the drawing package drew: PartCAD adds no "Rendered by
+PartCAD" to a file somebody else drew, and hands the package ``credit`` to draw
+it with if it does (see :doc:`/plugins/output`). A PDF or a DXF cannot be drawn there; it is saved and opened in
 another program instead.
 
 .. image:: /images/dt-design-draft.png

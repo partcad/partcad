@@ -90,6 +90,28 @@ Two fields are worth dwelling on:
   The object kinds this type is not written for. A sketch has no business being
   exported as an STL, and saying so once here is better than failing per object.
 
+Every request of a ``render:`` type also carries ``credit``: whether the picture
+says who drew it, "Rendered by PartCAD", in its bottom left corner -- ``true``
+unless the type declares ``credit: false`` or the run says ``--no-credit``, and
+``false`` in every ``export:`` request. PartCAD stamps no file somebody else drew,
+so a script that wants its pictures to carry the line draws it, with what
+``wrapper_common`` offers, which is what PartCAD's own render types draw it with:
+
+.. code-block:: python
+
+    import wrapper_common
+
+    def process(path, request):
+        ...                                       # write the picture at 'path'
+        if wrapper_common.credit_wanted(request):
+            wrapper_common.draw_credit_svg(path)  # an SVG, in its viewBox's corner
+        return {"success": True}
+
+``draw_credit_dxf(document, extents)`` draws it into an ezdxf document,
+``draw_credit_image(image)`` into a Pillow image, and ``credit_frame_drawer(width,
+height)`` hands back a function that draws it into each RGB frame of a video. Each
+draws over the margin the picture already has and changes nothing else in it.
+
 An example
 ==========
 

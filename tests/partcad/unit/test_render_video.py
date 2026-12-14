@@ -1382,3 +1382,31 @@ def test_a_gstreamer_still_working_is_left_alone(tmp_path):
 
     assert not watch.killed
     assert status == 0
+
+
+@needs_gstreamer
+def test_every_frame_says_who_drew_it_in_its_corner_and_nothing_else_changes(tmp_path):
+    """Specification 12 for a video: drawn into each frame before it is encoded, and only into its corner."""
+    request = {
+        "wrapped": _box(),
+        "container_format": "mp4",
+        "size": "320x240",
+        "fps": 4,
+        "duration": 1,
+        "antialias": 1,
+        "threads": 1,
+    }
+    frames = {}
+    for name, credit in (("with", True), ("without", False)):
+        path = str(tmp_path / ("%s.mp4" % name))
+        result = render_video.process(path, {**request, "credit": credit})
+        assert result["success"], result.get("exception")
+        frames[name] = list(video_encode.decode_frames(path, 320, 240, 4, limit=10))
+
+    assert len(frames["with"]) == len(frames["without"]) == 4
+    for with_line, without in zip(frames["with"], frames["without"]):
+        differs = np.abs(with_line.astype(int) - without.astype(int)).max(axis=2) > 24
+        ys, xs = np.nonzero(differs)
+        assert len(xs) > 20
+        # In the bottom left corner, and nowhere else, through a lossy encoder.
+        assert xs.max() < 160 and ys.min() > 240 * 0.85

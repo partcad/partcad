@@ -1697,8 +1697,11 @@ Object commands
   Export parts, assemblies, scenes or sketches as **data for the next tool**: a file another tool reads back in
   and goes on working with. The object is found by its name whatever its kind (see :ref:`object-names`). Choose
   the format with ``-t``: ``step``, ``brep``, ``stl``, ``3mf``, ``threejs``, ``obj``, ``gltf``, ``iges``,
-  ``urdf``, or any file type a package declares under ``export:`` (see :ref:`output-files`). With no ``-t``, every
-  type the object declares under ``export:``, and nothing else. Use ``-O`` to set the output directory, and
+  ``urdf``, ``svg``, ``dxf``, or any file type a package declares under ``export:`` (see :ref:`output-files`). With
+  no ``-t``, every type the object declares under ``export:``, and nothing else. ``svg`` and ``dxf`` are the
+  drawing as data: every layer, a sketch's own as it was read, the hidden edges on a layer of their own, and what
+  the object is -- ``pc design export -t dxf -s :outline`` read back as a sketch has the layers it had.
+  ``pc design render -t svg`` is the picture of it instead (see below). Use ``-O`` to set the output directory, and
   ``-P <package>...`` or ``...:<name>`` to export the packages below this one too (see :ref:`recursive-names`).
   ``urdf`` writes a ``.urdf`` file plus a directory of the mesh files it references.
 
@@ -1744,7 +1747,11 @@ Object commands
 ``pc design render``
   Render parts, assemblies, scenes or sketches as **a view for a person**: a 2D projection (``svg``, ``dxf``), a
   picture (``png``, ``jpeg``), a video of the object turning (see :ref:`videos`), a document (``readme``,
-  ``pdf``, ``html``), or any file type a package declares under ``render:`` (see :ref:`output-files`). With no
+  ``pdf``, ``html``), or any file type a package declares under ``render:`` (see :ref:`output-files`). Every
+  picture, projection and frame of a video says "Rendered by PartCAD", small, in its bottom left corner, and
+  nothing else in it changes for it; ``--no-credit`` leaves it off, which is what a measurement of the picture
+  asks for. An ``svg`` or a ``dxf`` rendered is one layer of what is seen; ``pc design export -t svg`` is the
+  drawing as data, with its layers. With no
   ``-t``, every type the object declares under ``render:``, and the documents -- the package's README and the
   books its assemblies ask for. A file type of ``export:`` is held off with the command that writes it, as
   ``pc design export`` holds off a ``render:`` one (see below for a type each object may say otherwise of).
@@ -1759,7 +1766,7 @@ Object commands
   kind flags), **where to** (``-t``, ``-O``, ``-e``), **subset** (``--filter``, ``--compound``), **camera**
   (``--view``, ``--viewport-origin``, ``--viewport-up``, ``--turn``), **cut** (``--section``), **look**
   (``--style``, ``--background``, ``--no-visuals``), **canvas** (``--size``, ``--quality``,
-  ``--reproducible``), **overlays** (the ports, interfaces and callouts), **video** (``--fps``, ``--duration``,
+  ``--reproducible``, ``--no-credit``), **overlays** (the ports, interfaces and callouts), **video** (``--fps``, ``--duration``,
   ``--speed``, ``--append``, ``--preset``) and **documents** (``--ignore-manufacturability``). Each of them is
   also a field of the file type in ``partcad.yaml``, and a file type says which of them it reads (``reads:``, see
   :ref:`output-files`). Asked for one it does not read, the run says so, rather than handing it over to be
@@ -2375,6 +2382,8 @@ Other commands
 
   - ``--view``, ``--viewport-origin``, ``--viewport-up`` and ``--turn`` aim the projection, and
     ``--reproducible`` / ``--no-reproducible`` pick the algorithm, exactly as for ``pc design render``;
+  - ``--no-credit`` leaves off the "Rendered by PartCAD" in the picture's corner, as for ``pc design render``:
+    what a measurement of the picture asks for;
   - ``--style``, ``--size``, ``--background`` and ``--quality`` say how a ``png`` or a ``jpeg`` is drawn, also as
     for ``pc design render``: ``--style shaded`` is the 3D view's picture of the file;
   - ``-t``/``--format`` is another spelling of ``--output``, and ``-O``/``--output-dir`` writes into a directory

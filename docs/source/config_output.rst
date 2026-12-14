@@ -45,13 +45,27 @@ subsection per output file type:
 The two sections behave identically. Which one a file type belongs to is
 decided by whichever built-in package implements it (see `Built-in
 implementations`_) -- ``step`` is an ``export:`` type wherever it is written
-down, ``svg`` is a ``render:`` one. For a file type no built-in package
+down, ``png`` is a ``render:`` one. For a file type no built-in package
 implements, the section it is declared in is what decides: declare a type of
 your own under ``export:`` and it is an export type, under ``render:`` and it is
 a render type.
 
-Whichever section owns a file type, the other one is read first and acts as a
-fallback, so the owning section always wins where both set the same field.
+``svg`` and ``dxf`` are **both**: two file types under one name each. Exported
+(``pc design export -t svg``), a drawing is *data* another tool reads back --
+every layer the projection has, the edges a picture hides on a ``Hidden`` layer
+of their own, a sketch's own layers as it was read from its DXF, and what the
+object is: its name, kind, package, the parameters it was built with, its units
+and scale, in an SVG's ``<metadata>`` and in a DXF's header. Rendered (``pc design
+render -t svg``), it is a *picture*: one layer of what is seen, each line still in
+its colour, weight and dashes, no metadata, and the credit line. The command
+says which; one that says neither -- ``pc render``, ``pc export``, the IDE --
+gets the picture, as it always did. A sketch exported as a DXF and read back as a
+sketch has the layers it had. Neither falls back to the other: a package's
+``render: svg:`` tunes the picture and nothing else, its ``export: svg:`` the data.
+
+For every other type, whichever section owns it, the other one is read first and
+acts as a fallback, so the owning section always wins where both set the same
+field.
 
 For an ``export:`` type the fallback is history: a package that configured its
 STEP or STL output under ``render:`` before ``export:`` existed keeps working.
@@ -109,14 +123,30 @@ a group:
   ``--viewport-origin``, ``--viewport-up``, ``--turn``);
 - ``look``: ``style``, ``background``, ``visuals`` (``--style``,
   ``--background``, ``--no-visuals``);
-- ``canvas``: ``size``, ``quality``, ``reproducible``;
+- ``canvas``: ``size``, ``quality``, ``reproducible``, ``credit`` (``--size``,
+  ``--quality``, ``--reproducible``, ``--no-credit``);
 - ``overlays``: the ports, interfaces and callouts drawn on top (``--with-ports``
   and the rest);
 - ``video``: ``fps``, ``duration``, ``speed``, ``append``, ``preset``.
 
-A video says ``reads: [camera, look, size, quality, video]`` -- it has a size and
-a quality, and nothing ``reproducible`` would change -- and every export says
-``reads: []``. Which links are kept, whether an assembly is written as one part,
+A video says ``reads: [camera, look, size, quality, credit, video]`` -- it has a
+size and a quality, and nothing ``reproducible`` would change -- and every export
+says ``reads: []``.
+
+``credit`` is whether a render's picture says who drew it: "Rendered by PartCAD",
+small, in the bottom left corner of every picture, drawing and frame of a video a
+render writes. It is drawn over the margin the picture already has and changes
+nothing else in it -- the object is framed, scaled and drawn as it is without it,
+so a picture with it and one without differ only in the pixels of the line. In
+an SVG or a DXF it is line segments, the same on every machine; on a raster it is
+drawn into the pixels, and into each frame of a video before the frame is
+encoded. It is ``true`` for a render type unless the type says ``credit: false``
+or the command ``--no-credit``, and every export, every 3D file, the pictures an
+instruction book is illustrated with and the IDE's thumbnails carry none.
+Anything that *measures* a picture asks for ``--no-credit``. A package's own
+render type is handed ``credit`` like ``reproducible``, and ``wrapper_common``
+gives its script the function that draws the line (see
+:doc:`plugins/output`); PartCAD does not stamp a file somebody else drew. Which links are kept, whether an assembly is written as one part,
 and a ``--section`` cut are PartCAD's to do to the shape before any script is
 handed it, so every file type takes them and none lists them. Like ``visuals``,
 ``reads`` is the word of the package whose script it is, read from its own

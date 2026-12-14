@@ -241,6 +241,17 @@ commands hold to it, and that it is said of analyses and simulations too.
 Neither falls back to the other, and the command says which is meant. The shims keep today's answer for both
 commands: the render.
 
+Built in stage 2: `output.BOTH` names the two; `//builtin/render` declares the renders (`flatten: true`) and,
+under an `export:` section of its own, the exports (`flatten: false`) - the same scripts, whose package's
+declaration is what says what they need, and `//builtin/export` left as the 3D and CAD formats'.
+`section_of`, `type_section` and `fixed_section` take the verb, and with none it is the render;
+`config_sections(section, name)` reads one of them from its own section only. The export draws a `Hidden`
+layer (dashed, grey) and says what the object is in an SVG `<metadata>` and a DXF's `PARTCAD_*` header
+properties; the DXF reader records which layer each edge of a sketch came from (`edge_layers`, on
+`line_weights`' edge signatures), the core moves it with the shape as it moves the weights, and the export
+writes each edge on its layer again - specification 4. A render is flattened to one layer (`Drawing`, `0`),
+each line still in its colour, weight and dashes. `pc adhoc convert` of a sketch asks for the export.
+
 ### 3.2 The subjects, and what each leaves behind
 
 | Subject | Named by | Produced by | What the run leaves (cached) |
@@ -452,6 +463,18 @@ Every picture and every frame of a video carries that line, small, in the bottom
   interface rather than an output, such as a thumbnail in the Build vs Buy table.
 - **What it costs once**: every picture checked in under `examples/` is rendered again, and anything that *measures*
   a picture - the `gen-sketch` skill's `measure.py` - asks for `--no-credit`.
+
+Built in stage 2: `output.CREDIT_KEY`, set in every export and render request by `Shape._run_together_locked`
+(`Implementation.credit`: a render's unless it says `credit: false`, never an export's); `--no-credit` in the
+canvas group, and on `pc adhoc render`; `wrappers/credit.py` draws it - grey, its cap height 1.6% of the
+picture's shorter side (at least 7 pixels in a raster), in the corner of the viewBox, the extents or the
+pixels the picture already has - and `wrapper_common` offers it (`credit_wanted`, `draw_credit_svg`,
+`draw_credit_dxf`, `draw_credit_image`, `credit_frame_drawer`). A PNG or a JPEG of lines draws its SVG without
+it and has it drawn into the raster through renderPM's `preConvertCB`, so that it lands in the margin. The
+instruction book's pictures and the thumbnails ask for none. What it cost: every output's cache key moves
+once, exports and 3D types included, because every key holds the hash of the whole `wrappers/` directory
+(`source_key.wrappers_key`) and this stage changed it - the credit, and for specification 4 the DXF reader.
+Beside that, an export's key question and a 3D type's are what they were.
 
 ## 6. What is built in
 
@@ -706,7 +729,8 @@ assemblies:
   without one is shown under its name. Neither it nor a render type's `reads:` is in the cache key of what a type
   writes (`Implementation.keyed_config`): naming a type, or saying what it reads, writes nothing again, and declaring
   both on every built-in type would otherwise have emptied every cache once.
-- **`credit`** and **`legend`** are fields of a render type, `true` unless said otherwise.
+- **`credit`** and **`legend`** are fields of a render type, `true` unless said otherwise (`credit` built in
+  stage 2, see [5.3](#53-rendered-by-partcad)).
 - `render` and `export` become reserved names inside `cae:` and `simulation:`, and inside a scenario and a
   `qual: sim:` entry, as `output_dir` is reserved in a section today. `keeps:` and `feed:` are new reserved keys of an
   implementation. Nothing existing changes meaning.
