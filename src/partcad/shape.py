@@ -2685,6 +2685,18 @@ class Shape(ShapeConfiguration):
                 if output.REPRODUCIBLE_KEY in request
                 else impl.reproducible
             )
+            # Whether the file says who drew it, in every request of an export
+            # or a render type for the same reason: a script reads it without
+            # asking whether it is there (see 'output.CREDIT_KEY'). What the
+            # request already says wins - the declaration, or '--no-credit' on
+            # top of it - except that no export carries the line, whatever
+            # anybody asked of it.
+            if getattr(impl, "section", None) in output.SECTIONS:
+                request[output.CREDIT_KEY] = impl.credit and (
+                    output.as_flag(request[output.CREDIT_KEY], output.CREDIT_KEY)
+                    if output.CREDIT_KEY in request
+                    else True
+                )
             # Where the implementing package keeps what it fetches for itself (see
             # 'output.package_cache_dir'). Added here, after anything has been keyed
             # on the request, because it is a path on this machine and says nothing
@@ -5073,6 +5085,7 @@ class Shape(ShapeConfiguration):
         reproducible=None,
         viewport_up=None,
         defaults_only=False,
+        credit=None,
     ):
         """Renders an SVG file somewhere, ignoring where the project wants it.
 
@@ -5095,6 +5108,9 @@ class Shape(ShapeConfiguration):
         it. An instruction book that is checked in asks for 'True': its pages
         are drawn from these projections, so a picture that differs between two
         machines is a document that differs between them.
+
+        'credit', false, leaves off "Rendered by PartCAD" (see 'output.CREDIT_KEY'):
+        what a document composes a picture into says who made it once.
         """
         if filepath is None:
             with tempfile.NamedTemporaryFile(suffix=".svg", delete=False) as f:
@@ -5112,6 +5128,7 @@ class Shape(ShapeConfiguration):
             viewport_up=viewport_up,
             annotations=annotations,
             reproducible=reproducible,
+            **({output.CREDIT_KEY: credit} if credit is not None else {}),
             defaults_only=defaults_only,
         )
         if not annotations and not defaults_only and os.path.exists(filepath):

@@ -1355,6 +1355,11 @@
             "pythonRequirements": { "type": "array", "items": { "type": "string" } },
             "pythonVersion": { "type": "string", "minLength": 1 },
             "dockerImage": { "type": "string", "minLength": 1 },
+            "credit": {
+              "type": "boolean",
+              "default": true,
+              "description": "Whether a render's picture, drawing or video says who drew it: 'Rendered by PartCAD', small, in its bottom left corner, over the margin and changing nothing else in it. True for a render type unless it says false here or the command says --no-credit; an export carries none. Handed to the implementation like 'reproducible', so a package's own render type reads it too, and draws it with 'wrapper_common'"
+            },
             "reproducible": {
               "type": "boolean",
               "default": false,
@@ -1381,7 +1386,7 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:' - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:' - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
@@ -1390,7 +1395,7 @@
                   "camera", "look", "canvas", "overlays", "video",
                   "viewport_origin", "viewport_up", "turn",
                   "style", "background", "visuals",
-                  "size", "quality", "reproducible",
+                  "size", "quality", "reproducible", "credit",
                   "with_ports", "with_interfaces", "ports", "with_internals", "with_component_names",
                   "with_component_prices", "with_materials", "with_port_names", "with_interface_names",
                   "fps", "duration", "speed", "append", "preset"

@@ -360,7 +360,7 @@ def test_the_old_names_have_every_option_they_had_spelled_typed_and_defaulted_as
 def test_the_old_names_keep_every_option_they_had_and_take_no_new_one():
     """'pc render --section' is refused as it always was: the shims are what they were."""
     assert _options(_command("export")) == _options(_command("design", "export"))
-    assert _options(_command("design", "render")) - _options(_command("render")) == {"compound", "section"}
+    assert _options(_command("design", "render")) - _options(_command("render")) == {"compound", "section", "no_credit"}
     assert _options(_command("render")) <= _options(_command("design", "render"))
 
 
@@ -423,6 +423,17 @@ def test_a_section_is_sent_as_the_box_it_names(monkeypatch, given, section):
 
     assert result.exit_code == 0, result.output
     assert recorder.calls[0][1]["section"] == section
+
+
+def test_no_credit_is_sent_as_a_credit_of_false_and_nothing_else_is(monkeypatch):
+    recorder = _record(monkeypatch, "design")
+
+    assert _invoke("design", "render", "--no-credit", "bolt").exit_code == 0
+    assert _invoke("design", "render", "bolt").exit_code == 0
+
+    (_, without), (_, with_none) = recorder.calls
+    assert without["credit"] is False
+    assert "credit" not in with_none
 
 
 def test_no_section_is_not_sent(monkeypatch):

@@ -7617,6 +7617,8 @@ def _asked_options(pc, params, render_opts) -> dict:
             continue
         if field == "visuals":
             asked[field] = "--no-visuals"
+        elif field == pc.output.CREDIT_KEY:
+            asked[field] = "--no-credit"
         elif field == pc.output.REPRODUCIBLE_KEY and render_opts[field] is False:
             asked[field] = "--no-reproducible"
         else:
@@ -8178,6 +8180,16 @@ def _render_options(pc, params):
     if params.get("reproducible") is not None:
         try:
             options[pc.output.REPRODUCIBLE_KEY] = pc.output.as_flag(params["reproducible"])
+        except ValueError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    # 'credit' the same way: 'pc design render --no-credit', and a client asking
+    # for a picture without "Rendered by PartCAD" in its corner. Only a 'false'
+    # says anything - a render carries the line unless told not to - so only a
+    # 'false' is sent on, and a request without it is the one it always was.
+    if params.get(pc.output.CREDIT_KEY) is not None:
+        try:
+            if not pc.output.as_flag(params[pc.output.CREDIT_KEY], pc.output.CREDIT_KEY):
+                options[pc.output.CREDIT_KEY] = False
         except ValueError as e:
             raise JsonRpcError(USAGE_ERROR, str(e)) from e
     return options

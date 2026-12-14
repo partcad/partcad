@@ -1311,6 +1311,60 @@ def test_the_flag_reaches_the_request_of_every_implementation():
         assert request[output.REPRODUCIBLE_KEY] is expected
 
 
+def test_the_credit_reaches_every_request_true_for_a_render_unless_said_and_never_for_an_export():
+    """Set by '_run_together_locked', so that a script reads it without asking whether it is there."""
+
+    class _Stop(Exception):
+        pass
+
+    class _Impl:
+        decode = True
+        format_name = "svg"
+        project = None
+        reproducible = False
+
+        def __init__(self, section, declared):
+            self.section = section
+            self.config = {} if declared is None else {output.CREDIT_KEY: declared}
+
+        credit = output.Implementation.credit
+
+        @property
+        def container(self):
+            raise _Stop()
+
+    class _Fake:
+        name = "part"
+        project_name = "//pkg"
+
+        _run_implementation_locked = pc.shape.Shape._run_implementation_locked
+        _run_together_locked = pc.shape.Shape._run_together_locked
+
+    for section, declared, request, expected in (
+        # A render says who drew it unless it says otherwise...
+        (output.RENDER, None, {}, True),
+        (output.RENDER, True, {}, True),
+        (output.RENDER, False, {}, False),
+        # ...or the command does ('--no-credit', which lands in the request),
+        (output.RENDER, True, {output.CREDIT_KEY: False}, False),
+        (output.RENDER, None, {output.CREDIT_KEY: "false"}, False),
+        # and an export never, whatever anybody asked of it.
+        (output.EXPORT, None, {}, False),
+        (output.EXPORT, True, {output.CREDIT_KEY: True}, False),
+    ):
+        with pytest.raises(_Stop):
+            asyncio.run(
+                _Fake()._run_implementation_locked(None, _Impl(section, declared), "s.py", request, "/tmp/out.svg")
+            )
+        assert request[output.CREDIT_KEY] is expected, (section, declared)
+
+
+def test_every_builtin_render_type_declares_its_credit_and_says_it_reads_it(ctx):
+    for name, declaration in output.builtin_formats(ctx, output.RENDER).items():
+        assert declaration.get(output.CREDIT_KEY) is True, name
+        assert output.CREDIT_KEY in output.option_reads(declaration.get(output.READS_KEY)), name
+
+
 def test_the_svg_renderer_rounds_every_number_to_the_precision_it_claims():
     """What 'reproducible' settles besides the choice of algorithm.
 

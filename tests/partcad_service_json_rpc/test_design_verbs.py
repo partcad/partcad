@@ -71,6 +71,7 @@ class Recorded:
     def __init__(self, monkeypatch):
         self.files = []
         self.sections = []
+        self.options = []
         self.readmes = 0
         self.warnings = []
         recorded = self
@@ -79,6 +80,7 @@ class Recorded:
             names = list(format_name) if isinstance(format_name, (list, tuple)) else [format_name]
             recorded.files.extend((shape.name, name) for name in names)
             recorded.sections.append(section)
+            recorded.options.append(kwargs)
             return {}
 
         def render_readme_async(project, render_cfg, output_dir):
@@ -665,6 +667,29 @@ def test_what_was_not_read_names_a_few_objects_and_counts_the_rest(tmp_path, mon
         "'dxf' reads no '--style' for the part '//:p0', the part '//:p1', the part '//:p2' and 2 more: "
         "they are written without it"
     ]
+
+
+# --- the credit line -------------------------------------------------------------
+
+
+def test_no_credit_reaches_the_file_as_an_option_and_a_credit_asked_for_is_not_sent(package, monkeypatch):
+    recorded = Recorded(monkeypatch)
+
+    render(package, verb="render", format="png", object="cube", credit=False)
+    render(package, verb="render", format="png", object="cube", credit=True)
+
+    assert recorded.options[0]["credit"] is False
+    assert "credit" not in recorded.options[1]
+    # A PNG reads it: nothing to say.
+    assert recorded.warnings == []
+
+
+def test_no_credit_on_an_export_is_said_by_its_name(package, monkeypatch):
+    recorded = Recorded(monkeypatch)
+
+    render(package, verb="export", format="step", object="cube", credit=False)
+
+    assert recorded.warnings == ["'step' reads no '--no-credit': it is written without it"]
 
 
 # --- '--section' --------------------------------------------------------------

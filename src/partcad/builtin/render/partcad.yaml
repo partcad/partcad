@@ -28,6 +28,12 @@
 # that only tunes one of these file types keeps it, and one that names a `path`
 # of its own says for itself.
 #
+# `credit` is declared `true` by every file type here: each writes "Rendered by
+# PartCAD", small, in the bottom left corner of the picture, the drawing or each
+# frame of the video, over its margin and changing nothing else in it (see
+# `output.CREDIT_KEY`). `credit: false` on a package's file type, or
+# `pc design render --no-credit`, leaves it off.
+#
 # `turn` is the other field every file type here takes, and none declares:
 # `[x, y, z]` degrees -- or one number, about Z -- that the object is turned by
 # in front of the camera `viewport_origin` and `viewport_up` place, about its own
@@ -74,7 +80,7 @@ render:
   svg:
     desc: A 2D projection of the shape, as SVG.
     nickname: SVG
-    reads: [camera, visuals, reproducible, overlays]
+    reads: [camera, visuals, reproducible, credit, overlays]
     path: render_svg.py
     extension: svg
     visuals: true
@@ -111,11 +117,12 @@ render:
     # in a repository needs, and what every image under 'examples/' asks for.
     # See 'render_svg.project()' for the whole trade.
     reproducible: false
+    credit: true
 
   png:
     desc: A picture of the object - the SVG projection rasterized, or shaded as the 3D view draws it.
     nickname: PNG
-    reads: [camera, look, size, reproducible, overlays]
+    reads: [camera, look, size, reproducible, credit, overlays]
     path: render_png.py
     extension: png
     visuals: true
@@ -177,6 +184,7 @@ render:
     # Pillow, and a new release of any of the three moves the encoded bytes
     # without moving the picture.
     reproducible: false
+    credit: true
 
   jpeg:
     # The format is named 'jpeg' but the file it writes is a '.jpg'.
@@ -211,11 +219,12 @@ render:
     subsampling: "4:4:4"
     # See 'png' above.
     reproducible: false
+    credit: true
 
   dxf:
     desc: A 2D projection of the shape, as DXF - the SVG's drawing, with its curves written as curves.
     nickname: DXF
-    reads: [camera, reproducible, overlays]
+    reads: [camera, reproducible, credit, overlays]
     path: render_dxf.py
     extension: dxf
     pythonRequirements:
@@ -255,6 +264,7 @@ render:
     # old behaviour says so - 'examples/feature_render' does, and so does every
     # example that keeps its drawing in the repository.
     reproducible: false
+    credit: true
 
   # ---------------------------------------------------------------------------
   # Videos
@@ -359,7 +369,7 @@ render:
   mp4:
     desc: A video of the object turning, as H.264 in MP4 - what every social network takes.
     nickname: MP4 video
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -378,11 +388,12 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   m4v:
     desc: The MP4 video under the extension Apple's players file it under.
     nickname: M4V video
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -401,11 +412,12 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   mov:
     desc: A video of the object turning, as H.264 in QuickTime.
     nickname: QuickTime video
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -424,11 +436,12 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   qt:
     desc: The QuickTime video under its older extension.
     nickname: QuickTime video, .qt
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -447,11 +460,12 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   mkv:
     desc: A video of the object turning, as H.264 in Matroska.
     nickname: Matroska video
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -470,11 +484,12 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   webm:
     desc: A video of the object turning, as VP9 in WebM - what a web page plays without a plugin.
     nickname: WebM video
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -493,11 +508,12 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   avi:
     desc: A video of the object turning, as H.264 in AVI.
     nickname: AVI video
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -516,12 +532,13 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   wmv:
     # Without a soundtrack: see 'CONTAINERS' in 'video_encode.py' for why.
     desc: A video of the object turning, as Windows Media Video in ASF.
     nickname: Windows Media video
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -540,11 +557,12 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   asf:
     desc: The Windows Media video under the container's own extension.
     nickname: ASF video
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -563,6 +581,7 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   ogv:
     # Ogg keeps none of GStreamer's tags for a Theora stream, so where its turn
@@ -571,7 +590,7 @@ render:
     # PARTCAD_FPS and TITLE (see 'video_encode.write_comments').
     desc: A video of the object turning, as Theora in Ogg - free of patents throughout.
     nickname: Ogg video
-    reads: [camera, look, size, quality, video]
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
@@ -590,3 +609,4 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true

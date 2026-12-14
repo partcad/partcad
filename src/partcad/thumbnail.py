@@ -99,6 +99,8 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
             # The projection is drawn PROJECTION_SIZE across and shown 'width'
             # across, so a line has to be that much wider to be LINE_PIXELS wide.
             line_weight=LINE_PIXELS * PROJECTION_SIZE / min(width, height),
+            # Part of an interface rather than an output: no credit line.
+            credit=False,
         )
         if not os.path.exists(path):
             pc_logging.debug("No thumbnail was drawn for %s:%s" % (shape.project_name, shape.name))
