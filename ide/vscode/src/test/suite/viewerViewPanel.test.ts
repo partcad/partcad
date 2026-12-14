@@ -24,6 +24,7 @@ import * as assert from 'assert';
 import * as THREE from 'three';
 
 import { enclosingRadius, fitDistance, fitProgress, matchOrthographic } from '../../webview/cameraView';
+import { gridLines, gridSize, planeAxes, roundSpacing } from '../../webview/grid';
 import { ShowNode } from '../../webview/messages';
 import {
     boundsOf,
@@ -843,6 +844,57 @@ suite('The view panel: the widget', () => {
         assert.strictEqual(otherRow?.hidden, true);
     });
 
+    test('the Grid boxes say which planes the grid is on, and how big its cells are', () => {
+        const heard: unknown[] = [];
+        const view = new ViewPanel(
+            {
+                onViewpoint: () => {},
+                onResetView: () => {},
+                onSection: () => {},
+                onGrid: (planes) => heard.push(planes),
+            },
+            { target: true, grid: true, ids: { grid: 'grid-' } },
+        );
+        const root = view.element as unknown as FakeElement;
+        const [row] = byClass(root, 'view-grid');
+        assert.strictEqual(row.hidden, false);
+        const boxes = ['xy', 'xz', 'yz'].map((plane) => all(root, (element) => element.id === `grid-${plane}`)[0]);
+        assert.ok(
+            boxes.every((box) => box !== undefined && box.checked !== true),
+            'a box per plane, cleared',
+        );
+        assert.deepStrictEqual(view.gridPlanes, { xy: false, xz: false, yz: false });
+
+        // Disabled until the panel says it works.
+        assert.strictEqual(boxes[0].disabled, true);
+        view.setCapabilities({ ...EVERYTHING, grid: true });
+        assert.strictEqual(boxes[0].disabled, false);
+        boxes[0].checked = true;
+        boxes[0].fire('change');
+        boxes[2].checked = true;
+        boxes[2].fire('change');
+        assert.deepStrictEqual(heard, [
+            { xy: true, xz: false, yz: false },
+            { xy: true, xz: false, yz: true },
+        ]);
+        view.setCapabilities({ ...EVERYTHING, grid: 'Nothing is shown' });
+        assert.strictEqual(boxes[1].disabled, true);
+        assert.strictEqual(row.title, 'Nothing is shown');
+
+        const [spacing] = byClass(row, 'control-value');
+        view.setGridSpacing(20);
+        assert.strictEqual(spacing.textContent, '20 mm');
+        view.setGridSpacing(undefined);
+        assert.strictEqual(spacing.textContent, '');
+
+        // A panel that does not ask for it has none.
+        const other = new ViewPanel(
+            { onViewpoint: () => {}, onResetView: () => {}, onSection: () => {} },
+            { target: true },
+        );
+        assert.strictEqual(byClass(other.element as unknown as FakeElement, 'view-grid')[0].hidden, true);
+    });
+
     test('Fit is there where the view has a camera to move, and asks for a fit', () => {
         const { view, root, asked } = panel();
         const [fit] = byClass(root, 'view-fit');
@@ -961,5 +1013,53 @@ suite('The view panel: the widget', () => {
         assert.deepStrictEqual(asked.animate, [false]);
         assert.deepStrictEqual(asked.opacity, [0.4]);
         assert.strictEqual(view.opacityFraction, 0.4);
+    });
+});
+
+suite('The view panel: the coordinate grid', () => {
+    test('a cell is 1, 2 or 5 times a power of ten millimetres', () => {
+        assert.strictEqual(roundSpacing(1), 1);
+        assert.strictEqual(roundSpacing(1.5), 2);
+        assert.strictEqual(roundSpacing(3), 5);
+        assert.strictEqual(roundSpacing(7), 10);
+        assert.strictEqual(roundSpacing(10), 10);
+        assert.strictEqual(roundSpacing(0.03), 0.05);
+        assert.strictEqual(roundSpacing(0), 1);
+    });
+
+    test('about ten cells across the object, and past all of it from the origin', () => {
+        // A 100 mm cube on the origin: 10 mm cells, a cell past each face.
+        assert.deepStrictEqual(gridSize({ min: [-50, -50, -50], max: [50, 50, 50] }), { spacing: 10, extent: 60 });
+        // A 20 mm part far from the origin: the grid still reaches it.
+        const far = gridSize({ min: [480, 0, 0], max: [500, 20, 5] });
+        assert.strictEqual(far.spacing, 2);
+        assert.ok(far.extent > 500);
+        assert.strictEqual(Math.round(far.extent / far.spacing) * far.spacing, far.extent);
+    });
+
+    test('each plane is drawn on its two axes, its axes in their colours', () => {
+        assert.deepStrictEqual(planeAxes('xy'), [0, 1]);
+        assert.deepStrictEqual(planeAxes('xz'), [0, 2]);
+        assert.deepStrictEqual(planeAxes('yz'), [1, 2]);
+        const { positions, colors } = gridLines('xz', { spacing: 10, extent: 20 });
+        // Five lines each way, two points each, three numbers a point.
+        assert.strictEqual(positions.length, 5 * 2 * 2 * 3);
+        assert.strictEqual(colors.length, positions.length);
+        for (let i = 1; i < positions.length; i += 3) {
+            assert.strictEqual(positions[i], 0, 'nothing off the XZ plane');
+        }
+        // The line along X through the origin is red; along Z, blue.
+        const through = (axis: number) => {
+            for (let i = 0; i < positions.length; i += 6) {
+                const a = positions.slice(i, i + 3);
+                const b = positions.slice(i + 3, i + 6);
+                if (a[axis] !== b[axis] && a.every((value, k) => k === axis || value === 0)) {
+                    return colors.slice(i, i + 3);
+                }
+            }
+            return undefined;
+        };
+        assert.deepStrictEqual(through(0), [1, 0, 0]);
+        assert.deepStrictEqual(through(2), [0, 0, 1]);
     });
 });

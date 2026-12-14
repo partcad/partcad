@@ -4194,3 +4194,15 @@ body.busy * {
     color: var(--vscode-descriptionForeground);
     overflow-wrap: anywhere;
 }
+
+/* The Grid boxes, a box per plane of PartCAD's frame, and how big a cell is. */
+.view-grid {
+    cursor: default;
+}
+
+.view-grid-plane {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    cursor: pointer;
+}
