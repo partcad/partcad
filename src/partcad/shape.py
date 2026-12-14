@@ -2506,12 +2506,9 @@ class Shape(ShapeConfiguration):
             # above, and these are the values it was built with. Only then, so
             # that no other request - and no other cache key - changes.
             request[output.SHAPE_PARAMETERS_KEY] = {
-                name: (
-                    declaration.get("value", declaration.get("default"))
-                    if isinstance(declaration, dict)
-                    else declaration
-                )
+                name: pc_parameters.parameter_value(declaration)
                 for name, declaration in (self.config.get("parameters") or {}).items()
+                if pc_parameters.has_value(declaration)
             }
         # The projection PartCAD's own DXF is drawn with, unless a layer named
         # one: filled in here rather than declared by '//builtin/render', where

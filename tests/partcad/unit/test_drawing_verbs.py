@@ -15,6 +15,7 @@ read from a DXF, exported as DXF, read back as a sketch, has the layers it had.
 """
 
 import asyncio
+import collections
 import os
 import re
 import sys
@@ -336,3 +337,74 @@ def test_a_dxf_sketch_exported_and_read_back_has_the_layers_it_had(tmp_path):
     rendered = str(tmp_path / "rendered.dxf")
     asyncio.run(outline.render_async(ctx, "dxf", filepath=rendered))
     assert {entity.dxf.layer for entity in ezdxf.readfile(rendered).modelspace()} == {"0"}
+
+
+# --------------------------------------------------------------------------- #
+# What the export says of the object, and of a sketch moved                    #
+# --------------------------------------------------------------------------- #
+
+
+def test_the_export_says_the_values_the_object_was_built_with_and_the_render_says_nothing(ctx):
+    """'cube;width=33' is described as 33 wide, not as the 10 its declaration defaults to."""
+    cube = ctx.get_part("//produce_part_cadquery_primitive:cube", params={"width": 33.0})
+
+    export, _ = cube.output_getopts(ctx, "svg", verb=output.EXPORT)
+    render, _ = cube.output_getopts(ctx, "svg", verb=output.RENDER)
+    described = asyncio.run(cube._output_request(ctx, None, export, {}))
+    pictured = asyncio.run(cube._output_request(ctx, None, render, {}))
+
+    assert described[output.SHAPE_PARAMETERS_KEY] == {"width": 33.0, "length": 10.0, "height": 10.0}
+    assert output.SHAPE_PARAMETERS_KEY not in pictured
+
+
+def test_the_core_and_the_sandbox_name_the_layers_one_key():
+    import edge_layers
+
+    from partcad import shape_envelope
+
+    assert shape_envelope.METADATA_EDGE_LAYERS == edge_layers.KEY
+
+
+def test_the_layered_edges_move_with_the_sketch_and_the_layers_do_not():
+    """An offset or a scale moves the edges an export of the sketch finds their layers by."""
+    from partcad import shape_envelope
+
+    edge = [[5.0, 0.0, 0.0], [0.0, 0.0, 0.0], [10.0, 0.0, 0.0]]
+    metadata = {shape_envelope.METADATA_EDGE_LAYERS: [{"layer": "BEND", "edges": [edge]}]}
+
+    moved = shape_envelope.moved_annotations(metadata, lambda point: [2 * axis + 1 for axis in point])
+
+    (entry,) = moved[shape_envelope.METADATA_EDGE_LAYERS]
+    assert entry["layer"] == "BEND"
+    assert entry["edges"] == [[[11.0, 1.0, 1.0], [1.0, 1.0, 1.0], [21.0, 1.0, 1.0]]]
+    assert metadata[shape_envelope.METADATA_EDGE_LAYERS][0]["edges"] == [edge]
+
+
+@pytest.mark.slow
+def test_a_run_of_the_export_verb_writes_a_dxf_sketch_on_its_layers_moved_or_not(tmp_path):
+    """Specification 4 at the level a command reaches: 'Project.render_async(verb=export)', as 'pc design export' asks it.
+
+    And of the same sketch declared again scaled and moved: its edges moved
+    with it, so each is still found on the layer it was drawn on.
+    """
+    import ezdxf
+
+    _two_layer_sketch(str(tmp_path / "outline.dxf"))
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //\nsketches:\n  outline:\n    type: dxf\n"
+        "  moved:\n    type: dxf\n    path: outline.dxf\n    scale: 2\n    offset: [[5, 5, 0], [0, 0, 1], 0]\n"
+    )
+    ctx = pc.init(str(tmp_path))
+    project = ctx.get_project("//")
+    written = tmp_path / "written"
+    written.mkdir()
+
+    asyncio.run(
+        project.render_async(sketches=["outline", "moved"], format="dxf", output_dir=str(written), verb="export")
+    )
+
+    for name in ("outline", "moved"):
+        document = ezdxf.readfile(str(written / ("%s.dxf" % name)))
+        entities = collections.Counter(entity.dxf.layer for entity in document.modelspace())
+        assert set(entities) == {"OUTLINE", "BEND"}, (name, entities)
+        assert entities["BEND"] == 1
