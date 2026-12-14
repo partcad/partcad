@@ -2630,7 +2630,9 @@ def qual_sim_export(session, params):
 
     An export judges nothing: a validation that did not hold is no failure of
     this, and writes no qualification receipt. A run that failed is said, and
-    nothing of it is answered. No path on this machine is taken or returned
+    nothing of it is answered but the sentence, under ``failed``: a run that did
+    not happen is no finding, and a client exits non-zero over it, after
+    writing what the others kept. No path on this machine is taken or returned
     (specification 20).
     """
     import asyncio
@@ -2730,10 +2732,12 @@ def qual_sim_export(session, params):
         )
 
     files = []
+    failed = []
     for result in results:
         stem = "%s.%s" % (object_name.replace("/", "_"), result.name.replace("/", "_"))
         if result.error is not None:
-            pc.logging.error("%s: the simulation '%s' failed: %s" % (result.object_name, result.name, result.error))
+            failed.append("%s: the simulation '%s' failed: %s" % (result.object_name, result.name, result.error))
+            pc.logging.error(failed[-1])
             continue
         if state:
             moment = (result.result or {}).get(at)
@@ -2765,7 +2769,7 @@ def qual_sim_export(session, params):
         files.extend(_attachments(pc.records.exported_names(stem, fmt, kept_files)))
     for entry in files:
         pc.logging.info("%s: %s" % (_qualified(package, object_name), entry["name"]))
-    return {"object": _qualified(package, object_name), "format": fmt, "files": files}
+    return {"object": _qualified(package, object_name), "format": fmt, "files": files, "failed": failed}
 
 
 def _plugin_params(params) -> dict:
@@ -6228,6 +6232,9 @@ def cae_export(session, params):
             raise JsonRpcError(USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s:%s'" % (project.name, format_name)))
 
     files = []
+    # What could not be run, said: a run that did not happen is no finding, and
+    # the client exits non-zero over it once it has written what the others kept.
+    failed = []
     with pc.logging.Process("Export", package, object_name):
         for analysis, scenario, impl_params in runs:
             # A safe point (see 'cancellation'): between one solver run and the next.
@@ -6237,6 +6244,7 @@ def cae_export(session, params):
             )
             named = pc.cae.titled(analysis, None if scenario.legacy else scenario.name)
             if entry["error"] is not None:
+                failed.append(entry["error"])
                 pc.logging.error(entry["error"])
                 continue
             record = entry.get(RECORD_KEY)
@@ -6252,7 +6260,7 @@ def cae_export(session, params):
             for name, _ in pc.records.exported_names(stem, fmt, kept_files):
                 pc.logging.info("%s: %s: %s" % (path, named, name))
             files.extend(pc.records.exported_names(stem, fmt, kept_files))
-    return {"object": path, "format": fmt, "files": _attachments(files)}
+    return {"object": path, "format": fmt, "files": _attachments(files), "failed": failed}
 
 
 def cae_list(session, params):

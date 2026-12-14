@@ -104,6 +104,19 @@ def test_a_name_that_leads_out_of_the_directory_is_refused_and_nothing_is_writte
     assert os.listdir(target) == []
 
 
+def test_a_run_that_could_not_be_made_fails_the_command_after_the_others_are_written(answered, tmp_path, monkeypatch):
+    def run(cli_ctx, method, params, needs_context=False):
+        return {**answered.run(cli_ctx, method, params, needs_context), "failed": ["//:bracket: no mesher"]}
+
+    monkeypatch.setattr(cae_export, "run", run)
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":bracket")
+
+    assert result.exit_code == 1
+    assert (tmp_path / "bracket.fea.loaded.inp").read_bytes() == b"*NODE\n"
+    assert "1 run(s) could not be exported" in result.output and "no mesher" in result.output
+
+
 def test_without_o_the_files_go_into_the_current_directory(answered, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 

@@ -323,7 +323,8 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   file, `<...>.<type>/<path>` for several or a directory -- and **no method takes or returns a daemon path**
   (specification 20). A type the implementation's `keeps:` does not declare is a usage error naming the ones it
   does, raised before anything runs (`records.kept_by`, `records.not_kept`); a declared type a run did not write
-  is a warning. A simulation's `-I` is checked against the plugin's declaration first, too. An export judges
+  is a warning, and a run that could not be made is said and named under `failed`, for the client to exit
+  non-zero over. A simulation's `-I` is checked against the plugin's declaration first, too. An export judges
   nothing: `qual.sim.export` runs with `report=False`, so a validation that did not hold logs nothing at
   `ERROR` and records no receipt. A state (`-t yaml|json`, `at: before|after`) is serialized by
   `partcad_utils.simulation_state`, which the CLI's `--before`/`--after` write with too.

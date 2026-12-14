@@ -10,6 +10,10 @@ is to be written under, and no path of its own (specification 20 of
 docs/design/export-and-render.md): this process writes them, under `-O` or the
 current directory. A name is relative and stays inside that directory - one that
 would lead out of it is refused rather than written somewhere nobody asked for.
+
+An export judges nothing, so a finding is no failure of it; a run that could not
+be made is, since what was asked for is then missing. The daemon names those
+under `failed`, and the command writes what the other runs kept and exits 1.
 """
 
 import os
@@ -36,4 +40,11 @@ def write_files(result, output_dir=None) -> list:
         written.append(path)
         # To stderr, as every other file a command writes is said.
         click.echo("Wrote %s" % path, err=True)
+    # A run that could not be made is no finding, which an export does not judge,
+    # but an answer that is missing: the others are written, and the command fails.
+    failed = (result or {}).get("failed") or []
+    if failed:
+        raise click.ClickException(
+            "%d run(s) could not be exported; the log says why: %s" % (len(failed), "; ".join(failed))
+        )
     return written

@@ -842,7 +842,8 @@ Object commands
   the current directory -- the daemon sends their bytes, and no path of its own. A type the plugin does not
   keep is refused naming the ones it does, as ``keeps:`` on its ``simulation:`` declaration says (see
   :doc:`/plugins/simulations`), and ``--at`` with a type that is not a state is refused. An export judges
-  nothing: a ``validation:`` that does not hold does not make it exit non-zero, and it writes no receipt.
+  nothing: a ``validation:`` that does not hold does not make it exit non-zero, and it writes no receipt. A
+  simulation that could not be run does, once what the others kept is written.
 
 ``pc qual add``
   Declare a qualification test of an object, writing ``<object>.qual.<subtype>.<name>`` into its package:
@@ -1258,7 +1259,8 @@ Object commands
   all is said as a warning, and is not a failure. An implementation that declares no ``keeps:`` keeps nothing,
   and every type is refused: its record is the model alone, which is what an implementation written before
   records leaves -- the solver packages of the public index declare theirs as each is updated. An export judges
-  nothing, so a finding of the analysis does not make it exit non-zero.
+  nothing, so a finding of the analysis does not make it exit non-zero; a scenario that could not be run does,
+  once what the others kept is written, since what was asked for is then missing.
 
   .. _cae-params:
 

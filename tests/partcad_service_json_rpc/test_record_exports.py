@@ -163,7 +163,7 @@ def test_bytes_cross_and_paths_do_not(solver, monkeypatch):
     answer = _export(session, format="inp", scenario="loaded")
     analysed = operations.cae_analyze(session, {"object": "bracket", "analysis": "fea", "scenario": "loaded"})
 
-    assert set(answer) == {"object", "format", "files"} and set(answer["files"][0]) == {"name", "content"}
+    assert set(answer) == {"object", "format", "files", "failed"} and set(answer["files"][0]) == {"name", "content"}
     (entry,) = analysed["analyses"]
     assert records.KEY not in entry and entry["kept"] == ["case", "inp"]
     assert operations.RECORD_KEY == records.KEY == record.KEY and records.MANIFEST == record.MANIFEST
@@ -179,6 +179,26 @@ def test_an_export_judges_nothing(solver, monkeypatch, caplog):
 
     assert answer["files"] and fake.findings
     assert not [record_ for record_ in caplog.records if record_.levelno >= logging.ERROR]
+
+
+def test_a_run_that_could_not_be_made_is_named_and_the_others_are_handed_out(solver, monkeypatch):
+    """No finding, but a missing answer: the client writes what came and exits non-zero over the rest."""
+    root, fake = solver
+    succeeding = fake.run
+
+    # Set on the class, so it is handed the shape first, as the fixture's bound method is not.
+    async def run(_shape, ctx, impl, script, request, final_filepath):
+        if ".light." in os.path.basename(final_filepath):
+            return {"success": False, "exception": "the mesher is not installed"}
+        return await succeeding(ctx, impl, script, request, final_filepath)
+
+    monkeypatch.setattr(Shape, "_run_implementation_async", run)
+
+    answer = _export(_session(root, monkeypatch), format="inp")
+
+    assert [entry["name"] for entry in answer["files"]] == ["bracket.fea.loaded.inp"]
+    (failed,) = answer["failed"]
+    assert "the mesher is not installed" in failed
 
 
 # --- Specification 8: a type that is not kept is refused by name -------------
@@ -365,6 +385,18 @@ def test_a_type_the_plugin_does_not_keep_is_refused_with_the_ones_it_does(simula
 
     assert str(refused.value) == "'//sim:stub' keeps no 'world': it keeps 'mjcf'"
     assert started == []
+
+
+def test_a_simulation_that_could_not_run_is_named_and_nothing_of_it_is_handed_out(simulated):
+    # The fixture's workspace is the current directory.
+    with open("stub_sim.py", "w", encoding="utf-8") as f:
+        f.write("output = {'success': False, 'exception': 'the engine is not installed'}\n")
+
+    answer = _sim_export(simulated, format="yaml")
+
+    assert answer["files"] == []
+    (failed,) = answer["failed"]
+    assert "the simulation 'stays' failed" in failed and "the engine is not installed" in failed
 
 
 def test_at_is_for_a_state(simulated):

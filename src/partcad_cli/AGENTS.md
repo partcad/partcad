@@ -85,7 +85,8 @@ own files, by type -- cached whole with the run (`partcad/records.py`). The comm
 declare before running anything, and answers with every file of the type as bytes and a name, never a path of its
 own (specification 20: it may be on another machine). `click/exported.py` writes them under `-O` or the current
 directory and refuses a name that leads out of it. An export judges nothing: a finding is no failure of these
-commands, unlike `pc cae fea`. A state (`pc qual sim export -t yaml|json --at before|after`) is written by
+commands, unlike `pc cae fea`. A run that could not be made is, since what was asked for is missing: the daemon
+names it under `failed`, and `write_files` writes what the other runs kept and then exits 1. A state (`pc qual sim export -t yaml|json --at before|after`) is written by
 `partcad_utils.simulation_state`, the code `pc qual test --simulation --before|--after` writes it with, so the two
 cannot write different bytes. `pc qual sim` is a group under `pc qual` with `export` alone for now.
 
