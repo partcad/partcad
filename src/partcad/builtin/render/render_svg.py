@@ -692,11 +692,54 @@ def _projector(origin, up, look_at):
     return HLRAlgo_Projector(camera)
 
 
+def _size(shape):
+    """The largest dimension of 'shape', as build123d's 'bounding_box()' measures it, leaving its mesh on it.
+
+    'bounding_box()' first takes off every triangulation it can
+    ('BRepTools.Clean'), so that it measures the surfaces rather than an
+    approximation of them. Asked here, right before the shape is meshed, that
+    took off the very mesh about to be made again: a file written after
+    another of the same object - the PNG drawn from this projection, written
+    beside the SVG, which share one decoding of the object for exactly this
+    ('TESSELLATION') - found on the faces the mesh it would have made itself,
+    threw it away, and meshed the object from scratch. On a single part, that
+    was nearly all the time the second file took.
+
+    So the same box is measured here without touching the mesh: every surface
+    and every curve exactly, whatever mesh is on it, and the triangles of a
+    face - or the polygon of an edge in no face - only where they are all there
+    is to measure. Those are what 'Clean' leaves where it finds them, since
+    nothing could mesh such a face again; an SDF part or an STL read as a mesh
+    is made of them.
+    """
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepBndLib import BRepBndLib
+    from OCP.TopAbs import TopAbs_ShapeEnum
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+
+    box = Bnd_Box()
+    BRepBndLib.AddOptimal_s(shape, box, False, False)
+    explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_FACE)
+    while explorer.More():
+        face = TopoDS.Face_s(explorer.Current())
+        if not BRep_Tool.IsGeometric_s(face):
+            BRepBndLib.AddOptimal_s(face, box, True, False)
+        explorer.Next()
+    explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_EDGE, TopAbs_ShapeEnum.TopAbs_FACE)
+    while explorer.More():
+        edge = TopoDS.Edge_s(explorer.Current())
+        if not BRep_Tool.IsGeometric_s(edge):
+            BRepBndLib.AddOptimal_s(edge, box, True, False)
+        explorer.Next()
+    return max(b3d.BoundBox(box).size)
+
+
 def _deflection(shape):
     """How finely to triangulate this shape, from how big it is."""
     try:
-        box = b3d.Shape(shape).bounding_box()
-        size = max(box.size)
+        size = _size(shape)
     except Exception:
         size = 0.0
     return max(size * MESH_DEFLECTION, MIN_MESH_DEFLECTION)
@@ -908,8 +951,37 @@ WRITTEN_AS_IS = frozenset({"LINE", "CIRCLE", "ELLIPSE"})
 
 
 def drawable(edges):
-    """The projected edges, less the slivers the exporter would have to approximate."""
-    return [edge for edge in edges if edge.geom_type.name in WRITTEN_AS_IS or edge.length >= MIN_EDGE_LENGTH]
+    """The projected edges, less the slivers the exporter would have to approximate.
+
+    What kind of curve each edge is, is asked of OCCT directly - what
+    'Edge.geom_type' asks it, without the wrapping around the answer - because
+    it is asked of every edge drawn, and a polygonal projection is tens of
+    thousands of them, every one a line.
+    """
+    if not edges:
+        return []
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+
+    written = {kind for kind, geom_type in b3d.Shape.geom_LUT_EDGE.items() if geom_type.name in WRITTEN_AS_IS}
+    return [
+        edge for edge in edges if BRepAdaptor_Curve(edge.wrapped).GetType() in written or edge.length >= MIN_EDGE_LENGTH
+    ]
+
+
+def bounds_of(edges):
+    """The box 'edges' lie in, as build123d measures it: a 'BoundBox'.
+
+    Measured on a compound of them made through OCCT, and not as
+    'Compound(children=edges).bounding_box()', which measures the same box but
+    first makes every edge a child of the compound in build123d's own tree of
+    shapes - a Python object per edge. That was asked for twice, the second
+    time for the callouts, and the second time moved each edge out of the first
+    compound into the new one with a 'list.remove' over all the others: work
+    that grows with the square of the edges. A polygonal projection of a large
+    assembly is tens of thousands of them, and its picture with the
+    components' names on it took a minute longer than the picture without.
+    """
+    return b3d.Compound(ocp_serialize.compound_of(edge.wrapped for edge in edges)).bounding_box()
 
 
 def project(shape, origin, up, look_at, reproducible=False):
@@ -1223,6 +1295,8 @@ class DrawingSVG(b3d.ExportSVG):
     a sketch recorded (see 'line_weights'). The stroke already shows it; the
     group of the layer also carries it as 'line_weights.MARKER', in
     millimetres, which is what reading the SVG back as a sketch reads.
+
+    And a list of edges is added all at once: see 'add_shape'.
     """
 
     def __init__(self, *args, **kwargs):
@@ -1231,6 +1305,45 @@ class DrawingSVG(b3d.ExportSVG):
 
     def state_line_weight(self, layer, weight):
         self._stated_weights[layer] = weight
+
+    def add_shape(self, shape, layer="", reverse_wires=False):
+        """Add 'shape' to 'layer' as 'ExportSVG' does, and a list of edges in one go.
+
+        'ExportSVG' adds a list one shape at a time, and a shape is a lot of
+        work for one edge: a bounding box of its own (exact, and taken after
+        stripping it of any mesh), a new box enclosing that and every box before
+        it, a search for the faces and the wires it has none of, and the edge
+        wrapped afresh. A polygonal projection is an edge per segment of every
+        outline - tens of thousands of them for an assembly - and that was two
+        thirds of the time its drawing took.
+
+        Here the list is measured once, as one compound, and each edge is then
+        written exactly as 'ExportSVG' writes an edge on its own, in the same
+        order. The page comes out the same to the last digit: the box of a
+        compound of edges is the union of the boxes of its edges, which is what
+        adding them one by one arrives at.
+
+        Anything else - one shape, a list holding anything but edges, wires to
+        reverse - is added the way 'ExportSVG' adds it.
+        """
+        if reverse_wires:
+            return super().add_shape(shape, layer=layer, reverse_wires=reverse_wires)
+        if not isinstance(shape, list) or not shape or not all(isinstance(edge, b3d.Edge) for edge in shape):
+            return super().add_shape(shape, layer=layer)
+        if layer not in self._layers:
+            raise ValueError(f"Undefined layer: {layer}.")
+        box = bounds_of(shape)
+        self._bounds = self._bounds.add(box) if self._bounds else box
+        self._non_planar_point_count = 0
+        self._layers[layer].elements.extend(self._edge_element(edge) for edge in shape)
+        if self._non_planar_point_count:
+            # What 'ExportSVG' says of a shape that is not flat - which nothing
+            # projected is - though not on standard output, where it prints it:
+            # that is where a wrapper's answer goes (see 'render_dxf').
+            sys.stderr.write(
+                "Exporting a non-planar shape to SVG: %d points outside the XY plane\n" % self._non_planar_point_count
+            )
+        return None
 
     def _group_for_layer(self, layer, attribs=None):
         attribs = dict(attribs or {})
@@ -1307,7 +1420,10 @@ def draw(path, request, writer):
         ]
         layers = project_by_color(whole, groups, origin, up, look_at, reproducible)
         visible = [edge for _key, edges in layers for edge in edges]
-        max_dimension = max(*b3d.Compound(children=visible).bounding_box().size)
+        # Measured once: it sizes the page here, and keeps the callouts off the
+        # object below.
+        bounds = bounds_of(visible)
+        max_dimension = max(*bounds.size)
         if max_dimension == 0:
             max_dimension = 4
         exporter = writer.exporter(request, max_dimension)
@@ -1366,7 +1482,6 @@ def draw(path, request, writer):
                 # The object, as a box in the plane of the picture, which is
                 # where the names are laid out - in the coordinates
                 # '_overlay_edges' flattens everything into.
-                bounds = b3d.Compound(children=visible).bounding_box()
                 shift = _picture_offset(origin, up, look_at, right, upward, reproducible)
                 keep_out = (
                     bounds.min.X - shift[0],
