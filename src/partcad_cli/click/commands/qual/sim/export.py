@@ -23,7 +23,7 @@ import rich_click as click
 from partcad_utils import simulation_state
 
 from .... import object_kind
-from ....exported import write_files
+from ....exported import kind_option_check, write_files
 from ....impl_params import impl_param_option, impl_param_params
 from ....parameters import param_option, param_params
 from ....service import run
@@ -66,6 +66,7 @@ IMPL_PARAM_HELP = (
     "--type",
     "format_name",
     required=True,
+    callback=kind_option_check,
     help="What to write: a type the plugin keeps ('mjcf', 'world'...), or 'yaml' or 'json' for a state",
     type=str,
     show_envvar=True,
@@ -130,4 +131,4 @@ def cli(
         },
         needs_context=True,
     )
-    write_files(result, os.path.abspath(output_dir) if output_dir else None)
+    write_files(result, format_name, os.path.abspath(output_dir) if output_dir else None)

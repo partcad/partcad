@@ -28,6 +28,7 @@ class FilesCacheBackend(CacheBackend):
     """Cache entries as files under '<internal state dir>/cache/<data type>'."""
 
     name = "files"
+    max_entry_size_setting = "cacheFilesMaxEntrySize"
     stores_names = True
 
     def __init__(self, user_config, data_type: str) -> None:

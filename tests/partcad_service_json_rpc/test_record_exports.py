@@ -28,6 +28,8 @@ from partcad_utils import simulation_state
 sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
 import record  # noqa: E402
 
+from partcad_cli.click import exported  # noqa: E402
+
 PACKAGE = """\
 name: //
 parts:
@@ -113,8 +115,17 @@ def _session(root, monkeypatch, implementation="//:fea"):
     session.partcad = partcad
     session.partcad_ctx = partcad.Context(str(root))
     monkeypatch.setattr(session.partcad_ctx.user_config, "cae_fea_implementation", implementation)
+    # Records under a state directory of the test's own, not the user's
+    # '~/.partcad/analyze', which one run of these tests used to add a dozen to.
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(root) + "-state")
     session.partcad_ctx.cache_artifacts = None
     return session
+
+
+def _written(answer, kind):
+    """What a client writes 'answer' as - '{name: bytes}', every name composed as 'pc' composes it."""
+    _places, files = exported._plan(answer, kind)
+    return dict(files)
 
 
 def _export(session, **params):
@@ -130,17 +141,15 @@ def test_a_kept_file_is_handed_out_byte_for_byte_under_the_name_of_its_run(solve
 
     answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
 
-    (handed,) = answer["files"]
-    assert handed["name"] == "bracket.fea.loaded.inp"
     # The deck the solver was run on, as it wrote it.
-    assert handed["content"] == b"*NODE\n** run 1\n"
+    assert _written(answer, "inp") == {"bracket.fea.loaded.inp": b"*NODE\n** run 1\n"}
 
 
 def test_every_scenario_is_exported_when_none_is_named(solver, monkeypatch):
     root, fake = solver
     answer = _export(_session(root, monkeypatch), format="inp")
 
-    assert sorted(entry["name"] for entry in answer["files"]) == ["bracket.fea.light.inp", "bracket.fea.loaded.inp"]
+    assert sorted(_written(answer, "inp")) == ["bracket.fea.light.inp", "bracket.fea.loaded.inp"]
     assert len(fake.runs) == 2
 
 
@@ -148,11 +157,11 @@ def test_a_type_kept_as_a_directory_is_every_file_of_it_in_its_layout(solver, mo
     root, _fake = solver
     answer = _export(_session(root, monkeypatch), format="case", scenario="loaded")
 
-    assert sorted(entry["name"] for entry in answer["files"]) == [
-        "bracket.fea.loaded.case/boundary",
-        "bracket.fea.loaded.case/system/controlDict",
-    ]
-    assert {entry["content"] for entry in answer["files"]} == {b"walls\n", b"application simpleFoam;\n"}
+    # One directory kept: its content is the export's own directory.
+    assert _written(answer, "case") == {
+        "bracket.fea.loaded.case/boundary": b"walls\n",
+        "bracket.fea.loaded.case/system/controlDict": b"application simpleFoam;\n",
+    }
 
 
 def test_bytes_cross_and_paths_do_not(solver, monkeypatch):
@@ -163,7 +172,11 @@ def test_bytes_cross_and_paths_do_not(solver, monkeypatch):
     answer = _export(session, format="inp", scenario="loaded")
     analysed = operations.cae_analyze(session, {"object": "bracket", "analysis": "fea", "scenario": "loaded"})
 
-    assert set(answer) == {"object", "format", "files", "failed"} and set(answer["files"][0]) == {"name", "content"}
+    assert set(answer) == {"object", "format", "exports", "failed"}
+    (run,) = answer["exports"]
+    assert set(run) == {"stem", "whole", "files", "model"} and set(run["files"][0]) == {"name", "content"}
+    assert run["stem"] == "bracket.fea.loaded" and run["model"] == "bracket.fea.loaded.vtu"
+    assert str(root) not in repr(answer)
     (entry,) = analysed["analyses"]
     assert records.KEY not in entry and entry["kept"] == ["case", "inp"]
     assert operations.RECORD_KEY == records.KEY == record.KEY and records.MANIFEST == record.MANIFEST
@@ -177,11 +190,11 @@ def test_an_export_judges_nothing(solver, monkeypatch, caplog):
     with caplog.at_level(logging.INFO):
         answer = _export(_session(root, monkeypatch), format="inp", scenario="loaded")
 
-    assert answer["files"] and fake.findings
+    assert answer["exports"] and fake.findings
     assert not [record_ for record_ in caplog.records if record_.levelno >= logging.ERROR]
 
 
-def test_a_run_that_could_not_be_made_is_named_and_the_others_are_handed_out(solver, monkeypatch):
+def test_a_run_that_could_not_be_made_is_named_and_the_others_are_handed_out(solver, monkeypatch, caplog):
     """No finding, but a missing answer: the client writes what came and exits non-zero over the rest."""
     root, fake = solver
     succeeding = fake.run
@@ -194,11 +207,16 @@ def test_a_run_that_could_not_be_made_is_named_and_the_others_are_handed_out(sol
 
     monkeypatch.setattr(Shape, "_run_implementation_async", run)
 
-    answer = _export(_session(root, monkeypatch), format="inp")
+    import logging
 
-    assert [entry["name"] for entry in answer["files"]] == ["bracket.fea.loaded.inp"]
-    (failed,) = answer["failed"]
-    assert "the mesher is not installed" in failed
+    with caplog.at_level(logging.ERROR):
+        answer = _export(_session(root, monkeypatch), format="inp")
+
+    assert list(_written(answer, "inp")) == ["bracket.fea.loaded.inp"]
+    # Named, and said once - in the log, where it was caught - not again in the answer.
+    assert answer["failed"] == ["//:bracket: FEA 'light'"]
+    said = [record_ for record_ in caplog.records if "the mesher is not installed" in record_.getMessage()]
+    assert len(said) == 1
 
 
 # --- Specification 8: a type that is not kept is refused by name -------------
@@ -212,7 +230,7 @@ def test_a_type_the_implementation_does_not_keep_is_refused_with_the_ones_it_doe
         _export(_session(root, monkeypatch), format="msh")
 
     assert refused.value.code == operations.USAGE_ERROR
-    assert "'//:fea' keeps no 'msh': it keeps 'case', 'inp'" == str(refused.value)
+    assert str(refused.value) == "//:bracket: FEA 'loaded': '//:fea' keeps no 'msh': it keeps 'case', 'inp'"
     assert fake.runs == []
 
 
@@ -233,7 +251,7 @@ def test_a_kept_type_this_run_did_not_write_is_an_answer_and_not_a_failure(solve
     with caplog.at_level(logging.WARNING):
         answer = _export(_session(root, monkeypatch), format="case", scenario="loaded")
 
-    assert answer["files"] == []
+    assert answer["exports"] == []
     assert "keeps 'case', and this run wrote none: it wrote 'inp'" in caplog.text
     assert not [record_ for record_ in caplog.records if record_.levelno >= logging.ERROR]
 
@@ -262,7 +280,7 @@ def test_the_record_is_cached_whole_and_read_back_without_running_again(solver, 
     again = _export(session, format="case", scenario="loaded")
 
     assert fake.runs == ["fea"]
-    assert again["files"] == first["files"]
+    assert again["exports"] == first["exports"]
 
 
 def test_a_record_of_an_implementation_from_before_records_is_its_model(solver, monkeypatch):
@@ -352,9 +370,8 @@ def _sim_export(session, **params):
 def test_a_type_the_plugin_keeps_is_handed_out_as_it_wrote_it(simulated):
     answer = _sim_export(simulated, format="mjcf")
 
-    (handed,) = answer["files"]
-    assert handed["name"] == "block.stays.xml"
-    assert handed["content"] == b'<mujoco timestep="0.002"/>'
+    # 'model.xml' kept as 'mjcf': the type, then the file's own extension.
+    assert _written(answer, "mjcf") == {"block.stays.mjcf.xml": b'<mujoco timestep="0.002"/>'}
 
 
 def test_a_state_is_written_as_pc_qual_test_writes_it_and_the_validation_judges_nothing(simulated, caplog):
@@ -364,14 +381,16 @@ def test_a_state_is_written_as_pc_qual_test_writes_it_and_the_validation_judges_
         after = _sim_export(simulated, format="yaml")
         before = _sim_export(simulated, format="json", at="before")
 
-    assert after["files"][0]["name"] == "block.stays.after.yaml"
-    assert after["files"][0]["content"].decode("utf-8") == simulation_state.text(
-        {"bodies": {"block": {"pos": [0.0, 0.0, 9.9]}}}, "yaml"
-    )
-    assert before["files"][0]["name"] == "block.stays.before.json"
-    assert before["files"][0]["content"].decode("utf-8") == simulation_state.text(
-        {"bodies": {"block": {"pos": [0.0, 0.0, 10.0]}}}, "json"
-    )
+    assert _written(after, "yaml") == {
+        "block.stays.after.yaml": simulation_state.text(
+            {"bodies": {"block": {"pos": [0.0, 0.0, 9.9]}}}, "yaml"
+        ).encode()
+    }
+    assert _written(before, "json") == {
+        "block.stays.before.json": simulation_state.text(
+            {"bodies": {"block": {"pos": [0.0, 0.0, 10.0]}}}, "json"
+        ).encode()
+    }
     # The validation does not hold ('> 50'), and no export fails on it.
     assert not [record_ for record_ in caplog.records if record_.levelno >= logging.ERROR]
 
@@ -394,9 +413,10 @@ def test_a_simulation_that_could_not_run_is_named_and_nothing_of_it_is_handed_ou
 
     answer = _sim_export(simulated, format="yaml")
 
-    assert answer["files"] == []
+    assert answer["exports"] == []
     (failed,) = answer["failed"]
-    assert "the simulation 'stays' failed" in failed and "the engine is not installed" in failed
+    # Named here, and said where it failed: the reason is in the log, once.
+    assert failed.endswith("the simulation 'stays'") and "the engine is not installed" not in failed
 
 
 def test_at_is_for_a_state(simulated):
@@ -407,7 +427,7 @@ def test_at_is_for_a_state(simulated):
 
 def test_a_parameter_of_the_plugin_for_one_run_reaches_it_checked_against_its_declarations(simulated, monkeypatch):
     answer = _sim_export(simulated, format="mjcf", impl_params=["timestep=0.01"])
-    assert answer["files"][0]["content"] == b'<mujoco timestep="0.01"/>'
+    assert answer["exports"][0]["files"][0]["content"] == b'<mujoco timestep="0.01"/>'
 
     with pytest.raises(JsonRpcError) as refused:
         _sim_export(simulated, format="mjcf", impl_params=["gravity=0"])

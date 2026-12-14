@@ -1020,7 +1020,14 @@ async def run_async(
             # Restored or run, the pictures and the video are files in the
             # directory now, and so is what the plugin kept for an export.
             result.record = directory
-            result.kept = sorted(records.read(directory)["kept"])
+            kept = records.read(directory)
+            if kept.get("problem"):
+                # A manifest that is not one keeps nothing; the run's own answer stands.
+                pc_logging.warning(
+                    "%s: the simulation '%s': the record '%s:%s' wrote keeps nothing: %s"
+                    % (object_name, declaration.name, impl.project.name, impl.format_name, kept["problem"])
+                )
+            result.kept = sorted(kept["kept"])
             result.snapshots = collect_snapshots(directory, result.result, object_name, declaration.name)
             result.video = collect_video(directory, result.result, object_name, declaration.name)
         except Exception as e:  # pylint: disable=broad-except

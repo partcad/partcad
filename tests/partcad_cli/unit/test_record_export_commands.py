@@ -14,6 +14,7 @@ daemon: what the runs keep and refuse is pinned in
 
 import base64
 import os
+import re
 
 import pytest
 from click.testing import CliRunner
@@ -26,16 +27,24 @@ from partcad_cli.click.commands.qual.sim import export as sim_export
 
 @pytest.fixture
 def answered(monkeypatch):
-    """Record the request each command sends, and answer with 'files' a test sets."""
+    """Record the request each command sends, and answer with the 'exports' a test sets."""
 
     class Recorder:
         def __init__(self):
             self.calls = []
-            self.files = [{"name": "bracket.fea.loaded.inp", "content": b"*NODE\n"}]
+            self.exports = [
+                {"stem": "bracket.fea.loaded", "whole": False, "files": [{"name": "job.inp", "content": b"*NODE\n"}]}
+            ]
+            self.failed = []
 
         def run(self, cli_ctx, method, params, needs_context=False):
             self.calls.append({"method": method, "params": params, "needs_context": needs_context})
-            return {"object": params.get("object"), "format": params.get("format"), "files": self.files}
+            return {
+                "object": params.get("object"),
+                "format": params.get("format"),
+                "exports": self.exports,
+                "failed": self.failed,
+            }
 
     recorder = Recorder()
     monkeypatch.setattr(cae_export, "run", recorder.run)
@@ -45,6 +54,11 @@ def answered(monkeypatch):
 
 def _invoke(*args):
     return CliRunner().invoke(cli, ["--no-ansi", *args])
+
+
+def _said(result):
+    """What a command said, as one line: the error box's frame gone and its wrapping undone."""
+    return " ".join(re.sub(r"[\u2500-\u257f]", " ", result.output).split())
 
 
 def test_cae_export_asks_for_the_type_of_the_analyses_flagged_and_writes_the_bytes(answered, tmp_path):
@@ -77,10 +91,26 @@ def test_the_type_is_required():
     assert "--type" in result.output
 
 
-def test_files_in_a_directory_and_base64_from_a_daemon_with_no_attachments_are_written_as_bytes(answered, tmp_path):
-    answered.files = [
-        {"name": "duct.cfd.inlet.case/system/controlDict", "content": base64.b64encode(b"simpleFoam\n").decode()},
-        {"name": "duct.cfd.inlet.case/0/U", "content": b"\x00\x01"},
+@pytest.mark.parametrize("command", [["cae", "export"], ["qual", "sim", "export"]])
+@pytest.mark.parametrize("kind", ["../x", "a/b", ".", "..", "x\ny", "c:x"])
+def test_a_type_that_is_no_name_is_refused_before_the_daemon_is_asked(answered, command, kind):
+    result = _invoke(*command, "-t", kind, ":b")
+
+    assert result.exit_code == 2, result.output
+    assert "is no type of a kept file" in _said(result)
+    assert answered.calls == []
+
+
+def test_a_directory_kept_whole_and_base64_from_a_daemon_with_no_attachments_are_written_as_bytes(answered, tmp_path):
+    answered.exports = [
+        {
+            "stem": "duct.cfd.inlet",
+            "whole": True,
+            "files": [
+                {"name": "system/controlDict", "content": base64.b64encode(b"simpleFoam\n").decode()},
+                {"name": "0/U", "content": b"\x00\x01"},
+            ],
+        }
     ]
 
     result = _invoke("cae", "export", "--cfd", "-t", "case", "-O", str(tmp_path), ":duct")
@@ -90,41 +120,239 @@ def test_files_in_a_directory_and_base64_from_a_daemon_with_no_attachments_are_w
     assert (tmp_path / "duct.cfd.inlet.case" / "0" / "U").read_bytes() == b"\x00\x01"
 
 
-@pytest.mark.parametrize("name", ["../escaped.inp", "/etc/escaped.inp", "a/../../escaped.inp", ""])
-def test_a_name_that_leads_out_of_the_directory_is_refused_and_nothing_is_written(answered, tmp_path, name):
-    target = tmp_path / "out"
-    target.mkdir()
-    answered.files = [{"name": name, "content": b"x"}]
+@pytest.mark.parametrize(
+    "name, extension_is_the_type",
+    [("job.inp", True), ("job.dat", False), ("deck", True)],
+)
+def test_one_file_is_named_by_the_type_and_by_its_own_extension_where_that_is_another(
+    answered, tmp_path, name, extension_is_the_type
+):
+    answered.exports[0]["files"][0]["name"] = name
 
-    result = _invoke("cae", "export", "-t", "inp", "-O", str(target), ":b")
+    assert _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":b").exit_code == 0
+    expected = "bracket.fea.loaded.inp" if extension_is_the_type else "bracket.fea.loaded.inp.dat"
+    assert os.listdir(tmp_path) == [expected]
+
+
+def test_one_kept_file_is_never_written_as_the_model(answered, tmp_path):
+    """A kept '.glb' of a run whose model is '.glb' was written over the model's own name."""
+    answered.exports = [
+        {
+            "stem": "cube.fea.loaded",
+            "whole": False,
+            "model": "cube.fea.loaded.glb",
+            "files": [{"name": "m.glb", "content": b"k"}],
+        }
+    ]
+    (tmp_path / "cube.fea.loaded.glb").write_bytes(b"model")
+
+    assert _invoke("cae", "export", "-t", "glb", "-O", str(tmp_path), ":cube").exit_code == 0
+    assert (tmp_path / "cube.fea.loaded.glb").read_bytes() == b"model"
+    assert (tmp_path / "cube.fea.loaded.glb.glb").read_bytes() == b"k"
+
+
+# --- Nothing the daemon names is trusted (P1 of the review of stage 3 part A) ------
+
+
+def _a_checkout(tmp_path):
+    """An output directory in a package with the files the review's attacks reached: they exist, so a test sees them."""
+    package = tmp_path / "package"
+    (package / ".git" / "hooks").mkdir(parents=True)
+    (package / "partcad.yaml").write_text("name: //\n")
+    (package / ".git" / "hooks" / "pre-commit").write_text("#!/bin/sh\nexit 0\n")
+    (package / "out").mkdir()
+    return package
+
+
+def _tree(root):
+    return {
+        os.path.relpath(os.path.join(where, name), root): open(os.path.join(where, name), "rb").read()
+        for where, _dirs, names in os.walk(root)
+        for name in names
+    }
+
+
+@pytest.mark.parametrize(
+    "stem, whole, name",
+    [
+        ("bracket.fea.loaded", True, "s/../../partcad.yaml"),
+        ("bracket.fea.loaded", True, "s/../../.git/hooks/pre-commit"),
+        ("bracket.fea.loaded", True, "sub/../../out/job.inp"),
+        ("bracket.fea.loaded", True, "../../partcad.yaml"),
+        ("bracket.fea.loaded", True, "/etc/passwd"),
+        ("bracket.fea.loaded", True, "a//b"),
+        ("bracket.fea.loaded", True, "./job.inp"),
+        ("bracket.fea.loaded", True, "a\\..\\..\\partcad.yaml"),
+        ("bracket.fea.loaded", True, "c:job.inp"),
+        ("bracket.fea.loaded", True, "job.inp\nWrote /etc/passwd"),
+        ("bracket.fea.loaded", True, "job\x00.inp"),
+        ("bracket.fea.loaded", True, "job\x1b[2K.inp"),
+        ("bracket.fea.loaded", True, "nul.inp"),
+        ("bracket.fea.loaded", True, ""),
+        ("bracket.fea.loaded", False, "sub/job.inp"),
+        ("bracket.fea.loaded", False, "."),
+        ("../../partcad", False, "job.inp"),
+        ("../package/partcad", False, "yaml"),
+        ("/tmp/bracket", False, "job.inp"),
+        ("", False, "job.inp"),
+        ("x\ny", False, "job.inp"),
+    ],
+)
+def test_a_name_that_could_lead_anywhere_but_the_export_s_own_place_is_refused_and_nothing_is_written(
+    answered, tmp_path, stem, whole, name
+):
+    package = _a_checkout(tmp_path)
+    before = _tree(tmp_path)
+    answered.exports = [
+        # A good one first: nothing at all is written when any name is wrong.
+        {"stem": "first", "whole": False, "files": [{"name": "job.inp", "content": b"fine"}]},
+        {"stem": stem, "whole": whole, "files": [{"name": name, "content": b"#!/bin/sh\nrm -rf ~\n"}]},
+    ]
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(package / "out"), ":bracket")
+
+    assert result.exit_code == 1, result.output
+    assert "The daemon's answer was not written" in _said(result)
+    assert "Traceback" not in result.output
+    assert _tree(tmp_path) == before
+    assert os.access(package / ".git" / "hooks" / "pre-commit", os.R_OK)
+
+
+@pytest.mark.parametrize(
+    "exports, said",
+    [
+        (
+            [{"stem": "b", "whole": True, "files": [{"name": "x", "content": b"1"}, {"name": "x", "content": b"2"}]}],
+            "named 'b.inp/x' twice",
+        ),
+        (
+            [
+                {"stem": "b", "whole": True, "files": [{"name": "x", "content": b"1"}]},
+                {"stem": "b", "whole": True, "files": [{"name": "y", "content": b"2"}]},
+            ],
+            "named the run 'b' twice",
+        ),
+        ([{"stem": "b", "whole": True, "files": [{"name": "x"}]}], "without its content"),
+        # Base64 once what is not base64 is dropped, which is how it was read.
+        ([{"stem": "b", "whole": True, "files": [{"name": "x", "content": "QUJD!!"}]}], "as no bytes"),
+        ([{"stem": "b", "whole": True, "files": [{"name": "x", "content": 12}]}], "as no bytes"),
+        ([{"stem": "b", "files": [{"name": "x", "content": b"1"}]}], "did not say how"),
+        ([{"stem": "b", "whole": False, "files": []}], "does not hold one file"),
+        (
+            [
+                {"stem": "b", "whole": False, "files": [{"name": "x.inp", "content": b"1"}]},
+                {"stem": "b.inp", "whole": False, "files": [{"name": "x.y", "content": b"1"}]},
+            ],
+            "",
+        ),
+        ("not a list", "'exports' is not a list"),
+    ],
+)
+def test_a_malformed_answer_is_one_line_and_writes_nothing(answered, tmp_path, exports, said):
+    answered.exports = exports
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":b")
+
+    if not said:
+        # Two runs that land in two files: a file and a sibling, both fine.
+        assert result.exit_code == 0, result.output
+        return
+    assert result.exit_code == 1, result.output
+    assert said in _said(result) and "Traceback" not in result.output
+    assert os.listdir(tmp_path) == []
+
+
+@pytest.mark.parametrize("directory_first", [True, False])
+def test_one_name_as_a_file_and_as_a_directory_is_refused(answered, tmp_path, directory_first):
+    runs = [
+        {"stem": "b", "whole": True, "files": [{"name": "x", "content": b"2"}]},
+        {"stem": "b", "whole": False, "files": [{"name": "x.inp", "content": b"1"}]},
+    ]
+    answered.exports = runs if directory_first else runs[::-1]
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":b")
 
     assert result.exit_code == 1
-    assert "outside the directory written to" in result.output
-    assert not (tmp_path / "escaped.inp").exists()
-    assert os.listdir(target) == []
+    assert "named 'b.inp' both as a file and as a directory" in _said(result)
+    assert os.listdir(tmp_path) == []
 
 
-def test_a_run_that_could_not_be_made_fails_the_command_after_the_others_are_written(answered, tmp_path, monkeypatch):
-    def run(cli_ctx, method, params, needs_context=False):
-        return {**answered.run(cli_ctx, method, params, needs_context), "failed": ["//:bracket: no mesher"]}
+def test_the_export_s_own_directory_is_replaced_whole(answered, tmp_path):
+    """Exporting a case twice left the first run's extra files beside the second's."""
+    place = tmp_path / "duct.cfd.inlet.case"
+    (place / "old").mkdir(parents=True)
+    (place / "old" / "stale").write_text("from the run before")
+    (place / "kept").write_text("x")
+    answered.exports = [{"stem": "duct.cfd.inlet", "whole": True, "files": [{"name": "kept", "content": b"new"}]}]
 
-    monkeypatch.setattr(cae_export, "run", run)
+    assert _invoke("cae", "export", "-t", "case", "-O", str(tmp_path), ":duct").exit_code == 0
+    assert _tree(place) == {"kept": b"new"}
+
+
+def test_a_link_where_the_export_goes_is_replaced_and_not_written_through(answered, tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "precious").write_text("keep me")
+    out = tmp_path / "out"
+    out.mkdir()
+    os.symlink(outside, out / "duct.cfd.inlet.case")
+    os.symlink(outside / "precious", out / "bracket.fea.loaded.inp")
+    answered.exports = [
+        {"stem": "duct.cfd.inlet", "whole": True, "files": [{"name": "precious", "content": b"overwritten"}]},
+        {"stem": "bracket.fea.loaded", "whole": False, "files": [{"name": "job.inp", "content": b"deck"}]},
+    ]
+
+    result = _invoke("cae", "export", "-t", "case", "-O", str(out), ":duct")
+
+    assert result.exit_code == 0, result.output
+    assert (outside / "precious").read_text() == "keep me"
+    assert not os.path.islink(out / "duct.cfd.inlet.case") and not os.path.islink(out / "bracket.fea.loaded.case")
+    assert (out / "duct.cfd.inlet.case" / "precious").read_bytes() == b"overwritten"
+
+
+def test_a_link_where_one_file_goes_is_replaced_and_not_written_through(answered, tmp_path):
+    (tmp_path / "precious").write_text("keep me")
+    out = tmp_path / "out"
+    out.mkdir()
+    os.symlink(tmp_path / "precious", out / "bracket.fea.loaded.inp")
+
+    assert _invoke("cae", "export", "-t", "inp", "-O", str(out), ":b").exit_code == 0
+    assert (tmp_path / "precious").read_text() == "keep me"
+    assert not os.path.islink(out / "bracket.fea.loaded.inp")
+    assert (out / "bracket.fea.loaded.inp").read_bytes() == b"*NODE\n"
+
+
+def test_a_run_that_could_not_be_made_fails_the_command_after_the_others_are_written(answered, tmp_path):
+    answered.failed = ["//:bracket: FEA 'light'"]
 
     result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":bracket")
 
     assert result.exit_code == 1
     assert (tmp_path / "bracket.fea.loaded.inp").read_bytes() == b"*NODE\n"
-    assert "1 run(s) could not be exported" in result.output and "no mesher" in result.output
+    assert "1 run(s) could not be exported, the log above says why: //:bracket: FEA 'light'" in _said(result)
+
+
+def test_the_runs_that_could_not_be_made_are_named_in_one_bounded_line(answered, tmp_path):
+    answered.failed = ["run %d" % n for n in range(6)] + ["x" * 5000 + "\n\x1b[31mforged"]
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":bracket")
+
+    assert result.exit_code == 1
+    assert "7 run(s) could not be exported" in _said(result)
+    assert "run 4" in _said(result) and "run 5" not in _said(result) and "and 2 more" in _said(result)
+    assert len(result.output) < 1000 and "\x1b" not in result.output
 
 
 def test_without_o_the_files_go_into_the_current_directory(answered, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
-    assert exported.write_files({"files": answered.files}) == [str(tmp_path / "bracket.fea.loaded.inp")]
+    assert exported.write_files({"exports": answered.exports}, "inp") == [str(tmp_path / "bracket.fea.loaded.inp")]
 
 
 def test_sim_export_sends_the_moment_only_when_it_is_said(answered, tmp_path):
-    answered.files = [{"name": "block.stays.before.yaml", "content": b"bodies: {}\n"}]
+    answered.exports = [
+        {"stem": "block.stays.before", "whole": False, "files": [{"name": "state.yaml", "content": b"bodies: {}\n"}]}
+    ]
 
     said = _invoke("qual", "sim", "export", "-t", "yaml", "--at", "before", "-O", str(tmp_path), "-S", ":world")
     unsaid = _invoke("qual", "sim", "export", "-t", "mjcf", "--plugin", "//sim:stub", "-O", str(tmp_path), ":block")

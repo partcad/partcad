@@ -313,6 +313,11 @@ def sandbox_note(ctx, impl) -> str:
     return "\n" + note if note else ""
 
 
+def _megabytes(size) -> str:
+    """'size' bytes as a message says it: '60.0 MB'."""
+    return "%.1f MB" % (float(size) / (1024 * 1024))
+
+
 def _held_by_current_task(shape) -> bool:
     """Whether the task this is called from holds 'shape.locked()' already.
 
@@ -4055,6 +4060,7 @@ class Shape(ShapeConfiguration):
         output_dir=None,
         scenario: Optional[str] = None,
         impl_params: Optional[dict] = None,
+        kept_files: bool = False,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -4081,6 +4087,10 @@ class Shape(ShapeConfiguration):
                 value of the wrong type or out of bounds is a 'CaeConfigError')
                 and then over everything else, 'kwargs' included. See
                 'partcad.implementation_parameters'.
+            kept_files: Whether the run's record has to hold its kept files,
+                which an export of one needs: a cached answer whose record was
+                too large to cache whole holds the model and the manifest only,
+                and is run again for this (see 'partcad.records').
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
 
@@ -4133,7 +4143,18 @@ class Shape(ShapeConfiguration):
 
         try:
             result = await self._analysis_run_async(
-                ctx, analysis, chosen, config, project, options_project, format_name, filepath, output_dir, kwargs
+                ctx,
+                analysis,
+                chosen,
+                config,
+                project,
+                options_project,
+                format_name,
+                filepath,
+                output_dir,
+                kwargs,
+                # Only when an export asks: a run is otherwise asked as it was.
+                **({"kept_files": True} if kept_files else {}),
             )
         except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable):
             # Neither is the implementation failing, and neither gets the
@@ -4173,6 +4194,7 @@ class Shape(ShapeConfiguration):
         filepath,
         output_dir,
         kwargs: dict,
+        kept_files: bool = False,
     ) -> dict:
         """`analyze_async` once it knows what to run and who runs it.
 
@@ -4305,11 +4327,21 @@ class Shape(ShapeConfiguration):
                     records.empty(record)
                     # The model goes in the record too, which is the whole answer:
                     # read back, it is put where this call asked for it.
-                    held = records.model_in(record, os.path.splitext(final_filepath)[1])
+                    held = os.path.basename(records.model_in(record, os.path.splitext(final_filepath)[1]))
                     result = await cache_artifacts.restore_async(cache, artifact, directory=record)
-                    cached = result is not None and os.path.isfile(held)
+                    cached = result is not None and records.is_kept_file(record, held)
+                    if cached and result.pop(cache_artifacts.LEFT_OUT_KEY, False) and kept_files:
+                        # Cached without the files it kept, which were too large
+                        # for it: the model and the findings are the answer to
+                        # the analysis, and an export of a kept file runs again.
+                        pc_logging.info(
+                            "%s:%s: the files the %s run kept were not cached with it, so it is run again for them"
+                            % (self.project_name, self.name, analysis.upper())
+                        )
+                        cached = False
                     if cached:
-                        shutil.copyfile(held, final_filepath)
+                        with records.open_kept(record, held) as model, open(final_filepath, "wb") as copy:
+                            shutil.copyfileobj(model, copy)
                     else:
                         result = None
                         records.empty(record)
@@ -4334,10 +4366,31 @@ class Shape(ShapeConfiguration):
                         )
                     written = os.path.exists(final_filepath)
                     if written and not cached:
-                        shutil.copyfile(final_filepath, held)
+                        # Into the record without following whatever the
+                        # implementation left where it goes ('records.put').
+                        records.put(record, held, final_filepath)
                         # Only an answer is remembered: everything that failed has
-                        # raised by now (see 'partcad.cache_artifacts').
-                        await cache_artifacts.store_async(cache, artifact, result, directory=record)
+                        # raised by now (see 'partcad.cache_artifacts'). The model
+                        # and the manifest always; what the run kept with them
+                        # where the whole record fits a cache entry.
+                        stored = await cache_artifacts.store_async(
+                            cache, artifact, result, directory=record, essential=(held, records.MANIFEST)
+                        )
+                        if stored == cache_artifacts.PARTIAL:
+                            limit, setting = cache_artifacts.entry_limit(cache)
+                            pc_logging.warning(
+                                "%s:%s: the %s run's record is %s, more than the %s a cache entry may be%s: the "
+                                "model and the findings are cached, and the files it kept are not - an export of "
+                                "one runs the analysis again"
+                                % (
+                                    self.project_name,
+                                    self.name,
+                                    analysis.upper(),
+                                    _megabytes(cache_artifacts.directory_size(record)),
+                                    _megabytes(limit),
+                                    " ('%s')" % setting if setting else "",
+                                )
+                            )
 
         if not written:
             # The meta-wrapper reports what the script returned and does not look
@@ -4353,6 +4406,14 @@ class Shape(ShapeConfiguration):
                 % (analysis.upper(), self.project_name, self.name, final_filepath)
             )
         output.report_messages(result, "%s:%s" % (self.project_name, self.name))
+        # A manifest that is not one keeps nothing; the analysis's own answer
+        # stands, and the implementation is named for whoever has to fix it.
+        kept = records.read(record)
+        if kept.get("problem"):
+            pc_logging.warning(
+                "%s:%s: the record '%s:%s' wrote keeps nothing: %s"
+                % (self.project_name, self.name, options_project.name, format_name, kept["problem"])
+            )
 
         return {
             "object": "%s:%s" % (self.project_name, self.name),
@@ -4367,7 +4428,7 @@ class Shape(ShapeConfiguration):
             # What the run kept for an export, by type, and where its record is
             # on this machine - which is the daemon's to read, and is taken out
             # of what a client is answered with (see 'records.KEY').
-            "kept": sorted(records.read(record)["kept"]),
+            "kept": sorted(kept["kept"]),
             records.KEY: record,
             # Without the sketches: they are geometry for the sandbox, and a
             # client -- the CLI's '--json', the IDE's tab -- is told where each

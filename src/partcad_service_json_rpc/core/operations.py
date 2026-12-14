@@ -17,6 +17,7 @@ import asyncio
 import hashlib
 import math
 import os
+import re
 import traceback
 from pathlib import Path
 from urllib.parse import urlparse
@@ -2624,23 +2625,24 @@ def qual_sim_export(session, params):
     way ``pc qual test --simulation -f`` does - run with its declared plugin or
     with ``plugin``, and ``impl_params`` as parameters of the plugin for this
     run. Each is run, or read back from the cache when nothing it depends on has
-    changed, and the answer is every file of ``format`` it kept, as attachments
-    under ``files``, each named for a client to write it under
-    (``<object>.<simulation>.<extension>``).
+    changed, and the answer is every file of ``format`` it kept, under
+    ``exports``: one entry per run, with the stem its files are written under
+    and each file's name and bytes (see 'cae_export').
 
     Two types are every run's: ``yaml`` and ``json``, the state it started from
     or ended at - ``at``, ``before`` or ``after`` (the default) - written the way
     ``pc qual test --simulation --before|--after`` writes it, by the same code
-    (``partcad_utils.simulation_state``), as ``<object>.<simulation>.<at>.<type>``.
+    (``partcad_utils.simulation_state``): one file, which a client writes as
+    ``<object>.<simulation>.<at>.<type>``.
     Every other type is one the plugin keeps, declared by its ``keeps:``: one it
     does not keep is refused as a ``USAGE_ERROR`` naming the ones it does, before
     anything is run (specification 8).
 
     An export judges nothing: a validation that did not hold is no failure of
-    this, and writes no qualification receipt. A run that failed is said, and
-    nothing of it is answered but the sentence, under ``failed``: a run that did
-    not happen is no finding, and a client exits non-zero over it, after
-    writing what the others kept. No path on this machine is taken or returned
+    this, and writes no qualification receipt. A run that failed is said once,
+    where it failed, and named under ``failed``: a run that did not happen is no
+    finding, and a client exits non-zero over it, after writing what the others
+    kept. No path on this machine is taken or returned
     (specification 20).
     """
     import asyncio
@@ -2654,8 +2656,9 @@ def qual_sim_export(session, params):
     from partcad import simulation as pc_simulation
 
     fmt = params.get("format")
-    if not fmt:
-        raise JsonRpcError(USAGE_ERROR, "Name the type of file to export with '-t'")
+    refused = _export_type_problem(pc, fmt)
+    if refused:
+        raise JsonRpcError(USAGE_ERROR, refused)
     state = fmt in simulation_state.FORMATS
     at = params.get("at")
     if at is not None and not state:
@@ -2739,45 +2742,46 @@ def qual_sim_export(session, params):
             )
         )
 
-    files = []
+    exports = []
     failed = []
     for result in results:
-        stem = "%s.%s" % (object_name.replace("/", "_"), result.name.replace("/", "_"))
+        stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", result.name))
+        where = "%s: the simulation '%s'" % (result.object_name, result.name)
         if result.error is not None:
-            failed.append("%s: the simulation '%s' failed: %s" % (result.object_name, result.name, result.error))
-            pc.logging.error(failed[-1])
+            # Said where it failed ('simulation.simulate_async'); named here.
+            failed.append(where)
             continue
         if state:
             moment = (result.result or {}).get(at)
             if moment is None:
-                pc.logging.warning(
-                    "%s: the simulation '%s' has no '%s': its plugin reported none"
-                    % (result.object_name, result.name, at)
-                )
+                pc.logging.warning("%s has no '%s': its plugin reported none" % (where, at))
                 continue
-            files.append(
+            exports.append(
                 {
-                    "name": "%s.%s.%s" % (stem, at, fmt),
-                    "content": simulation_state.text(moment, fmt).encode("utf-8"),
+                    "stem": "%s.%s" % (stem, at),
+                    "whole": False,
+                    "files": [
+                        {"name": "state.%s" % fmt, "content": simulation_state.text(moment, fmt).encode("utf-8")}
+                    ],
                 }
             )
             continue
         manifest = pc.records.read(result.record)
-        kept_files = pc.records.files_of(result.record, manifest, fmt)
-        if not kept_files:
+        kept, problems = pc.records.files_of(result.record, manifest, fmt)
+        layout = pc.records.exported(stem, fmt, kept) if kept else None
+        answer = _exported_run(pc, result.record, layout, where) if layout else None
+        for problem in problems:
+            pc.logging.warning("%s: not handed out: %s" % (where, problem))
+        if answer is None:
             pc.logging.warning(
-                "%s: %s: %s"
-                % (
-                    result.object_name,
-                    result.name,
-                    pc.records.not_written(fmt, manifest["kept"], "'%s'" % result.plugin_name),
-                )
+                "%s: %s" % (where, pc.records.not_written(fmt, manifest["kept"], "'%s'" % result.plugin_name, problems))
             )
             continue
-        files.extend(_attachments(pc.records.exported_names(stem, fmt, kept_files)))
-    for entry in files:
-        pc.logging.info("%s: %s" % (_qualified(package, object_name), entry["name"]))
-    return {"object": _qualified(package, object_name), "format": fmt, "files": files, "failed": failed}
+        exports.append(answer)
+    for export in exports:
+        for item in export["files"]:
+            pc.logging.info("%s: %s.%s: %s" % (_qualified(package, object_name), export["stem"], fmt, item["name"]))
+    return {"object": _qualified(package, object_name), "format": fmt, "exports": exports, "failed": failed}
 
 
 def _plugin_params(params) -> dict:
@@ -6061,6 +6065,8 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
             scenario=scenario.name,
             # Only when there are any, so that a shape that predates them is asked as it always was.
             **({"impl_params": impl_params} if impl_params else {}),
+            # An export reads the files the run kept, which a cached answer may not hold.
+            **({"kept_files": True} if record else {}),
         )
     except pc.cae.CaeConfigError as e:
         # The scenario is wrong: the sentence names it, and is what the tab
@@ -6113,19 +6119,43 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
 RECORD_KEY = "record"
 
 
-def _attachments(files) -> list:
-    """Files to hand back as the answer's attachments: '[{"name", "content"}]', each read whole.
+def _exported_run(pc, record, layout, where):
+    """One run's export as a client is answered with it, the files read from 'record' as 'records.read_kept' reads them.
 
-    'files' is '[(name, path)]', 'name' the relative name a client writes it
-    under. Bytes, never a path: the daemon may be on another machine, so a file
-    crosses as its content (specification 20), and a client that reads no
-    attachments is sent base64 under the same key (see 'partcad_utils.framing').
+    '{"stem", "whole", "files": [{"name", "content"}]}' (and "model", the name
+    the run's model has beside it, which a client does not write over): bytes,
+    never a path - the daemon may be on another machine, so a file crosses as
+    its content (specification 20), and a client that reads no attachments is
+    sent base64 under the same key (see 'partcad_utils.framing'). A file that
+    is not a regular file reached through no link by the time it is read is
+    left out and said; None where nothing is left.
     """
-    attached = []
-    for name, path in files:
-        with open(path, "rb") as f:
-            attached.append({"name": name, "content": f.read()})
-    return attached
+    files = []
+    for name, held in layout["files"]:
+        data = pc.records.read_kept(record, held)
+        if data is None:
+            pc.logging.warning(
+                "%s: '%s' is not handed out: it is no longer a regular file reached through no link" % (where, held)
+            )
+            continue
+        files.append({"name": name, "content": data})
+    if not files or (not layout["whole"] and len(files) != 1):
+        return None
+    answer = {key: layout[key] for key in ("stem", "whole", "model") if key in layout}
+    answer["files"] = files
+    return answer
+
+
+def _export_type_problem(pc, fmt):
+    """The refusal of an export type that is no type's name, or None."""
+    if not fmt:
+        return "Name the type of file to export with '-t'"
+    from partcad_utils import exported_names
+
+    reason = exported_names.kind_problem(fmt)
+    if reason is not None:
+        return "%r is no type of a kept file: %s" % (fmt, reason)
+    return None
 
 
 def _requested_analyses(pc, shape, path, params) -> list:
@@ -6166,21 +6196,29 @@ def cae_export(session, params):
     ``implementation`` and ``impl_params`` as there - or read back from the
     cache when nothing it depends on has changed, and what its implementation
     kept in its record of ``format`` (see 'partcad.records') is answered with:
-    every file of that type, as attachments under ``files``, each with the name
-    a client writes it under (``<part>.<analysis>.<scenario>.<extension>``, or a
-    directory of that name for a type kept as several files or as a directory).
+    under ``exports``, one entry per run, with the stem its files are written
+    under and each file's name and bytes (see '_exported_run' and
+    'partcad_utils.exported_names', which a client composes the names it writes
+    out of).
 
     An export judges nothing: a finding of the analysis is no failure of this,
     and its run's verdict is ``pc cae <analysis>``'s to give. A run that produced
-    nothing is: it is said, and nothing of it is answered.
+    nothing is: it is said once, in the log, and named under ``failed``.
 
-    A type the implementation does not keep - declared by its ``keeps:`` - is
-    refused as a ``USAGE_ERROR`` naming the types it does keep, before anything
-    is run (specification 8). One it keeps and that the run did not write is
-    said, as an answer rather than a failure of the run. No path on this
-    machine is taken or returned (specification 20).
+    Before anything runs, every run is held to what it can answer: its
+    implementation resolves (as ``pc cae <analysis>`` resolves it, and is refused
+    with the same sentence), takes the parameters ``impl_params`` gives it, and
+    keeps the type - declared by its ``keeps:``; a type it does not keep is
+    refused as a ``USAGE_ERROR`` naming the types it does (specification 8).
+    With no analysis named, the runs whose implementations keep the type are
+    exported and the others said at INFO; only when none does is it refused.
+    One it keeps and that the run did not write is said, as an answer rather
+    than a failure of the run. No path on this machine is taken or returned
+    (specification 20).
     """
     import asyncio
+
+    from partcad import implementation_parameters
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -6188,8 +6226,9 @@ def cae_export(session, params):
     pc = session.partcad
 
     fmt = params.get("format")
-    if not fmt:
-        raise JsonRpcError(USAGE_ERROR, "Name the type of file to export with '-t'")
+    refused = _export_type_problem(pc, fmt)
+    if refused:
+        raise JsonRpcError(USAGE_ERROR, refused)
 
     resolved = _resolve_object(ctx, pc, params)
     if resolved is None:
@@ -6200,6 +6239,7 @@ def cae_export(session, params):
     if shape is None:
         raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
 
+    named_analyses = [analysis for analysis in params.get("analyses") or () if analysis]
     analyses = _requested_analyses(pc, shape, path, params)
     runs = []
     for analysis in analyses:
@@ -6226,49 +6266,80 @@ def cae_export(session, params):
             "%s declares no scenario '%s' in %s" % (path, params.get("scenario"), ", ".join(analyses)),
         )
 
-    # What each implementation keeps, before anything runs: a type it does not
-    # keep is refused with the ones it does (specification 8).
-    for analysis, scenario, _ in runs:
+    # Before anything runs: who answers each run, the parameters '-I' gives it,
+    # and whether it keeps the type at all (specification 8).
+    keeping, not_keeping = [], []
+    for analysis, scenario, impl_params in runs:
+        named = pc.cae.titled(analysis, None if scenario.legacy else scenario.name)
         try:
             project, format_name = shape._analysis_implementation(
                 ctx, analysis, params.get("implementation") or None, declared=scenario.implementation
             )
+            # As 'pc cae <analysis>' resolves it, so that a missing
+            # implementation is refused with the sentence that command says.
+            shape.analysis_getopts(ctx, analysis, format_name, ctx.get_project(package), None, project, None, scenario)
         except Exception as e:  # pylint: disable=broad-except
-            raise JsonRpcError(USAGE_ERROR, "%s: the %s implementation could not be resolved: %s" % (path, analysis, e))
+            raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, named, e))
+        who = "'%s:%s'" % (project.name, format_name)
+        if impl_params:
+            try:
+                implementation_parameters.check(
+                    implementation_parameters.declarations(project, format_name),
+                    impl_params,
+                    who.strip("'"),
+                    error=ValueError,
+                )
+            except ValueError as e:
+                raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, named, e)) from e
         kept = pc.records.kept_by(project, format_name, pc.output.CAE)
-        if fmt not in kept:
-            raise JsonRpcError(USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s:%s'" % (project.name, format_name)))
+        if fmt in kept:
+            keeping.append((analysis, scenario, impl_params, named))
+        else:
+            not_keeping.append((named, pc.records.not_kept(fmt, kept, who)))
+    if not_keeping and (named_analyses or not keeping):
+        raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, not_keeping[0][0], not_keeping[0][1]))
+    for named, refusal in not_keeping:
+        # No analysis asked for: the ones that keep it are exported.
+        pc.logging.info("%s: %s: not exported: %s" % (path, named, refusal))
 
-    files = []
-    # What could not be run, said: a run that did not happen is no finding, and
+    exports = []
+    # What could not be run, named: a run that did not happen is no finding, and
     # the client exits non-zero over it once it has written what the others kept.
+    # Its reason is in the log already, said once where it was caught.
     failed = []
     with pc.logging.Process("Export", package, object_name):
-        for analysis, scenario, impl_params in runs:
+        for analysis, scenario, impl_params, named in keeping:
             # A safe point (see 'cancellation'): between one solver run and the next.
             cancellation.check()
             entry = asyncio.run(
                 _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params, record=True)
             )
-            named = pc.cae.titled(analysis, None if scenario.legacy else scenario.name)
             if entry["error"] is not None:
-                failed.append(entry["error"])
-                pc.logging.error(entry["error"])
+                failed.append("%s: %s" % (path, named))
                 continue
             record = entry.get(RECORD_KEY)
             manifest = pc.records.read(record)
-            kept_files = pc.records.files_of(record, manifest, fmt)
-            if not kept_files:
+            kept, problems = pc.records.files_of(record, manifest, fmt)
+            stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
+            model = "%s.%s" % (stem, entry["extension"]) if entry.get("extension") else None
+            layout = pc.records.exported(stem, fmt, kept, model=model) if kept else None
+            answer = _exported_run(pc, record, layout, "%s: %s" % (path, named)) if layout else None
+            for problem in problems:
+                pc.logging.warning("%s: %s: not handed out: %s" % (path, named, problem))
+            if answer is None:
                 pc.logging.warning(
                     "%s: %s: %s"
-                    % (path, named, pc.records.not_written(fmt, manifest["kept"], "'%s'" % entry["implementation"]))
+                    % (
+                        path,
+                        named,
+                        pc.records.not_written(fmt, manifest["kept"], "'%s'" % entry["implementation"], problems),
+                    )
                 )
                 continue
-            stem = object_name.replace("/", "_") + pc.cae.model_suffix(analysis, scenario)
-            for name, _ in pc.records.exported_names(stem, fmt, kept_files):
-                pc.logging.info("%s: %s: %s" % (path, named, name))
-            files.extend(pc.records.exported_names(stem, fmt, kept_files))
-    return {"object": path, "format": fmt, "files": _attachments(files), "failed": failed}
+            for item in answer["files"]:
+                pc.logging.info("%s: %s: %s" % (path, named, item["name"]))
+            exports.append(answer)
+    return {"object": path, "format": fmt, "exports": exports, "failed": failed}
 
 
 def cae_list(session, params):
@@ -8365,7 +8436,9 @@ def render_inline(session, params):
     another machine, and the client decides where the file is kept -- the IDE
     holds it in a temporary file of its own until the user saves it somewhere.
     What comes back is the bytes, the file name PartCAD chose, and its
-    extension, which is what says how to show it -- and, where the
+    extension, which is what says how to show it; under ``beside``, every other
+    file the type wrote, named as that one refers to it (a glTF's ``.bin``
+    beside its ``.json``) -- and, where the
     implementation says, the viewpoint the picture was drawn from
     (``viewport``: ``viewport_origin`` and ``viewport_up``, whoever chose them),
     and the section it was cut to, normalized, or None. The bytes go as an
@@ -8473,14 +8546,27 @@ def render_inline(session, params):
             )
         # Found rather than predicted: which extension a file type writes, and
         # under which name, is the implementation's configuration to decide.
-        # One render writes one file; the newest is taken should an
-        # implementation leave something beside it.
-        written = [os.path.join(root, file) for root, _, files in os.walk(directory) for file in files]
+        # Every file the type wrote is answered with (specification 9): a glTF
+        # is its '.json' and the '.bin' it refers to. The one 'filename' and
+        # 'content' name - what the IDE shows - is the file the type is written
+        # as, where the others sit beside it.
+        written = sorted(
+            os.path.join(root, file)
+            for root, _, files in os.walk(directory)
+            for file in files
+            if os.path.isfile(os.path.join(root, file)) and not os.path.islink(os.path.join(root, file))
+        )
         if not written:
             raise JsonRpcError(USAGE_ERROR, "No %s file was produced for %s; the log says why." % (fmt, path))
-        filepath = max(written, key=os.path.getmtime)
+        filepath = _inline_main_file(pc, ctx, shape, fmt, options_package, directory, verb, written)
         with open(filepath, "rb") as f:
             content = f.read()
+        beside = []
+        for item in written:
+            if item != filepath:
+                with open(item, "rb") as f:
+                    name = os.path.relpath(item, os.path.dirname(filepath)).replace(os.sep, "/")
+                    beside.append({"name": name, "content": f.read()})
     finally:
         shutil.rmtree(directory, ignore_errors=True)
 
@@ -8495,9 +8581,27 @@ def render_inline(session, params):
         "filename": filename,
         "extension": os.path.splitext(filename)[1].lstrip(".").lower(),
         "content": content,
+        # Every other file the type wrote, each by its name relative to the one
+        # above - which refers to them by it - and only where there are any.
+        **({"beside": beside} if beside else {}),
         "viewport": viewport if isinstance(viewport, dict) else None,
         "section": section,
     }
+
+
+def _inline_main_file(pc, ctx, shape, fmt, options_package, directory, verb, written):
+    """Which of the files 'written' into 'directory' is the file type's own: where PartCAD puts it, else the newest."""
+    try:
+        options_project = ctx.get_project(options_package) if options_package else None
+        _impl, expected = shape.output_getopts(
+            ctx, fmt, options_project=options_project, output_dir=directory, **({"verb": verb} if verb else {})
+        )
+        expected = os.path.abspath(expected)
+        if expected in written:
+            return expected
+    except Exception as e:  # pylint: disable=broad-except
+        pc.logging.debug("Which file of %s is the type's own is not known: %s" % (fmt, e))
+    return max(written, key=os.path.getmtime)
 
 
 def _compound(pc, params) -> bool:

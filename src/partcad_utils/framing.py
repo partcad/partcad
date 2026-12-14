@@ -89,18 +89,23 @@ class Peer:
         self.attachments = attachments
 
 
-def as_bytes(value) -> Optional[bytes]:
+def as_bytes(value, strict: bool = False) -> Optional[bytes]:
     """A file a message carried, whichever way it was carried.
 
     ``bytes`` when it came as an attachment, base64 text when the peer wrote
     none -- an older daemon, or a transport without them -- and ``None`` for no
-    file at all.
+    file at all. ``strict`` refuses text that is not base64 through and through
+    (``binascii.Error``) and anything that is neither (``TypeError``), where
+    the default drops what is not base64 and decodes the rest: a client writing
+    what a daemon sent writes those bytes or none.
     """
     if value is None:
         return None
     if isinstance(value, _BINARY):
         return bytes(value)
-    return base64.b64decode(value)
+    if strict and not isinstance(value, str):
+        raise TypeError("a file is bytes or base64 text, not %s" % type(value).__name__)
+    return base64.b64decode(value, validate=strict)
 
 
 def _unserializable(value):

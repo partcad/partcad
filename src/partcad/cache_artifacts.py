@@ -134,7 +134,22 @@ from .cache_hash import CacheHash
 
 # Bumped whenever what is stored under 'ARTIFACT_KEY' changes meaning: a stale
 # entry is then never looked up again rather than read back under new rules.
+#
+# Not bumped when an analysis's entry went from the model as 'files/model' to
+# the record's directory, the model in it as 'directory/partcad-model<ext>'
+# (stage 3 of docs/design/export-and-render.md): every analysis's and every
+# simulation's key moved anyway, because the record writer ('wrappers/record.py')
+# is one of the wrappers every such key covers ('source_key.wrappers_key'), so
+# no entry of the old layout is ever looked up under a key of the new. A change
+# of layout that moves no key is what this number is for.
 VERSION = 1
+
+# What a stored result carries when the directory it came with was too large
+# for any tier and only its 'essential' files were stored with it (see
+# 'store_async'): a reader that needs the rest runs again.
+LEFT_OUT_KEY = "__directory_left_out__"
+# What 'store_async' answers when it stored only the essential files.
+PARTIAL = "partial"
 
 # Stands for the directory a run wrote into, inside a stored result.
 DIRECTORY_PLACEHOLDER = "@@partcad-artifact-directory@@"
@@ -427,30 +442,46 @@ def _directory_files(directory: str) -> list:
 
 def _limit(cache) -> int:
     """The largest entry any tier of 'cache' would take, or 0 for no limit."""
-    limits = [backend.max_entry_size for backend in cache.backends]
-    if not limits or any(not limit for limit in limits):
-        return 0
-    return max(limits)
+    return entry_limit(cache)[0]
 
 
-def _pack(result: dict, files: dict, directory: Optional[str], limit: int) -> bytes:
+def entry_limit(cache) -> tuple:
+    """'(bytes, setting)': the largest entry any tier of 'cache' takes, and the setting that says so; '(0, None)' for none."""
+    limits = [(backend.max_entry_size, getattr(backend, "max_entry_size_setting", None)) for backend in cache.backends]
+    if not limits or any(not limit for limit, _setting in limits):
+        return 0, None
+    return max(limits, key=lambda item: item[0])
+
+
+def directory_size(directory: str) -> int:
+    """How many bytes the regular files under 'directory' hold: what storing it whole would pack."""
+    total = 0
+    for relative in _directory_files(directory):
+        try:
+            total += os.lstat(os.path.join(directory, relative)).st_size
+        except OSError:
+            pass
+    return total
+
+
+def _pack(result: dict, files: dict, directory: Optional[str], limit: int, only=None) -> bytes:
     if directory:
         result = _relocate(result, directory, DIRECTORY_PLACEHOLDER)
     buffer = _BoundedBuffer(limit)
     if _ZstdFile is None:  # pragma: no cover - PartCAD depends on zstd; see shape_envelope
         with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-            _add_members(tar, result, files, directory)
+            _add_members(tar, result, files, directory, only)
         return buffer.getvalue()
     # Compressed as it is written, so that '_BoundedBuffer' sees the bytes that
     # will be stored as they are made.
     with _ZstdFile(buffer, mode="w", level=_ZSTD_LEVEL) as compressed:
         with tarfile.open(fileobj=compressed, mode="w|") as tar:
-            _add_members(tar, result, files, directory)
+            _add_members(tar, result, files, directory, only)
     return buffer.getvalue()
 
 
-def _add_members(tar, result: dict, files: dict, directory: Optional[str]) -> None:
-    """The members of an entry: the result, the files by role, then the directory's."""
+def _add_members(tar, result: dict, files: dict, directory: Optional[str], only=None) -> None:
+    """The members of an entry: the result, the files by role, then the directory's ('only' those named, if given)."""
     encoded = json.dumps(result).encode("utf-8")
     info = tarfile.TarInfo(_RESULT_MEMBER)
     info.size = len(encoded)
@@ -459,6 +490,8 @@ def _add_members(tar, result: dict, files: dict, directory: Optional[str]) -> No
         tar.add(path, arcname=_FILES_PREFIX + role, recursive=False)
     if directory:
         for relative in _directory_files(directory):
+            if only is not None and relative not in only:
+                continue
             tar.add(os.path.join(directory, relative), arcname=_DIRECTORY_PREFIX + relative, recursive=False)
 
 
@@ -689,7 +722,9 @@ async def restore_async(cache, hash: Optional[CacheHash], files: dict = None, di
     return result
 
 
-async def store_async(cache, hash: Optional[CacheHash], result: dict, files: dict = None, directory: str = None):
+async def store_async(
+    cache, hash: Optional[CacheHash], result: dict, files: dict = None, directory: str = None, essential=None
+):
     """Store 'result' and the files it came with under 'hash'.
 
     'files' maps a role to the file this run wrote for it, and 'directory' is a
@@ -697,19 +732,36 @@ async def store_async(cache, hash: Optional[CacheHash], result: dict, files: dic
     took the entry. Never raises: a cache that cannot be written is a cache
     that is not used, and the run it was asked to remember has already
     succeeded.
+
+    'essential' names the files of 'directory' the answer cannot be without: an
+    entry too large for every tier is then stored again with only those, and
+    the result marked as missing the rest ('LEFT_OUT_KEY') - and PARTIAL is
+    answered, for the caller to say so. An analysis's record is the case: the
+    model and the manifest are its answer, and the solver's kept files beside
+    them can be far larger than a tier takes; an answer that is too large for
+    the cache because of what it keeps for an export is still an answer.
     """
     if cache is None or hash is None or not cache.enabled:
         return False
+    limit = _limit(cache)
     try:
-        data = _pack(result, files or {}, directory, _limit(cache))
+        data = _pack(result, files or {}, directory, limit)
+        stored = True
     except _TooLarge:
-        pc_logging.debug("The result of %s is larger than any cache tier takes" % hash.name)
-        return False
+        if essential is None or not directory:
+            pc_logging.debug("The result of %s is larger than any cache tier takes" % hash.name)
+            return False
+        try:
+            data = _pack({**result, LEFT_OUT_KEY: True}, files or {}, directory, limit, only=set(essential))
+            stored = PARTIAL
+        except Exception as e:
+            pc_logging.debug("The essential part of the result of %s cannot be cached either: %s" % (hash.name, e))
+            return False
     except Exception as e:
         pc_logging.debug("Failed to pack the result of %s for the cache: %s" % (hash.name, e))
         return False
     saved = await cache.write_data_async(hash, {ARTIFACT_KEY: data})
-    return bool(saved.get(ARTIFACT_KEY))
+    return stored if saved.get(ARTIFACT_KEY) else False
 
 
 # What a stored output file's entry says about the names of its files (see

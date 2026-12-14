@@ -101,36 +101,34 @@ def _a_record(tmp_path):
     (tmp_path / "case" / "constant" / "U").write_text("U")
     (tmp_path / "case" / "p").write_text("p")
     (tmp_path / "job.inp").write_text("deck")
-    (tmp_path / records.MANIFEST).write_text(
-        json.dumps({"version": 1, "kept": {"inp": ["job.inp"], "case": ["case"], "evil": ["../../etc/passwd"]}})
-    )
+    (tmp_path / records.MANIFEST).write_text(json.dumps({"version": 1, "kept": {"inp": ["job.inp"], "case": ["case"]}}))
     return records.read(str(tmp_path))
 
 
 def test_a_directory_kept_whole_is_every_file_of_it_under_its_own_layout(tmp_path):
     manifest = _a_record(tmp_path)
 
-    files = records.files_of(str(tmp_path), manifest, "case")
+    kept, problems = records.files_of(str(tmp_path), manifest, "case")
 
-    assert [(kept.name, kept.in_directory) for kept in files] == [("p", True), ("constant/U", True)]
-    assert [name for name, _path in records.exported_names("duct.cfd.inlet", "case", files)] == [
-        "duct.cfd.inlet.case/p",
-        "duct.cfd.inlet.case/constant/U",
-    ]
+    assert kept == [records.Kept("case", True, ["constant/U", "p"])] and problems == []
+    assert records.exported("duct.cfd.inlet", "case", kept) == {
+        "stem": "duct.cfd.inlet",
+        "whole": True,
+        "files": [("constant/U", "case/constant/U"), ("p", "case/p")],
+    }
 
 
-def test_one_file_is_handed_out_under_its_run_and_its_own_extension(tmp_path):
+def test_one_file_is_handed_out_under_its_run_and_its_own_name(tmp_path):
     manifest = _a_record(tmp_path)
 
-    files = records.files_of(str(tmp_path), manifest, "inp")
+    kept, _problems = records.files_of(str(tmp_path), manifest, "inp")
 
-    assert records.exported_names("bracket.fea.loaded", "inp", files) == [
-        ("bracket.fea.loaded.inp", str(tmp_path / "job.inp"))
-    ]
-
-
-def test_a_name_that_leads_out_of_the_record_is_no_file_of_it(tmp_path):
-    assert records.files_of(str(tmp_path), _a_record(tmp_path), "evil") == []
+    assert records.exported("bracket.fea.loaded", "inp", kept, model="bracket.fea.loaded.vtu") == {
+        "stem": "bracket.fea.loaded",
+        "whole": False,
+        "files": [("job.inp", "job.inp")],
+        "model": "bracket.fea.loaded.vtu",
+    }
 
 
 def test_a_record_with_no_manifest_keeps_nothing(tmp_path):
@@ -145,6 +143,10 @@ def test_what_is_said_of_a_type_not_kept_and_of_one_not_written():
     assert "it declares no 'keeps:'" in records.not_kept("inp", {}, "'old:fea'")
     assert records.not_written("frd", {"inp": []}, "'calculix:fea'") == (
         "'calculix:fea' keeps 'frd', and this run wrote none: it wrote 'inp'"
+    )
+    # Listed, and nothing of it usable: not "wrote none: it wrote 'x'" (P14).
+    assert records.not_written("x", {"x": ["a"]}, "'p:f'", ["'a' is a link", "'b' is a link", "c", "d"]) == (
+        "'p:f' kept 'x', and none of it can be handed out: 'a' is a link; 'b' is a link; c (and 1 more)"
     )
 
 

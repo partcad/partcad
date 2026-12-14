@@ -82,6 +82,9 @@ class CacheBackend:
     """
 
     name = "backend"
+    # The setting that says how large an entry this tier takes, for a message
+    # that says an entry was too large.
+    max_entry_size_setting = None
 
     def __init__(
         self,

@@ -51,6 +51,7 @@ class MemcacheCacheBackend(RemoteCacheBackend):
     """Cache entries as memcached items, keyed '<namespace>:<data type>:<name>'."""
 
     name = "remote"
+    max_entry_size_setting = "cacheRemoteMaxEntrySize"
 
     def __init__(self, user_config, data_type: str) -> None:
         super().__init__(
