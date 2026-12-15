@@ -123,6 +123,9 @@ PART_TYPE_IS_MESH: Dict[str, bool] = {
     # An OpenUSD stage (`//builtin/import`): what a renderer draws, which is
     # polygon meshes, as an OBJ's are.
     "usd": True,
+    # An IFC model (`//builtin/import`): the exact geometry IfcOpenShell builds
+    # of its elements, as OpenCASCADE B-rep. Solids, as a STEP's are.
+    "ifc": False,
     # Measured data made solid (`//builtin/import`): a height field's one smooth
     # face on its base, and voxels' boxes. B-rep solids, not meshes.
     "heightmap": False,
@@ -174,6 +177,7 @@ BUILTIN_PART_TYPE_EXTENSION: Dict[str, str] = {
     "sat": "sat",
     "pvz": "pvz",
     "usd": "usd",
+    "ifc": "ifc",
     "heightmap": "asc",
     "dem": "hgt",
     "pointcloud": "las",

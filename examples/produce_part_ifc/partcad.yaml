@@ -1,0 +1,134 @@
+desc: PartCAD example project to demonstrate parts defined using IFC files.
+
+docs:
+  intro: |
+    ## IFC files
+
+    IFC (the Industry Foundation Classes, ISO 16739) is how buildings and
+    plants are exchanged: as the elements they are made of, each placed, shaped,
+    made of a material and described by property sets - and, for the ones that
+    carry a medium, connected to each other through ports. An `ifc` part is
+    read with IfcOpenShell, in millimetres whatever the file measures in, each
+    face in the colour of its style and made of its element's material.
+
+    `valve.ifc` is a gate valve the way a manufacturer publishes one: one
+    element, in brass, with the manufacturer's property set and the two ports
+    the valve is connected to its pipes by. `building.ifc` is a wall of two
+    layers - concrete and mineral wool - with a window opening cut into it, and
+    two columns of one type, in metres.
+
+    ## Ports
+
+    `valve` is declared the way `pc import part valve.ifc` declares it: with a
+    `ports:` entry for every port the file gives it, where the file puts it.
+    `valve_added` is the same file declared the way `pc add part ifc valve.ifc`
+    declares it, with no ports - and `pc info valve_added` lists the file's
+    ports it does not declare under `UndeclaredPorts`, each with its location,
+    its flow direction and its system, which is what to copy into `ports:` to
+    connect by them.
+
+    ## Materials
+
+    What the file calls a material and a colour - `Brass`, `Concrete`,
+    `Polished brass` - is claimed by this package's own declarations through
+    their `ids: {ifc: ...}`, so the valve's faces are made of `brass` and
+    drawn in `polished-brass` - `pc info valve` says so under `CMF`. The wall is made of two
+    materials, one layer each, so its faces name none: `pc info wall` lists its
+    layers (parts made of layers are
+    [partcad/partcad#1059](https://github.com/partcad/partcad/issues/1059)).
+
+  usage: |
+    ```shell
+    pc info valve_added                # 'UndeclaredPorts': the ports the file defines
+    pc info valve                      # 'Ports': the ones the declaration declares
+    pc info wall                       # the element, its property sets and its layers
+    pc ide view valve
+    ```
+
+    In a package of your own that declares no `valve` yet, either of these
+    declares one - they are alternatives, and the second refuses the name the
+    first has taken. As `valve` is declared here, with the ports the file
+    defines:
+
+    ```shell
+    pc import part valve.ifc
+    ```
+
+    Or as `valve_added` is, where the file is and without its ports:
+
+    ```shell
+    pc add part ifc valve.ifc
+    ```
+
+# What the files call their materials and colours, claimed by this package's own.
+materials:
+  brass:
+    formal: CW617N
+    full: Brass, CuZn40Pb2
+    density: 8470 # kg/m^3
+    ids:
+      ifc: Brass
+  concrete:
+    full: Concrete, C30/37
+    density: 2400 # kg/m^3
+    ids:
+      ifc: Concrete
+  mineral-wool:
+    full: Mineral wool insulation
+    density: 100 # kg/m^3
+    ids:
+      ifc: Mineral wool
+
+colors:
+  polished-brass:
+    desc: The colour polished brass is drawn in
+    display: "#CC9933"
+    manufacturable: false
+    ids:
+      ifc: Polished brass
+
+parts:
+  # As 'pc import part valve.ifc' declares it: described, and with its ports.
+  valve:
+    type: ifc
+    desc: 'IfcValve: DN50 gate valve - Gate valve'
+    ports:
+      A: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0]
+      B: [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]
+  # As 'pc add part ifc valve.ifc' declares it: 'pc info' lists the ports.
+  valve_added:
+    type: ifc
+    path: valve.ifc
+    desc: The gate valve, with none of its ports declared
+  # Every element of a file, where the file places it.
+  structure:
+    type: ifc
+    path: building.ifc
+    desc: A wall with a window opening and two columns
+  # One element of it, at its own origin, named by its name (or its GlobalId).
+  wall:
+    type: ifc
+    path: building.ifc
+    desc: A wall of concrete and mineral wool, with a window opening cut into it
+    parameters:
+      element:
+        type: string
+        default: Wall 1
+  column:
+    type: ifc
+    path: building.ifc
+    desc: A concrete column, of the type 'C30x30'
+    parameters:
+      element:
+        type: string
+        default: Column 1
+
+render:
+  readme:
+  svg:
+    # This drawing is checked in, so it has to be the same file every time it
+    # is rendered. See 'reproducible' in '//builtin/render', and the note at
+    # the top of 'examples/partcad.yaml' for what that settles and what it
+    # cannot.
+    reproducible: true
+    prefix: ./

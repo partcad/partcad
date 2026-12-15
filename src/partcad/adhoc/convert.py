@@ -30,7 +30,12 @@ COMPOUND_INPUT_TYPES = ("urdf",)
 
 
 def convert_cad_file(
-    input_filename: str, input_type: str, output_filename: str, output_type: str, compound: bool = False
+    input_filename: str,
+    input_type: str,
+    output_filename: str,
+    output_type: str,
+    compound: bool = False,
+    parameters: dict = None,
 ) -> None:
     """
     Convert a CAD file from one format to another.
@@ -44,6 +49,9 @@ def convert_cad_file(
             assembly types, a URDF included - and write it as its compound,
             one part (see 'partcad.assembly_compound'), rather than read it as
             a part.
+        parameters (dict): Parameter values of the input part, by name - the
+            'element' of an IFC file that is the part, say (see
+            'generate_partcad_config').
     """
     if compound:
         reject_package_only(
@@ -56,7 +64,9 @@ def convert_cad_file(
         )
         return
     reject_package_only(input_type, output_type)
-    write_output_file(input_filename, input_type, output_filename, output_type, kind="part", verb="Convert")
+    write_output_file(
+        input_filename, input_type, output_filename, output_type, kind="part", verb="Convert", parameters=parameters
+    )
 
 
 def convert_sketch_file(input_filename: str, input_type: str, output_filename: str, output_type: str) -> None:

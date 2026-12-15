@@ -49,6 +49,7 @@ export const PART_TYPE_CHOICES: PartTypeChoice[] = [
     { label: 'ACIS / ShapeManager', kind: 'sat', extensions: ['sat', 'sab', 'smb', 'smt'] },
     { label: 'Creo View', kind: 'pvz', extensions: ['pvz'] },
     { label: 'OpenUSD', kind: 'usd', extensions: ['usd', 'usda', 'usdc', 'usdz'] },
+    { label: 'IFC (BIM)', kind: 'ifc', extensions: ['ifc'] },
     { label: 'Height map', kind: 'heightmap', extensions: ['asc'] },
     { label: 'Elevation model (GDAL)', kind: 'dem', extensions: ['hgt', 'dt0', 'dt1', 'dt2'] },
     { label: 'Point cloud', kind: 'pointcloud', extensions: ['las', 'laz', 'pts', 'xyz'] },

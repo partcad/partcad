@@ -263,6 +263,16 @@ KEY_METADATA = "metadata"
 METADATA_MEASUREMENTS = "measurements"
 METADATA_ANNOTATIONS = "annotations"
 METADATA_SECTIONS = "sections"
+# The ports the source file itself defines: '{name: {"location": [[x, y, z],
+# [ax, ay, az], angle], ...}}', each in the shape's own frame as the file
+# placed it, with whatever else the file says of the port beside the location
+# (its flow direction, its system, what it is connected to) in the format's own
+# words. A format that connects its objects through named points - IFC's
+# 'IfcDistributionPort' - states them here, and this is what lets 'pc info'
+# show the ports a file defines that the object's declaration does not (see
+# 'Shape.shape_info'), and 'pc import part' declare them. Ports the object
+# *declares* are its declaration's, and nothing here becomes one by itself.
+METADATA_PORTS = "ports"
 # Which edges of a drawing are drawn at which line weight, as a reader of a DXF
 # (or of an SVG PartCAD drew from one) recorded them: '[{"weight": <mm>,
 # "edges": [[midpoint, end, end, quarter, quarter], ...]}, ...]', each point
@@ -788,6 +798,41 @@ def moved_annotations(metadata, move_point):
                 ]
             entries.append(entry)
         result[METADATA_LINE_WEIGHTS] = entries
+    return result
+
+
+def moved_ports(metadata, offset=None, factor=None):
+    """'metadata' with every port the source defines (METADATA_PORTS) moved by 'offset' and then scaled by 'factor'.
+
+    For the caller that has just moved or scaled a shape, as
+    'moved_annotations' is: a port the file put at the end of a pipe is at the
+    end of the pipe wherever the pipe is put. 'offset' is a 'geom.Location'
+    (it turns the port as well as moving it) and 'factor' a number, which
+    moves a port and does not turn it. A port whose location is not one is left
+    as it stands rather than guessed at.
+    """
+    ports = metadata_section(metadata, METADATA_PORTS)
+    if not isinstance(ports, dict):
+        return metadata
+    from .geom import Location
+
+    moved = {}
+    for name, port in ports.items():
+        if isinstance(port, dict) and port.get("location") is not None:
+            try:
+                location = Location(port["location"])
+            except (TypeError, ValueError, IndexError):
+                moved[name] = port
+                continue
+            if offset is not None:
+                location = offset * location
+            if factor is not None:
+                packed = location.as_packed()
+                location = Location([[float(factor) * axis for axis in packed[0]], packed[1], packed[2]])
+            port = dict(port, location=location.as_packed())
+        moved[name] = port
+    result = dict(metadata)
+    result[METADATA_PORTS] = moved
     return result
 
 

@@ -233,6 +233,7 @@ Feature: `pc add part` command
       | pvz     | product.pvz       | product  |
       | iges    | plate.iges        | plate    |
       | usd     | stage.usd         | stage    |
+      | ifc     | model.ifc         | model    |
 
   # Another spelling of the extension, or another case of it: the part is still
   # named after the file, and its 'path' says which file that is, because the

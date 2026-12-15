@@ -465,10 +465,19 @@ COMPOUND_KEY = "compound"
 # reader: 'kinds' says which object kinds may be declared with this type,
 # 'noun' and 'dropped' are how the core words what the reader reports, 'binary'
 # whether its files are bytes (below), 'requireSolid' whether the parts it
-# registers fail when they are not solids (see 'REQUIRE_SOLID_KEY'), and
+# registers fail when they are not solids (see 'REQUIRE_SOLID_KEY'), 'partPorts'
+# whether it states the ports of a part (see 'PART_PORTS_KEY'), and
 # 'extension' (already reserved above) is how the source file is found. The
 # reader is handed everything else.
-IMPORT_KEYS = frozenset({"kinds", "noun", "dropped", "binary", "requireSolid"})
+IMPORT_KEYS = frozenset({"kinds", "noun", "dropped", "binary", "requireSolid", "partPorts"})
+
+# The 'import:' field that says the reader, asked for a part rather than for
+# the tree of one ('request["as_part"]', and an 'element' to name one of what
+# the file holds), answers with the ports a part of the part type of the same
+# name read from that file has - the ports the file defines, in the part's own
+# frame, as the part type's script states them beside the shape. What 'pc
+# import part' declares a part with (see 'partcad.actions.part.import_part').
+PART_PORTS_KEY = "partPorts"
 
 # The 'import:' field, and the 'partTypes:' one of the same name, that says
 # every part of this type is a solid -- so that one that is not fails to build,

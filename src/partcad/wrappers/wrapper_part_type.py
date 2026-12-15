@@ -68,6 +68,21 @@ is built again when one of them changes, if its partType says
 each absolute or relative to the directory of 'request["path"]'. A script that
 cannot tell what it read says None, and the part is then not cached.
 
+A part's script may also say what its file states that is not geometry, and
+it rides on the part's metadata, cached with it:
+
+    output["sections"] = {"<heading>": {...}, ...}   # what the file says of itself
+    output["ports"] = {                              # the ports the file defines
+        "<name>": {"location": [[x, y, z], [ax, ay, az], angle], ...},
+    }
+
+'sections' is what 'pc info' shows of the part, under the script's own
+headings. 'ports' are in the part's own frame, as the file places them, each
+with anything else the file says of the port beside its location: 'pc info'
+lists the ones the part's declaration does not declare, and 'pc import part'
+declares them (see 'shape_envelope.METADATA_PORTS'). Neither makes a port the
+part has: a part's ports are the ones its declaration declares.
+
 Both '__file__' and the run name are set on the script -- '__partcad_part__' for
 a part, '__partcad_sketch__' for a sketch -- so it can gate its build logic
 (``if __name__ == "__partcad_part__":``) and remain importable for its own unit
@@ -85,6 +100,7 @@ import runpy
 import sys
 
 sys.path.append(os.path.dirname(__file__))
+import ocp_serialize
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
@@ -92,7 +108,8 @@ import wrapper_common
 # before is produced again. 2: a script's 'output["cmf"]' is carried. 3: a
 # NaN alpha in it is dropped rather than drawn opaque. 4: its 'roughness' and
 # 'metallic' are carried. 5: and its 'specular', 'ior', 'transmission' and
-# 'emission'.
+# 'emission'. Not raised for 'sections' and 'ports' below: no script handed
+# either back before they were carried, so nothing that was built changes.
 CACHE_VERSION = 5
 
 
@@ -206,6 +223,33 @@ def _section(stated, shape):
     return None if section.is_empty() else section
 
 
+def _metadata(output):
+    """What a part's script says beside its shape, as the shape's metadata: None if it says nothing.
+
+    'sections' is what the source said about itself, reported by 'pc info' as
+    the script words it; 'ports' the ports the source defines, '{name:
+    {"location": [[x, y, z], [ax, ay, az], angle], ...}}' in the part's own
+    frame, each with whatever else the source says of it. A port without a
+    location of three entries is not one, and is dropped with a word.
+    """
+    metadata = {}
+    sections = output.get("sections")
+    if isinstance(sections, dict) and sections:
+        metadata[ocp_serialize.METADATA_SECTIONS] = dict(sections)
+    ports = output.get("ports")
+    if isinstance(ports, dict) and ports:
+        kept = {}
+        for name, port in ports.items():
+            location = port.get("location") if isinstance(port, dict) else None
+            if not isinstance(location, (list, tuple)) or len(location) != 3:
+                sys.stderr.write("The part type's port %r has no location: it is dropped\n" % (name,))
+                continue
+            kept[str(name)] = dict(port)
+        if kept:
+            metadata[ocp_serialize.METADATA_PORTS] = kept
+    return metadata or None
+
+
 # The run name a script is executed under, by the kind of object it builds.
 RUN_NAMES = {"part": "__partcad_part__", "sketch": "__partcad_sketch__"}
 
@@ -282,8 +326,15 @@ def process(path, request):
     # wrapper_common.finished_shapes). One shape with what it is in is finished
     # with it: the section is the shape's by index, which solidifying a shell
     # keeps (see wrapper_common.carried_cmf).
-    if section is not None:
-        shapes = [wrapper_common.finished(shapes[0], cmf=section)]
+    #
+    # What the script read that is not geometry - what its file says of itself
+    # ('sections') and the ports its file defines ('ports') - rides on the
+    # shape's metadata, into the same cache entry (see '_metadata').
+    metadata = _metadata(output)
+    if section is not None or (metadata and len(shapes) == 1):
+        shapes = [wrapper_common.finished(shapes[0], metadata=metadata, cmf=section)]
+    elif metadata and shapes:
+        shapes = [wrapper_common.finished(ocp_serialize.compound_of(shapes), metadata=metadata)]
     else:
         shapes = wrapper_common.finished_shapes(shapes)
 
