@@ -20,6 +20,7 @@ around it. So none of this needs a CAD sandbox, or KiCad.
 
 import asyncio
 import logging
+import os
 
 import pytest
 
@@ -222,3 +223,16 @@ def test_qualifying_the_whole_package_leaves_it_out_and_says_so(tmp_path, caplog
 
     assert any("Skipping the part '//:board'" in r.getMessage() for r in caplog.records)
     assert not any("'//:cube'" in r.getMessage() for r in caplog.records if "Skipping" in r.getMessage())
+
+
+@pytest.mark.parametrize("format", ["readme", None], ids=["readme", "everything"])
+def test_nothing_is_written_where_there_is_no_package(tmp_path, rendered, caplog, format):
+    """'pc render' in a directory with no 'partcad.yaml' writes nothing: no README over the one already there."""
+    (tmp_path / "README.md").write_text("# Mine\n")
+
+    errors = _render(pc.Context(str(tmp_path)), caplog, format=format)
+
+    assert rendered == []
+    assert sorted(os.listdir(tmp_path)) == ["README.md"]
+    assert (tmp_path / "README.md").read_text() == "# Mine\n"
+    assert "Nothing is written for '//': its 'partcad.yaml' could not be read" in errors

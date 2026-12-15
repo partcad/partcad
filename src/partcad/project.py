@@ -5206,6 +5206,14 @@ class Project(project_config.Configuration):
                     )
                 return
 
+            # Nor does a package whose 'partcad.yaml' could not be read - above
+            # all one where there is none: 'pc render' run in a directory that is
+            # no package wrote a README of nothing there, over whatever README
+            # the directory had. Nothing at all is written for it.
+            if self.broken:
+                pc_logging.error("Nothing is written for '%s': its 'partcad.yaml' could not be read" % self.name)
+                return
+
             options_project = self.ctx.get_project(options_package) if options_package else None
             if options_package and options_project is None:
                 pc_logging.error("The options package is not found: %s" % options_package)
