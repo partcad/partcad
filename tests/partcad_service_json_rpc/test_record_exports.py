@@ -553,6 +553,9 @@ def test_a_sandbox_that_is_sent_files_is_told_the_record_comes_back(solver, monk
     assert command[-2:] == [request_paths.ARGUMENT, kept_at]
     assert request[records.KEY] == kept_at and request[request_paths.KEY] == [[records.KEY, None]]
     assert kwargs["output_dirs"] == [kept_at]
+    # As the run holds it open: what comes back is written through it, never by
+    # its path ('container_files.write_back').
+    assert isinstance(kwargs["output_dirs"][0], records.Opened)
 
 
 # --- P13 and P14 of the review of stage 3 part A -------------------------------------
@@ -1407,3 +1410,249 @@ def test_a_simulation_record_swapped_at_any_step_reaches_nothing_and_hands_out_n
     if name == "store_async":
         # The run itself saw it, before anything was handed out.
         assert "was replaced while it ran" in caplog.text
+
+
+# --- S1: what PartCAD writes into a simulation's run directory, and reads back --------
+#
+# The scene went in by path: the exporter wrote 'scene.<ext>' into the run
+# directory's path, and an export put back from its cache was restored there by
+# path too - so with the path swapped for a link after the run emptied its
+# directory, the daemon wrote the scene into the victim ('pc qual sim export -t
+# scene', twice, with a racer left behind by the first run). The scene is now
+# written into a directory of PartCAD's own and copied into the run directory
+# through its descriptor ('records.put_tree'), a plugin is not started on a path
+# that no longer names it, and the pictures are looked for and read back through
+# the descriptor as well. The racer is double-forked, out of reach of what stops
+# a run's processes, so each step is swapped by a hook, deterministically.
+
+_REAL_EXPORT_SCENE = pc_simulation._export_scene_async
+
+
+def _real_scene_export(monkeypatch, during=None):
+    """The real '_export_scene_async', its scene drawn by a stub: 'scene.txt' and a mesh beside it, where it is asked."""
+    asked = []
+    monkeypatch.setattr(pc_simulation, "_export_scene_async", _REAL_EXPORT_SCENE)
+
+    async def render_async(self, ctx, format_name, project=None, filepath=None, **kwargs):
+        asked.append(filepath)
+        if during is not None:
+            during()
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write("the scene")
+        meshes = os.path.join(os.path.dirname(filepath), "scene_meshes")
+        os.makedirs(meshes, exist_ok=True)
+        with open(os.path.join(meshes, "block.stl"), "w", encoding="utf-8") as f:
+            f.write("solid block\nendsolid block\n")
+        return {}
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+    return asked
+
+
+def _run_directory(session):
+    return pc_simulation.run_directory(session.partcad_ctx, "//sim:block", "stays")
+
+
+def test_the_scene_is_written_outside_the_run_directory_and_copied_into_the_one_the_run_opened(simulated, monkeypatch):
+    asked = _real_scene_export(monkeypatch)
+
+    answer = _sim_export(simulated, format="mjcf")
+
+    assert _written(answer, "mjcf") == {"block.stays.mjcf.xml": b'<mujoco timestep="0.002"/>'}
+    run = _run_directory(simulated)
+    (exported,) = asked
+    assert not os.path.abspath(exported).startswith(os.path.abspath(run) + os.sep)
+    assert not os.path.exists(os.path.dirname(exported)), "the exporter's own directory is gone"
+    with open(os.path.join(run, "scene.txt"), encoding="utf-8") as f:
+        assert f.read() == "the scene"
+    with open(os.path.join(run, "scene_meshes", "block.stl"), encoding="utf-8") as f:
+        assert f.read().startswith("solid block")
+
+
+_SCENE_STEPS = [
+    # (step, how)
+    ("as the scene goes in", "renamed"),
+    ("as the scene goes in, removed", "removed"),
+    ("as the scene goes in, another directory", "another directory"),
+]
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links, and descriptors")
+@pytest.mark.parametrize("step, how", _SCENE_STEPS, ids=[step[0] for step in _SCENE_STEPS])
+def test_a_run_directory_swapped_as_the_scene_goes_in_reaches_nothing_and_the_plugin_is_not_run(
+    simulated, monkeypatch, tmp_path, caplog, step, how
+):
+    victim = _victim(tmp_path)
+    _real_scene_export(monkeypatch)
+    real = records.put_tree
+    done = _swapping(monkeypatch, records, "put_tree", victim, how)
+
+    with caplog.at_level(logging.WARNING):
+        answer = _sim_export(simulated, format="mjcf")
+
+    assert done, "the step was never reached"
+    # Neither the scene, nor a model the plugin would have written through the link.
+    _untouched(victim)
+    assert answer["exports"] == []
+    (failed,) = answer["failed"]
+    assert failed.endswith("the simulation 'stays'")
+    assert "replaced since the run opened it" in caplog.text
+    # The next run removes what is in the place of its directory, never follows it, and works.
+    monkeypatch.setattr(records, "put_tree", real)
+    again = _sim_export(simulated, format="mjcf")
+    assert _written(again, "mjcf") == {"block.stays.mjcf.xml": b'<mujoco timestep="0.002"/>'}
+    assert not os.path.islink(_run_directory(simulated))
+    _untouched(victim)
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links, and descriptors")
+@pytest.mark.parametrize("how", ["renamed", "removed"])
+def test_a_run_directory_swapped_while_the_scene_is_exported_has_nothing_written_into_it_by_path(
+    simulated, monkeypatch, tmp_path, caplog, how
+):
+    """The reviewer's sequence: emptied by its descriptor, swapped, then the scene - or a cached one put back - by path."""
+    victim = _victim(tmp_path)
+    run = _run_directory(simulated)
+    _real_scene_export(monkeypatch, during=lambda: _swap(run, str(victim), how))
+
+    with caplog.at_level(logging.WARNING):
+        answer = _sim_export(simulated, format="mjcf")
+
+    _untouched(victim)
+    assert answer["exports"] == []
+    assert "replaced since the run opened it" in caplog.text
+
+
+SNAPSHOT_SIMULATOR = """
+import os
+
+def process(path, request):
+    with open(os.path.join(path, "before.png"), "wb") as f:
+        f.write(b"the run's picture")
+    return {
+        "success": True,
+        "before": {"bodies": {"block": {"pos": [0.0, 0.0, 10.0]}}},
+        "after": {"bodies": {"block": {"pos": [0.0, 0.0, 9.9]}}},
+        "snapshots": {"before": "before.png"},
+    }
+"""
+
+
+def _picturing(simulated, tmp_path):
+    (tmp_path / "workspace" / "stub_sim.py").write_text(SNAPSHOT_SIMULATOR, encoding="utf-8")
+
+
+def test_a_picture_is_read_back_through_the_run_directory_the_run_opened(simulated, tmp_path):
+    _picturing(simulated, tmp_path)
+
+    answer = operations.qual_simulate(simulated, {"object": "block", "inline": True})
+
+    (entry,) = answer["simulations"]
+    assert entry["images"]["before"]["content"] == b"the run's picture"
+    assert entry["snapshots"]["before"] == os.path.join(_run_directory(simulated), "before.png")
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links, and descriptors")
+def test_a_run_directory_swapped_before_its_pictures_are_read_back_hands_out_none_of_them(
+    simulated, monkeypatch, tmp_path, caplog
+):
+    _picturing(simulated, tmp_path)
+    victim = _victim(tmp_path)
+    (victim / "before.png").write_bytes(b"the victim's picture")
+    real = operations._inline_snapshots
+    swapped = []
+
+    def swap_first(pc, record, snapshots):
+        if not swapped:
+            swapped.append(str(record))
+            _swap(str(record), str(victim), "renamed")
+        return real(pc, record, snapshots)
+
+    monkeypatch.setattr(operations, "_inline_snapshots", swap_first)
+    with caplog.at_level(logging.WARNING):
+        answer = operations.qual_simulate(simulated, {"object": "block", "inline": True})
+
+    assert swapped
+    (entry,) = answer["simulations"]
+    assert entry["images"] == {}
+    assert b"the victim's picture" not in json.dumps(entry, default=repr).encode()
+    assert "replaced since the run opened it" in caplog.text
+    assert (victim / "before.png").read_bytes() == b"the victim's picture"
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links, and descriptors")
+@pytest.mark.parametrize(
+    "module, name",
+    [(records, "kept_against_declared"), (pc_simulation, "collect_snapshots"), (pc_simulation, "collect_video")],
+)
+def test_a_run_directory_swapped_after_the_run_is_looked_in_through_the_one_the_run_opened(
+    simulated, monkeypatch, tmp_path, caplog, module, name
+):
+    """What the run kept, its pictures and its recording: looked for in the directory opened, never by the path."""
+    _picturing(simulated, tmp_path)
+    victim = _victim(tmp_path)
+    looked = []
+    real = getattr(module, name)
+
+    def swap_then(directory, *args, **kwargs):
+        looked.append(directory)
+        if len(looked) == 1:
+            _swap(str(directory), str(victim), "renamed")
+        return real(directory, *args, **kwargs)
+
+    monkeypatch.setattr(module, name, swap_then)
+    with caplog.at_level(logging.WARNING):
+        answer = _sim_export(simulated, format="mjcf")
+
+    assert looked and isinstance(looked[0], records.Opened)
+    _untouched(victim)
+    assert answer["exports"] == []
+    assert "nothing of it is handed out" in caplog.text
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links, and descriptors")
+def test_what_comes_back_of_a_simulation_sent_to_a_sandbox_is_written_through_the_run_directory_opened(
+    simulated, monkeypatch, tmp_path, caplog
+):
+    """Upload mode: a racer swaps the run directory while the plugin runs, and what comes back reaches no victim."""
+    from partcad import shape_envelope
+    from partcad_utils import container_files
+
+    victim = _victim(tmp_path)
+    _real_scene_export(monkeypatch)
+    calls = []
+
+    class Runtime:
+        EXCHANGES_FILES = True
+
+        def get_session(self, name):
+            return None
+
+        async def prepare_for_package(self, project, session=None):
+            return None
+
+        async def ensure_async(self, requirement, session=None):
+            return None
+
+        async def run_async(self, command, stdin, **kwargs):
+            calls.append(kwargs)
+            (directory,) = kwargs["output_dirs"]
+            _swap(str(directory), str(victim), "renamed")
+            back = {"files": [["model.xml", 0o644, b"<mujoco/>"], ["precious", 0o644, b"overwritten"]]}
+            container_files.write_back({"output_dirs": {str(directory): back}}, output_dirs=kwargs["output_dirs"])
+            answer = {
+                "success": True,
+                "before": {"bodies": {"block": {"pos": [0.0, 0.0, 10.0]}}},
+                "after": {"bodies": {"block": {"pos": [0.0, 0.0, 9.9]}}},
+            }
+            return 0, shape_envelope.serialize(answer), ""
+
+    monkeypatch.setattr(simulated.partcad_ctx, "get_python_runtime", lambda *args, **kwargs: Runtime())
+    with caplog.at_level(logging.WARNING):
+        answer = _sim_export(simulated, format="mjcf")
+
+    ((kwargs),) = calls
+    assert isinstance(kwargs["output_dirs"][0], records.Opened)
+    _untouched(victim)
+    assert answer["exports"] == []
+    assert "nothing of it is handed out" in caplog.text

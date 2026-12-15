@@ -92,11 +92,11 @@ import os
 import re
 import typing
 
-from partcad_utils import timeouts
+from partcad_utils import exported_names, timeouts
 
 from . import cache_artifacts
 from . import logging as pc_logging
-from . import output, records, shape_envelope, source_key, wrapper
+from . import output, records, request_paths, shape_envelope, source_key, wrapper
 from .process_crash import describe_exit_code
 from .qual import config as qual_config
 
@@ -753,24 +753,48 @@ def _reported_file(directory: str, name, what: str, object_name: str, simulation
     """The file a plugin reported writing into its run directory, as an absolute path -- if it did.
 
     One that names a file outside the directory, or one that is not there, is
-    reported and answered with None.
+    reported and answered with None. 'directory' is the run's directory as it is
+    held open ('records.Opened'): the file is looked for in it through no link
+    at any step, never by its path, and read back the same way ('record_name').
     """
     if not isinstance(name, str) or not name:
         return None
-    root = os.path.abspath(directory)
-    path = os.path.abspath(os.path.join(root, name))
-    if not path.startswith(root + os.sep):
+    relative = name.replace("\\", "/")
+    while relative.startswith("./"):
+        relative = relative[2:]
+    if os.path.isabs(name) or any(part in ("", ".", "..") for part in relative.split("/")):
         pc_logging.warning(
             "%s: the simulation '%s' reported %s outside its run directory: %s"
             % (object_name, simulation_name, what, name)
         )
         return None
-    if not os.path.isfile(path):
+    reason = exported_names.problem(relative)
+    if reason is not None:
+        pc_logging.warning(
+            "%s: the simulation '%s' reported %s by a name no file of its record can have (%s): %s"
+            % (object_name, simulation_name, what, reason, name)
+        )
+        return None
+    if not records.is_kept_file(directory, relative):
         pc_logging.warning(
             "%s: the simulation '%s' reported %s it did not write: %s" % (object_name, simulation_name, what, name)
         )
         return None
-    return path
+    return os.path.join(str(directory), *relative.split("/"))
+
+
+def record_name(record, path: str) -> typing.Optional[str]:
+    """The '/'-separated name in the run's record of a file 'collect_snapshots' or 'collect_video' answered; None if none.
+
+    What reads such a file back reads it through the record as it is held open
+    ('records.open_kept'), never by the path, which is for whoever looks.
+    """
+    if record is None or not path:
+        return None
+    relative = os.path.relpath(path, str(record))
+    if relative.startswith(os.pardir) or os.path.isabs(relative):
+        return None
+    return relative.replace(os.sep, "/")
 
 
 # ---------------------------------------------------------------------------
@@ -1022,11 +1046,20 @@ async def run_async(
             if result.result is None:
                 # Whatever a failed restore managed to write is not this run's.
                 _empty(record)
-                scene_file = await _export_scene_async(ctx, scene, impl, directory)
+                # Written by PartCAD into the directory it holds open, never by
+                # the path ('_export_scene_async'); the plugin is handed the
+                # path, and what comes back of it from a sandbox that is sent
+                # files is written through the descriptor too.
+                scene_file = await _export_scene_async(ctx, scene, impl, record)
+                # The plugin is handed the path: one that no longer names the
+                # directory the scene went into is no run directory of this
+                # run's, and the plugin is not started on it.
+                if not record.still_there():
+                    raise RunDirectoryReplaced(impl)
                 result.result = await _run_plugin_async(
                     ctx,
                     impl,
-                    directory,
+                    record,
                     scene_file,
                     declaration,
                     object_name,
@@ -1065,15 +1098,18 @@ async def run_async(
                 )
             elif ran:
                 for said in records.kept_against_declared(
-                    directory, kept, records.kept_by(impl.project, impl.format_name, output.SIMULATE)
+                    record, kept, records.kept_by(impl.project, impl.format_name, output.SIMULATE)
                 ):
                     pc_logging.warning(
                         "%s: the simulation '%s': '%s': %s" % (object_name, declaration.name, plugin_name, said)
                     )
             result.kept = sorted(kept["kept"])
             if not swapped:
-                result.snapshots = collect_snapshots(directory, result.result, object_name, declaration.name)
-                result.video = collect_video(directory, result.result, object_name, declaration.name)
+                # Checked in the directory held open, through no link: what is
+                # handed on is a name in it, read back the same way (see
+                # 'record_name').
+                result.snapshots = collect_snapshots(record, result.result, object_name, declaration.name)
+                result.video = collect_video(record, result.result, object_name, declaration.name)
         except Exception as e:  # pylint: disable=broad-except
             result.error = str(e)
             result.exception = e
@@ -1308,35 +1344,74 @@ async def _artifact_hash(
         return None
 
 
-async def _export_scene_async(ctx, scene, impl, directory: str) -> str:
-    """Write the scene out in the format the plugin reads, and return the file.
+class RunDirectoryReplaced(Exception):
+    """A run's directory was replaced since the run opened it: the plugin is not started on the path, nothing is handed out."""
+
+    def __init__(self, impl):
+        super().__init__(
+            "its run directory was replaced since the run opened it - the path no longer names the directory the "
+            "scene was written into - so '%s:%s' is not run, and nothing of it is handed out"
+            % (impl.project.name, impl.format_name)
+        )
+
+
+async def _export_scene_async(ctx, scene, impl, record) -> str:
+    """Write the scene out in the format the plugin reads, into the run's record, and return the file.
 
     The plugin's own declaration decides both halves: ``format:`` says which
     file type, and ``formatOptions:`` says how it is to be written -- which for
     a physics simulation means "every body free to move", the opposite of what a
     scene means on its own. A plugin is the only thing that knows that, which is
     why it says so rather than PartCAD assuming it.
-    """
-    format_name, export_impl, scene_project = _scene_export(ctx, scene, impl, directory)
-    path = os.path.join(directory, "scene." + export_impl.extension(format_name))
 
-    options = dict(impl.config.get("formatOptions") or {})
-    # A print collides as its design and weighs what it deposits: see
-    # 'partcad.visual'. The simulation's to say rather than a plugin's: it is
-    # what makes the scene one a physics engine can run.
-    options["outsides"] = True
-    await scene.render_async(
-        ctx,
-        format_name,
-        project=scene_project,
-        options_project=impl.project,
-        filepath=path,
-        verb=output.data_verb(format_name),
-        **options,
-    )
-    if not os.path.isfile(path):
-        raise Exception("The scene was not written to %s as '%s'" % (path, format_name))
-    return path
+    Written first into a directory of PartCAD's own, outside every record, and
+    then copied into 'record' - the run's directory as it is held open
+    ('records.Opened') - through its descriptor, never by its path
+    ('records.put_tree'): the exporter writes by path, and so does a cached
+    export put back, and a process an earlier run left behind can swap the
+    record's path for a link at any moment. The scene and whatever the exporter
+    wrote beside it (its meshes, a sidecar) go in as they were written, so
+    what refers to them by a relative path still does. The answer is the path
+    the plugin is handed.
+    """
+    import shutil
+    import tempfile
+
+    staging = tempfile.mkdtemp(prefix="partcad-scene-")
+    try:
+        format_name, export_impl, scene_project = _scene_export(ctx, scene, impl, staging)
+        name = "scene." + export_impl.extension(format_name)
+        staged = os.path.join(staging, name)
+
+        options = dict(impl.config.get("formatOptions") or {})
+        # A print collides as its design and weighs what it deposits: see
+        # 'partcad.visual'. The simulation's to say rather than a plugin's: it is
+        # what makes the scene one a physics engine can run.
+        options["outsides"] = True
+        await scene.render_async(
+            ctx,
+            format_name,
+            project=scene_project,
+            options_project=impl.project,
+            filepath=staged,
+            verb=output.data_verb(format_name),
+            **options,
+        )
+        if not os.path.isfile(staged) or os.path.islink(staged):
+            raise Exception("The scene was not written as '%s'" % format_name)
+        try:
+            records.put_tree(record, staging)
+        except OSError:
+            # A directory removed from under the run takes no files: said as
+            # what happened to it, not as the file that could not be made.
+            if getattr(record, "still_there", lambda: True)():
+                raise
+            raise RunDirectoryReplaced(impl) from None
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    if not records.is_kept_file(record, name):
+        raise Exception("The scene was not written to %s as '%s'" % (record, format_name))
+    return os.path.join(str(record), name)
 
 
 def run_budget(ctx, impl, declaration) -> typing.Tuple[float, str]:
@@ -1558,7 +1633,10 @@ async def _run_plugin_async(
     # what comes back: the pictures and the video are written into the run
     # directory, so the run directory does. The scene goes the other way without being named,
     # because the directory is an argument (see 'input_dirs_for').
-    extra = {"output_dirs": [os.path.abspath(directory)]} if getattr(runtime, "EXCHANGES_FILES", False) else {}
+    # Handed on as it is where it is the record held open: what comes back is
+    # written through its descriptor, never by its path
+    # ('container_files.write_back').
+    extra = request_paths.written(runtime, directory)
     try:
         exitcode, response_serialized, errors = await runtime.run_async(
             command,

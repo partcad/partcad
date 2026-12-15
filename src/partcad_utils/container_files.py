@@ -33,12 +33,14 @@ next.
 import collections
 import hashlib
 import os
+import stat
 import threading
 import time
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from . import container_service
 from . import logging as pc_logging
+from . import no_follow
 
 # How recently a file may have been written and still have its digest
 # remembered by its `os.stat`. A filesystem whose timestamps are coarse -- one
@@ -325,9 +327,21 @@ def write_back(result: dict, output_files=None, output_dirs=None, who: str = "Th
                 f.write(payload)
         else:
             pc_logging.error("%s sent a file nobody asked for: %s" % (who, name))
-    wanted_dirs = set(output_dirs or ())
+    # By what the caller named, which may be a directory it holds open: a
+    # record ('partcad.records.Opened', a path with a descriptor), written
+    # through that descriptor and never by its path - a process an earlier run
+    # left behind can have swapped the path for a link.
+    wanted_dirs = {str(directory): directory for directory in output_dirs or ()}
     for name, back in (result.get("output_dirs") or {}).items():
         if name in wanted_dirs:
+            held = getattr(wanted_dirs[name], "fd", None)
+            if held is not None and no_follow.BY_DIRECTORY:
+                at = os.dup(held)
+                try:
+                    _write_tree_at(back, at)
+                finally:
+                    os.close(at)
+                continue
             os.makedirs(name, exist_ok=True)
             _write_tree(back, name)
         else:
@@ -351,6 +365,75 @@ def _write_tree(back: dict, target: str) -> None:
         if isinstance(mode, int) and os.name != "nt":
             current = os.stat(path).st_mode & 0o7777
             os.chmod(path, (current & ~0o111) | (mode & 0o111))
+
+
+def _parts(name) -> list:
+    """A '/'-separated name of a tree that came back, as its parts; refused where it is no name inside a directory."""
+    parts = name.split("/") if isinstance(name, str) else [""]
+    if any(part in ("", ".", "..") or "\0" in part for part in parts):
+        raise container_service.ExecuteError(-32602, "Not a name inside a directory: %r" % (name,))
+    return parts
+
+
+def _directory_at(at, parts) -> int:
+    """The directory 'parts' below the descriptor 'at', made where missing, each part reached through no link.
+
+    What is in the way and no directory - a link, a file - is removed, never
+    followed. Answers a new descriptor; 'at' stays open.
+    """
+    at = os.dup(at)
+    try:
+        for part in parts:
+            try:
+                status = os.stat(part, dir_fd=at, follow_symlinks=False)
+            except FileNotFoundError:
+                status = None
+            if status is not None and not stat.S_ISDIR(status.st_mode):
+                no_follow.remove_at(at, part)
+                status = None
+            if status is None:
+                os.mkdir(part, 0o755, dir_fd=at)
+            below = no_follow.open_directory_at(at, part)
+            os.close(at)
+            at = below
+    except BaseException:
+        os.close(at)
+        raise
+    return at
+
+
+def _write_tree_at(back: dict, at: int) -> None:
+    """A `container_service.tree_back` tree, written over the directory descriptor ``at`` through no link at any step."""
+    if not isinstance(back, dict):
+        raise container_service.ExecuteError(-32602, "A directory came back as something other than a tree")
+    for name in back.get("dirs") or ():
+        os.close(_directory_at(at, _parts(name)))
+    for entry in back.get("files") or ():
+        name, mode, data = entry
+        parts = _parts(name)
+        parent = _directory_at(at, parts[:-1])
+        try:
+            try:
+                status = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
+            except FileNotFoundError:
+                status = None
+            if status is not None and not stat.S_ISREG(status.st_mode):
+                # A link, a directory, a pipe: removed, never written through.
+                no_follow.remove_at(parent, parts[-1])
+            handle = os.open(
+                parts[-1],
+                os.O_WRONLY | os.O_CREAT | os.O_TRUNC | no_follow.NOFOLLOW | no_follow.BINARY,
+                0o644,
+                dir_fd=parent,
+            )
+        finally:
+            os.close(parent)
+        with os.fdopen(handle, "wb") as f:
+            f.write(container_service.unpack_blob(data))
+            # Whether it runs, both ways, as '_write_tree' says.
+            if isinstance(mode, int):
+                current = os.fstat(f.fileno()).st_mode & 0o7777
+                os.fchmod(f.fileno(), (current & ~0o111) | (mode & 0o111))
 
 
 def text(data) -> str:

@@ -90,4 +90,13 @@ def written(runtime, *directories) -> dict:
     """
     if not getattr(runtime, "EXCHANGES_FILES", False):
         return {}
-    return {"output_dirs": [os.path.abspath(directory) for directory in directories if directory]}
+    # One already absolute is handed on as it is: a record held open
+    # ('partcad.records.Opened') is a path with a descriptor, and what comes
+    # back is written through the descriptor ('container_files.write_back').
+    return {
+        "output_dirs": [
+            directory if os.path.isabs(str(directory)) else os.path.abspath(directory)
+            for directory in directories
+            if directory
+        ]
+    }

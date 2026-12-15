@@ -817,6 +817,20 @@ at all).
   container sandbox mounts the record (`input_dirs`, `output_dirs`), and one that is sent files carries it
   behind `--request-paths` and gets it back through `request_paths.written`.
 
+  **A run directory is the one the run opened, never its path again** (`records.Opened`): an analysis's
+  record, a simulation's run directory and a qualification plugin's (`<state>/analyze`, `simulate`,
+  `qual-runs`). A process an implementation leaves behind can swap the path for a link at any moment, so
+  everything PartCAD does there after opening it goes through the held descriptor, each part below it with
+  `dir_fd` and `O_NOFOLLOW`: emptying, a cache put back, reading, storing, the model put in (`records.put`),
+  and what PartCAD writes in before the run - the scene a simulation is handed and a qualification's subject
+  are exported into a directory of PartCAD's own first and copied in with `records.put_tree`, because an
+  exporter, and an export put back from its own cache, write by path. What a sandbox that is sent files hands
+  back is written through the descriptor too: `request_paths.written` passes the record as held
+  (`records.held`, by path, for the task that opened it) and `container_files.write_back` writes through its
+  `fd`. An implementation is not started on a path that no longer names the directory (`still_there`), and
+  a run whose path was swapped is neither cached nor handed out. The review of the stage-3 fixes keeps the
+  list of every such place; a new one goes through the descriptor or says why a path is safe there.
+
   An export or a render writes into a directory it shares with every other object's output, so it cannot be
   taken whole: the implementation says what it wrote besides `path` -- `files` in its result
   (`output.FILES_KEY`), relative to that directory, `[]` for nothing -- and only those come back with the file.

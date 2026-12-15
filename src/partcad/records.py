@@ -347,13 +347,30 @@ def open_record(directory) -> Opened:
     return Opened(directory, None, make_record(directory))
 
 
+# The records this task holds open ('opened'), by their absolute paths: what a
+# run hands a sandbox by its path and writes back into is the record as it was
+# opened ('held').
+_open_here = contextvars.ContextVar("partcad_records_open_here", default=None)
+
+
+def held(path):
+    """The record this task holds open at 'path' ('opened'), or None: what comes back of a run there goes through it."""
+    return (_open_here.get() or {}).get(os.path.abspath(str(path)))
+
+
 @contextlib.contextmanager
 def opened(directory):
     """'open_record' for as long as this lasts, or until 'holding' ends where one is open: what reads the record later reads this."""
     record = open_record(directory)
+    token = _open_here.set({**(_open_here.get() or {}), os.path.abspath(str(record)): record})
     try:
         yield record
     finally:
+        try:
+            _open_here.reset(token)
+        except ValueError:
+            # Closed from another context than it was opened in: forgotten there.
+            _open_here.set({key: value for key, value in (_open_here.get() or {}).items() if value is not record})
         scope = _scope.get()
         if scope is not None:
             scope.append(record.close)
@@ -608,38 +625,91 @@ def put(directory, name, source) -> None:
     """
     if exported_names.problem(name, one_part=True) is not None:
         raise ValueError("%r is no name of a file in a record" % (name,))
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | _BINARY
     if _BY_DIRECTORY:
         at = _open_record(directory)
         try:
-            try:
-                status = os.stat(name, dir_fd=at, follow_symlinks=False)
-            except FileNotFoundError:
-                status = None
-            if status is not None:
-                if stat.S_ISDIR(status.st_mode):
-                    _remove_tree_at(at, name)
-                else:
-                    os.unlink(name, dir_fd=at)
-            handle = os.open(name, flags, 0o644, dir_fd=at)
+            _put_file_at(at, name, source)
         finally:
             os.close(at)
-    else:
-        if not _record_is_real(directory):
-            raise NotARecord("%s is not a directory reached through no link" % directory)
-        path = os.path.join(directory, name)
-        try:
-            status = os.lstat(path)
-        except FileNotFoundError:
-            status = None
-        if status is not None:
-            if stat.S_ISDIR(status.st_mode) and not _is_link(status):
-                shutil.rmtree(path)
-            else:
-                os.unlink(path)
-        handle = os.open(path, flags, 0o644)
+        return
+    if not _record_is_real(directory):
+        raise NotARecord("%s is not a directory reached through no link" % directory)
+    path = os.path.join(directory, name)
+    try:
+        status = os.lstat(path)
+    except FileNotFoundError:
+        status = None
+    if status is not None:
+        if stat.S_ISDIR(status.st_mode) and not _is_link(status):
+            shutil.rmtree(path)
+        else:
+            os.unlink(path)
+    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | _BINARY, 0o644)
     with os.fdopen(handle, "wb") as target, open(source, "rb") as origin:
         shutil.copyfileobj(origin, target)
+
+
+def _put_file_at(at, name, source) -> None:
+    """Copy the file 'source' as 'name' (one part) below the directory descriptor 'at', whatever is there removed, never followed."""
+    no_follow.remove_at(at, name)
+    handle = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | _BINARY, 0o644, dir_fd=at)
+    with os.fdopen(handle, "wb") as target, open(source, "rb") as origin:
+        shutil.copyfileobj(origin, target)
+
+
+def put_tree(directory, source) -> None:
+    """Copy every directory and regular file below 'source' into the record 'directory', through no link at any step.
+
+    What PartCAD itself writes into a record before an implementation runs -
+    the scene a simulation is handed - written the way 'put' writes the model:
+    into the directory the record was opened as ('Opened'), wherever its path
+    names by then, with a link or a file in the way removed and never followed.
+    'source' is a directory PartCAD made for itself to write into, outside every
+    record (an exporter's own cache restores by path, and a path into a record
+    is a path a process left behind can swap); a link in it is passed over.
+    """
+    if _BY_DIRECTORY:
+        at = _open_record(directory)
+        try:
+            _put_tree_at(at, source)
+        finally:
+            os.close(at)
+        return
+    # Where there is no 'dir_fd' (Windows): by 'lstat' then by path - the known limit.
+    if not _record_is_real(directory):
+        raise NotARecord("%s is not a directory reached through no link" % directory)
+    for root, dirs, names in os.walk(source):
+        dirs[:] = [d for d in dirs if not _is_link(os.lstat(os.path.join(root, d)))]
+        target = os.path.join(directory, os.path.relpath(root, source))
+        os.makedirs(target, exist_ok=True)
+        for name in names:
+            origin = os.path.join(root, name)
+            if stat.S_ISREG(os.lstat(origin).st_mode):
+                shutil.copyfile(origin, os.path.join(target, name), follow_symlinks=False)
+
+
+def _put_tree_at(at, source) -> None:
+    """'put_tree' below the directory descriptor 'at' (not closed here)."""
+    for entry in sorted(os.listdir(source)):
+        origin = os.path.join(source, entry)
+        status = os.lstat(origin)
+        if stat.S_ISDIR(status.st_mode):
+            try:
+                existing = os.stat(entry, dir_fd=at, follow_symlinks=False)
+            except FileNotFoundError:
+                existing = None
+            if existing is not None and not stat.S_ISDIR(existing.st_mode):
+                no_follow.remove_at(at, entry)
+                existing = None
+            if existing is None:
+                os.mkdir(entry, 0o755, dir_fd=at)
+            below = no_follow.open_directory_at(at, entry)
+            try:
+                _put_tree_at(below, origin)
+            finally:
+                os.close(below)
+        elif stat.S_ISREG(status.st_mode):
+            _put_file_at(at, entry, origin)
 
 
 def regular_files(directory) -> list:

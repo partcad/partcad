@@ -283,3 +283,101 @@ def test_d2_a_plugin_that_reads_a_picture_is_handed_it_without_the_credit_line(t
 
     assert pixels(handed) == pixels(plain)
     assert pixels(handed) != pixels(credited)
+
+
+# --- S1 of the review of the stage-3 fixes: the run directory is the one opened -------
+#
+# The subject was exported into the run directory by its path, after the
+# directory was emptied: with the path swapped for a link by a process an
+# earlier run left behind, PartCAD wrote the object into whatever the link
+# named. It is now written into a directory of PartCAD's own and copied into the
+# run directory as it is held open ('records.put_tree'), and the check is not
+# started on a path that no longer names it.
+
+SUBJECT_PACKAGE = """
+qual:
+  tally:
+    path: tally.py
+    subtype: other
+    format: stl
+    expected: 3
+parts:
+  right:
+    type: brep
+    path: box.brep
+    qual:
+      other:
+        count:
+          path: :tally
+"""
+
+
+def _subject_ctx(tmp_path, monkeypatch):
+    from partcad.shape import Shape
+
+    package = tmp_path / "package"
+    package.mkdir()
+    (package / "partcad.yaml").write_text(SUBJECT_PACKAGE)
+    (package / "tally.py").write_text(SCRIPT)
+    shutil.copy(BOX, package / "box.brep")
+    config = pc.UserConfig()
+    config.cache_bypass = True
+    config.internal_state_dir = str(tmp_path / "state")
+    asked = []
+
+    async def render_async(self, ctx, format_name, project=None, filepath=None, **kwargs):
+        asked.append(filepath)
+        with open(filepath, "w") as f:
+            f.write("solid box\nendsolid box\n")
+        return {}
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+    return pc.Context(str(package), user_config=config), asked
+
+
+def test_the_subject_is_written_outside_the_run_directory_and_copied_into_the_one_opened(tmp_path, monkeypatch):
+    from partcad.qual import plugin
+
+    context, asked = _subject_ctx(tmp_path, monkeypatch)
+
+    count = _other(context, "right")["count"]
+
+    assert count.status == report.PASSED, count.doc
+    where = plugin.run_directory(context, context.get_part("//:right"), "count")
+    (exported,) = asked
+    assert not os.path.abspath(exported).startswith(os.path.abspath(where) + os.sep)
+    assert open(os.path.join(where, "subject.stl")).read().startswith("solid box")
+    assert os.path.isfile(os.path.join(where, "seen.txt"))
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links, and descriptors")
+@pytest.mark.parametrize("how", ["renamed", "removed"])
+def test_a_run_directory_swapped_as_the_subject_goes_in_reaches_nothing_and_the_check_is_not_run(
+    tmp_path, monkeypatch, how
+):
+    from partcad import records
+
+    context, _asked = _subject_ctx(tmp_path, monkeypatch)
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "precious").write_text("the user's")
+    real = records.put_tree
+    swapped = []
+
+    def swap_then(directory, source):
+        if not swapped:
+            swapped.append(str(directory))
+            if how == "renamed":
+                os.rename(str(directory), str(directory) + ".aside")
+            else:
+                shutil.rmtree(str(directory))
+            os.symlink(victim, str(directory))
+        return real(directory, source)
+
+    monkeypatch.setattr(records, "put_tree", swap_then)
+
+    count = _other(context, "right")["count"]
+
+    assert swapped
+    assert os.listdir(victim) == ["precious"]
+    assert count.status != report.PASSED

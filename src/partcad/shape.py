@@ -2884,7 +2884,14 @@ class Shape(ShapeConfiguration):
             # is sent files rewrites it (see 'partcad.request_paths'), and named
             # to the runtime as written, so that what is kept in it comes back.
             # One file at a time: an analysis is never written with others.
-            recorded = [output_.request[records.KEY] for output_ in outputs if output_.request.get(records.KEY)]
+            # What comes back of it in a sandbox that is sent files is written
+            # through the record as this run holds it open, never by its path
+            # ('container_files.write_back'): the record, where it is held.
+            recorded = [
+                records.held(output_.request[records.KEY]) or output_.request[records.KEY]
+                for output_ in outputs
+                if output_.request.get(records.KEY)
+            ]
             # And the files a render of a record is drawn from, by the keys the
             # request names them under ('output.INPUT_FILES_KEY'): read, never
             # written, so carried and nothing more.

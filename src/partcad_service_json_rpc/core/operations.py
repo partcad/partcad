@@ -2498,7 +2498,24 @@ def qual_simulate(session, params):
     Each run is recorded in the qualification receipt of its object's package
     (see 'partcad.qual.receipt'), as ``qual.run`` records its checks, and the
     answer says which receipts were written (``receipts``, as ``qual.run``'s).
+
+    Every run's record is held open until the answer is made (see
+    'partcad.records.holding'): its pictures and its recording are read back,
+    for ``inline``, through the directory the run opened, never by its path.
     """
+    records = getattr(getattr(session, "partcad", None), "records", None)
+    with records.holding() if records is not None else _nothing_held():
+        return _qual_simulate(session, params)
+
+
+def _nothing_held():
+    import contextlib
+
+    return contextlib.nullcontext()
+
+
+def _qual_simulate(session, params):
+    """The body of 'qual_simulate', with the records it opens held."""
     import asyncio
 
     from partcad.qual import receipt as qual_receipt
@@ -2602,9 +2619,10 @@ def qual_simulate(session, params):
         # reach, and the daemon that wrote them may not be on the machine
         # showing them -- and what 'pc qual test --simulation --video' saves.
         for entry, result in zip(simulations, results):
-            entry["images"] = _inline_snapshots(pc, entry.get("snapshots") or {})
+            record = getattr(result, "record", None)
+            entry["images"] = _inline_snapshots(pc, record, entry.get("snapshots") or {})
             if entry.get("video"):
-                recording = _inline_file(pc, entry["video"], "video")
+                recording = _inline_file(pc, record, entry["video"], "video")
                 if recording is not None:
                     entry["recording"] = recording
             # And where they were taken from, for the viewpoint beside them.
@@ -2830,29 +2848,48 @@ def _plugin_params(params) -> dict:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
-def _inline_snapshots(pc, snapshots: dict) -> dict:
+def _inline_snapshots(pc, record, snapshots: dict) -> dict:
     """Each snapshot of a run, as the file's name, extension and bytes (see '_inline_file')."""
     images = {}
     for moment, path in snapshots.items():
-        image = _inline_file(pc, path, "'%s' snapshot" % moment)
+        image = _inline_file(pc, record, path, "'%s' snapshot" % moment)
         if image is not None:
             images[moment] = image
     return images
 
 
-def _inline_file(pc, path: str, what: str):
+def _inline_file(pc, record, path: str, what: str):
     """A file a run wrote, as its name, extension and bytes; None, and a warning, if it cannot be read.
+
+    Read through 'record', the run's directory as the run opened it and as it is
+    still held ('records.Opened'), never by 'path' - which is for whoever looks:
+    a process the run left behind can have swapped the path for a link, and a
+    link followed here would hand out a file of this machine's. A run whose
+    record is not held any more has nothing read back.
 
     The bytes go as an attachment to a client that reads them, and as base64 to
     any other (see 'partcad_utils.framing'), which is what this always sent.
     """
-    try:
-        with open(path, "rb") as f:
-            content = f.read()
-    except OSError as e:
-        # The verdict stands without it; only the file is missing.
-        pc.logging.warning("Failed to read the %s back: %s" % (what, e))
+    from partcad import simulation as pc_simulation
+
+    if record is None or not record.still_there():
+        # As an export says it: a run whose directory was swapped hands nothing out.
+        pc.logging.warning(
+            "Failed to read the %s back: the run's directory was replaced since the run opened it, and nothing of "
+            "it is handed out: %s" % (what, path)
+        )
         return None
+    name = pc_simulation.record_name(record, path)
+    handle = pc.records.open_kept(record, name) if name is not None else None
+    if handle is None:
+        # The verdict stands without it; only the file is missing.
+        pc.logging.warning(
+            "Failed to read the %s back: it is not a regular file of the run's record, reached through no link: %s"
+            % (what, path)
+        )
+        return None
+    with handle:
+        content = handle.read()
     return {
         "filename": os.path.basename(path),
         "extension": os.path.splitext(path)[1].lstrip(".").lower(),
@@ -6922,20 +6959,24 @@ def _run_inputs(pc, result, directory, where):
     so that a path swapped for a link reaches nothing; what the run did not
     leave is left out, and the renderer says what it needed.
     """
+    from partcad import simulation as pc_simulation
+
     record = result.record
     left = {"before": result.snapshots.get("before"), "after": result.snapshots.get("after"), "video": result.video}
     inputs = {}
     for key, path in left.items():
         if not path:
             continue
-        name = os.path.basename(path)
+        # By its name in the record, which a picture in a directory of its
+        # own has too, and never by the path.
+        name = pc_simulation.record_name(record, path) or os.path.basename(path)
         handle = pc.records.open_kept(record, name)
         if handle is None:
             pc.logging.error(
                 "%s: '%s' is no longer a regular file of its record, reached through no link" % (where, name)
             )
             return None
-        copy = os.path.join(directory, "%s-%s" % (key, name))
+        copy = os.path.join(directory, "%s-%s" % (key, name.rsplit("/", 1)[-1]))
         import shutil
 
         with handle, open(copy, "wb") as f:
