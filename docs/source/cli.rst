@@ -841,6 +841,14 @@ Object commands
       pc qual sim export -t yaml --at before -f sinks :block   # block.sinks.before.yaml
       pc qual sim export -t json :block                        # block.<simulation>.after.json, for each one
       pc qual sim export -t mjcf :block      # block.<simulation>.mjcf/: MuJoCo's scene, its meshes, its names
+      pc qual sim export -t csv -f sinks :block                # block.sinks.csv: the trajectory
+
+  ``-t csv`` is **the trajectory**, which no plugin writes: PartCAD writes it from the poses a plugin that hands
+  them over (``feed: poses``) handed over -- the run made, or read back from the cache with its frames -- one row
+  per body per frame: ``time_s,frame,body,x_mm,y_mm,z_mm,qw,qx,qy,qz``, where each body's origin is in
+  millimetres in the scene's frame and how it is turned as a unit quaternion. A body a frame does not place has
+  no row of that frame. It is declared under ``simulation: export:`` of ``//builtin/render`` (``trajectory.py``),
+  and a plugin that hands over no poses -- nor keeps a ``csv`` of its own -- is refused before anything runs.
 
   A kept file is written as ``<object>.<simulation>.<extension>``, several or a directory under
   ``<object>.<simulation>.<type>/``, and a state as ``<object>.<simulation>.<at>.<yaml|json>``, under ``-O`` or
@@ -1378,7 +1386,15 @@ Object commands
   failure: it is said once, with why, and the command exits 1 once what the other runs kept is written. An
   implementation that declares no ``keeps:`` keeps nothing,
   and every type is refused: its record is the model alone, which is what an implementation written before
-  records leaves -- the solver packages of the public index declare theirs as each is updated. An export judges
+  records leaves -- the solver packages of the public index declare theirs as each is updated. One type is
+  every implementation's: ``vtu``, a VTK grid of every field of the result at every step, for ParaView. Elmer
+  keeps its own; for a solver that keeps none, PartCAD writes it from the result its record holds (see
+  :ref:`pc cae render <cae-render>`), and a run whose solver handed over no result -- a coloured model alone -- says so and writes
+  nothing::
+
+      pc cae export --fea -f loaded -t vtu :bracket       # bracket.fea.loaded.vtu, every field, ParaView's
+
+  An export judges
   nothing, so a finding of the analysis does not make it exit non-zero; a scenario that could not be run does,
   once what the others kept is written, since what was asked for is then missing. The daemon reads what it hands
   out into its memory to send it, so one request -- every file of every run it covers, an export, a render
@@ -1389,16 +1405,35 @@ Object commands
 
   .. _cae-render:
 
-  **A picture of a result** is ``pc cae render``. It is drawn from the run's record -- the model the solver
-  left, a surface coloured by the field it worked out -- by a file type of ``cae: render:`` (see
+  **A picture of a result** is ``pc cae render``. It is drawn from the run's record -- the *result* the solver
+  handed over: its surface, and what it worked out as values, each field with its name, unit and kind (a scalar,
+  a vector such as the displacement, a tensor such as the stress), per point or per face, at each step or mode,
+  and the limits it was judged against with the peak each reached -- by a file type of ``cae: render:`` (see
   :ref:`how a run's result is drawn <record-render-config>`), and the run is the one ``pc cae <analysis>`` makes, read back from the cache
-  when nothing it depends on has changed: drawing it from elsewhere, at another size, cut by a section or with
-  another background solves nothing again. It takes the options ``pc cae export`` takes, and the camera
-  (``--view``, ``--viewport-origin``, ``--viewport-up``, ``--turn``), the cut (``--section``), ``--background``,
-  ``--size``, ``--quality``, ``--no-credit`` and ``--no-legend``::
+  when nothing it depends on has changed: drawing it from elsewhere, at another size, cut by a section, with
+  another background, of another field or over another range solves nothing again. It takes the options
+  ``pc cae export`` takes, and the camera (``--view``, ``--viewport-origin``, ``--viewport-up``, ``--turn``), the
+  cut (``--section``), ``--background``, ``--size``, ``--quality``, ``--no-credit`` and ``--no-legend`` -- and
+  what is coloured:
+
+  * ``--field <name>`` -- which field (``von_mises``, ``displacement``, ``temperature``); what the result says to
+    show when not given. A vector is coloured by its magnitude, a tensor by its von Mises equivalent. A field the
+    result does not hold is refused, naming the ones it does.
+  * ``--range auto|allowable|<low>:<high>`` -- the values the colours span: the field's own (``auto``), from
+    nought to the limit it was judged against (``allowable``: red at the yield strength over the safety factor),
+    or two numbers in the field's unit. ``allowable`` of a field judged against nothing is drawn over its own
+    range, and said.
+  * ``--deformation <factor>`` -- the surface moved by its displacement times the factor, which the legend says.
+  * ``--step <n>`` -- the step drawn, or a mode by its number; its frequency is in the legend. A video of a mode
+    is that mode swinging.
+
+  ::
 
       pc cae render --fea -f loaded -t png :bracket                  # bracket.fea.loaded.png, with its legend
       pc cae render --fea -t png --view front --no-legend :bracket   # every FEA scenario, from the front
+      pc cae render --fea -f loaded -t png --field von_mises --range 0:200 --deformation 50 :bracket
+      pc cae render --fea -f loaded -t png --range allowable :bracket  # red at what the part is held to
+      pc cae render --dynamic -t webm --step 3 :bracket              # the third mode, swinging
       pc cae render --fea -f loaded -t glb :bracket                  # the coloured model itself
 
   ``png`` and ``jpeg`` are **the result with its legend** beside it (5.1 of the design record): what it is of
@@ -1410,14 +1445,29 @@ Object commands
   is shown as it is, and nothing is said of the material. Under that come the other findings, worst first,
   each once and in its own words, led by its kind where it is no error (``Warning: ...``, ``Note: ...``) --
   the three worst, and how many more ``pc cae <analysis>`` lists; two that say the same are one line saying
-  how many it stands for -- so a part that yields is said to yield once. It says nothing the run did not:
-  a result coloured on PartCAD's scale gets a colour bar, low to high, with numbers at its ends only where the
-  result says what they are of and in which unit -- which no solver says yet -- and a result that says nothing
-  of its colours gets none. **The colours are the solver's, drawn unlit**: a pixel inside a face is the colour
-  the solver gave the value there, whatever the viewpoint, with no light, shade or tone mapping on it (the
-  corners' colours blended across each triangle as it is seen in depth). ``glb`` is the coloured model
-  exactly as the solver wrote it, with no legend and no credit, since it is a 3D file. ``--section`` cuts the
-  result first, through its volume where it keeps one, as the Analysis tabs' section sliders do.
+  how many it stands for -- so a part that yields is said to yield once. Where the result carries the limit its
+  stress was judged against, the material's row is the result's own numbers: ``Material held: steel - von Mises
+  stress peaks at 120 MPa, under its yield strength over a safety factor of 1.5 of 167 MPa (28% to spare)``, or
+  ``Material failed: ... past its ...``; a limit of anything else is said as ``Held:`` or ``Failed:``. Then the
+  scale: what is coloured, in which unit and over which range (``Colour: von Mises stress (MPa), from nought to
+  its yield strength``), the step or mode (``Mode 3, 412 Hz``), the deformation (``Deformed x50``), and a colour
+  bar, low to high, with its numbers and unit at its ends and **the limit marked** on it as a line across it --
+  or, where the limit is past either end, said under it. It says nothing the run did not: a result whose solver
+  handed over a coloured model and no values (a solver package from before results) is drawn as that model,
+  with a bar with no numbers, and ``--field``, ``--range``, ``--deformation`` and ``--step`` are said to be
+  unused. **The colours are the values', drawn unlit**: a pixel inside a face is the ramp's colour of the value
+  there, whatever the viewpoint, with no light, shade or tone mapping on it (the corners' colours blended
+  across each triangle as it is seen in depth, the triangles cut at the ramp's stops first). ``glb`` is the
+  field asked for, coloured over the range asked, as a 3D file, with no legend and no credit. ``--section``
+  cuts the result first, through its volume where it keeps one, as the Analysis tabs' section sliders do.
+
+  **A video of a result** (``webm``, ``mp4``, ``mkv``, ``mov`` and the other containers ``pc design render``
+  writes) moves as the result does: a mode swings -- its shape moved by a sine of the deformation, its field
+  that sine's size, on the scale of the whole swing, the deformation chosen to show the shape where
+  ``--deformation`` does not say, since a mode's amplitude is arbitrary, and the legend saying which; a field
+  of several steps plays them in order, on one scale for every step; and a result of one step turns about the
+  vertical once. Every frame carries the legend of a picture, its step or mode said as it changes. A video of a
+  result whose solver handed over no values is refused, and so is ``--section`` of one.
 
   Each is written as ``<part>.<analysis>.<scenario>.<extension>`` under ``-O`` or the current directory, the
   daemon sending the bytes and no path of its own. A render judges nothing: a finding is what its legend says,

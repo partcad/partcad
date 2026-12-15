@@ -299,16 +299,30 @@ implementation does not keep, naming the ones it does (see :ref:`pc cae export
 <cae-export>`, and :ref:`what a run keeps <cae-keeps>` for how an implementation says what it
 keeps). An export runs what is not cached and judges nothing.
 
-``pc cae render`` draws the result from the same record: ``-t png`` (or
-``jpeg``) is the coloured model with its legend -- what it is of, whether the
-test failed and, where the findings carry their numbers, whether the material
-did, naming it, its limit and the peak -- and ``-t glb`` the coloured model
-itself. The colours are the solver's, drawn unlit, so a pixel inside a face is
-the colour of the value there whatever the viewpoint. Another viewpoint, size or
-section draws again and solves nothing (see :ref:`pc cae render <cae-render>`)::
+The record also holds the **result** -- what the solver worked out, as values:
+each field (von Mises stress, the displacement, the temperature, the velocity)
+with its unit, at each step or mode, and the limits it was judged against with
+the peak each reached (see :ref:`the result, as values <cae-result>`). PartCAD
+colours it: the model the scenario hands back is the result's default field,
+coloured by PartCAD, and ``pc cae render`` draws it from the same record:
+``-t png`` (or ``jpeg``) is the coloured result with its legend -- what it is of,
+whether the test failed, whether the material held or failed with the record's
+own numbers (``Material held: steel - von Mises stress peaks at 120 MPa, under
+its yield strength over a safety factor of 1.5 of 167 MPa (28% to spare)``), and
+a colour bar with its numbers, its unit and the limit marked on it -- ``-t glb``
+the coloured model itself, and a video a mode swinging, a transient's steps or
+the part turning. ``--field``, ``--range auto|allowable|<low>:<high>``,
+``--deformation`` and ``--step`` choose what is coloured. The colours are the
+values', drawn unlit, so a pixel inside a face is the colour of the value there
+whatever the viewpoint. Another viewpoint, size, section, field or range draws
+again and solves nothing (see :ref:`pc cae render <cae-render>`), and ``pc cae
+export -t vtu`` hands every field to ParaView::
 
   pc cae render --fea -f loaded -t png :bracket                 # bracket.fea.loaded.png
   pc cae render --fea -f loaded -t png --view front --no-legend :bracket
+  pc cae render --fea -f loaded -t png --range allowable --deformation 50 :bracket
+  pc cae render --dynamic -t webm --step 3 :bracket            # the third mode, swinging
+  pc cae export --fea -f loaded -t vtu :bracket
 
 Not running is deliberately not a skip. A skip says the question does not apply
 here; a part that declares ``fea:`` has asked, and a plugin that was asked and

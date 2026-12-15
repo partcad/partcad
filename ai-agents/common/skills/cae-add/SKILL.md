@@ -248,6 +248,14 @@ Read four things in the log:
   analysis then answered another question -- a validation does not catch that
   unless it bounds something the missing condition would have moved.
 
+To look at the result rather than read it: `pc --no-ansi cae render --fea -f <scenario>
+-t png -O ./out :<part>` draws it with its legend -- the verdict, the material held or
+failed with its peak and limit, and a colour bar with numbers and the limit marked --
+from the run's record, solving nothing again. `--field <name>`, `--range
+auto|allowable|<low>:<high>`, `--deformation <factor>` and `--step <mode>` choose what
+is coloured (`--dynamic -t webm --step 3` is the third mode swinging), and `pc cae
+export -t vtu` writes every field for ParaView.
+
 `--json` prints a list, each finding with `severity`, `message`, `where` and
 `scenario`; a `validation:` that does not hold is one of them, with `where:
 validation`. The exit status is the verdict: without a validation `[]` is a

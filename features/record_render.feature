@@ -106,7 +106,9 @@ Feature: `pc cae render` and `pc qual sim render`
     # A type nothing declares, refused with the ones there are.
     When I run "pc --no-ansi cae render --fea -t vtu :bracket"
     Then the command should exit with a status code of "2"
-    And STDERR should contain "'vtu' is no render type of an analysis's result: glb, jpeg, png"
+    # The list wraps in the error box: its start, and its last names.
+    And STDERR should contain "'vtu' is no render type of an analysis's result: asf, avi, glb, jpeg"
+    And STDERR should contain "png, qt, webm, wmv"
 
   @success @pc-qual
   Scenario: A run is drawn on one sheet and as one frame, and another viewpoint is refused

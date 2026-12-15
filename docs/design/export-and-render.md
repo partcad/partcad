@@ -309,13 +309,43 @@ analysis, scenario, implementation and package path (`partcad.records.analysis_d
 and named to the implementation in the request (`record`). The implementation keeps files in it by type through the
 record writer (`wrappers/record.py`, also `cae_support.Record`), which copies a file or a directory in and writes the
 manifest (`record.json`: `{"version": 1, "kept": {type: [relative path, ...]}}`, with room for the fields, steps and
-limits of stage 6). PartCAD copies the model into the record as `partcad-model<ext>` and stores the directory whole
+limits of stage 6, built: see below). PartCAD copies the model into the record as `partcad-model<ext>` and stores the directory whole
 through `cache_artifacts` (`directory=`), so a hit brings back the record and the model goes back where it is asked
 for - the model is in the record because a restore refuses a file outside the directory it restores. An
 implementation from before records writes no manifest, and its record is the model alone. A simulation's run
 directory was already cached whole; `wrapper_simulate` now names it to the plugin as `record` too, and the plugin
 keeps files in it the same way. In a container the record is mounted (`input_dirs`, `output_dirs`); a sandbox that
 is sent files carries it behind `--request-paths` and gets it back through `request_paths.written`.
+
+Built in stage 6: **the result record.** `Record.result(points, triangles, cells, corners)` (`wrappers/record.py`)
+takes what a run worked out as values, and `write` writes it as `result.glb` beside the manifest, which names it
+under `result` (the manifest's `version` stays 1: the key is new, and a reader from before it ignores it). It is a
+binary glTF of the surface - points in metres, Y up as glTF is, turned from the part's Z up as PartCAD's exporter
+turns everything - with no colours, and under `extras.partcad.result` of its one primitive: `version`, `fields`
+(each `name`, `quantity`, `unit`, `kind` - `scalar`, `vector` or `tensor` - `location` - `point` or `face` -
+`components`, and `steps`, each step's values an accessor of their own, vectors and tensors turned into glTF's
+frame), `steps` (`step`, and a `time`, or a `mode` and its `frequency`), `limits` (`field`, `quantity`, `unit`,
+`threshold`, `peak`, `held`, `name`, `at` in the part's millimetres), `default` (`field`, `range`), and `cells` and
+`corners` where it keeps its volume. Every value is finite, a name is `[A-Za-z][A-Za-z0-9_]{0,63}`, a text is a
+short printable line, and the counts are bounded: the writer refuses anything else where it is put, naming it, and
+PartCAD's reader (`wrappers/cae_result.py`) holds a result written by anybody to the same, leaving out what is not
+and saying so, and refusing a file larger than 2 GB or with no field it can draw. **PartCAD colours it**
+(`cae_result.coloured`): the model an analysis hands back, where its implementation wrote none, is the default field
+over the default range (`Shape._model_from_result`), so `cae.analyze`, the Analysis tabs and a qualification's
+pictures read a coloured GLB as they did; and `pc cae render` colours it again in the daemon for the field, range,
+step and deformation asked (`operations._result_drawn`), a vector by its magnitude and a tensor by its von Mises
+equivalent, a face field flat per triangle, the triangles cut at the ramp's stops as before. The coloured model says
+under `extras.partcad.field` what it is of - `field`, `quantity`, `unit`, `range` (`auto`, `allowable`, `given`),
+`limit`, `step`, `deformation` - so the picture's bar has its numbers and unit at its ends and the limit marked
+across it, and the legend says the scale, the step or mode and the deformation in rows of their own. A video is
+drawn in the renderer frame by frame from the result itself (`render_result._video`): a mode swings (its shape moved
+by `deformation x sin(phase)`, its field `|sin(phase)|` of the mode's, one scale for the whole swing; with no
+`--deformation`, a factor that moves the largest displacement a tenth of the part's size, said in the legend), a
+field of several steps plays them on one scale, and one step turns once about the vertical. `pc cae export -t vtu`
+writes every field at every step as an ASCII VTK grid where the solver keeps no `vtu` of its own. A record with a
+coloured model and no result is drawn as stage 4 drew it. `scale_to_allowable` is taken out of the request before
+the key is worked out, said once per package, and a package that still passes it gets its default model up to the
+allowable (and a key of its own for that, `model_range`).
 
 What this cost, said plainly (the review of part A found it said otherwise): **every analysis's and every
 simulation's cache key moved once**, with this stage. Nothing the user writes went into a key - `keeps:` is in none,
@@ -338,8 +368,8 @@ under one name and copies a directory without its links or anything not a file o
 | | **export** - for the next tool | **render** - for a person |
 |---|---|---|
 | **design** | `step`, `brep`, `iges`, `stl`, `3mf`, `obj`, `gltf`, `threejs`, `urdf`, and a package's own (`sim-mujoco:mjcf`) - **built**; `svg` and `dxf` with their layers - **decided** | `svg`, `png`, `jpeg`, `dxf`, ten video types, `readme`, `pdf`/`html` - **built**; the drawing - **decided** ([6.1](#61-the-drawing)) |
-| **analysis** | the solver's deck, mesh and results (`inp`, `msh`, `med`, `frd`, `vtu`, a case directory) - **built** (stage 3: `pc cae export`, of what an implementation declares in `keeps:`); converted data (`vtu`, `csv`) - stage 6 | a picture with its legend; a video (a turn, the steps, a mode oscillating); coloured 3D geometry (`glb`, `3mf`, `step`) - **one GLB today** |
-| **simulation** | the model as simulated (`mjcf`, `world`) and a state (`yaml`, `json`) at `before` or `after` - **built** (stage 3: `pc qual sim export`, a kept type as the plugin declares it in `keeps:`); the trajectory (`csv`, `json`) - stage 5 | the run on one sheet; a picture at a time; a video of a time range; a 3D video (`glb`, `vmesh`) - **two PNGs and one WebM today** |
+| **analysis** | the solver's deck, mesh and results (`inp`, `msh`, `med`, `frd`, `vtu`, a case directory) - **built** (stage 3: `pc cae export`, of what an implementation declares in `keeps:`); converted data: `vtu` - **built** (stage 6: written by PartCAD from the result where the solver keeps none); `csv` of a result - decided | a picture with its legend, its colour bar's numbers and the limit marked; a video (a turn, the steps, a mode oscillating); coloured 3D geometry (`glb`) - **built** (stage 6, from the result's values); `3mf`, `step` - decided |
+| **simulation** | the model as simulated (`mjcf`, `world`) and a state (`yaml`, `json`) at `before` or `after` - **built** (stage 3: `pc qual sim export`, a kept type as the plugin declares it in `keeps:`); the trajectory: `csv` - **built** (stage 6: written by PartCAD from a fed run's frames, `//builtin/render`'s `simulation: export: csv`); `json` - decided | the run on one sheet; a picture at a time; a video of a time range; a 3D video (`glb`, `vmesh`) - **two PNGs and one WebM today** |
 
 ### 3.4 A render never runs the producer again
 
@@ -602,7 +632,11 @@ computed no stress at all. Correction: a GLB written by `cae_support.write_glb` 
 was coloured over, under `extras.partcad.field` - what it does not hold is what quantity that is and in which
 unit. So such a result gets PartCAD's ramp as its bar, with no numbers at its ends and a note saying it names no
 quantity or unit; one that says nothing of its colours gets no bar. The numbers, and the limit marked on the
-bar, are stage 6's, with the fields. The picture is the model drawn unlit, in a column on the right of a picture
+bar, are stage 6's, with the fields - built: a result with values gets its bar's numbers and unit, the limit of the
+field drawn marked across the bar (or said under it where it is past either end, or in another unit), and the
+material's row from the record's own limit - `Material held: <material> - von Mises stress peaks at 120 MPa, under
+its yield strength over a safety factor of 1.5 of 167 MPa (28% to spare)`, or `failed ... past` - with a limit of
+anything but a stress said as `Held:` or `Failed:`. The picture is the model drawn unlit, in a column on the right of a picture
 wider than it is tall (a band along the bottom of one that is not), its text in `stroke_text`, and the credit line in
 a corner of its own at the bottom left - under the model beside the column, under the band - over neither
 (`credit.raster_corner`). **A legend is whole or absent, as the credit line is**: drawn as large as it all fits, down
@@ -865,7 +899,11 @@ pc qual sim render -f climbs -t glb :rover                 # the run, to walk ar
   record's files, since they are named, not built, and a daemon path is what specification 20 rules out.
 - Built in stage 4: `pc cae render` and `pc qual sim render`, with the groups the table below gives them but for
   the `data` group's `--field`, `--range`, `--colormap` and `--deformation`, which come with the fields (stage 6) -
-  `--no-legend` alone is offered now - and `--step`, which has nothing to choose before a result has steps. Each
+  `--no-legend` alone is offered now - and `--step`, which has nothing to choose before a result has steps.
+- Built in stage 6: `pc cae render --field`, `--range auto|allowable|<low>:<high>`, `--deformation` (the `data`
+  group) and `--step` (the `moment` group), fields `field`, `range`, `deformation` and `step` of a `cae: render:`
+  type, refused on `pc qual sim render`. `--colormap` is not built: one ramp is drawn, and choosing another is a
+  change of its own. Each
   writes `<object>.<analysis>.<scenario>.<ext>` or `<object>.<simulation>[.<at>].<ext>` under `-O`, from bytes the
   daemon sends (`exported.write_renders`).
 - An export or a render **runs what it needs**: `pc cae render` of a scenario that has no cached result runs the
@@ -1153,7 +1191,7 @@ of every rule lives:
 
 - **a record writer** in `cae_support`: the mesh, the fields with their units, the steps, the limits, and the list
   of kept files - in place of `write_glb` (built in stage 3: the kept files and the manifest, `cae_support.Record`;
-  the rest is stage 6's);
+  built in stage 6: the result, `Record.result`);
 - **the verdicts**, so that a limit is reported by every solver as the same structure: the quantity, its peak, the
   limit, the unit, and *where* on the part the peak is. Today the peak is a sentence in a warning and `where` is a
   label; the place is what lets a finding be pinned on the model, and the numbers are what the legend

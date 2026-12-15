@@ -1149,6 +1149,51 @@ is: clipped to the box with everything a point of it carries, colours and
 texture included, and drawn hollow, the inside of its own walls showing where
 the cut face would be. A cut result says what it was cut to, under ``section``.
 
+.. _cae-result:
+
+**The result, as values.** An implementation need not colour anything. It hands
+over what it worked out in the run's record, through ``Record.result`` in
+``cae_support`` (the *result record*, ``result.glb`` in the record, named in its
+manifest under ``result``): its surface -- points in metres in the part's frame,
+Z up, and triangles -- and, optionally, the volume it is the outside of; each
+**field** with its name, its unit, its quantity as a legend says it and its kind
+-- a scalar, a vector (three components, such as the displacement) or a tensor
+(six, ``xx yy zz xy yz zx``) -- per point or per face, at each **step**, which is a
+time or a mode with its frequency; the **limits** it was judged against, each
+with its threshold, the peak the run reached, whether it held, and what the
+threshold is called (``yield strength over a safety factor of 1.5``); and what
+a picture shows unless it is asked otherwise (``default``). Every value is a
+finite number -- the writer refuses one that is not, naming the field and where.
+It holds no colours. PartCAD reads it back held to what one may be -- its size,
+its names, its arrays bounded, a field that is not one left out and said -- and
+colours it itself: the model the analysis hands back (what ``pc cae fea``, the
+Analysis tabs and a qualification's picture read) is written by PartCAD from
+the result, in its default field over its default range, where the
+implementation wrote no model of its own; and ``pc cae render`` colours it again
+for the field, range, step and deformation asked (see :ref:`pc cae render <cae-render>`). A
+vector is coloured by its magnitude and a tensor by its von Mises equivalent.
+``pc cae export -t vtu`` writes every field of it at every step as a VTK grid.
+
+.. code-block:: python
+
+  import cae_support
+
+  kept = cae_support.Record(request)
+  result = kept.result(points_m, triangles, cells=tetrahedra, corners=4)
+  result.field("von_mises", per_node_mpa, unit="MPa", quantity="von Mises stress")
+  result.field("displacement", per_node_mm_vectors, unit="mm", kind="vector")
+  result.limit("von_mises", threshold=166.7, peak=120.0, unit="MPa",
+               name="yield strength over a safety factor of 1.5", at=peak_xyz_mm)
+  result.default("von_mises")
+  kept.write()
+
+``scale_to_allowable``, which four solver packages took to colour their own
+model up to the allowable stress, is no parameter of a solver any more: the
+range a picture is drawn over is the picture's (``range: allowable``, ``pc cae
+render --range allowable``), and in no key of a run. PartCAD takes it out of the
+request of a package that still passes it, says so once per package, and draws
+the model that package hands back up to the allowable, as it asked.
+
 .. _cae-keeps:
 
 **What a run keeps.** Beside its model, every run of an analysis leaves a
@@ -1197,8 +1242,10 @@ type declares ``keeps:`` the same way, for ``pc qual sim export``.
 draw what a run left -- an analysis's coloured model, a simulation's pictures and
 recording -- by file types of their own, nested under the domain's section rather
 than beside a design's (decided in the design record, 8). ``//builtin/render``
-declares them: ``png``, ``jpeg`` and ``glb`` of a result, and ``png``, ``jpeg``
-and the ten video types of a run. A package re-tunes one, or adds one of its own
+declares them: ``png``, ``jpeg``, ``glb`` and the ten video types of a result,
+and ``png``, ``jpeg`` and the ten video types of a run -- and, under
+``simulation: export:``, ``csv``, the trajectory PartCAD writes of a run from its
+poses (:ref:`pc qual sim export <qual-sim-export>`). A package re-tunes one, or adds one of its own
 with a ``path``, the way it does a design's:
 
 .. code-block:: yaml
@@ -1251,10 +1298,13 @@ A render is cached on its own, under the digest of what it is drawn from, its
 file type and its resolved fields.
 
 A result's types read ``legend`` (``false`` leaves the legend off, ``pc cae
-render --no-legend``), the camera, ``size``, ``background``, ``quality`` and
-``credit``; a run's read ``legend``, ``at``, ``size``, ``quality``, ``credit``,
+render --no-legend``), ``field``, ``range`` (``auto``, ``allowable`` or
+``[low, high]``), ``deformation`` and ``step``, the camera, ``size``,
+``background``, ``quality`` and ``credit``, and a video ``fps`` and
+``duration``; a run's read ``legend``, ``at``, ``size``, ``quality``, ``credit``,
 and for a video ``from``, ``to`` and ``preset``. Each says so under ``reads:``
-(with the groups ``data``, which is ``legend``, and ``moment``, which is ``at``),
+(with the groups ``data``, which is ``legend``, ``field``, ``range`` and
+``deformation``, and ``moment``, which is ``at`` and ``step``),
 and an option a run asks for that its type does not read is said, once, and not
 used. ``at`` names the frame being shown at that time, and ``from`` and ``to``
 take every frame the stretch touches. A run's

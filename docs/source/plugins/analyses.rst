@@ -104,15 +104,43 @@ bounds, allowed values and a description. ``pc cae params`` and ``pc cae info``
 list them, and ``-I``/``--impl-param`` is checked against them; see
 :ref:`cae-section`.
 
-**Its model is drawn by PartCAD**, for ``pc cae render``: the binary glTF it
-writes as its result is a surface coloured by the field, a colour per point
-(``COLOR_0``), and that is what a picture of the result shows, unlit, from any
-viewpoint, with a legend PartCAD composes from the findings. A result written by
-``cae_support.write_glb`` says the range it was coloured over, and gets a colour
-bar; a finding written by ``cae_support``'s verdicts carries the quantity, the
-peak, the threshold and the unit, which is what lets the legend say the material
-failed and by how much. How the package's results are drawn is a ``render:``
-under its implementation, or a ``cae: render:`` of the package (see
+**It hands over its result as values, and PartCAD colours it.** What the solver
+worked out goes into the run's record through ``Record.result``: the surface
+(points in metres, in the part's frame, Z up), the volume it is the outside of
+where the solver has one, each field with its name, unit, quantity and kind --
+scalar, vector or tensor (``xx yy zz xy yz zx``), per point or per face -- at each
+step or mode (``result.step(k, mode=k, frequency=412.0)``), the limits each was
+judged against with the peak each reached, and the field a picture shows unless
+asked (see :ref:`the result, as values <cae-result>`):
+
+.. code-block:: python
+
+  import cae_support
+
+  kept = cae_support.Record(request)
+  result = kept.result(points_m, triangles, cells=tetrahedra, corners=4)
+  result.field("von_mises", von_mises_mpa, unit="MPa", quantity="von Mises stress")
+  result.field("displacement", moved_mm, unit="mm", kind="vector")
+  result.field("stress", tensor_mpa, unit="MPa", kind="tensor")
+  result.limit("von_mises", threshold=allowable_mpa, peak=peak_mpa, unit="MPa",
+               name="yield strength over a safety factor of 1.5")
+  result.default("von_mises")
+  kept.write()
+
+The script then writes no model of its own: PartCAD writes the one the analysis
+hands back -- what ``pc cae fea``, the Analysis tabs and a qualification read --
+from the result, coloured in its default field, and ``pc cae render`` colours it
+again for whatever field, range (``allowable``: up to the limit), step and
+deformation is asked, with a legend whose colour bar carries the numbers and the
+unit and marks the limit, and whose material row is the limit's own numbers. A
+value that is not a finite number is refused by the writer, naming the field and
+where: a package leaves such a field out, and says so. ``scale_to_allowable`` is
+no parameter of a solver -- the range is the picture's -- and PartCAD takes it out
+of the request of a package that still passes it, saying so once. A package
+from before results, which writes a coloured binary glTF (``COLOR_0`` per point,
+from ``cae_support.write_glb``), goes on working: its model is drawn as it is,
+with a colour bar with no numbers. How the package's results are drawn is a
+``render:`` under its implementation, or a ``cae: render:`` of the package (see
 :ref:`how a run's result is drawn <record-render-config>`); neither is handed to
 the script, and neither is in the key of a run.
 
