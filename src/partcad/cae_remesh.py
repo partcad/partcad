@@ -54,6 +54,7 @@ import hashlib
 import json
 import os
 import re
+import uuid
 from typing import Optional
 
 import yaml
@@ -132,21 +133,46 @@ class Remesh:
 
 
 def _spelt(value) -> str:
-    """A parameter value as a name spells it: YAML's spelling of a scalar ('true', not 'True')."""
+    """A parameter value as a name spells it: YAML's spelling of a scalar ('true', not 'True').
+
+    A string YAML would read as something else -- 'false', '2' -- is quoted as
+    YAML quotes it ("'false'"), so that the string and the boolean or number it
+    looks like are two names, and so two remeshes and two parts ('_read_value'
+    reads it back as the string it is).
+    """
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (list, tuple)):
         return [_spelt(item) for item in value]
+    if isinstance(value, str) and (_scalar(value) is not None or value[:1] in ("'", '"')):
+        return "'%s'" % value.replace("'", "''")
     return value
 
 
-def _read_value(text: str):
-    """A value written in a name, as YAML reads it: '2' is 2, 'true' is True, anything else the text."""
+def _scalar(text: str):
+    """What YAML reads 'text' as when that is a boolean or a number; None when it is anything else."""
     try:
         value = yaml.safe_load(text)
     except yaml.YAMLError:
-        return text
-    return value if isinstance(value, (bool, int, float)) else text
+        return None
+    return value if isinstance(value, (bool, int, float)) else None
+
+
+def _read_value(text: str):
+    """A value written in a name, as YAML reads it: '2' is 2, 'true' is True, "'2'" the string, anything else the text."""
+    scalar = _scalar(text)
+    if scalar is not None:
+        return scalar
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in ("'", '"'):
+        # A string quoted as YAML quotes it: what '_spelt' writes for a string
+        # that would otherwise read as a boolean or a number.
+        try:
+            value = yaml.safe_load(text)
+        except yaml.YAMLError:
+            return text
+        if isinstance(value, str):
+            return value
+    return text
 
 
 def _plugin(text: str, what: str) -> tuple:
@@ -312,7 +338,10 @@ async def subject_async(ctx, analysed, subject, remesh: Optional[Remesh]):
     envelope = await source.get_wrapped(ctx)
     if not isinstance(envelope, dict) or envelope.get(shape_envelope.KEY_BREP) is None:
         raise Exception("Cannot remesh '%s': it has no shape of its own to remesh" % source.name)
-    digest = _digest(shape_envelope.payload_digest(envelope[shape_envelope.KEY_BREP]), remesh.name, extension)
+    # The remesh as it resolved: ':quads' named by two packages is two plugins,
+    # and two parts, even when the part they remesh is one design.
+    resolved = Remesh(plugin, remesh.params)
+    digest = _digest(shape_envelope.payload_digest(envelope[shape_envelope.KEY_BREP]), resolved.name, extension)
     project = ctx.get_project(source.project_name)
     name = part_name(source.name, digest)
 
@@ -321,13 +350,29 @@ async def subject_async(ctx, analysed, subject, remesh: Optional[Remesh]):
     if not os.path.isfile(path):
         os.makedirs(directory, exist_ok=True)
         # Written beside it and renamed into place, so that a process reading
-        # the file while another writes it finds either nothing or all of it.
-        # Named with the extension last, which is what an exporter goes by.
-        temporary = os.path.join(directory, "writing-%d.%s" % (os.getpid(), extension))
-        await source.render_async(ctx, extension, project=project, filepath=temporary)
-        if not os.path.isfile(temporary):
-            raise Exception("Cannot remesh '%s': it could not be written as %s" % (source.name, extension.upper()))
-        os.replace(temporary, path)
+        # the file while another writes it finds either nothing or all of it;
+        # a name of its own for each export, so that two writing the same file
+        # at once do not rename each other's away. Named with the extension
+        # last, which is what an exporter goes by.
+        temporary = os.path.join(directory, "writing-%d-%s.%s" % (os.getpid(), uuid.uuid4().hex[:12], extension))
+        try:
+            written = await source.render_async(ctx, extension, project=project, filepath=temporary)
+            # An export that said it failed is not one, whatever it left
+            # behind: 'render_async' logs that and does not raise.
+            answer = written.get(extension) if isinstance(written, dict) else None
+            if not isinstance(answer, dict) or not answer.get("success", False) or not os.path.isfile(temporary):
+                raise Exception(
+                    "Cannot remesh '%s': it could not be written as %s%s"
+                    % (
+                        source.name,
+                        extension.upper(),
+                        ": %s" % answer["exception"] if isinstance(answer, dict) and answer.get("exception") else "",
+                    )
+                )
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.remove(temporary)
 
     part = project.objects("part").get(name)
     if part is None:

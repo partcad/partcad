@@ -5879,6 +5879,20 @@ def _kept_cae_result(session, run):
     return dict(entry), content
 
 
+def _cae_remesh_asked(pc, scenario, asked):
+    """The full name of what a run of 'scenario' is remeshed with, as 'asked' (a run's 'remesh') says; None for none.
+
+    Absent (None), the scenario's own. A run's that cannot be read is spelled
+    as it was written, beside the error its run then reports.
+    """
+    if asked is None:
+        return scenario.remesh.name if scenario.remesh is not None else None
+    remesh = pc.cae.cae_remesh.lenient(asked)
+    if remesh is not None:
+        return remesh.name
+    return asked.strip() if isinstance(asked, str) and asked.strip() else None
+
+
 async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params=None) -> dict:
     """One scenario's run, as its entry of 'cae.analyze': what it produced, or why it produced nothing.
 
@@ -5896,9 +5910,10 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
         "desc": scenario.desc,
         "legacy": scenario.legacy,
         "implementation": params.get("implementation") or scenario.implementation,
-        # What the part is remade as before it is meshed: the scenario's own,
-        # until the run says what it used.
-        "remesh": scenario.remesh.name if scenario.remesh is not None else None,
+        # What the part is remade as before it is meshed, as this run asks:
+        # its own remesh over the scenario's, a 'false' one meaning none. A run
+        # that answers says what it used, over this; one that fails says this.
+        "remesh": _cae_remesh_asked(pc, scenario, params.get("remesh")),
         "filepath": None,
         "extension": None,
         "findings": [],
