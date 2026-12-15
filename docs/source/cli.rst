@@ -2252,19 +2252,26 @@ instead.
 
   Each thing it does on the way -- a conversion, which of the two routes it took (the application installed
   here, and where, or a container, and from which image), the command -- is a progress line. Without ``--json``
-  those are printed as they happen; with it, each is written to standard error as it happens, as a JSON object
-  of its own (``{"step": "..."}``), so that standard output stays one object. The object repeats them as
+  those are logged as they happen (``INFO`` lines); with it, each is written to standard error as it happens, as
+  a JSON object of its own (``{"step": "..."}``), so that standard output stays one object. The object repeats them as
   ``steps``, and on a failure it also says what was being tried when the failure came: ``method`` (``native``,
   ``docker``, or ``null`` when it stopped before choosing either), ``attempted`` (the same as a sentence),
   ``command`` and ``container``. That is the difference between "the container would not start" and "FreeCAD
   would not start", which the error alone does not always make.
 
   The application's image is fetched before anything is started from it, as a step of its own: the first open
-  of a containerised application downloads it, which can take minutes. While it downloads, ``pc ide open``
-  prints how far it has got every tenth of the way (with ``--json``, a ``{"download": {...}}`` object on
-  standard error on every report: the image, bytes and layers so far, a ``fraction`` from 0 to 1 that never goes
-  back, and ``finished``). An image that is already here is not mentioned, and one the registry refuses is
-  reported with the registry's own reason. A failure PartCAD did not anticipate is
+  of a containerised application downloads it, which can take minutes. In a terminal the command is an ``Open``
+  process for as long as it runs -- until the application has closed -- and the download is its ``Download``
+  action, with how far it has got on its line::
+
+    [ 1 / 4 ] Open cube.step:freecad; 2s
+            [Download] [26%] linuxserver/freecad:latest [0s]
+
+  With ``--no-ansi`` that is a ``PROGRESS: Download: <image>: <percent>%`` line every tenth of the way, and the
+  steps are ``INFO`` lines; with ``--json``, a ``{"download": {...}}`` object on standard error on every report
+  (the image, bytes and layers so far, a ``fraction`` from 0 to 1 that never goes back, and ``finished``). An
+  image that is already here is not mentioned, and one the registry refuses is reported with the registry's own
+  reason. A failure PartCAD did not anticipate is
   reported the same way, with ``"unexpected": true`` and its traceback on standard error. ``exitCode`` is what
   the application exited with; an application that exits unhappily is not a failure to open (it may have been
   used and then crashed on the way out), but one that does so at once, having changed nothing, most likely

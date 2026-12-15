@@ -448,8 +448,14 @@ def test_a_container_that_would_not_start_is_still_known_to_have_been_tried(part
 def _pulled(image, fraction, finished=False):
     from partcad_utils import containers
 
+    megabyte = 1024 * 1024
     return containers.PullProgress(
-        image=image, downloaded=int(fraction * 100), total=100, layers=2, fraction=fraction, finished=finished
+        image=image,
+        downloaded=int(fraction * 740) * megabyte,
+        total=740 * megabyte,
+        layers=2,
+        fraction=fraction,
+        finished=finished,
     )
 
 
@@ -471,7 +477,8 @@ def test_a_download_is_said_as_steps_and_reported_as_it_goes(part, docker):
     assert downloading[0] == (
         "Downloading the image freecad/freecad:weekly for FreeCAD; the first time takes a while..."
     )
-    assert downloading[1].startswith("Downloaded the image freecad/freecad:weekly in ")
+    # With its size: what a plain log has besides a percentage every tenth.
+    assert downloading[1].startswith("Downloaded the image freecad/freecad:weekly (740 MB) in ")
     # Before the container is started, which is the step that names it.
     assert attempt.steps.index(downloading[1]) < next(
         i for i, step in enumerate(attempt.steps) if step.startswith("Starting the container")

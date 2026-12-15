@@ -241,20 +241,95 @@ def test_json_reports_an_image_download_on_stderr_as_it_goes(click_runner: Itera
     assert json.loads(result.stdout)["ok"] is True
 
 
-def test_without_json_a_download_is_a_line_per_tenth(click_runner: Iterator[CliRunner], opened) -> None:
-    opened.pulls = [_pull(0.01), _pull(0.02), _pull(0.15), _pull(0.16), _pull(1.0, finished=True)]
-    lines = [line for line in _invoke(click_runner, "x.step").stdout.splitlines() if "linuxserver" in line]
-    assert lines == [
-        "linuxserver/freecad:latest: 1% (7 of 700 MB so far, 1 of 4 layers)",
-        "linuxserver/freecad:latest: 15% (105 of 700 MB so far, 1 of 4 layers)",
-        "linuxserver/freecad:latest: 100% (700 of 700 MB so far, 4 of 4 layers)",
+@pytest.fixture
+def marked(monkeypatch):
+    """The process and action markers the command opens, in order, as the ANSI footer would be told them."""
+    from partcad_utils import logging as pc_logging
+
+    told = []
+    for name in ("process_start", "process_end", "action_start", "action_end"):
+        monkeypatch.setattr(
+            pc_logging.ops,
+            name,
+            (lambda kind: lambda op, package, item=None: told.append((kind, op, package, item)))(name),
+        )
+    monkeypatch.setattr(
+        pc_logging.ops,
+        "action_progress",
+        lambda op, package, item, fraction: told.append(("action_progress", op, round(fraction, 2))),
+    )
+    return told
+
+
+def test_without_json_it_is_an_open_process_with_a_download_action(
+    click_runner: Iterator[CliRunner], opened, marked
+) -> None:
+    """What a terminal draws as its footer: `[Download] [15%] linuxserver/freecad:latest` under "Open"."""
+    opened.pulls = [_pull(0.01), _pull(0.15), _pull(1.0, finished=True)]
+    result = _invoke(click_runner, "--with", "freecad", "x.step")
+    assert result.exit_code == 0, result.output
+    assert marked == [
+        ("process_start", "Open", "x.step", "freecad"),
+        ("action_start", "Download", "linuxserver/freecad:latest", None),
+        ("action_progress", "Download", 0.01),
+        ("action_progress", "Download", 0.15),
+        ("action_progress", "Download", 1.0),
+        ("action_end", "Download", "linuxserver/freecad:latest", None),
+        ("process_end", "Open", "x.step", "freecad"),
     ]
 
 
-def test_without_json_progress_is_plain_text(click_runner: Iterator[CliRunner], opened) -> None:
+def test_the_process_lasts_until_the_application_has_closed(
+    click_runner: Iterator[CliRunner], opened, marked, monkeypatch
+) -> None:
+    """Open, and not ended, while the opener -- which waits for the application -- runs."""
+    seen_while_open = []
+
+    def open_file(path, **kwargs):
+        seen_while_open.append([kind for kind, *_ in marked])
+        return opened.result
+
+    monkeypatch.setattr(external, "open_file", open_file)
+    _invoke(click_runner, "x.step")
+    assert seen_while_open == [["process_start"]]
+    assert [kind for kind, *_ in marked] == ["process_start", "process_end"]
+
+
+def test_a_download_that_never_finished_is_ended_with_the_process(
+    click_runner: Iterator[CliRunner], opened, marked
+) -> None:
+    opened.pulls = [_pull(0.4)]
+    opened.error = external.ExternalToolError("pull access denied")
+    result = _invoke(click_runner, "x.step")
+    assert result.exit_code != 0
+    assert [kind for kind, *_ in marked][-2:] == ["action_end", "process_end"]
+
+
+def test_under_json_nothing_is_drawn(click_runner: Iterator[CliRunner], opened, marked) -> None:
+    """The footer is written to stdout, which is the JSON object's."""
+    opened.pulls = [_pull(0.5), _pull(1.0, finished=True)]
+    _invoke(click_runner, "--json", "x.step")
+    assert marked == []
+
+
+def test_without_ansi_a_download_is_a_progress_line_per_tenth(click_runner: Iterator[CliRunner], opened) -> None:
+    opened.pulls = [_pull(0.01), _pull(0.02), _pull(0.15), _pull(0.16), _pull(1.0, finished=True)]
+    result = _invoke(click_runner, "x.step")
+    said = [line.split("INFO:partcad:", 1)[1] for line in result.stderr.splitlines() if "PROGRESS:" in line]
+    assert said == [
+        "PROGRESS: Download: linuxserver/freecad:latest: 1%",
+        "PROGRESS: Download: linuxserver/freecad:latest: 15%",
+        "PROGRESS: Download: linuxserver/freecad:latest: 100%",
+    ]
+    # And the process it was part of ends in its DONE line, as every one does.
+    assert "DONE: Open: x.step: freecad: " in result.stderr
+
+
+def test_without_json_each_step_is_a_log_line(click_runner: Iterator[CliRunner], opened) -> None:
+    """A log line, because nothing else may write to a terminal while its footer is drawn."""
     opened.steps = ["Opening /w/cube.step in FreeCAD, installed on this machine (/usr/bin/freecad)."]
     result = _invoke(click_runner, "x.step")
-    assert "Opening /w/cube.step in FreeCAD, installed on this machine" in result.stdout
+    assert "INFO:partcad:Opening /w/cube.step in FreeCAD, installed on this machine" in result.stderr
     assert '{"step"' not in result.output
 
 

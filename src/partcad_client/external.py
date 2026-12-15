@@ -1351,8 +1351,10 @@ def _fetch_image(
     says nothing at all.
     """
     began = []
+    size = [0]
 
     def report(status: containers.PullProgress) -> None:
+        size[0] = status.total
         if not began:
             began.append(time.monotonic())
             say("Downloading the image %s for %s; the first time takes a while..." % (status.image, spec.display_name))
@@ -1365,7 +1367,8 @@ def _fetch_image(
         raise ExternalToolError(str(e))
     if began:
         seconds = max(1, round(time.monotonic() - began[0]))
-        say("Downloaded the image %s in %d second%s." % (fetched, seconds, "" if seconds == 1 else "s"))
+        megabytes = " (%d MB)" % round(size[0] / (1024 * 1024)) if size[0] else ""
+        say("Downloaded the image %s%s in %d second%s." % (fetched, megabytes, seconds, "" if seconds == 1 else "s"))
 
 
 def _mount_sources(reference: str, python: str):

@@ -184,3 +184,37 @@ def test_plain_mode_still_drops_action_markers():
     remote_client.handle({"kind": "action_end", "op": "Test", "package": "//pkg", "item": None})
 
     assert buf.getvalue() == ""
+
+
+def test_ansi_progress_is_replayed_with_how_far():
+    buf = io.StringIO()
+    remote_client.init(want_ansi=True, stream=buf)
+    try:
+        with mock.patch.object(pc_logging.ops, "action_progress") as m:
+            remote_client.handle(
+                {"kind": "action_progress", "op": "Download", "package": "img", "item": None, "progress": 0.25}
+            )
+            m.assert_called_once_with("Download", "img", None, 0.25)
+    finally:
+        remote_client.fini()
+
+
+def test_plain_mode_says_progress_every_tenth_of_the_way():
+    """The daemon writes no line for it, so the client does -- as an action here would."""
+    buf = io.StringIO()
+    remote_client.init(want_ansi=False, stream=buf)
+
+    def report(fraction):
+        remote_client.handle(
+            {"kind": "action_progress", "op": "Download", "package": "img", "item": None, "progress": fraction}
+        )
+
+    remote_client.handle({"kind": "action_start", "op": "Download", "package": "img", "item": None})
+    for fraction in (0.02, 0.05, 0.31, 0.32, 1.0):
+        report(fraction)
+    remote_client.handle({"kind": "action_end", "op": "Download", "package": "img", "item": None})
+    # Ended, and started again: counted afresh.
+    report(0.01)
+
+    said = re.findall(r"PROGRESS: Download: img: (\d+)%", buf.getvalue())
+    assert said == ["2", "31", "100", "1"]
