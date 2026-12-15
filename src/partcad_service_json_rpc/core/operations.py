@@ -6174,9 +6174,22 @@ class _ExportBudget:
 
 
 def _export_budget(ctx) -> _ExportBudget:
+    """How much one export may read into memory: this daemon's own 'exportMaxSize', or less where the request asks.
+
+    The memory is the daemon's, so the limit is too - read from the
+    configuration it was started with, not from the one a client sends with
+    its request ('ctx.user_config', which is the client's): a client's larger
+    'PC_EXPORT_MAX_SIZE' took a daemon started without one to three gigabytes.
+    A request may ask for less, and never for more.
+    """
+    from partcad_utils import user_config as own
     from partcad_utils.user_config import EXPORT_MAX_SIZE
 
-    return _ExportBudget(getattr(ctx.user_config, "export_max_size", None) or EXPORT_MAX_SIZE)
+    limit = getattr(own.user_config, "export_max_size", None) or EXPORT_MAX_SIZE
+    asked = getattr(ctx.user_config, "export_max_size", None)
+    if asked and asked < limit:
+        limit = asked
+    return _ExportBudget(limit)
 
 
 def _size_text(size) -> str:
@@ -6231,7 +6244,8 @@ def _exported_run(pc, record, layout, where, budget):
             raise JsonRpcError(
                 USAGE_ERROR,
                 "%s: the files to hand out are %s%s, more than the %s an export may hand out"
-                " ('exportMaxSize', or PC_EXPORT_MAX_SIZE): nothing of them is read"
+                " ('exportMaxSize', or PC_EXPORT_MAX_SIZE, as the PartCAD service was started with - a request"
+                " may ask for less): nothing of them is read"
                 % (
                     where,
                     _size_text(size),

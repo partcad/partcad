@@ -53,6 +53,34 @@ from .writer import MAX_BACKLOG, WRITE_TIMEOUT, SocketWriter
 # long `daemon.stop` waits for its answer to leave before the daemon does.
 _FLUSH_SECONDS = 5.0
 
+# How often a connection whose client stopped sending is asked whether it has
+# gone altogether, while what it asked for is still being worked on.
+_GONE_POLL_SECONDS = 0.25
+
+
+def peer_gone(conn) -> bool:
+    """Whether the client closed its end altogether - not only its sending half, after which it may still read.
+
+    A peer that shut down its sending half leaves this end unable to read
+    ('POLLRDHUP'); one that closed the connection, or died, leaves it unable
+    to read or write, which 'poll' says as 'POLLHUP' - on Linux and macOS
+    alike. Without 'poll' (Windows serves a named pipe, where there is no
+    half-close) nothing can be told, and False keeps the old answer.
+    """
+    import select
+
+    poller = getattr(select, "poll", None)
+    if poller is None:
+        return False
+    watch = poller()
+    try:
+        watch.register(conn, select.POLLHUP | getattr(select, "POLLRDHUP", 0))
+        ready = watch.poll(0)
+    except (OSError, ValueError):
+        return True
+    return any(events & (select.POLLHUP | select.POLLERR | select.POLLNVAL) for _fd, events in ready)
+
+
 STOP_METHOD = "daemon.stop"
 
 # "Send me the display, not the records." A client that cannot host the ANSI
@@ -323,9 +351,22 @@ class SocketServer:
         finally:
             # What this client asked for is still answered after it stops
             # sending: a client may close its half of the connection and go on
-            # reading. One that has gone altogether is found out by the writer,
-            # whose next send fails, and its requests are cancelled then.
-            requests.wait_idle()
+            # reading. One that has gone altogether - closed, killed, kill -9
+            # included - is cancelled as '$/cancelRequest' would cancel it, so
+            # that nothing goes on being worked on, or written, for nobody: the
+            # writer would find out only at its next send, and a sandbox
+            # working in silence makes none (a projection ran on for minutes
+            # and wrote its file into '-O' long after its client had died).
+            while not requests.wait_idle(_GONE_POLL_SECONDS):
+                if peer_gone(conn):
+                    print(
+                        "PartCAD daemon: a client went away with its requests unanswered: they are cancelled",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    requests.cancel_all()
+                    requests.wait_idle()
+                    break
             wfile.close(_FLUSH_SECONDS)
             self._connections.remove(token)
             if renderer[0] is not None:

@@ -603,6 +603,40 @@ def test_a_client_that_lets_too_much_pile_up_is_dropped():
         theirs.close()
 
 
+def test_an_answer_larger_than_the_backlog_queued_behind_a_frame_being_written_is_delivered():
+    """R2: an export over 256 MB was neither refused nor delivered.
+
+    The answer was queued while a log frame was being written, counted whole as
+    backlog, and the connection dropped as one that "stopped reading" - after
+    the daemon had read the file whole. Whatever the limit admits is delivered:
+    a frame on its own is never too big, wherever it waits. Lowered constants
+    stand in for the gigabytes.
+    """
+    ours, theirs = _pair()
+    writer = SocketWriter(ours, timeout=TIMEOUT, max_backlog=1024 * 1024)
+    try:
+        # Being written, and stuck there: more than the socket's buffers hold,
+        # and the client is not reading yet.
+        writer.put([b"l" * (4 * 1024 * 1024)])
+        time.sleep(0.2)
+        # The answer, twice the bound, queued behind it - and a log line behind that.
+        writer.put([b"a" * (2 * 1024 * 1024)])
+        writer.put([b"n" * 128])
+        assert writer.dropped is None
+        received = 0
+        theirs.settimeout(TIMEOUT)
+        while received < 6 * 1024 * 1024 + 128:
+            chunk = theirs.recv(1024 * 1024)
+            assert chunk
+            received += len(chunk)
+        assert writer.wait_sent(TIMEOUT)
+        assert writer.dropped is None and received == 6 * 1024 * 1024 + 128
+    finally:
+        writer.close(TIMEOUT)
+        ours.close()
+        theirs.close()
+
+
 def test_a_client_that_reads_slowly_is_not_dropped():
     ours, theirs = _pair()
     writer = SocketWriter(ours, timeout=1.0, max_backlog=1024 * 1024)
@@ -669,6 +703,64 @@ def test_an_answer_that_cannot_be_sent_is_said_so_and_the_connection_goes_on(soc
         assert read_message(f)["error"]["code"] == -32603
         write_message(f, {"jsonrpc": "2.0", "id": 2, "method": "ping"})
         assert read_message(f) == {"jsonrpc": "2.0", "id": 2, "result": "pong"}
+        _close(f, c)
+    finally:
+        server.stop()
+
+
+def test_a_silent_request_whose_client_has_gone_is_cancelled(socket_dir):
+    """R4: a client gone - SIGTERM, SIGHUP, kill -9 - left a sandbox working in silence for minutes.
+
+    The writer found it out only at its next send, which a request saying
+    nothing never makes; the projection then wrote its file for nobody. A
+    client that has closed the connection altogether is cancelled as
+    '$/cancelRequest' cancels it.
+    """
+    started = threading.Event()
+    stopped = threading.Event()
+
+    def silent(session, params):
+        started.set()
+        try:
+            for _ in range(3000):
+                cancellation.check()
+                time.sleep(0.01)
+        except cancellation.RequestCancelled:
+            stopped.set()
+            raise
+        return "finished"
+
+    server, path, _ = _serve(socket_dir, {"silent": silent})
+    try:
+        f, c = _connect(path)
+        write_message(f, {"jsonrpc": "2.0", "id": 1, "method": "silent"})
+        assert started.wait(TIMEOUT)
+        _close(f, c)
+        assert stopped.wait(10)
+    finally:
+        server.stop()
+
+
+def test_a_client_that_stops_sending_and_goes_on_reading_is_still_answered(socket_dir):
+    """Only its sending half closed: it may still read, and what it asked for is answered."""
+    started = threading.Event()
+
+    def slow(session, params):
+        started.set()
+        for _ in range(100):
+            cancellation.check()
+            time.sleep(0.01)
+        return "answered"
+
+    server, path, _ = _serve(socket_dir, {"slow": slow})
+    try:
+        f, c = _connect(path)
+        c.settimeout(TIMEOUT)
+        write_message(f, {"jsonrpc": "2.0", "id": 1, "method": "slow"})
+        assert started.wait(TIMEOUT)
+        c.shutdown(socket.SHUT_WR)
+        answer = read_message(f)
+        assert answer["id"] == 1 and answer["result"] == "answered"
         _close(f, c)
     finally:
         server.stop()

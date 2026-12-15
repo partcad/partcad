@@ -26,6 +26,7 @@ import io
 import logging
 import math
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -87,6 +88,67 @@ class DaemonError(RuntimeError):
         super().__init__(error.get("message", "service error"))
         self.code = error.get("code")
         self.data = error.get("data")
+
+
+# The signals that end 'pc' and are told to the service first, as Ctrl-C is: a
+# terminal closing (SIGHUP) and a polite kill (SIGTERM). What they would have
+# been cancelled with otherwise is nothing - the service found out only at its
+# next write, which a sandbox working in silence does not make, and went on to
+# write its file for a client that was not there.
+_CANCELLING_SIGNALS = ("SIGTERM", "SIGHUP")
+
+
+class _Signalled(BaseException):
+    """One of '_CANCELLING_SIGNALS' arrived while a request was waiting for its answer."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(signum)
+        self.signum = signum
+
+
+def _cancel_on_signals() -> dict:
+    """Turn '_CANCELLING_SIGNALS' into '_Signalled' while a request waits: the handlers replaced, to put back.
+
+    Only from the main thread, which is the only one a handler can be set
+    from, and only for a signal still at its default: one somebody ignores -
+    SIGHUP under 'nohup' - or handles is theirs, and stays theirs.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        return {}
+    replaced = {}
+
+    def raise_it(signum, _frame):
+        raise _Signalled(signum)
+
+    for name in _CANCELLING_SIGNALS:
+        signum = getattr(signal, name, None)
+        if signum is None:
+            continue
+        try:
+            if signal.getsignal(signum) is not signal.SIG_DFL:
+                continue
+            signal.signal(signum, raise_it)
+        except (OSError, ValueError):
+            continue
+        replaced[signum] = signal.SIG_DFL
+    return replaced
+
+
+def _restore_signals(replaced: dict) -> None:
+    for signum, previous in replaced.items():
+        try:
+            signal.signal(signum, previous)
+        except (OSError, ValueError):
+            pass
+
+
+class DaemonGone(RuntimeError):
+    """The service closed the connection before it answered.
+
+    Its own log says why - a crash, an upgrade, or a connection it dropped -
+    and the sentence names where that log is. A ClickException in the CLI, not
+    a traceback: nothing is wrong with the command that was waiting.
+    """
 
 
 class DaemonStalled(RuntimeError):
@@ -405,7 +467,9 @@ class DaemonClient:
         kind rather than reported: see :meth:`_call_staging`. Raises
         :class:`DaemonStalled` if the service says nothing for longer than this
         client's timeout, :class:`DaemonError` if it answers with an error, and
-        ``RuntimeError`` if it closes the connection.
+        :class:`DaemonGone` if it closes the connection. Ctrl-C, SIGTERM and
+        SIGHUP are told to the service as '$/cancelRequest' before they end
+        the process.
         """
         return self._call_staging(method, params, on_event, set())
 
@@ -482,6 +546,7 @@ class DaemonClient:
                 target=self._watch_for_stall, args=(method, stop), name="partcad-service-watchdog", daemon=True
             )
             watchdog.start()
+        signalled = _cancel_on_signals()
         try:
             try:
                 # Saying it reads attachments: a file in the answer then comes
@@ -513,7 +578,10 @@ class DaemonClient:
                     # service having gone away of its own accord.
                     if self._stall is not None:
                         raise DaemonStalled(self._stall)
-                    raise RuntimeError("the PartCAD service closed the connection")
+                    raise DaemonGone(
+                        "The PartCAD service closed the connection before it answered '%s'; its log says why.\n%s"
+                        % (method, self._where_to_look(stalled=False))
+                    )
                 if message.get("id") == request_id and ("result" in message or "error" in message):
                     if "error" in message:
                         raise DaemonError(message["error"])
@@ -531,7 +599,16 @@ class DaemonClient:
             # silent sandbox does not make (see 'core.cancellation').
             self._cancel(request_id)
             raise
+        except _Signalled as e:
+            # SIGTERM or SIGHUP: told to the service as Ctrl-C is, and then the
+            # signal does what it would have done - the process ends by it.
+            self._cancel(request_id)
+            _restore_signals(signalled)
+            signalled = {}
+            os.kill(os.getpid(), e.signum)
+            raise
         finally:
+            _restore_signals(signalled)
             stop.set()
             if watchdog is not None:
                 watchdog.join(timeout=_STALL_POLL_SECONDS * 2)
@@ -624,7 +701,7 @@ class DaemonClient:
         _logger.error("%s\n%s", summary, self._where_to_look())
         return summary
 
-    def _where_to_look(self) -> str:
+    def _where_to_look(self, stalled: bool = True) -> str:
         """Where the stalled service is, and what it left behind.
 
         Its endpoint, its process, and the directory it logs into -- named
@@ -648,7 +725,8 @@ class DaemonClient:
                     pid = ""
                 if pid:
                     lines.append("  process:   %s (its stacks say where it stopped)" % pid)
-        lines.append("  'pc daemon stop' clears it; PC_DAEMON_IDLE_TIMEOUT=<seconds> waits longer, 0 forever.")
+        if stalled:
+            lines.append("  'pc daemon stop' clears it; PC_DAEMON_IDLE_TIMEOUT=<seconds> waits longer, 0 forever.")
         return "\n".join(lines)
 
     def close(self) -> None:

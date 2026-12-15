@@ -24,6 +24,7 @@ from partcad_service_json_rpc.core.session import Session
 from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
 from partcad_service_json_rpc.transport.socket_server import SocketServer
 from partcad_utils import staging, timeouts
+from partcad_utils.framing import read_message
 
 if not hasattr(socket, "AF_UNIX"):
     pytest.skip("AF_UNIX not available on this platform", allow_module_level=True)
@@ -891,3 +892,109 @@ def test_the_client_cancels_with_the_notification_the_service_reads():
     from partcad_service_json_rpc.core import cancellation
 
     assert client.CANCEL_METHOD == cancellation.CANCEL_METHOD
+
+
+def test_a_service_that_closes_the_connection_before_it_answers_is_said_in_a_sentence(socket_dir):
+    """R2: the client of an answer the service dropped got a traceback, "the PartCAD service closed the connection"."""
+    from partcad_client.client import DaemonGone
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+
+    def accept_and_close():
+        conn, _ = listener.accept()
+        conn.recv(65536)
+        conn.close()
+
+    threading.Thread(target=accept_and_close, daemon=True).start()
+    client = _client(path)
+    try:
+        with pytest.raises(DaemonGone) as gone:
+            client.call("cae.export", {})
+    finally:
+        client.close()
+        listener.close()
+    said = str(gone.value)
+    assert said.startswith(
+        "The PartCAD service closed the connection before it answered 'cae.export'; its log says why."
+    )
+    assert "PC_DAEMON_IDLE_TIMEOUT" not in said
+
+
+def test_the_cli_says_a_closed_connection_in_one_line(monkeypatch):
+    """A ClickException - one line, exit 1 - rather than the traceback a RuntimeError made."""
+    import click
+
+    from partcad_cli.click import service
+
+    class Gone:
+        def call(self, *args, **kwargs):
+            raise client_module.DaemonGone("The PartCAD service closed the connection before it answered 'x'.")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(service._client, "connect", lambda *args, **kwargs: Gone())
+
+    with pytest.raises(click.ClickException) as said:
+        service.run(None, "x", {})
+
+    assert said.value.message == "The PartCAD service closed the connection before it answered 'x'."
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+def test_pc_ended_by_a_signal_tells_the_service_first_and_ends_by_it(socket_dir, name):
+    """R4: only Ctrl-C cancelled; SIGTERM and SIGHUP ended 'pc' and left the service working for nobody."""
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    asked = threading.Event()
+    told = threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rwb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+                if message.get("method") == "slow":
+                    asked.set()
+                if message.get("method") == client_module.CANCEL_METHOD:
+                    told.set()
+        finally:
+            stream.close()
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    script = (
+        "import socket, sys\n"
+        "from partcad_client.client import DaemonClient\n"
+        "s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.connect(sys.argv[1])\n"
+        "f = s.makefile('rwb')\n"
+        "DaemonClient(f, f, timeout=0).call('slow', {})\n"
+    )
+    child = subprocess.Popen([sys.executable, "-c", script, path])
+    try:
+        assert asked.wait(30)
+        child.send_signal(getattr(signal, name))
+        assert child.wait(30) == -getattr(signal, name)
+        assert told.wait(30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+    (cancel,) = [m for m in received if m.get("method") == client_module.CANCEL_METHOD]
+    (slow,) = [m for m in received if m.get("method") == "slow"]
+    assert cancel["params"] == {"id": slow["id"]}

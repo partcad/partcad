@@ -469,6 +469,17 @@ def directory_size(directory: str) -> int:
     return total
 
 
+def _files_size(files: dict, directory) -> int:
+    """How many bytes an entry's files hold, by the file system's say: the roles' files and the directory's."""
+    total = directory_size(directory) if directory else 0
+    for path in files.values():
+        try:
+            total += os.stat(path).st_size
+        except OSError:
+            pass
+    return total
+
+
 def _pack(result: dict, files: dict, directory: Optional[str], limit: int, only=None) -> bytes:
     if directory:
         result = _relocate(result, str(directory), DIRECTORY_PLACEHOLDER)
@@ -869,6 +880,24 @@ async def store_async(
     if cache is None or hash is None or not cache.enabled:
         return False
     limit = _limit(cache)
+    # What the files hold is known by asking the file system, before anything
+    # is read: a record whose files alone are over the limit is not packed -
+    # read, every byte of it - to find that out, on every run that cannot cache
+    # it. A sparse file of gigabytes compresses into a buffer that never fills,
+    # so packing it was reading all of it.
+    if limit and directory and _files_size(files or {}, directory) > limit:
+        if essential is None:
+            pc_logging.debug("The result of %s is larger than any cache tier takes" % hash.name)
+            return False
+        try:
+            data = _pack({**result, LEFT_OUT_KEY: True}, files or {}, directory, limit, only=set(essential))
+        except Exception as e:
+            pc_logging.debug("The essential part of the result of %s cannot be cached either: %s" % (hash.name, e))
+            return False
+        if _held(directory) and not directory.still_there():
+            return False
+        saved = await cache.write_data_async(hash, {ARTIFACT_KEY: data})
+        return PARTIAL if saved.get(ARTIFACT_KEY) else False
     try:
         data = _pack(result, files or {}, directory, limit)
         stored = True

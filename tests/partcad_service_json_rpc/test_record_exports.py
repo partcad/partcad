@@ -1046,6 +1046,33 @@ def test_the_limit_is_on_the_whole_export_across_its_runs(solver, monkeypatch):
     assert len(answer["exports"]) == 2
 
 
+def test_the_limit_is_the_daemon_s_own_and_a_request_may_only_ask_for_less(solver, monkeypatch):
+    """R3: a client's PC_EXPORT_MAX_SIZE=4 GB took a daemon started without it to 3 GB of memory."""
+    from partcad_utils import user_config as own
+
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    fake.padding = 4096
+    # The daemon was started with 1 KB; the request asks for a gigabyte.
+    monkeypatch.setattr(own.user_config, "export_max_size", 1024, raising=False)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1 << 30, raising=False)
+
+    with pytest.raises(JsonRpcError) as refused:
+        _export(session, format="inp", analyses=["fea"], scenario="loaded")
+    assert "1.0 KB (1024 bytes)" in str(refused.value)
+    assert "as the PartCAD service was started with" in str(refused.value)
+
+    # Asking for less than the daemon allows is held to what it asked.
+    monkeypatch.setattr(own.user_config, "export_max_size", 1 << 30, raising=False)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 2048, raising=False)
+    with pytest.raises(JsonRpcError) as refused:
+        _export(session, format="inp", analyses=["fea"], scenario="loaded")
+    assert "2.0 KB (2048 bytes)" in str(refused.value)
+
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1 << 20, raising=False)
+    assert len(_export(session, format="inp", analyses=["fea"], scenario="loaded")["exports"]) == 1
+
+
 @pytest.mark.skipif(os.name == "nt", reason="a sparse file")
 def test_a_kept_file_larger_than_the_default_limit_is_refused_without_being_read(solver, monkeypatch):
     """Q2: a kept file is not read whole into the daemon's memory: a sparse 3 GB deck is refused by its size."""
@@ -1068,6 +1095,45 @@ def test_a_kept_file_larger_than_the_default_limit_is_refused_without_being_read
         _export(session, format="inp", analyses=["fea"], scenario="loaded")
 
     assert "3.0 GB (" in str(refused.value) and "2.0 GB (2147483648 bytes)" in str(refused.value)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a sparse file")
+def test_a_record_too_large_for_the_cache_is_not_read_to_find_that_out(solver, monkeypatch, tmp_path):
+    """R5: a refused 3 GB export took seconds, and the daemon read the file - packing it for the cache first."""
+    import time
+
+    root, fake = solver
+    session = _cached_session(root, monkeypatch, tmp_path)
+    real_run = fake.run
+
+    async def sparse(_shape, ctx, impl, script, request, final_filepath):
+        answer = await real_run(ctx, impl, script, request, final_filepath)
+        with open(os.path.join(request[records.KEY], "job.inp"), "r+b") as deck:
+            deck.truncate(3 << 30)
+        return answer
+
+    monkeypatch.setattr(Shape, "_run_implementation_async", sparse)
+    read = []
+    real_open = records.open_file
+
+    def counting(directory, relative):
+        handle = real_open(directory, relative)
+        if handle is not None:
+            real_read = handle.read
+            handle.read = lambda *args: (lambda data: read.append(len(data)) or data)(real_read(*args))
+        return handle
+
+    monkeypatch.setattr(records, "open_file", counting)
+
+    started = time.monotonic()
+    with pytest.raises(JsonRpcError) as refused:
+        _export(session, format="inp", analyses=["fea"], scenario="loaded")
+    took = time.monotonic() - started
+
+    assert "3.0 GB (" in str(refused.value)
+    # The model and the manifest, and not the deck: a few kilobytes at most.
+    assert sum(read) < 1 << 20
+    assert took < 10.0
 
 
 def test_a_kept_file_that_changes_size_while_it_is_read_is_not_handed_out(solver, monkeypatch, caplog):

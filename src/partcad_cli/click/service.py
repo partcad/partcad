@@ -119,7 +119,7 @@ def run(
                 if older is None or getattr(e, "code", None) != _METHOD_NOT_FOUND:
                     raise
                 return conn.call(older, call_params, on_event=_on_event)
-    except _client.DaemonStalled as e:
+    except (_client.DaemonStalled, _client.DaemonGone) as e:
         # The command is over either way; this only decides how it reads. A
         # ClickException exits 1 with one line, where the traceback a bare
         # RuntimeError produces would bury the report the client has already
