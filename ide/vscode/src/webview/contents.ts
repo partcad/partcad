@@ -19,9 +19,11 @@
 // and 'docs:' it is made of are not escaped anywhere on the way here.
 //
 // A link goes where it would from the README on disk, as near as a panel can
-// take it: a web page opens in the browser, a file of the package opens in an
-// editor the way the explorer's Edit action opens it, and a package of the
-// same tree is shown here in place of this one.
+// take it: a web page opens in the browser, and a file of the package opens in
+// an editor the way the explorer's Edit action opens it. A package the document
+// lists -- every sub-package and dependency, a folder of the package by its
+// README and any other by its name -- is opened as its folder in the explorer
+// is, by a click.
 //
 // The parser is handed in rather than imported: it is an ES module, and the
 // suite compiles this file as CommonJS to test it.
@@ -162,9 +164,11 @@ function spellings(href: string): string[] {
 /**
  * Where a link of the document goes.
  *
- * A web page or an address ('http(s)', 'mailto'), which VS Code opens in the
- * browser; a package of the same tree, which the daemon said the link is to
- * ('packages'); or a file, relative to the document. Anything else -- an
+ * A package the document lists, which the daemon said the link is to
+ * ('packages') -- a sub-folder's README, or any other dependency's name
+ * ('//pkg/dep', which is no address); a web page or an address ('http(s)',
+ * 'mailto'), which VS Code opens in the browser; or a file, relative to the
+ * document. Anything else -- an
  * absolute path, a scheme of its own, a link to a heading of the page -- goes
  * nowhere from a panel, and is shown as the text it is.
  */
@@ -173,6 +177,17 @@ export function linkTarget(href: string | null | undefined, packages: Record<str
     if (!written) {
         return { kind: 'none' };
     }
+    // First, whatever it is spelled as: a package the document lists is opened
+    // as one, by a name ('//pkg/dep') that would otherwise be no link. Without
+    // its query and fragment too: a link to a heading of a package's README
+    // ('./child/README.md#parts') is a link to that package all the same.
+    const path = written.replace(/[?#].*$/, '');
+    const spelled = spellings(path);
+    for (const spelling of [...spellings(written), ...spelled]) {
+        if (Object.prototype.hasOwnProperty.call(packages, spelling)) {
+            return { kind: 'package', name: packages[spelling] };
+        }
+    }
     if (/^(https?|mailto):/i.test(written)) {
         return { kind: 'web', url: written };
     }
@@ -180,15 +195,6 @@ export function linkTarget(href: string | null | undefined, packages: Record<str
     // a fragment of this page.
     if (/^[a-z][a-z0-9+.-]*:/i.test(written) || /^[/\\#?]/.test(written)) {
         return { kind: 'none' };
-    }
-    // Without its query and fragment: a link to a heading of a package's
-    // README ('./child/README.md#parts') is a link to that package all the same.
-    const path = written.replace(/[?#].*$/, '');
-    const spelled = spellings(path);
-    for (const spelling of [...spellings(written), ...spelled]) {
-        if (Object.prototype.hasOwnProperty.call(packages, spelling)) {
-            return { kind: 'package', name: packages[spelling] };
-        }
     }
     return { kind: 'file', path: spelled[spelled.length - 1] };
 }

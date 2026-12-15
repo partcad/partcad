@@ -1949,10 +1949,17 @@ Object commands
     done
 
   ``-t readme`` generates a markdown document instead of a projection: the package document (``README.md``,
-  listing what the package declares) or, when the object named is an assembly, that assembly's own document
+  listing what the package declares, each object under a picture of it, and its sub-packages and dependencies)
+  or, when the object named is an assembly, that assembly's own document
   (``<assembly>.md``, listing the bill of materials — every part and sub-assembly it is made of, recursively,
   grouped by the package they come from and counted). An assembly can also ask for its own document in the
   package configuration, by declaring ``readme`` in its ``render`` section.
+
+  The package document lists an object only under a picture of it, rendered with the image file type its
+  ``render:`` section declares (``svg``, ``png`` or ``jpeg``). A picture that is not there yet is rendered on
+  demand, where ``pc render`` writes it, so ``pc render -t readme`` on a package nobody rendered before lists
+  every object it would picture. One that file type excludes, one that is not finalized and one declaring
+  ``timeout:`` under ``--fast-only`` stay unlisted until a picture of them is there.
 
   Only assemblies that a package declares are listed as sub-assemblies. An assembly embedded in an Assembly
   YAML file's nested ``links:`` section belongs to no package, so it is not listed on its own: the parts it

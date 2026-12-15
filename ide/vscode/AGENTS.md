@@ -229,9 +229,14 @@ picture the package has not had rendered yet into a scratch directory, writing n
 by `src/webview/contents.ts`. Its links go where they go from the README on disk, as near as a panel can take them:
 a web page to the browser; a file of the package to an editor, as the explorer's Edit action opens one
 (`partcad.inspectSource`: the first column, and the object the file defines shown in the panel), resolved by the
-host against the directory the daemon says the document is written in (`src/viewer/links.ts`); and a package of
-the same tree -- which the daemon names, by link (`packages`) -- shown in the panel in this one's place, as
-`showPackage` shows one. The other kinds have fewer groups than a part as well (`tabsFor`, `designTabsFor`): an interface
+host against the directory the daemon says the document is written in (`src/viewer/links.ts`); and every package
+the document lists -- each sub-package and dependency, which the daemon names by its link (`packages`): a
+sub-folder's README, and any other's name, which the page links it by (the README on disk links a git one's
+repository, which two dependencies can share) -- opened as a click on its folder in the Explorer opens it
+(`partcad.openPackageFolder`: the row revealed, and its own command run; refused, as every PartCAD command is,
+while an object is open in another application), or with `showPackage` where the Explorer does not list it. A
+link `packages` names is a package before it is anything else (`linkTarget`): a name like `//pkg/dep` is otherwise
+no link at all. The other kinds have fewer groups than a part as well (`tabsFor`, `designTabsFor`): an interface
 is Design with the 3D view alone (one tab, so no strip, and `transient` like a declaration's) and Operations; a
 sketch is Requirements when it declares any, Design with 2D and Draft, and Operations. A sketch's Draft asks for
 one view of its plane (`singleView`, `render.inline`'s `single_view`), which the daemon sends as the viewport

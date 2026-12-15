@@ -806,8 +806,9 @@ the picture of any object listed that has not been rendered yet, as `pc render` 
 directory, so the page is the one rendering the package would leave without anything being written into it.
 Its links go where they would from the README: a web page opens in the browser, a file of the package -- the
 script an object is made from, a software file -- opens in the first editor column as the explorer's Edit
-action opens it, with the object it defines shown here, and a package of the same tree is shown here in place
-of this one.
+action opens it, with the object it defines shown here. Every sub-package and dependency it lists -- a git
+dependency included, whose link in the README is to its repository -- opens as a click on its folder in the
+Package Explorer opens it: the folder revealed and selected there, and the package shown here.
 
 **Operations** is what has become of the object since: **Revisions**, **Dependencies**, **Used By** and
 **Impact**, for every object whose package is known and for a package itself (a `software` object has

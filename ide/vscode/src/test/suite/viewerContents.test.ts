@@ -203,6 +203,17 @@ suite('The Contents tab', () => {
         });
     });
 
+    test('a dependency the document lists by its name opens its package, and an address is still the web', () => {
+        const packages = { '//pkg/vendor': '//pkg/vendor', '//pub': '//pub' };
+        // A name, which is no link of any other kind ('//' is an absolute path).
+        assert.deepStrictEqual(linkTarget('//pkg/vendor', packages), { kind: 'package', name: '//pkg/vendor' });
+        assert.deepStrictEqual(linkTarget('//pub', packages), { kind: 'package', name: '//pub' });
+        assert.deepStrictEqual(linkTarget('https://github.com/partcad/partcad-index.git', packages), {
+            kind: 'web',
+            url: 'https://github.com/partcad/partcad-index.git',
+        });
+    });
+
     test('a relative link is a file of the package, without its query or fragment and with its escapes undone', () => {
         assert.deepStrictEqual(linkTarget('cube.py', {}), { kind: 'file', path: 'cube.py' });
         assert.deepStrictEqual(linkTarget('./src/my%20part.py#L3', {}), { kind: 'file', path: './src/my part.py' });
