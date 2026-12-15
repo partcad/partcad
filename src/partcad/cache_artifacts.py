@@ -401,12 +401,13 @@ async def restore_entries_async(cache, hash: Optional[CacheHash], names) -> dict
     return entries
 
 
-async def store_entries_async(cache, hash: Optional[CacheHash], entries: dict) -> int:
+async def store_entries_async(cache, hash: Optional[CacheHash], entries: dict, problems=None) -> int:
     """Store each of 'entries' (bytes by subject name) under 'hash'; how many some tier took.
 
     Never raises, for the reason 'store_async' gives. An entry no tier takes -
     one too big for every tier - is simply not there next time, and the others
-    are.
+    are. What went wrong, if anything did, is appended to 'problems' for a
+    caller that has to say it.
     """
     if cache is None or hash is None or not cache.enabled or not entries:
         return 0
@@ -414,6 +415,8 @@ async def store_entries_async(cache, hash: Optional[CacheHash], entries: dict) -
         saved = await cache.write_data_async(hash, {_ENTRY_KEY % name: data for name, data in entries.items()})
     except Exception as e:
         pc_logging.debug("Failed to store the results of %s: %s" % (hash.name, e))
+        if problems is not None:
+            problems.append(str(e) or type(e).__name__)
         return 0
     return sum(1 for stored in saved.values() if stored)
 

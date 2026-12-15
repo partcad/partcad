@@ -66,6 +66,9 @@ REQUEST_KEY = "feed"
 SPOOL = "spool"
 KIND = "kind"
 RATE = "rate"
+# The most frames the run hands over ('simulation.maxFrames'): a producer stops
+# writing there, and PartCAD keeps none past it.
+LIMIT = "limit"
 # The spool's path once more, at the top of the request: what a sandbox that is
 # sent files rewrites to where the spool is over there ('partcad.request_paths'
 # carries top-level keys), and so what the producer writes into.
@@ -277,7 +280,7 @@ def decode_manifest(data: bytes) -> dict:
 
 
 def requested(request) -> dict:
-    """The feed a request asks for, '{"spool", "kind", "rate"}', or None where it asks for none."""
+    """The feed a request asks for, '{"spool", "kind", "rate", "limit"}', or None where it asks for none."""
     asked = request.get(REQUEST_KEY) if isinstance(request, dict) else None
     if not isinstance(asked, dict) or not (request.get(SPOOL_KEY) or asked.get(SPOOL)):
         return None
@@ -287,10 +290,14 @@ def requested(request) -> dict:
         rate = DEFAULT_RATE
     if not math.isfinite(rate) or rate <= 0:
         rate = DEFAULT_RATE
+    limit = asked.get(LIMIT)
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 0 < limit <= MAX_FRAMES:
+        limit = MAX_FRAMES
     return {
         SPOOL: str(request.get(SPOOL_KEY) or asked[SPOOL]),
         KIND: asked.get(KIND) or POSES,
         RATE: min(rate, MAX_RATE),
+        LIMIT: limit,
     }
 
 
@@ -322,6 +329,7 @@ class Producer(object):
         asked = requested(request)
         self.spool = asked[SPOOL] if asked else None
         self.rate = asked[RATE] if asked else DEFAULT_RATE
+        self.limit = asked[LIMIT] if asked else MAX_FRAMES
         self.count = 0
         self.problem = None
         self.manifested = False
@@ -348,11 +356,11 @@ class Producer(object):
 
     def due(self, time) -> bool:
         """Whether the next frame is due by the simulated time 'time'."""
-        return self.active and self.count < MAX_FRAMES and float(time) >= self.count / self.rate - self.SLACK
+        return self.active and self.count < self.limit and float(time) >= self.count / self.rate - self.SLACK
 
     def frame(self, time, bodies, joints=None):
         """Write the next frame: 'bodies' is '{name: {"pos": [mm x 3], "quat": [w, x, y, z]}}'."""
-        if not self.active:
+        if not self.active or self.count >= self.limit:
             return
         if not self.manifested:
             self.manifest(sorted(bodies))

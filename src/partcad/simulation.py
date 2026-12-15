@@ -1069,10 +1069,17 @@ async def run_async(
                 if not record.still_there():
                     raise RunDirectoryReplaced(impl)
                 feed_run = None
+                not_cached = False
                 if feeding:
                     # Inside the cache directory, held for the run, removed with it.
                     spool = holds.enter_context(pc_feeds.Spool(ctx, declaration.name))
-                    feed_run = pc_feeds.Run(spool, pc_feeds.Frames(cache, result.artifact_key), FEED_RATE, listener)
+                    feed_run = pc_feeds.Run(
+                        spool,
+                        pc_feeds.Frames(cache, result.artifact_key),
+                        FEED_RATE,
+                        listener,
+                        limit=getattr(ctx.user_config, "simulation_max_frames", None),
+                    )
                 try:
                     result.result = await _run_plugin_async(
                         ctx,
@@ -1102,10 +1109,25 @@ async def run_async(
                         pc_logging.warning(
                             "%s: the simulation '%s': its feed: %s" % (object_name, declaration.name, problem)
                         )
+                    if feed_run.reached is not None:
+                        pc_logging.warning(
+                            "%s: the simulation '%s': its feed reached the %d frames a run keeps "
+                            "('simulation.maxFrames', PC_SIMULATION_MAX_FRAMES) at t = %.6g s: what ran after that "
+                            "is not drawn" % (object_name, declaration.name, feed_run.limit, feed_run.reached)
+                        )
+                    unstored = feed_run.unstored()
+                    if unstored:
+                        # Not cached: a later look would find the frames missing
+                        # and run it again anyway, saying the cache lost them.
+                        not_cached = True
+                        pc_logging.warning(
+                            "%s: the simulation '%s': %s, so the run is not cached and a later look runs it again"
+                            % (object_name, declaration.name, unstored)
+                        )
                 # The plugin may have put a link in the place of its directory:
                 # what the path names then is not what this run opened, and
                 # nothing of it is cached or handed out.
-                if record.still_there():
+                if record.still_there() and not not_cached:
                     # Only an answer is remembered: a run that failed raised above.
                     await cache_artifacts.store_async(cache, artifact, result.result, directory=record)
                 # Asked again once it is stored: what was stored is the

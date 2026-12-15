@@ -215,15 +215,23 @@ class Spool:
         return frames
 
 
+# How many frames one store or one read asks of the cache at once: a run of
+# minutes is thousands of them, which a tier answers in pieces of this size
+# rather than in one request that holds them all.
+BATCH = 256
+
+
 class Frames:
     """A run's frames, as cache entries under its key: stored as they land, read back by number.
 
     'key' is the run's artifact key ('simulation._artifact_hash'). The manifest
-    is stored as an entry of its own, beside them.
+    is stored as an entry of its own, beside them. Asked in batches ('BATCH');
+    what failed to be stored is kept in 'problems', for the run to say.
     """
 
     def __init__(self, cache, key: typing.Optional[str]):
         self.cache = cache
+        self.problems = []
         self.hash = None
         if key and cache is not None and getattr(cache, "enabled", False):
             self.hash = CacheHash("feed:%s" % key, cache=True)
@@ -244,9 +252,17 @@ class Frames:
         """Store '[(index, frame, bytes)]', each under its number; how many some tier took."""
         if not self.enabled or not frames:
             return 0
-        return await cache_artifacts.store_entries_async(
-            self.cache, self.hash, {entry_name(index): data for index, _frame, data in frames}
-        )
+        frames = list(frames)
+        stored = 0
+        for start in range(0, len(frames), BATCH):
+            batch = frames[start : start + BATCH]
+            took = await cache_artifacts.store_entries_async(
+                self.cache, self.hash, {entry_name(index): data for index, _frame, data in batch}, self.problems
+            )
+            if took < len(batch) and not self.problems:
+                self.problems.append("no tier of the cache took %d of them" % (len(batch) - took))
+            stored += took
+        return stored
 
     async def manifest_async(self) -> typing.Optional[dict]:
         if not self.enabled:
@@ -262,16 +278,18 @@ class Frames:
         if not self.enabled:
             return None
         indices = list(indices)
-        found = await cache_artifacts.restore_entries_async(self.cache, self.hash, [entry_name(i) for i in indices])
         frames = []
-        for index in indices:
-            data = found.get(entry_name(index))
-            if data is None:
-                return None
-            try:
-                frames.append(pc_feed.decode_frame(data, index))
-            except pc_feed.FeedError:
-                return None
+        for start in range(0, len(indices), BATCH):
+            batch = indices[start : start + BATCH]
+            found = await cache_artifacts.restore_entries_async(self.cache, self.hash, [entry_name(i) for i in batch])
+            for index in batch:
+                data = found.get(entry_name(index))
+                if data is None:
+                    return None
+                try:
+                    frames.append(pc_feed.decode_frame(data, index))
+                except pc_feed.FeedError:
+                    return None
         return frames
 
 
@@ -306,10 +324,21 @@ class Run:
     fails halfway has handed over what ran.
     """
 
-    def __init__(self, spool: Spool, frames: Frames, rate: float, listener: typing.Optional[Listener] = None):
+    def __init__(
+        self,
+        spool: Spool,
+        frames: Frames,
+        rate: float,
+        listener: typing.Optional[Listener] = None,
+        limit: typing.Optional[int] = None,
+    ):
         self.spool = spool
         self.frames = frames
         self.rate = float(rate)
+        # The most frames kept ('simulation.maxFrames'); the time the last one
+        # kept was at, once a frame past it was handed over.
+        self.limit = int(limit) if limit else pc_feed.MAX_FRAMES
+        self.reached = None
         self.listener = listener or Listener()
         self.count = 0
         self.stored = 0
@@ -320,7 +349,12 @@ class Run:
     def request(self) -> dict:
         """What the producer is asked for: the feed and its spool ('partcad_utils.feed.requested')."""
         return {
-            pc_feed.REQUEST_KEY: {pc_feed.SPOOL: self.spool.path, pc_feed.KIND: pc_feed.POSES, pc_feed.RATE: self.rate},
+            pc_feed.REQUEST_KEY: {
+                pc_feed.SPOOL: self.spool.path,
+                pc_feed.KIND: pc_feed.POSES,
+                pc_feed.RATE: self.rate,
+                pc_feed.LIMIT: self.limit,
+            },
             pc_feed.SPOOL_KEY: self.spool.path,
         }
 
@@ -336,6 +370,12 @@ class Run:
             except Exception as e:  # pylint: disable=broad-except
                 pc_logging.debug("The feed could not be collected from the sandbox: %s" % e)
         taken = self.spool.drain()
+        if taken and taken[-1][0] >= self.limit:
+            # Past the bound: kept no more, and the time reached is said once.
+            kept = [item for item in taken if item[0] < self.limit]
+            if self.reached is None:
+                self.reached = kept[-1][1]["time"] if kept else self.last_time
+            taken = kept
         if self.spool.manifest is not None and not self._manifest_stored:
             self.manifest = self.spool.manifest
             self._manifest_stored = True
@@ -377,6 +417,15 @@ class Run:
             self.listener.end(None if error is None else str(error) or type(error).__name__)
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("A listener of the feed failed at its end: %s" % e)
+
+    def unstored(self) -> typing.Optional[str]:
+        """What failed of storing the frames, as a sentence - or None where every frame is in the cache (or none was asked)."""
+        if not self.frames.enabled or self.stored >= self.count:
+            return None
+        said = "%d of its %d frames could not be stored in the cache" % (self.count - self.stored, self.count)
+        if self.frames.problems:
+            said += " (%s)" % self.frames.problems[0]
+        return said
 
     def summary(self) -> dict:
         """What the run's answer says of its feed, kept with it in the cache: enough to read its frames back."""

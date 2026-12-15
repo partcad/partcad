@@ -393,6 +393,17 @@ def locale_encoding() -> str:
     return locale.getpreferredencoding(False)
 
 
+def _positive_count(value):
+    """'value' as a positive whole number, or None: text that is one counts, a boolean does not."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
 def _positive_seconds(value):
     """'value' as a positive, finite number of seconds, or None.
 
@@ -579,6 +590,7 @@ OPTION_KEYS = (
     "git.clone.retry.patience",
     "plugin.query.timeout",
     "simulation.timeout",
+    "simulation.maxFrames",
     "simulation.videoResolution",
     "useDocker",
     "useDockerPython",
@@ -1659,6 +1671,20 @@ class UserConfig(vyper.Vyper):
         # default: unset
         self.bind_env("simulation.timeout", "PC_SIMULATION_TIMEOUT")
         self.simulation_timeout = _positive_seconds(self.get("simulation.timeout"))
+
+        # option: simulation.maxFrames
+        # description: how many frames of its poses one simulation run hands
+        #              over, at most - 25 a second of simulated time, so the
+        #              default is an hour of it. A plugin that writes a feed is
+        #              told the bound and stops there; frames past it are not
+        #              kept, and the run says the time it reached. Each frame
+        #              is a cache entry: this is what bounds a run's share of
+        #              the cache. Zero, a negative number or anything that is
+        #              not a whole number is no setting at all.
+        # values: <int>
+        # default: 90000
+        self.bind_env("simulation.maxFrames", "PC_SIMULATION_MAX_FRAMES")
+        self.simulation_max_frames = _positive_count(self.get("simulation.maxFrames")) or 90000
 
         # option: simulation.videoResolution
         # description: the size of the video every simulation run is asked to

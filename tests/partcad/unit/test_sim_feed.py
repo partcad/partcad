@@ -198,6 +198,110 @@ def test_a_run_read_back_from_the_cache_says_its_feed_and_runs_nothing(ctx):
 
 
 # --------------------------------------------------------------------------- #
+# Many frames: the descriptor limit, a store that fails, the bound              #
+# --------------------------------------------------------------------------- #
+
+# Stores and reads back 'count' frames through a files cache of its own, under a
+# descriptor limit of 'limit': what a run of minutes asks of the cache.
+_MANY_FRAMES = """
+import asyncio, json, resource, sys, types
+
+from partcad import feeds
+from partcad.cache import Cache
+from partcad_utils import feed
+
+directory, count, limit = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+resource.setrlimit(resource.RLIMIT_NOFILE, (limit, hard))
+config = types.SimpleNamespace(
+    cache=True, internal_state_dir=directory, cache_min_entry_size=1, cache_max_entry_size=1 << 20
+)
+frames = feeds.Frames(Cache("artifacts", config), "a-run-of-%d-frames" % count)
+pose = {"block": {"pos": [0.0, 0.0, 1.0], "quat": [1.0, 0.0, 0.0, 0.0]}}
+made = [(i, None, feed.encode(feed.frame(i, i / 25.0, pose))) for i in range(count)]
+stored = asyncio.run(frames.store_async(made))
+read = asyncio.run(frames.read_async(range(count)))
+print(json.dumps({"stored": stored, "read": None if read is None else len(read), "problems": frames.problems}))
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a POSIX descriptor limit")
+@pytest.mark.parametrize("count, limit", [(1501, 1024), (251, 256), (5000, 256)])
+def test_a_run_of_thousands_of_frames_is_stored_and_read_back_whole_under_the_usual_descriptor_limit(
+    tmp_path, count, limit
+):
+    """Every frame at once ran out of descriptors: the first look worked, every later one ran the run again."""
+    import subprocess
+
+    # The 'partcad' under test, not whichever the interpreter's path finds.
+    source = os.path.dirname(os.path.dirname(os.path.abspath(pc.__file__)))
+    environment = dict(os.environ, PYTHONPATH=os.pathsep.join([source, os.environ.get("PYTHONPATH", "")]))
+    done = subprocess.run(
+        [sys.executable, "-c", _MANY_FRAMES, str(tmp_path / "state"), str(count), str(limit)],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        env=environment,
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
+    answer = json.loads(done.stdout.strip().splitlines()[-1])
+    assert answer == {"stored": count, "read": count, "problems": []}
+
+
+def test_a_run_whose_frames_were_not_all_stored_says_what_failed_and_is_not_cached(ctx, monkeypatch, caplog):
+    import logging
+
+    real = feeds.Frames.store_async
+
+    async def failing(self, frames):
+        frames = list(frames)
+        if frames and frames[-1][0] >= 5:
+            self.problems.append("[Errno 24] Too many open files")
+            return 0
+        return await real(self, frames)
+
+    monkeypatch.setattr(feeds.Frames, "store_async", failing)
+    with caplog.at_level(logging.WARNING):
+        first = _run(ctx)
+    assert first.error is None
+    said = [r.getMessage() for r in caplog.records if "could not be stored in the cache" in r.getMessage()]
+    assert said and "of its 11 frames" in said[0] and "Too many open files" in said[0]
+    assert "is not cached and a later look runs it again" in said[0]
+    assert not [r for r in caplog.records if "was replaced while it ran" in r.getMessage()]
+    # Not cached: the next look runs it, and is told of every frame.
+    monkeypatch.setattr(feeds.Frames, "store_async", real)
+    recorder = Recorder()
+    _run(ctx, recorder)
+    assert recorder.indices == list(range(11))
+
+
+def test_a_run_stops_at_the_frames_it_may_keep_and_says_when(ctx, monkeypatch, caplog):
+    """'simulation.maxFrames': the plugin is told the bound, stops there, and the run says the time it reached."""
+    import logging
+
+    monkeypatch.setattr(ctx.user_config, "simulation_max_frames", 4)
+    recorder = Recorder()
+    with caplog.at_level(logging.WARNING):
+        result = _run(ctx, recorder)
+    assert result.error is None
+    assert recorder.indices == [0, 1, 2, 3]
+    assert result.result["feed"]["frames"] == 4
+    asked = json.load(open(os.path.join(str(result.record), "asked.json")))
+    assert asked["feed"]["limit"] == 4
+
+
+def test_the_bound_is_a_setting_of_its_own():
+    from partcad_utils import feed as pc_feed
+    from partcad_utils.user_config import UserConfig
+
+    assert UserConfig().simulation_max_frames == 90000
+    asked = {"feed": {"spool": "/s", "limit": 7}, "feed_spool": "/s"}
+    assert pc_feed.requested(asked)["limit"] == 7
+    for nonsense in (0, -1, True, "7", 10**9):
+        assert pc_feed.requested({"feed": {"spool": "/s", "limit": nonsense}})["limit"] == pc_feed.MAX_FRAMES
+
+
+# --------------------------------------------------------------------------- #
 # A sandbox that is sent files                                                 #
 # --------------------------------------------------------------------------- #
 

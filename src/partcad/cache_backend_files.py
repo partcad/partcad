@@ -22,6 +22,12 @@ import aiofiles.os
 from . import telemetry
 from .cache_backend import CacheBackend
 
+# How many entries are read, looked at or written at once, each holding a file
+# open: a run's frames are thousands of entries asked for together, and opening
+# all of them at once ran out of descriptors under the usual limit (1024, 256 on
+# macOS) - every one of them then a miss, or a store that failed whole.
+FILES_AT_ONCE = 32
+
 
 @telemetry.instrument()
 class FilesCacheBackend(CacheBackend):
@@ -46,12 +52,15 @@ class FilesCacheBackend(CacheBackend):
         return self.cache_dir / name
 
     async def _read_async(self, names: list[str]) -> dict[str, bytes]:
+        at_once = asyncio.Semaphore(FILES_AT_ONCE)
+
         async def task_item(name: str):
-            try:
-                async with aiofiles.open(self.path(name), "rb") as f:
-                    return name, await f.read()
-            except FileNotFoundError:
-                return name, None
+            async with at_once:
+                try:
+                    async with aiofiles.open(self.path(name), "rb") as f:
+                        return name, await f.read()
+                except FileNotFoundError:
+                    return name, None
 
         results = await asyncio.gather(*[asyncio.create_task(task_item(name)) for name in names])
         return {name: data for name, data in results if data is not None}
@@ -60,11 +69,14 @@ class FilesCacheBackend(CacheBackend):
         # One stat() per entry instead of one read: the caller is asking
         # whether a shape has to be built, and a cached assembly can be many
         # megabytes that would be read and dropped to answer it.
+        at_once = asyncio.Semaphore(FILES_AT_ONCE)
+
         async def task_item(name: str):
-            try:
-                stat = await aiofiles.os.stat(self.path(name))
-            except OSError:
-                return name, False
+            async with at_once:
+                try:
+                    stat = await aiofiles.os.stat(self.path(name))
+                except OSError:
+                    return name, False
             return name, stat.st_size > 0
 
         results = await asyncio.gather(*[asyncio.create_task(task_item(name)) for name in names])
@@ -72,8 +84,13 @@ class FilesCacheBackend(CacheBackend):
 
     async def _write_async(self, items: dict[str, bytes]) -> dict[str, bool]:
         saved = {}
+        at_once = asyncio.Semaphore(FILES_AT_ONCE)
 
         async def task_item(name: str, value: bytes) -> None:
+            async with at_once:
+                await write_one(name, value)
+
+        async def write_one(name: str, value: bytes) -> None:
             # Through a temporary file in the same directory: opening the entry
             # itself for writing truncates what is there before the new payload
             # is complete, and a read running at the same time would come back
