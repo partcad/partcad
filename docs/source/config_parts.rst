@@ -44,7 +44,7 @@ Parts are declared in ``partcad.yaml`` using the following syntax:
   parts:
     <part name>:
       type: <basic|scad|cadquery|build123d|chili3d|sdf|extrude|sweep|boolean
-             |step|brep|iges|stl|3mf|obj|gltf|threejs|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd
+             |step|brep|iges|stl|3mf|obj|gltf|threejs|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd|ifc
              |heightmap|pointcloud|voxels
              |kicad|compound|wall|alias|enrich|:<partType declared by this package>
              |<package>:<partType declared by that package>>
@@ -505,7 +505,7 @@ Define parts with CAD files using the following syntax:
 
   parts:
     <part name>:
-      type: <step|brep|iges|stl|3mf|obj|gltf|threejs|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd|heightmap|pointcloud|voxels>
+      type: <step|brep|iges|stl|3mf|obj|gltf|threejs|fcstd|f3d|sldprt|ipt|catpart|sat|pvz|usd|ifc|heightmap|pointcloud|voxels>
       binary: <(stl only) use the binary format>
 
 .. list-table::
@@ -562,6 +562,9 @@ Define parts with CAD files using the following syntax:
    * - ``usd``
      - OpenUSD stage: a ``.usd``, ``.usda`` or ``.usdc`` layer, or a ``.usdz`` package; the meshes it shows
      - ``<name>.usd``
+   * - ``ifc``
+     - IFC (Industry Foundation Classes): the elements of a building or a plant, with their ports (see :ref:`IFC files <ifc-files>`)
+     - ``<name>.ifc``
    * - ``heightmap``
      - Heights on a grid: an ESRI ASCII grid, an image, a 2D NumPy array (see :ref:`measured-data`)
      - ``<name>.asc``
@@ -775,6 +778,75 @@ applications write it -- is sewn back together: the faces of each body, as the
 file groups them, are joined across the gaps the file's own geometry admits, and
 a shell that closes is the solid it bounds. It is a ``partType`` of
 ``//builtin/import`` too.
+
+.. _ifc-files:
+
+An ``ifc`` part is read from an `IFC <https://technical.buildingsmart.org/standards/ifc/>`_
+file (ISO 16739, the Industry Foundation Classes) - how buildings and plants are
+exchanged, as the elements they are made of: a wall, a slab, a beam, a pipe
+segment, a fitting, a valve, a duct. IFC2X3, IFC4 and IFC4X3 are read, with
+`IfcOpenShell <https://ifcopenshell.org>`_, which the type installs into the
+sandbox that builds the part and nowhere else. What is read:
+
+- **What.** Every element of the file that is a thing of its own, where the file
+  places it. An opening or a projection is part of the element it is cut into or
+  added onto, and is built with it; a site, a building, a storey or a space is
+  where things are, not one of them; a virtual element bounds a space rather than
+  filling one; none of these is built on its own. A part of one element of a
+  larger file names it in its ``element`` parameter - its GlobalId, or its name
+  where no other element has it - and is that element alone, at its own origin:
+
+  .. code-block:: yaml
+
+    parts:
+      elbow:
+        type: ifc
+        path: plant-room.ifc
+        parameters:
+          element:
+            type: string
+            default: 2TXMHo5wP3Iwo55PK8L$Xi   # or: Elbow
+
+- **As what.** The exact geometry IfcOpenShell builds - extrusions,
+  revolutions, sweeps, Booleans and B-reps, and an element's type's geometry
+  where the type gives it - as an OpenCASCADE B-rep, in millimetres whatever unit
+  the file measures in. A solid where the file states one; a surface the file
+  states (a covering, terrain) is built too, and reported.
+- **In what.** Each face in the colour its style gives it, named as the
+  ``IfcSurfaceStyle`` is, and made of the material its element is made of - an
+  ``IfcMaterial``, or a set of layers, profiles or constituents of one material
+  - stated under the ``ifc`` convention (see :ref:`cmf-sources`), by which a
+  package's colour or material claims an IFC name: ``ids: {ifc: Steel}``. An
+  element of several materials - a wall of concrete and insulation - leaves the
+  material unset on its faces, and ``pc info`` says what its layers are.
+- **What it is.** What the file says of itself - its schema, the application that
+  wrote it, the project, its unit - and of the element: its class, type, name,
+  description, predefined type, the storey it is in, its material, and its
+  property sets and quantities. ``pc info`` shows it as the file words it, under
+  ``IFC`` and ``IfcElement`` (``IfcElements``, counted by class, for a part of
+  several).
+
+**Ports.** An element that carries a medium - a pipe, a fitting, a valve, a duct,
+a cable carrier - is connected to the elements around it through ports
+(``IfcDistributionPort``), each a point and a direction on it. The type reads
+them with the element, in the part's own frame - named as the file names them,
+and ``<element>/<port>`` in a part of several elements - and with what the file
+says of each: which way the medium flows through it, the system it belongs to,
+and which port of which element it is connected to. They are what the part *can*
+be connected by, and a part's ports are the ones it declares (its ``ports:``,
+see the syntax above, and :doc:`config_interfaces`), so:
+
+- ``pc import part`` declares them: a part imported from an IFC file has a
+  ``ports:`` entry for every port the file gives it, where the file puts it;
+- ``pc info`` lists, besides the ports the part declares (``Ports``), the ones
+  the file defines that the part does not declare (``UndeclaredPorts``), each
+  where it is and with what the file says of it - so that a part added with
+  ``pc add part`` says where it can be connected, and what to copy into its
+  ``ports:``. A port is moved with the part's ``offset`` and ``scale``.
+
+An IFC file of several elements is also an :ref:`assembly <assembly-ifc>`: a part
+per element, placed as the file places them - and imported with ``pc import
+assembly``, the parts the file connects are connected by their ports.
 
 ``iges`` and ``fcstd`` to ``pvz`` also **require a solid** (``requireSolid``, see
 :ref:`part-types`). A body that did not come through whole -- a face whose geometry could not be

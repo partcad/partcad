@@ -269,6 +269,10 @@ KEY_METADATA = "metadata"
 METADATA_MEASUREMENTS = "measurements"
 METADATA_ANNOTATIONS = "annotations"
 METADATA_SECTIONS = "sections"
+# The ports the source file defines, by name, each with its 'location' in the
+# shape's own frame and what the file says of it: the twin of
+# 'shape_envelope.METADATA_PORTS', which says what reads it.
+METADATA_PORTS = "ports"
 # The twin of 'shape_envelope.METADATA_CMF': the summary of the CMF section a
 # payload carries after its BREP (see 'cmf_section').
 METADATA_CMF = "cmf"

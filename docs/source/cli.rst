@@ -569,7 +569,8 @@ Object commands
   ``obj``, ``gltf`` -- compressed web assets included, see :ref:`gltf-files`), or one of the CAD file formats
   PartCAD ships as declarations (``fcstd``,
   ``f3d``, ``sldprt``, ``ipt``, ``catpart``, ``sat``, ``pvz`` -- read through cadmpeg -- ``iges``, read
-  by OpenCASCADE, and ``usd``, an OpenUSD stage, read by usd-core; see :ref:`cad-files`), or measured data
+  by OpenCASCADE, ``usd``, an OpenUSD stage, read by usd-core, and ``ifc``, an IFC model of a building or a
+  plant, read by IfcOpenShell; see :ref:`cad-files` and :ref:`IFC files <ifc-files>`), or measured data
   made solid (``heightmap``, ``dem``, ``pointcloud``, ``e57``, ``voxels``; see :ref:`measured-data`). The part
   is named after the file, without its extension. Where the file is ``<name>.<extension>`` with the
   extension spelled as the type declares it -- ``design.FCStd``, ``bracket.SLDPRT``, ``bracket.CATPart`` --
@@ -586,17 +587,23 @@ Object commands
 
 ``pc import``
   Import an existing object into a package. Subcommands: ``part`` (import an existing part and optionally
-  convert its format), ``assembly`` (import an assembly from a STEP, glTF or URDF file, creating the parts
-  and an Assembly YAML file: a glTF file becomes a ``gltf`` part per mesh, in its materials' colours, and an
-  AP242 file that states its mechanism becomes an assembly per link and a joint per pair, see
-  :ref:`assembly_step_kinematics`), and
+  convert its format), ``assembly`` (import an assembly from a STEP, glTF, IFC or URDF file, creating the
+  parts and an Assembly YAML file: a glTF file becomes a ``gltf`` part per mesh, in its materials' colours, an
+  IFC file an ``ifc`` part per element, each declaring the ports the file gives it, connected by them where
+  the file connects them (``connectPorts:``, see :ref:`assembly-ifc`), and an AP242 file that states its
+  mechanism becomes an assembly per link and a joint per pair, see :ref:`assembly_step_kinematics`), and
   ``scene`` (import an arrangement file -- a Gazebo world, an MJCF model -- creating the
   parts and an Assembly YAML scene). ``pc import scene -t`` names the format where the file's extension does
   not say, or says the wrong thing, and is how a format a *package* reads is named: ``sim-gazebo:world``,
   ``sim-mujoco:mjcf``.
   ``pc import`` is a one-shot conversion; to keep reading the source file itself,
-  declare it as an assembly of the ``step`` or ``gltf`` type or a scene of that reader's type instead (see
-  :ref:`assembly_step`, :ref:`assembly-gltf` and :ref:`scenes`).
+  declare it as an assembly of the ``step``, ``gltf`` or ``ifc`` type or a scene of that reader's type instead
+  (see :ref:`assembly_step`, :ref:`assembly-gltf`, :ref:`assembly-ifc` and :ref:`scenes`).
+
+  ``pc import part`` of an IFC file declares the part with the **ports** the file gives it (``ports:``), where
+  the file puts them, and describes it as the file describes the element; a part added with ``pc add part``
+  declares none, and ``pc info`` lists the ports its file defines that it does not declare, under
+  ``UndeclaredPorts``, beside the ones it declares (see :ref:`IFC files <ifc-files>`).
 
   Like ``pc add``, an import refuses a name the package declares already -- the assembly or the scene, or any
   part it would write -- and a different file at a path it would copy to, before it writes anything;
@@ -605,14 +612,14 @@ Object commands
   file) and says so.
 
   ``pc import assembly --compound`` imports the assembly as **one part** instead: its compound, every item
-  in one shape, in the colours and materials each states (see :ref:`part-compound`). A STEP or glTF file is
-  that already when it is read as a part, so it is copied and declared as a ``step`` or ``gltf`` part as it
-  is; a URDF, which has no part type, is read as the robot it is and its compound written into the package as
+  in one shape, in the colours and materials each states (see :ref:`part-compound`). A STEP, glTF or IFC file
+  is that already when it is read as a part, so it is copied and declared as a ``step``, ``gltf`` or ``ifc``
+  part as it is; a URDF, which has no part type, is read as the robot it is and its compound written into the package as
   a ``step`` part.
 
   ``pc import part`` refuses a file that holds an **assembly** rather than a part, because reading it as one
   throws away what it is made of: a STEP file whose product structure places more than one component, a glTF
-  scene that places more than one mesh, and a URDF. The message says which of two things to do instead:
+  scene that places more than one mesh, an IFC model of more than one element, and a URDF. The message says which of two things to do instead:
   ``pc import part --compound`` imports it as one part, its compound -- the same part ``pc import assembly
   --compound`` makes, converted to ``-t <format>`` if one is given -- and ``pc import assembly`` keeps its
   items and where each is placed. ``pc add part`` declares a file where it lies, as it always has, whatever it
@@ -931,6 +938,21 @@ Object commands
   Reporting every layer rather than only the ones a sketch reads is deliberate: a layer filter that matched
   nothing and a layer that is not in the file both produce a sketch with nothing in it, and this is what
   tells them apart.
+
+  An **IFC** part reports what the file says of itself (``IFC``: its schema, the application that wrote it,
+  the project and its length unit) and of its element (``IfcElement``: its class, type, name, description,
+  predefined type, the storey it is in, its material -- the layers of one made of several -- and its property
+  sets and quantities); an IFC assembly reports the file and what it holds (``IfcElements``: how many of each
+  class, and how many port connections). See :ref:`IFC files <ifc-files>`.
+
+  Every object reports the ports it declares under ``Ports``, each with its ``location``. A part whose file
+  defines ports of its own -- an IFC element's ``IfcDistributionPort`` -- also reports, separately, the ones
+  the file defines that the part does **not** declare, under ``UndeclaredPorts``: each with the ``location``
+  the file puts it at, in the part's own frame and moved with its ``offset`` and ``scale``, and with what the
+  file says of it (its flow direction, its system, the port of the element it is connected to). A port the
+  part declares under the same name is the part's, wherever it declares it, and is not listed there. That is
+  how a part added with ``pc add part`` -- which declares no ports -- says where it can be connected, and
+  what to copy into its ``ports:``; ``pc import part`` declares them all.
 
 ``pc params``
   List the parameters an object declares -- what ``-p <name>=<value>`` and ``<object>;<name>=<value>`` set --

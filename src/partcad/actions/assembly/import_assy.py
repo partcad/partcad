@@ -18,6 +18,13 @@ is what ``pc add assembly`` is for.) Every supported format works that way:
     per mesh, a ``.glb`` each holding that mesh and its materials, by the
     reader the ``gltf`` assembly type uses (``builtin/import/import_gltf.py``),
     and an ``.assy`` that places them.
+  * **IFC** (``.ifc``) - the file is split into one ``ifc`` part per
+    element, an IFC file each holding that element - its geometry, material,
+    property sets, styles and ports, at its own origin - by the reader the
+    ``ifc`` assembly type uses (``builtin/import/import_ifc.py``). Each part
+    declares the ports its element has, and the ``.assy`` connects the parts
+    the file connects by them (``connectPorts:``; see 'import_ports'), placing
+    by its location only the first part of each connected group.
   * **URDF** - each link becomes an ``stl`` part carrying the physical
     properties the URDF stated, each joint becomes a pair of interfaces, and
     the ``.assy`` connects the parts through them.
@@ -61,7 +68,7 @@ from ...assembly_step_reader import read_assembly_tree
 from ...exception import AlreadyDeclared
 from ...project import REPLACE_HINT, Project, already_declared
 from ..part import add_part_action, import_part_action
-from ..part.import_part import part_file_path
+from ..part.import_part import declared_ports, part_file_path
 
 
 def _instance_params(project, cmf_override):
@@ -159,10 +166,44 @@ def _read_gltf_tree(project: Project, assembly_file: str, name: str) -> dict:
     return result["root"]
 
 
+def _read_port_connected(project: Project, file_type: str, assembly_file: str, output_folder: str):
+    """'(root, connections)': the tree the '<file_type>' reader reads 'assembly_file' as, and the ports it connects.
+
+    Run as the assembly type runs it - the reader its 'import:' declaration
+    names, with its requirements, in its sandbox - but into 'output_folder',
+    which the import copies the parts out of.
+    """
+    from ... import output
+    from ...assembly_factory_imported import run_reader_async
+
+    impl = output.import_declaration(project.ctx, project, file_type)
+    if impl is None:
+        raise ValueError("No 'import:' section declares the '%s' format" % file_type)
+    source = Path(assembly_file).resolve()
+    request = dict(
+        impl.parameters,
+        source_file=str(source),
+        base_dir=str(source.parent),
+        output_folder=str(output_folder),
+        kind="assembly",
+        object_name=source.stem,
+    )
+    result = asyncio.run(run_reader_async(project.ctx, impl, request))
+    for warning in result.get("warnings") or []:
+        pc_logging.warning("%s: %s" % (source.name, warning))
+    return result["root"], result.get("connections") or []
+
+
 # The assembly formats whose file *is* the compound of the assembly when it is
 # read as a part of the same type: one shape holding every solid or mesh in it,
 # placed and coloured as the file has them.
-COMPOUND_AS_PART = ("step", "gltf")
+COMPOUND_AS_PART = ("step", "gltf", "ifc")
+
+# The assembly formats read by an 'import:' reader that writes a part file per
+# part and says, of a file that connects its parts through ports, which ports
+# it connects ('connections'): imported with 'connectPorts:' (see
+# 'import_ports').
+PORT_CONNECTED = ("ifc",)
 
 
 def _part_name_refusal(project: Project, name: str, replace: bool = False, what: Optional[str] = None):
@@ -741,6 +782,8 @@ def import_assy_action(
     Supported formats:
       - STEP (.step, .stp)
       - glTF (.gltf, .glb), whose tree the 'gltf' assembly type's reader gives
+      - IFC (.ifc), whose tree the 'ifc' assembly type's reader gives, with
+        each part declaring its ports and connected by them ('import_ports')
       - URDF (.urdf), which takes the path through 'import_urdf_action'
 
     'compound' imports the file as one part instead, its compound
@@ -840,9 +883,28 @@ def _import_tree(
     output_folder = project_root / assembly_name
 
     mechanism = None
+    # How the parts are placed when the file connects them through ports.
+    ports_plan = None
     if file_type == "gltf":
         root = _read_gltf_tree(project, assembly_file, assembly_name)
         part_kind = "gltf"
+    elif file_type in PORT_CONNECTED:
+        from .import_ports import plan as plan_ports
+
+        root, connections = _read_port_connected(project, file_type, assembly_file, str(staging))
+        part_kind = file_type
+        nodes = [node for node in root.get("links") or [] if node.get("type") == "part"]
+        ports_plan = plan_ports(nodes, connections)
+        for warning in ports_plan.warnings:
+            pc_logging.warning("%s: %s" % (assembly_name, warning))
+        # In the order the '.assy' lists them: each connected part after the
+        # one it is connected to.
+        by_name = {node["name"]: node for node in nodes}
+        root = dict(root, links=[by_name[name] for name in ports_plan.order])
+        pc_logging.info(
+            "Connecting %d of the %d parts of '%s' by the ports the file connects"
+            % (ports_plan.connected(), len(nodes), file_path.name)
+        )
     else:
         root, mechanism = asyncio.run(
             read_assembly_tree(
@@ -915,16 +977,25 @@ def _import_tree(
         if written is not None:
             target = part_file_path(project, part_kind, name, part_file)
             written.append((target, target.read_bytes() if target.exists() else None))
+        declaration = dict(part_config, desc=literal(description)) if description else part_config
+        if ports_plan is not None:
+            # The ports the part is connected by, as the connections need them
+            # (see 'import_ports'), and its others as the file states them.
+            ports = ports_plan.ports.get(Path(part_file).stem)
+            if ports:
+                declaration = dict(declaration, ports=declared_ports(ports))
         import_part_action(
             project,
             part_kind,
             name,
             part_file,
-            dict(part_config, desc=literal(description)) if description else part_config,
+            declaration,
             # Asked for every part before the first was copied (see
             # '_tree_refusals'); one this import has copied is its own to
             # declare.
             replace=True,
+            # Each part's ports are said above, or it has none.
+            discover_ports=False,
         )
         registered[part_file] = name, description
         return registered[part_file]
@@ -938,11 +1009,24 @@ def _import_tree(
             return group
         location = CommentedSeq(node["location"])
         location.fa.set_flow_style()
-        name, described = register(node["part_file"], node.get("description"))
+        name, described = register(node["part_file"], node.get("description") or node.get("part_desc"))
         link = {"type": "part", "name": node["name"], "part": name}
         if node.get("description") and node["description"] != described:
             link["description"] = literal(node["description"])
-        link["location"] = location
+        placement = ports_plan.placements.get(node["name"]) if ports_plan is not None else None
+        if placement is not None and "connectPorts" in placement:
+            # Connected to a part listed before it, by the ports the file
+            # connects, rather than placed by coordinates.
+            from .convert import _flow_map
+
+            link["connectPorts"] = _flow_map(placement["connectPorts"])
+        else:
+            link["location"] = location
+        also = ports_plan.also.get(node["name"]) if ports_plan is not None else None
+        if also:
+            from .convert import _flow_map
+
+            link["alsoConnectPorts"] = [_flow_map(entry) for entry in also]
         params = _instance_params(project, node.get("cmf"))
         if params:
             link["params"] = params

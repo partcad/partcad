@@ -60,6 +60,81 @@ def _companions_to_copy(source_path: Path, target_path: Path, kind: str) -> list
     return pairs
 
 
+def file_ports(project: Project, kind: str, source_path, element: Optional[str] = None) -> dict:
+    """The ports a part of type 'kind' read from the file at 'source_path' has, as 'ports:' declares them; {} if none.
+
+    See 'file_part', which this is the ports of.
+    """
+    return node_ports_of(file_part(project, kind, source_path, element))
+
+
+def node_ports_of(node) -> dict:
+    from ...assembly_factory_imported import node_ports
+
+    return node_ports(node or {})
+
+
+def file_part(project: Project, kind: str, source_path, element: Optional[str] = None) -> dict:
+    """What the reader of 'kind' says a part read from the file at 'source_path' is: its node, '{}' if nothing.
+
+    The node's 'ports' are the ports such a part has, and its 'part_desc' what
+    the file says the part is.
+
+    Asked of the reader the format's 'import:' declaration names, where it says
+    it answers it ('partPorts', see 'output.PART_PORTS_KEY'): the ports the file
+    defines, in the part's own frame, which is where the part type puts its
+    geometry - so that a part declared with them is connected where the file
+    connects it. 'element' asks for one element of what the file holds, as the
+    part type's own 'element' parameter does. A file that cannot be read for
+    them is said, and has none: the part is imported all the same.
+    """
+    import asyncio
+
+    from ... import output
+    from ...assembly_factory_imported import run_reader_async
+
+    impl = output.import_declaration(project.ctx, project, kind)
+    if impl is None:
+        return {}
+    try:
+        if not output.as_flag(impl.config.get(output.PART_PORTS_KEY), output.PART_PORTS_KEY):
+            return {}
+    except ValueError:
+        return {}
+    source_path = Path(source_path).resolve()
+    staging_root = Path(project.ctx.user_config.internal_state_dir) / "import"
+    staging_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="ports-", dir=staging_root) as staging:
+        request = dict(
+            impl.parameters,
+            source_file=str(source_path),
+            base_dir=str(source_path.parent),
+            output_folder=staging,
+            kind="part",
+            object_name=source_path.stem,
+            as_part=True,
+        )
+        if element:
+            request["element"] = element
+        try:
+            result = asyncio.run(run_reader_async(project.ctx, impl, request))
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.warning(f"The ports '{source_path.name}' defines could not be read, and are not declared: {e}")
+            return {}
+    root = result.get("root")
+    return root if isinstance(root, dict) else {}
+
+
+def declared_ports(ports: dict):
+    """'ports' ('{name: [[x, y, z], [ax, ay, az], angle]}') as a 'ports:' section is written: a location a line."""
+    from ruamel.yaml.comments import CommentedMap
+
+    # Here and not at the top: the assembly actions import this module.
+    from ..assembly.convert import _location
+
+    return CommentedMap((name, _location(location)) for name, location in ports.items())
+
+
 def part_file_path(project: Project, kind: str, name: str, source_path) -> Path:
     """Where importing the file 'source_path' as the part 'name' of type 'kind' writes it in 'project'."""
     # Under the name the type looks for a file under: 'fcstd' parts are
@@ -81,8 +156,14 @@ def import_part_action(
     target_format: Optional[str] = None,
     compound: bool = False,
     replace: bool = False,
+    discover_ports: bool = True,
 ):
     """Import an existing part into the project, optionally converting it first using ad-hoc conversion.
+
+    A part of a type whose files define the ports their objects are connected
+    by (IFC's) is declared with them ('file_ports'), unless 'config' says which
+    ports it has or 'discover_ports' is off: an assembly import says the ports
+    of each part it writes itself.
 
     A file that holds an assembly rather than a part (see 'partcad.assembly_file')
     is refused, because reading it as a part throws away what it is made of,
@@ -129,6 +210,21 @@ def import_part_action(
         from ..assembly.import_assy import import_compound_action
 
         return import_compound_action(project, kind, str(source_path), config, name=name, replace=replace)
+
+    # The ports the file defines, which the part is declared with: what a file
+    # whose objects connect through named points - IFC's ports - says the part
+    # can be connected by. Read from the file as it is, before a conversion,
+    # which moves no geometry: they are where the part is connected whatever
+    # file it is read from. A caller that says which ports it has is not second-guessed.
+    if discover_ports and "ports" not in config:
+        node = file_part(project, kind, source_path)
+        ports = node_ports_of(node)
+        if ports:
+            pc_logging.info(f"Declaring the {len(ports)} port(s) '{source_path.name}' defines: {', '.join(ports)}")
+            config = dict(config, ports=declared_ports(ports))
+        # And what the file says the part is, unless the caller said it.
+        if not config.get("desc") and isinstance(node.get("part_desc"), str) and node["part_desc"].strip():
+            config = dict(config, desc=node["part_desc"].strip())
 
     temp_dir = None
     try:

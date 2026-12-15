@@ -38,6 +38,12 @@ using existing parts.
   as an assembly directly, a part per mesh, placed as its nodes place them --
   compressed web assets included.
 
+- IFC
+
+  An `IFC <https://technical.buildingsmart.org/standards/ifc/>`_ model
+  (``.ifc``) of a building or a plant used as an assembly directly, a part per
+  element, each with the ports the file gives it.
+
 - URDF
 
   A `URDF <https://wiki.ros.org/urdf>`_ robot description used as an assembly
@@ -68,9 +74,9 @@ Assemblies are defined using the ``partcad.yaml`` file in the package folder. Th
 
   assemblies:
     <assembly name>:
-      type: <assy|step|gltf|urdf|f3d|pvz>  # Assembly YAML, a STEP file with an assembly
-                              # structure, a glTF scene, a URDF robot description, or a
-                              # Fusion design or a Creo View package. A format a plugin
+      type: <assy|step|gltf|ifc|urdf|f3d|pvz>  # Assembly YAML, a STEP file with an assembly
+                              # structure, a glTF scene, an IFC model, a URDF robot description,
+                              # or a Fusion design or a Creo View package. A format a plugin
                               # package implements is named through it: "sim-mujoco:mjcf".
       path: <(optional) the source file path>
       url: <(optional) where to read about it: a product page, a datasheet, a standard>
@@ -121,7 +127,8 @@ Assemblies are defined using the ``partcad.yaml`` file in the package folder. Th
 The ``assy`` type is used to define assemblies in `Assembly YAML` format, and
 the ``step`` type reads the structure out of a STEP file (see :ref:`assembly_step`).
 The ``urdf`` type reads a robot description as an assembly directly
-(see :ref:`assembly-urdf`), ``gltf`` a glTF scene (see :ref:`assembly-gltf`), and
+(see :ref:`assembly-urdf`), ``gltf`` a glTF scene (see :ref:`assembly-gltf`), ``ifc`` an
+IFC model (see :ref:`assembly-ifc`), and
 ``f3d`` and ``pvz`` a Fusion design and a Creo View package (see :ref:`assembly-f3d-pvz`). A format an engine's plugin package implements is named
 through that package -- ``sim-mujoco:mjcf`` for a MuJoCo model, which is also a
 :ref:`scene <scenes>` type, the section that declares it being what decides which
@@ -320,7 +327,7 @@ Other assembly types
 --------------------
 
 ``map:`` is written for ``assy``, where the node names are the ones somebody
-wrote in the file. It works for ``step``, ``gltf``, ``f3d``, ``pvz`` and ``urdf``
+wrote in the file. It works for ``step``, ``gltf``, ``ifc``, ``f3d``, ``pvz`` and ``urdf``
 assemblies as best it can -- the nodes are then the components, the meshes or the links,
 named as the imported file names them, which is not something this package
 controls. Where that does not fit, those assemblies state their ports the way a
@@ -699,6 +706,67 @@ it leaves out is reported.
 ``pc add assembly gltf scene.glb`` writes the declaration for an existing file,
 and ``pc import assembly scene.glb`` converts the file into the package's own
 parts and ``.assy`` instead (see the comparison under :ref:`assembly_step`).
+
+.. _assembly-ifc:
+
+IFC
+===
+
+The ``ifc`` type uses an `IFC <https://technical.buildingsmart.org/standards/ifc/>`_
+model -- the elements of a building or a plant -- as an assembly:
+
+.. code-block:: yaml
+
+  assemblies:
+    plant-room:
+      type: ifc              # reads plant-room.ifc
+
+Every element of the file that is a thing of its own - a wall, a beam, a pipe
+segment, a fitting, a valve - is a part, ``<assembly name>/<element name>``,
+placed where the file places it, side by side in one list. The spatial structure
+(the site, the building, the storeys and spaces) is where the elements are and
+not one of them; an opening is cut out of the element it is in; a virtual
+element is not built. Each part's geometry is an IFC file holding that element
+alone - its geometry and its type's, its material, property sets, styles, ports
+and openings, at its own origin - written to PartCAD's internal state directory,
+and the part is an ``ifc`` part read from it (see :ref:`IFC files <ifc-files>`), so
+``pc info`` of one shows what the file says of the element. Each part declares
+the ports its element has, as the file states them.
+
+``pc import assembly plant-room.ifc`` converts the file into the package's own
+objects instead: an ``ifc`` part per element, under ``plant-room/``, each
+declaring its ports, and a ``plant-room/<name>.assy`` that places them. Where the
+file connects two elements through their ports (``IfcRelConnectsPorts``), the
+``.assy`` *connects* the two parts by those ports rather than placing each by
+coordinates: the first part of each connected group is placed where the file
+places it (``location:``), and every other one is connected to a part listed
+before it (``connectPorts:``):
+
+.. code-block:: yaml
+
+  links:
+    - part: plant-room/Pipe_A
+      name: Pipe_A
+      location: [[0.0, 0.0, 0.0], [0.57735, 0.57735, 0.57735], 120.0]
+    - part: plant-room/Elbow
+      name: Elbow
+      connectPorts: {with: Inlet, name: Pipe_A, to: Outlet}
+    - part: plant-room/Gate_valve
+      name: Gate_valve
+      connectPorts: {with: A, name: Elbow, to: Outlet}
+
+Each part ends up exactly where the file puts it. PartCAD meets two ports face
+to face, the one being connected turned about their common axis so that its X
+axis lies along the other's Y; a file states where each port is and which way it
+faces, but nothing in IFC makes two connected ports agree about that turn - and
+an elbow turned about the pipe it is on goes another way. So the port a part is
+connected *by* is declared turned about its own axis to meet its partner as the
+file places the two (and turned round, said in a warning, where the file has the
+two point the same way); every other port is declared as the file states it. A
+connection whose ports are further apart than 0.1 mm places that part by its
+location instead, and says by how much they missed. A connection that closes a
+loop - two parts both placed by then - is stated as a further joint
+(``alsoConnectPorts:``, see :doc:`assy`), which ``pc qual test`` checks.
 
 .. _assembly-f3d-pvz:
 

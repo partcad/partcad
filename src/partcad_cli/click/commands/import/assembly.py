@@ -16,6 +16,7 @@ from ...service import run
 SUPPORTED_ASSEMBLY_FORMATS_WITH_EXT = {
     "step": ["step", "stp"],
     "gltf": ["gltf", "glb"],
+    "ifc": ["ifc"],
     "urdf": ["urdf"],
 }
 
@@ -32,7 +33,7 @@ SUPPORTED_ASSEMBLY_FORMATS_WITH_EXT = {
     is_flag=True,
     help=(
         "Import the assembly as one part, its compound, instead of a part per item and an ASSY that places them. "
-        "A STEP or glTF file is imported as a part of that type, as it is; a URDF as the STEP of its compound."
+        "A STEP, glTF or IFC file is imported as a part of that type, as it is; a URDF as the STEP of its compound."
     ),
 )
 @click.option(
@@ -56,9 +57,12 @@ def cli(cli_ctx, package: str, assembly_file: str, desc: str, compound: bool, re
     Automatically creates multiple parts and an assembly.
 
     A STEP file becomes one part per solid, and a glTF file (`.gltf`, `.glb`)
-    one `gltf` part per mesh, in its materials' colours; a URDF becomes one part
-    per link plus an interface pair per joint, so the assembly connects its parts
-    instead of placing them by coordinates. Either way the package ends up
+    one `gltf` part per mesh, in its materials' colours; an IFC file (`.ifc`)
+    becomes one `ifc` part per element, each declaring the ports the file gives
+    it, and the assembly connects the parts the file connects by those ports
+    (`connectPorts:`); a URDF becomes one part per link plus an interface pair
+    per joint, so the assembly connects its parts instead of placing them by
+    coordinates. Either way the package ends up
     holding PartCAD's own objects - `pc add assembly` is what declares a file
     where it lies instead.
 
