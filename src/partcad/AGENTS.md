@@ -207,8 +207,11 @@ at all).
   and the pipes are closed from this end; the caller sees the signal (`process_crash.describe_termination`
   says SIGKILL is probably out of memory) seconds after the death. Every launch point goes through one of
   those three, and a bare `communicate()` on a sandbox process is this bug again. Nor is a pip that was killed
-  mid-install recorded as having installed anything (`record_install_unless_killed`): its death is raised as
-  the failure of whatever needed the package, and the next run installs it afresh. The container service
+  mid-install, or that ran to the end and failed, recorded as having installed anything
+  (`record_install_unless_killed`): the failure is raised as the failure of whatever needed the package -- the
+  package, the environment, pip's status and the end of what it said -- and the next run installs it afresh. A
+  failed install used to be recorded, and the sandbox was then taken for provisioned without the package: every
+  later run died on a missing module ('No module named OCP') far from the install, and nothing tried it again. The container service
   passes `wait_after_success`, because a command that exited 0 there may be an application's launcher that
   handed its window to a child -- the wait `pc ide open` exists to make.
 

@@ -87,6 +87,17 @@ def read_site_dirs(exitcode, stdout, stderr) -> list:
     return site_dirs
 
 
+# How much of what a failed pip said a failure quotes: its last lines, which is
+# where pip says what went wrong ("ERROR: No matching distribution found ...").
+_SAID_LINES = 20
+
+
+def _said_last(stderr) -> str:
+    """The last lines of what a process wrote, without the blank ones: what a failure quotes of it."""
+    lines = [line for line in str(stderr or "").splitlines() if line.strip()]
+    return "\n".join(lines[-_SAID_LINES:])
+
+
 def layer_created(path, exitcode, stderr) -> None:
     """Fail with what went wrong when '-m venv' did not build a layer."""
     if exitcode != 0:
@@ -1172,7 +1183,7 @@ class PythonRuntime(runtime.Runtime):
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
     def record_install_unless_killed(self, python_package, path, exitcode, stderr):
-        """Record an install that ran -- unless pip was killed while running it, which is raised instead.
+        """Record an install that finished -- and raise, recording nothing, for one that did not.
 
         A pip the out-of-memory killer took in the middle of an install has left
         the environment half written, and recording the install anyway told
@@ -1182,13 +1193,26 @@ class PythonRuntime(runtime.Runtime):
         the signal (see 'process_crash'), and nothing is recorded -- the next
         run that needs the package installs it afresh.
 
-        A pip that ran to the end and exited with an error is recorded as it
-        always has been; whether it should be is a question of its own.
+        The same holds for a pip that ran to the end and failed: a resolver that
+        found no such version, an index it could not reach, a wheel that would
+        not build. It used to be recorded all the same, so the sandbox was taken
+        for provisioned without the package: the next run died on the import of
+        a module nobody had installed ('zstd is not available here', 'No module
+        named OCP'), far from the install that failed, and nothing tried it
+        again. Now the failure is raised where it happened -- the package, the
+        environment, pip's status and the end of what it said -- and the next run
+        that needs the package installs it again.
         """
         if killed_by_signal(exitcode):
             raise RuntimeError(
                 "Installing '%s' into %s did not finish: %s"
                 % (python_package, path, (stderr or "").strip() or describe_exit_code(exitcode))
+            )
+        if exitcode != 0:
+            raise RuntimeError(
+                "Installing '%s' into %s failed (pip exited with %s), so it is not taken for installed and the next run"
+                " installs it again: %s"
+                % (python_package, path, exitcode, _said_last(stderr) or describe_exit_code(exitcode))
             )
         self.record_install(python_package, path)
 

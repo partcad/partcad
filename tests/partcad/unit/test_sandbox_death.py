@@ -374,8 +374,8 @@ def test_an_install_whose_pip_was_killed_is_not_recorded_and_fails_saying_so(
     assert not python_runtime.installed_onced("cq_warehouse", path)
 
 
-def test_an_install_that_ran_to_the_end_is_recorded_as_it_always_was(python_runtime, tmp_path, monkeypatch):
-    monkeypatch.setattr(python_runtime, "pip_install_command", lambda package, force: ["-c", "import sys; sys.exit(1)"])
+def test_an_install_that_succeeded_is_recorded(python_runtime, tmp_path, monkeypatch):
+    monkeypatch.setattr(python_runtime, "pip_install_command", lambda package, force: ["-c", "pass"])
     # The runtime's own environment, whose interpreter is this one.
     path = python_runtime.path
     os.makedirs(path, exist_ok=True)
@@ -383,6 +383,81 @@ def test_an_install_that_ran_to_the_end_is_recorded_as_it_always_was(python_runt
     asyncio.run(python_runtime.install_async_onced_locked("cq_warehouse", path))
 
     assert python_runtime.installed_onced("cq_warehouse", path)
+
+
+# A pip that runs to the end and fails - here once, as an index behind a proxy
+# whose certificate it does not trust fails, and then no more. The fake writes
+# what pip writes and exits as pip does; the marker beside it says it has failed
+# once already.
+_FAILS_ONCE = r"""
+import os, sys
+marker = sys.argv[1]
+if not os.path.exists(marker):
+    open(marker, "w").close()
+    sys.stderr.write("WARNING: Retrying after connection broken by 'SSLError(CERTIFICATE_VERIFY_FAILED)'\n")
+    sys.stderr.write("ERROR: Could not find a version that satisfies the requirement backports.zstd>=1.6.0\n")
+    sys.stderr.write("ERROR: No matching distribution found for backports.zstd>=1.6.0\n")
+    sys.exit(1)
+"""
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+def test_an_install_that_failed_is_not_recorded_is_said_where_it_failed_and_is_tried_again(
+    python_runtime, tmp_path, monkeypatch, asynchronous
+):
+    """Recorded, a failed install was a sandbox taken for provisioned without the package: the next run died on
+    the import of a module nobody had installed, far from the install, and nothing tried it again."""
+    marker = str(tmp_path / "failed-once")
+    asked = []
+
+    def pip(package, force):
+        asked.append(package)
+        return ["-c", _FAILS_ONCE, marker]
+
+    monkeypatch.setattr(python_runtime, "pip_install_command", pip)
+    path = python_runtime.path
+    os.makedirs(path, exist_ok=True)
+
+    def install():
+        if asynchronous:
+            asyncio.run(python_runtime.install_async_onced_locked("backports.zstd>=1.6.0", path))
+        else:
+            python_runtime.install_onced_locked("backports.zstd>=1.6.0", path)
+
+    with pytest.raises(RuntimeError) as failed:
+        install()
+    said = str(failed.value)
+    assert "Installing 'backports.zstd>=1.6.0' into %s failed (pip exited with 1)" % path in said
+    assert "No matching distribution found for backports.zstd>=1.6.0" in said
+    assert "the next run installs it again" in said
+    assert not python_runtime.installed_onced("backports.zstd>=1.6.0", path)
+
+    # The next run that needs it installs it again, and this time it is recorded.
+    install()
+    assert asked == ["backports.zstd>=1.6.0", "backports.zstd>=1.6.0"]
+    assert python_runtime.installed_onced("backports.zstd>=1.6.0", path)
+    # And the one after that asks nothing.
+    install()
+    assert len(asked) == 2
+
+
+def test_a_sandbox_whose_base_install_failed_is_not_taken_for_provisioned(python_runtime, tmp_path, monkeypatch):
+    """'once' provisions the base; a requirement that failed leaves it unprovisioned, and the next 'once' tries
+    again - rather than every run after it going without the package."""
+    marker = str(tmp_path / "failed-once")
+    monkeypatch.setattr(python_runtime, "pip_install_command", lambda package, force: ["-c", _FAILS_ONCE, marker])
+    monkeypatch.setattr(python_runtime, "sandbox_base_requirements", lambda version: ["backports.zstd>=1.6.0"])
+    monkeypatch.setattr(python_runtime, "ensure_zstd_onced_locked", lambda: None)
+    os.makedirs(python_runtime.path, exist_ok=True)
+    python_runtime.provisioned = False
+
+    with pytest.raises(RuntimeError, match="failed \\(pip exited with 1\\)"):
+        python_runtime.once()
+    assert not python_runtime.provisioned
+
+    python_runtime.once()
+    assert python_runtime.provisioned
+    assert python_runtime.installed_onced("backports.zstd>=1.6.0", python_runtime.path)
 
 
 # --------------------------------------------------------------------------- #
