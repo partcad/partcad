@@ -133,6 +133,15 @@ def element_of(config: dict) -> Optional[str]:
     return element if isinstance(element, str) and element.strip() else None
 
 
+def without_element(config: dict) -> dict:
+    """'config' without the 'element' parameter 'element_of' reads, and without 'parameters' if that was all."""
+    parameters = {key: value for key, value in (config.get("parameters") or {}).items() if key != "element"}
+    result = {key: value for key, value in config.items() if key != "parameters"}
+    if parameters:
+        result["parameters"] = parameters
+    return result
+
+
 def declared_ports(ports: dict):
     """'ports' ('{name: [[x, y, z], [ax, ay, az], angle]}') as a 'ports:' section is written: a location a line."""
     from ruamel.yaml.comments import CommentedMap
@@ -246,7 +255,21 @@ def import_part_action(
                 # Read as the assembly it is, and written as its compound.
                 convert_cad_file(str(source_path), kind, str(converted_path), target_format, compound=True)
             else:
-                convert_cad_file(str(source_path), kind, str(converted_path), target_format)
+                # The element the declaration names, if it names one: what is
+                # converted is that element, at its own origin - the part, and
+                # the frame its ports were read in above - not the whole file.
+                element = element_of(config)
+                convert_cad_file(
+                    str(source_path),
+                    kind,
+                    str(converted_path),
+                    target_format,
+                    parameters={"element": element} if element else None,
+                )
+                if element:
+                    # Which element is a question about the file it was read
+                    # from; the converted file is that element and nothing else.
+                    config = without_element(config)
 
             if not converted_path.exists():
                 raise RuntimeError(f"Ad-hoc conversion failed: {source_path} -> {converted_path}")

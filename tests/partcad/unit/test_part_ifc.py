@@ -512,6 +512,15 @@ def test_a_part_of_one_element_is_asked_for_that_element_s_ports():
     assert element_of({"desc": "x"}) is None
 
 
+def test_a_part_converted_from_one_element_no_longer_names_it():
+    from partcad.actions.part.import_part import without_element
+
+    config = {"desc": "x", "parameters": {"element": {"type": "string", "default": "Elbow"}}}
+    assert without_element(config) == {"desc": "x"}
+    config["parameters"]["size"] = {"type": "float", "default": 2}
+    assert without_element(config) == {"desc": "x", "parameters": {"size": {"type": "float", "default": 2}}}
+
+
 def test_a_reader_s_node_says_the_ports_of_the_part_it_becomes():
     assert node_ports({"ports": {"in": [[0, 0, 0], [0, 0, 1], 0], "bad": [1, 2]}}) == {"in": [[0, 0, 0], [0, 0, 1], 0]}
     assert node_ports({}) == {}
@@ -770,6 +779,27 @@ def test_pc_import_part_declares_the_ports_the_file_defines(package):
     }
     assert valve["desc"] == "IfcValve: DN50 gate valve - Gate valve"
     assert (package / "valve.ifc").is_file()
+
+
+@pytest.mark.slow
+def test_one_element_converted_is_that_element_in_the_frame_its_ports_are_in(package):
+    """'-t step' converts the element the declaration names, at its own origin, where its ports were read."""
+    from partcad.actions.part import import_part_action
+
+    project = pc.Context(str(package)).get_project("//")
+    config = {"parameters": {"element": {"type": "string", "default": "Elbow"}}}
+    import_part_action(
+        project, "ifc", "elbow", os.path.join(DATA, "piping.ifc"), config, target_format="step", compound=True
+    )
+    elbow = _declared_in(package)["parts"]["elbow"]
+    assert elbow["type"] == "step" and "parameters" not in elbow
+    assert elbow["ports"]["Outlet"] == [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0]
+    # The bend alone, from its inlet at the origin to its outlet - not the
+    # whole run, nor the bend where the run puts it, 1000 mm along.
+    # (A box measured around a revolved surface is not a tight one.)
+    xmin, ymin, zmin, xmax, ymax, zmax = _box(_metadata(pc.Context(str(package)), "//:elbow"))
+    assert -45.0 < xmin <= -30.0 and 100.0 <= xmax < 145.0
+    assert -1.0 < zmin < 1.0 and 130.0 <= zmax < 145.0
 
 
 @pytest.mark.slow
