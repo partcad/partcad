@@ -832,6 +832,19 @@ def test_a_file_that_says_plain_ifc4x3_is_read_in_the_schema_ifc_4_3_was_publish
     assert read["info"]["IFC"]["Schema"] == "IFC4X3" and len(read["connections"]) == 3
     # Each element's own file is in the schema it was read in, under the name IfcOpenShell knows.
     assert ifc_model.open_model(read["root"]["links"][0]["part_file"]).schema_identifier == "IFC4X3_ADD2"
+    # A file may be called anything, and a header may say anything in a comment:
+    # what is in a string or a comment is neither the end of the header nor the schema.
+    named = text.replace("FILE_NAME('piping-ifc4x3.ifc'", "FILE_NAME('DATA; FILE_SCHEMA((''IFC2X3'')).ifc'")
+    commented = named.replace(
+        "FILE_SCHEMA(('IFC4X3'));", "/* FILE_SCHEMA(('IFC2X3')); DATA; */\nFILE_SCHEMA(('IFC4X3'));"
+    )
+    for name, header in (("named.ifc", named), ("commented.ifc", commented)):
+        assert header != text
+        path = tmp_path / name
+        path.write_text(header, encoding="utf-8")
+        model = ifc_model.open_model(str(path))
+        assert model.schema_identifier == "IFC4X3_ADD2" and len(ifc_model.physical_elements(model)) == 4
+        assert model.header.file_name.name == "DATA; FILE_SCHEMA(('IFC2X3')).ifc"
     # A schema it knows by no other name is refused, as IfcOpenShell refuses it.
     unknown = tmp_path / "ifc5.ifc"
     unknown.write_text(text.replace("FILE_SCHEMA(('IFC4X3'));", "FILE_SCHEMA(('IFC5'));"), encoding="utf-8")

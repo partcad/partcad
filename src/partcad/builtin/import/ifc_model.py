@@ -44,8 +44,12 @@ MM_PER_M = 1000.0
 # What a file's header may name its schema as, and what IfcOpenShell reads that schema as.
 SCHEMA_ALIASES = {"IFC4X3": "IFC4X3_ADD2"}
 
-# Where a file's header names its schema: the first of 'FILE_SCHEMA((...))'.
-_FILE_SCHEMA = re.compile(rb"FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'")
+# The tokens of a file's header that say where it names its schema, read as STEP
+# reads them: a string ('...', with a quote in it doubled), a comment, the start
+# of the data section and the 'FILE_SCHEMA' keyword. A 'DATA;' or a
+# 'FILE_SCHEMA' in a string or a comment - a file may be called anything - is
+# neither. Everything else is passed over.
+_HEADER_TOKENS = re.compile(rb"'(?:[^']|'')*'|/\*.*?\*/|\bDATA\s*;|\bFILE_SCHEMA\b|[^'/DF]+|.", re.S)
 
 # How many digits a placement is rounded to: a micrometre at millimetre scale.
 PRECISION = 6
@@ -97,16 +101,30 @@ def open_model(path):
     except ifcopenshell.SchemaError:
         with open(path, "rb") as f:
             data = f.read()
-        header_end = data.find(b"DATA;")
-        found = _FILE_SCHEMA.search(data, 0, header_end if header_end >= 0 else len(data))
-        alias = SCHEMA_ALIASES.get(found.group(1).decode("ascii", "replace").upper()) if found else None
+        found = _header_schema(data)
+        alias = SCHEMA_ALIASES.get(data[found[0] : found[1]].decode("ascii", "replace").upper()) if found else None
         if alias is None:
             raise
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         copy = os.path.join(folder, "model.ifc")
         with open(copy, "wb") as f:
-            f.write(data[: found.start(1)] + alias.encode("ascii") + data[found.end(1) :])
+            f.write(data[: found[0]] + alias.encode("ascii") + data[found[1] :])
         return ifcopenshell.open(copy)
+
+
+def _header_schema(data):
+    """'(start, end)' of the first schema name the header's 'FILE_SCHEMA' states, in 'data'; None if it states none."""
+    stated = False
+    for token in _HEADER_TOKENS.finditer(data):
+        text = token.group()
+        if text.startswith(b"'") and len(text) > 1:
+            if stated:
+                return token.start() + 1, token.end() - 1
+        elif text == b"FILE_SCHEMA":
+            stated = True
+        elif text.startswith(b"DATA") and text.endswith(b";"):
+            return None
+    return None
 
 
 def length_scale(model):
