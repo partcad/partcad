@@ -998,3 +998,83 @@ def test_pc_ended_by_a_signal_tells_the_service_first_and_ends_by_it(socket_dir,
     (cancel,) = [m for m in received if m.get("method") == client_module.CANCEL_METHOD]
     (slow,) = [m for m in received if m.get("method") == "slow"]
     assert cancel["params"] == {"id": slow["id"]}
+
+
+_SIGNALLED_IN_A_WRITE = r"""
+import io, os, signal, socket, sys
+from partcad_client.client import DaemonClient
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+which = getattr(signal, sys.argv[2])
+
+
+class Raw(io.RawIOBase):
+    signalled = False
+
+    def writable(self):
+        return True
+
+    def write(self, data):
+        sent = s.send(bytes(data))
+        if not Raw.signalled:
+            # The bytes have left; the handler runs before this returns, with
+            # the buffered writer still holding them as unsent.
+            Raw.signalled = True
+            os.kill(os.getpid(), which)
+        return sent
+
+
+DaemonClient(s.makefile("rb"), io.BufferedWriter(Raw()), timeout=0).call("slow", {})
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP", "SIGINT"])
+def test_a_signal_in_the_middle_of_writing_a_request_has_it_sent_once_and_then_cancelled(socket_dir, name):
+    """S2: the handler ran just after the send, the writer kept the request, and the cancel flushed it again.
+
+    The service read ('slow', 'slow', '$/cancelRequest') under one id. Every
+    signal is held while a message is written, and taken once it is whole.
+    """
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    done = threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rwb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+        finally:
+            stream.close()
+            conn.close()
+            done.set()
+
+    threading.Thread(target=serve, daemon=True).start()
+    child = subprocess.Popen([sys.executable, "-c", _SIGNALLED_IN_A_WRITE, path, name], stderr=subprocess.PIPE)
+    try:
+        _, err = child.communicate(timeout=60)
+        assert done.wait(30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+
+    assert [m.get("method") for m in received] == ["slow", client_module.CANCEL_METHOD], err
+    assert received[1]["params"] == {"id": received[0]["id"]}
+    if name == "SIGINT":
+        assert b"KeyboardInterrupt" in err
+    else:
+        assert child.returncode == -getattr(signal, name)

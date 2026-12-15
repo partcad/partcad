@@ -22,6 +22,7 @@ speaks framed JSON-RPC and delivers server notifications to an optional callback
 while waiting for the matching response.
 """
 
+import contextlib
 import io
 import logging
 import math
@@ -106,40 +107,88 @@ class _Signalled(BaseException):
         self.signum = signum
 
 
-def _cancel_on_signals() -> dict:
-    """Turn '_CANCELLING_SIGNALS' into '_Signalled' while a request waits: the handlers replaced, to put back.
+class _Signals:
+    """'_CANCELLING_SIGNALS' turned into '_Signalled' while a request waits - and every signal held while a message is written.
 
-    Only from the main thread, which is the only one a handler can be set
-    from, and only for a signal still at its default: one somebody ignores -
-    SIGHUP under 'nohup' - or handles is theirs, and stays theirs.
+    A message is written once, whatever a signal does. A handler that raises
+    can run just after the socket's send returned and before the buffered
+    writer let go of what it sent; the cancel written after it flushed the
+    request again, ahead of itself, and the service was asked the same thing
+    twice under one id ('slow', 'slow', '$/cancelRequest'). So while a message
+    is being written ('writing'), SIGTERM and SIGHUP are noted rather than
+    raised, and so is Ctrl-C, whose default handler would raise
+    KeyboardInterrupt in the same place; each is taken - raised, once - when
+    the message is written whole.
+
+    Handlers are set only from the main thread, which is the only one a
+    handler can be set from, and only for a signal still at its default: one
+    somebody ignores - SIGHUP under 'nohup' - or handles is theirs, and stays
+    theirs.
     """
-    if threading.current_thread() is not threading.main_thread():
-        return {}
-    replaced = {}
 
-    def raise_it(signum, _frame):
+    def __init__(self) -> None:
+        self.replaced = {}
+        self.writing = False
+        self.pending = None
+        if threading.current_thread() is not threading.main_thread():
+            return
+        for name in _CANCELLING_SIGNALS:
+            signum = getattr(signal, name, None)
+            if signum is None:
+                continue
+            try:
+                if signal.getsignal(signum) is not signal.SIG_DFL:
+                    continue
+                signal.signal(signum, self._arrived)
+            except (OSError, ValueError):
+                continue
+            self.replaced[signum] = signal.SIG_DFL
+
+    def _arrived(self, signum, _frame) -> None:
+        if self.writing:
+            if self.pending is None:
+                self.pending = signum
+            return
         raise _Signalled(signum)
 
-    for name in _CANCELLING_SIGNALS:
-        signum = getattr(signal, name, None)
-        if signum is None:
-            continue
-        try:
-            if signal.getsignal(signum) is not signal.SIG_DFL:
-                continue
-            signal.signal(signum, raise_it)
-        except (OSError, ValueError):
-            continue
-        replaced[signum] = signal.SIG_DFL
-    return replaced
+    def _interrupted(self, signum, _frame) -> None:
+        # Ctrl-C while a message is written: taken once it is.
+        if self.pending is None:
+            self.pending = signum
 
-
-def _restore_signals(replaced: dict) -> None:
-    for signum, previous in replaced.items():
+    @contextlib.contextmanager
+    def held(self):
+        """Write a message whole: a signal that arrives meanwhile is taken after it, never in the middle."""
+        interrupt = None
+        if threading.current_thread() is threading.main_thread():
+            try:
+                if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+                    interrupt = signal.signal(signal.SIGINT, self._interrupted)
+            except (OSError, ValueError):
+                interrupt = None
+        self.writing = True
         try:
-            signal.signal(signum, previous)
-        except (OSError, ValueError):
-            pass
+            yield
+        finally:
+            self.writing = False
+            if interrupt is not None:
+                try:
+                    signal.signal(signal.SIGINT, interrupt)
+                except (OSError, ValueError):
+                    pass
+        pending, self.pending = self.pending, None
+        if pending == signal.SIGINT:
+            raise KeyboardInterrupt
+        if pending is not None:
+            raise _Signalled(pending)
+
+    def restore(self) -> None:
+        for signum, previous in self.replaced.items():
+            try:
+                signal.signal(signum, previous)
+            except (OSError, ValueError):
+                pass
+        self.replaced = {}
 
 
 class DaemonGone(RuntimeError):
@@ -546,13 +595,15 @@ class DaemonClient:
                 target=self._watch_for_stall, args=(method, stop), name="partcad-service-watchdog", daemon=True
             )
             watchdog.start()
-        signalled = _cancel_on_signals()
+        signals = _Signals()
         try:
             try:
                 # Saying it reads attachments: a file in the answer then comes
                 # as its bytes rather than as base64 (see 'partcad_utils.framing'),
                 # and every caller reads such a field with 'framing.as_bytes'.
-                write_message(self._write, request, accept_attachments=True)
+                # Written whole, whatever a signal does ('_Signals.held').
+                with signals.held():
+                    write_message(self._write, request, accept_attachments=True)
             except TimeoutError as e:
                 # The service is not reading. Rare -- a request is small enough
                 # to fit in the socket buffer whatever the service is doing --
@@ -597,26 +648,37 @@ class DaemonClient:
             # killed - rather than run to the end and written for nobody. The
             # service would otherwise find out only at its next write, which a
             # silent sandbox does not make (see 'core.cancellation').
-            self._cancel(request_id)
+            self._cancel(request_id, signals)
             raise
         except _Signalled as e:
             # SIGTERM or SIGHUP: told to the service as Ctrl-C is, and then the
             # signal does what it would have done - the process ends by it.
-            self._cancel(request_id)
-            _restore_signals(signalled)
-            signalled = {}
+            self._cancel(request_id, signals)
+            signals.restore()
             os.kill(os.getpid(), e.signum)
             raise
         finally:
-            _restore_signals(signalled)
+            signals.restore()
             stop.set()
             if watchdog is not None:
                 watchdog.join(timeout=_STALL_POLL_SECONDS * 2)
 
-    def _cancel(self, request_id) -> None:
-        """Send '$/cancelRequest' for 'request_id', as best it can: a connection already gone is nothing to tell."""
+    def _cancel(self, request_id, signals: Optional["_Signals"] = None) -> None:
+        """Send '$/cancelRequest' for 'request_id', as best it can: a connection already gone is nothing to tell.
+
+        Written whole too: a second signal while it is written is nothing more
+        to do - the request is being given up already - and is dropped.
+        """
         try:
-            write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": {"id": request_id}})
+            if signals is None:
+                write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": {"id": request_id}})
+                return
+            signals.writing = True
+            try:
+                write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": {"id": request_id}})
+            finally:
+                signals.writing = False
+                signals.pending = None
         except Exception:  # pylint: disable=broad-except
             pass
 
