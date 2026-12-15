@@ -952,10 +952,14 @@ class _InProcessService:
             if method == "missing":
                 result = {"missing": remote_sandbox.missing(pool, params["image"], params["digests"], timeout=timeout)}
             elif method == "collect":
-                result = {"files": remote_sandbox.collect(str(params.get("directory") or ""), timeout=timeout)}
+                result = {
+                    "files": remote_sandbox.collect(
+                        str(params.get("directory") or ""), params.get("live"), timeout=timeout
+                    )
+                }
             elif method == "deliver":
                 written = remote_sandbox.deliver(
-                    str(params.get("directory") or ""), params.get("files") or {}, timeout=timeout
+                    str(params.get("directory") or ""), params.get("files") or {}, params.get("live"), timeout=timeout
                 )
                 if written is None:
                     return {
@@ -964,7 +968,7 @@ class _InProcessService:
                 result = {"written": written}
             elif method == "tail":
                 found = remote_sandbox.tail(
-                    str(params.get("file") or ""), int(params.get("offset") or 0), timeout=timeout
+                    str(params.get("file") or ""), int(params.get("offset") or 0), params.get("live"), timeout=timeout
                 )
                 if found is None:
                     return {"error": {"code": -32602, "message": "No command running writes %s" % params.get("file")}}

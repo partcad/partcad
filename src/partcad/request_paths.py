@@ -100,3 +100,26 @@ def written(runtime, *directories) -> dict:
             if directory
         ]
     }
+
+
+def live(runtime, collect=(), deliver=(), tail=()) -> dict:
+    """The keyword argument telling `runtime` what may be asked of a command while it runs, if it has to be told.
+
+    Only a runtime that exchanges files is: a sandbox sent its files keeps them
+    out of reach of this machine while the command runs, and its service lets
+    'collect' (``collect``: directories a feed is written into), 'deliver'
+    (``deliver``: directories frames are sent into) and 'tail' (``tail``: files
+    read as they grow) reach only what the command declared
+    ('partcad_utils.container_service'). Every other runtime shares its files,
+    and is handed nothing. Each path is the one it will be asked by.
+    """
+    if not getattr(runtime, "EXCHANGES_FILES", False):
+        return {}
+    declared = {
+        "collect": [str(path) for path in collect if path],
+        "deliver": [str(path) for path in deliver if path],
+        "tail": [str(path) for path in tail if path],
+    }
+    if not any(declared.values()):
+        return {}
+    return {"live": declared}

@@ -33,6 +33,8 @@ nothing.
 """
 
 import os
+import secrets
+import threading
 from typing import Optional
 
 from . import runtime, runtime_python, telemetry
@@ -180,6 +182,11 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         super().__init__(ctx, self.SANDBOX_PREFIX + _short(image), version)
 
         self.image = image
+        # What each command running now declared may be asked of it while it
+        # runs, by the kind and the path it is asked with: '(id, path as the
+        # request spells it)' (see '_declare').
+        self._live = {}
+        self._live_guard = threading.Lock()
         self.endpoint = endpoint or getattr(ctx.user_config, "remote_sandbox", None)
         if not self.endpoint:
             raise runtime.SandboxUnavailable(
@@ -332,13 +339,65 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         found = protocol() if callable(protocol) else None
         return bool(found) and found >= container_service.FRAME_PROTOCOL
 
-    def _params(self, cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs=None) -> dict:
+    def _params(self, cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs=None, live=None) -> dict:
         """The request in the JSON dialect, for a service that does not take frames."""
         if input_dirs is None:
             input_dirs = input_dirs_for(cmd, cwd)
         params = self._rpc_params(stdin, cwd, input_files or [], output_files or [], input_dirs, output_dirs)
         params.update(self._what_is_wanted())
+        if live:
+            params["live"] = live
         return params
+
+    def _declare(self, live, output_files, output_dirs):
+        """What a command is sent as its 'live' declaration, recorded for 'collect', 'deliver' and 'tail' to ask by.
+
+        ``live`` is '{"collect": [directories], "deliver": [directories],
+        "tail": [files]}', each the path it will be asked by; what is sent is
+        each spelled as the request spells it (a file of 'output_files', a
+        directory of 'output_dirs', by the same absolute path), under an id
+        drawn here, which nobody else knows: the service answers those three of
+        this command, for that id, and of nothing else
+        ('partcad_utils.container_service'). None where nothing was declared.
+        """
+        if not live or not any(live.get(kind) for kind in ("collect", "deliver", "tail")):
+            return None
+        named = [str(name) for name in output_files or ()] + [str(name) for name in output_dirs or ()]
+
+        def spelled(path):
+            path = str(path)
+            if path in named:
+                return path
+            for name in named:
+                if os.path.abspath(name) == os.path.abspath(path):
+                    return name
+            return path
+
+        declared = {"id": secrets.token_urlsafe(24)}
+        entries = []
+        for kind in ("collect", "deliver", "tail"):
+            declared[kind] = []
+            for path in live.get(kind) or ():
+                declared[kind].append(spelled(path))
+                entries.append(((kind, str(path)), (declared["id"], declared[kind][-1])))
+        with self._live_guard:
+            self._live.update(entries)
+        declared["_entries"] = entries
+        return declared
+
+    def _undeclare(self, declared) -> None:
+        """The command 'declared' was sent with is answered: nothing more is asked of it."""
+        if not declared:
+            return
+        with self._live_guard:
+            for key, value in declared["_entries"]:
+                if self._live.get(key) == value:
+                    del self._live[key]
+
+    def _declared(self, kind, path):
+        """'(id, path as the request spells it)' a command running now declared ``path`` under for ``kind``, or None."""
+        with self._live_guard:
+            return self._live.get((kind, str(path)))
 
     def _answer(self, cmd, response, output_files, output_dirs=None, frames=False):
         if not response:
@@ -373,7 +432,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         stdout, stderr, returncode = self._rpc_result({"result": response["result"]}, output_files or [], output_dirs)
         return self._finished(cmd, stdout, stderr, returncode)
 
-    def _send(self, cmd, stdin, cwd, timeout, input_files, output_files, input_dirs, output_dirs):
+    def _send(self, cmd, stdin, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live=None):
         """One command, from what it reads to what it wrote: blocking, and the whole of it.
 
         Blocking on purpose: everything here is I/O -- walking and hashing the
@@ -383,24 +442,32 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         which held every other coroutine for as long as a package took to tar.
         """
         input_dirs, output_files, output_dirs = self._exchanged(cmd, cwd, input_dirs, output_files, output_dirs)
-        client = self._client()
-        if not self._speaks_frames(client):
-            params = self._params(cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs)
-            return self._answer(cmd, client.execute(list(cmd), params, timeout=timeout), output_files, output_dirs)
+        declared = self._declare(live, output_files, output_dirs)
+        sent = dict((key, value) for key, value in declared.items() if key != "_entries") if declared else None
+        try:
+            client = self._client()
+            if not self._speaks_frames(client):
+                params = self._params(cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs, sent)
+                answer = client.execute(list(cmd), params, timeout=timeout)
+                return self._answer(cmd, answer, output_files, output_dirs)
 
-        from partcad_utils import container_files
+            from partcad_utils import container_files
 
-        request = container_files.Request(
-            stdin=runtime.stdin_bytes(stdin) or None,
-            cwd=cwd,
-            input_files=input_files or (),
-            output_files=output_files or (),
-            input_dirs=input_dirs or (),
-            output_dirs=output_dirs or (),
-        )
-        request.params.update(self._what_is_wanted())
-        answer = client.run(list(cmd), request, timeout=timeout, route={"image": self.image})
-        return self._answer(cmd, answer, output_files, output_dirs, frames=True)
+            request = container_files.Request(
+                stdin=runtime.stdin_bytes(stdin) or None,
+                cwd=cwd,
+                input_files=input_files or (),
+                output_files=output_files or (),
+                input_dirs=input_dirs or (),
+                output_dirs=output_dirs or (),
+            )
+            request.params.update(self._what_is_wanted())
+            if sent:
+                request.params["live"] = sent
+            answer = client.run(list(cmd), request, timeout=timeout, route={"image": self.image})
+            return self._answer(cmd, answer, output_files, output_dirs, frames=True)
+        finally:
+            self._undeclare(declared)
 
     def collect(self, directory) -> dict:
         """What a command running now wrote into its output directory ``directory`` so far: '{name: bytes}', removed there.
@@ -417,7 +484,11 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         found = protocol() if callable(protocol) else None
         if not found or found < container_service.COLLECT_PROTOCOL:
             return {}
-        answer = client.call("collect", {"directory": str(directory)}, timeout=30.0)
+        declared = self._declared("collect", directory)
+        if declared is None:
+            # Nothing running here said it may be asked: nothing to ask.
+            return {}
+        answer = client.call("collect", {"directory": declared[1], "live": declared[0]}, timeout=30.0)
         if not answer or answer.get("error"):
             return {}
         collected = {}
@@ -455,7 +526,12 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         - it has not started, or it is over - which the caller asks again for,
         or lets be.
         """
-        answer = self._client().call("deliver", {"directory": str(directory), "files": dict(files)}, timeout=30.0)
+        declared = self._declared("deliver", directory)
+        if declared is None:
+            return None
+        answer = self._client().call(
+            "deliver", {"directory": declared[1], "files": dict(files), "live": declared[0]}, timeout=30.0
+        )
         if not answer or answer.get("error"):
             return None
         return list((answer.get("result") or {}).get("written") or [])
@@ -475,7 +551,12 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         """
         from partcad_utils import framing
 
-        answer = self._client().call("tail", {"file": str(file), "offset": int(offset)}, timeout=30.0)
+        declared = self._declared("tail", file)
+        if declared is None:
+            return None
+        answer = self._client().call(
+            "tail", {"file": declared[1], "offset": int(offset), "live": declared[0]}, timeout=30.0
+        )
         if not answer or answer.get("error"):
             return None
         result = answer.get("result") or {}
@@ -498,12 +579,13 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         output_files=None,
         input_dirs=None,
         output_dirs=None,
+        live=None,
     ):
         # As the base class does on its way to every command: these overrides
         # skipped it, so the base stack was never asked for and every wrapper
         # died on its first import.
         self.once()
-        return self._send(cmd, stdin, cwd, None, input_files, output_files, input_dirs, output_dirs)
+        return self._send(cmd, stdin, cwd, None, input_files, output_files, input_dirs, output_dirs, live)
 
     async def run_async(
         self,
@@ -516,7 +598,9 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         output_files=None,
         input_dirs=None,
         output_dirs=None,
+        live=None,
     ):
+        """One command, as 'run' runs it; ``live`` is what may be asked of it while it runs ('_declare')."""
         import asyncio
         import functools
 
@@ -529,5 +613,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         # unresponsive service held the render open with nothing to wait for.
         return await asyncio.get_running_loop().run_in_executor(
             None,
-            functools.partial(self._send, cmd, data, cwd, timeout, input_files, output_files, input_dirs, output_dirs),
+            functools.partial(
+                self._send, cmd, data, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live
+            ),
         )

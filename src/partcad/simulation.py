@@ -1726,6 +1726,10 @@ async def _run_plugin_async(
         # what was left in it - through its descriptor ('container_files').
         command = request_paths.carry(command, request, [pc_feed.SPOOL_KEY])
         extra = request_paths.written(runtime, directory, feed.spool.record)
+        # And the one thing of the run that may be read while it runs, in a
+        # sandbox that is sent files: its spool, by the path it is collected by
+        # ('feeds.Run').
+        extra.update(request_paths.live(runtime, collect=[feed.spool.path]))
     try:
         running = runtime.run_async(
             command,

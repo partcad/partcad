@@ -322,6 +322,8 @@ class _ContainerService:
         self.collected = []
         # Every call but 'execute', as '(method, params)', in the order made.
         self.asked = []
+        # What each 'execute' declared may be asked of it while it runs.
+        self.declared = []
 
     def protocol(self):
         return self.module.PROTOCOL
@@ -330,6 +332,7 @@ class _ContainerService:
         params = dict(params)
         if method == "execute":
             params["command"] = ["python"] + list(params["command"])
+            self.declared.append(params.get("live"))
         else:
             self.asked.append((method, params))
         answer = self.module.dispatch({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, frames=True)
@@ -389,12 +392,21 @@ def test_a_sandbox_sent_files_hands_the_frames_over_while_the_plugin_still_runs(
     assert recorder.indices == list(range(11))
     assert recorder.ended == [None]
     assert "frame-00000004.json" in uploading.collected
+    # The run declared its spool, and only that, for 'collect' - under an id
+    # every 'collect' was asked with (V12).
+    (declared,) = [live for live in uploading.declared if live]
+    (spool,) = declared["collect"]
+    assert os.path.dirname(spool) == os.path.join(ctx.user_config.internal_state_dir, "cache", "feeds")
+    assert declared["deliver"] == [] and declared["tail"] == []
+    collects = [params for method, params in uploading.asked if method == "collect"]
+    assert collects and all(params["live"] == declared["id"] for params in collects)
+    assert all(params["directory"] == declared["collect"][0] for params in collects)
     frames = asyncio.run(feeds.Frames(ctx.cache_artifacts, result.artifact_key).read_async(range(11)))
     assert [frame["index"] for frame in frames] == list(range(11))
     assert result.result["feed"]["manifest"]["bodies"] == ["block"]
     # Nothing of the feed is left on either side.
     assert os.listdir(os.path.join(ctx.user_config.internal_state_dir, "cache", "feeds")) == []
-    assert not uploading.module._RUNNING
+    assert not uploading.module._LIVE
 
 
 def test_a_plugin_says_its_feed_once_and_it_is_no_parameter_of_it():

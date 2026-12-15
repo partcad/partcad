@@ -186,8 +186,12 @@ def test_what_the_container_lacks_is_asked_of_the_container_for_the_image(pool, 
     assert [lease.in_flight for lease in pool.leases()] == [0]
 
 
+# The id a test's command declares what may be asked of it under.
+IDENT = "test-live-id-0123456789"
+
+
 def test_collect_asks_the_container_running_the_command_writing_there(pool, environments, monkeypatch):
-    """Beside an `execute` still running: the container whose command named that output directory is asked."""
+    """Beside an `execute` still running: the container whose command declared it, by the id it was given, is asked."""
     import base64
 
     started = threading.Event()
@@ -211,21 +215,33 @@ def test_collect_asks_the_container_running_the_command_writing_there(pool, envi
             return {"jsonrpc": "2.0", "id": 1, "result": {"stdout": b"", "exit_code": 0}}
 
     monkeypatch.setattr(remote_sandbox, "RuntimeJsonRpcClient", _Client)
-    params = {"image": "ghcr.io/x/a:1", "python_version": "3.11", "command": ["x"], "output_dirs": ["/here/feed"]}
+    live = {"id": IDENT, "collect": ["/here/feed"]}
+    params = {
+        "image": "ghcr.io/x/a:1",
+        "python_version": "3.11",
+        "command": ["x"],
+        "output_dirs": ["/here/feed"],
+        "live": live,
+    }
     running = threading.Thread(target=service.execute, args=(pool, environments, params), kwargs={"frames": True})
     running.start()
     assert started.wait(30)
+    # The declaration goes on to the container, which holds the command to it.
+    assert asked[0][2]["live"] == live
 
-    assert remote_sandbox.collect("/here/feed") == {"frame-0.json": b"0"}
-    assert asked[-1] == ("collect", "127.0.0.1:5999", {"directory": "/here/feed"})
-    # A directory no command running here writes into asks nobody.
-    assert remote_sandbox.collect("/elsewhere") == {}
+    assert remote_sandbox.collect("/here/feed", IDENT) == {"frame-0.json": b"0"}
+    assert asked[-1] == ("collect", "127.0.0.1:5999", {"directory": "/here/feed", "live": IDENT})
+    # Without the id of a command running here, nobody is asked.
+    count = len(asked)
+    assert remote_sandbox.collect("/here/feed", None) == {}
+    assert remote_sandbox.collect("/here/feed", "another-id-0123456789") == {}
+    assert len(asked) == count
 
     release.set()
     running.join(timeout=30)
-    count = len(asked)
-    assert remote_sandbox.collect("/here/feed") == {}
+    assert remote_sandbox.collect("/here/feed", IDENT) == {}
     assert len(asked) == count
+    assert not remote_sandbox._RUNNING
 
 
 def test_collect_over_http_answers_with_no_files_when_nothing_runs(served):
@@ -235,7 +251,7 @@ def test_collect_over_http_answers_with_no_files_when_nothing_runs(served):
 
 
 def test_deliver_and_tail_ask_the_container_running_the_command_that_names_the_path(pool, environments, monkeypatch):
-    """Beside an `execute` still running: by what it was sent, what it writes, or a directory holding either."""
+    """Beside an `execute` still running: the container running the command with that id, which says what it reaches."""
     import base64
 
     started = threading.Event()
@@ -264,6 +280,7 @@ def test_deliver_and_tail_ask_the_container_running_the_command_that_names_the_p
         "input_trees": {"/here/package": {}},
         "output_dirs": ["/here/video"],
         "output_files": ["/here/named.webm"],
+        "live": {"id": IDENT, "deliver": ["/here/package/feeds/spool"], "tail": ["/here/video/run.webm"]},
     }
     running = threading.Thread(target=service.execute, args=(pool, environments, params), kwargs={"frames": True})
     running.start()
@@ -271,29 +288,62 @@ def test_deliver_and_tail_ask_the_container_running_the_command_that_names_the_p
 
     # Base64 from a client that speaks JSON, bytes to the container.
     sent = {"frame-1.json": base64.b64encode(b"one").decode()}
-    assert remote_sandbox.deliver("/here/package/feeds/spool", sent) == ["frame-1.json"]
+    assert remote_sandbox.deliver("/here/package/feeds/spool", sent, IDENT) == ["frame-1.json"]
     assert asked[-1] == (
         "deliver",
         "127.0.0.1:5999",
-        {"directory": "/here/package/feeds/spool", "files": {"frame-1.json": b"one"}},
+        {"directory": "/here/package/feeds/spool", "files": {"frame-1.json": b"one"}, "live": IDENT},
     )
-    assert remote_sandbox.tail("/here/video/run.webm", 3) == (b"def", 6)
-    assert asked[-1] == ("tail", "127.0.0.1:5999", {"file": "/here/video/run.webm", "offset": 3})
-    assert remote_sandbox.tail("/here/named.webm", 0) == (b"def", 6)
-    # A path no command running here names asks nobody; nor does one that only
-    # begins like one.
+    assert remote_sandbox.tail("/here/video/run.webm", 3, IDENT) == (b"def", 6)
+    assert asked[-1] == ("tail", "127.0.0.1:5999", {"file": "/here/video/run.webm", "offset": 3, "live": IDENT})
+    # Without the id of a command running here, nobody is asked.
     count = len(asked)
-    assert remote_sandbox.deliver("/elsewhere", sent) is None
-    assert remote_sandbox.deliver("/here/packaged", sent) is None
-    assert remote_sandbox.tail("/here/videos/run.webm", 0) is None
+    assert remote_sandbox.deliver("/here/package/feeds/spool", sent, None) is None
+    assert remote_sandbox.deliver("/here/package/feeds/spool", sent, "another-id-0123456789") is None
+    assert remote_sandbox.tail("/here/video/run.webm", 0, None) is None
     assert len(asked) == count
 
     release.set()
     running.join(timeout=30)
-    assert remote_sandbox.deliver("/here/package", sent) is None
-    assert remote_sandbox.tail("/here/video/run.webm", 0) is None
+    assert remote_sandbox.deliver("/here/package/feeds/spool", sent, IDENT) is None
+    assert remote_sandbox.tail("/here/video/run.webm", 0, IDENT) is None
     assert len(asked) == count
     assert not remote_sandbox._RUNNING
+
+
+def test_a_second_command_under_a_live_id_that_is_running_is_refused(pool, environments, monkeypatch):
+    started = threading.Event()
+    release = threading.Event()
+
+    class _Client:
+        def __init__(self, host, port, token=None):
+            pass
+
+        def call(self, method, params, timeout=None):
+            started.set()
+            release.wait(30)
+            return {"jsonrpc": "2.0", "id": 1, "result": {"stdout": b"", "exit_code": 0}}
+
+    monkeypatch.setattr(remote_sandbox, "RuntimeJsonRpcClient", _Client)
+    params = {
+        "image": "ghcr.io/x/a:1",
+        "python_version": "3.11",
+        "command": ["x"],
+        "output_dirs": ["/here/feed"],
+        "live": {"id": IDENT, "collect": ["/here/feed"]},
+    }
+    running = threading.Thread(target=service.execute, args=(pool, environments, params), kwargs={"frames": True})
+    running.start()
+    try:
+        assert started.wait(30)
+        with pytest.raises(ValueError, match="same live id"):
+            service.execute(pool, environments, dict(params), frames=True)
+        with pytest.raises(ValueError, match="'live' must name the id"):
+            service.execute(pool, environments, dict(params, live={"collect": ["/here/feed"]}), frames=True)
+    finally:
+        release.set()
+        running.join(timeout=30)
+    assert [lease.in_flight for lease in pool.leases()] == [0]
 
 
 @pytest.mark.parametrize(

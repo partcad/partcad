@@ -560,8 +560,22 @@ def test_in_a_sandbox_sent_its_files_the_video_grows_on_the_client_while_the_run
     assert "deliver" in asked and "tail" in asked
     delivered = [name for method, params in uploading.asked if method == "deliver" for name in params["files"]]
     assert delivered[-1] == "end.json" and "frame-00000025.json" in delivered
+    # Each command declared what is asked of it and nothing else (V12): the
+    # run its spool for 'collect', the renderer the spool it reads for
+    # 'deliver' and its video for 'tail' - each under an id of its own, which
+    # every such call carried.
+    run, render = [live for live in uploading.declared if live]
+    assert len(run["collect"]) == 1 and run["deliver"] == [] and run["tail"] == []
+    assert render["collect"] == [] and len(render["deliver"]) == 1 and len(render["tail"]) == 1
+    assert render["tail"][0].endswith(".webm") and run["id"] != render["id"]
+    for method, params in uploading.asked:
+        if method not in ("collect", "deliver", "tail"):
+            continue
+        expected = run if method == "collect" else render
+        assert params["live"] == expected["id"], method
+        assert (params.get("directory") or params.get("file")) in expected[method], method
     # Nothing is left on either side.
-    assert not uploading.module._RUNNING and not uploading.module._RECEIVING and not uploading.module._GROWING
+    assert not uploading.module._LIVE
     assert os.listdir(os.path.join(session.partcad_ctx.user_config.internal_state_dir, "cache", "feeds")) == []
 
 

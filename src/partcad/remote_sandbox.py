@@ -447,48 +447,39 @@ def missing(pool, image: str, digests: list, timeout: Optional[float] = None) ->
 
 
 # What a request in frames may carry to the container: everything about its
-# files, passed through untouched.
-_FRAME_FORWARDED = ("stdin", "cwd", "input_files", "output_files", "input_trees", "blobs", "output_dirs")
+# files, passed through untouched, and what may be asked of it while it runs.
+_FRAME_FORWARDED = ("stdin", "cwd", "input_files", "output_files", "input_trees", "blobs", "output_dirs", "live")
 
-# The container running each command now, by the output directories the command
-# named: what 'collect' asks, while 'execute' still runs (a feed's frames, as the
-# command writes them - see 'partcad_utils.feed') - and by the directories it was
-# sent and the files it writes, which 'deliver' and 'tail' ask (a video drawn as
-# a run's frames land: 'partcad.run_render').
+# The container running each command now that declared what may be asked of it
+# while it runs ('live' - see 'partcad_utils.container_service'), by the id its
+# caller gave it: where 'collect' (a feed's frames, as the command writes them -
+# 'partcad_utils.feed'), 'deliver' and 'tail' (a video drawn as a run's frames
+# land - 'partcad.run_render') are sent. A request without that id reaches no
+# container; the container then says what of the command it reaches.
 _RUNNING = {}
 _RUNNING_GUARD = threading.Lock()
 
 
-def _lease_for(path: str):
-    """The container running the command that names ``path``, or a directory holding it: None if none does.
-
-    The longest name first, as the container finds it ('container_service'): a
-    spool inside a package that was sent whole, a video inside the directory it
-    comes back as.
-    """
-    from partcad_utils import container_service
-
+def _lease_for(live):
+    """The container running the command whose 'live' declaration has the id ``live``: None if none does."""
+    if not isinstance(live, str) or not live:
+        return None
     with _RUNNING_GUARD:
-        entries = dict(_RUNNING)
-    for name in sorted(entries, key=len, reverse=True):
-        if container_service._within(path, name) is not None:  # pylint: disable=protected-access
-            return entries[name]
-    return None
+        return _RUNNING.get(live)
 
 
-def collect(directory: str, timeout: Optional[float] = 30.0) -> dict:
-    """What appeared in the output directory ``directory`` of a command running now: '{name: bytes}', removed there.
+def collect(directory: str, live: Optional[str], timeout: Optional[float] = 30.0) -> dict:
+    """What appeared in the directory ``directory`` the command running under ``live`` declared: '{name: bytes}', removed there.
 
     Asked of the container running it (its service's `collect`); nothing - an
-    empty answer - where no command running here names it, or the container
+    empty answer - where no command running here has that id, or the container
     does not answer: what was not collected comes back with the command's own
     answer, as everything else it wrote does.
     """
-    with _RUNNING_GUARD:
-        lease = _RUNNING.get(directory)
+    lease = _lease_for(live)
     if lease is None:
         return {}
-    answer = _client(lease).call("collect", {"directory": directory}, timeout=timeout)
+    answer = _client(lease).call("collect", {"directory": directory, "live": live}, timeout=timeout)
     if not answer or answer.get("error"):
         return {}
     files = (answer.get("result") or {}).get("files") or {}
@@ -500,36 +491,36 @@ def collect(directory: str, timeout: Optional[float] = 30.0) -> dict:
     return collected
 
 
-def deliver(directory: str, files: dict, timeout: Optional[float] = 30.0):
-    """Write ``files`` - '{name: bytes}' - into the input directory ``directory`` of a command running now.
+def deliver(directory: str, files: dict, live: Optional[str], timeout: Optional[float] = 30.0):
+    """Write ``files`` - '{name: bytes}' - into the directory ``directory`` the command running under ``live`` declared.
 
     Asked of the container running it (its service's `deliver`). The names
-    written, or None where no command running here was sent ``directory`` - it
-    has not started yet, or it is over - or the container did not take them.
+    written, or None where no command running here has that id - it has not
+    started yet, or it is over - or the container did not take them.
     """
-    lease = _lease_for(directory)
+    lease = _lease_for(live)
     if lease is None:
         return None
     # Bytes to the container, whichever way they came: base64 from a client
     # that speaks JSON to the service in front of it.
     files = dict((name, framing.as_bytes(data)) for name, data in files.items())
-    answer = _client(lease).call("deliver", {"directory": directory, "files": files}, timeout=timeout)
+    answer = _client(lease).call("deliver", {"directory": directory, "files": files, "live": live}, timeout=timeout)
     if not answer or answer.get("error"):
         return None
     return list((answer.get("result") or {}).get("written") or [])
 
 
-def tail(file: str, offset: int, timeout: Optional[float] = 30.0):
-    """What the output file ``file`` of a command running now holds from ``offset`` on: '(bytes, size)', or None.
+def tail(file: str, offset: int, live: Optional[str], timeout: Optional[float] = 30.0):
+    """What the file ``file`` the command running under ``live`` declared holds from ``offset`` on: '(bytes, size)', or None.
 
     Asked of the container running it (its service's `tail`); None where no
-    command running here writes ``file`` or the container does not answer: the
+    command running here has that id or the container does not answer: the
     file then comes back whole with the command's answer.
     """
-    lease = _lease_for(file)
+    lease = _lease_for(live)
     if lease is None:
         return None
-    answer = _client(lease).call("tail", {"file": file, "offset": int(offset)}, timeout=timeout)
+    answer = _client(lease).call("tail", {"file": file, "offset": int(offset), "live": live}, timeout=timeout)
     if not answer or answer.get("error"):
         return None
     result = answer.get("result") or {}
@@ -568,16 +559,22 @@ def execute(pool, environments, params: dict, timeout: Optional[float] = None, f
 
     interpreter = environments.ensure(image, version, params.get("requirements") or [])
 
+    live = params.get("live")
+    ident = live.get("id") if isinstance(live, dict) else None
+    if live is not None and (not isinstance(ident, str) or not ident):
+        raise ValueError("'live' must name the id 'collect', 'deliver' and 'tail' ask for this command by")
+
     lease = pool.acquire(image)
-    # What 'collect', 'deliver' and 'tail' may ask of this command while it runs:
-    # its output directories, the directories it is sent and the files it writes.
-    running = [str(directory) for directory in params.get("output_dirs") or []]
-    running += [str(directory) for directory in (params.get("input_trees") or params.get("input_dirs") or {})]
-    running += [str(name) for name in params.get("output_files") or []]
-    with _RUNNING_GUARD:
-        for directory in running:
-            _RUNNING[directory] = lease
+    registered = False
     try:
+        if ident is not None:
+            # Where 'collect', 'deliver' and 'tail' under that id are sent while
+            # it runs; the container says what of the command they reach.
+            with _RUNNING_GUARD:
+                if ident in _RUNNING:
+                    raise ValueError("A command running here was given the same live id")
+                _RUNNING[ident] = lease
+                registered = True
         rpc = _client(lease)
         if frames:
             forwarded = dict((key, params[key]) for key in _FRAME_FORWARDED if key in params)
@@ -590,6 +587,8 @@ def execute(pool, environments, params: dict, timeout: Optional[float] = None, f
                 "input_dirs": params.get("input_dirs") or {},
                 "output_dirs": params.get("output_dirs") or [],
             }
+            if live is not None:
+                forwarded["live"] = live
         # Shared: any number of commands may run out of the environment at
         # once, and none while something installs into it.
         forwarded["lock"] = lock_for(version, exclusive=False)
@@ -615,8 +614,8 @@ def execute(pool, environments, params: dict, timeout: Optional[float] = None, f
         # it reads the same way it reads a local container's.
         return answer.get("result", answer)
     finally:
-        with _RUNNING_GUARD:
-            for directory in running:
-                if _RUNNING.get(directory) is lease:
-                    del _RUNNING[directory]
+        if registered:
+            with _RUNNING_GUARD:
+                if _RUNNING.get(ident) is lease:
+                    del _RUNNING[ident]
         pool.release(lease)

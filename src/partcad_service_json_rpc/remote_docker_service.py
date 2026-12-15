@@ -147,7 +147,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Asked beside an `execute` still running here (the server is
                 # threaded): what its command wrote into one of its output
                 # directories so far -- a feed's frames (`partcad_utils.feed`).
-                files = remote_sandbox.collect(str(params.get("directory") or ""))
+                files = remote_sandbox.collect(str(params.get("directory") or ""), params.get("live"))
                 if not frames:
                     files = dict((name, base64.b64encode(data).decode("ascii")) for name, data in files.items())
                 result = {"files": files}
@@ -155,7 +155,9 @@ class Handler(BaseHTTPRequestHandler):
                 # Beside an `execute` still running here: files written into a
                 # directory its command was sent - the frames a video drawn as
                 # they land reads (`partcad.run_render`).
-                written = remote_sandbox.deliver(str(params.get("directory") or ""), params.get("files") or {})
+                written = remote_sandbox.deliver(
+                    str(params.get("directory") or ""), params.get("files") or {}, params.get("live")
+                )
                 if written is None:
                     # Not yet, or no more: what the caller asks again for, not
                     # a failure of this service - answered, and not logged.
@@ -165,7 +167,9 @@ class Handler(BaseHTTPRequestHandler):
             elif request.get("method") == "tail":
                 # Beside an `execute` still running here: what a file its command
                 # writes holds so far - that video, as it grows.
-                found = remote_sandbox.tail(str(params.get("file") or ""), int(params.get("offset") or 0))
+                found = remote_sandbox.tail(
+                    str(params.get("file") or ""), int(params.get("offset") or 0), params.get("live")
+                )
                 if found is None:
                     self._not_running(request_id, "No command running here writes %s" % params.get("file"), frames)
                     return

@@ -640,3 +640,80 @@ def test_a_package_named_after_the_files_is_sent_whole(tmp_path):
     assert runtime_python_remote.input_dirs_for(command) == [str(wrappers)]
     command += ["--package-dir", "0", str(package)]
     assert runtime_python_remote.input_dirs_for(command) == [str(package), str(wrappers)]
+
+
+# --------------------------------------------------------------------------- #
+# What may be asked of a command while it runs                                 #
+# --------------------------------------------------------------------------- #
+
+
+class _LiveService(_Service):
+    """A service that, while it runs a command, is asked beside it - and records what was asked, and with what."""
+
+    def __init__(self):
+        super().__init__()
+        self.beside = []
+        self.during = None
+
+    def call(self, method, params, timeout=None):
+        if method in ("collect", "deliver", "tail"):
+            self.beside.append((method, dict(params)))
+            if method == "collect":
+                return {"jsonrpc": "2.0", "id": 2, "result": {"files": {}}}
+            if method == "deliver":
+                return {"jsonrpc": "2.0", "id": 2, "result": {"written": sorted(params["files"])}}
+            return {"jsonrpc": "2.0", "id": 2, "result": {"data": b"", "size": 0}}
+        if method == "execute" and self.during is not None:
+            self.during()
+        return super().call(method, params, timeout)
+
+
+def test_a_command_declares_what_may_be_asked_of_it_under_an_id_nobody_else_knows(tmp_path, monkeypatch):
+    """V12: 'collect', 'deliver' and 'tail' carry the id the command was sent, and what it named, as the request spells it."""
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    video = str(tmp_path / "out" / "run.webm")
+    service = _LiveService()
+    monkeypatch.setattr(runtime_python_remote, "RuntimeJsonRpcClient", service)
+    sandbox = _runtime(tmp_path)
+
+    # Asked before anything is running: nobody is asked.
+    assert sandbox.collect(str(spool)) == {}
+    assert sandbox.deliver(str(spool), {"frame-0.json": b"0"}) is None
+    assert sandbox.tail(video, 0) is None
+    assert service.beside == []
+
+    def beside():
+        assert sandbox.collect(str(spool)) == {}
+        assert sandbox.deliver(str(spool), {"frame-1.json": b"1"}) == ["frame-1.json"]
+        assert sandbox.tail(video, 3) == (b"", 0)
+        # What the command did not declare is asked of nobody.
+        assert sandbox.collect(str(tmp_path / "record")) == {}
+        assert sandbox.tail(str(tmp_path / "out" / "other.webm"), 0) is None
+
+    service.during = beside
+    live = {"collect": [str(spool)], "deliver": [str(spool)], "tail": [video]}
+    exitcode, _, _ = sandbox.run(["-c", "pass", str(spool)], output_files=[video], output_dirs=[str(spool)], live=live)
+
+    assert exitcode == 0
+    declared = service.params["live"]
+    assert declared["collect"] == [str(spool)] and declared["deliver"] == [str(spool)]
+    assert declared["tail"] == [video]
+    assert len(declared["id"]) >= 16 and "_entries" not in declared
+    assert [method for method, _ in service.beside] == ["collect", "deliver", "tail"]
+    assert all(params["live"] == declared["id"] for _, params in service.beside)
+    # Once answered, nothing more is asked of it.
+    assert sandbox.collect(str(spool)) == {}
+    assert sandbox.tail(video, 0) is None
+    assert len(service.beside) == 3
+    # And each command its own id.
+    service.during = None
+    sandbox.run(["-c", "pass"], output_dirs=[str(spool)], live={"collect": [str(spool)]})
+    assert service.params["live"]["id"] != declared["id"]
+
+
+def test_a_command_that_declares_nothing_sends_no_declaration(tmp_path, monkeypatch):
+    service = _LiveService()
+    monkeypatch.setattr(runtime_python_remote, "RuntimeJsonRpcClient", service)
+    _runtime(tmp_path).run(["-c", "pass"], live={"collect": [], "deliver": [], "tail": []})
+    assert "live" not in service.params

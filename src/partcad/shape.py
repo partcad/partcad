@@ -3048,6 +3048,17 @@ class Shape(ShapeConfiguration):
                     extra["output_dirs"] = recorded
             elif getattr(runtime, "EXCHANGES_FILES", False):
                 extra = {"output_files": written, "session": session, **request_paths.written(runtime, *recorded)}
+                if not together and outputs[0].request.get("poses_live"):
+                    # A video drawn as a run's frames land: they are sent into
+                    # its spool, and the video read as it grows, while it runs -
+                    # and nothing else of it ('run_render').
+                    extra.update(
+                        request_paths.live(
+                            runtime,
+                            deliver=[outputs[0].request.get("poses")],
+                            tail=[os.path.abspath(path) for path in written],
+                        )
+                    )
             else:
                 extra = {"session": session}
             # A drawing projected the exact way says nothing for minutes on an

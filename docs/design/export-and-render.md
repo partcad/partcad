@@ -473,7 +473,11 @@ reason `timeouts` and `staging` are there.
   is live all the same (built after stage 5): `container_service` (protocol 7) answers `deliver` (files written
   whole, by plain name, into a directory the running command was sent) and `tail` (a file it writes, from an
   offset, read through no link and left where it is) while `execute` runs, and `remote_sandbox` and
-  `partcad-service-remote-docker` forward both. `run_render.Sender` sends each frame that lands after the renderer
+  `partcad-service-remote-docker` forward both. `collect`, `deliver` and `tail` reach only what the `execute`
+  declared (`live`: the spool to collect, the spool to deliver into, the video to tail), under an id its caller
+  drew and sends with each of them, each held by a descriptor from when its directories are made until it is
+  answered: a holder of the service's token reaches neither a running command's other output directories - a
+  record's, whose path is known - nor another caller's command (review of stage 5, V12). `run_render.Sender` sends each frame that lands after the renderer
   started, and the end last, into its spool there; `_tail_remote` reads the growing video out by offset and hands
   it to the client as `feed_video`, then reads what the answer brought back past that. What grows on the client is
   as long as the video, and the answer writes it whole over it (the encoder writes its header again once it knows

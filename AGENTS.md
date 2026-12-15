@@ -75,7 +75,9 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   running (`partcad.feeds`), and in a container that is sent files the service's `collect` asked the same while
   `execute` runs. A video PartCAD draws of the run as it lands goes the other way in such a container: the frames
   that land after its renderer started are sent in (`deliver`) and the growing file is read out by offset (`tail`,
-  `partcad.run_render`). The plugin's end runs in a sandbox, so `src/partcad/wrappers/feed.py` is a byte-identical copy
+  `partcad.run_render`). Those three reach only what the `execute` declared `live`, under an id its caller drew,
+  held by a descriptor while it runs -- not a running command's other output directories, a record's among them,
+  and nothing of anybody else's command. The plugin's end runs in a sandbox, so `src/partcad/wrappers/feed.py` is a byte-identical copy
   that a test holds to this one: edit the one here and copy it over. The events a client is told of each frame by
   travel as the timeout window's markers do, so an older client passes them over. A copy of the spool's layout on
   each side is a feed one side writes and the other never finds.
