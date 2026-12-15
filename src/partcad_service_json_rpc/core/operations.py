@@ -6665,10 +6665,15 @@ def _quantity_text(value, unit) -> str:
 # material row says; the rest are counted and left to 'pc cae <analysis>'.
 LEGEND_FINDINGS = 3
 
-# The severities a legend draws as a failure; any other finding is a line of
-# its own in the ordinary ink, under the same "Failed" - every finding is a
-# "no" ('pc cae' exits 1 on any), and the colour tells the worst from the rest.
+# The severities a legend draws as a failure, in the failure's colour and with no
+# word before it; every other finding says its kind in a word at its start, so
+# that a reader who cannot tell the colours apart - or a picture printed in grey -
+# still can (see '_finding_kind').
 _SEVERE = ("error", "critical")
+
+# The word a finding of a severity is said with, where it is no error: a log's
+# 'info' is a note to whoever reads a picture.
+_KIND_WORDS = {"warning": ("warning", "warnings"), "info": ("note", "notes")}
 
 
 def _finding_order(finding) -> int:
@@ -6676,34 +6681,70 @@ def _finding_order(finding) -> int:
     return {"error": 0, "critical": 0, "warning": 1, "info": 2}.get(str(finding.get("severity", "")).lower(), 1)
 
 
+def _finding_kind(finding) -> str:
+    """A finding's severity as 'pc cae' prints it: its own word, 'warning' where it says none."""
+    return str(finding.get("severity") or "warning").strip().lower() or "warning"
+
+
+def _kind_words(kind) -> tuple:
+    """'(singular, plural)' a kind of finding is counted with."""
+    if kind in _SEVERE:
+        return ("error", "errors")
+    return _KIND_WORDS.get(kind, (kind, kind + "s"))
+
+
+def _counted(counts) -> str:
+    """'1 error, 2 warnings and 1 note': each kind of finding there is, counted, worst first."""
+    parts = []
+    for kind, number in counts:
+        singular, plural = _kind_words(kind)
+        parts.append("%d %s" % (number, singular if number == 1 else plural))
+    return parts[0] if len(parts) == 1 else "%s and %s" % (", ".join(parts[:-1]), parts[-1])
+
+
+def legend_fails(findings) -> bool:
+    """Whether a picture of a run says it failed: where 'pc cae <analysis>' exits 1 for it.
+
+    That command fails on any finding ('partcad_cli.click.analysis'): a finding
+    is what the user asked about, and its answer is "no". The legend says what the
+    command says, and a test holds the two together
+    ('test_the_legend_s_verdict_is_the_command_s_exit') rather than a second rule here.
+    """
+    return bool(findings)
+
+
 def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementation) -> list:
     """The rows of the legend of a picture of one scenario's result (5.1), as PartCAD says them.
 
-    What it is of; the verdict 'pc cae <analysis>' gives - passed, or failed
-    and with how many findings; where a finding carries the numbers, whether the
-    material failed, naming it, its limit and the peak, and that it held where a
-    material is named and nothing passed its limit; and then every finding no row
-    above says, worst first, by what it says and nothing else - no severity word,
-    which is a log's - the first few of them, and how many more.
+    What it is of; the verdict 'pc cae <analysis>' gives (see 'legend_fails') -
+    passed, or failed and how many findings of which kind; whether the material
+    failed, naming it, its limit and the peak, only where a finding carries those
+    numbers; and then every finding no row above says, worst first, the kind of
+    each said in a word at its start where it is no error - the first few of
+    them, and how many more.
 
     Every finding is said once. The one the material row says is not said again
     in its own words beside it (a picture said the part yields twice, once as the
     worst finding and once as the material failing), and two findings that say
-    the same are one line. Nothing is said that the run did not say.
+    the same are one line, which says how many it stands for. Nothing is said
+    that the run did not say: no "the material held" from a run that handed over
+    no peak - a solver that only writes a sentence, or computes no stress, has
+    not said it held (that row is stage 6's, from a record that says the peak).
     """
     rows = [{"text": "%s - %s" % (path, scenario.title), "role": "title"}]
     if scenario.desc:
         rows.append({"text": scenario.desc, "role": "subtitle"})
     rows.append({"text": "Analysed by %s" % implementation, "role": "subtitle"})
     findings = entry.get("findings") or []
-    if not findings:
+    if not legend_fails(findings):
         rows.append({"text": "Passed: %s found nothing to report" % scenario.title, "role": "passed"})
     else:
-        rows.append(
-            {"text": "Failed: %d finding%s" % (len(findings), "" if len(findings) == 1 else "s"), "role": "failed"}
-        )
-    material = shape.get_material(ctx)
-    named = getattr(material, "name", None) if material is not None else None
+        counts = {}
+        for finding in sorted(findings, key=_finding_order):
+            kind = _finding_kind(finding)
+            kind = "error" if kind in _SEVERE else kind
+            counts[kind] = counts.get(kind, 0) + 1
+        rows.append({"text": "Failed: %s" % _counted(list(counts.items())), "role": "failed"})
     yielded = [
         f for f in findings if f.get("kind") == "yield" and f.get("peak") is not None and f.get("threshold") is not None
     ]
@@ -6711,6 +6752,8 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
     if yielded:
         found = yielded[0]
         said.append(found)
+        material = shape.get_material(ctx)
+        named = getattr(material, "name", None) if material is not None else None
         rows.append(
             {
                 "text": "Material failed: %s - %s peaks at %s, past its yield strength of %s"
@@ -6723,28 +6766,26 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
                 "role": "failed",
             }
         )
-    elif analysis == "fea" and named and getattr(material, "yield_strength", None) is not None:
-        peaks = [f for f in findings if f.get("kind") == "safety_factor" and f.get("peak") is not None]
-        peak = (
-            (" - the peak, %s, is under it" % _quantity_text(peaks[0]["peak"], peaks[0].get("unit"))) if peaks else ""
-        )
-        rows.append(
-            {
-                "text": "Material held: %s, yield strength %s%s"
-                % (named, _quantity_text(material.yield_strength, "Pa"), peak),
-                "role": "passed",
-            }
-        )
-    # The rest, worst first, each by its own words once.
-    listed, seen = [], set()
+    # The rest, worst first, each by its own words once, with its kind.
+    listed, lines = [], {}
     for finding in sorted((f for f in findings if not any(f is s for s in said)), key=_finding_order):
-        severity = str(finding.get("severity") or "warning").lower()
+        kind = _finding_kind(finding)
         # As 'cae' normalized it: every finding has a message by now.
         message = " ".join(str(finding.get("message") or finding).split())
-        if message in seen:
+        if kind not in _SEVERE:
+            message = "%s: %s" % (_kind_words(kind)[0].capitalize(), message)
+        if message in lines:
+            lines[message]["count"] += 1
             continue
-        seen.add(message)
-        listed.append({"text": message, "role": "failed" if severity in _SEVERE else "line"})
+        line = {"text": message, "role": "failed" if kind in _SEVERE else "line", "count": 1}
+        lines[message] = line
+        listed.append(line)
+    for line in listed:
+        count = line.pop("count")
+        if count > 1:
+            # One line for findings that say the same - and it says so, or a
+            # headline of two findings stood over one line.
+            line["text"] = "%s (%d findings)" % (line["text"], count)
     rows.extend(listed[:LEGEND_FINDINGS])
     if len(listed) > LEGEND_FINDINGS:
         rows.append(

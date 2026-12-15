@@ -285,35 +285,109 @@ def test_the_legend_of_a_part_loaded_past_its_yield_says_the_test_and_the_materi
     assert "The hook loaded with five kilograms" in _joined(result, "subtitle")
     assert "Analysed by Fixture solver (//:fea)" in _joined(result, "subtitle")
     assert _texts(result, "failed") == [
-        "Failed: 1 finding",
+        "Failed: 1 error",
         "Material failed: steel - von Mises stress peaks at 412 MPa, past its yield strength of 250 MPa",
     ]
     assert _joined(result, "passed") == ""
 
 
-def test_the_legend_of_the_same_part_within_its_yield_says_both_held(solver, answers, monkeypatch):
+def test_a_run_that_passed_says_so_and_nothing_of_a_material_it_handed_no_peak_of(solver, answers, monkeypatch):
+    # The material states a yield strength, and the run found nothing: it has
+    # not said the material held - it handed over no peak to have held under.
     session, fake, _renders = solver
     fake.findings = []
-    monkeypatch.setattr(
-        Shape, "get_material", lambda shape, ctx, quiet=True: type("M", (), {"name": "steel", "yield_strength": 250e6})
-    )
+    _steel(monkeypatch)
     _render(session, format="png", scenario="loaded")
     (result,) = answers
-    passed = _joined(result, "passed")
-    assert "Passed: FEA 'loaded' found nothing to report" in passed
-    assert "Material held: steel, yield strength 250 MPa" in passed
+    assert _texts(result, "passed") == ["Passed: FEA 'loaded' found nothing to report"]
     assert _joined(result, "failed") == ""
+    assert not [text for text in _texts(result) if "Material" in text or "yield" in text]
 
 
-def test_a_finding_without_numbers_says_the_verdict_and_nothing_of_a_material(solver, answers, monkeypatch):
+# What code-aster, Elmer, MOOSE and CalculiX at their main branches hand over
+# when a part yields: a sentence, and no numbers a legend can read.
+YIELDS_IN_WORDS = {
+    "severity": "error",
+    "message": "The part yields under this load: peak stress 412 MPa against a yield strength of 235 MPa.",
+}
+
+
+@pytest.mark.parametrize("findings", [[YIELDS_IN_WORDS], [{"severity": "warning", "message": "the mesh is coarse"}]])
+def test_a_finding_without_numbers_says_the_verdict_and_nothing_of_the_material_beside_it(
+    solver, answers, monkeypatch, findings
+):
+    # A material that states a yield strength, as the reviewer's steel did: the
+    # legend said "Material held" in green beside a finding that the part yields.
     session, fake, _renders = solver
-    fake.findings = [{"severity": "warning", "message": "the mesh is coarse"}, {"message": "a note"}]
+    fake.findings = findings
+    _steel(monkeypatch)
+    _render(session, format="png", scenario="loaded")
+    (result,) = answers
+    texts = _texts(result)
+    assert not [text for text in texts if text.startswith("Material")], texts
+    assert _joined(result, "passed") == ""
+    if findings == [YIELDS_IN_WORDS]:
+        assert _texts(result, "failed") == ["Failed: 1 error", YIELDS_IN_WORDS["message"]]
+    else:
+        assert _texts(result, "failed") == ["Failed: 1 warning"]
+        assert _texts(result, "line") == ["Warning: the mesh is coarse"]
+
+
+def test_each_finding_says_its_kind_in_a_word_where_it_is_no_error(solver, answers, monkeypatch):
+    # Not by its colour alone: an error's red and a warning's black are lost in
+    # grey, and to a reader who cannot tell red.
+    session, fake, _renders = solver
+    fake.findings = [
+        {"severity": "info", "message": "a remark"},
+        {"message": "said with no severity"},
+        {"severity": "critical", "message": "the solver diverged"},
+    ]
     monkeypatch.setattr(Shape, "get_material", lambda shape, ctx, quiet=True: None)
     _render(session, format="png", scenario="loaded")
     (result,) = answers
-    assert _texts(result, "failed") == ["Failed: 2 findings"]
-    assert _texts(result, "line") == ["the mesh is coarse", "a note"]
-    assert not [text for text in _texts(result) if text.startswith("Material")]
+    rows = _rows(result)
+    verdict = [text for text, _ in rows].index("Failed: 1 error, 1 warning and 1 note")
+    assert rows[verdict + 1 :] == [
+        ("the solver diverged", "failed"),
+        ("Warning: said with no severity", "line"),
+        ("Note: a remark", "line"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "findings",
+    [
+        [],
+        [{"severity": "info", "message": "a remark"}],
+        [{"severity": "warning", "message": "the mesh is coarse"}],
+        [YIELDS_IN_WORDS],
+        [YIELDS, {"severity": "info", "message": "a remark"}],
+    ],
+    ids=["none", "a note", "a warning", "an error", "mixed"],
+)
+def test_the_legend_s_verdict_is_the_command_s_exit(solver, answers, monkeypatch, findings):
+    """The headline says "Failed" exactly where 'pc cae fea' exits 1 for the same findings.
+
+    Held by running the command's own decision ('analysis_command', with the
+    daemon's answer in hand), not by a second copy of its rule.
+    """
+    from partcad_cli.click import analysis
+
+    session, fake, _renders = solver
+    fake.findings = findings
+    monkeypatch.setattr(Shape, "get_material", lambda shape, ctx, quiet=True: None)
+    _render(session, format="png", scenario="loaded")
+    (result,) = answers
+    headline = [text for text, role in _rows(result) if role in ("passed", "failed")][0]
+
+    monkeypatch.setattr(analysis, "run", lambda *a, **k: {"findings": list(findings), "failed": 0, "total": 1})
+    try:
+        analysis.analysis_command(None, "fea", None, None, None, None, False, (), "bracket")
+        exited = 0
+    except SystemExit as e:
+        exited = e.code
+    assert (exited == 1) == headline.startswith("Failed:"), (headline, exited)
+    assert (exited == 0) == headline.startswith("Passed:"), (headline, exited)
 
 
 # Each finding said once (the owner, on the pictures of stage 4: "the error
@@ -342,11 +416,11 @@ def test_the_finding_the_material_row_says_is_not_said_again_and_the_others_are_
     (result,) = answers
     texts = _texts(result)
     assert texts[-3:] == [
-        "Failed: 2 findings",
+        "Failed: 1 error and 1 warning",
         "Material failed: steel - von Mises stress peaks at 412 MPa, past its yield strength of 250 MPa",
-        "The part moves 1.67 mm under this load, past the 1 mm it is allowed.",
+        "Warning: The part moves 1.67 mm under this load, past the 1 mm it is allowed.",
     ]
-    assert [text for text, said in _rows(result) if said == "line"] == [MOVES["message"]]
+    assert [text for text, said in _rows(result) if said == "line"] == ["Warning: " + MOVES["message"]]
     assert not [text for text in texts if "yields under this load" in text]
     assert not [text for text in texts if "ERROR" in text or "WARNING" in text]
     assert sum("412 MPa" in text for text in texts) == 1
@@ -366,11 +440,13 @@ def test_findings_are_listed_worst_first_each_once_and_a_few_of_them(solver, ans
     _render(session, format="png", scenario="loaded")
     (result,) = answers
     rows = _rows(result)
-    verdict = [text for text, _ in rows].index("Failed: 6 findings")
+    verdict = [text for text, _ in rows].index("Failed: 1 error, 4 warnings and 1 note")
+    # Two findings that say the same are one line, and it says it stands for two:
+    # a headline of six over five lines would not add up.
     assert rows[verdict + 1 :] == [
         ("the solver diverged", "failed"),
-        ("the mesh is coarse", "line"),
-        ("a fourth thing", "line"),
+        ("Warning: the mesh is coarse (2 findings)", "line"),
+        ("Warning: a fourth thing", "line"),
         ("and 2 more: 'pc cae fea' lists every one", "note"),
     ]
 

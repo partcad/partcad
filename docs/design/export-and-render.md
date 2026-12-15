@@ -507,19 +507,26 @@ the verdict, and a colour bar with no numbers: a coloured GLB does not hold its 
 
 Built in stage 4 (`render_result.py`, the rows composed by `operations.result_legend`): what it is of, as
 `<part> - <ANALYSIS> '<scenario>'`, its `desc`, and `Analysed by <nickname> (<package>:<type>)`; the verdict, `Passed:
-... found nothing to report` or `Failed: N finding(s)`; where a finding of `kind: yield` carries its `quantity`,
-`peak`, `threshold` and `unit` - which CalculiX's does, on its part B branch - `Material failed: <material> -
-<quantity> peaks at <peak>, past its yield strength of <threshold>`; and then every other finding, ranked as `pc cae`
-ranks them (errors in the failure's colour, the rest in the text's), by its message alone - the three worst, then
-`and N more: 'pc cae <analysis>' lists every one`. Each finding is said once: the one the material row says is not
-repeated in its own words, two that say the same are one line, and no row carries a log's severity word. (As first
-built, the verdict row was `Failed: N finding(s); the worst: <SEVERITY> <message>`, and the overloaded cantilever's
-picture said the part yields twice - once as the worst finding and once as the material failing - and nothing of its
-displacement; the owner called that out on the stage-4 pictures.) The worst is still said first, by the material row
-when it is the material's, and so the verdict is "the number of findings and the worst of them". Where the part names a material that states a yield strength and nothing passed it, `Material held:
-<material>, yield strength <limit>`, with the peak only where a finding gives it (a safety-factor warning): a run
-that passes reports its peak in a note, which is text, and the legend prints no number the run did not hand over
-as one. Correction: a GLB written by `cae_support.write_glb` (or CalculiX's copy of it) *does* hold the range it
+... found nothing to report`, or `Failed:` and how many findings of each kind, worst first (`Failed: 1 error and 2
+warnings`) - "Failed" exactly where `pc cae <analysis>` exits 1 for the same findings, which is on any finding
+(`operations.legend_fails`, held to the command's own exit by a test that runs it rather than by a second copy of the
+rule); where a finding of `kind: yield` carries its `quantity`, `peak`, `threshold` and `unit` - which CalculiX's
+does, on its part B branch - `Material failed: <material> - <quantity> peaks at <peak>, past its yield strength of
+<threshold>`; and then every other finding, ranked as `pc cae` ranks them, by its message - an error's in the
+failure's colour and with no word before it, every other one led by its kind in a word (`Warning: ...`, `Note: ...`
+for a log's `info`), so that its kind is not carried by colour alone, which is lost in grey and to a reader who cannot
+tell red - the three worst, then `and N more: 'pc cae <analysis>' lists every one`. Each finding is said once: the one
+the material row says is not repeated in its own words, and two that say the same are one line that says how many it
+stands for (`... (2 findings)`). (As first built, the verdict row was `Failed: N finding(s); the worst: <SEVERITY>
+<message>`, and the overloaded cantilever's picture said the part yields twice - once as the worst finding and once as
+the material failing - and nothing of its displacement; the owner called that out on the stage-4 pictures. The first
+fix said each once but dropped the kind with the severity word, leaving a warning and a note in one ink and "Failed: 1
+finding" in red over a note: the review of stage 4.) The legend says nothing of the material unless the run handed
+over the comparison: "Material failed" from a finding that carries the numbers, and no "Material held" at all until a
+record says the peak (stage 6) - as first built it said `Material held: <material>, yield strength <limit>` whenever
+no finding carried the numbers, which put it in green beside a sentence saying the part yields from every solver that
+reports a limit only in words (code-aster, Elmer, MOOSE and CalculiX at their main branches), and on a run that
+computed no stress at all. Correction: a GLB written by `cae_support.write_glb` (or CalculiX's copy of it) *does* hold the range it
 was coloured over, under `extras.partcad.field` - what it does not hold is what quantity that is and in which
 unit. So such a result gets PartCAD's ramp as its bar, with no numbers at its ends and a note saying it names no
 quantity or unit; one that says nothing of its colours gets no bar. The numbers, and the limit marked on the
