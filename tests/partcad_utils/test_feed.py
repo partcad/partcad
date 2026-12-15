@@ -205,6 +205,55 @@ def test_frames_are_cache_entries_under_the_run_s_key_and_a_missing_one_is_a_mis
     assert not feeds.Frames(None, "run-key").enabled
 
 
+def test_frames_are_stored_and_read_in_batches_of_batch(tmp_path, monkeypatch):
+    """A run of minutes is thousands of frames: asked of the cache 'BATCH' at a time, never all in one request."""
+    from partcad import cache_artifacts
+
+    cache = sim_fixtures._cache(tmp_path, "artifacts")
+    stored, read = [], []
+    real_store, real_restore = cache_artifacts.store_entries_async, cache_artifacts.restore_entries_async
+
+    async def store(cache_, hash_, entries, *args, **kwargs):
+        stored.append(len(entries))
+        return await real_store(cache_, hash_, entries, *args, **kwargs)
+
+    async def restore(cache_, hash_, names, *args, **kwargs):
+        read.append(len(names))
+        return await real_restore(cache_, hash_, names, *args, **kwargs)
+
+    monkeypatch.setattr(cache_artifacts, "store_entries_async", store)
+    monkeypatch.setattr(cache_artifacts, "restore_entries_async", restore)
+    count = 2 * feeds.BATCH + 7
+    frames = feeds.Frames(cache, "run-key")
+    taken = [(i, feed.decode_frame(_frame(i), i), _frame(i)) for i in range(count)]
+    assert asyncio.run(frames.store_async(taken)) == count
+    assert stored == [feeds.BATCH, feeds.BATCH, 7]
+    assert len(asyncio.run(frames.read_async(range(count)))) == count
+    assert read == [feeds.BATCH, feeds.BATCH, 7]
+
+
+def test_frames_a_producer_hands_over_past_the_bound_are_not_kept_and_the_time_reached_is_said(tmp_path):
+    """A producer that ignores 'simulation.maxFrames': PartCAD keeps none past it, and knows when it was reached."""
+    told = []
+
+    class Listener(feeds.Listener):
+        def frames(self, manifest, frames):
+            told.extend(index for index, _frame in frames)
+
+    with feeds.Spool(_Ctx(tmp_path)) as spool:
+        run = feeds.Run(spool, feeds.Frames(None, None), 25.0, Listener(), limit=4)
+
+        async def producer():
+            _write(spool, feed.MANIFEST, feed.encode(feed.manifest(25, ["block"])))
+            for index in range(7):
+                _write(spool, feed.frame_name(index), _frame(index))
+
+        asyncio.run(run.watch_async(producer()))
+        assert run.count == 4 and told == [0, 1, 2, 3]
+        assert run.reached == pytest.approx(3 / 25.0)
+        assert run.summary()["cut"] == {"frames": 4, "time": pytest.approx(0.12)}
+
+
 # --------------------------------------------------------------------------- #
 # What a message quotes of a feed: bounded and escaped (W9); the frame name (W10)
 # --------------------------------------------------------------------------- #

@@ -1053,6 +1053,22 @@ async def run_async(
             )
             result.artifact_key = artifact.get() if artifact is not None else None
             result.result = None if fresh else await cache_artifacts.restore_async(cache, artifact, directory=record)
+            if result.result is not None and feeding:
+                limit = getattr(ctx.user_config, "simulation_max_frames", None)
+                summary = result.result.get("feed") if isinstance(result.result, dict) else None
+                if pc_feeds.cut_short(summary, limit):
+                    # Cut at a bound this request may keep more than: what ran
+                    # after it is what was asked for, so it is run again.
+                    pc_logging.info(
+                        "%s: the simulation '%s' was cut at %d frames, and %d may be kept now: running it again"
+                        % (
+                            object_name,
+                            declaration.name,
+                            pc_feeds.cut_of(summary)["frames"],
+                            int(limit or pc_feed.MAX_FRAMES),
+                        )
+                    )
+                    result.result = None
             ran = result.result is None
             swapped = False
             if result.result is None:

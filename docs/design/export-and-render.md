@@ -508,8 +508,9 @@ reason `timeouts` and `staging` are there.
   that the closed file no longer holds is sent again at its offset (`run_render._Pieces.settle`), the rest is read
   to the end, and `feed_end` comes after all of it: when it arrives, what grew on the client is the renderer's file
   byte for byte, cut to `video_size` - whether the run finished, failed, or was stopped halfway. While it grows, a
-  Matroska or WebM cluster is closed at least every `video_encode.LIVE_CLUSTER_MS` (half a second; FFmpeg writes a
-  cluster only once it is closed, five seconds by default), so what a client holds at any moment plays, with
+  Matroska or WebM cluster is closed once it holds `video_encode.LIVE_CLUSTER_MS` of video (half a second: the frame
+  that would take it past that starts the next one, so at 25 frames a second a cluster is 13 frames, 520 ms; FFmpeg
+  writes a cluster only once it is closed, five seconds by default), so what a client holds at any moment plays, with
   PartCAD's own decoder, to within a second of what was drawn (V2). **Where the renderer is sent its files** - the
   `docker` sandbox in `upload` mode, the `remote` sandbox - it is sent the spool as it stands when it starts, and
   is live all the same (built after stage 5): `container_service` (protocol 7) answers `deliver` (files written

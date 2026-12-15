@@ -104,9 +104,11 @@ AUDIO_CHANNELS = 2
 # The longest a cluster of a Matroska or WebM file written live is left open,
 # in milliseconds. FFmpeg writes a cluster only once it is closed (five seconds
 # by default), and a client reading the file as it grows can decode it only as
-# far as the clusters it has: closed at least this often, what a client holds
-# of a video drawn as a run lands plays to within a second of what was drawn,
-# the time to encode a frame included.
+# far as the clusters it has. A cluster is closed once it holds this much: the
+# frame that would take it past starts the next one, so at 25 frames a second a
+# cluster is 13 frames, 520 ms - and what a client holds of a video drawn as a
+# run lands plays to within a second of what was drawn, the time to encode a
+# frame included.
 LIVE_CLUSTER_MS = 500
 
 # The containers PartCAD writes, by the name a file type's 'container' gives:

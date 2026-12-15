@@ -1960,3 +1960,38 @@ def test_an_output_directory_comes_back_compressed_and_is_written_as_it_was(allo
     target = tmp_path / "r"
     container_files.write_back({"output_dirs": {str(target): back}}, output_dirs=[str(target)])
     assert (target / "b.kicad_pcb").read_text() == board
+
+
+@pytest.mark.skipif(not service._BY_DESCRIPTOR, reason="directories held by descriptor")
+def test_a_live_command_s_held_directories_are_let_go_of_when_it_is_answered(http, monkeypatch):
+    """What 'collect' and 'tail' hold of a running command is closed with its answer - not left open per command."""
+    held = []
+    real = service._declared
+
+    def declared(*args, **kwargs):
+        entry = real(*args, **kwargs)
+        held.append(entry)
+        return entry
+
+    monkeypatch.setattr(service, "_declared", declared)
+    url = http()
+    caller = "/callers/feed"
+    body = _call(
+        url,
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "execute",
+            "params": {
+                "command": ["python", "-c", "pass"],
+                "output_dirs": [caller],
+                "live": {"id": IDENT, "collect": [caller], "tail": [caller + "/run.webm"]},
+            },
+        },
+    ).json()
+    assert "result" in body, body
+    (entry,) = held
+    holds = list(entry.collect.values()) + [holder for holder, _parts in entry.tail.values()]
+    assert len(holds) == 2
+    assert all(holder.fd == -1 for holder in holds)
+    assert not service._LIVE

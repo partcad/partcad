@@ -543,6 +543,10 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
     asked["states"] = {moment: found.get(moment) for moment in ("before", "after") if found.get(moment)}
     asked["feed_frames"] = int(summary.get("frames") or 0) or fuser.count
     asked["feed_rate"] = float(summary.get("rate") or pc_simulation.FEED_RATE)
+    cut = pc_feeds.cut_of(summary)
+    if cut is not None:
+        # Wherever the run's length is said, that its bound cut it is said too.
+        asked["feed_cut"] = cut
     return await record_render.render_async(
         ctx,
         scene,

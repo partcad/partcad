@@ -279,18 +279,69 @@ def test_a_run_whose_frames_were_not_all_stored_says_what_failed_and_is_not_cach
 
 
 def test_a_run_stops_at_the_frames_it_may_keep_and_says_when(ctx, monkeypatch, caplog):
-    """'simulation.maxFrames': the plugin is told the bound, stops there, and the run says the time it reached."""
+    """'simulation.maxFrames': the plugin is told the bound, stops there and says so, and the run says the time it reached.
+
+    The cut run is cached saying it was cut, and by what; a look that may keep
+    no more reads it back, and one that may keep more runs it again.
+    """
     import logging
 
     monkeypatch.setattr(ctx.user_config, "simulation_max_frames", 4)
     recorder = Recorder()
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.INFO):
         result = _run(ctx, recorder)
     assert result.error is None
     assert recorder.indices == [0, 1, 2, 3]
     assert result.result["feed"]["frames"] == 4
+    assert result.result["feed"]["cut"] == {"frames": 4, "time": pytest.approx(0.12)}
     asked = json.load(open(os.path.join(str(result.record), "asked.json")))
     assert asked["feed"]["limit"] == 4
+    said = [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and "frames a run keeps" in r.getMessage()
+    ]
+    assert len(said) == 1 and "reached the 4 frames a run keeps" in said[0] and "at t = 0.12 s" in said[0]
+
+    # The same bound: read back, cut as it was, and not run again.
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        again = _run(ctx, Recorder())
+    assert again.result["feed"]["cut"]["frames"] == 4
+    assert not [r for r in caplog.records if "running it again" in r.getMessage()]
+
+    # A bound that keeps more: what ran past the old one is asked for, so it runs.
+    monkeypatch.setattr(ctx.user_config, "simulation_max_frames", 100)
+    caplog.clear()
+    recorder = Recorder()
+    with caplog.at_level(logging.INFO):
+        more = _run(ctx, recorder)
+    assert [
+        r for r in caplog.records if "was cut at 4 frames, and 100 may be kept now: running it again" in r.getMessage()
+    ]
+    assert recorder.indices == list(range(11))
+    assert more.result["feed"]["frames"] == 11 and "cut" not in more.result["feed"]
+
+
+def test_a_producer_the_bound_stops_says_so_once_and_writes_no_frame_past_it(tmp_path):
+    from partcad_utils import feed as pc_feed
+
+    spool = tmp_path / "spool"
+    spool.mkdir()
+    producer = pc_feed.Producer(
+        {pc_feed.REQUEST_KEY: {pc_feed.SPOOL: str(spool), pc_feed.LIMIT: 2}, pc_feed.SPOOL_KEY: str(spool)}
+    )
+    for k in range(5):
+        if producer.due(k / 25.0):
+            producer.frame(k / 25.0, {"a": {"pos": [0, 0, k], "quat": [1, 0, 0, 0]}})
+    producer.frame(9.0, {"a": {"pos": [0, 0, 9], "quat": [1, 0, 0, 0]}})
+    assert sorted(os.listdir(spool)) == [pc_feed.CUT, pc_feed.frame_name(0), pc_feed.frame_name(1), pc_feed.MANIFEST]
+    assert pc_feed.decode_cut((spool / pc_feed.CUT).read_bytes()) == {
+        "version": pc_feed.VERSION,
+        "frames": 2,
+        "time": pytest.approx(0.08),
+    }
+    assert producer.cut == pytest.approx(0.08)
 
 
 def test_the_bound_is_a_setting_of_its_own():

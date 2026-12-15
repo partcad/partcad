@@ -7734,6 +7734,18 @@ def run_legend(pc, result, plugin_label) -> dict:
         simulated = float(answer["duration"])
     if simulated is not None:
         rows.append({"text": "Time simulated: %g s" % simulated, "role": "line"})
+    from partcad import feeds as pc_feeds
+
+    cut = pc_feeds.cut_of(answer.get("feed"))
+    if cut is not None:
+        # What is drawn of the run ends there, whatever was simulated.
+        rows.append(
+            {
+                "text": "Drawn up to t = %g s: a run keeps %d frames ('simulation.maxFrames')"
+                % (cut["time"], cut["frames"]),
+                "role": "line",
+            }
+        )
     rows.append({"text": "Simulated by %s" % plugin_label, "role": "line"})
     rows.append({"text": "Scene: %s" % declaration.scene, "role": "line"})
     sheet["legend_rows"] = rows

@@ -78,6 +78,8 @@ class Spool:
         # ('records.holder'): a render keyed on its frames, among them.
         records.register(self.record)
         self.manifest = None
+        # What the producer said of where its bound stopped it ('feed.CUT'), once it did.
+        self.cut = None
         self.problems = []
         self.taken = 0
         self._strays = set()
@@ -292,9 +294,17 @@ class Spool:
                     self.manifest = pc_feed.decode_manifest(data)
                 except pc_feed.FeedError as e:
                     self._said("the feed's manifest is not one: %s" % e)
+        if self.cut is None and pc_feed.CUT in names:
+            data = self._read(pc_feed.CUT, pc_feed.MAX_CUT_BYTES)
+            self._remove(pc_feed.CUT)
+            if data is not None:
+                try:
+                    self.cut = pc_feed.decode_cut(data)
+                except pc_feed.FeedError as e:
+                    self._said("what the feed said of its bound is not that: %s" % e)
         numbered = []
         for name in names:
-            if name == pc_feed.MANIFEST:
+            if name in (pc_feed.MANIFEST, pc_feed.CUT):
                 continue
             index = pc_feed.frame_index(name)
             if index is not None:
@@ -552,6 +562,10 @@ class Run:
                 await self._take_async(None, final=True)
             except Exception as e:  # pylint: disable=broad-except
                 pc_logging.debug("The feed's last frames could not be taken: %s" % e)
+            if self.spool.cut is not None and self.reached is None:
+                # The producer stopped at the bound and said so: the run was cut
+                # at the last frame it handed over.
+                self.reached = self.last_time if self.last_time is not None else 0.0
 
     def finish(self, error=None) -> None:
         """Tell the listener the run is over - with what it failed of, or None - once its answer is judged."""
@@ -573,10 +587,37 @@ class Run:
         return said
 
     def summary(self) -> dict:
-        """What the run's answer says of its feed, kept with it in the cache: enough to read its frames back."""
+        """What the run's answer says of its feed, kept with it in the cache: enough to read its frames back.
+
+        A run its bound cut ('simulation.maxFrames') says so - '"cut": {"frames":
+        <the bound>, "time": <the last frame kept>}' - so that wherever its length
+        is said, that it was cut is said too, and a request that may keep more
+        runs it again ('cut_short').
+        """
         found = {"kind": pc_feed.POSES, "rate": self.rate, "frames": self.count}
         if self.manifest is not None:
             found["manifest"] = self.manifest
         if self.last_time is not None:
             found["duration"] = self.last_time
+        if self.reached is not None:
+            found["cut"] = {"frames": self.limit, "time": self.reached}
         return found
+
+
+def cut_of(summary) -> typing.Optional[dict]:
+    """'{"frames", "time"}' where a run's feed ('Run.summary') was cut at its bound, or None."""
+    found = summary.get("cut") if isinstance(summary, dict) else None
+    if not isinstance(found, dict):
+        return None
+    frames, time = found.get("frames"), found.get("time")
+    if isinstance(frames, bool) or not isinstance(frames, int) or frames <= 0:
+        return None
+    if isinstance(time, bool) or not isinstance(time, (int, float)):
+        return None
+    return {"frames": frames, "time": float(time)}
+
+
+def cut_short(summary, limit) -> bool:
+    """Whether a run's feed was cut at a bound below 'limit' - the frames a request now may keep - and so is run again."""
+    found = cut_of(summary)
+    return found is not None and found["frames"] < (int(limit) if limit else pc_feed.MAX_FRAMES)

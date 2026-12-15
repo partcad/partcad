@@ -82,6 +82,11 @@ MAX_RATE = 1000.0
 
 # What a spool holds.
 MANIFEST = "manifest.json"
+# Written once, by a producer the bound stopped ('LIMIT'): '{"frames": <the
+# bound>, "time": <the simulated time it stopped at>}' - so that PartCAD says
+# the run was cut, and runs it again for a request that may keep more.
+CUT = "cut.json"
+MAX_CUT_BYTES = 4096
 FRAME_FORMAT = "frame-%08d.json"
 # Anchored at the very end ('\\Z'): '$' also matches before a final newline,
 # and 'frame-00000003.json\\n' is no frame.
@@ -261,6 +266,30 @@ def manifest(rate: float, bodies=(), added=(), kind: str = POSES, **said) -> dic
     return found
 
 
+def cut(frames: int, time: float) -> dict:
+    """What a producer the bound stopped writes ('CUT'): the bound, and the simulated time it stopped at."""
+    return {"version": VERSION, "frames": int(frames), "time": float(time)}
+
+
+def decode_cut(data: bytes) -> dict:
+    """What a producer said of where the bound stopped it ('CUT'), held to what that is: FeedError where it is not."""
+    if len(data) > MAX_CUT_BYTES:
+        raise FeedError("what a producer says of its bound is at most %d bytes, not %d" % (MAX_CUT_BYTES, len(data)))
+    try:
+        found = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise FeedError("what a producer says of its bound is JSON: %s" % e) from None
+    if not isinstance(found, dict):
+        raise FeedError("what a producer says of its bound is a JSON object")
+    frames = found.get("frames")
+    if isinstance(frames, bool) or not isinstance(frames, int) or not 0 < frames <= MAX_FRAMES:
+        raise FeedError("a producer stops after 1 to %d frames, not %s" % (MAX_FRAMES, quote(frames)))
+    time = _finite(found.get("time"), "the time a producer stopped at")
+    if time < 0:
+        raise FeedError("a producer stops at a time from nought, not %g" % time)
+    return {"version": VERSION, "frames": frames, "time": time}
+
+
 def decode_manifest(data: bytes) -> dict:
     """A spool's manifest, held to what one is: FeedError where it is not one."""
     if len(data) > MAX_MANIFEST_BYTES:
@@ -339,9 +368,11 @@ class Producer(object):
     'Producer(request)' is inactive - every call a no-op - where the request
     asks for no feed. 'due(time)' says whether a frame is due by the simulated
     clock, at the feed's rate from nought, as a video's frames are due; 'frame'
-    writes one, numbered in order, atomically. Nothing here can fail the run: a
-    spool that cannot be written stops the feed, says so in 'problem', and the
-    run goes on.
+    writes one, numbered in order, atomically. At the bound ('LIMIT') it writes
+    no more, and says once that it stopped there and when ('CUT', 'cut'): the
+    first time a frame past it is due or handed over. Nothing here can fail the
+    run: a spool that cannot be written stops the feed, says so in 'problem',
+    and the run goes on.
     """
 
     # How far short of a frame's instant the clock may be and still have reached
@@ -356,6 +387,8 @@ class Producer(object):
         self.count = 0
         self.problem = None
         self.manifested = False
+        # The simulated time the bound stopped the feed at, once it did.
+        self.cut = None
 
     @property
     def active(self) -> bool:
@@ -377,13 +410,31 @@ class Producer(object):
         except (OSError, ValueError, TypeError) as e:
             self.problem = "the feed could not be written: %s" % e
 
+    def _stop(self, time) -> None:
+        """Say, once, that the bound stopped the feed at the simulated time 'time' ('CUT')."""
+        if self.cut is not None:
+            return
+        self.cut = float(time)
+        try:
+            self._write(CUT, cut(self.limit, time))
+        except (OSError, ValueError, TypeError) as e:
+            self.problem = "the feed could not say where its bound stopped it: %s" % e
+
     def due(self, time) -> bool:
-        """Whether the next frame is due by the simulated time 'time'."""
-        return self.active and self.count < self.limit and float(time) >= self.count / self.rate - self.SLACK
+        """Whether the next frame is due by the simulated time 'time' - never past the bound, which it says once."""
+        if not self.active or float(time) < self.count / self.rate - self.SLACK:
+            return False
+        if self.count >= self.limit:
+            self._stop(time)
+            return False
+        return True
 
     def frame(self, time, bodies, joints=None):
         """Write the next frame: 'bodies' is '{name: {"pos": [mm x 3], "quat": [w, x, y, z]}}'."""
-        if not self.active or self.count >= self.limit:
+        if not self.active:
+            return
+        if self.count >= self.limit:
+            self._stop(time)
             return
         if not self.manifested:
             self.manifest(sorted(bodies))

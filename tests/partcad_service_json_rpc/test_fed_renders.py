@@ -201,6 +201,24 @@ def test_a_moment_past_the_end_is_refused_with_the_run_s_length(fed, caplog):
     assert any("the run is 1.04 s long, so there is no frame at 3 s" in r.getMessage() for r in caplog.records)
 
 
+def test_a_run_its_bound_cut_says_so_wherever_its_length_is_said(fed, monkeypatch, caplog, asked):
+    """'simulation.maxFrames': the length a refusal says, and the sheet, say the run was cut, when and by what."""
+    session, runs = fed
+    monkeypatch.setattr(session.partcad_ctx.user_config, "simulation_max_frames", 10)
+    with caplog.at_level(logging.ERROR):
+        answer = _render(session, format="png", at=3)
+    assert answer["exports"] == [] and len(answer["failed"]) == 1
+    assert any(
+        "the run is 0.4 s long (cut at t = 0.36 s by the 10 frames a run keeps: 'simulation.maxFrames', "
+        "PC_SIMULATION_MAX_FRAMES), so there is no frame at 3 s" in r.getMessage()
+        for r in caplog.records
+    )
+    assert _render(session, format="png")["failed"] == []
+    rows = [row["text"] for row in (asked[-1].get("sheet") or {}).get("legend_rows") or ()]
+    assert "Drawn up to t = 0.36 s: a run keeps 10 frames ('simulation.maxFrames')" in rows
+    assert _runs(runs) == 1
+
+
 def test_a_frame_the_cache_no_longer_holds_runs_the_simulation_again(fed):
     """A frame is a cache entry nothing else refers to: one that is gone is a miss, as any other (4.3)."""
     session, runs = fed

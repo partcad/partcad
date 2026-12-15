@@ -558,6 +558,24 @@ LIVE_KEY = "poses_live"
 # summary says ('partcad.feeds.Run.summary').
 FRAMES_KEY = "feed_frames"
 RATE_KEY = "feed_rate"
+# '{"frames", "time"}' where the run's bound ('simulation.maxFrames') cut it.
+CUT_KEY = "feed_cut"
+
+
+def cut_said(request) -> str:
+    """' (cut at t = 0.4 s by the 10 frames a run keeps, ...)' where the run's bound cut it, or ''."""
+    cut = request.get(CUT_KEY)
+    if not isinstance(cut, dict):
+        return ""
+    try:
+        frames, time = int(cut["frames"]), float(cut["time"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    return " (cut at t = %g s by the %d frames a run keeps: 'simulation.maxFrames', PC_SIMULATION_MAX_FRAMES)" % (
+        time,
+        frames,
+    )
+
 
 # Where the warnings of drawing a run gather on the request, said once each.
 _WARNINGS = "_warnings"
@@ -669,7 +687,10 @@ def _drawn_at(request, seconds):
     poses = _poses(request)
     count, rate, length = _run_length(request, poses)
     if not count or not math.isfinite(seconds) or seconds < 0 or seconds > length + _EDGE:
-        raise OptionError("the run is %s s long, so there is no frame at %g s" % (seconds_text(length, rate), seconds))
+        raise OptionError(
+            "the run is %s s long%s, so there is no frame at %g s"
+            % (seconds_text(length, rate), cut_said(request), seconds)
+        )
     found = poses.frame(frame_index(seconds, rate, count))
     if not found:
         raise OptionError("the frame of the run at %g s is not there" % seconds)
