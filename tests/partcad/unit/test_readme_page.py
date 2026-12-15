@@ -247,7 +247,7 @@ def test_a_sub_folder_package_is_listed_whether_or_not_the_package_declares_depe
 
 
 def test_every_dependency_on_the_page_is_its_package_and_the_readme_links_only_what_it_can(tmp_path):
-    """A git dependency is linked to its repository, and one with nothing to link to by its name on the page."""
+    """On the page every dependency that is no folder of the package is linked by its name; the README links a repository."""
     _, project = _package(
         tmp_path,
         "desc: Dependencies\n"
@@ -258,9 +258,10 @@ def test_every_dependency_on_the_page_is_its_package_and_the_readme_links_only_w
 
     page = _page(project, tmp_path, render_missing=False)
 
-    assert "### [index](https://example.com/index.git)" in page["lines"]
+    # By its name, which is unique where a repository's address need not be.
+    assert "### [index](//index)" in page["lines"]
     assert "### [vendor](//vendor)" in page["lines"]
-    assert page["packages"] == {"https://example.com/index.git": "//index", "//vendor": "//vendor"}
+    assert page["packages"] == {"//index": "//index", "//vendor": "//vendor"}
     # The README on disk links what a reader there can follow, and no name.
     written = project.readme_lines(project.config_obj.get("render"), project.config_dir)
     assert "### [index](https://example.com/index.git)" in written
@@ -273,9 +274,10 @@ def test_pc_render_of_the_readme_renders_the_pictures_it_needs_on_demand(tmp_pat
     out = tmp_path / "out"
     asked = []
 
-    async def render_pictures(render_cfg, output_dir, render_dir, checkpoint=None):
-        # Where 'pc render' writes it, which is where the document looks.
-        asked.append((output_dir, render_dir))
+    async def render_pictures(render_cfg, output_dir, render_dir, checkpoint=None, fast_only=True):
+        # Where 'pc render' writes it, which is where the document looks; and
+        # with the command's own '--fast-only', which a plain run does not give.
+        asked.append((output_dir, render_dir, fast_only))
         os.makedirs(os.path.join(render_dir, "images"), exist_ok=True)
         with open(os.path.join(render_dir, "images", "plan.svg"), "w") as f:
             f.write("<svg/>")
@@ -284,7 +286,7 @@ def test_pc_render_of_the_readme_renders_the_pictures_it_needs_on_demand(tmp_pat
 
     asyncio.run(project.render_async(format="readme", output_dir=str(out)))
 
-    assert asked == [(str(out), str(out))]
+    assert asked == [(str(out), str(out), False)]
     assert "### plan" in (out / "README.md").read_text(encoding="utf-8")
 
 
@@ -296,3 +298,35 @@ def test_the_pictures_a_readme_needs_are_rendered_where_pc_render_writes_them(tm
     # The package's own output, as a run of 'pc render' with no '-O' writes it;
     # not the sketch its file type excludes.
     assert rendered == [("plan", ["svg"], None)]
+
+
+def test_the_children_of_a_plugin_backed_package_are_listed_as_its_repository_declares_them(tmp_path, monkeypatch):
+    """Read from 'dependencies()', which lists them, and not from a 'dependencies:' section there is none of."""
+    _, project = _package(tmp_path, "desc: Served\n")
+    monkeypatch.setattr(project, "dependencies", lambda: {"remote": {"type": "external"}})
+
+    page = _page(project, tmp_path, render_missing=False)
+
+    assert "### [remote](//remote)" in page["lines"]
+    assert page["packages"] == {"//remote": "//remote"}
+
+
+SLOW = (
+    "parts:\n  cube:\n    type: basic\n    box:\n      length: 1\n      width: 1\n      height: 1\n"
+    "assemblies:\n  set:\n    type: assy\n    timeout: 600\n"
+    "render:\n  svg:\n    prefix: images\n"
+)
+
+
+def test_an_object_that_says_it_is_slow_is_pictured_unless_the_command_is_fast_only(tmp_path, rendered):
+    package, project = _package(tmp_path, SLOW)
+    (package / "set.assy").write_text("links:\n  - part: cube\n")
+    render_cfg = project.config_obj.get("render")
+
+    asyncio.run(project.render_readme_pictures_async(render_cfg, None, None, fast_only=False))
+    slow = sorted(name for name, _, _ in rendered)
+    rendered.clear()
+    asyncio.run(project.render_readme_pictures_async(render_cfg, None, None, fast_only=True))
+
+    assert slow == ["cube", "set"]
+    assert [name for name, _, _ in rendered] == ["cube"]

@@ -1202,6 +1202,15 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             if (typeof name !== 'string' || !name) {
                 return;
             }
+            // Not while an object is open in another application: every
+            // PartCAD command waits for it, and a click on a row would too.
+            const editing = partcadExplorer?.editing;
+            if (editing !== undefined) {
+                void vscode.window.showWarningMessage(
+                    `'${editing}' is still open in another application. Close it there first.`,
+                );
+                return;
+            }
             const row = await partcadExplorer?.reveal(PartcadItem.ITEM_TYPE_PACKAGE, '', name);
             if (row?.open !== undefined) {
                 await vscode.commands.executeCommand(row.open.command, ...(row.open.arguments ?? []));

@@ -203,22 +203,14 @@ suite('The Contents tab', () => {
         });
     });
 
-    test('a dependency the document lists opens its package, its repository and its bare name included', () => {
-        const packages = {
-            'https://github.com/partcad/partcad-index.git': '//pub',
-            '//pkg/vendor': '//pkg/vendor',
-        };
-        // The repository a git dependency links to is the package, not a web page.
-        assert.deepStrictEqual(linkTarget('https://github.com/partcad/partcad-index.git', packages), {
-            kind: 'package',
-            name: '//pub',
-        });
-        // One with nothing to link to is linked by its name.
+    test('a dependency the document lists by its name opens its package, and an address is still the web', () => {
+        const packages = { '//pkg/vendor': '//pkg/vendor', '//pub': '//pub' };
+        // A name, which is no link of any other kind ('//' is an absolute path).
         assert.deepStrictEqual(linkTarget('//pkg/vendor', packages), { kind: 'package', name: '//pkg/vendor' });
-        // Any other address is still a web page.
-        assert.deepStrictEqual(linkTarget('https://github.com/partcad', packages), {
+        assert.deepStrictEqual(linkTarget('//pub', packages), { kind: 'package', name: '//pub' });
+        assert.deepStrictEqual(linkTarget('https://github.com/partcad/partcad-index.git', packages), {
             kind: 'web',
-            url: 'https://github.com/partcad',
+            url: 'https://github.com/partcad/partcad-index.git',
         });
     });
 

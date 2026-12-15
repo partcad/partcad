@@ -5387,7 +5387,7 @@ class Project(project_config.Configuration):
                     # it lists its objects under: rendered on demand, where 'pc
                     # render' writes them. A run of every file type has just
                     # rendered them, and does not render twice what it could not.
-                    await self.render_readme_pictures_async(render, output_dir, output_dir)
+                    await self.render_readme_pictures_async(render, output_dir, output_dir, fast_only=fast_only)
                 self.render_readme_async(render, output_dir)
                 if format == "readme":
                     # The document asked for, and the one a part, a sketch or
@@ -6127,7 +6127,9 @@ class Project(project_config.Configuration):
                     images[link] = file
         return {"path": path, "lines": lines, "images": images, "packages": packages}
 
-    async def render_readme_pictures_async(self, render_cfg, output_dir, render_dir, checkpoint=None) -> None:
+    async def render_readme_pictures_async(
+        self, render_cfg, output_dir, render_dir, checkpoint=None, fast_only=True
+    ) -> None:
         """Render the pictures the package document needs and does not have yet, into 'render_dir'.
 
         The document lists an object only under a picture of it, which is where
@@ -6141,8 +6143,11 @@ class Project(project_config.Configuration):
 
         Only what a run over the whole package renders is rendered here: an
         object that file type excludes, one that is not finalized
-        ('_unfinalized_reason') and one that says it is slow ('timeout:', which
-        '--fast-only' passes over) stay without a picture, and so unlisted.
+        ('_unfinalized_reason') and, with 'fast_only', one that says it is slow
+        ('timeout:', which '--fast-only' passes over) stay without a picture, and
+        so unlisted. 'fast_only' is the command's '--fast-only'; the Contents
+        tab, which asks for no command, keeps it, so that opening a tab never
+        starts a render its package says is slow.
         'checkpoint' is called before each file type is rendered: where the
         daemon stops a request that is no longer wanted.
         """
@@ -6161,7 +6166,7 @@ class Project(project_config.Configuration):
         # The lines are not used: this pass only finds out what is missing.
         self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
         for fmt, by_kind in missing.items():
-            shapes = await self._readme_shapes_to_render_async(fmt, by_kind)
+            shapes = await self._readme_shapes_to_render_async(fmt, by_kind, fast_only)
             if not shapes:
                 continue
             if checkpoint is not None:
@@ -6175,7 +6180,7 @@ class Project(project_config.Configuration):
                 )
             )
 
-    async def _readme_shapes_to_render_async(self, fmt, by_kind) -> list:
+    async def _readme_shapes_to_render_async(self, fmt, by_kind, fast_only=True) -> list:
         """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders."""
         # A part on this loop: one an assembly materializes is built by its
         # asynchronous accessor (see 'get_part').
@@ -6192,7 +6197,7 @@ class Project(project_config.Configuration):
                     continue
                 if not self._should_render_format(fmt, self._output_cfg(shape), None, kind):
                     continue
-                if _unfinalized_reason(shape) is not None or fast_only_mod.leaves_out(shape):
+                if _unfinalized_reason(shape) is not None or (fast_only and fast_only_mod.leaves_out(shape)):
                     continue
                 shapes.append(shape)
         return shapes
@@ -6289,8 +6294,10 @@ class Project(project_config.Configuration):
             # 'dependencies:' and the sub-folders that are packages of their own,
             # whether or not it declares any. A root's 'onlyInRoot' ones are its
             # children too ('get_child_project_names' leaves them out of any
-            # other package's).
-            dependencies = copy.copy(self.config_obj.get("dependencies") or {})
+            # other package's). Each declaration is read from the accessor that
+            # listed it: a plugin-backed package's children are its
+            # repository's, and in no 'dependencies:' section on disk.
+            dependencies = copy.copy(self.dependencies())
             display_dependencies = self.get_child_project_names(absolute=False)
 
             if display_dependencies:
@@ -6311,6 +6318,12 @@ class Project(project_config.Configuration):
                         # images below: see 'output.path_to_link()'.
                         link = output.path_to_link(return_path, import_config.get("path", alias), "README.md")
                         lines += ["### [%s](%s)" % (alias, link)]
+                    elif packages is not None:
+                        # On the page, by its name: unique, where a repository's
+                        # address need not be (two dependencies can be two
+                        # folders of one repository), and what is opened.
+                        link = package
+                        lines += ["### [%s](%s)" % (import_config.get("name", alias), link)]
                     elif import_config["type"] == "git":
                         # 'name' is optional in a dependency and most of them
                         # omit it -- the alias is the name a package gave the
@@ -6319,11 +6332,6 @@ class Project(project_config.Configuration):
                         # which is why the other two branches below already fall
                         # back to the alias.
                         link = import_config["url"]
-                        lines += ["### [%s](%s)" % (import_config.get("name", alias), link)]
-                    elif packages is not None:
-                        # Nothing on disk or on the web to link to, but a package
-                        # all the same, which such a reader opens by its name.
-                        link = package
                         lines += ["### [%s](%s)" % (import_config.get("name", alias), link)]
                     else:
                         link = None

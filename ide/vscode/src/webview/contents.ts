@@ -21,8 +21,9 @@
 // A link goes where it would from the README on disk, as near as a panel can
 // take it: a web page opens in the browser, and a file of the package opens in
 // an editor the way the explorer's Edit action opens it. A package the document
-// lists -- every sub-package and dependency, a git one whose link is to its
-// repository too -- is opened as its folder in the explorer is, by a click.
+// lists -- every sub-package and dependency, a folder of the package by its
+// README and any other by its name -- is opened as its folder in the explorer
+// is, by a click.
 //
 // The parser is handed in rather than imported: it is an ES module, and the
 // suite compiles this file as CommonJS to test it.
@@ -164,8 +165,8 @@ function spellings(href: string): string[] {
  * Where a link of the document goes.
  *
  * A package the document lists, which the daemon said the link is to
- * ('packages') -- a sub-package's README, a git dependency's repository, or the
- * name of one that has neither; a web page or an address ('http(s)',
+ * ('packages') -- a sub-folder's README, or any other dependency's name
+ * ('//pkg/dep', which is no address); a web page or an address ('http(s)',
  * 'mailto'), which VS Code opens in the browser; or a file, relative to the
  * document. Anything else -- an
  * absolute path, a scheme of its own, a link to a heading of the page -- goes
@@ -177,7 +178,7 @@ export function linkTarget(href: string | null | undefined, packages: Record<str
         return { kind: 'none' };
     }
     // First, whatever it is spelled as: a package the document lists is opened
-    // as one, the repository a git dependency is linked to included. Without
+    // as one, by a name ('//pkg/dep') that would otherwise be no link. Without
     // its query and fragment too: a link to a heading of a package's README
     // ('./child/README.md#parts') is a link to that package all the same.
     const path = written.replace(/[?#].*$/, '');
