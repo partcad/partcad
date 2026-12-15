@@ -958,7 +958,16 @@ assemblies:
   between the built-in package and a named one - how a solver's or a plugin's results are drawn is that package's
   to say first. The object's `render:` entry of the type lends only the view (`record_render.VIEW_FIELDS`). `reads:`
   takes two more groups, `data` (`legend`) and `moment` (`at`), and the video group `from` and `to`; `--section`
-  cuts a result through `cae.client_model_async`, as the Analysis tabs do, and is refused for a recording.
+  cuts a result through `cae.client_model_async`, as the Analysis tabs do, and is refused for a recording. And one
+  more, asked for in the review of stage 4: the object's package's **`cae: <analysis>: render:`** - "pictures of the
+  FEA of my parts", said where the parts are - over that package's `cae: render:` and under the object; written
+  there it was silently ignored, only the implementing package's being read. An option a type does not read is said
+  once and then not handed to it: `-t mp4 --at 2` was a warning that `--at` is not used and then a failure because
+  of it. A time names the frame being shown at it (the floor: frame k is shown from k / fps), a stretch takes every
+  frame it touches (`--from 4.99 --to 5` of a five-second recording is its last frame), and a length is said to a
+  frame's precision (`10.04 s`, not `10 s`). The schema types a record type's fields of one run (`legend`, `at`,
+  `from`, `to`, `size`, `quality`, `background`) wherever one is written, and the daemon refuses a parameter of the
+  wrong kind as invalid, with a sentence (`format: ["png"]` was a -32603 "unhashable type", `at: true` one second).
 - `render` and `export` become reserved names inside `cae:` and `simulation:`, and inside a scenario and a
   `qual: sim:` entry, as `output_dir` is reserved in a section today. `keeps:` and `feed:` are new reserved keys of an
   implementation. Nothing existing changes meaning. (`keeps:` built in stage 3: `output.KEEPS_KEY`, in

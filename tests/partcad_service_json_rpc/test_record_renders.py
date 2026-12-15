@@ -1119,3 +1119,127 @@ def test_a_run_s_render_is_held_to_the_budget_an_export_is(simulated, monkeypatc
     monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1 << 20, raising=False)
     answer = _sim_render(session, format="png", at="after")
     assert answer["exports"] and answer["failed"] == []
+
+
+def test_the_object_s_package_cae_analysis_render_is_a_layer_over_the_solver_s(solver, answers, monkeypatch, tmp_path):
+    """'cae: fea: render:' written where the parts are - "pictures of the FEA of my parts" - was silently ignored.
+
+    It is a layer between the solver package's own and the object: over how the
+    solver says its results are drawn, under the scenario and the command line.
+    """
+    session, fake, _renders = solver
+    root = os.path.dirname(session.partcad_ctx.get_project("//").config_path)
+    solver_dir = os.path.join(root, "solver")
+    os.makedirs(solver_dir)
+    with open(os.path.join(solver_dir, "solve.py"), "w", encoding="utf-8") as f:
+        f.write("def process(path, request):\n    return {'success': True}\n")
+    with open(os.path.join(solver_dir, "partcad.yaml"), "w", encoding="utf-8") as f:
+        f.write(
+            "cae:\n  fea:\n    path: solve.py\n    extension: glb\n    nickname: Other solver\n"
+            "    render: {png: {size: 300x200, background: '#203040'}}\n"
+        )
+    path = os.path.join(root, "partcad.yaml")
+    with open(path, encoding="utf-8") as f:
+        declared = f.read()
+    # The object's package keeps no solver of its own - only how the FEA of its parts is drawn.
+    declared = declared.replace(
+        "cae:\n  fea:\n    path: solve.py\n    extension: glb\n    nickname: Fixture solver\n",
+        "cae:\n  fea:\n    render: {png: {size: 210x140}}\n",
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(declared)
+    before = session.partcad_ctx
+    session.partcad_ctx = partcad.Context(root)
+    ctx = session.partcad_ctx
+    monkeypatch.setattr(ctx.user_config, "cae_fea_implementation", "//solver:fea")
+    monkeypatch.setattr(ctx.user_config, "internal_state_dir", before.user_config.internal_state_dir)
+    monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: sim_fixtures.HostRuntime())
+    ctx.cache_artifacts = before.cache_artifacts
+
+    loaded = _picture(_render(session, format="png", scenario="loaded", credit=False))
+    # The object's package's size, over the solver's; the solver's background, which it does not say.
+    assert loaded.size == (210, 140) and loaded.getpixel((0, 0)) == (0x20, 0x30, 0x40)
+    # Under the scenario and the command line.
+    assert _picture(_render(session, format="png", scenario="sized")).size == (320, 240)
+    assert _picture(_render(session, format="png", scenario="loaded", size="200x150")).size == (200, 150)
+    assert "Other solver" in " ".join(_texts(answers[0]))
+
+
+# --- What a request says that the type does not read, or cannot be ------------
+
+
+def test_an_option_the_type_reads_not_is_said_once_and_not_used(simulated, caplog):
+    """'-t mp4 --at 2' warned "'mp4' reads no --at; it is not used" and then failed because of '--at'."""
+    session, _runs_file = simulated
+    with caplog.at_level(logging.WARNING):
+        answer = _sim_render(session, format="mp4", at="2")
+    said = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert [line for line in said if "reads no --at" in line] and answer["failed"] == [], said
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    # The whole run, named as one: no moment in its name.
+    assert answer["exports"][0]["stem"] == "block.stays"
+
+
+@pytest.mark.parametrize(
+    "extra, said",
+    [
+        ({"format": ["png"]}, "'format' is the name of one file type, as a string, not [\"png\"]"),
+        ({"filter": ["stays"]}, "'filter' is the beginning of a simulation's name, as a string, not [\"stays\"]"),
+        ({"at": True}, "'at' is 'before', 'after' or a time in seconds, nought or more, not true"),
+        ({"at": "middle"}, 'not "middle"'),
+        ({"from": True}, "'from' is a time in seconds, nought or more, not true"),
+        ({"to": -1}, "'to' is a time in seconds, nought or more, not -1"),
+    ],
+)
+def test_params_a_run_s_render_cannot_take_are_invalid_and_say_why(simulated, extra, said):
+    session, runs = simulated
+    with pytest.raises(JsonRpcError) as refused:
+        operations.qual_sim_render(session, {"object": "block", "format": "png", **extra})
+    assert refused.value.code == -32602 and said in refused.value.message, refused.value.message
+    assert _runs(runs) == 0
+
+
+@pytest.mark.parametrize(
+    "extra, said",
+    [
+        ({"format": ["png"]}, "'format' is the name of one file type"),
+        ({"scenario": ["loaded"]}, "'scenario' is the name of one scenario"),
+        ({"analyses": "fea"}, "'analyses' is a list of analyses' names"),
+    ],
+)
+def test_params_a_result_s_render_cannot_take_are_invalid_and_say_why(solver, extra, said):
+    session, fake, _renders = solver
+    with pytest.raises(JsonRpcError) as refused:
+        operations.cae_render(session, {"object": "bracket", "analyses": ["fea"], "format": "png", **extra})
+    assert refused.value.code == -32602 and said in refused.value.message, refused.value.message
+    assert fake.runs == 0
+
+
+# --- The order of the layers, pinned where the review's mutants survived -----
+
+
+def _package_in(root, name, text):
+    os.makedirs(os.path.join(root, name))
+    with open(os.path.join(root, name, "partcad.yaml"), "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def test_the_options_package_is_over_the_package_a_type_names(solver, monkeypatch):
+    """Layer 4 ('-e') over layer 3 (the '<package>:<type>' named): swapped, the named package's size won."""
+    session, _fake, _renders = solver
+    root = os.path.dirname(session.partcad_ctx.get_project("//").config_path)
+    _package_in(root, "named", "cae:\n  render:\n    png: {size: 300x200, background: '#405060'}\n")
+    _package_in(root, "opts", "cae:\n  render:\n    png: {size: 210x140}\n")
+    _reread(session, monkeypatch, lambda declared: declared + "\n")
+    picture = _picture(
+        _render(session, format="//named:png", scenario="loaded", options_package="//opts", credit=False)
+    )
+    assert picture.size == (210, 140) and picture.getpixel((0, 0)) == (0x40, 0x50, 0x60)
+
+
+def test_the_scenario_s_render_is_over_the_object_s_cae_render(solver, monkeypatch):
+    """Layer 6 (the declaration) over the object's own 'cae: render:': swapped, the object's size won."""
+    session, _fake, _renders = solver
+    _reread(session, monkeypatch, _under_the_part("cae: {render: {png: {size: 300x200, background: '#405060'}}}"))
+    picture = _picture(_render(session, format="png", scenario="sized", credit=False))
+    assert picture.size == (320, 240) and picture.getpixel((0, 0)) == (0x40, 0x50, 0x60)

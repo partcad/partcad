@@ -1231,8 +1231,10 @@ implementation's own ``render:``; the package a ``<package>:<type>`` names; the
 options package (``-e``); the object's package, then the object -- each first
 lending what its own ``render:`` entry of the same type says of **how it is looked
 at** (the camera, ``size``, ``background``, ``antialias``, ``perspective``,
-``margin``, ``zoom``: one viewpoint, said once) and then its ``cae: render:``;
-the scenario's or the simulation's ``render:``; and the command line. ``render``
+``margin``, ``zoom``: one viewpoint, said once) and then its ``cae: render:``,
+and the package, for an analysis, its ``cae: <analysis>: render:`` (``cae: fea:
+render:``: how the FEA of the parts it holds is drawn, whoever solves it); the
+scenario's or the simulation's ``render:``; and the command line. ``render``
 and ``export`` are reserved there: neither is ever the name of a solver or a
 plugin, a parameter handed to one, or part of the key of a run -- so drawing a
 result from elsewhere, or a run's recording at another size, runs nothing again.
@@ -1244,7 +1246,9 @@ render --no-legend``), the camera, ``size``, ``background``, ``quality`` and
 ``credit``; a run's read ``legend``, ``at``, ``size``, ``quality``, ``credit``,
 and for a video ``from``, ``to`` and ``preset``. Each says so under ``reads:``
 (with the groups ``data``, which is ``legend``, and ``moment``, which is ``at``),
-and an option a run asks for that its type does not read is said. A run's
+and an option a run asks for that its type does not read is said, once, and not
+used. ``at`` names the frame being shown at that time, and ``from`` and ``to``
+take every frame the stretch touches. A run's
 recording is from one viewpoint, so a camera, a section or a look asked of it on
 the command line is refused, naming the viewpoint it is from.
 

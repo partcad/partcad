@@ -1531,13 +1531,20 @@ def pipeline(output, container, width, height, fps, **options):
     """
     if backend() == "gstreamer":
         return Pipeline(output, container, width, height, fps, **options)
-    asked = [what for key, what in GSTREAMER_ONLY if options.get(key)]
-    if options.get("audio"):
-        asked.append("a soundtrack")
+    asked = []
+    for key, what in GSTREAMER_ONLY + (("audio", "a soundtrack"),):
+        if options.get(key) and what not in asked:
+            asked.append(what)
     if asked:
+        named = asked[0] if len(asked) == 1 else "%s and %s" % (", ".join(asked[:-1]), asked[-1])
+        if (os.environ.get(ENCODER_VAR) or "").strip().lower() == "ffmpeg" and find_tool(LAUNCH):
+            # GStreamer is here; FFmpeg was asked for by name.
+            why = "and %s=ffmpeg asks for FFmpeg: leave it unset to have GStreamer write it" % ENCODER_VAR
+        else:
+            why = "and this machine has FFmpeg alone: install GStreamer (see '%s')" % ENV_VAR
         raise GStreamerError(
-            "This video asks for %s, which only GStreamer adds, and this machine has FFmpeg alone: install GStreamer "
-            "(see '%s'), or ask for the video without %s" % (asked[0], ENV_VAR, "it" if len(asked) == 1 else "them")
+            "This video asks for %s, which only GStreamer adds, %s, or ask for the video without %s"
+            % (named, why, "it" if len(asked) == 1 else "them")
         )
     for key in ("video", "sources", "audio", "audio_codec", "audio_bitrate"):
         options.pop(key, None)

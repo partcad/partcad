@@ -39,7 +39,7 @@ from partcad_utils.utils import (
     split_resource_path,
 )
 
-from ..rpc.dispatcher import JsonRpcError
+from ..rpc.dispatcher import INVALID_PARAMS, JsonRpcError
 from . import cancellation, events
 
 # PartCAD-specific JSON-RPC error code: a partcad.yaml could not be parsed. The
@@ -6603,6 +6603,54 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
 # no path on the daemon's machine is taken or returned (specification 20).
 
 
+def _said(value) -> str:
+    """'value' as a request wrote it, for a sentence that refuses it: JSON, as it was sent."""
+    import json
+
+    try:
+        return json.dumps(value)
+    except (TypeError, ValueError):
+        return repr(value)
+
+
+def _is_time(value) -> bool:
+    """Whether 'value' is a time in seconds as a request may write one: a number, or a number as text - never a flag."""
+    if isinstance(value, bool):
+        return False
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(number) and number >= 0
+
+
+def _check_record_render_params(params, names):
+    """Refuse, as INVALID_PARAMS with a sentence each, what a render of a record cannot take as it was sent.
+
+    A list where one name is asked ('format: ["png"]') was a -32603 "unhashable
+    type", and 'at: true' was taken as one second and named the file
+    'block.stays.True'. 'names' are the parameters naming one thing this method
+    takes - the file type, and the scenario or the simulation.
+    """
+    for key, what in names:
+        value = params.get(key)
+        if value is not None and not isinstance(value, str):
+            raise JsonRpcError(INVALID_PARAMS, "'%s' is %s, as a string, not %s" % (key, what, _said(value)))
+    analyses = params.get("analyses")
+    if analyses is not None and (not isinstance(analyses, list) or not all(isinstance(each, str) for each in analyses)):
+        raise JsonRpcError(INVALID_PARAMS, "'analyses' is a list of analyses' names, not %s" % _said(analyses))
+    at = params.get("at")
+    if at is not None and at not in ("before", "after") and not _is_time(at):
+        raise JsonRpcError(
+            INVALID_PARAMS, "'at' is 'before', 'after' or a time in seconds, nought or more, not %s" % _said(at)
+        )
+    for key in ("from", "to"):
+        if params.get(key) is not None and not _is_time(params[key]):
+            raise JsonRpcError(
+                INVALID_PARAMS, "'%s' is a time in seconds, nought or more, not %s" % (key, _said(params[key]))
+            )
+
+
 def _record_render_options(pc, params) -> dict:
     """The command line's layer of a record's render: only what the request says."""
     options = _render_options(pc, params)
@@ -6619,7 +6667,7 @@ def _record_render_options(pc, params) -> dict:
     return options
 
 
-def _record_impl(pc, ctx, domain, fmt, shape, declaration, params, impl_project=None, impl_name=None):
+def _record_impl(pc, ctx, domain, fmt, shape, declaration, params, impl_project=None, impl_name=None, analysis=None):
     """The render type 'fmt' of a record, layered; refused as a USAGE_ERROR that lists the types there are."""
     from partcad import record_render
 
@@ -6645,18 +6693,26 @@ def _record_impl(pc, ctx, domain, fmt, shape, declaration, params, impl_project=
             impl_name=impl_name,
             named_project=named_project,
             options_project=options_project,
+            analysis=analysis,
         )
     except record_render.RenderError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
     return impl
 
 
-def _say_unread(pc, impl, options, where):
-    """Say, once, each option asked for that the render type 'impl' reads not, as it is typed."""
+def _say_unread(pc, impl, options, where) -> dict:
+    """Say, once, each option asked for that the render type 'impl' reads not, as it is typed; 'options' without them.
+
+    "It is not used" is what it says, and then it is not: the type is handed
+    the options it reads alone, so that '-t mp4 --at 2' is one warning and a
+    video of the run - not a warning and then a failure because of '--at'.
+    """
     reads = pc.output.option_reads(impl._declared(pc.output.READS_KEY))
-    for field in pc.output.unread_options(reads, options):
+    unread = pc.output.unread_options(reads, options)
+    for field in unread:
         typed = "--no-legend" if field == "legend" else "--" + field.replace("_", "-")
         pc.logging.warning("%s: '%s' reads no %s; it is not used" % (where, impl.format_name, typed))
+    return {key: value for key, value in options.items() if key not in unread}
 
 
 def _over_budget(budget, size, where, what):
@@ -6870,6 +6926,9 @@ def cae_render(session, params):
     import shutil
     import tempfile
 
+    _check_record_render_params(
+        params, (("format", "the name of one file type"), ("scenario", "the name of one scenario"))
+    )
     ctx = _ctx(session, params)
     if ctx is None:
         return None
@@ -6904,14 +6963,15 @@ def cae_render(session, params):
             params,
             impl_project=project,
             impl_name=format_name,
+            analysis=analysis,
         )
-        _say_unread(pc, impl, options, "%s: %s" % (path, named))
-        planned.append((analysis, scenario, impl_params, named, project, format_name, impl))
+        used = _say_unread(pc, impl, options, "%s: %s" % (path, named))
+        planned.append((analysis, scenario, impl_params, named, project, format_name, impl, used))
 
     exports, failed = [], []
     budget = _export_budget(ctx)
     with pc.logging.Process("Render", package, object_name):
-        for analysis, scenario, impl_params, named, project, format_name, impl in planned:
+        for analysis, scenario, impl_params, named, project, format_name, impl, used in planned:
             cancellation.check()
             where = "%s: %s" % (path, named)
             directory = tempfile.mkdtemp(prefix="partcad-render-")
@@ -6966,7 +7026,7 @@ def cae_render(session, params):
                 stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
                 out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
                 out = os.path.join(directory, "render." + out_ext)
-                request = dict(options)
+                request = dict(used)
                 request["legend_rows"] = result_legend(
                     pc,
                     ctx,
@@ -7113,6 +7173,14 @@ def qual_sim_render(session, params):
     import shutil
     import tempfile
 
+    _check_record_render_params(
+        params,
+        (
+            ("format", "the name of one file type"),
+            ("filter", "the beginning of a simulation's name"),
+            ("plugin", "one plugin's name"),
+        ),
+    )
     ctx = _ctx(session, params)
     if ctx is None:
         return None
@@ -7201,8 +7269,8 @@ def qual_sim_render(session, params):
                 "are picked from what it recorded, not drawn again"
                 % (where, impl.format_name, ", ".join(asked), record_render.recording_viewpoint(seen)),
             )
-        _say_unread(pc, impl, options, where)
-        planned[declaration.name] = (impl, impl_plugin)
+        used = _say_unread(pc, impl, options, where)
+        planned[declaration.name] = (impl, impl_plugin, used)
 
     with pc.records.holding():
         with pc.logging.Process("Render", package, object_name):
@@ -7227,12 +7295,12 @@ def qual_sim_render(session, params):
                     pc.logging.error("%s failed: %s" % (where, result.error))
                     failed.append(where)
                     continue
-                impl, impl_plugin = planned[result.name]
+                impl, impl_plugin, used = planned[result.name]
                 if _record_gone(pc, result.record, where):
                     failed.append(where)
                     continue
                 stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", result.name))
-                at = options.get("at")
+                at = used.get("at")
                 if at is not None:
                     stem = "%s.%s" % (stem, re.sub(r"[^A-Za-z0-9_.-]", "_", str(at)))
                 directory = tempfile.mkdtemp(prefix="partcad-render-")
@@ -7247,7 +7315,7 @@ def qual_sim_render(session, params):
                         continue
                     out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
                     out = os.path.join(directory, "render." + out_ext)
-                    request = dict(options)
+                    request = dict(used)
                     request["sheet"] = run_legend(
                         pc,
                         result,

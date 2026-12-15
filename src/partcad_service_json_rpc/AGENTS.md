@@ -338,7 +338,11 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   export's - `exports: [{stem, whole: false, files: [{name, content}]}]`, plus `extension` - so the client
   writes it as it writes an export, and no daemon path goes in or out. The legend of a result
   (`result_legend`) and the sheet of a run (`run_legend`) are composed here and drawn by the scripts; a
-  recording's viewpoint is refused another (`--view`, a section, a look) before anything runs, naming it.
+  recording's viewpoint is refused another (`--view`, a section, a look) before anything runs, naming it. What a
+  render hands out is held to the request's `exportMaxSize` as an export's files are (`_export_budget`, one budget
+  for everything a method hands out - `render.inline` and `qual.simulate`'s pictures too); a parameter of the wrong
+  kind is refused as INVALID_PARAMS with a sentence (`_check_record_render_params`); and an option the type does
+  not read is said once and not handed to it (`_say_unread` answers the options it does read).
 * `render.objects` with a `verb`, which is what `design.export` and `design.render` are
   (`docs/design/export-and-render.md`). `verb` is `export` or `render`. Which of the two a file type is, is each
   object's to say, by the layers its configuration is merged from (`output.type_section`, the one answer to which

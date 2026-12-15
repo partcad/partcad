@@ -27,6 +27,8 @@ nested - 'cae: render: png:' and 'simulation: render: webm:' - and layered as
   5. the object's package, then the object: each first its 'render:' entry of
      the same type for the view alone ('VIEW_FIELDS': the camera, the canvas,
      the background - "one viewpoint, said once"), then its '<domain>: render:';
+     and the package's, for an analysis, then its 'cae: <analysis>: render:' -
+     "pictures of the FEA of my parts", said where the parts are;
   6. the declaration: the scenario's, or the 'qual: sim:' entry's, 'render:';
   7. the command line.
 
@@ -140,6 +142,7 @@ def layers(
     impl_name: typing.Optional[str] = None,
     named_project=None,
     options_project=None,
+    analysis: typing.Optional[str] = None,
 ) -> list:
     """Every layer of a record's file type, lowest first: '[(package name, declaration, project)]'.
 
@@ -170,6 +173,10 @@ def layers(
     if package is not None:
         add(package.name, view_only((package.config_obj.get(RENDER) or {}).get(format_name)), None)
         add(package.name, section(package.config_obj, domain).get(format_name), package)
+        if domain == CAE and analysis:
+            add(
+                package.name, own_render((package.config_obj.get(domain) or {}).get(analysis)).get(format_name), package
+            )
     if shape is not None:
         add(shape.project_name, view_only((shape.config.get(RENDER) or {}).get(format_name)), None)
         add(shape.project_name, section(shape.config, domain).get(format_name), package)
@@ -177,7 +184,9 @@ def layers(
     return found
 
 
-def formats(ctx, domain: str, shape=None, declaration=None, impl_project=None, impl_name=None, extra=()) -> list:
+def formats(
+    ctx, domain: str, shape=None, declaration=None, impl_project=None, impl_name=None, extra=(), analysis=None
+) -> list:
     """Every render type a record of 'domain' can be written as here, sorted: what a refusal lists."""
     names = set(section(getattr(builtin(ctx), "config_obj", None), domain))
     for project in (impl_project, *extra):
@@ -189,6 +198,8 @@ def formats(ctx, domain: str, shape=None, declaration=None, impl_project=None, i
         package = ctx.get_project(shape.project_name)
         if package is not None:
             names.update(section(package.config_obj, domain))
+            if domain == CAE and analysis:
+                names.update(own_render((package.config_obj.get(domain) or {}).get(analysis)))
         names.update(section(shape.config, domain))
     names.update(own_render(declaration))
     return sorted(str(name) for name in names)
@@ -216,6 +227,7 @@ def getopts(ctx, domain: str, format_name: str, shape, declaration: dict, **foun
                         found.get("impl_project"),
                         found.get("impl_name"),
                         [p for p in (found.get("named_project"), found.get("options_project")) if p is not None],
+                        analysis=found.get("analysis"),
                     )
                 )
                 or "none is declared",

@@ -252,6 +252,15 @@ def test_pc_export_asks_for_exports_and_pc_render_for_what_it_always_asked(monke
     assert "as_export" not in render_params and "verb" not in render_params
 
 
+def test_pc_render_takes_no_credit_and_sends_it_only_when_given(monkeypatch):
+    """The owner's rule: only 'pc render' draws the line "if not forbidden explicitly" - so the shim can forbid it."""
+    rendered = _record(monkeypatch, "commands.render")
+    assert _invoke("render", "-t", "png", "--no-credit", "bolt").exit_code == 0
+    assert _invoke("render", "-t", "png", "bolt").exit_code == 0
+    (_, with_flag), (_, without) = rendered.calls
+    assert with_flag["credit"] is False and "credit" not in without
+
+
 def test_pc_cam_is_pc_design_cam_and_says_nothing_about_it(monkeypatch):
     recorder = _record(monkeypatch, "commands.design.cam")
 
@@ -282,6 +291,10 @@ SHIM_RENDER_OPTIONS = [
     ("interface", ("-i", "--interface"), "boolean", False, False),
     ("interface_names", ("--with-interface-names", "--without-interface-names"), "boolean", True, False),
     ("link_filter", ("--filter",), "text", "unset", False),
+    # The one option 'pc render' gained since (the review of stage 4): the owner's
+    # rule is that only 'pc render' draws the credit line "if not forbidden
+    # explicitly", so it takes what forbids it.
+    ("no_credit", ("--no-credit",), "boolean", False, False),
     ("no_visuals", ("--no-visuals",), "boolean", False, False),
     ("object", ("object",), "text", "unset", False),
     ("options_package", ("-e", "--options-package"), "text", "unset", False),
@@ -375,10 +388,10 @@ def test_the_old_names_have_every_option_they_had_spelled_typed_and_defaulted_as
     assert _described(_command(name)) == options
 
 
-def test_the_old_names_keep_every_option_they_had_and_take_no_new_one():
-    """'pc render --section' is refused as it always was: the shims are what they were."""
+def test_the_old_names_keep_every_option_they_had_and_take_no_new_one_but_no_credit():
+    """'pc render --section' is refused as it always was: the shims are what they were, and 'pc render --no-credit' is."""
     assert _options(_command("export")) == _options(_command("design", "export"))
-    assert _options(_command("design", "render")) - _options(_command("render")) == {"compound", "section", "no_credit"}
+    assert _options(_command("design", "render")) - _options(_command("render")) == {"compound", "section"}
     assert _options(_command("render")) <= _options(_command("design", "render"))
 
 

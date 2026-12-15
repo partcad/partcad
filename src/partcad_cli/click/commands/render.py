@@ -16,12 +16,18 @@ step` writes a STEP - and with no `-t` everything an object declares under
 `render:` and `export:` alike, and the documents. It is made of the option groups
 `pc design render` is made of, minus the two that came with it (`--compound`
 and `--section`), so the two cannot come to spell an option differently.
+
+The one option it gained since: `--no-credit` (the review of stage 4). Every
+picture it writes carries "Rendered by PartCAD" unless that is forbidden
+explicitly - the owner's rule is that only `pc render` draws the line, and that
+it can be told not to - so the shim takes what `pc design render` takes for it.
+Absent, it sends what it always sent.
 """
 
 import rich_click as click
 
 from .. import object_kind
-from ..canvas import reproducible_option, reproducible_params
+from ..canvas import NO_CREDIT, credit_params, reproducible_option, reproducible_params
 from ..documents import documents_options, documents_params
 from ..link_filter import filter_option, filter_params
 from ..look import NO_VISUALS, visuals_params
@@ -46,6 +52,7 @@ from ..where_to import where_to_options, where_to_params
 @documents_options
 @camera_options
 @reproducible_option
+@NO_CREDIT
 @NO_VISUALS
 @what_options("Recursively render all imported packages")
 @overlays_options
@@ -62,6 +69,7 @@ def cli(cli_ctx, **kwargs):
             **documents_params(kwargs),
             **camera_params(kwargs),
             **reproducible_params(kwargs.pop("reproducible")),
+            **credit_params(kwargs.pop("no_credit")),
             # Sent only when it says something: absent, each file type decides.
             **visuals_params(kwargs.pop("no_visuals")),
             **video_params(*(kwargs.pop(key) for key in _VIDEO_KEYS)),

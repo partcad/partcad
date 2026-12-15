@@ -61,17 +61,65 @@
         "export": { "$ref": "#/definitions/record-output-section" }
       },
       "patternProperties": {
-        "^(?!render$|export$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/output-type" }
+        "^(?!render$|export$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/record-producer-type" }
       },
       "additionalProperties": false
+    },
+    "record-producer-type": {
+      "description": "An implementation of an analysis: an output type that may say how its results are drawn ('render:', the file types of 'pc cae render' of its runs) and written ('export:', reserved)",
+      "allOf": [
+        { "$ref": "#/definitions/output-type" },
+        {
+          "if": { "type": "object" },
+          "then": {
+            "properties": {
+              "render": { "$ref": "#/definitions/record-output-section" },
+              "export": { "$ref": "#/definitions/record-output-section" }
+            }
+          }
+        }
+      ]
     },
     "record-output-section": {
       "type": ["object", "null"],
       "description": "The file types of what a run leaves - an analysis's result, a simulation's run - nested under 'cae:' or 'simulation:', under a scenario or a 'qual: sim:' entry, or under an implementation: 'png: {legend: false}', 'webm: {from: 2, to: 8}'. Layered as a design's file types are, and in no key of the run: drawing a result from elsewhere runs nothing again",
       "patternProperties": {
-        "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/output-type" }
+        "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/record-output-type" }
       },
       "additionalProperties": false
+    },
+    "record-output-type": {
+      "description": "A file type of what a run leaves: an output type whose fields of one run - the legend, the moment, the stretch, the size - are checked as the built-in renderers read them; a package's own type may take more",
+      "allOf": [
+        { "$ref": "#/definitions/output-type" },
+        {
+          "if": { "type": "object" },
+          "then": {
+            "properties": {
+              "legend": { "type": "boolean", "description": "Whether a picture of a result or the sheet of a run carries its legend: 'false' is '--no-legend'" },
+              "at": {
+                "description": "The moment of a run a picture is of: 'before', 'after', or a time in seconds - the frame being shown then",
+                "oneOf": [{ "type": "string", "enum": ["before", "after"] }, { "type": "number", "minimum": 0 }]
+              },
+              "from": { "type": "number", "minimum": 0, "description": "Where a video of a run starts, in seconds" },
+              "to": { "type": "number", "minimum": 0, "description": "Where a video of a run ends, in seconds" },
+              "size": { "$ref": "#/definitions/picture-size" },
+              "width": { "type": "integer", "minimum": 1 },
+              "height": { "type": "integer", "minimum": 1 },
+              "quality": { "type": "integer", "minimum": 1, "maximum": 100 },
+              "fps": { "type": "number", "exclusiveMinimum": 0 },
+              "background": { "type": "string", "pattern": "^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" }
+            }
+          }
+        }
+      ]
+    },
+    "picture-size": {
+      "description": "How large a picture is: '<width>x<height>' in pixels, a name a video takes too ('square', 'reels', '1080p', '16:9', ...), or the two numbers",
+      "oneOf": [
+        { "type": "string", "pattern": "^([1-9][0-9]*x[1-9][0-9]*|[a-z0-9-]*[a-z:][a-z0-9:-]*)$" },
+        { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2 }
+      ]
     },
     "keeps-nothing": {
       "description": "What an 'export:', 'render:' or 'cam:' type is not: a run that keeps files of its own. Only an analysis's implementation ('cae:') and a simulation keep any, for 'pc cae export' and 'pc qual sim export'",
@@ -715,6 +763,8 @@
         "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
         "path": { "type": "string", "minLength": 1, "description": "The script that runs the simulation, relative to the package that declares it" },
         "package": { "type": "string", "minLength": 1, "description": "The package holding 'path', when it is not this one" },
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "export": { "$ref": "#/definitions/record-output-section" },
         "format": { "type": "string", "minLength": 1, "description": "The file type the scene is exported to before the plugin is started" },
         "formatOptions": { "type": "object", "description": "Export parameters for that conversion, e.g. 'static: false' to let the bodies move" },
         "pythonVersion": { "type": "string", "minLength": 1 },

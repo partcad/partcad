@@ -160,21 +160,56 @@ def frame_of(request, index):
     return Image.fromarray(frame, "RGB")
 
 
+# How far a time may be off a frame's edge and still be on it: a time written
+# in decimal ('0.04 s' at 25 frames a second) is not one in binary.
+_EDGE = 1e-6
+
+
+def frame_index(seconds, fps, count):
+    """The frame being shown at 'seconds': the one whose time it is in, the last at the very end.
+
+    Frame k is shown from k / fps until (k + 1) / fps, so a time names the frame
+    it falls in (the floor) - 0.039 s is still frame 0 at 25 frames a second -
+    and the end of the recording names its last frame.
+    """
+    return min(max(0, int(math.floor(seconds * fps + _EDGE))), max(0, count - 1))
+
+
+def frame_range(start, end, fps, count):
+    """'(first, last)': the frames a stretch from 'start' to 'end' touches, 'last' past the end.
+
+    Every frame shown at some moment of it: from the one shown at 'start' to the
+    one shown just before 'end' - '--from 4.99 --to 5' of a five-second
+    recording at 25 frames a second is frame 124, which covers it.
+    """
+    first = max(0, int(math.floor(start * fps + _EDGE)))
+    last = min(int(math.ceil(end * fps - _EDGE)), count)
+    return first, last
+
+
+def seconds_text(seconds, fps):
+    """'seconds' as a length is said, to a frame's precision: '10.04 s' of a recording at 25 frames a second."""
+    places = max(0, int(math.ceil(math.log10(max(float(fps), 1.0)) - 1e-9)))
+    return ("%.*f" % (places, seconds)).rstrip("0").rstrip(".") if places else "%d" % round(seconds)
+
+
 def frame_at(request, at):
     """The picture of the run at 'at': 'before', 'after', or a time in seconds, the frame of the recording then."""
     if at in ("before", "after"):
         return moment_picture(request, at)
+    if isinstance(at, bool):
+        raise OptionError("'at' is 'before', 'after' or a time in seconds, not %r" % (at,))
     try:
         seconds = float(at)
     except (TypeError, ValueError):
         raise OptionError("'at' is 'before', 'after' or a time in seconds, not %r" % (at,)) from None
     found = recording(request)
-    if not math.isfinite(seconds) or seconds < 0 or seconds > found["seconds"] + 1e-9:
+    if not math.isfinite(seconds) or seconds < 0 or seconds > found["seconds"] + _EDGE:
         raise OptionError(
-            "the recording of the run is %.3g s long, so there is no frame at %g s" % (found["seconds"], seconds)
+            "the recording of the run is %s s long, so there is no frame at %g s"
+            % (seconds_text(found["seconds"], found["fps"]), seconds)
         )
-    index = min(int(round(seconds * found["fps"])), max(0, found["count"] - 1))
-    return frame_of(request, index)
+    return frame_of(request, frame_index(seconds, found["fps"], found["count"]))
 
 
 # How much of a sheet of a size asked for its text may take at the most: the
@@ -400,16 +435,15 @@ def _video(path, request):
     found = recording(request)
     start = _seconds(request, "from", 0.0)
     end = _seconds(request, "to", found["seconds"])
-    if start > found["seconds"] + 1e-9 or end > found["seconds"] + 1e-9:
+    if start > found["seconds"] + _EDGE or end > found["seconds"] + _EDGE:
         raise OptionError(
-            "the recording of the run is %.3g s long, so it has nothing from %g s to %g s"
-            % (found["seconds"], start, end)
+            "the recording of the run is %s s long, so it has nothing from %g s to %g s"
+            % (seconds_text(found["seconds"], found["fps"]), start, end)
         )
     if end <= start:
         raise OptionError("'to' (%g s) is not after 'from' (%g s)" % (end, start))
     fps = found["fps"]
-    first = int(round(start * fps))
-    last = min(int(round(end * fps)), found["count"])
+    first, last = frame_range(start, end, fps, found["count"])
     if last <= first:
         raise OptionError("there is no frame of the recording from %g s to %g s" % (start, end))
     width, height = found["width"], found["height"]
@@ -475,6 +509,8 @@ def _seconds(request, key, default):
     value = request.get(key)
     if value is None:
         return float(default)
+    if isinstance(value, bool):
+        raise OptionError("'%s' is a time in seconds, not %r" % (key, value))
     try:
         seconds = float(value)
     except (TypeError, ValueError):

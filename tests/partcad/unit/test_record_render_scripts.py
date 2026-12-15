@@ -490,6 +490,25 @@ def test_ffmpeg_refuses_what_only_gstreamer_adds_by_name(monkeypatch):
     assert "a soundtrack" in str(e.value)
 
 
+def test_the_ffmpeg_refusal_names_everything_asked_and_why_ffmpeg(monkeypatch):
+    """Text and a soundtrack named both; and FFmpeg forced beside GStreamer is not 'this machine has FFmpeg alone'."""
+    monkeypatch.setenv(video_encode.ENCODER_VAR, "ffmpeg")
+    monkeypatch.setattr(video_encode, "find_ffmpeg", lambda environ=None: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(video_encode, "find_tool", lambda name=None, environ=None: "/usr/bin/gst-launch-1.0")
+    with pytest.raises(video_encode.GStreamerError) as e:
+        video_encode.pipeline("x.mp4", "mp4", 64, 64, 25, video=[["textoverlay"]], audio="sound.wav")
+    said = str(e.value)
+    assert "text over the picture, a logo or a filter and a soundtrack" in said
+    assert "PC_VIDEO_ENCODER=ffmpeg asks for FFmpeg" in said and "FFmpeg alone" not in said
+    assert said.endswith("without them")
+    # Where GStreamer is not there at all, that is what it says.
+    monkeypatch.delenv(video_encode.ENCODER_VAR)
+    monkeypatch.setattr(video_encode, "find_tool", lambda name=None, environ=None: None)
+    with pytest.raises(video_encode.GStreamerError) as e:
+        video_encode.pipeline("x.mp4", "mp4", 64, 64, 25, audio="sound.wav")
+    assert "this machine has FFmpeg alone: install GStreamer" in str(e.value) and str(e.value).endswith("without it")
+
+
 @pytest.mark.parametrize("container", sorted(video_encode.CONTAINERS))
 def test_ffmpeg_writes_every_container_gstreamer_does(tmp_path, monkeypatch, container):
     if "ffmpeg" not in _encoders():
@@ -686,3 +705,43 @@ def test_every_video_type_installs_the_ffmpeg_it_falls_back_to():
             requirements = config.get("pythonRequirements") or []
             assert any(str(r).startswith("imageio-ffmpeg==") for r in requirements), (where, name)
     assert ("render", "mp4") in videos and ("simulation: render", "webm") in videos and len(videos) >= 20
+
+
+# --- A moment, a stretch, a length: to the frame (the review of stage 4) ------
+
+
+@pytest.mark.parametrize(
+    "seconds, frame",
+    [(0.0, 0), (0.02, 0), (0.039, 0), (0.04, 1), (0.0799, 1), (0.08, 2), (3.99, 99), (4.0, 99)],
+)
+def test_a_time_names_the_frame_being_shown_at_it(seconds, frame):
+    """Frame k is shown from k / 25 s until (k + 1) / 25 s: 0.02 s and 0.039 s are both frame 0 (it was round(), half even)."""
+    assert render_run.frame_index(seconds, 25.0, 100) == frame
+
+
+@pytest.mark.parametrize(
+    "start, end, frames",
+    [(4.99, 5.0, (124, 125)), (1.0, 3.0, (25, 75)), (0.0, 5.0, (0, 125)), (0.01, 0.02, (0, 1)), (0.03, 0.05, (0, 2))],
+)
+def test_a_stretch_takes_every_frame_it_touches(start, end, frames):
+    """'--from 4.99 --to 5' was refused as "no frame" though frame 124 covers it."""
+    assert render_run.frame_range(start, end, 25.0, 125) == frames
+
+
+@pytest.mark.parametrize(
+    "seconds, fps, said", [(10.04, 25, "10.04"), (4.0, 25, "4"), (2.5, 10, "2.5"), (5.0, 10, "5"), (7.0, 1, "7")]
+)
+def test_a_length_is_said_to_a_frame_s_precision(seconds, fps, said):
+    """A 10.04 s recording was called "10 s long"."""
+    assert render_run.seconds_text(seconds, fps) == said
+
+
+def test_a_moment_or_a_stretch_that_is_no_time_is_refused(tmp_path):
+    if not _encoders():
+        pytest.skip("Neither GStreamer nor FFmpeg is installed here")
+    video = _webm(tmp_path)
+    for request in ({"at": True}, {"output_format": "video", "container_format": "mp4", "from": True}):
+        answer = render_run.process(str(tmp_path / "x.png"), {"video": video, "output_format": "png", **request})
+        assert not answer["success"] and "is 'before', 'after' or a time" in answer["exception"] or (
+            "is a time in seconds, not True" in answer["exception"]
+        ), answer
