@@ -1384,7 +1384,27 @@ def write_glb(path, points, triangles, values, low=None, high=None, cells=None, 
         f.write(glb_bytes(points, triangles, values, low=low, high=high, cells=cells, corners=corners))
 
 
-def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corners=None, section=None):
+def coloured_surface(points, triangles, values, low=None, high=None):
+    """A surface coloured by a field: '(points, triangles, values, colours, low, high)', cut at the ramp's stops.
+
+    What 'glb_bytes' writes, and what a video of a result draws frame by frame
+    without writing it ('cae_result.coloured'): the triangles cut at each stop
+    of the ramp ('split_at_levels'), so that blending the colours of a
+    triangle's corners is the colour of the value there, and a colour per point
+    as (r, g, b, a) bytes. A value that is not finite is drawn as 'low'.
+    """
+    values = [float(value) for value in values]
+    low, high = _range(values, low, high)
+    # What 'colours_for' draws a value it cannot place in: the bottom colour.
+    values = [value if math.isfinite(value) else low for value in values]
+    if high > low:
+        stops = len(_RAMP) - 1
+        levels = [low + (high - low) * k / stops for k in range(stops + 1)]
+        points, triangles, values = split_at_levels(points, triangles, values, levels)
+    return points, triangles, values, colours_for(values, low, high), low, high
+
+
+def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corners=None, section=None, field=None):
     """A surface coloured by a field, as the bytes of a binary glTF.
 
     'points' are in metres and Z-up, as every solver here writes them; glTF is
@@ -1407,21 +1427,15 @@ def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corner
     With it the file also keeps the value at every point and those corners
     ('VOLUME_KEY'), which is what a section is cut from; without it the file is
     the surface alone, and cannot be cut. 'section' says what a cut was cut to,
-    for the file to say as well ('cae_section.py').
+    for the file to say as well ('cae_section.py'). 'field' is what else the
+    scale says - the quantity, its unit, the limit marked on it, the step and the
+    deformation ('cae_result.coloured') - kept with 'low' and 'high'.
     """
     if cells is None and isinstance(triangles, OuterSurface):
         cells, corners = triangles.cells, triangles.corners
     count = len(points)
-    values = [float(value) for value in values]
-    low, high = _range(values, low, high)
-    # What 'colours_for' draws a value it cannot place in: the bottom colour.
-    values = [value if math.isfinite(value) else low for value in values]
-    if high > low:
-        stops = len(_RAMP) - 1
-        levels = [low + (high - low) * k / stops for k in range(stops + 1)]
-        points, triangles, values = split_at_levels(points, triangles, values, levels)
+    points, triangles, values, colours, low, high = coloured_surface(points, triangles, values, low, high)
     positions = [(float(x), float(z), -float(y)) for x, y, z in points]
-    colours = colours_for(values, low, high)
     indices = [int(k) for triangle in triangles for k in triangle]
     if not positions or not indices:
         raise ToolFailed("There is no surface to draw the result on")
@@ -1444,7 +1458,7 @@ def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corner
         {"bufferView": 1, "componentType": 5121, "normalized": True, "count": len(colours), "type": "VEC4"},
         {"bufferView": 2, "componentType": 5125, "count": len(indices), "type": "SCALAR"},
     ]
-    extras = {FIELD_KEY: {"low": low, "high": high}}
+    extras = {FIELD_KEY: dict(field or {}, low=low, high=high)}
     if section is not None:
         extras[SECTION_KEY] = section
     volume = _volume_corners(cells, corners, count)

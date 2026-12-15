@@ -773,3 +773,83 @@ def test_nothing_is_said_when_nothing_was_left_beside(tmp_path, caplog):
         exported.write_files({"exports": [_one("s", "job.inp", b"new")]}, "inp", str(tmp_path))
 
     assert not [r for r in caplog.records if "was left beside it" in r.getMessage()]
+
+
+# --- What a picture of a result is coloured by (stage 6) ---------------------------
+
+
+@pytest.fixture
+def rendered(monkeypatch, answered):
+    from partcad_cli.click.commands.cae import render as cae_render
+
+    monkeypatch.setattr(cae_render, "run", answered.run)
+    answered.exports = [{"stem": "bracket.fea.loaded", "whole": False, "files": [{"name": "r.png", "content": b"P"}]}]
+    return answered
+
+
+def test_cae_render_sends_the_field_range_deformation_and_step_asked(rendered, tmp_path):
+    result = _invoke(
+        "cae", "render", "--dynamic", "-t", "webm", "--field", "von_mises", "--range", "0:2e2",
+        "--deformation", "50", "--step", "3", "-O", str(tmp_path), ":b",
+    )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    params = rendered.calls[0]["params"]
+    assert (params["field"], params["range"], params["deformation"], params["step"]) == (
+        "von_mises",
+        "0.0:200.0",
+        50.0,
+        3,
+    )
+
+
+@pytest.mark.parametrize("span", ["auto", "allowable", "ALLOWABLE"])
+def test_cae_render_sends_a_named_range_as_its_name(rendered, tmp_path, span):
+    result = _invoke("cae", "render", "--fea", "-t", "png", "--range", span, "-O", str(tmp_path), ":b")
+
+    assert result.exit_code == 0, result.output
+    assert rendered.calls[0]["params"]["range"] == span.lower()
+
+
+def test_cae_render_sends_nothing_of_the_result_unasked(rendered, tmp_path):
+    result = _invoke("cae", "render", "--fea", "-t", "png", "-O", str(tmp_path), ":b")
+
+    assert result.exit_code == 0, result.output
+    assert not {"field", "range", "deformation", "step"} & set(rendered.calls[0]["params"])
+
+
+@pytest.mark.parametrize(
+    "args, said",
+    [
+        (["--range", "5:1"], "spans nothing"),
+        (["--range", "wide"], "is 'auto', 'allowable' or '<low>:<high>'"),
+        (["--range", "1:nan"], "spans nothing"),
+        (["--field", "von mises"], "names a field of the result"),
+        (["--deformation", "-1"], "--deformation"),
+        (["--step", "-2"], "--step"),
+    ],
+)
+def test_cae_render_refuses_what_is_no_field_range_deformation_or_step_before_the_daemon(rendered, args, said):
+    result = _invoke("cae", "render", "--fea", "-t", "png", *args, ":b")
+
+    assert result.exit_code == 2, result.output
+    assert said in _said(result)
+    assert rendered.calls == []
+
+
+def test_sim_render_takes_no_field_range_deformation_or_step():
+    for option in ("--field", "--range", "--deformation", "--step"):
+        result = _invoke("qual", "sim", "render", "-t", "png", option, "1", ":b")
+        assert result.exit_code == 2, (option, result.output)
+        assert "No such option" in _said(result)
+
+
+def test_sim_export_writes_the_trajectory_it_is_answered_with(answered, tmp_path):
+    answered.exports = [
+        {"stem": "block.sinks", "whole": False, "files": [{"name": "run.csv", "content": b"time_s,frame,body\n"}]}
+    ]
+    result = _invoke("qual", "sim", "export", "-t", "csv", "-f", "sinks", "-O", str(tmp_path), ":block")
+
+    assert result.exit_code == 0, result.output
+    assert answered.calls[0]["params"]["format"] == "csv"
+    assert (tmp_path / "block.sinks.csv").read_bytes() == b"time_s,frame,body\n"

@@ -709,3 +709,44 @@ def test_a_render_stopped_halfway_stops_the_run_closes_the_video_of_what_ran_and
     # The video of what ran: the nine frames that landed, at 25 a second.
     found = video_encode.discover(str(out / end["name"]))
     assert found["width"] == 160 and abs(found["duration"] - 9 / 25.0) < 0.1
+
+
+# --- The trajectory, written by PartCAD from the poses (7.2) -------------------------
+
+
+def _export(session, **params):
+    return handed_out.read(operations.qual_sim_export(session, {"object": "block", **params}))
+
+
+def test_the_trajectory_is_every_frame_s_poses_as_a_csv_written_from_the_feed(fed, tmp_path):
+    import trajectory
+
+    session, runs = fed
+    answer = _export(session, format="csv")
+    assert answer["failed"] == []
+    rows = trajectory.read(_file(answer, tmp_path, "run.csv").read_text(encoding="utf-8"))
+    # 26 frames of the one body, falling 0.4 mm each.
+    assert len(rows) == 26
+    assert list(rows[0]) == list(trajectory.COLUMNS)
+    assert [row["body"] for row in rows] == ["subject"] * 26
+    assert [float(row["z_mm"]) for row in rows] == pytest.approx([-0.4 * k for k in range(26)])
+    assert [int(row["frame"]) for row in rows] == list(range(26))
+    assert float(rows[1]["time_s"]) > 0 and float(rows[0]["qw"]) == 1.0
+    # A picture of the same run afterwards is drawn from the frames the cache holds: run once.
+    _render(session, format="png", at=0.2)
+    assert _runs(runs) == 1
+
+
+def test_the_trajectory_of_a_run_read_back_from_the_cache_runs_nothing_again(fed, tmp_path):
+    session, runs = fed
+    first = _file(_export(session, format="csv"), tmp_path, "first.csv").read_bytes()
+    second = _file(_export(session, format="csv"), tmp_path, "second.csv").read_bytes()
+    assert first == second
+    assert _runs(runs) == 1
+
+
+def test_a_type_no_plugin_keeps_and_partcad_does_not_write_is_refused_before_anything_runs(fed):
+    session, runs = fed
+    with pytest.raises(operations.JsonRpcError, match="keeps"):
+        _export(session, format="xyz")
+    assert _runs(runs) == 0

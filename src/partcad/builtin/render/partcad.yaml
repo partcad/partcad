@@ -682,9 +682,9 @@ cae:
     # with the legend beside it: what it is of, whether the test failed and
     # whether the material did, and the scale ('render_result.py').
     png:
-      desc: A picture of an analysis's result, in its own colours, with its legend.
+      desc: A picture of an analysis's result, coloured by one of its fields, with its legend.
       nickname: PNG
-      reads: [camera, size, background, credit, legend]
+      reads: [camera, size, background, credit, legend, field, range, deformation, step]
       path: render_result.py
       extension: png
       pythonRequirements:
@@ -698,7 +698,7 @@ cae:
     jpeg:
       desc: A picture of an analysis's result, as 'png' draws it, JPEG-compressed.
       nickname: JPEG
-      reads: [camera, size, background, quality, credit, legend]
+      reads: [camera, size, background, quality, credit, legend, field, range, deformation, step]
       path: render_result.py
       extension: jpg
       pythonRequirements:
@@ -710,16 +710,232 @@ cae:
       quality: 90
       legend: true
       credit: true
-    # The coloured geometry itself, as the solver wrote it: a 3D file, which
-    # carries neither a legend nor the credit line.
+    # The coloured geometry itself: a 3D file, which carries neither a legend
+    # nor the credit line. Of a result that holds its fields, coloured by
+    # PartCAD for the field and the range asked; of one that holds a coloured
+    # model only, that model as the solver wrote it.
     glb:
-      desc: The coloured model of an analysis's result, as the solver wrote it.
+      desc: The coloured model of an analysis's result - the field and range asked, or as the solver wrote it.
       nickname: glTF (binary)
-      reads: []
+      reads: [field, range, deformation, step]
       path: render_result.py
       extension: glb
       output_format: glb
       credit: false
+    # A result that moves (4.1): a mode oscillating ('--step' names which), the
+    # steps of a transient result one after another, or a static one turned
+    # about - coloured by PartCAD frame by frame from the result's fields, with
+    # its legend. Of a result that holds a coloured model only, refused.
+    mp4:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a MP4 video.
+      nickname: MP4 video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: mp4
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mp4
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    m4v:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a M4V video.
+      nickname: M4V video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: m4v
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mp4
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    mov:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a QuickTime video.
+      nickname: QuickTime video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: mov
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mov
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    qt:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a QuickTime video, .qt.
+      nickname: QuickTime video, .qt
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: qt
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mov
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    mkv:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a Matroska video.
+      nickname: Matroska video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: mkv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mkv
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    webm:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a WebM video.
+      nickname: WebM video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: webm
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: webm
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    avi:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as an AVI video.
+      nickname: AVI video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: avi
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: avi
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    wmv:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a Windows Media video.
+      nickname: Windows Media video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: wmv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: asf
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    asf:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as an ASF video.
+      nickname: ASF video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: asf
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: asf
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    ogv:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as an Ogg video.
+      nickname: Ogg video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      path: render_result.py
+      extension: ogv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: ogg
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
 
 simulation:
   render:
@@ -920,6 +1136,17 @@ simulation:
       preset: medium
       quality: 65
       credit: true
+  export:
+    # What PartCAD writes of a run from the poses its plugin handed over
+    # ('feed: poses'): the run is made, or read back from the cache with its
+    # frames, and written out - never by the plugin ('trajectory.py').
+    csv:
+      desc: The trajectory of the run - where each body is at each frame, in millimetres, and how it is turned - one row per body per frame.
+      nickname: Trajectory (CSV)
+      reads: []
+      path: trajectory.py
+      extension: csv
+      output_format: trajectory
 
 export:
   svg:

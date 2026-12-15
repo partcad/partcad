@@ -40,8 +40,30 @@ Two files are not kept under one name: keeping 'b/job.inp' after 'a/job.inp'
 would replace the first in the record, so it is refused, and the second is
 kept under a name of its own ('keep(kind, source, name=...)').
 
-The fields, the steps and the limits an analysis's record holds are a later
-stage's (6): the manifest has room for them, and nothing here writes them yet.
+**The result.** An analysis's record also holds what the solver worked out, as
+values: the geometry it was solved on, and its **fields** - each with its name,
+its unit and what it is (a scalar, a vector, a tensor), per point or per face of
+the surface, for every **step** or **mode** the solver computed (a time, or a
+mode's number and frequency) - and the **limits** it judged them against, each
+with the peak it found and whether it held (docs/design/export-and-render.md,
+3.2 and 5.1). Nothing in it is a colour: PartCAD colours a field when it draws
+it, over the range it is asked for (`pc cae render --field --range --step`).
+
+    result = kept.result(points, triangles, cells=tetrahedra, corners=4)
+    result.field("von_mises", per_point, unit="MPa", quantity="von Mises stress")
+    result.field("displacement", vectors, unit="mm", kind="vector")
+    result.limit("von_mises", threshold=166.7, peak=412.0, unit="MPa", name="yield strength / safety factor")
+    result.default("von_mises")
+    kept.write()
+
+It is written as a binary glTF, 'result.glb' (RESULT): the surface - the points,
+in metres, turned Y up as glTF has it, and its triangles - with every field an
+array of the file's own, and what each is under the primitive's
+'extras.partcad.result' (RESULT_KEY); the manifest names it. A vector and a
+tensor are turned with the points, so that a displacement added to the points
+moves them where the solver said. A value that is not a finite number is not
+written: 'field' refuses it, naming the field, rather than writing a result no
+colour can be given to.
 
 A record needs a PartCAD that makes one: this module is part of PartCAD, in
 its wrappers, from the release that introduced records on - an implementation
@@ -55,9 +77,12 @@ and in a simulation plugin's, which has no OCP.
 """
 
 import json
+import math
 import os
+import re
 import shutil
 import stat
+import struct
 import sys
 
 # The request's key naming the record's directory, as PartCAD spells it. Twin of
@@ -68,8 +93,40 @@ KEY = "record"
 MANIFEST = "record.json"
 
 # What the manifest's own layout is, so that a reader can tell one it does not
-# know from one it does.
+# know from one it does. A result is an addition to it ('"result"'), which a
+# reader that does not know it passes over.
 VERSION = 1
+
+# The result's file, in the record's directory, and the manifest's key naming it.
+RESULT = "result.glb"
+RESULT_MANIFEST_KEY = "result"
+
+# Where in the result's glTF what it holds is said: the primitive's
+# 'extras.partcad.result' (twin of 'cae_result.RESULT_KEY').
+EXTRAS_KEY = "partcad"
+RESULT_KEY = "result"
+
+# The layout of what is said there.
+RESULT_VERSION = 1
+
+# What a field is, and how many numbers each of its elements is.
+KINDS = {"scalar": 1, "vector": 3, "tensor": 6}
+# Where a field's values are: one per point of the surface, or one per triangle.
+LOCATIONS = ("point", "face")
+
+# A field's name: what '--field' names it by.
+NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
+
+# The most of each a result holds: past these it was not written by a solver.
+MAX_POINTS = 20_000_000
+MAX_FIELDS = 64
+MAX_STEPS = 10_000
+# The numbers a step or a mode may have: from nought, six figures at most.
+STEP_NUMBERS = 10**6
+MAX_LIMITS = 64
+# What a limit bounds: a ceiling, or a floor.
+BOUNDS = ("upper", "lower")
+MAX_TEXT = 80
 
 
 class Record:
@@ -86,6 +143,20 @@ class Record:
         self.kept = {}
         # The source each name in the record was kept from.
         self.sources = {}
+        # What the solver worked out, as values ('result'): written with the manifest.
+        self.solved = None
+
+    def result(self, points, triangles, cells=None, corners=None):
+        """The result of this run, to put its fields, steps and limits in ('Result'): written by 'write'.
+
+        'points' are the solver's, in metres and Z up, and 'triangles' the
+        surface it is drawn as, three indices into them each. 'cells' is the
+        volume the surface is the outside of, the 'corners' first indices of
+        each cell (or flat), which is what a section through the result is cut
+        from; without it the result is the surface alone.
+        """
+        self.solved = Result(points, triangles, cells=cells, corners=corners)
+        return self.solved
 
     def __bool__(self):
         return self.directory is not None
@@ -147,17 +218,307 @@ class Record:
 
     def manifest(self) -> dict:
         """What 'write' writes: the layout's version and every kept type, with its files in the order kept."""
-        return {"version": VERSION, "kept": {kind: list(names) for kind, names in self.kept.items()}}
+        written = {"version": VERSION, "kept": {kind: list(names) for kind, names in self.kept.items()}}
+        if self.solved is not None:
+            written[RESULT_MANIFEST_KEY] = RESULT
+        return written
 
     def write(self):
-        """Write the manifest into the record; the manifest, or None with no record to write it into."""
+        """Write the result, if there is one, and the manifest into the record; the manifest, or None with no record."""
         if self.directory is None:
             return None
         written = self.manifest()
         os.makedirs(self.directory, exist_ok=True)
+        if self.solved is not None:
+            with open(os.path.join(self.directory, RESULT), "wb") as f:
+                f.write(self.solved.glb())
         with open(os.path.join(self.directory, MANIFEST), "w", encoding="utf-8") as f:
             json.dump(written, f, indent=2, sort_keys=True)
         return written
+
+
+class Result:
+    """What one analysis worked out, as values: the surface it is drawn on, its fields, its steps and its limits.
+
+    See the module. Made by 'Record.result'; checked as each thing is put in,
+    so that a mistake is said where it is made, naming the field.
+    """
+
+    def __init__(self, points, triangles, cells=None, corners=None):
+        points = [tuple(float(c) for c in point) for point in points]
+        if not points or len(points) > MAX_POINTS:
+            raise ValueError("A result has between 1 and %d points, not %d" % (MAX_POINTS, len(points)))
+        if any(len(point) != 3 or not all(math.isfinite(c) for c in point) for point in points):
+            raise ValueError("A result's points are three finite numbers each")
+        flat = [int(k) for triangle in triangles for k in triangle]
+        if not flat or len(flat) % 3 or min(flat) < 0 or max(flat) >= len(points):
+            raise ValueError("A result's triangles are three indices of its points each, and there is one at least")
+        self.points = points
+        self.triangles = flat
+        self.cells = None
+        self.corners = None
+        if cells is not None:
+            if corners not in (4, 5, 6, 8):
+                raise ValueError("A result's cells have 4, 5, 6 or 8 corners, not %r" % (corners,))
+            cells = list(cells)
+            if cells and not isinstance(cells[0], int):
+                cells = [int(cell[k]) for cell in cells for k in range(corners)]
+            cells = [int(k) for k in cells]
+            if not cells or len(cells) % corners or min(cells) < 0 or max(cells) >= len(points):
+                raise ValueError("A result's cells name its points, %d corners each" % corners)
+            self.cells = cells
+            self.corners = corners
+        self.fields = []
+        self.steps = []
+        self.limits = []
+        self.chosen = None
+
+    def step(self, step=0, time=None, mode=None, frequency=None):
+        """Say what step 'step' is: a time (s), or a mode's number and its frequency (Hz). A result of one step need not."""
+        step = int(step)
+        if not 0 <= step < STEP_NUMBERS or len(self.steps) >= MAX_STEPS:
+            raise ValueError(
+                "A step is a number from 0 to %d, and a result has at most %d" % (STEP_NUMBERS - 1, MAX_STEPS)
+            )
+        said = {"step": step}
+        for key, value in (("time", time), ("frequency", frequency)):
+            if value is not None:
+                value = float(value)
+                if not math.isfinite(value):
+                    raise ValueError("Step %d's %s is not a finite number" % (step, key))
+                said[key] = value
+        if mode is not None:
+            if not 0 <= int(mode) < STEP_NUMBERS:
+                raise ValueError("A mode is numbered from 0 to %d, not %r" % (STEP_NUMBERS - 1, mode))
+            said["mode"] = int(mode)
+        self.steps = [s for s in self.steps if s["step"] != step] + [said]
+        return self
+
+    def field(self, name, values, unit, kind="scalar", location="point", step=0, quantity=None):
+        """Put a field's values for one step: per point (or per face, 'location'), one number or several each ('kind')."""
+        if not isinstance(name, str) or not NAME.match(name):
+            raise ValueError("A field's name is a letter, then letters, digits or '_', at most 64: %r" % (name,))
+        if kind not in KINDS:
+            raise ValueError("Field '%s' is one of %s, not %r" % (name, ", ".join(KINDS), kind))
+        if location not in LOCATIONS:
+            raise ValueError("Field '%s' is per %s, not %r" % (name, " or per ".join(LOCATIONS), location))
+        unit = _text(unit, "Field '%s''s unit" % name, empty=True)
+        quantity = _text(quantity or name.replace("_", " "), "Field '%s''s quantity" % name)
+        width = KINDS[kind]
+        count = len(self.points) if location == "point" else len(self.triangles) // 3
+        flat = []
+        for value in values:
+            if width == 1:
+                flat.append(float(value))
+            else:
+                element = [float(c) for c in value]
+                if len(element) != width:
+                    raise ValueError("Field '%s' is a %s: %d numbers each, not %d" % (name, kind, width, len(element)))
+                flat.extend(_turned(element, kind))
+        if len(flat) != count * width:
+            raise ValueError(
+                "Field '%s' has %d values; a %s per %s of this result is %d"
+                % (name, len(flat) // width, kind, location, count)
+            )
+        bad = next((k for k, v in enumerate(flat) if not math.isfinite(v)), None)
+        if bad is not None:
+            raise ValueError(
+                "Field '%s' is not a finite number at %s %d: a result is written only of values it can be drawn by"
+                % (name, location, bad // width)
+            )
+        step = int(step)
+        if not 0 <= step < STEP_NUMBERS:
+            raise ValueError("Field '%s''s step is a number from 0 to %d, not %d" % (name, STEP_NUMBERS - 1, step))
+        found = next((f for f in self.fields if f["name"] == name), None)
+        if found is None:
+            if len(self.fields) >= MAX_FIELDS:
+                raise ValueError("A result has at most %d fields" % MAX_FIELDS)
+            found = {"name": name, "quantity": quantity, "unit": unit, "kind": kind, "location": location, "steps": {}}
+            self.fields.append(found)
+        elif (found["kind"], found["location"], found["unit"]) != (kind, location, unit):
+            raise ValueError("Field '%s' is put again as another kind, place or unit" % name)
+        found["steps"][step] = flat
+        if not any(s["step"] == step for s in self.steps):
+            self.step(step)
+        return self
+
+    def limit(self, field, threshold, peak, unit, held=None, quantity=None, at=None, name=None, bound=None):
+        """Say what 'field' was judged against: the 'threshold', the 'peak' found, and whether it held.
+
+        'bound' is "upper" for a ceiling - held where the peak is at most the
+        threshold, as a yield strength is - or "lower" for a floor, held where
+        it is at least the threshold, as a lowest frequency allowed is; and the
+        'peak' of a floor is the lowest value found. Unsaid, it is a ceiling -
+        unless 'held' says otherwise: held past its threshold, or failed short of
+        it, is a floor. 'at' is where the peak is,
+        in millimetres in the part's frame; 'name' what the threshold is
+        ("yield strength", "yield strength over a safety factor of 1.5").
+        """
+        if bound is not None and bound not in BOUNDS:
+            raise ValueError("A limit's bound is one of %s, not %r" % (", ".join(BOUNDS), bound))
+        if len(self.limits) >= MAX_LIMITS:
+            raise ValueError("A result has at most %d limits" % MAX_LIMITS)
+        said = {"field": _text(field, "A limit's field"), "unit": _text(unit, "A limit's unit", empty=True)}
+        for key, value in (("threshold", threshold), ("peak", peak)):
+            value = float(value)
+            if not math.isfinite(value):
+                raise ValueError("The %s of the limit on '%s' is not a finite number" % (key, field))
+            said[key] = value
+        if bound is None:
+            floor = held is not None and (
+                (held and said["peak"] > said["threshold"]) or (not held and said["peak"] < said["threshold"])
+            )
+            bound = "lower" if floor else "upper"
+        within = said["peak"] <= said["threshold"] if bound == "upper" else said["peak"] >= said["threshold"]
+        said["held"] = bool(within) if held is None else bool(held)
+        said["bound"] = bound
+        if quantity is None:
+            # The quantity of the field it is on, where that is put already.
+            quantity = next((f["quantity"] for f in self.fields if f["name"] == field), None)
+        said["quantity"] = _text(quantity or field.replace("_", " "), "A limit's quantity")
+        if name is not None:
+            said["name"] = _text(name, "A limit's name")
+        if at is not None:
+            at = [float(c) for c in at]
+            if len(at) != 3 or not all(math.isfinite(c) for c in at):
+                raise ValueError("Where the peak of '%s' is, is three finite numbers" % field)
+            said["at"] = at
+        self.limits.append(said)
+        return self
+
+    def default(self, field, range="auto"):
+        """What a picture of this result shows unless asked otherwise: a field, over 'auto', '[low, high]' or 'allowable'."""
+        if range not in ("auto", "allowable"):
+            low, high = (float(v) for v in range)
+            if not (math.isfinite(low) and math.isfinite(high) and low < high):
+                raise ValueError("A default range is 'auto', 'allowable' or two finite numbers, low first")
+            range = [low, high]
+        self.chosen = {"field": field, "range": range}
+        return self
+
+    def glb(self) -> bytes:
+        """The result as the bytes of a binary glTF: the surface, and every field an array of its own (see the module)."""
+        if self.chosen is not None and not any(f["name"] == self.chosen["field"] for f in self.fields):
+            raise ValueError("The default field '%s' is not one this result holds" % self.chosen["field"])
+        blobs = []
+        accessors = []
+
+        def add(blob, accessor, target=None):
+            blobs.append((blob, target))
+            accessor["bufferView"] = len(blobs) - 1
+            accessors.append(accessor)
+            return len(accessors) - 1
+
+        turned = [(x, z, -y) for x, y, z in self.points]
+        add(
+            struct.pack("<%df" % (3 * len(turned)), *(c for p in turned for c in p)),
+            {
+                "componentType": 5126,
+                "count": len(turned),
+                "type": "VEC3",
+                "min": [min(p[c] for p in turned) for c in range(3)],
+                "max": [max(p[c] for p in turned) for c in range(3)],
+            },
+            34962,
+        )
+        add(
+            struct.pack("<%dI" % len(self.triangles), *self.triangles),
+            {"componentType": 5125, "count": len(self.triangles), "type": "SCALAR"},
+            34963,
+        )
+        said_fields = []
+        for found in self.fields:
+            steps = {}
+            for step, flat in sorted(found["steps"].items()):
+                steps[str(step)] = add(
+                    struct.pack("<%df" % len(flat), *flat),
+                    {"componentType": 5126, "count": len(flat), "type": "SCALAR"},
+                )
+            said_fields.append(
+                {
+                    "name": found["name"],
+                    "quantity": found["quantity"],
+                    "unit": found["unit"],
+                    "kind": found["kind"],
+                    "location": found["location"],
+                    "components": KINDS[found["kind"]],
+                    "steps": steps,
+                }
+            )
+        said = {
+            "version": RESULT_VERSION,
+            "fields": said_fields,
+            "steps": sorted(self.steps, key=lambda s: s["step"]),
+            "limits": list(self.limits),
+        }
+        if self.chosen is not None:
+            said["default"] = dict(self.chosen)
+        if self.cells is not None:
+            said["cells"] = add(
+                struct.pack("<%dI" % len(self.cells), *self.cells),
+                {"componentType": 5125, "count": len(self.cells), "type": "SCALAR"},
+            )
+            said["corners"] = self.corners
+        binary = b""
+        views = []
+        for blob, target in blobs:
+            view = {"buffer": 0, "byteOffset": len(binary), "byteLength": len(blob)}
+            if target is not None:
+                view["target"] = target
+            views.append(view)
+            binary += blob + b"\0" * (-len(blob) % 4)
+        document = {
+            "asset": {"version": "2.0", "generator": "PartCAD result record"},
+            "scene": 0,
+            "scenes": [{"nodes": [0]}],
+            "nodes": [{"mesh": 0}],
+            "meshes": [
+                {
+                    "primitives": [
+                        {
+                            "attributes": {"POSITION": 0},
+                            "indices": 1,
+                            "mode": 4,
+                            "extras": {EXTRAS_KEY: {RESULT_KEY: said}},
+                        }
+                    ]
+                }
+            ],
+            "buffers": [{"byteLength": len(binary)}],
+            "bufferViews": views,
+            "accessors": accessors,
+        }
+        header = json.dumps(document, separators=(",", ":")).encode()
+        header += b" " * (-len(header) % 4)
+        total = 12 + 8 + len(header) + 8 + len(binary)
+        return b"".join(
+            (
+                struct.pack("<4sII", b"glTF", 2, total),
+                struct.pack("<I4s", len(header), b"JSON"),
+                header,
+                struct.pack("<I4s", len(binary), b"BIN\0"),
+                binary,
+            )
+        )
+
+
+def _turned(element, kind):
+    """A vector or a tensor of the solver's frame (Z up) in the glTF's (Y up): (x, y, z) -> (x, z, -y)."""
+    if kind == "vector":
+        x, y, z = element
+        return [x, z, -y]
+    # xx, yy, zz, xy, yz, zx: X = x, Y = z, Z = -y.
+    xx, yy, zz, xy, yz, zx = element
+    return [xx, zz, yy, zx, -yz, -xy]
+
+
+def _text(value, what, empty=False):
+    """A short line of text a result says something with: printable, at most MAX_TEXT characters."""
+    if value is None and empty:
+        return ""
+    if not isinstance(value, str) or (not value and not empty) or len(value) > MAX_TEXT or not value.isprintable():
+        raise ValueError("%s is a line of at most %d printable characters: %r" % (what, MAX_TEXT, value))
+    return value
 
 
 def _inside(path, directory):

@@ -92,20 +92,20 @@ class RenderError(ValueError):
     """A render of a record cannot be made as asked: its file type, or an option it cannot take."""
 
 
-def section(config_obj, domain) -> dict:
-    """The '<domain>: render:' section of a configuration: '{type: declaration}', empty where it says none."""
+def section(config_obj, domain, verb=RENDER) -> dict:
+    """The '<domain>: render:' section of a configuration - or with 'verb', its 'export:' - '{type: declaration}', empty where it says none."""
     if not isinstance(config_obj, dict):
         return {}
     nested = config_obj.get(domain)
     if not isinstance(nested, dict):
         return {}
-    found = nested.get(RENDER)
+    found = nested.get(verb)
     return found if isinstance(found, dict) else {}
 
 
-def own_render(config) -> dict:
-    """A declaration's own 'render:' - a scenario's, a 'qual: sim:' entry's, an implementation's - or empty."""
-    found = config.get(RENDER) if isinstance(config, dict) else None
+def own_render(config, verb=RENDER) -> dict:
+    """A declaration's own 'render:' (or 'export:') - a scenario's, a 'qual: sim:' entry's, an implementation's - or empty."""
+    found = config.get(verb) if isinstance(config, dict) else None
     return found if isinstance(found, dict) else {}
 
 
@@ -140,14 +140,15 @@ class RecordImplementation(output.Implementation):
     '<domain>: render: <type>' rather than from its top-level 'render:'.
     """
 
-    def __init__(self, domain: str, format_name: str, config: dict, project=None):
-        super().__init__(RENDER, format_name, config, project)
+    def __init__(self, domain: str, format_name: str, config: dict, project=None, verb=RENDER):
+        super().__init__(verb, format_name, config, project)
         self.domain = domain
+        self.verb = verb
 
     def _declared(self, key):
         if self.project is None:
             return None
-        declaration = output.normalize(section(self.project.config_obj, self.domain).get(self.format_name))
+        declaration = output.normalize(section(self.project.config_obj, self.domain, self.verb).get(self.format_name))
         return declaration.get(key) if isinstance(declaration, dict) else None
 
     @property
@@ -172,12 +173,15 @@ def layers(
     named_project=None,
     options_project=None,
     analysis: typing.Optional[str] = None,
+    verb: str = RENDER,
 ) -> list:
     """Every layer of a record's file type, lowest first: '[(package name, declaration, project)]'.
 
     See the module's docstring for the order. 'project' is the package a layer
     is the declaration of, where a 'path' it names is relative to: None for the
-    view a design's 'render:' lends, which names no script.
+    view a design's 'render:' lends, which names no script. With 'verb' EXPORT,
+    the layers of an export type of the record - '<domain>: export:' - which no
+    view of a design's lends anything to.
     """
     found = []
 
@@ -186,72 +190,86 @@ def layers(
         if isinstance(declaration_, dict) and declaration_:
             found.append((owner, declaration_, project))
 
+    viewed = verb == RENDER
     base = builtin(ctx)
     if base is not None:
-        add(base.name, section(base.config_obj, domain).get(format_name), base)
+        add(base.name, section(base.config_obj, domain, verb).get(format_name), base)
     if impl_project is not None:
-        add(impl_project.name, section(impl_project.config_obj, domain).get(format_name), impl_project)
+        add(impl_project.name, section(impl_project.config_obj, domain, verb).get(format_name), impl_project)
         if impl_name:
             implementation = (impl_project.config_obj.get(domain) or {}).get(impl_name)
             if isinstance(implementation, dict):
-                add(impl_project.name, own_render(implementation).get(format_name), impl_project)
+                add(impl_project.name, own_render(implementation, verb).get(format_name), impl_project)
     for project in (named_project, options_project):
         if project is not None:
-            add(project.name, section(project.config_obj, domain).get(format_name), project)
+            add(project.name, section(project.config_obj, domain, verb).get(format_name), project)
     package = ctx.get_project(shape.project_name) if shape is not None else None
     if package is not None:
-        drawn = package.config_obj.get(RENDER) or {}
-        if format_name != CAMERA_TYPE:
+        drawn = (package.config_obj.get(RENDER) or {}) if viewed else {}
+        if viewed and format_name != CAMERA_TYPE:
             add(package.name, camera_only(drawn.get(CAMERA_TYPE)), None)
         add(package.name, view_only(drawn.get(format_name)), None)
-        add(package.name, section(package.config_obj, domain).get(format_name), package)
+        add(package.name, section(package.config_obj, domain, verb).get(format_name), package)
         if domain == CAE and analysis:
             add(
-                package.name, own_render((package.config_obj.get(domain) or {}).get(analysis)).get(format_name), package
+                package.name,
+                own_render((package.config_obj.get(domain) or {}).get(analysis), verb).get(format_name),
+                package,
             )
     if shape is not None:
-        drawn = shape.config.get(RENDER) or {}
-        if format_name != CAMERA_TYPE:
+        drawn = (shape.config.get(RENDER) or {}) if viewed else {}
+        if viewed and format_name != CAMERA_TYPE:
             add(shape.project_name, camera_only(drawn.get(CAMERA_TYPE)), None)
         add(shape.project_name, view_only(drawn.get(format_name)), None)
-        add(shape.project_name, section(shape.config, domain).get(format_name), package)
-        add(shape.project_name, own_render(declaration).get(format_name), package)
+        add(shape.project_name, section(shape.config, domain, verb).get(format_name), package)
+        add(shape.project_name, own_render(declaration, verb).get(format_name), package)
     return found
 
 
 def formats(
-    ctx, domain: str, shape=None, declaration=None, impl_project=None, impl_name=None, extra=(), analysis=None
+    ctx,
+    domain: str,
+    shape=None,
+    declaration=None,
+    impl_project=None,
+    impl_name=None,
+    extra=(),
+    analysis=None,
+    verb=RENDER,
 ) -> list:
-    """Every render type a record of 'domain' can be written as here, sorted: what a refusal lists."""
-    names = set(section(getattr(builtin(ctx), "config_obj", None), domain))
+    """Every render (or 'verb') type a record of 'domain' can be written as here, sorted: what a refusal lists."""
+    names = set(section(getattr(builtin(ctx), "config_obj", None), domain, verb))
     for project in (impl_project, *extra):
         if project is not None:
-            names.update(section(project.config_obj, domain))
+            names.update(section(project.config_obj, domain, verb))
     if impl_project is not None and impl_name:
-        names.update(own_render((impl_project.config_obj.get(domain) or {}).get(impl_name)))
+        names.update(own_render((impl_project.config_obj.get(domain) or {}).get(impl_name), verb))
     if shape is not None:
         package = ctx.get_project(shape.project_name)
         if package is not None:
-            names.update(section(package.config_obj, domain))
+            names.update(section(package.config_obj, domain, verb))
             if domain == CAE and analysis:
-                names.update(own_render((package.config_obj.get(domain) or {}).get(analysis)))
-        names.update(section(shape.config, domain))
-    names.update(own_render(declaration))
+                names.update(own_render((package.config_obj.get(domain) or {}).get(analysis), verb))
+        names.update(section(shape.config, domain, verb))
+    names.update(own_render(declaration, verb))
     return sorted(str(name) for name in names)
 
 
 def getopts(ctx, domain: str, format_name: str, shape, declaration: dict, **found) -> RecordImplementation:
     """The file type 'format_name' of a record of 'domain', layered: its implementation and every field it is handed.
 
-    'found' is what 'layers' takes beyond the subject. Raises RenderError where
-    nothing declares the type, or nothing names a script for it.
+    'found' is what 'layers' takes beyond the subject - and 'verb', EXPORT for
+    an export type of the record ('<domain>: export:'). Raises RenderError
+    where nothing declares the type, or nothing names a script for it.
     """
+    verb = found.get("verb", RENDER)
     stack = layers(ctx, domain, format_name, shape, declaration, **found)
     if not stack:
         raise RenderError(
-            "'%s' is no render type of %s: %s"
+            "'%s' is no %s type of %s: %s"
             % (
                 format_name,
+                "render" if verb == RENDER else "export",
                 "an analysis's result" if domain == CAE else "a simulation's run",
                 ", ".join(
                     formats(
@@ -263,6 +281,7 @@ def getopts(ctx, domain: str, format_name: str, shape, declaration: dict, **foun
                         found.get("impl_name"),
                         [p for p in (found.get("named_project"), found.get("options_project")) if p is not None],
                         analysis=found.get("analysis"),
+                        verb=verb,
                     )
                 )
                 or "none is declared",
@@ -276,7 +295,7 @@ def getopts(ctx, domain: str, format_name: str, shape, declaration: dict, **foun
             implementing = project
     if not opts.get("path") or implementing is None:
         raise RenderError("Nothing names the script that writes '%s' of %s" % (format_name, domain))
-    return RecordImplementation(domain, format_name, opts, implementing)
+    return RecordImplementation(domain, format_name, opts, implementing, verb=verb)
 
 
 def asked_view(params: dict) -> list:
@@ -371,6 +390,9 @@ def render_key(ctx, impl, script: str, inputs: dict, request: dict, keyed=None):
         "environment": impl.environment_cache_key(),
         "source": impl.source_cache_key(),
     }
+    if getattr(impl, "verb", RENDER) != RENDER:
+        # An export type of a record, which no render type's key may be.
+        question["verb"] = impl.verb
     if keyed:
         question["keyed"] = keyed
     try:

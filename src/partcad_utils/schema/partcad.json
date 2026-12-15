@@ -101,6 +101,20 @@
                 "description": "The moment of a run a picture is of: 'before', 'after', or a time in seconds - the frame being shown then",
                 "oneOf": [{ "type": "string", "enum": ["before", "after"] }, { "type": "number", "minimum": 0 }]
               },
+              "field": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                "description": "Which field of a result a picture is coloured by: one its record holds - 'von_mises', 'displacement', 'temperature' ('--field'); a vector is coloured by its magnitude and a tensor by its von Mises equivalent"
+              },
+              "range": {
+                "description": "What range the colours of a result span ('--range'): 'auto' (its own, low to high), 'allowable' (nought up to the limit it was judged against), or two numbers, low first, or '<low>:<high>'",
+                "oneOf": [
+                  { "type": "string", "pattern": "^(auto|allowable|-?[0-9.eE+-]+:-?[0-9.eE+-]+)$" },
+                  { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+                ]
+              },
+              "deformation": { "type": "number", "minimum": 0, "description": "How far a result is drawn deformed: its displacement times this ('--deformation'); nought draws it as it was meshed" },
+              "step": { "type": "integer", "minimum": 0, "description": "Which step or mode of a result a picture is of ('--step'); a video of a mode is that mode oscillating" },
               "from": { "type": "number", "minimum": 0, "description": "Where a video of a run starts, in seconds" },
               "to": { "type": "number", "minimum": 0, "description": "Where a video of a run ends, in seconds" },
               "size": { "$ref": "#/definitions/picture-size" },
@@ -1558,7 +1572,7 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:' - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to), and for a record's render types 'data' (legend) and 'moment' (at) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:' - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to), and for a record's render types 'data' (legend; of a result field, range and deformation) and 'moment' (at; of a result step) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
@@ -1571,7 +1585,7 @@
                   "with_ports", "with_interfaces", "ports", "with_internals", "with_component_names",
                   "with_component_prices", "with_materials", "with_port_names", "with_interface_names",
                   "fps", "duration", "speed", "append", "preset", "from", "to",
-                  "legend", "at"
+                  "legend", "field", "range", "deformation", "at", "step"
                 ]
               },
               "uniqueItems": true

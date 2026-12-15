@@ -4458,6 +4458,25 @@ class Shape(ShapeConfiguration):
         )
         return result
 
+    def _model_from_result(self, record, final_filepath, allowable, analysis) -> None:
+        """Write the model of an analysis from the result its record holds, where there is one and the model is a '.glb'."""
+        data = records.result_of(record)
+        if data is None or not final_filepath.lower().endswith(".glb"):
+            return
+        try:
+            model, problems = pc_cae.write_default_model(data, allowable=allowable)
+        except ValueError as e:
+            pc_logging.warning(
+                "%s:%s: the %s run's result cannot be drawn: %s" % (self.project_name, self.name, analysis.upper(), e)
+            )
+            return
+        for problem in problems:
+            pc_logging.warning(
+                "%s:%s: the %s run's result: %s" % (self.project_name, self.name, analysis.upper(), problem)
+            )
+        with open(final_filepath, "wb") as f:
+            f.write(model)
+
     async def _analysis_run_async(
         self,
         ctx: Context,
@@ -4577,6 +4596,9 @@ class Shape(ShapeConfiguration):
                     # coordinate system. 'fix' and 'load' above say what the user
                     # wrote; this says where it goes, which is what a solver needs.
                     request["boundary"] = boundary
+                    # The range a picture is drawn over is the picture's, not the
+                    # run's: no parameter of a solver, and in no key of a run.
+                    allowable = pc_cae.take_scale_to_allowable(request, options_project.name, format_name)
 
                     # The same question asked again is a read: the model goes back
                     # where this run would have written it, and the findings come
@@ -4592,7 +4614,9 @@ class Shape(ShapeConfiguration):
                             script,
                             request,
                             "%s:%s" % (options_project.name, format_name),
-                            extra=meshed,
+                            # A package that still asks for its default model up
+                            # to the allowable gets one, and another without.
+                            extra=dict(meshed or {}, model_range="allowable") if allowable else meshed,
                             ctx=ctx,
                         )
                     # The run's record: what the implementation keeps of what
@@ -4657,6 +4681,12 @@ class Shape(ShapeConfiguration):
                                 sandbox_note(ctx, impl),
                             )
                         )
+                    if not cached and not os.path.exists(final_filepath) and record.still_there():
+                        # A solver that wrote its result as values and no model of
+                        # its own: the model an analysis hands back - what 'pc cae
+                        # fea', the Analysis tabs and a qualification read - is
+                        # coloured by PartCAD from the record.
+                        self._model_from_result(record, final_filepath, allowable, analysis)
                     written = os.path.exists(final_filepath)
                     if written and not cached and not record.still_there():
                         # The record is the implementation's to write, and the
@@ -4674,7 +4704,11 @@ class Shape(ShapeConfiguration):
                         # and the manifest always; what the run kept with them
                         # where the whole record fits a cache entry.
                         stored = await cache_artifacts.store_async(
-                            cache, artifact, result, directory=record, essential=(held, records.MANIFEST)
+                            cache,
+                            artifact,
+                            result,
+                            directory=record,
+                            essential=(held, records.MANIFEST, records.RESULT),
                         )
                         # What was stored is the directory opened, wherever the
                         # path points; one swapped by now is handed out no more.

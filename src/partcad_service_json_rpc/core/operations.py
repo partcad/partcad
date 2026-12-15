@@ -2738,7 +2738,12 @@ def qual_sim_export(session, params):
             % (_qualified(package, object_name), " matching '%s'" % params["filter"] if params.get("filter") else ""),
         )
     # Before anything runs: what each plugin keeps (specification 8), and that
-    # it declares every parameter '-I' gives it.
+    # it declares every parameter '-I' gives it. A type it does not keep may be
+    # one PartCAD writes itself from the poses it hands over - the trajectory -
+    # declared under 'simulation: export:' ('partcad.record_render').
+    from partcad import record_render
+
+    written = {}
     for declaration in declarations:
         try:
             impl = pc_simulation.plugin_of(ctx, shape, declaration, plugin)
@@ -2764,11 +2769,65 @@ def qual_sim_export(session, params):
             kept = pc.records.kept_declared(declared)
             if fmt not in kept:
                 problem = pc.records.keeps_problem(declared)
-                raise JsonRpcError(USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s'" % who, problem))
+                refusal = pc.records.not_kept(fmt, kept, "'%s'" % who, problem)
+                try:
+                    export_impl = record_render.getopts(
+                        ctx,
+                        record_render.SIMULATE,
+                        fmt,
+                        shape,
+                        declaration.config,
+                        impl_project=impl.project,
+                        impl_name=impl.format_name,
+                        verb=record_render.EXPORT,
+                    )
+                except record_render.RenderError:
+                    raise JsonRpcError(USAGE_ERROR, refusal) from None
+                if pc_simulation.feed_of(impl) != "poses":
+                    raise JsonRpcError(
+                        USAGE_ERROR,
+                        "'%s' is written by PartCAD from the poses a plugin hands over ('feed: poses'), and '%s' "
+                        "hands over none; nor does it keep one: %s" % (fmt, who, refusal),
+                    )
+                written[declaration.name] = export_impl
 
     # Each run's directory is held in use until its files are read: 'pc system
     # prune' leaves it (see 'records.hold').
     with pc.records.holding():
+        exports = []
+        budget = _export_budget(ctx)
+        failed = []
+        if written:
+            with pc.logging.Process("Export", package, object_name):
+                for declaration in declarations:
+                    if declaration.name not in written:
+                        continue
+                    # A safe point (see 'cancellation'): between one simulation and the next.
+                    cancellation.check()
+                    stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", declaration.name))
+                    _export_fed_run(
+                        pc,
+                        ctx,
+                        shape,
+                        # The kind the object was found as, as a picture of the
+                        # run names it: the same scene, so the same run.
+                        found,
+                        declaration,
+                        written[declaration.name],
+                        stem,
+                        plugin,
+                        impl_params,
+                        budget,
+                        exports,
+                        failed,
+                    )
+            if len(written) == len(declarations):
+                for export in exports:
+                    for item in export["files"]:
+                        pc.logging.info(
+                            "%s: %s.%s: %s" % (_qualified(package, object_name), export["stem"], fmt, item["name"])
+                        )
+                return {"object": _qualified(package, object_name), "format": fmt, "exports": exports, "failed": failed}
         with pc.logging.Process("Export", package, object_name):
             results = asyncio.run(
                 _simulate_async(
@@ -2786,10 +2845,10 @@ def qual_sim_export(session, params):
                 )
             )
 
-        exports = []
-        budget = _export_budget(ctx)
-        failed = []
         for result in results:
+            if result.name in written:
+                # Written above, from its poses.
+                continue
             stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", result.name))
             where = "%s: the simulation '%s'" % (result.object_name, result.name)
             if result.error is not None:
@@ -2845,6 +2904,45 @@ def qual_sim_export(session, params):
             for item in export["files"]:
                 pc.logging.info("%s: %s.%s: %s" % (_qualified(package, object_name), export["stem"], fmt, item["name"]))
         return {"object": _qualified(package, object_name), "format": fmt, "exports": exports, "failed": failed}
+
+
+def _export_fed_run(pc, ctx, shape, kind, declaration, impl, stem, plugin, impl_params, budget, exports, failed):
+    """One run's export that PartCAD writes from the poses its plugin handed over - the trajectory - added to 'exports'.
+
+    The run is made, or read back from the cache with its frames, as a picture
+    of it is ('partcad.run_render'), and 'impl' - a type of '//builtin/render's
+    'simulation: export:' - writes it out. A run that failed is named under
+    'failed', said once; so is one that handed over no frame to write.
+    """
+    import asyncio
+
+    from partcad import run_render
+
+    where = "%s: the simulation '%s'" % (_qualified(shape.project_name, shape.name), declaration.name)
+    directory = pc.records.make_staging("partcad-export-")
+    try:
+        out = os.path.join(directory, "run.%s" % impl.extension(impl.format_name))
+        try:
+            result, done = asyncio.run(
+                run_render.render_async(
+                    ctx, shape, kind, declaration, impl, {}, out, plugin=plugin, impl_params=impl_params
+                )
+            )
+        except Exception as e:  # pylint: disable=broad-except
+            pc.logging.error("%s: the %s could not be written: %s" % (where, impl.format_name, e))
+            failed.append(where)
+            return
+        if result.error is not None:
+            pc.logging.error("%s failed: %s" % (where, result.error))
+            failed.append(where)
+            return
+        if done is None or not pc.records.is_written_file(out):
+            pc.logging.error("%s: its plugin handed over no frame to write the %s of" % (where, impl.format_name))
+            failed.append(where)
+            return
+        exports.append(_render_answer(pc, stem, out, budget, where))
+    finally:
+        pc.records.remove_staging(directory)
 
 
 def _plugin_params(params) -> dict:
@@ -6613,7 +6711,9 @@ def cae_export(session, params):
         who = "'%s:%s'" % (project.name, format_name)
         declared = pc.records.declaration(project, format_name, pc.output.CAE)
         kept = pc.records.kept_declared(declared)
-        if fmt in kept:
+        if fmt in kept or fmt in WRITTEN_FROM_RESULT:
+            # Kept by the solver, or written by PartCAD from its result: which
+            # of the two is known once it has run ('_cae_export_run').
             keeping.append((analysis, scenario, impl_params, named))
         else:
             not_keeping.append((named, pc.records.not_kept(fmt, kept, who, pc.records.keeps_problem(declared))))
@@ -6726,6 +6826,43 @@ def _cae_runs(ctx, pc, params, doing="export"):
 _FAILED = object()
 
 
+# What PartCAD writes of an analysis's result itself, from its record, where
+# the solver keeps none of it (11.4): a VTU, for ParaView - Elmer's own where
+# it keeps one.
+WRITTEN_FROM_RESULT = ("vtu",)
+
+# The fewest bytes a number takes in a VTU written as text - a digit and a
+# space: a result that would be over the export's budget even so is refused
+# before it is written, and one that is written is held to it by its size.
+_VTU_BYTES_PER_NUMBER = 2
+
+
+def _written_from_result(pc, record, manifest, fmt, stem, model, where, budget):
+    """'fmt' written from the result 'record' holds, as an export's entry; None where it holds none, '_FAILED' on a refusal said."""
+    data = pc.records.result_of(record, manifest)
+    if data is None:
+        return None
+    cae_result = pc.cae.result_module()
+    try:
+        loaded = cae_result.load(data)
+    except cae_result.ResultError as e:
+        pc.logging.error("%s: the run's result cannot be written as '%s': %s" % (where, fmt, e))
+        return _FAILED
+    for problem in loaded.problems:
+        pc.logging.warning("%s: the run's result: %s" % (where, problem))
+    numbers = len(loaded.points) + len(loaded.cells or loaded.triangles) * 2
+    numbers += sum(len(values) for found in loaded.fields.values() for values in found["steps"].values())
+    # Asked before it is written as well as after: one that cannot fit is not written.
+    _over_budget(budget, numbers * _VTU_BYTES_PER_NUMBER, where, "a VTU of the result")
+    content = cae_result.vtu_bytes(loaded)
+    _over_budget(budget, len(content), where, "a VTU of the result")
+    budget.used += len(content)
+    answer = {"stem": stem, "whole": False, "files": [{"name": "result.%s" % fmt, "content": content}]}
+    if model:
+        answer["model"] = model
+    return answer
+
+
 def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_params, named, object_name, fmt, budget):
     """One scenario of a 'cae.export': its answer, or '_FAILED' where it could not run or handed out nothing of 'fmt'."""
     import asyncio
@@ -6742,6 +6879,11 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
     model = "%s.%s" % (stem, entry["extension"]) if entry.get("extension") else None
     layout = pc.records.exported(stem, fmt, kept, model=model) if kept else None
     answer = _exported_run(pc, record, layout, "%s: %s" % (path, named), budget) if layout else None
+    if answer is None and not kept and fmt in WRITTEN_FROM_RESULT:
+        # The solver keeps none: written by PartCAD from the result its record holds.
+        answer = _written_from_result(pc, record, manifest, fmt, stem, model, "%s: %s" % (path, named), budget)
+        if answer is _FAILED:
+            return _FAILED
     # Asked again once everything is read: a path swapped meanwhile is a record
     # nobody hands out, whatever the descriptor read.
     if _record_gone(pc, record, "%s: %s" % (path, named)):
@@ -6751,6 +6893,13 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
     if answer is None:
         # Nothing of what was asked for: a failure of the export, said once,
         # here, with why.
+        if not kept and fmt in WRITTEN_FROM_RESULT and not problems:
+            pc.logging.error(
+                "%s: %s: '%s' is written from the result a run's record holds, and '%s' wrote none - its solver "
+                "hands over a coloured model, not its values - nor kept one"
+                % (path, named, fmt, entry["implementation"])
+            )
+            return _FAILED
         pc.logging.error(
             "%s: %s: %s"
             % (path, named, pc.records.not_written(fmt, manifest["kept"], "'%s'" % entry["implementation"], problems))
@@ -6835,6 +6984,60 @@ def _record_render_options(pc, params) -> dict:
     for key in ("at", "from", "to"):
         if params.get(key) is not None:
             options[key] = params[key]
+    options.update(_result_options(params))
+    return options
+
+
+# What a picture of a result is asked to show beyond the run (5.1, 7.2): which
+# field, over what range, how far deformed, and of which step or mode.
+RESULT_OPTIONS = ("field", "range", "deformation", "step")
+
+
+def _result_options(params) -> dict:
+    """'--field', '--range', '--deformation' and '--step' as the request says them, each of the kind it is; a USAGE_ERROR otherwise."""
+    options = {}
+    field = params.get("field")
+    if field is not None:
+        if not isinstance(field, str) or not re.match(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z", field):
+            raise JsonRpcError(
+                USAGE_ERROR, "'--field' names a field of the result, such as 'von_mises': not %r" % (field,)
+            )
+        options["field"] = field
+    span = params.get("range")
+    if span is not None:
+        ok = isinstance(span, str) and (
+            span in ("auto", "allowable") or re.match(r"\s*-?[0-9.eE+-]+\s*:\s*-?[0-9.eE+-]+\s*\Z", span)
+        )
+        if isinstance(span, (list, tuple)) and len(span) == 2:
+            ok = all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in span)
+            span = "%s:%s" % (span[0], span[1])
+        if not ok:
+            raise JsonRpcError(
+                USAGE_ERROR, "'--range' is 'auto', 'allowable' or '<low>:<high>', not %r" % (params.get("range"),)
+            )
+        if span not in ("auto", "allowable"):
+            low, high = (float(part) for part in span.split(":"))
+            if not (math.isfinite(low) and math.isfinite(high) and low < high):
+                raise JsonRpcError(
+                    USAGE_ERROR, "'--range %s' spans nothing: its low end is not below its high one" % span
+                )
+            span = "%s:%s" % (low, high)
+        options["range"] = span
+    deformation = params.get("deformation")
+    if deformation is not None:
+        if (
+            isinstance(deformation, bool)
+            or not isinstance(deformation, (int, float))
+            or not math.isfinite(deformation)
+            or deformation < 0
+        ):
+            raise JsonRpcError(USAGE_ERROR, "'--deformation' is a factor, nought or more: not %r" % (deformation,))
+        options["deformation"] = float(deformation)
+    step = params.get("step")
+    if step is not None:
+        if isinstance(step, bool) or not isinstance(step, int) or step < 0:
+            raise JsonRpcError(USAGE_ERROR, "'--step' is a step or a mode's number, nought or more: not %r" % (step,))
+        options["step"] = step
     return options
 
 
@@ -7013,7 +7216,7 @@ def legend_fails(entry) -> bool:
     return not entry.get("ok", not entry.get("findings"))
 
 
-def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementation) -> list:
+def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementation, scale=None) -> list:
     """The rows of the legend of a picture of one scenario's result (5.1), as PartCAD says them.
 
     What it is of; the verdict 'pc cae <analysis>' gives (see 'legend_fails') -
@@ -7061,6 +7264,25 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
         f for f in findings if f.get("kind") == "yield" and f.get("peak") is not None and f.get("threshold") is not None
     ]
     said = []
+    limits = (scale or {}).get("limits") or []
+    # The stress the material is judged by, whatever is drawn; and the limit of
+    # the field drawn, where that is another.
+    material_limit = next((one for one in limits if _limit_category(one) == "stress"), None)
+    drawn_limit = next((one for one in limits if one.get("field") == (scale or {}).get("field")), None)
+    # And what is said of the run as a whole rather than of a field - its lowest
+    # frequency, its flow rate - which no colour shows.
+    whole = [one for one in limits if _limit_category(one) in _WHOLE_RUN and one is not drawn_limit]
+    for limit in [material_limit] + ([drawn_limit] if drawn_limit is not material_limit else []) + whole:
+        if limit is None:
+            continue
+        # The record's own numbers: the peak it found, the limit it was
+        # judged against, held or not - and the margin. The findings that say
+        # the same of it are said by it, once.
+        category = _limit_category(limit)
+        matched = [f for f in findings if category is not None and _FINDING_CATEGORIES.get(f.get("kind")) == category]
+        said.extend(matched)
+        rows.append(_limit_row(pc, ctx, shape, scale, limit, deciding, matched))
+        yielded = []
     if yielded:
         found = yielded[0]
         said.append(found)
@@ -7115,6 +7337,86 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
             }
         )
     return rows
+
+
+# What a finding of PartCAD's verdicts ('cae_support') is about, by its 'kind':
+# a limit of a result about the same is the finding said with its numbers.
+_FINDING_CATEGORIES = {
+    "yield": "stress",
+    "safety_factor": "stress",
+    "displacement": "displacement",
+    "temperature": "temperature",
+    "frequency": "frequency",
+    "velocity": "velocity",
+    "pressure_drop": "pressure",
+    "flow_rate": "flow",
+}
+
+
+# What a limit is about that is a number of the run as a whole, not a field.
+_WHOLE_RUN = ("frequency", "flow")
+
+
+def _limit_category(limit):
+    """What a result's limit is about, in the words of '_FINDING_CATEGORIES', from its field and its quantity; None if nothing."""
+    text = ("%s %s" % (limit.get("field", ""), limit.get("quantity", ""))).lower()
+    if "stress" in text or "mises" in text:
+        return "stress"
+    for category in ("displacement", "temperature", "frequency", "velocity", "speed", "pressure", "flow"):
+        if category in text:
+            return "velocity" if category == "speed" else category
+    return None
+
+
+def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
+    """The row a result's limit is said in: the material, where the limit is a stress, held or not, with its numbers.
+
+    'Material held: <material> - von Mises stress peaks at 120 MPa, under its
+    yield strength over a safety factor of 1.5 of 167 MPa (28% to spare)'.
+    Past it, the row is the worst of the findings that say the same ('matched'),
+    with their numbers: 'Material failed: ... past its ...' for an error, the
+    kind's word for a warning ('Warning: steel - ... past its ...'), and 'Not
+    deciding' where a validation replaced it as the limit. A limit of anything
+    else - a displacement, a temperature - is said of what it is, with no
+    material.
+    """
+    drawn = scale.get("field") == limit.get("field")
+    quantity = (scale.get("quantity") if drawn else None) or limit.get("quantity") or limit.get("field")
+    unit = limit.get("unit") or (scale.get("unit") if drawn else "") or ""
+    peak, threshold = float(limit["peak"]), float(limit["threshold"])
+    name = limit.get("name") or "limit"
+    # A floor - a lowest frequency allowed - is held above it, and its peak is the lowest found.
+    floor = limit.get("bound") == "lower"
+    held = bool(limit.get("held", peak >= threshold if floor else peak <= threshold))
+    stress = _limit_category(limit) == "stress"
+    material = ""
+    if stress:
+        found = shape.get_material(ctx)
+        material = (getattr(found, "name", None) if found is not None else None) or "the part's material"
+    worst = sorted(matched, key=_finding_order)[0] if matched else None
+    if held:
+        verdict, role = ("Material held" if stress else "Held"), "passed"
+    elif worst is not None and not any(worst is f for f in deciding):
+        # A threshold the validation replaced: what it found is said and decides nothing.
+        verdict, role = "Not deciding", "line"
+    elif worst is None or _finding_kind(worst) in _SEVERE:
+        verdict, role = ("Material failed" if stress else "Failed"), "failed"
+    else:
+        verdict, role = _kind_words(_finding_kind(worst))[0].capitalize(), "line"
+    margin = ((peak - threshold) if floor else (threshold - peak)) / threshold * 100.0 if threshold else None
+    spare = (" (%.0f%% to spare)" % margin) if held and margin is not None else ""
+    text = "%s: %s%s %s %s, %s its %s of %s%s" % (
+        verdict,
+        "%s - " % material if stress else "",
+        quantity,
+        "is" if floor else "peaks at",
+        _quantity_text(peak, unit),
+        ("above" if held else "under") if floor else ("under" if held else "past"),
+        name,
+        _quantity_text(threshold, unit),
+        spare,
+    )
+    return {"text": text, "role": role}
 
 
 def _implementation_label(pc, project, format_name, section) -> str:
@@ -7209,29 +7511,49 @@ def cae_render(session, params):
                         failed.append(where)
                         continue
                     extension = entry.get("extension") or "glb"
-                    held = os.path.basename(pc.records.model_in(record, "." + extension))
-                    handle = pc.records.open_kept(record, held)
-                    if handle is None:
-                        pc.logging.error("%s: the run's model is not in its record to draw" % where)
+                    # A result the solver wrote as values: coloured here, for
+                    # the field, the step and the range asked (a picture, a
+                    # 'glb'), or handed to the renderer to colour frame by frame
+                    # (a video). A record that holds a coloured model only is
+                    # drawn as that model is.
+                    drawn = _result_drawn(pc, record, used, impl, directory, where, budget, section is not None)
+                    if drawn is False:
                         failed.append(where)
                         continue
-                    model_path = os.path.join(directory, "model." + extension)
-                    with handle:
-                        if section is not None:
-                            # Cut in memory: no more of it than the request
-                            # may hand out, asked before it is read.
-                            size = pc.records.size_of(handle)
-                            _over_budget(_ExportBudget(budget.limit, budget.whose), size, where, "a cut")
-                            content = handle.read(size + 1)
-                        else:
-                            # Drawn from a copy, read by the renderer: never
-                            # the whole of it in the daemon's memory. Written
-                            # into the directory held, never by its path.
-                            with pc.records.create_in(directory, os.path.basename(model_path)) as f:
-                                shutil.copyfileobj(handle, f)
+                    content = scale = result_path = None
+                    if drawn is not None:
+                        model_path, extension, scale, result_path, content = drawn
+                    else:
+                        if not _said_without_fields(pc, used, impl, where):
+                            failed.append(where)
+                            continue
+                        held = os.path.basename(pc.records.model_in(record, "." + extension))
+                        handle = pc.records.open_kept(record, held)
+                        if handle is None:
+                            pc.logging.error("%s: the run's model is not in its record to draw" % where)
+                            failed.append(where)
+                            continue
+                        model_path = os.path.join(directory, "model." + extension)
+                        with handle:
+                            if section is not None:
+                                # Cut in memory: no more of it than the request
+                                # may hand out, asked before it is read.
+                                size = pc.records.size_of(handle)
+                                _over_budget(_ExportBudget(budget.limit, budget.whose), size, where, "a cut")
+                                content = handle.read(size + 1)
+                            else:
+                                # Drawn from a copy, read by the renderer: never
+                                # the whole of it in the daemon's memory. Written
+                                # into the directory held, never by its path.
+                                with pc.records.create_in(directory, os.path.basename(model_path)) as f:
+                                    shutil.copyfileobj(handle, f)
                     if _record_gone(pc, record, where):
                         failed.append(where)
                         continue
+                if section is not None and result_path is not None:
+                    pc.logging.error("%s: a result that moves is not cut: '--section' draws one picture of it" % where)
+                    failed.append(where)
+                    continue
                 if section is not None:
                     model = asyncio.run(pc.cae.client_model_async(ctx, content, extension, section, part=path))
                     if model.get("section_error"):
@@ -7256,10 +7578,20 @@ def cae_render(session, params):
                     scenario,
                     entry,
                     _implementation_label(pc, project, format_name, pc.output.CAE),
+                    scale=scale,
                 )
                 request["model_extension"] = extension
+                if scale is not None:
+                    # What the colour bar says: the quantity, its unit, its ends
+                    # and the limit marked on it ('cae_result.coloured').
+                    request["scale"] = {key: value for key, value in scale.items() if key != "problems"}
+                for key in RESULT_OPTIONS:
+                    # Drawn into the model already; a video is handed them.
+                    if result_path is None:
+                        request.pop(key, None)
+                inputs = {"model": model_path} if result_path is None else {"result": result_path}
                 try:
-                    asyncio.run(record_render.render_async(ctx, shape, impl, {"model": model_path}, request, out))
+                    asyncio.run(record_render.render_async(ctx, shape, impl, inputs, request, out))
                 except Exception as e:  # pylint: disable=broad-except
                     pc.logging.error("%s: the %s could not be drawn: %s" % (where, impl.format_name, e))
                     failed.append(where)
@@ -7277,6 +7609,75 @@ def cae_render(session, params):
         "exports": exports,
         "failed": failed,
     }
+
+
+def _result_drawn(pc, record, used, impl, directory, where, budget, cut):
+    """What a result the record holds as values is drawn from: '(model, extension, scale, result, content)'.
+
+    None where the record holds no result - a solver that wrote a coloured
+    model only - and False where it holds one that cannot be drawn as asked,
+    which is said. For a picture or a 'glb' the model is the field coloured here
+    ('cae_result.coloured'), written into 'directory' - or, to be 'cut', its
+    bytes as 'content'; for a video the result itself is copied there, for the
+    renderer to colour frame by frame.
+    """
+    data = pc.records.result_of(record)
+    if data is None:
+        return None
+    _over_budget(_ExportBudget(budget.limit, budget.whose), len(data), where, "a result")
+    cae_result = pc.cae.result_module()
+    try:
+        loaded = cae_result.load(data)
+    except cae_result.ResultError as e:
+        pc.logging.error("%s: the run's result cannot be drawn: %s" % (where, e))
+        return False
+    for problem in loaded.problems:
+        pc.logging.warning("%s: the run's result: %s" % (where, problem))
+    if str(impl.parameters.get("output_format") or "").lower() == "video":
+        try:
+            # Asked before the renderer starts, so that a field or a step the
+            # result has not is refused here, with what it has.
+            cae_result.choose(loaded, used.get("field"), used.get("step"), used.get("range"))
+        except cae_result.ResultError as e:
+            pc.logging.error("%s: %s" % (where, e))
+            return False
+        result_path = os.path.join(directory, cae_result.RESULT)
+        with pc.records.create_in(directory, cae_result.RESULT) as f:
+            f.write(data)
+        return None, "glb", None, result_path, None
+    try:
+        model, scale = cae_result.coloured(
+            loaded, used.get("field"), used.get("step"), used.get("range"), used.get("deformation")
+        )
+    except cae_result.ResultError as e:
+        pc.logging.error("%s: %s" % (where, e))
+        return False
+    for problem in scale.get("problems") or ():
+        pc.logging.warning("%s: %s" % (where, problem))
+    model_path = os.path.join(directory, "model.glb")
+    if cut:
+        return model_path, "glb", scale, None, model
+    with pc.records.create_in(directory, "model.glb") as f:
+        f.write(model)
+    return model_path, "glb", scale, None, None
+
+
+def _said_without_fields(pc, used, impl, where) -> bool:
+    """Say once that a result holding a coloured model only has no field, range, step or deformation to choose."""
+    asked = [key for key in RESULT_OPTIONS if key in used]
+    if asked:
+        pc.logging.warning(
+            "%s: this result holds a coloured model and no fields - its solver has not moved onto the result "
+            "record - so %s %s not used"
+            % (where, ", ".join("'--%s'" % key for key in asked), "is" if len(asked) == 1 else "are")
+        )
+    if str(impl.parameters.get("output_format") or "").lower() == "video":
+        pc.logging.error(
+            "%s: a video of a result is drawn from its fields, and this result holds a coloured model only: "
+            "ask for a picture ('-t png') or a 'glb'" % where
+        )
+        return False
+    return True
 
 
 def _answer_extension(exports):
@@ -7504,6 +7905,11 @@ def qual_sim_render(session, params):
     plugin = params.get("plugin") or None
     impl_params = _plugin_params(params)
     options = _record_render_options(pc, params)
+    for key in RESULT_OPTIONS:
+        if key in options:
+            raise JsonRpcError(
+                USAGE_ERROR, "'--%s' is of an analysis's result, which has fields; a simulation's run has none" % key
+            )
     # The camera: a run drawn from its poses is drawn from wherever it is asked
     # for, and a recording only from where it was recorded (refused below).
     camera = dict((key, options.pop(key)) for key in ("viewport_origin", "viewport_up", "turn") if key in options)

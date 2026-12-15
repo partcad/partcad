@@ -1685,6 +1685,25 @@ def _cae_section():
     return cae_section
 
 
+def result_module():
+    """'wrappers/cae_result.py', which reads a result record and colours it: put on the path as '_cae_section' is."""
+    _cae_section()
+    import cae_result
+
+    return cae_result
+
+
+# The model an analysis hands back where its implementation wrote a result
+# record and no model of its own: written by PartCAD from the record, in the
+# field and over the range the result says to show by default.
+def write_default_model(data: bytes, allowable: bool = False) -> tuple:
+    """'(bytes, problems)': the model coloured as the result 'data' says by default, or up to the allowable."""
+    cae_result = result_module()
+    loaded = cae_result.load(data)
+    model, scale = cae_result.default_model(loaded, allowable=allowable)
+    return model, list(loaded.problems) + list(scale.get("problems") or ())
+
+
 async def cut_async(ctx, content: bytes, extension: Optional[str], section: dict, part: Optional[str] = None):
     """A result cut to 'section', in the sandbox ('wrappers/wrapper_cae_section.py'): (bytes, solid, error).
 
@@ -1881,3 +1900,44 @@ def findings_report(
         lines.append(line)
     lines.append("Total: %d finding(s)" % len(findings))
     return "\n".join(lines)
+
+
+# What a solver's colour scale was once set by, and is no parameter of one any
+# more: the range a result is drawn over is the picture's ('--range allowable').
+SCALE_TO_ALLOWABLE = "scale_to_allowable"
+
+# The packages already told that they still pass it, so that each is told once.
+_TOLD_SCALE = set()
+
+
+def take_scale_to_allowable(request: dict, package: str, implementation: str) -> bool:
+    """Take 'scale_to_allowable' out of a solver's request, saying so once per package: whether it asked for it.
+
+    It made the range of a picture part of a run's key - the same run asked
+    again with the other scale ran again - and is the picture's to say now:
+    'pc cae render --range allowable', or 'range: allowable' on a render type.
+    A package that still passes it is told once, and its default model is
+    drawn up to the allowable, as it asked.
+    """
+    if SCALE_TO_ALLOWABLE not in request:
+        return False
+    value = request.pop(SCALE_TO_ALLOWABLE)
+    if isinstance(value, str):
+        asked = value.strip().lower() in ("1", "true", "yes", "on")
+    else:
+        asked = bool(value)
+    if package not in _TOLD_SCALE:
+        from . import logging as pc_logging
+
+        _TOLD_SCALE.add(package)
+        pc_logging.warning(
+            "%s:%s: 'scale_to_allowable' is no parameter of a solver any more - the range a result is drawn over "
+            "is the picture's: 'pc cae render --range allowable', or 'range: allowable' on a 'cae: render:' type. "
+            "It is not passed to the solver%s"
+            % (
+                package,
+                implementation,
+                ", and the model it hands back is drawn up to the allowable, as asked" if asked else "",
+            )
+        )
+    return asked

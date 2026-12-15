@@ -1,0 +1,613 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""An analysis's result, read from its record and coloured when it is drawn (docs/design/export-and-render.md, 3.2, 5.1).
+
+A solver writes what it worked out as values - the surface, its fields per
+point or per face for every step or mode, and the limits it judged them
+against - into the record's 'result.glb' ('record.Result'). Nothing in it is a
+colour. This reads it, holds it to what a result may be, and colours one field
+of one step over the range asked for, as a binary glTF PartCAD's picture of a
+result is drawn from ('render_result.py') and the Analysis tabs read:
+
+    loaded = cae_result.load(data)               # refused, with a sentence, if it is not one
+    model, scale = cae_result.coloured(loaded, field="von_mises", range="allowable", deformation=50)
+
+'scale' is what the colour bar says: the quantity and its unit, the values at
+its two ends, the limit marked on it, the step or mode and the deformation's
+factor. The colours are PartCAD's ramp ('cae_support._RAMP'), and the triangles
+are cut at its stops ('cae_support.split_at_levels'), so that a pixel inside a
+face is the ramp's colour of the value there (specification 16).
+
+Standard library only: it is read by the daemon, which writes the model an
+analysis has always handed back from it, and by the render scripts in their
+sandbox. Both read it from the wrappers' directory.
+"""
+
+import math
+import re
+import struct
+from array import array
+
+import cae_section
+import cae_support
+
+# The result's file in a record, and where in it what it holds is said: twins of 'record.RESULT' and the rest.
+RESULT = "result.glb"
+EXTRAS_KEY = "partcad"
+RESULT_KEY = "result"
+
+# The layouts of what is said this reads.
+VERSIONS = (1,)
+
+KINDS = {"scalar": 1, "vector": 3, "tensor": 6}
+LOCATIONS = ("point", "face")
+NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
+# A step's number as a field's arrays are keyed by it: ASCII digits, and no more of them than a result has steps.
+STEP = re.compile(r"[0-9]{1,6}\Z")
+MAX_POINTS = 20_000_000
+MAX_FIELDS = 64
+MAX_STEPS = 10_000
+MAX_LIMITS = 64
+MAX_TEXT = 80
+
+# How large a result's file may be read at: past this it was not written by a solver of a part.
+MAX_BYTES = 1 << 31
+
+# A length unit a displacement may be in, in metres: what a deformation is drawn by.
+LENGTHS = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "µm": 1e-6, "in": 0.0254}
+
+# What '--range' may say besides two numbers.
+RANGES = ("auto", "allowable")
+
+# What a limit bounds ('record.BOUNDS').
+BOUNDS = ("upper", "lower")
+
+
+class ResultError(ValueError):
+    """A result that is not one PartCAD reads, or a picture of it that cannot be made as asked: the sentence says which."""
+
+
+class Loaded:
+    """A result as read: its surface in the glTF's frame (metres, Y up), its fields, steps and limits, and what was refused.
+
+    'problems' is what of it was left out - a field that is not one, a limit
+    that is not - each a sentence, for the caller to say once.
+    """
+
+    def __init__(self):
+        self.points = array("f")
+        self.triangles = array("I")
+        self.cells = None
+        self.corners = None
+        self.fields = {}
+        self.steps = []
+        self.limits = []
+        self.default = None
+        self.problems = []
+
+    @property
+    def count(self):
+        return len(self.points) // 3
+
+    def field(self, name):
+        if name not in self.fields:
+            raise ResultError(
+                "this result holds no field '%s'; it holds %s" % (name, ", ".join(sorted(self.fields)) or "none")
+            )
+        return self.fields[name]
+
+    def step_numbers(self, name=None):
+        if name is not None:
+            return sorted(self.field(name)["steps"])
+        return sorted({step for field in self.fields.values() for step in field["steps"]})
+
+
+def is_result(data) -> bool:
+    """Whether 'data' is a result record's glTF (rather than a coloured model): never raises."""
+    try:
+        return isinstance(_said(cae_section.split(data)[0]), dict)
+    except Exception:
+        return False
+
+
+def _said(document):
+    primitive = cae_section._primitive(document)  # pylint: disable=protected-access
+    extras = (primitive or {}).get("extras")
+    partcad = extras.get(EXTRAS_KEY) if isinstance(extras, dict) else None
+    return partcad.get(RESULT_KEY) if isinstance(partcad, dict) else None
+
+
+def load(data) -> Loaded:
+    """A result record's glTF, read and held to what one may be: a 'Loaded', or ResultError saying why not."""
+    if len(data) > MAX_BYTES:
+        raise ResultError("a result is at most %d bytes, and this one is %d" % (MAX_BYTES, len(data)))
+    try:
+        document, binary = cae_section.split(data)
+    except cae_section.CutError as e:
+        raise ResultError(str(e)) from None
+    said = _said(document)
+    if not isinstance(said, dict):
+        raise ResultError("this glTF is no result record: it says nothing under 'extras.partcad.result'")
+    if said.get("version") not in VERSIONS:
+        raise ResultError("this result is of layout %r, which this PartCAD does not read" % (said.get("version"),))
+    primitive = cae_section._primitive(document)  # pylint: disable=protected-access
+    loaded = Loaded()
+
+    def numbers(index, code, what, limit):
+        try:
+            accessor = document["accessors"][int(index)]
+            count = int(accessor["count"]) * cae_section._WIDTHS[accessor["type"]]  # pylint: disable=protected-access
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise ResultError("its %s are not an array it holds: %s" % (what, e)) from None
+        if count > limit:
+            raise ResultError("its %s are %d numbers, more than a result holds (%d)" % (what, count, limit))
+        try:
+            values, _width = cae_section.read_accessor(document, [binary], int(index))
+        except cae_section.CutError as e:
+            raise ResultError("its %s cannot be read: %s" % (what, e)) from None
+        return array(code, values)
+
+    attributes = (primitive or {}).get("attributes") or {}
+    if "POSITION" not in attributes or primitive.get("indices") is None:
+        raise ResultError("it has no surface: no points, or no triangles")
+    loaded.points = numbers(attributes["POSITION"], "f", "points", 3 * MAX_POINTS)
+    if not loaded.points or len(loaded.points) % 3 or not all(math.isfinite(v) for v in loaded.points):
+        raise ResultError("its points are not three finite numbers each")
+    loaded.triangles = numbers(primitive["indices"], "I", "triangles", 3 * 4 * MAX_POINTS)
+    if not loaded.triangles or len(loaded.triangles) % 3 or max(loaded.triangles) >= loaded.count:
+        raise ResultError("its triangles are not three indices of its points each")
+    if said.get("cells") is not None:
+        corners = said.get("corners")
+        try:
+            cells = numbers(said["cells"], "I", "cells", 8 * 6 * MAX_POINTS)
+        except ResultError as e:
+            loaded.problems.append("its volume is left out (%s): it is drawn as its surface" % e)
+            cells = None
+        if cells is not None:
+            if (
+                corners not in cae_support.CELL_TETRAHEDRA
+                or len(cells) % corners
+                or (cells and max(cells) >= loaded.count)
+            ):
+                loaded.problems.append("its volume names points it does not have: it is drawn as its surface")
+            else:
+                loaded.cells, loaded.corners = cells, corners
+    fields = said.get("fields") or []
+    if not isinstance(fields, list):
+        raise ResultError("its 'fields' are not a list")
+    for found in fields[:MAX_FIELDS]:
+        problem = _field_problem(found)
+        if problem is not None:
+            loaded.problems.append(problem)
+            continue
+        name = found["name"]
+        width = KINDS[found["kind"]]
+        per = loaded.count if found["location"] == "point" else len(loaded.triangles) // 3
+        steps = {}
+        for step, index in list(found["steps"].items())[:MAX_STEPS]:
+            try:
+                values = numbers(index, "f", "field '%s'" % name, per * width)
+            except ResultError as e:
+                loaded.problems.append(str(e))
+                continue
+            if len(values) != per * width:
+                loaded.problems.append(
+                    "field '%s' at step %s has %d numbers, not the %d a %s per %s is: left out"
+                    % (name, step, len(values), per * width, found["kind"], found["location"])
+                )
+                continue
+            if not all(math.isfinite(v) for v in values):
+                loaded.problems.append(
+                    "field '%s' at step %s holds a value that is not a finite number: left out" % (name, step)
+                )
+                continue
+            steps[int(step)] = values
+        if not steps:
+            continue
+        loaded.fields[name] = {
+            "name": name,
+            "quantity": found.get("quantity") or name.replace("_", " "),
+            "unit": found.get("unit") or "",
+            "kind": found["kind"],
+            "location": found["location"],
+            "components": width,
+            "steps": steps,
+        }
+    if len(fields) > MAX_FIELDS:
+        loaded.problems.append("it holds %d fields; the first %d are read" % (len(fields), MAX_FIELDS))
+    for step in (said.get("steps") or [])[:MAX_STEPS]:
+        number = step.get("step") if isinstance(step, dict) else None
+        if isinstance(number, int) and not isinstance(number, bool) and 0 <= number < 10**6:
+            kept = {"step": step["step"]}
+            for key in ("time", "frequency"):
+                if _finite(step.get(key)):
+                    kept[key] = float(step[key])
+            if isinstance(step.get("mode"), int) and not isinstance(step["mode"], bool) and 0 <= step["mode"] < 10**6:
+                kept["mode"] = step["mode"]
+            loaded.steps.append(kept)
+    for limit in (said.get("limits") or [])[:MAX_LIMITS]:
+        problem = _limit_problem(limit)
+        if problem is not None:
+            loaded.problems.append(problem)
+            continue
+        kept = {key: limit[key] for key in ("field", "quantity", "unit", "threshold", "peak", "held") if key in limit}
+        kept["threshold"], kept["peak"] = float(limit["threshold"]), float(limit["peak"])
+        kept["bound"] = _bound_of(limit, kept["peak"], kept["threshold"])
+        within = kept["peak"] <= kept["threshold"] if kept["bound"] == "upper" else kept["peak"] >= kept["threshold"]
+        kept["held"] = bool(limit.get("held", within))
+        if _text(limit.get("name")):
+            kept["name"] = limit["name"]
+        at = limit.get("at")
+        if isinstance(at, list) and len(at) == 3 and all(_finite(c) for c in at):
+            kept["at"] = [float(c) for c in at]
+        loaded.limits.append(kept)
+    default = said.get("default")
+    if isinstance(default, dict) and default.get("field") in loaded.fields:
+        chosen = _range_of(default.get("range", "auto"))
+        loaded.default = {"field": default["field"], "range": chosen if chosen is not None else "auto"}
+    if not loaded.fields:
+        raise ResultError(
+            "it holds no field that can be drawn%s" % (": " + "; ".join(loaded.problems[:3]) if loaded.problems else "")
+        )
+    return loaded
+
+
+def _bound_of(limit, peak, threshold):
+    """What a limit bounds: what it says, or - from a writer that says nothing of it - what 'held' shows it is.
+
+    A limit that held with its peak past its threshold, or failed short of it,
+    is a floor; anything else is read as the ceiling most limits are.
+    """
+    said = limit.get("bound")
+    if said in BOUNDS:
+        return said
+    held = limit.get("held")
+    if isinstance(held, bool) and ((held and peak > threshold) or (not held and peak < threshold)):
+        return "lower"
+    return "upper"
+
+
+def _finite(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _text(value, empty=False):
+    return isinstance(value, str) and (empty or value) and len(value) <= MAX_TEXT and value.isprintable()
+
+
+def _field_problem(found):
+    if not isinstance(found, dict):
+        return "a field is not a mapping: left out"
+    name = found.get("name")
+    if not isinstance(name, str) or not NAME.match(name):
+        return "a field's name %r is no name a field is drawn by: left out" % (str(name)[:MAX_TEXT],)
+    if found.get("kind") not in KINDS or found.get("location") not in LOCATIONS:
+        return "field '%s' is of no kind or place a result has: left out" % name
+    if not _text(found.get("unit", ""), empty=True) or not _text(found.get("quantity", name), empty=True):
+        return "field '%s' says its unit or its quantity in more than a short line: left out" % name
+    if not isinstance(found.get("steps"), dict) or not found["steps"]:
+        return "field '%s' has no values: left out" % name
+    if not all(isinstance(step, str) and STEP.match(step) for step in found["steps"]):
+        return "field '%s' names a step that is not a number: left out" % name
+    return None
+
+
+def _limit_problem(limit):
+    if not isinstance(limit, dict):
+        return "a limit is not a mapping: left out"
+    if not _text(limit.get("field")) or not _text(limit.get("unit", ""), empty=True):
+        return "a limit names no field, or says its unit in more than a short line: left out"
+    if not _finite(limit.get("threshold")) or not _finite(limit.get("peak")):
+        return "the limit on '%s' is not two finite numbers: left out" % limit.get("field")
+    if not _text(limit.get("quantity", limit["field"]), empty=True):
+        return "the limit on '%s' says its quantity in more than a short line: left out" % limit.get("field")
+    return None
+
+
+def _range_of(value):
+    """'auto', 'allowable' or (low, high) from what a request or a result says; None for what is none of them."""
+    if value in RANGES:
+        return value
+    if isinstance(value, str):
+        parts = value.split(":")
+        if len(parts) != 2:
+            return None
+        try:
+            value = [float(parts[0]), float(parts[1])]
+        except ValueError:
+            return None
+    if isinstance(value, (list, tuple)) and len(value) == 2 and all(_finite(v) for v in value):
+        low, high = float(value[0]), float(value[1])
+        return (low, high) if low < high else None
+    return None
+
+
+def parse_range(value):
+    """What '--range' says: 'auto', 'allowable' or '(low, high)', or ResultError naming what it takes."""
+    chosen = _range_of(value)
+    if chosen is None:
+        raise ResultError("a range is 'auto', 'allowable' or '<low>:<high>' with low below high, not %r" % (value,))
+    return chosen
+
+
+def describe_step(loaded, step):
+    """How a step is said: 'Mode 3, 412 Hz', 't = 0.5 s', or 'Step 2'; None for a result of one step that says nothing."""
+    said = next((s for s in loaded.steps if s["step"] == step), {"step": step})
+    if "mode" in said or "frequency" in said:
+        text = "Mode %d" % said.get("mode", step)
+        if "frequency" in said:
+            text += ", %.4g Hz" % said["frequency"]
+        return text
+    if "time" in said:
+        return "t = %.4g s" % said["time"]
+    if len(loaded.step_numbers()) > 1:
+        return "Step %d" % step
+    return None
+
+
+def scalars(loaded, name, step):
+    """One number per element of field 'name' at 'step': itself, a vector's magnitude, a tensor's von Mises equivalent."""
+    found = loaded.field(name)
+    if step not in found["steps"]:
+        raise ResultError(
+            "field '%s' has no step %d; it has %s" % (name, step, ", ".join(str(s) for s in sorted(found["steps"])))
+        )
+    values = found["steps"][step]
+    width = found["components"]
+    if width == 1:
+        return list(values)
+    if width == 3:
+        return [math.sqrt(values[k] ** 2 + values[k + 1] ** 2 + values[k + 2] ** 2) for k in range(0, len(values), 3)]
+    out = []
+    for k in range(0, len(values), 6):
+        xx, yy, zz, xy, yz, zx = values[k : k + 6]
+        out.append(
+            math.sqrt(0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3.0 * (xy * xy + yz * yz + zx * zx))
+        )
+    return out
+
+
+def quantity_of(found):
+    """What a field's numbers are of, as a legend says it: a vector's magnitude and a tensor's equivalent named so."""
+    if found["kind"] == "vector":
+        return "%s (magnitude)" % found["quantity"]
+    if found["kind"] == "tensor":
+        return "%s (von Mises equivalent)" % found["quantity"]
+    return found["quantity"]
+
+
+def limit_on(loaded, name):
+    """The limit 'name' was judged against, or None."""
+    return next((limit for limit in loaded.limits if limit["field"] == name), None)
+
+
+def displacement_of(loaded, step):
+    """The field a result is deformed by at 'step', and its unit's length in metres: '(field, metres)', or None."""
+    vectors = [
+        f for f in loaded.fields.values() if f["kind"] == "vector" and f["location"] == "point" and step in f["steps"]
+    ]
+    named = [f for f in vectors if f["name"] == "displacement" or "displacement" in f["quantity"].lower()]
+    for found in named + vectors:
+        metres = LENGTHS.get(found["unit"].strip())
+        if metres is not None:
+            return found, metres
+    return None
+
+
+def choose(loaded, field=None, step=None, span=None):
+    """The field, step and range a picture shows: what was asked, else what the result says, else the first of each."""
+    if field is None:
+        # What the result says to show; else what it was judged by; else its first field.
+        field = (loaded.default or {}).get("field") or next(
+            (limit["field"] for limit in loaded.limits if limit["field"] in loaded.fields), next(iter(loaded.fields))
+        )
+    found = loaded.field(field)
+    steps = sorted(found["steps"])
+    if step is None:
+        step = steps[0]
+    step = int(step)
+    if step not in found["steps"]:
+        # A mode is asked for by its number, whatever step the solver wrote it as.
+        moded = [said["step"] for said in loaded.steps if said.get("mode") == step and said["step"] in found["steps"]]
+        if not moded:
+            raise ResultError(
+                "field '%s' has no step or mode %d; it has %s"
+                % (field, step, ", ".join(describe_step(loaded, s) or str(s) for s in steps))
+            )
+        step = moded[0]
+    if span is None:
+        span = (loaded.default or {}).get("range", "auto") if field == (loaded.default or {}).get("field") else "auto"
+    return field, step, parse_range(span) if not isinstance(span, tuple) else span
+
+
+def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=None, section=None, surface=False):
+    """One field of one step coloured over 'span' ('--range'), as the bytes of a binary glTF: '(bytes, scale)'.
+
+    'deformation' draws the surface moved by the displacement times that
+    factor; 'phase', in radians, draws it a sine of that through a mode's
+    swing - the values scaled with it - which is a frame of a mode oscillating.
+    'scale' is what the colour bar says (see the module), and 'problems' in it
+    what was asked that could not be done, each a sentence. With 'surface' the
+    first of the two is the coloured surface instead of a file of it: '(points,
+    triangles, colours)', in metres and the part's frame, Z up, cut at the
+    ramp's stops ('cae_support.coloured_surface') - a video's frame.
+    """
+    field, step, chosen = choose(loaded, field, step, span)
+    found = loaded.field(field)
+    values = scalars(loaded, field, step)
+    swing = 1.0 if phase is None else math.sin(phase)
+    if phase is not None:
+        values = [abs(swing) * v for v in values]
+    problems = []
+    limit = limit_on(loaded, field)
+    if chosen == "allowable":
+        if limit is not None and limit.get("bound") == "lower":
+            problems.append(
+                "'%s' is held above a floor, not under a ceiling, so it is drawn over its own range, not up to an "
+                "allowable one" % field
+            )
+            chosen = "auto"
+        elif limit is None or limit["threshold"] <= 0:
+            problems.append(
+                "'%s' was judged against no limit, so it is drawn over its own range, not up to an allowable one"
+                % field
+            )
+            chosen = "auto"
+        else:
+            low, high, how = 0.0, limit["threshold"], "allowable"
+    if chosen == "auto":
+        if phase is not None:
+            # A swing is drawn on the scale of its widest, or every frame would be all of it.
+            every = scalars(loaded, field, step)
+            low, high = min(every, default=0.0), max(every, default=0.0)
+        else:
+            low, high = min(values, default=0.0), max(values, default=0.0)
+        how = "auto"
+    elif chosen != "allowable":
+        (low, high), how = chosen, "given"
+    points = [(loaded.points[k], loaded.points[k + 1], loaded.points[k + 2]) for k in range(0, len(loaded.points), 3)]
+    factor = None
+    if deformation:
+        moved = displacement_of(loaded, step)
+        if moved is None:
+            problems.append(
+                "this result holds no displacement in a length unit at this step, so it is drawn undeformed"
+            )
+        else:
+            vectors, metres = moved
+            factor = float(deformation)
+            scaled = factor * metres * swing
+            shift = vectors["steps"][step]
+            points = [
+                (p[0] + scaled * shift[3 * k], p[1] + scaled * shift[3 * k + 1], p[2] + scaled * shift[3 * k + 2])
+                for k, p in enumerate(points)
+            ]
+    # Back to the part's frame, which 'glb_bytes' turns into the glTF's again.
+    part = [(x, -z, y) for x, y, z in points]
+    triangles = [tuple(loaded.triangles[k : k + 3]) for k in range(0, len(loaded.triangles), 3)]
+    cells, corners = loaded.cells, loaded.corners
+    if found["location"] == "face":
+        # A value per face is that face's colour: each face gets points of its own.
+        part = [part[k] for triangle in triangles for k in triangle]
+        values = [v for v in values for _ in range(3)]
+        triangles = [(3 * k, 3 * k + 1, 3 * k + 2) for k in range(len(triangles))]
+        cells = corners = None
+    said = {
+        "field": field,
+        "quantity": quantity_of(found),
+        "unit": found["unit"],
+        "range": how,
+    }
+    if limit is not None:
+        said["limit"] = {
+            key: limit[key] for key in ("threshold", "peak", "held", "name", "unit", "bound") if key in limit
+        }
+    step_said = describe_step(loaded, step)
+    if step_said:
+        said["step"] = step_said
+    if factor is not None:
+        said["deformation"] = factor
+    scale = dict(said, low=low, high=high, problems=problems, limits=[dict(limit) for limit in loaded.limits])
+    if surface:
+        points, triangles, _values, colours, _low, _high = cae_support.coloured_surface(
+            part, triangles, values, low, high
+        )
+        return (points, triangles, colours), scale
+    data = cae_support.glb_bytes(
+        part, triangles, values, low=low, high=high, cells=cells, corners=corners, section=section, field=said
+    )
+    return data, scale
+
+
+def default_model(loaded, allowable=False):
+    """The model an analysis hands back, coloured as the result says by default: what 'pc cae fea' and the tabs read."""
+    return coloured(loaded, span="allowable" if allowable else None)
+
+
+def vtu_bytes(loaded) -> bytes:
+    """The result as a VTK unstructured grid ('.vtu', ASCII): its volume or surface, and every field at every step.
+
+    Points in metres in the part's frame (Z up), as the solver had them; a
+    vector and a tensor turned back with them. A tensor is written as six
+    components, XX YY ZZ XY YZ XZ, which ParaView reads as a symmetric one.
+    A field per face is cell data of the surface, so where there is one the
+    grid is the surface.
+    """
+    per_face = any(f["location"] == "face" for f in loaded.fields.values())
+    points = [(loaded.points[k], -loaded.points[k + 2], loaded.points[k + 1]) for k in range(0, len(loaded.points), 3)]
+    if loaded.cells is not None and not per_face:
+        corners = loaded.corners
+        connectivity = list(loaded.cells)
+        kind = {4: 10, 5: 14, 6: 13, 8: 12}[corners]
+    else:
+        corners = 3
+        connectivity = list(loaded.triangles)
+        kind = 5
+    cells = len(connectivity) // corners
+    out = [
+        '<?xml version="1.0"?>',
+        '<VTKFile type="UnstructuredGrid" version="1.0" byte_order="LittleEndian">',
+        "<UnstructuredGrid>",
+        '<Piece NumberOfPoints="%d" NumberOfCells="%d">' % (len(points), cells),
+        "<Points>",
+        '<DataArray type="Float64" NumberOfComponents="3" format="ascii">',
+        " ".join("%.9g %.9g %.9g" % p for p in points),
+        "</DataArray>",
+        "</Points>",
+        "<Cells>",
+        '<DataArray type="Int64" Name="connectivity" format="ascii">',
+        " ".join(str(k) for k in connectivity),
+        "</DataArray>",
+        '<DataArray type="Int64" Name="offsets" format="ascii">',
+        " ".join(str(corners * (k + 1)) for k in range(cells)),
+        "</DataArray>",
+        '<DataArray type="UInt8" Name="types" format="ascii">',
+        " ".join([str(kind)] * cells),
+        "</DataArray>",
+        "</Cells>",
+    ]
+    several = len(loaded.step_numbers()) > 1
+    for location, tag in (("point", "PointData"), ("face", "CellData")):
+        arrays = []
+        for name in sorted(loaded.fields):
+            found = loaded.fields[name]
+            if found["location"] != location:
+                continue
+            for step, values in sorted(found["steps"].items()):
+                label = "%s_step%d" % (name, step) if several else name
+                arrays.append(
+                    '<DataArray type="Float64" Name="%s" NumberOfComponents="%d" format="ascii">'
+                    % (label, found["components"])
+                )
+                arrays.append(" ".join("%.9g" % v for v in _part_frame(values, found["kind"])))
+                arrays.append("</DataArray>")
+        if arrays:
+            out += ["<%s>" % tag] + arrays + ["</%s>" % tag]
+    out += ["</Piece>", "</UnstructuredGrid>", "</VTKFile>", ""]
+    return "\n".join(out).encode("ascii")
+
+
+def _part_frame(values, kind):
+    """A field's numbers turned back from the glTF's frame into the part's: (X, Y, Z) -> (X, -Z, Y)."""
+    if kind == "scalar":
+        return list(values)
+    out = []
+    if kind == "vector":
+        for k in range(0, len(values), 3):
+            x, y, z = values[k : k + 3]
+            out += [x, -z, y]
+        return out
+    for k in range(0, len(values), 6):
+        # Stored as XX YY ZZ XY YZ ZX of the glTF's frame; the part's xx = XX, yy = ZZ, zz = YY,
+        # xy = -ZX, yz = -YZ, zx = XY. Written as XX YY ZZ XY YZ XZ.
+        XX, YY, ZZ, XY, YZ, ZX = values[k : k + 6]
+        out += [XX, ZZ, YY, -ZX, -YZ, XY]
+    return out
+
+
+def unpack_floats(data):
+    """Little-endian float32s as numbers: what a test reads an array back with."""
+    return list(struct.unpack("<%df" % (len(data) // 4), data))

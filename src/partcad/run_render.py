@@ -176,8 +176,8 @@ class Fuser(pc_feeds.Listener):
 
 
 def _needs_frames(impl, request) -> bool:
-    """Whether a render reads frames: a video, a 3D one, or a picture at a time - not the sheet, nor 'before' or 'after'."""
-    if str(impl.parameters.get("output_format") or "").lower() in ("video", "glb"):
+    """Whether a render reads frames: a video, a 3D one, a trajectory, or a picture at a time - not the sheet, nor 'before' or 'after'."""
+    if str(impl.parameters.get("output_format") or "").lower() in ("video", "glb", "trajectory"):
         return True
     at = request.get("at")
     return at is not None and at not in ("before", "after")

@@ -6,8 +6,11 @@
 """`pc cae render`: a picture of an analysis's result, drawn from its record.
 
 A `png` or a `jpeg` is the coloured result with its legend - what it is of,
-whether the test failed, whether the material did, and the scale - and a `glb`
-the coloured model itself (docs/design/export-and-render.md, 5.1). The run is
+whether the test failed, whether the material did, and the scale - a `glb` the
+coloured model itself, and a video a mode swinging, a transient playing its
+steps, or one step turning (docs/design/export-and-render.md, 5.1 and 4.1).
+`--field`, `--range`, `--deformation` and `--step` say what is coloured, over
+what, how far moved, and of which step or mode. The run is
 the one `pc cae <analysis>` makes, read back from the cache when nothing it
 depends on has changed: drawing it from elsewhere, at another size or cut by a
 section runs nothing again. A render judges nothing, so a finding is what its
@@ -22,10 +25,11 @@ from partcad_utils.impl_params import ANALYSES
 
 from ...canvas import NO_CREDIT, QUALITY, SIZE, credit_params
 from ...cut import cut_options, cut_params
-from ...data import data_options, data_params
+from ...data import data_params, field_data_options
 from ...exported import write_renders
 from ...impl_params import impl_param_option, impl_param_params
 from ...look import BACKGROUND
+from ...moment import step_options, step_params
 from ...parameters import param_option, param_params
 from ...service import run
 from ...viewport import camera_options, camera_params
@@ -34,8 +38,10 @@ from ...viewport import camera_options, camera_params
 @click.command(
     help=(
         "Draw an analysis's result from its record: as 'png' or 'jpeg', the coloured result with its legend - "
-        "whether the test and the material failed - and as 'glb' the coloured model itself. Runs the analysis "
-        "only if nothing of it is cached; another viewpoint, size or section draws again and solves nothing"
+        "whether the test and the material failed, and the colour bar's numbers - as 'glb' the coloured model "
+        "itself, and as a video ('webm', 'mp4', ...) a mode swinging, a transient's steps or the part turning. "
+        "'--field', '--range', '--deformation' and '--step' choose what is coloured. Runs the analysis only if "
+        "nothing of it is cached; another viewpoint, size, field or section draws again and solves nothing"
     )
 )
 @click.option("--fea", is_flag=True, help="Render the finite element analysis scenarios")
@@ -65,8 +71,9 @@ from ...viewport import camera_options, camera_params
     "--type",
     "format_name",
     required=True,
-    help="What to draw: 'png' or 'jpeg' (the result and its legend), 'glb' (the coloured model), or a type a "
-    "package declares under 'cae: render:', as '<package>:<type>' or with '-e'",
+    help="What to draw: 'png' or 'jpeg' (the result and its legend), 'glb' (the coloured model), a video "
+    "('webm', 'mp4', 'mkv', ...), or a type a package declares under 'cae: render:', as '<package>:<type>' or "
+    "with '-e'",
     type=str,
     show_envvar=True,
 )
@@ -90,7 +97,8 @@ from ...viewport import camera_options, camera_params
 @SIZE
 @QUALITY
 @NO_CREDIT
-@data_options
+@field_data_options
+@step_options
 @param_option
 @impl_param_option
 @click.argument("object", type=str, required=True)  # The part whose analysis to render
@@ -117,6 +125,7 @@ def cli(cli_ctx, fea, dynamic, thermal, cfd, package, filter_name, implementatio
         **camera_params(kwargs),
         **cut_params(kwargs),
         **data_params(kwargs),
+        **step_params(kwargs),
         **credit_params(kwargs.pop("no_credit")),
         **param_params(params),
         **impl_param_params(impl_params),

@@ -325,12 +325,14 @@ def draw_rows(image, rows, box, cap, background, drawn, align="left"):
     return y
 
 
-def colour_bar(image, box, stops, drawn, labels=None, cap=None, background=(255, 255, 255)):
+def colour_bar(image, box, stops, drawn, labels=None, cap=None, background=(255, 255, 255), mark=None):
     """A bar of the colour ramp 'stops' (sRGB triples, 0-255, low to high) filling 'box', low on the left.
 
     'labels' is '(low, high)', the text written under each end, or None: a
     result that does not say what its colours stand for gets a bar with no
-    numbers, rather than numbers made up for it.
+    numbers, rather than numbers made up for it. 'mark' is where on the bar a
+    limit is, from nought at its low end to one at its high end: drawn as a
+    line across it, past each edge, in the ink of a failure.
     """
     from PIL import ImageDraw
 
@@ -348,6 +350,12 @@ def colour_bar(image, box, stops, drawn, labels=None, cap=None, background=(255,
     outline = ink("note", background)
     draw.rectangle([left, top, right - 1, bottom - 1], outline=outline)
     drawn.region("colour bar", (left, top, right, bottom))
+    if mark is not None and 0.0 <= mark <= 1.0:
+        x = int(round(left + mark * (right - 1 - left)))
+        reach = max(2, int(round((bottom - top) * 0.35)))
+        width = max(2, int(round((bottom - top) * 0.12)))
+        draw.line([(x, top - reach), (x, bottom - 1 + reach)], fill=ink("failed", background), width=width)
+        drawn.region("limit", (x - width, top - reach, x + width, bottom + reach))
     if labels and cap:
         low, high = labels
         baseline = bottom + LEADING * cap

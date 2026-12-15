@@ -15,8 +15,21 @@ it, the legend of 5.1, which PartCAD composes and hands over as rows of text.
     a colour bar, with numbers at its ends only where the result says what its
     colours stand for, in which unit. A result that says nothing of it gets a bar
     with no numbers rather than numbers made up for it.
-  * 'glb' is the coloured model itself, as the solver wrote it: no legend, and no
-    credit line, which a 3D file never carries.
+  * 'glb' is the coloured model itself: no legend, and no credit line, which a
+    3D file never carries.
+  * a video ('mp4', 'webm' and the rest of 'video_encode.CONTAINERS') is drawn
+    from the result's values frame by frame (4.1): a mode swinging - its shape
+    and its field a sine through it - a transient playing its steps, and a result
+    of one step turning about the vertical, each with the legend of a picture.
+
+The model is coloured by PartCAD from the result's values
+('cae_result.coloured'), for the field, the step, the range and the
+deformation asked, and says so ('cae_support.FIELD_KEY'): the quantity and its
+unit, the range and how it was chosen, the limit the field was judged against,
+the step and the deformation. So the colour bar carries numbers at its ends,
+in that unit, and a mark where the limit is on it. A result whose solver wrote
+a coloured model and no values (stage 4) says none of that: its bar has no
+numbers, as it had.
 
 **The colours are the answer, so nothing is lit.** A pixel inside a face is
 the colour the solver gave the field there, whatever the viewpoint
@@ -45,6 +58,7 @@ import sys
 import numpy as np
 
 sys.path.append(os.path.dirname(__file__))
+import cae_result
 import cae_section
 import legend
 import raster_scene
@@ -53,7 +67,7 @@ import wrapper_common
 
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that.
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
 # What a picture of a result is drawn on when nothing says: white, as a report's page.
 DEFAULT_BACKGROUND = "#FFFFFF"
@@ -74,7 +88,22 @@ RAMP = (
     (0.90, 0.35, 0.15),
 )
 
-FORMATS = ("png", "jpeg", "glb")
+FORMATS = ("png", "jpeg", "glb", "video")
+
+# A video of a result when the file type says nothing: its frame, its rate and
+# its length; and how many times a second a mode swings in it.
+VIDEO_SIZE = (1280, 720)
+VIDEO_FPS = 25.0
+VIDEO_SECONDS = 4.0
+SWINGS_PER_SECOND = 1.0
+# How far a mode's shape is drawn moved when '--deformation' does not say: its
+# largest displacement this share of the size of the part. A mode's amplitude is
+# arbitrary - the solver scales it as it likes - so the factor is chosen to show
+# the shape, and the legend says which it was.
+MODE_SHARE = 0.1
+# The frame rate and length a video may be asked for.
+MAX_VIDEO_FPS = 120.0
+MAX_VIDEO_SECONDS = 600.0
 
 
 class OptionError(ValueError):
@@ -138,13 +167,24 @@ def read_model(content, extension):
     return np.concatenate(all_points), np.concatenate(all_corners), np.concatenate(all_colours)
 
 
-def scale_of(content, extension):
-    """What the result says of its colours: '{"ramp": [...], "low", "high"}', or None where it says nothing.
+def ramp_bytes():
+    """'RAMP' as sRGB bytes, low to high: what the colour bar is drawn in."""
+    return [[int(round(c * 255)) for c in stop] for stop in RAMP]
 
-    A result PartCAD's writer drew ('cae_support.write_glb', or a solver's copy
-    of it) says the range it was coloured over, on PartCAD's ramp. What the
-    numbers are of, and in which unit, it does not say - a field and its unit are
-    the result record's (stage 6) - so they are not printed: see 'legend_scale'.
+
+# What a coloured model says of its scale besides its two ends ('cae_result.coloured').
+SCALE_KEYS = ("field", "quantity", "unit", "range", "limit", "step", "deformation")
+
+
+def scale_of(content, extension):
+    """What the result says of its colours: '{"ramp": [...], "low", "high", ...}', or None where it says nothing.
+
+    A model PartCAD coloured from a result's values says, besides the range it
+    was coloured over on PartCAD's ramp, the field, its quantity and unit, how
+    the range was chosen, the limit and the step ('SCALE_KEYS'). A model a
+    solver coloured itself (stage 4) says the range alone: what its numbers are
+    of, and in which unit, it does not, so they are not printed - see
+    'legend_scale'.
     """
     if extension not in ("glb", "gltf"):
         return None
@@ -155,23 +195,113 @@ def scale_of(content, extension):
     said = cae_section.extras_of(document).get("field")
     if not isinstance(said, dict):
         return None
-    return {
-        "ramp": [[int(round(c * 255)) for c in stop] for stop in RAMP],
+    scale = {
+        "ramp": ramp_bytes(),
         "low": said.get("low"),
         "high": said.get("high"),
     }
+    for key in SCALE_KEYS:
+        if said.get(key) is not None:
+            scale[key] = said[key]
+    return scale
+
+
+def _named(scale, request):
+    """'(quantity, unit)' of a scale: what the model says, else what the request does; Nones where neither."""
+    stated = request.get("scale") or {}
+    quantity = (scale or {}).get("quantity") or stated.get("quantity")
+    unit = (scale or {}).get("unit") or stated.get("unit")
+    return (quantity, unit) if isinstance(quantity, str) and isinstance(unit, str) else (None, None)
+
+
+def amount(value, unit):
+    """'120 MPa': a number to three figures, and its unit unless it is a ratio ('1')."""
+    text = "%.3g" % value
+    return text if unit in ("1", "") else "%s %s" % (text, unit)
 
 
 def legend_scale(scale, request):
     """The labels at the colour bar's two ends, or None: only for a scale whose quantity and unit are said."""
-    stated = request.get("scale") or {}
-    if not scale or not stated.get("unit") or not stated.get("quantity"):
+    quantity, unit = _named(scale, request)
+    if not scale or not quantity or unit is None:
         return None
     low, high = scale.get("low"), scale.get("high")
     if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (low, high)):
         return None
-    unit = stated["unit"]
-    return ("%.3g %s" % (low, unit), "%.3g %s" % (high, unit))
+    return (amount(low, unit), amount(high, unit))
+
+
+def limit_mark(scale, request):
+    """'(mark, row)': where on the bar the limit of the field drawn is (nought to one), and the note saying so.
+
+    The mark is None where the limit is off the bar - past either end - or in
+    another unit, and the note then says that instead; both are None for a
+    scale with no limit, or with no numbers to place one among.
+    """
+    limit = (scale or {}).get("limit")
+    if not isinstance(limit, dict) or legend_scale(scale, request) is None:
+        return None, None
+    threshold = limit.get("threshold")
+    if not isinstance(threshold, (int, float)) or not math.isfinite(threshold):
+        return None, None
+    _quantity, unit = _named(scale, request)
+    name = str(limit.get("name") or "limit")
+    said = limit.get("unit")
+    if said and said != unit:
+        return None, {"text": "Its %s is in %s, not in the bar's %s: not marked" % (name, said, unit), "role": "note"}
+    low, high = float(scale["low"]), float(scale["high"])
+    value = amount(float(threshold), unit)
+    if high > low and low <= threshold <= high:
+        return (threshold - low) / (high - low), {
+            "text": "Marked on the bar: its %s, %s" % (name, value),
+            "role": "note",
+        }
+    where = "above" if threshold > high else "below"
+    return None, {"text": "Its %s, %s, is %s the bar" % (name, value, where), "role": "note"}
+
+
+def scale_rows(scale, request, chosen_factor=False):
+    """The rows the legend says of the scale above its bar: what is coloured, the step or mode, the deformation.
+
+    'Colour: von Mises stress (MPa), from nought to its yield strength';
+    'Mode 3, 412 Hz'; 'Deformed x50: displacements drawn 50 times their size'.
+    'chosen_factor' says the factor was chosen to show a mode's shape, which
+    the row says too.
+    """
+    rows = []
+    if not scale:
+        return rows
+    quantity, unit = _named(scale, request)
+    if quantity:
+        how = scale.get("range")
+        limit = scale.get("limit") if isinstance(scale.get("limit"), dict) else {}
+        tail = ""
+        if how == "allowable":
+            tail = ", from nought to its %s" % (limit.get("name") or "limit")
+        elif how == "given":
+            tail = ", over the range asked"
+        # As the result writes it: 'von Mises' keeps its small letter.
+        shown = quantity
+        rows.append(
+            {
+                "text": "Colour: %s%s%s" % (shown, "" if unit in ("1", "", None) else " (%s)" % unit, tail),
+                "role": "line",
+            }
+        )
+    step = scale.get("step")
+    if isinstance(step, str) and step:
+        rows.append({"text": step, "role": "line"})
+    factor = scale.get("deformation")
+    if isinstance(factor, (int, float)) and math.isfinite(factor):
+        if chosen_factor:
+            text = "Deformed x%.3g, chosen to show the mode's shape: its amplitude is arbitrary" % factor
+        else:
+            text = "Deformed x%.3g: displacements drawn %s their size" % (
+                factor,
+                "at" if factor == 1 else "%.3g times" % factor,
+            )
+        rows.append({"text": text, "role": "line"})
+    return rows
 
 
 def layout(width, height, with_legend, credit=0):
@@ -197,7 +327,7 @@ def process(path, request):
         return _process(path, request)
     except (OptionError, render_raster.OptionError) as e:
         return {"success": False, "exception": "The picture of the result cannot be made as asked: %s" % e}
-    except cae_section.CutError as e:
+    except (cae_section.CutError, cae_result.ResultError) as e:
         return {"success": False, "exception": "The result cannot be read: %s" % e}
     except Exception as e:
         wrapper_common.handle_exception(e)
@@ -208,68 +338,33 @@ def _process(path, request):
     fmt = str(request.get("output_format") or "png").lower()
     if fmt not in FORMATS:
         raise OptionError("'output_format' is one of %s, not %r" % (", ".join(FORMATS), fmt))
+    if fmt == "video":
+        return _video(path, request)
     model = request.get("model")
     if not model or not os.path.isfile(model):
         raise OptionError("the result's model is not there to draw: %r" % (model,))
     extension = str(request.get("model_extension") or os.path.splitext(model)[1].lstrip(".")).lower()
 
     if fmt == "glb":
-        # The coloured geometry itself: what the solver wrote, as it wrote it.
+        # The coloured geometry itself, as PartCAD coloured it - or as the
+        # solver did, for a result that holds no values.
         if extension != "glb":
             raise OptionError("the result is a '.%s', not a '.glb', so there is no 'glb' of it to write" % extension)
         shutil.copyfile(model, path)
         return {"success": True, "exception": None, "files": []}
 
-    from PIL import Image
-
     with open(model, "rb") as f:
         content = f.read()
     points, corners, colours = read_model(content, extension)
     width, height = render_raster.size_of(request, (1280, 960))
-    with_legend = wrapper_common_flag(request.get("legend"), True)
-    background = render_raster.rgb_of({"background": request.get("background") or DEFAULT_BACKGROUND})
-    credit = wrapper_common.credit_wanted(request)
-    corner = wrapper_common.credit_corner(width, height) if credit else None
-    corner_h = corner[1] if corner else 0
-    notes = []
-    model_box, legend_box = layout(width, height, with_legend, corner_h)
-    scale = scale_of(content, extension)
-    plan = None
-    if legend_box is not None:
-        plan = plan_legend(legend_box, request, scale, width, height)
-        if plan["cap"] is None:
-            # Not even its verdict fits at a size that is read: no legend, said
-            # once, and the model on the whole picture.
-            notes.append(
-                "the legend is left out of a picture %d by %d pixels: it has no room for even its verdict at a "
-                "readable size" % (width, height)
-            )
-            model_box, legend_box = layout(width, height, False, corner_h)
-            plan = None
-        else:
-            notes += [note for note in (plan["left_out"], plan["missing"]) if note]
-    view_w, view_h = model_box[2] - model_box[0], model_box[3] - model_box[1]
-
-    picture = dict(request)
-    picture["background"] = "#%02X%02X%02X" % tuple(background)
-    shaded = render_raster.Shaded(picture, view_w, view_h)
+    composer = Composer(request, width, height, scale_of(content, extension))
     mesh = raster_scene.ColouredMesh(points, corners, colours)
-    camera = shaded.camera_for(mesh.sphere)
+    shaded, camera, view_w, view_h = composer.camera(mesh.sphere)
     view = raster_scene.draw_unlit(
-        mesh, camera, raster_scene.rotation(shaded.turn), view_w, view_h, tuple(background), shaded.antialias
+        mesh, camera, raster_scene.rotation(shaded.turn), view_w, view_h, composer.background, shaded.antialias
     )
-    image = Image.new("RGB", (width, height), tuple(int(c) for c in background))
-    image.paste(Image.fromarray(view, "RGB"), (model_box[0], model_box[1]))
-
     drawn = legend.Drawn()
-    drawn.region("model", model_box)
-    if plan is not None:
-        _draw_legend(image, legend_box, plan, background, drawn)
-
-    if credit:
-        wrapper_common.draw_credit_image(image, tuple(background))
-        if corner:
-            drawn.region("credit", (0, height - corner_h, corner[0], height))
+    image = composer.compose(view, drawn=drawn)
     options = {}
     pil_format = "PNG"
     if fmt == "jpeg":
@@ -278,13 +373,267 @@ def _process(path, request):
     image.save(path, format=pil_format, **options)
 
     result = {"success": True, "exception": None, "files": [], "drawn": drawn.as_list()}
-    left_out = wrapper_common.credit_left_out(width, height) if credit else None
-    if left_out:
-        notes.insert(0, left_out)
-    if notes:
-        result["notes"] = notes
+    if composer.notes:
+        result["notes"] = list(composer.notes)
     result["viewport"] = shaded.viewport()
     return result
+
+
+class Composer:
+    """A picture of a result laid out once - the model's box, the legend fitted beside it, the credit line - for every frame.
+
+    A picture has one frame and a video many, and every frame of a video is laid
+    out alike: the legend is fitted once ('plan_legend'), to the frame whose rows
+    are the longest, so that nothing moves from frame to frame but the model
+    and the step it is of.
+    """
+
+    def __init__(self, request, width, height, scale, chosen_factor=False):
+        self.request = request
+        self.width, self.height = width, height
+        self.background = tuple(
+            int(c) for c in render_raster.rgb_of({"background": request.get("background") or DEFAULT_BACKGROUND})
+        )
+        self.credit = wrapper_common.credit_wanted(request)
+        self.corner = wrapper_common.credit_corner(width, height) if self.credit else None
+        corner_h = self.corner[1] if self.corner else 0
+        self.notes = []
+        left_out = wrapper_common.credit_left_out(width, height) if self.credit else None
+        if left_out:
+            self.notes.append(left_out)
+        with_legend = wrapper_common_flag(request.get("legend"), True)
+        self.model_box, self.legend_box = layout(width, height, with_legend, corner_h)
+        self.plan = None
+        self.step_text = (scale or {}).get("step")
+        if self.legend_box is not None:
+            plan = plan_legend(self.legend_box, request, scale, width, height, chosen_factor)
+            if plan["cap"] is None:
+                # Not even its verdict fits at a size that is read: no legend,
+                # said once, and the model on the whole picture.
+                self.notes.append(
+                    "the legend is left out of a picture %d by %d pixels: it has no room for even its verdict at a "
+                    "readable size" % (width, height)
+                )
+                self.model_box, self.legend_box = layout(width, height, False, corner_h)
+            else:
+                self.plan = plan
+                self.notes += [note for note in (plan["left_out"], plan["missing"]) if note]
+
+    def camera(self, sphere):
+        """'(shaded, camera, width, height)': the picture's camera, framed on 'sphere', and the size of the model's box."""
+        view_w = self.model_box[2] - self.model_box[0]
+        view_h = self.model_box[3] - self.model_box[1]
+        picture = dict(self.request)
+        picture["background"] = "#%02X%02X%02X" % self.background
+        shaded = render_raster.Shaded(picture, view_w, view_h)
+        return shaded, shaded.camera_for(sphere), view_w, view_h
+
+    def compose(self, view, step=None, drawn=None):
+        """The whole picture around 'view' (the model drawn, as an array): a Pillow image. 'step' is the frame's own."""
+        from PIL import Image
+
+        drawn = drawn if drawn is not None else legend.Drawn()
+        image = Image.new("RGB", (self.width, self.height), self.background)
+        image.paste(Image.fromarray(view, "RGB"), (self.model_box[0], self.model_box[1]))
+        drawn.region("model", self.model_box)
+        if self.plan is not None:
+            plan = self.plan
+            if step is not None and self.step_text and step != self.step_text:
+                plan = dict(
+                    plan,
+                    rows=[dict(row, text=step) if row.get("text") == self.step_text else row for row in plan["rows"]],
+                )
+            _draw_legend(image, self.legend_box, plan, self.background, drawn)
+        if self.credit:
+            wrapper_common.draw_credit_image(image, self.background)
+            if self.corner:
+                drawn.region("credit", (0, self.height - self.corner[1], self.corner[0], self.height))
+        return image
+
+
+def _video(path, request):
+    """A video of a result, drawn from its values frame by frame: a mode swinging, a transient's steps, or a turn.
+
+    Which of the three is the result's to say (4.1): a step that is a mode
+    swings - its shape moved by the deformation times a sine, its field that
+    sine's size - a field of more than one step plays them in order when no
+    '--step' picks one, and one step turns about the vertical, once in the
+    video. The camera is framed once, on everything the video shows, and the
+    colours are on one scale throughout: of the whole swing, or of every step.
+    """
+    import video_encode
+
+    container = request.get("container_format")
+    if container not in video_encode.CONTAINERS:
+        raise OptionError(
+            "'container_format' is one of %s, not %r" % (", ".join(sorted(video_encode.CONTAINERS)), container)
+        )
+    source = request.get("result")
+    if not source or not os.path.isfile(source):
+        raise OptionError("the result is not there to draw: %r" % (source,))
+    with open(source, "rb") as f:
+        loaded = cae_result.load(f.read())
+    asked_step = request.get("step")
+    field, step, span = cae_result.choose(loaded, request.get("field"), asked_step, request.get("range"))
+    width, height = render_raster.size_of(request, VIDEO_SIZE)
+    # A video's frame is two pixels at a time each way: its colour is halved.
+    width, height = width - width % 2, height - height % 2
+    fps = float(render_raster.number(request, "fps", VIDEO_FPS, low=1.0, high=MAX_VIDEO_FPS))
+    seconds = float(render_raster.number(request, "duration", VIDEO_SECONDS, low=1.0 / fps, high=MAX_VIDEO_SECONDS))
+    count = max(1, int(round(fps * seconds)))
+    motion = motion_of(loaded, field, step, asked_step)
+    notes = []
+    deformation = request.get("deformation")
+    chosen_factor = False
+    if motion == "oscillate" and deformation is None:
+        deformation = mode_factor(loaded, step)
+        chosen_factor = deformation is not None
+        if deformation is None:
+            notes.append(
+                "this mode holds no displacement in a length unit, so it swings in its colours alone, not in its shape"
+            )
+    steps = loaded.step_numbers(field)
+    if motion == "oscillate":
+        frames = [(step, 2.0 * math.pi * SWINGS_PER_SECOND * k / fps) for k in range(count)]
+    elif motion == "steps":
+        frames = [(steps[min(len(steps) - 1, k * len(steps) // count)], None) for k in range(count)]
+    else:
+        frames = [(step, None)] * count
+    relabel = None
+    if motion == "steps" and span == "auto":
+        # One scale for every step, or each frame would be all of it.
+        pool = [v for each in sorted({s for s, _phase in frames}) for v in cae_result.scalars(loaded, field, each)]
+        finite = [v for v in pool if math.isfinite(v)]
+        span, relabel = (min(finite, default=0.0), max(finite, default=0.0)), "auto"
+        if span[1] <= span[0]:
+            span = (span[0], span[0] + 1.0)
+
+    def surface(each, phase):
+        coloured, scale = cae_result.coloured(loaded, field, each, span, deformation, phase=phase, surface=True)
+        if relabel:
+            scale["range"] = relabel
+        return coloured, scale
+
+    _first, scale = surface(*frames[0])
+    for problem in scale.get("problems") or ():
+        notes.append(problem)
+    # The legend is fitted to the longest of the rows a frame says.
+    longest = max((cae_result.describe_step(loaded, each) or "" for each, _phase in frames), key=len)
+    planned = dict(scale, ramp=ramp_bytes(), step=longest or scale.get("step"))
+    composer = Composer(request, width, height, planned, chosen_factor)
+    centre, sphere = extent(loaded, frames, deformation)
+    shaded, camera, view_w, view_h = composer.camera(sphere)
+    start = tuple(float(a) for a in shaded.turn)
+
+    def drawn():
+        for index, (each, phase) in enumerate(frames):
+            (points, triangles, colours), said = surface(each, phase)
+            mesh = raster_scene.ColouredMesh(
+                np.asarray(points, dtype=np.float64) * 1000.0,
+                np.asarray(triangles, dtype=np.int64),
+                np.asarray(colours, dtype=np.float32)[:, :3],
+            )
+            # Every frame about one middle: the part does not jump as it moves.
+            mesh.points = mesh.points + mesh.center - centre
+            mesh.center = centre
+            turn = start
+            if motion == "turn":
+                turn = (start[0], start[1], start[2] + 360.0 * index / count)
+            view = raster_scene.draw_unlit(
+                mesh, camera, raster_scene.rotation(turn), view_w, view_h, composer.background, shaded.antialias
+            )
+            yield np.asarray(composer.compose(view, step=said.get("step")), dtype=np.uint8)
+
+    directory = os.path.dirname(os.path.abspath(path))
+    target = os.path.join(directory, ".%s.partial" % os.path.basename(path))
+    pipeline = video_encode.pipeline(
+        target,
+        container,
+        width,
+        height,
+        fps,
+        preset=request.get("preset") or video_encode.DEFAULT_PRESET,
+        quality=video_encode.quality_of(request.get("quality")),
+    )
+    try:
+        _before, written = pipeline.run(drawn())
+        os.replace(target, path)
+    finally:
+        if os.path.exists(target):
+            os.remove(target)
+    result = {"success": True, "exception": None, "files": []}
+    result["video"] = {
+        "width": width,
+        "height": height,
+        "fps": fps,
+        "frames": written,
+        "seconds": written / fps,
+        "encoder": pipeline.backend,
+        "motion": motion,
+        "field": field,
+        "step": step,
+    }
+    notes = composer.notes + notes
+    if notes:
+        result["notes"] = list(dict.fromkeys(notes))
+    return result
+
+
+def motion_of(loaded, field, step, asked_step):
+    """How a video of 'field' moves (4.1): 'oscillate' a mode, play a transient's 'steps', or 'turn' one step."""
+    said = next((each for each in loaded.steps if each["step"] == step), {})
+    if "mode" in said or "frequency" in said:
+        return "oscillate"
+    if asked_step is None and len(loaded.step_numbers(field)) > 1:
+        return "steps"
+    return "turn"
+
+
+def mode_factor(loaded, step):
+    """The factor a mode's displacement is drawn at for its largest to be 'MODE_SHARE' of the part's size; None without one."""
+    moved = cae_result.displacement_of(loaded, step)
+    if moved is None:
+        return None
+    vectors, metres = moved
+    shift = np.asarray(vectors["steps"][step], dtype=np.float64).reshape(-1, 3) * metres
+    largest = float(np.max(np.linalg.norm(shift, axis=1))) if len(shift) else 0.0
+    points = np.asarray(loaded.points, dtype=np.float64).reshape(-1, 3)
+    size = float(np.linalg.norm(points.max(axis=0) - points.min(axis=0))) if len(points) else 0.0
+    if not (largest > 0 and size > 0 and math.isfinite(largest)):
+        return None
+    factor = MODE_SHARE * size / largest
+    # Said in the legend: two figures are what a reader takes in.
+    figures = 10 ** (math.floor(math.log10(factor)) - 1)
+    return round(factor / figures) * figures
+
+
+def extent(loaded, frames, deformation):
+    """'(centre, sphere)' of everything a video shows, in the part's frame and millimetres: where the camera is framed.
+
+    A swing's extremes are its two ends, at a sine of one either way, and a
+    transient's every step it plays; the surface is moved as each frame moves
+    it, so that no frame leaves the picture.
+    """
+    base = np.asarray(loaded.points, dtype=np.float64).reshape(-1, 3)
+    lows, highs = [base.min(axis=0)], [base.max(axis=0)]
+    if deformation:
+        for each in sorted({each for each, _phase in frames}):
+            moved = cae_result.displacement_of(loaded, each)
+            if moved is None:
+                continue
+            vectors, metres = moved
+            shift = np.asarray(vectors["steps"][each], dtype=np.float64).reshape(-1, 3) * metres * float(deformation)
+            swings = (1.0, -1.0) if any(phase is not None for _each, phase in frames) else (1.0,)
+            for swing in swings:
+                placed = base + swing * shift
+                lows.append(placed.min(axis=0))
+                highs.append(placed.max(axis=0))
+    low, high = np.min(lows, axis=0), np.max(highs, axis=0)
+    middle = (low + high) / 2.0
+    # The glTF's (x, y, z) is the part's (x, -z, y); millimetres, as 'read_model' reads.
+    centre = np.array([middle[0], -middle[2], middle[1]]) * 1000.0
+    sphere = float(np.linalg.norm(high - low)) / 2.0 * 1000.0 or 1.0
+    return centre, sphere
 
 
 def wrapper_common_flag(value, default):
@@ -302,7 +651,7 @@ BAR_HEIGHT = 1.2 + 1.6 + 0.4
 BAR_WITH_LABELS = BAR_HEIGHT + legend.LEADING + 0.4
 
 
-def plan_legend(box, request, scale, width, height):
+def plan_legend(box, request, scale, width, height, chosen_factor=False):
     """What of the legend fits 'box', and at what size: '{"cap", "rows", "bar", "labels", "left_out", "missing"}'.
 
     The rows PartCAD composed ('legend_rows'), the note on the scale, and the
@@ -315,11 +664,14 @@ def plan_legend(box, request, scale, width, height):
     left, top, right, bottom = box
     rows = [row for row in request.get("legend_rows") or [] if isinstance(row, dict) and row.get("text")]
     labels = legend_scale(scale, request) if scale is not None else None
+    mark, mark_row = limit_mark(scale, request) if scale is not None else (None, None)
     if scale is None:
         # No bar at all: which colour stands for what is the solver's own.
         rows = rows + [{"text": NO_SCALE, "role": "note"}]
     elif labels is None:
         rows = rows + [{"text": UNNAMED_SCALE, "role": "note"}]
+    else:
+        rows = rows + scale_rows(scale, request, chosen_factor) + ([mark_row] if mark_row else [])
     items = rows + ([{"role": "bar"}] if scale is not None else [])
 
     def height_of(kept, cap):
@@ -340,6 +692,7 @@ def plan_legend(box, request, scale, width, height):
         "bar": any(item.get("role") == "bar" for item in kept),
         "ramp": scale["ramp"] if scale is not None else None,
         "labels": labels,
+        "mark": mark,
         "left_out": legend.left_out_note("legend", left_out, width, height) if cap is not None else None,
         "missing": legend.missing_note(text),
     }
@@ -365,6 +718,7 @@ def _draw_legend(image, box, plan, background, drawn):
         labels=plan["labels"],
         cap=cap,
         background=background,
+        mark=plan.get("mark"),
     )
 
 

@@ -63,6 +63,30 @@ TO = click.option(
 )
 
 
+STEP = click.option(
+    "--step",
+    type=click.IntRange(min=0),
+    metavar="N",
+    help=(
+        "The step of an analysis's result drawn, or the mode by its number: a picture is of that one, and a "
+        "video of a mode is that mode swinging (its frequency in the legend). The 'step' of the file type"
+    ),
+    show_envvar=True,
+)
+
+
+def step_options(command):
+    """Add '--step' to a command, under the moment panel in '--help'."""
+    command = click.option_panel(PANEL, options=["--step"])(command)
+    return STEP(command)
+
+
+def step_params(kwargs: dict) -> dict:
+    """'--step' as a JSON-RPC param, taken out of a command's keyword arguments: only when given."""
+    step = kwargs.pop("step")
+    return {} if step is None else {"step": step}
+
+
 def moment_options(command):
     """Add '--at', '--from' and '--to' to a command, in that order in '--help'."""
     command = click.option_panel(PANEL, options=["--at", "--from", "--to"])(command)

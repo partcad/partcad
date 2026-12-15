@@ -217,6 +217,15 @@ def read(directory) -> dict:
 # The manifest's layouts this PartCAD reads: the record writer's 'VERSION'.
 MANIFEST_VERSIONS = (1,)
 
+# What an analysis's result is kept as in its record ('wrappers/record.py', RESULT),
+# and the manifest's key naming it: the values the solver worked out, which PartCAD
+# colours when it draws them (docs/design/export-and-render.md, 3.2).
+RESULT = "result.glb"
+RESULT_KEY = "result"
+
+# How large a result may be read at: what a record's model may be, a cache entry's worth.
+RESULT_LIMIT = 1 << 31
+
 
 def _manifest_problem(manifest):
     """What makes 'manifest' no manifest a record writer wrote, or None."""
@@ -225,6 +234,8 @@ def _manifest_problem(manifest):
     version = manifest.get("version", 1)
     if version not in MANIFEST_VERSIONS:
         return "is of layout %r, which this PartCAD does not read" % (version,)
+    if manifest.get(RESULT_KEY, RESULT) != RESULT:
+        return "names its result %r; a result is '%s'" % (manifest.get(RESULT_KEY), RESULT)
     kept = manifest.get("kept", {})
     if not isinstance(kept, dict):
         return "says 'kept' is %s, not a mapping of a type to its names" % type(kept).__name__
@@ -1667,3 +1678,16 @@ def remove_empty_records_directory(path) -> None:
         os.rmdir(path)
     except OSError:
         pass
+
+
+def result_of(record, manifest=None):
+    """The bytes of the result a record holds ('RESULT'), read through no link; None where it holds none.
+
+    None for a record whose manifest names no result - a solver that wrote a
+    coloured model only, one from before results - and for one whose result
+    is not a regular file of at most RESULT_LIMIT bytes.
+    """
+    manifest = read(record) if manifest is None else manifest
+    if manifest.get(RESULT_KEY) != RESULT:
+        return None
+    return read_kept(record, RESULT, limit=RESULT_LIMIT)

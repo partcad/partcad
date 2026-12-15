@@ -10,10 +10,19 @@ it is of, whether the test and the material failed, the scale) and of the sheet
 of a simulation's run (whether its validation held, the criteria, the time
 simulated, the plugin and the scene): the field `legend` of a `cae: render:` or
 `simulation: render:` file type, for one run (docs/design/export-and-render.md,
-5.1, 5.2 and 7.2). The field, the range, the colour map and the deformation of
-the group come with the results that hand over their fields (stage 6 of that
-record), and are not offered before there is anything for them to choose.
+5.1, 5.2 and 7.2).
+
+`--field`, `--range` and `--deformation` are what a picture of an analysis's
+result is coloured by, for a result that holds its values (the result record,
+stage 6): which field, over which range - its own (`auto`), from nought to the
+limit it was judged against (`allowable`), or two numbers - and how many times
+its displacement the surface is drawn moved by. Fields `field`, `range` and
+`deformation` of a `cae: render:` file type. A result that holds a coloured
+model alone has none to choose, and says so.
 """
+
+import math
+import re
 
 import rich_click as click
 
@@ -31,12 +40,88 @@ NO_LEGEND = click.option(
 )
 
 
-def data_options(command):
-    """Add '--no-legend' to a command, under a panel of its own in '--help'."""
-    command = click.option_panel(PANEL, options=["--no-legend"])(command)
-    return NO_LEGEND(command)
+FIELD_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
+
+
+def parse_field(_ctx, _param, value):
+    """A field's name as a result writes it ('von_mises'); None where not given."""
+    if value is None:
+        return None
+    if not FIELD_NAME.match(value):
+        raise click.BadParameter("names a field of the result, such as 'von_mises', not %r" % value)
+    return value
+
+
+def parse_range(_ctx, _param, value):
+    """'auto', 'allowable' or '<low>:<high>' with low below high, as the daemon is sent it; None where not given."""
+    if value is None:
+        return None
+    text = value.strip().lower()
+    if text in ("auto", "allowable"):
+        return text
+    parts = text.split(":")
+    try:
+        low, high = (float(part) for part in parts)
+    except ValueError:
+        raise click.BadParameter("is 'auto', 'allowable' or '<low>:<high>', not %r" % value) from None
+    if not (math.isfinite(low) and math.isfinite(high) and low < high):
+        raise click.BadParameter(
+            "spans nothing: '%s' has its low end below its high one only when it is a range" % value
+        )
+    return "%s:%s" % (low, high)
+
+
+FIELD = click.option(
+    "--field",
+    callback=parse_field,
+    metavar="NAME",
+    help=(
+        "The field of the result a picture is coloured by, as the result names it ('von_mises', "
+        "'displacement'): what the analysis shows when not given. The 'field' of the file type"
+    ),
+    show_envvar=True,
+)
+RANGE = click.option(
+    "--range",
+    callback=parse_range,
+    metavar="auto|allowable|LOW:HIGH",
+    help=(
+        "The values the colours span: the field's own ('auto'), from nought to the limit it was judged against "
+        "('allowable'), or two numbers in the field's unit. The 'range' of the file type"
+    ),
+    show_envvar=True,
+)
+DEFORMATION = click.option(
+    "--deformation",
+    type=click.FloatRange(min=0),
+    metavar="FACTOR",
+    help=(
+        "Draw the surface moved by its displacement times FACTOR, which the legend says (0 or not given: as it "
+        "was; a mode in a video is moved by a factor chosen to show it). The 'deformation' of the file type"
+    ),
+    show_envvar=True,
+)
+
+
+def data_options(command, fields=False):
+    """Add '--no-legend' to a command - and with 'fields' '--field', '--range' and '--deformation' - under a panel of its own."""
+    names = ["--no-legend"] + (["--field", "--range", "--deformation"] if fields else [])
+    command = click.option_panel(PANEL, options=names)(command)
+    for option in reversed([NO_LEGEND] + ([FIELD, RANGE, DEFORMATION] if fields else [])):
+        command = option(command)
+    return command
+
+
+def field_data_options(command):
+    """'data_options' with the result's fields: what 'pc cae render' takes."""
+    return data_options(command, fields=True)
 
 
 def data_params(kwargs: dict) -> dict:
     """The group as JSON-RPC params, taken out of a command's keyword arguments: sent only when it says something."""
-    return {"legend": False} if kwargs.pop("no_legend") else {}
+    params = {"legend": False} if kwargs.pop("no_legend") else {}
+    for option, key in (("field", "field"), ("range", "range"), ("deformation", "deformation")):
+        value = kwargs.pop(option, None)
+        if value is not None:
+            params[key] = value
+    return params

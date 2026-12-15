@@ -712,7 +712,10 @@ def test_a_type_nothing_declares_is_refused_with_the_ones_there_are(solver):
     session, fake, _renders = solver
     with pytest.raises(JsonRpcError) as e:
         _render(session, format="vtu", scenario="loaded")
-    assert "'vtu' is no render type of an analysis's result: glb, jpeg, png" in str(e.value)
+    assert (
+        "'vtu' is no render type of an analysis's result: asf, avi, glb, jpeg, m4v, mkv, mov, mp4, ogv, png, qt, webm, wmv"
+        in str(e.value)
+    )
     assert fake.runs == 0
 
 

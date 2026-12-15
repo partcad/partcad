@@ -573,10 +573,13 @@ OPTION_GROUPS = {
     ),
     "video": ("fps", "duration", "speed", "append", "preset", "from", "to"),
     # What a picture of a record carries beside what it shows (5.1, 5.2): its
-    # legend. A record's render types read it; a design's have none.
-    "data": ("legend",),
-    # Which moment of a run a picture is of: 'before', 'after' or a time.
-    "moment": ("at",),
+    # legend, and for a result which of its fields is coloured, over what range,
+    # and how far it is drawn deformed. A record's render types read them; a
+    # design's have none.
+    "data": ("legend", "field", "range", "deformation"),
+    # Which moment of a record a picture is of: of a run 'before', 'after' or a
+    # time; of a result a step or a mode.
+    "moment": ("at", "step"),
 }
 
 # Every field 'OPTION_GROUPS' names, which is what a 'reads:' entry that is not
