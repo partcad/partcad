@@ -507,10 +507,16 @@ the verdict, and a colour bar with no numbers: a coloured GLB does not hold its 
 
 Built in stage 4 (`render_result.py`, the rows composed by `operations.result_legend`): what it is of, as
 `<part> - <ANALYSIS> '<scenario>'`, its `desc`, and `Analysed by <nickname> (<package>:<type>)`; the verdict, `Passed:
-... found nothing to report` or `Failed: N finding(s); the worst: <SEVERITY> <message>`, ranked as `pc cae` ranks
-them; and where a finding of `kind: yield` carries its `quantity`, `peak`, `threshold` and `unit` - which CalculiX's
-does, on its part B branch - `Material failed: <material> - <quantity> peaks at <peak>, past its yield strength of
-<threshold>`. Where the part names a material that states a yield strength and nothing passed it, `Material held:
+... found nothing to report` or `Failed: N finding(s)`; where a finding of `kind: yield` carries its `quantity`,
+`peak`, `threshold` and `unit` - which CalculiX's does, on its part B branch - `Material failed: <material> -
+<quantity> peaks at <peak>, past its yield strength of <threshold>`; and then every other finding, ranked as `pc cae`
+ranks them (errors in the failure's colour, the rest in the text's), by its message alone - the three worst, then
+`and N more: 'pc cae <analysis>' lists every one`. Each finding is said once: the one the material row says is not
+repeated in its own words, two that say the same are one line, and no row carries a log's severity word. (As first
+built, the verdict row was `Failed: N finding(s); the worst: <SEVERITY> <message>`, and the overloaded cantilever's
+picture said the part yields twice - once as the worst finding and once as the material failing - and nothing of its
+displacement; the owner called that out on the stage-4 pictures.) The worst is still said first, by the material row
+when it is the material's, and so the verdict is "the number of findings and the worst of them". Where the part names a material that states a yield strength and nothing passed it, `Material held:
 <material>, yield strength <limit>`, with the peak only where a finding gives it (a safety-factor warning): a run
 that passes reports its peak in a note, which is text, and the legend prints no number the run did not hand over
 as one. Correction: a GLB written by `cae_support.write_glb` (or CalculiX's copy of it) *does* hold the range it
@@ -536,7 +542,9 @@ so the sheet, the tab and the snapshots cannot show three different things.
 Built in stage 4 (`render_run.sheet`, the text composed by `operations.run_legend`), on white: the `desc` as the
 title and `<object> - simulation '<name>'` under it (the latter as the title where there is no `desc`); each
 picture captioned `Before, at <t> s` / `After, at <t> s` from the readings' `time`; the arrow; and the rows
-`Validation held` / `Validation failed[: why]` / `No criteria stated: ...`, `Criteria: <expression>`, `Time
+`Validation held` / `Validation failed` / `Validation could not be evaluated: <error>` or `Validation is not a Python
+expression: <error>` - without the object and the simulation a log line names, which the title says - / `No criteria
+stated: ...`, `Criteria: <expression>`, `Time
 simulated: <after - before> s`, `Simulated by <nickname> (<package>:<name>)`, `Scene: <scene>`. `--no-legend`
 leaves the rows off and keeps the title and the captions. A plugin that left no picture of a moment has the
 recording's first or last frame there instead.

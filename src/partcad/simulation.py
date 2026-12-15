@@ -1627,6 +1627,15 @@ def validate(declaration: SimulationDeclaration, result: dict, object_name: str)
     return verdict
 
 
+def validation_problem_prefix(object_name: str, name: str) -> str:
+    """How a problem '_evaluate' finds starts: whose run and which simulation, then what went wrong.
+
+    A log line needs both names; the sheet of the run says them in its title,
+    and says the rest of the sentence after "Validation" ('run_legend').
+    """
+    return "%s: the 'validation' of the simulation '%s' " % (object_name, name)
+
+
 def _evaluate(declaration: SimulationDeclaration, result: dict, object_name: str):
     """'validate' without the logging: the verdict, and why it could not be reached.
 
@@ -1656,14 +1665,10 @@ def _evaluate(declaration: SimulationDeclaration, result: dict, object_name: str
             scope,
         )
     except SyntaxError as e:
-        return False, (
-            "%s: the 'validation' of the simulation '%s' is not a Python expression: %s"
-            % (object_name, declaration.name, e)
-        )
+        return False, validation_problem_prefix(object_name, declaration.name) + ("is not a Python expression: %s" % e)
     except Exception as e:  # pylint: disable=broad-except
-        return False, (
-            "%s: the 'validation' of the simulation '%s' could not be evaluated: %s: %s"
-            % (object_name, declaration.name, type(e).__name__, e)
+        return False, validation_problem_prefix(object_name, declaration.name) + (
+            "could not be evaluated: %s: %s" % (type(e).__name__, e)
         )
     return bool(verdict), None
 

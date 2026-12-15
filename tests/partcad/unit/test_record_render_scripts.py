@@ -42,12 +42,9 @@ from PIL import Image  # noqa: E402
 ROWS = [
     {"text": "//:bracket - FEA 'loaded'", "role": "title"},
     {"text": "Analysed by Fixture solver (//:fea)", "role": "subtitle"},
-    {
-        "text": "Failed: 1 finding; the worst: ERROR The part yields under this load: peak stress 412 MPa against "
-        "a yield strength of 250 MPa.",
-        "role": "failed",
-    },
+    {"text": "Failed: 2 findings", "role": "failed"},
     {"text": "Material failed: steel - von Mises stress peaks at 412 MPa, past its yield strength of 250 MPa", "role": "failed"},
+    {"text": "The part moves 1.67 mm under this load, past the 1 mm it is allowed.", "role": "line"},
 ]  # fmt: skip
 
 

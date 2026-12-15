@@ -6615,14 +6615,35 @@ def _quantity_text(value, unit) -> str:
     return "%.3g %s" % (value, unit) if unit else "%.3g" % value
 
 
+# How many findings a legend lists one by one under its verdict, beyond what its
+# material row says; the rest are counted and left to 'pc cae <analysis>'.
+LEGEND_FINDINGS = 3
+
+# The severities a legend draws as a failure; any other finding is a line of
+# its own in the ordinary ink, under the same "Failed" - every finding is a
+# "no" ('pc cae' exits 1 on any), and the colour tells the worst from the rest.
+_SEVERE = ("error", "critical")
+
+
+def _finding_order(finding) -> int:
+    """Where a finding goes among the others: errors first, then warnings, then the rest, as 'pc cae' ranks them."""
+    return {"error": 0, "critical": 0, "warning": 1, "info": 2}.get(str(finding.get("severity", "")).lower(), 1)
+
+
 def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementation) -> list:
     """The rows of the legend of a picture of one scenario's result (5.1), as PartCAD says them.
 
-    What it is of, the verdict 'pc cae <analysis>' gives - passed, or failed with
-    how many findings and the worst - and where a finding carries the numbers,
-    whether the material failed, naming it, its limit and the peak; and that it
-    held, where a material is named and nothing passed its limit. Nothing is said
-    that the run did not say.
+    What it is of; the verdict 'pc cae <analysis>' gives - passed, or failed
+    and with how many findings; where a finding carries the numbers, whether the
+    material failed, naming it, its limit and the peak, and that it held where a
+    material is named and nothing passed its limit; and then every finding no row
+    above says, worst first, by what it says and nothing else - no severity word,
+    which is a log's - the first few of them, and how many more.
+
+    Every finding is said once. The one the material row says is not said again
+    in its own words beside it (a picture said the part yields twice, once as the
+    worst finding and once as the material failing), and two findings that say
+    the same are one line. Nothing is said that the run did not say.
     """
     rows = [{"text": "%s - %s" % (path, scenario.title), "role": "title"}]
     if scenario.desc:
@@ -6632,27 +6653,18 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
     if not findings:
         rows.append({"text": "Passed: %s found nothing to report" % scenario.title, "role": "passed"})
     else:
-        order = {"error": 0, "critical": 0, "warning": 1, "info": 2}
-        worst = sorted(findings, key=lambda f: order.get(str(f.get("severity", "")).lower(), 1))[0]
         rows.append(
-            {
-                "text": "Failed: %d finding%s; the worst: %s %s"
-                % (
-                    len(findings),
-                    "" if len(findings) == 1 else "s",
-                    str(worst.get("severity") or "warning").upper(),
-                    worst.get("message", ""),
-                ),
-                "role": "failed",
-            }
+            {"text": "Failed: %d finding%s" % (len(findings), "" if len(findings) == 1 else "s"), "role": "failed"}
         )
     material = shape.get_material(ctx)
     named = getattr(material, "name", None) if material is not None else None
     yielded = [
         f for f in findings if f.get("kind") == "yield" and f.get("peak") is not None and f.get("threshold") is not None
     ]
+    said = []
     if yielded:
         found = yielded[0]
+        said.append(found)
         rows.append(
             {
                 "text": "Material failed: %s - %s peaks at %s, past its yield strength of %s"
@@ -6675,6 +6687,24 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
                 "text": "Material held: %s, yield strength %s%s"
                 % (named, _quantity_text(material.yield_strength, "Pa"), peak),
                 "role": "passed",
+            }
+        )
+    # The rest, worst first, each by its own words once.
+    listed, seen = [], set()
+    for finding in sorted((f for f in findings if not any(f is s for s in said)), key=_finding_order):
+        severity = str(finding.get("severity") or "warning").lower()
+        # As 'cae' normalized it: every finding has a message by now.
+        message = " ".join(str(finding.get("message") or finding).split())
+        if message in seen:
+            continue
+        seen.add(message)
+        listed.append({"text": message, "role": "failed" if severity in _SEVERE else "line"})
+    rows.extend(listed[:LEGEND_FINDINGS])
+    if len(listed) > LEGEND_FINDINGS:
+        rows.append(
+            {
+                "text": "and %d more: 'pc cae %s' lists every one" % (len(listed) - LEGEND_FINDINGS, analysis),
+                "role": "note",
             }
         )
     return rows
@@ -6858,9 +6888,18 @@ def run_legend(pc, result, plugin_label) -> dict:
     elif result.passed:
         rows.append({"text": "Validation held", "role": "passed"})
     else:
-        rows.append(
-            {"text": "Validation failed%s" % (": " + result.problem if result.problem else ""), "role": "failed"}
-        )
+        # What went wrong, without the object and the simulation it names for a
+        # log: the title says both, and a sheet that said them again in red
+        # under it said its error twice.
+        from partcad import simulation as pc_simulation
+
+        problem = " ".join(str(result.problem or "").split())
+        prefix = pc_simulation.validation_problem_prefix(result.object_name, declaration.name)
+        if problem.startswith(prefix):
+            text = "Validation " + problem[len(prefix) :]
+        else:
+            text = "Validation failed" + (": " + problem if problem else "")
+        rows.append({"text": text, "role": "failed"})
     if declaration.validation:
         rows.append({"text": "Criteria: %s" % " ".join(str(declaration.validation).split()), "role": "line"})
     simulated = None

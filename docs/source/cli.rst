@@ -1327,10 +1327,12 @@ Object commands
 
   ``png`` and ``jpeg`` are **the result with its legend** beside it (5.1 of the design record): what it is of
   -- the part, the scenario and its ``desc``, the implementation that ran it, as ``<nickname> (<package>:<type>)``
-  -- and the verdict ``pc cae <analysis>`` gives: passed, or failed with how many findings and the worst of
-  them. Where a finding carries its numbers -- a part that yields, from a solver using PartCAD's verdicts --
-  it also says the material failed, naming the material, its yield strength and the peak; where the part
-  names a material and nothing passed its limit, that the material held. It says nothing the run did not:
+  -- and the verdict ``pc cae <analysis>`` gives: passed, or failed with how many findings. Where a finding
+  carries its numbers -- a part that yields, from a solver using PartCAD's verdicts -- it says the material
+  failed, naming the material, its yield strength and the peak; where the part names a material and nothing
+  passed its limit, that the material held. Under that come the other findings, worst first, each once and
+  in its own words -- the three worst, and how many more ``pc cae <analysis>`` lists -- so a part that yields
+  is said to yield once, as its material failing. It says nothing the run did not:
   a result coloured on PartCAD's scale gets a colour bar, low to high, with numbers at its ends only where the
   result says what they are of and in which unit -- which no solver says yet -- and a result that says nothing
   of its colours gets none. **The colours are the solver's, drawn unlit**: a pixel inside a face is the colour

@@ -284,9 +284,10 @@ def test_the_legend_of_a_part_loaded_past_its_yield_says_the_test_and_the_materi
     assert _joined(result, "title") == "//:bracket - FEA 'loaded'"
     assert "The hook loaded with five kilograms" in _joined(result, "subtitle")
     assert "Analysed by Fixture solver (//:fea)" in _joined(result, "subtitle")
-    failed = _joined(result, "failed")
-    assert failed.startswith("Failed: 1 finding; the worst: ERROR The part yields under this load")
-    assert "Material failed: steel - von Mises stress peaks at 412 MPa, past its yield strength of 250 MPa" in failed
+    assert _texts(result, "failed") == [
+        "Failed: 1 finding",
+        "Material failed: steel - von Mises stress peaks at 412 MPa, past its yield strength of 250 MPa",
+    ]
     assert _joined(result, "passed") == ""
 
 
@@ -310,8 +311,68 @@ def test_a_finding_without_numbers_says_the_verdict_and_nothing_of_a_material(so
     monkeypatch.setattr(Shape, "get_material", lambda shape, ctx, quiet=True: None)
     _render(session, format="png", scenario="loaded")
     (result,) = answers
-    assert _joined(result, "failed") == "Failed: 2 findings; the worst: WARNING the mesh is coarse"
+    assert _texts(result, "failed") == ["Failed: 2 findings"]
+    assert _texts(result, "line") == ["the mesh is coarse", "a note"]
     assert not [text for text in _texts(result) if text.startswith("Material")]
+
+
+# Each finding said once (the owner, on the pictures of stage 4: "the error
+# message is duplicated: that's a bad user experience"). The overloaded
+# cantilever said the part yields twice - once as the worst finding, ERROR and
+# all, and once as the material failing - and nothing of the displacement.
+
+MOVES = {
+    "severity": "warning",
+    "message": "The part moves 1.67 mm under this load, past the 1 mm it is allowed.",
+    "where": "peak displacement",
+}
+
+
+def _steel(monkeypatch):
+    monkeypatch.setattr(
+        Shape, "get_material", lambda shape, ctx, quiet=True: type("M", (), {"name": "steel", "yield_strength": 250e6})
+    )
+
+
+def test_the_finding_the_material_row_says_is_not_said_again_and_the_others_are_said_once(solver, answers, monkeypatch):
+    session, fake, _renders = solver
+    fake.findings = [MOVES, YIELDS]
+    _steel(monkeypatch)
+    _render(session, format="png", scenario="loaded")
+    (result,) = answers
+    texts = _texts(result)
+    assert texts[-3:] == [
+        "Failed: 2 findings",
+        "Material failed: steel - von Mises stress peaks at 412 MPa, past its yield strength of 250 MPa",
+        "The part moves 1.67 mm under this load, past the 1 mm it is allowed.",
+    ]
+    assert [text for text, said in _rows(result) if said == "line"] == [MOVES["message"]]
+    assert not [text for text in texts if "yields under this load" in text]
+    assert not [text for text in texts if "ERROR" in text or "WARNING" in text]
+    assert sum("412 MPa" in text for text in texts) == 1
+
+
+def test_findings_are_listed_worst_first_each_once_and_a_few_of_them(solver, answers, monkeypatch):
+    session, fake, _renders = solver
+    fake.findings = [
+        {"severity": "info", "message": "a remark"},
+        {"severity": "warning", "message": "the mesh is coarse"},
+        {"severity": "error", "message": "the solver diverged"},
+        {"severity": "warning", "message": "the mesh  is\ncoarse"},
+        {"severity": "warning", "message": "a fourth thing"},
+        {"severity": "warning"},
+    ]
+    monkeypatch.setattr(Shape, "get_material", lambda shape, ctx, quiet=True: None)
+    _render(session, format="png", scenario="loaded")
+    (result,) = answers
+    rows = _rows(result)
+    verdict = [text for text, _ in rows].index("Failed: 6 findings")
+    assert rows[verdict + 1 :] == [
+        ("the solver diverged", "failed"),
+        ("the mesh is coarse", "line"),
+        ("a fourth thing", "line"),
+        ("and 2 more: 'pc cae fea' lists every one", "note"),
+    ]
 
 
 def _bbox(mask):
@@ -655,6 +716,17 @@ def test_a_validation_that_did_not_hold_is_what_the_sheet_says_and_no_failure_of
     assert answer["failed"] == []
     (result,) = answers
     assert _joined(result, "failed") == "Validation failed"
+
+
+def test_a_validation_that_could_not_be_evaluated_is_said_once_without_the_names_the_title_says(simulated, answers):
+    session, _runs_file = simulated
+    project = session.partcad_ctx.get_project("//sim")
+    project.config_obj["parts"]["block"]["qual"]["sim"]["stays"]["validation"] = "nope > 1"
+    answer = _sim_render(session, format="png")
+    assert answer["failed"] == []
+    (result,) = answers
+    assert _texts(result, "failed") == ["Validation could not be evaluated: NameError: name 'nope' is not defined"]
+    assert not [text for text in _texts(result) if "the 'validation' of the simulation" in text]
 
 
 def test_no_legend_leaves_the_sheet_without_its_legend(simulated):
