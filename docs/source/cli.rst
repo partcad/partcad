@@ -880,7 +880,22 @@ Object commands
   **A recording is from one viewpoint, at one size**, fixed when the run was asked for (by the scene's own
   ``render: png:`` -- see :doc:`/digital_thread/lifecycle/simulation`). So ``--view``, ``--viewport-origin``, ``--viewport-up``,
   ``--turn``, ``--section``, ``--style`` and ``--background`` are refused before anything runs, saying which
-  viewpoint it is from; ``--size`` scales what was recorded. It takes the object, ``-a``, ``-S``, ``-f``,
+  viewpoint it is from; ``--size`` scales what was recorded.
+
+  **A run whose plugin writes its poses** (``feed: poses`` on its ``simulation:`` declaration, as
+  ``partcad-sim-mujoco`` and ``partcad-sim-gazebo`` do) is drawn by PartCAD itself, from where every body was frame by
+  frame, so none of that is refused: any viewpoint, any size, any moment, any stretch, and ``-t glb`` -- the run as an
+  animated glTF, its geometry once and each body moved by its poses, with no credit line and no legend::
+
+      pc qual sim render -f climbs -t webm :rover                          # drawn by PartCAD, as the run goes
+      pc qual sim render -f climbs -t png --view front --at 2.5 :rover     # another look; nothing runs again
+      pc qual sim render -f climbs -t glb :rover                           # the run as an animated glTF
+
+  The frames are kept in the cache under the run's key, so another look at the same run runs nothing, and the
+  scene's own viewpoint aims the run's pictures as it aims the design's. A video is drawn as the run goes and
+  written as it grows -- a run that fails, times out or is stopped leaves the video of what ran -- wherever the
+  sandbox shares this machine's files; one that is sent its files (``useDockerRemote``, the ``remote`` sandbox)
+  draws it once the run is over. A run read back from the cache is drawn straight away. It takes the object, ``-a``, ``-S``, ``-f``,
   ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``simulation:
   render:`` the file type is also read from. Each is written as ``<object>.<simulation>.<extension>`` -- with
   ``--at``, ``<object>.<simulation>.<at>.<extension>`` -- under ``-O`` or the current directory: the daemon sends

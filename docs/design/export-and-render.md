@@ -12,8 +12,8 @@ settled in review and is not built; **proposed** is written here and not agreed 
 *Unverified* marks a claim that could not be confirmed from a primary source.
 [Section 16](#16-decisions-taken-in-review) lists what the review decided, and
 [section 18](#18-open-questions) says that nothing is still open. **Approved for implementation**, a stage of
-[section 17](#17-roadmap) at a time with a review between stages; stage 1 - the commands - is implemented on the
-branch this record is on.
+[section 17](#17-roadmap) at a time with a review between stages; stages 1 to 5 - the commands to the feeds - are
+implemented on the branch this record is on.
 
 ## Contents
 
@@ -450,6 +450,32 @@ reaches PartCAD have to work, as for every other caller of `partcad_utils.contai
 A new `partcad_utils.feed` holds what the two ends agree on - the spool's layout, the manifest, the events - for the
 reason `timeouts` and `staging` are there.
 
+**Built in stage 5**, both ways as proposed:
+
+- *Spool and collect.* The spool is a directory under the state directory's `cache/feeds/`, named in the request
+  (`feed_spool`), held open through no link and emptied as it is read (`partcad.feeds`). `container_service`
+  (protocol 6) answers `collect` while `execute` runs, with the bytes of each new file, and removes what it hands
+  over; `remote_sandbox` and `partcad-service-remote-docker` forward it. A plugin writes with `feed.Producer` (the
+  sandbox's byte-identical copy of `partcad_utils.feed`): a manifest first - the bodies, what the exporter added,
+  the step, the gravity, the length - then `frame-%08d.json`, each written whole and renamed.
+- *Frames in the cache.* Each frame is an entry of the artifact cache under the run's key and its number; the first
+  and the last state stay in the record. A render that misses a frame runs the simulation again, as any miss does.
+- *Events.* `live: true` on `qual.sim.render` asks for `feed_start` (the manifest), `feed_frame` (its number, its
+  time and its poses, in the event), `feed_video` (a piece of the growing file, at most 256 KiB, at its offset) and
+  `feed_end` (how many frames, and the error of a run that failed), as `log` notifications marked the way the
+  timeout window's markers are, so an older client passes them over. A run served from the cache tells a live
+  client nothing: there is no run to watch.
+- *The fuser beside the producer*, where the renderer shares this machine's files (`record_render.fuses_live`): VP8
+  and VP9 are encoded with no frames held back and written to an unbuffered file (`video_encode`'s `live`), so the
+  file grows as the run goes and is sent to the client as it grows. A run that fails, times out or is cancelled
+  leaves the video of what ran, and its error says how long that is. **Where the renderer is sent its files** - the
+  `docker` sandbox in `upload` mode, the `remote` sandbox, a container - the frames are still live, as events, but
+  the video is drawn once the run is over and arrives with the answer. Collecting the growing file as the spool is
+  collected is what would lift that; it is not built.
+- Found on the way: each feed event crossed `logging`, where Sentry's integration took every one as a CRITICAL
+  record and serialised it - some 10 ms a frame, 17 s for a minute's run. The events go to the forwarding hook
+  directly now, and the timeout window's markers are dropped before Sentry, as the process and action markers were.
+
 ### 4.4 Fusers
 
 A fuser is a `render:` file type that takes frames:
@@ -466,6 +492,14 @@ the recording's frame at a time (refused past its end, with its length), and a v
 to `--from`/`--to` and encodes it again (`render_run.py`). The unlit mode is built too (`raster_scene.ColouredMesh`,
 `draw_unlit`), for a result; posing is stage 5's.
 
+Built in stage 5, from 3D frames: **posing** (`raster_scene.Scene.posed`: a body is moved by its pose now times the
+inverse of its pose at rest, the pose of its `kinematics` frame, in millimetres), so `png` and `jpeg` at `--at`, a
+video over `--from`/`--to`, and `glb` are drawn from the run's frames from any viewpoint, at any size, without
+running it again (`run_render.py`, `builtin/render/run_poses.py`, `run_glb.py`). The ground plane and what else the
+manifest says the exporter added are drawn too. A viewpoint and a size are in no run's key; what moved, once, is the
+wrappers' source key (the new `feed.py`), the run key of every plugin that says `feed: poses`, and `render_run.py`'s
+`CACHE_VERSION` (3). A plugin that writes no poses is drawn from its pictures and its recording, as in stage 4.
+
 Drawing a 3D frame is `raster_scene`, with two additions the prototypes found small
 ([section 14](#14-prototypes-what-was-run-and-measured)): **posing** - moving groups of triangles relative to each
 other and lighting them again, where today only the camera moves - and an **unlit** mode for a mesh whose colours are
@@ -476,7 +510,9 @@ renderer, and one piece of code draws it for every plugin.
 
 **Animated glTF is built in** (decided): `glb`, in `//builtin/render`, is the 3D video the Digital Thread plays.
 three.js plays glTF animations, and the 3D view already loads glTF. A rigid-body run is tiny in it - poses, not
-geometry.
+geometry. Built in stage 5: `pc qual sim render -t glb`, the geometry once, a node per body, a translation and a
+rotation channel per body from its poses, with no credit line and no legend - a minute's run of two blocks is
+95 KB, 1,502 keys a channel.
 
 **MPEG V-DMC** (ISO/IEC 23090-29, video-based dynamic mesh coding) is the general case - a mesh whose points, and even
 whose connectivity, change every frame - and the interchange format for volumetric video. What was established:
@@ -1012,6 +1048,13 @@ Method names mirror the commands, as the registry says they do:
   one `{stem, whole: false, files: [{name, content}]}` per run, and `extension` - so a client writes a render as it
   writes an export, and no daemon path goes in or out; every file a type wrote is in `files`. The MCP `execute`
   reaches both; their curated tools are stage 8's.
+- Built in stage 5: `qual.sim.render` takes `live`, and draws a run whose plugin says `feed: poses` from its frames
+  - `--view` and the rest of the viewpoint, `--size`, `--from`/`--to`, `glb` - running it only where its key is not
+  cached ([4.3](#43-a-feed-is-live-and-its-frames-live-in-the-cache)). Every file an answer hands out - an export's
+  kept files, a render, the pictures and the recording of `qual.simulate` - is sent from its file
+  (`framing.FileAttachment`): opened when the answer is made, read as the frame is written, a segment to a client
+  that reads attachments and streamed base64 to any other, so the daemon holds none of them whole. The client still
+  reads a whole frame before it writes it, which is why `exportMaxSize` still bounds what one request hands out.
 - `render.objects`, `render.inline`, `render.formats` and `export.part|assembly|scene` stay, answering as they do
   today - but that `export.part|assembly|scene` write the export of an `svg` or a `dxf` and nothing with the credit
   line, as `pc export` does, and `render.objects` and `render.inline` take `as_export` for it (the MCP `export`
@@ -1114,6 +1157,16 @@ resolved it.
 | Its own drawing | `Look`, `Film` and `snapshot_raster.py` stay as the fallback until its `partcad:` floor passes the release that draws; then about 1,300 lines and their tests go. | The same file, the same fate. |
 | Also | The manifest says what the exporter added to the scene - a ground plane, a light, a height field - so that the core draws what the engine saw. | The image is pinned (it is `:latest` today); joint states are aligned to each frame. |
 | Size | medium | medium to large |
+
+Built in stage 5, on each plugin's branch of the same name. **MuJoCo**: the poses and each hinge's and slider's
+position, written where `Film.watch` copies poses, whether or not a video was asked for; a manifest naming the ground
+plane (its origin and normal), the lights and the height fields; the kept `mjcf` carries the step and the gravity the
+run used (`ran_with`) - where it starts is the file's `start` keyframe already. **Gazebo**: the world that runs is a
+copy of the one exported (`run_world`), which is left as the exporter wrote it; with a record the copy is kept under
+a stable name, `<world>.run.world`, with the files it names and the names sidecar (`world`), and the server's log
+(`log`), the server then started at `-v 3` with both of its streams read into it; each pose message is a frame where
+one is due, the joints aligned to its instant; the pacing `samples` has is extended to the feed's rate; the image is
+pinned by the digest of its manifest list. Both keep their own drawing as the fallback for a PartCAD from before.
 
 ### 11.3 The solver packages
 
@@ -1373,7 +1426,8 @@ Each stage starts when the review of the one before it says so.
 | `test_upgrade_never_touches_the_package_graph` ran `pc upgrade`'s real hook, which stops every PartCAD daemon of the user in every state directory: three daemons alive, that one test run, none alive, and an export in flight died with "the PartCAD service closed the connection" (found in the review of stage 3 part A) | `tests/partcad_cli/unit/test_upgrade.py` | 3 |
 | Stage 3 part A was said, in its commits and its documentation, to change no cache key ("in no cache key", "asked as it always was"); every analysis's and simulation's key moved, once (found in the review of part A) | this record, 3.2 | 3 |
 | A solver that answered NaN passed every limit: each package compares with `>` or `<`, and a NaN compares false - but Elmer's thermal and dynamic checks are written the other way round and failed it, with "nan C" in the sentence. Decided in the review of stage 3 part A: a measured value that is not finite is an ERROR of its own, "its answer cannot be judged", whether a limit is set or not, naming no `limit`, written as plain JSON (`cae_support.cannot_judge`); a limit that is not finite is compared as the packages compare it, a NaN or an infinite ceiling judging nothing. A deliberate change of verdict, made in every package as it moves onto the shared verdicts (part B) | `cae_support`; the six solver packages | 3 |
-| An export's files cross in the daemon's memory: `framing.encode_message` writes an attachment from the bytes it is handed, so the daemon reads every kept file it hands out first, and one export is bounded by `exportMaxSize` (2 GB unless set), refused by its size before anything is read (found in the review of stage 3 part A). Sending an attachment from its file is not a change of `framing` alone: the socket, named-pipe and stdio writers each write a segment as bytes, a peer that reads no attachments is sent base64 inside one JSON body, and the client reads a whole frame before it writes - each would have to stream. The stage that sends files of that size - frames and recordings out of a run - is the one that needs it | `partcad_utils.framing`, `transport/stdio.py`, `win_pipe.py`, `partcad_client.client` | 5 |
+| An export's files cross in the daemon's memory: `framing.encode_message` writes an attachment from the bytes it is handed, so the daemon reads every kept file it hands out first, and one export is bounded by `exportMaxSize` (2 GB unless set), refused by its size before anything is read (found in the review of stage 3 part A). Sending an attachment from its file is not a change of `framing` alone: the socket, named-pipe and stdio writers each write a segment as bytes, a peer that reads no attachments is sent base64 inside one JSON body, and the client reads a whole frame before it writes - each would have to stream. The stage that sends files of that size - frames and recordings out of a run - is the one that needs it. Built in stage 5 on the daemon's side (`framing.FileAttachment`, [section 9](#9-the-daemon-and-the-mcp-server)): the socket, named-pipe and stdio writers read a file as they send it, and base64 is streamed into the body; the client still reads a whole frame before it writes, so `exportMaxSize` stays | `partcad_utils.framing`, `transport/stdio.py`, `win_pipe.py`, `partcad_client.client` | 5 |
+| Sentry took every feed event as a CRITICAL log record and serialised it, some 10 ms a frame; and the timeout window's markers reached Sentry as events, where the process and action markers are dropped before it (found in stage 5) | `src/partcad_utils/logging_remote_server.py`, `src/partcad_utils/telemetry_sentry.py` | 5 |
 | In `mount` mode a container bound no `type: local` dependency outside the home directory, the temporary one, the state directory, the installation and the workspace root: the wrapper was handed the package by path and failed with `FileNotFoundError` naming it, where `upload` mode, which sends the files, worked (found in stage 3 part B, running CalculiX from a checkout beside the workspace). Every package the context loaded from this machine's files is in the mount set now, for the `docker` sandbox, KiCad and a plugin's `container:` alike (`container_mounts.package_paths`), read again before every command because a context loads packages as it is asked for them; a set that grew is a container of its own under a name of its own, replacing none, and in a dev container a package on none of its mounts is refused by name | `src/partcad/container_mounts.py`, `src/partcad/runtime_python_docker.py` | 3 |
 | A run that kept none of the type asked for - one its implementation or plugin keeps, and that this run did not write or none of which can be handed out - was "said, not failed": `pc qual sim export -t video` on a run that recorded none exited 0, having written nothing, with one WARNING (found in the review of stage 3 part B). A command that wrote nothing of what it was asked for has failed: the run is said once, at ERROR, with why, and named under `failed`, and the command exits 1 after writing what the other runs kept - both commands; nothing is said of a type nobody asked for. And a simulation that could not run under `pc qual sim export` was said only at DEBUG (the export asks the run not to report, to keep the validation's verdict out), so "the log above says why" pointed at nothing: the export says it at ERROR itself | `src/partcad_service_json_rpc/core/operations.py` (`cae_export`, `qual_sim_export`), `src/partcad/records.py`, `docs/source/cli.rst`, `docs/source/config_output.rst` | 3 |
 | A record's path swapped for a link while its run had it still reached the link's target: a cache hit emptied the record through no link and then put the cached files back by its path (`cache_artifacts._destination`, `realpath`), so a process the implementation left behind looping `rmdir; symlink(victim, rec)` had the victim's files overwritten - and every other step re-opened the record by path as well, though it was said to be "opened once" (found in the re-check of stage 3). A run now opens its record once, through no link (`records.Opened`, a string that is its path and holds the descriptor), from before it is emptied until whoever asked for the run has read it; emptying, the cache's restore (placed relative to the descriptor, `cache_artifacts._HeldStaging`), the model going in, the store and every read go through that descriptor; and a record whose path no longer names that directory, by device and inode, when it is stored or handed out is neither. Windows has no `dir_fd` and is its path there, a known limit. A link or a directory at `<record>.lock` is removed and the lock made anew, never followed | `src/partcad/records.py`, `cache_artifacts.py`, `shape.py`, `simulation.py`, `src/partcad_service_json_rpc/core/operations.py` | 3 |

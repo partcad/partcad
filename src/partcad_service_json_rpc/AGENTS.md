@@ -584,6 +584,26 @@ ways of delivering one file are two ways to get it wrong, and attachments serve 
 local one. No request carries a file yet; the daemon's readers take attachments all the same, but a client
 would have to learn whether its daemon does before sending one.
 
+**A file handed out is sent from its file.** An export's kept files, a render, and the pictures and the recording
+of `qual.simulate` are each a `framing.FileAttachment` in the answer: a descriptor opened when the answer is made,
+read a chunk at a time as the frame is written -- a segment, or base64 streamed into the body for a client that
+reads no attachments -- so the daemon never holds one whole. The socket and named-pipe writers queue it as it is
+and read it as they send it (`takes_pieces`); a file found short by then cannot be written whole, and the
+connection is dropped saying why. A test that calls such a method in its own process reads the answer through
+`tests/partcad/unit/handed_out.py`, which is what a client would have been sent.
+
+### A run's feed is told as it goes
+
+`qual.sim.render` with `live: true`, for a run whose plugin says `feed: poses`, tells the request's notification
+stream of the run as it goes (`partcad_utils.feed`): `feed_start` with the manifest, `feed_frame` for each frame --
+its number, its time and its poses, in the event -- `feed_video` for each piece the video being drawn grew by (at
+most 256 KiB, base64, at its `offset`), and `feed_end` with how many frames there were and the error of a run that
+failed. They travel as `log` notifications marked as the timeout window's are, so a client from before them passes
+them over, and `partcad_utils.logging_remote_server` hands them to the forwarding hook directly: through `logging`,
+Sentry took each one as a CRITICAL record. A run read back from the cache tells nothing; there is no run to watch.
+A video is told as it grows only where its renderer shares this machine's files; elsewhere the frames are told and
+the video comes with the answer.
+
 ### An assembly is built in two phases
 
 An assembly is built out of other assemblies, and building one of those can take minutes. Done inside the

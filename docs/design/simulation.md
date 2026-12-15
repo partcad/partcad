@@ -158,8 +158,20 @@ recorded as one file (`format`, `file`, `fps`, `width`, `height` and the same vi
 The plugin may write artifacts into the run directory it is handed. It returns `{success, before, after, ...}`, and
 `snapshots` (`{"before": <file>, "after": <file>}`) and `video` (`<file>`), each naming a file in the run directory, for
 what it drew (`collect_snapshots`, `collect_video`); `wrapper_simulate.py` refuses a success that lacks `before` or
-`after` as objects. The pictures and the video are the plugin's to draw today; `docs/design/export-and-render.md`
-moves them into the core, out of the run's key.
+`after` as objects.
+
+**A plugin that says `feed: poses` draws nothing (built, export-and-render stage 5).** Its request carries no
+`snapshot` and no `video`, and neither a viewpoint nor a size is in its run's key. It carries `feed` instead -
+`{"spool", "kind": "poses", "rate"}`, 25 frames a second unless asked otherwise - and `feed_spool`, the directory the
+plugin writes into with `feed.Producer` (the sandbox's copy of `partcad_utils.feed`): a `manifest.json` first, naming
+the bodies, what the exporter added (`plane`, `light`, `heightfield`, `sky`), the step, the gravity and the length
+of the run; then each `frame-%08d.json` as the run reaches its instant - its time, each body's `pos` (mm) and `quat`
+(`w x y z`) as `before` and `after` give them, and the joints where the engine has them - each written whole and
+renamed. PartCAD takes each frame while the plugin runs (in `upload` mode by asking the container's service to
+`collect`) and keeps it in the cache under the run's key and its number, then draws the run itself
+(`docs/design/export-and-render.md`, 4.3). A PartCAD from before feeds asks for pictures and a video, and a plugin
+keeps drawing them for it: its own drawing stays as the fallback until its `partcad:` floor passes the release that
+draws.
 
 What is *inside* `before` and `after` is the plugin's vocabulary, and PartCAD neither reads nor validates it. The two
 plugins PartCAD maintains share one, so that a validation reads the same against either:
