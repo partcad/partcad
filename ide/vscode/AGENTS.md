@@ -1277,8 +1277,11 @@ package, an ASSY file the scene or the assembly its package declares with it as 
 usually shown that already; what it is for is the user going from editor to editor while the panel stays on whatever
 was shown last. Which object a file is, is looked up in the Explorer's listings (`objectsReadFrom`, the package found
 as an ASSY link finds it), not asked of the daemon: `inspect.file` shows what it finds without selecting the row or
-remembering it as the object on screen, and finds nothing for a `partcad.yaml`. The row's own command runs with
-`keepEditor` (`showRow`), because the file is open already and the inspection would open it again in the first column.
+remembering it as the object on screen, and finds nothing for a `partcad.yaml`. The package is listed again first
+(`ensureListed(pkg, true)`): the tree keeps a listing until the package is reloaded, and the declaration the user is
+looking for may have been added or edited and saved since, which `list.all` reads before it answers. The row's own
+command runs with `keepEditor` (`showRow`), because the file is open already and the inspection would open it again in
+the first column.
 A file several declarations read from -- one ASSY file declared twice, with other parameters -- asks which
 (`chooseObject`), scenes first as `inspect.file` looks; the workspace's own package has no row and is shown in the
 panel alone (`PartcadViewer.showPackage`), as `partcad.openPackageFolder` shows a package the Explorer does not list.

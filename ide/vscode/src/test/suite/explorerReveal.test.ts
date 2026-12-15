@@ -106,15 +106,17 @@ function workspace(root: string) {
         home: '//pub/examples',
         rootConfig: { name: '//pub/examples', path: files.root },
     });
-    // What 'partcad.loadPackageContents' does, without a daemon.
-    explorer.ensureListed = async (name: string) => {
-        if (!(name in explorer.packages) && name in listings) {
-            (explorer.packages as Record<string, unknown>)[name] = listings[name];
+    // What 'partcad.loadPackageContents' does, without a daemon: a copy of
+    // the listing, so that a change to 'listings' is seen only once the
+    // package is listed again.
+    explorer.ensureListed = async (name: string, again: boolean = false) => {
+        if ((again || !(name in explorer.packages)) && name in listings) {
+            (explorer.packages as Record<string, unknown>)[name] = JSON.parse(JSON.stringify(listings[name]));
             loaded.push(name);
         }
         return name in explorer.packages;
     };
-    return { explorer, loaded, files };
+    return { explorer, loaded, files, listings };
 }
 
 /** The host a link is followed with, around ``explorer``, recording what it selects and showing nothing. */
@@ -369,6 +371,20 @@ suite('Opening what an editor has open in the Digital Thread', () => {
         ]);
         assert.deepStrictEqual(await explorer.objectsReadFrom(files.loose), []);
         assert.deepStrictEqual(await explorer.objectsReadFrom(path.join(directory, 'elsewhere.assy')), []);
+    });
+
+    test('an ASSY file is looked up in what its package declares now, not in what the tree listed', async () => {
+        const { explorer, files, listings } = workspace(directory);
+        const sub = listings['//pub/examples/sub'] as { assemblies: { name: string; item_path?: string }[] };
+        assert.deepStrictEqual(await explorer.objectsReadFrom(files.loose), []);
+        // Declared and saved since: the daemon lists the package as its partcad.yaml says now.
+        sub.assemblies.push({ name: 'loose', item_path: files.loose });
+        assert.deepStrictEqual(await explorer.objectsReadFrom(files.loose), [
+            { kind: ITEM_TYPE_ASSEMBLY, pkg: '//pub/examples/sub', name: 'loose' },
+        ]);
+        // And edited: 'robot' read from another file is no longer this file's.
+        sub.assemblies[0].item_path = files.arm;
+        assert.deepStrictEqual(await explorer.objectsReadFrom(files.robot), []);
     });
 
     test('an ASSY file shows its object as a click on the row does, and leaves the editor be', async () => {

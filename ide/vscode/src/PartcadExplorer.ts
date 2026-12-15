@@ -570,11 +570,14 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
 
     /**
      * Whether the package 'name' is listed, asking for its listing first if
-     * it is not: the listing arrives, as a notification, before the request
-     * that asked for it is answered (see 'listed').
+     * it is not -- or, with 'again', whether it is or not: the listing arrives,
+     * as a notification, before the request that asked for it is answered (see
+     * 'listed'). Asked again, it is what the package declares now: the daemon
+     * reads a 'partcad.yaml' saved since it last did before it lists it, where
+     * the tree keeps the listing it had until the package is reloaded.
      */
-    async ensureListed(name: string): Promise<boolean> {
-        if (!(name in this.packages)) {
+    async ensureListed(name: string, again: boolean = false): Promise<boolean> {
+        if (again || !(name in this.packages)) {
             await vscode.commands.executeCommand('partcad.loadPackageContents', name);
         }
         return name in this.packages;
@@ -789,10 +792,14 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
      * an assembly declared twice with other parameters -- and which one the user
      * has in mind is theirs to say. An instance of one with parameters
      * ('robot;size=2') is that object, and not listed again.
+     *
+     * The package is listed again first, whether the tree has it or not: the
+     * file's declaration may have been added or edited and saved since it was
+     * listed, and what is looked up is what the package declares now.
      */
     async objectsReadFrom(file: string): Promise<{ kind: string; pkg: string; name: string }[]> {
         const pkg = await this.packageOfFile(file);
-        if (pkg === undefined || !(await this.ensureListed(pkg))) {
+        if (pkg === undefined || !(await this.ensureListed(pkg, true))) {
             return [];
         }
         const items = this.packages[pkg];
