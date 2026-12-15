@@ -57,16 +57,27 @@ if command -v socat >/dev/null 2>&1; then
   # sandbox was told "-m venv" had succeeded while pip was still being
   # installed, and failed every install after it ("No module named pip"). Only
   # where this proxy is in use, which is wherever the host's socket is not ours
-  # to write -- GitHub's runners, and not a typical workstation -- and so for a
-  # long time only in CI (#727). Docker ends the stream when the command ends,
-  # so a long timeout costs nothing; it is a bound on a connection whose other
-  # side has gone, not a wait.
+  # to write: GitHub's runners, and a Linux workstation whose socket belongs to
+  # a "docker" group the container user is not in (#727). Docker ends the
+  # stream when the command ends, so a long timeout costs nothing; it is a bound
+  # on a connection whose other side has gone, not a wait.
+  #
+  # "setsid -f": a session of its own, with no controlling terminal, because
+  # the VS Code Dev Containers extension runs every lifecycle command on a
+  # pseudo-terminal. When this script exits, that terminal hangs up, and the
+  # kernel sends SIGHUP to the processes left on it. "nohup" does not protect
+  # socat from that: it only sets SIGHUP to "ignore", and socat installs a
+  # handler of its own over it, so it exited -- and deleted ${socket} on the
+  # way out, leaving no Docker in a container VS Code had started. The
+  # standalone @devcontainers/cli (CI, `devcontainer up`) uses no terminal,
+  # which is why only containers started from the editor lost it. sudo runs
+  # inside the new session, so it has no terminal either, and the sudoers
+  # "use_pty" default does not give socat one.
   sudo pkill -f "UNIX-LISTEN:${socket}" || true
   sudo rm -f "${socket}"
-  sudo nohup socat -t 86400 \
+  setsid -f sudo socat -t 86400 \
     "UNIX-LISTEN:${socket},fork,mode=660,user=$(id -u),group=$(id -g)" \
-    "UNIX-CONNECT:${host_socket}" </dev/null >/dev/null 2>&1 &
-  disown
+    "UNIX-CONNECT:${host_socket}" </dev/null >/dev/null 2>&1
 
   # socat needs a moment to bind before anything can connect.
   for _ in $(seq 1 50); do
