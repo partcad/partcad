@@ -35,7 +35,6 @@ sys.path.pop(0)
 sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
 import cae_section  # noqa: E402
 import cae_support  # noqa: E402
-
 import handed_out  # noqa: E402
 
 # The fixture solver and the record of what each render was asked, as 'test_record_renders.py' has them.
