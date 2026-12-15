@@ -767,6 +767,7 @@
         "export": { "$ref": "#/definitions/record-output-section" },
         "format": { "type": "string", "minLength": 1, "description": "The file type the scene is exported to before the plugin is started" },
         "formatOptions": { "type": "object", "description": "Export parameters for that conversion, e.g. 'static: false' to let the bodies move" },
+        "feed": { "enum": ["poses"], "description": "The feed the plugin writes: 'poses' - where each body is, frame by frame - from which PartCAD draws the run itself, from any viewpoint, at any size, afterwards ('pc qual sim render'). A plugin that says so is asked for no picture and no video" },
         "pythonVersion": { "type": "string", "minLength": 1 },
         "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
       },

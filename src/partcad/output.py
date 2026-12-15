@@ -440,10 +440,16 @@ RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NI
 # The same, for the 'simulation:' section. Both say how the scene reaches the
 # plugin rather than what the plugin is handed once it has it: 'format' is the
 # file type it is exported to, and 'formatOptions' the export parameters that
-# go with it (a physics simulation wants every body free to move, which is the
+# go with it ('feed', below, which feed it hands back) (a physics simulation wants every body free to move, which is the
 # opposite of what a scene means on its own). They configure the run, so they
 # are held out of the plugin's request for the same reason 'path' is.
-SIMULATION_KEYS = frozenset({"format", "formatOptions"})
+SIMULATION_KEYS = frozenset({"format", "formatOptions", "feed"})
+
+# Which feed a simulation plugin writes - 'feed: poses' - so that PartCAD asks it
+# for one and draws the run itself (see 'partcad.simulation.feed_of' and
+# 'partcad_utils.feed'). One of 'SIMULATION_KEYS': it says how the run is asked
+# for, as 'format' says how the scene reaches the plugin.
+FEED_KEY = "feed"
 
 # The same, for the 'qual:' section: 'subtype' says what the check produces
 # ('basic', 'topology' or 'other'), 'kinds' which kinds of object it can be asked

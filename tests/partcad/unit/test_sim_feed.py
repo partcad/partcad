@@ -76,7 +76,7 @@ def process(path, request):
 
 PACKAGE = sim_fixtures.PACKAGE.replace(
     "  boxed:\n",
-    "  feeding:\n    path: feeding_sim.py\n    format: stubfmt\n    feeds: [poses]\n  boxed:\n",
+    "  feeding:\n    path: feeding_sim.py\n    format: stubfmt\n    feed: poses\n  boxed:\n",
 ).replace(
     "          path: :stub\n          validation: after",
     "          path: :feeding\n          validation: after",
@@ -287,3 +287,27 @@ def test_a_sandbox_sent_files_hands_the_frames_over_while_the_plugin_still_runs(
     # Nothing of the feed is left on either side.
     assert os.listdir(os.path.join(ctx.user_config.internal_state_dir, "cache", "feeds")) == []
     assert not uploading.module._RUNNING
+
+
+def test_a_plugin_says_its_feed_once_and_it_is_no_parameter_of_it():
+    """'feed: poses' (docs/design/export-and-render.md, 8): one kind, of the kinds there are, held out of the request."""
+    import types
+
+    from partcad import output
+
+    assert simulation.feed_of(types.SimpleNamespace(config={"feed": "poses"})) == "poses"
+    for said in ("mesh", ["poses"], None, 3):
+        assert simulation.feed_of(types.SimpleNamespace(config={"feed": said})) is None
+    assert output.FEED_KEY in output.SIMULATION_KEYS
+
+
+def test_the_schema_takes_the_feed_there_is_and_refuses_another():
+    import jsonschema
+
+    from partcad.lint.all import get_partcad_schema
+
+    validator = jsonschema.Draft7Validator(get_partcad_schema())
+    good = {"simulation": {"mujoco": {"path": "s.py", "feed": "poses"}}}
+    bad = {"simulation": {"mujoco": {"path": "s.py", "feed": "mesh"}}}
+    assert not list(validator.iter_errors(good))
+    assert list(validator.iter_errors(bad))

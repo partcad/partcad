@@ -163,26 +163,24 @@ VIDEO_FILE = "video." + VIDEO_FORMAT
 # in real time.
 VIDEO_FPS = 25
 
-# Where a simulation plugin says which feeds it writes ('partcad_utils.feed'):
-# 'feeds: [poses]' on its declaration. A plugin that says so is asked for its
-# poses instead of pictures - PartCAD draws the run itself, from any viewpoint,
-# at any size, afterwards (docs/design/export-and-render.md, 4.2) - and the
-# viewpoint and the size leave the question its run is cached under.
-FEEDS_KEY = "feeds"
+# Where a simulation plugin says which feed it writes ('partcad_utils.feed'):
+# 'feed: poses' on its declaration (docs/design/export-and-render.md, 8). A
+# plugin that says so is asked for its poses instead of pictures - PartCAD draws
+# the run itself, from any viewpoint, at any size, afterwards (4.2) - and the
+# viewpoint and the size leave the question its run is cached under. Reserved
+# ('output.SIMULATION_KEYS'): it says how the run is asked for, and is no
+# parameter of the plugin.
+FEED_KEY = output.FEED_KEY
 
 # How many frames a simulated second a feed is asked for: a video's, so that a
 # video drawn from it plays the run in real time.
 FEED_RATE = float(VIDEO_FPS)
 
 
-def feeds_of(impl) -> tuple:
-    """The feeds a plugin says it writes, of the kinds there are: '("poses",)', or nothing."""
-    declared = (getattr(impl, "config", None) or {}).get(FEEDS_KEY)
-    if isinstance(declared, str):
-        declared = [declared]
-    if not isinstance(declared, (list, tuple)):
-        return ()
-    return tuple(kind for kind in pc_feed.KINDS if kind in declared)
+def feed_of(impl):
+    """The kind of feed a plugin says it writes, of the kinds there are ('poses'), or None."""
+    declared = (getattr(impl, "config", None) or {}).get(FEED_KEY)
+    return declared if isinstance(declared, str) and declared in pc_feed.KINDS else None
 
 
 # The sizes 'simulation.videoResolution' may name, and the one it is when it
@@ -981,7 +979,7 @@ async def run_async(
     ``viewport`` takes the pictures from somewhere else than the scene says
     (see 'snapshot_request'), and is a different question too.
 
-    A plugin that writes a poses feed ('feeds_of') is asked for it instead of
+    A plugin that writes a poses feed ('feed_of') is asked for it instead of
     pictures: its frames land in the cache as it runs ('partcad.feeds'), and
     ``listener`` is told of each batch and of the end - a live video, a client's
     events. Its question leaves the viewpoint and the size out: PartCAD draws
@@ -1056,7 +1054,7 @@ async def run_async(
             video = video_request(ctx, snapshot)
             # A plugin that writes its poses is asked for them instead: no
             # picture of its own, and no viewpoint or size in its question.
-            feeding = pc_feed.POSES in feeds_of(impl)
+            feeding = feed_of(impl) == pc_feed.POSES
             feed_question = None
             if feeding:
                 snapshot, video = None, None
