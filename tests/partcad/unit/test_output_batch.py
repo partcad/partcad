@@ -64,6 +64,14 @@ WRITE = textwrap.dedent("""
                 "%s in %s, argv %s, leaked %s"
                 % (request.get("say"), os.path.basename(os.getcwd()), sys.argv[1] == path, leaked)
             )
+        swap = request.get("swap_to")
+        if swap and not os.path.exists(swap + ".swapped"):
+            # Somebody else's code, once: the directory it was handed renamed
+            # away and a link to another put in its place.
+            open(swap + ".swapped", "w").close()
+            here = os.path.dirname(path)
+            os.rename(here, here + ".moved")
+            os.symlink(swap, here)
         return {"success": True, "files": []}
     """)
 
@@ -1002,3 +1010,31 @@ def test_a_sandbox_that_exchanges_files_is_sent_the_package_a_field_names_a_file
     (call,) = sandbox.calls
     assert "bracket.delta" in [os.path.basename(part) for part in call]
     assert output.PACKAGE_DIR_ARGUMENT not in call
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="links and descriptors")
+def test_an_output_directory_swapped_for_a_link_is_neither_read_nor_cached(batch, caplog):
+    """The user's output directory is held while a file type writes into it, and read back through what was opened.
+
+    A file type that renames the directory it was handed away and puts a link
+    to another in its place reached, before, a file of the other directory into
+    the cache: every later export of the object answered with it.
+    """
+    make, sandbox, out = batch
+    victim = out.parent / "victim"
+    victim.mkdir()
+    (victim / "bracket.alpha").write_text("VICTIM-SAMENAME")
+    ctx = make("swap: {path: write.py, extension: alpha, say: mine, swap_to: %s}\n" % victim)
+    out.mkdir()
+    part = ctx.get_part("//:bracket")
+    with pytest.raises(OSError, match="was replaced while 'bracket.alpha' was written into it: nothing of it is used"):
+        asyncio.run(part.render_async(ctx, "swap", output_dir=str(out)))
+    assert (victim / "bracket.alpha").read_text() == "VICTIM-SAMENAME"
+    # Put back as the user had it: the next export is written again, not read
+    # back from a cache that took the other directory's file.
+    os.remove(str(out))
+    os.rename(str(out) + ".moved", str(out))
+    asyncio.run(part.render_async(ctx, "swap", output_dir=str(out)))
+    assert sandbox.files_per_call() == [1, 1]
+    assert _read(out, "bracket.alpha").startswith("mine in package")
+    assert (victim / "bracket.alpha").read_text() == "VICTIM-SAMENAME"

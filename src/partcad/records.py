@@ -389,6 +389,88 @@ def opened(directory):
             record.close()
 
 
+class DirectoryReplaced(OSError):
+    """A directory held while code PartCAD ran wrote into it ('held_output') was something else by the time it was read."""
+
+
+class HeldOutput(Opened):
+    """A directory somebody named for a file to be written into - the user's output directory among them - held open.
+
+    Opened once, through no link at its last step, before code PartCAD runs is
+    handed its path, for as long as what is written into it is written and read
+    back ('held_output'): what PartCAD reads of it - into its cache, among
+    others - is read through what was opened, wherever the path points by then,
+    and 'still_there' says whether the path still names it. It is the caller's:
+    nothing here empties it, removes it, or makes anything in its place. A link
+    the caller's own path goes through is theirs, and is followed once, when it
+    is opened ('real').
+    """
+
+    def __new__(cls, path, fd, real):
+        self = super().__new__(cls, path, fd)
+        self.real = real
+        if fd is None:
+            # Where there is no descriptor, of the directory the path leads to,
+            # as 'still_there' asks it - not of a link of the caller's on the way.
+            try:
+                self.identity = _identity(os.lstat(real))
+            except OSError:
+                self.identity = None
+        return self
+
+    def still_there(self) -> bool:
+        if self.closed:
+            return False
+        try:
+            if _BY_DIRECTORY:
+                at = os.open(self.real, os.O_RDONLY | _DIRECTORY | _NOFOLLOW)
+                try:
+                    return _identity(os.fstat(at)) == self.identity
+                finally:
+                    os.close(at)
+            status = os.lstat(self.real)
+        except OSError:
+            return False
+        return stat.S_ISDIR(status.st_mode) and _identity(status) == self.identity
+
+
+@contextlib.contextmanager
+def held_output(directory):
+    """The directory 'directory', held while this lasts ('HeldOutput'); the one held already where one holds it.
+
+    Made where it is missing, as a file's directory is made for it. Anything
+    that holds it already - a record held open, a directory PartCAD made - is
+    what is yielded, and is held no more than it was.
+    """
+    directory = os.path.abspath(str(directory))
+    owner, _relative = holder(directory)
+    if owner is not None:
+        yield owner
+        return
+    os.makedirs(directory, exist_ok=True)
+    real = os.path.realpath(directory)
+    fd = os.open(real, os.O_RDONLY | _DIRECTORY | _NOFOLLOW) if _BY_DIRECTORY else None
+    held_ = HeldOutput(directory, fd, real)
+    token = _open_here.set({**(_open_here.get() or {}), directory: held_})
+    try:
+        yield held_
+    finally:
+        try:
+            _open_here.reset(token)
+        except ValueError:
+            _open_here.set({key: value for key, value in (_open_here.get() or {}).items() if value is not held_})
+        held_.close()
+
+
+def replaced(held_, what) -> DirectoryReplaced:
+    """What is raised of 'what' written into the directory 'held_' that something else took the place of."""
+    # No errno: the sentence is the whole of it, as a refusal is said.
+    return DirectoryReplaced(
+        "'%s' was replaced while %s was written into it: nothing of it is used, and nothing of it is cached"
+        % (held_, what)
+    )
+
+
 class Staged(Opened):
     """A directory PartCAD made for code it runs to write into, held through its descriptor from the moment it was made.
 

@@ -3418,32 +3418,62 @@ class Shape(ShapeConfiguration):
         # '_run_implementation_async' takes inside is passed straight through.
         async with self.locked():
             for indices in _rounds(outputs):
-                missing = []
-                for index in indices:
-                    output_ = outputs[index]
-                    result = await cache_artifacts.restore_files_async(cache, output_.artifact, output_.path)
-                    if result is not None:
-                        outcomes[index] = result
-                        continue
-                    output_.before = _file_identity(output_.path)
-                    missing.append(index)
-                if not missing:
-                    continue
-                answers = await self._run_implementations_async(ctx, [outputs[index] for index in missing])
-                for index, result in zip(missing, answers):
-                    outcomes[index] = result
-                    output_ = outputs[index]
-                    if output_.artifact is None or not isinstance(result, dict) or not result.get("success", False):
-                        # Only an answer is remembered (see 'partcad.cache_artifacts').
-                        continue
-                    if result.get(output.PROJECTION_FALLBACK_KEY):
-                        # Nor one drawn the second-best way after a crash: the
-                        # next time, the way asked for is tried again.
-                        continue
-                    written = self._written_besides(output_.impl, result, output_.path, output_.before)
-                    if written is not None:
-                        await cache_artifacts.store_files_async(cache, output_.artifact, result, output_.path, written)
+                with contextlib.ExitStack() as holds:
+                    await self._outputs_round_async(ctx, outputs, indices, outcomes, cache, holds)
         return outcomes
+
+    async def _outputs_round_async(self, ctx, outputs, indices, outcomes, cache, holds):
+        """One round of '_outputs_run_async': what the cache holds put back, the rest written, each stored.
+
+        The directory each file is written into - the user's output directory,
+        as often as not - is held from before anything is put into it until its
+        file is stored ('records.held_output'): an implementation is somebody
+        else's code, and can put a link to another directory in its place. What
+        is read back of it is read through what was opened, and a file whose
+        directory something else took the place of is neither handed out nor
+        cached ('records.replaced').
+        """
+        held = {}
+        for index in indices:
+            directory = os.path.dirname(os.path.abspath(outputs[index].path))
+            if directory not in held:
+                held[directory] = holds.enter_context(records.held_output(directory))
+
+        def swapped(output_):
+            directory = held[os.path.dirname(os.path.abspath(output_.path))]
+            if directory.still_there():
+                return None
+            return records.replaced(directory, "'%s'" % os.path.basename(output_.path))
+
+        missing = []
+        for index in indices:
+            output_ = outputs[index]
+            result = await cache_artifacts.restore_files_async(cache, output_.artifact, output_.path)
+            if result is not None:
+                outcomes[index] = swapped(output_) or result
+                continue
+            output_.before = _file_identity(output_.path)
+            missing.append(index)
+        if not missing:
+            return
+        answers = await self._run_implementations_async(ctx, [outputs[index] for index in missing])
+        for index, result in zip(missing, answers):
+            output_ = outputs[index]
+            outcomes[index] = result
+            problem = swapped(output_)
+            if problem is not None:
+                outcomes[index] = problem
+                continue
+            if output_.artifact is None or not isinstance(result, dict) or not result.get("success", False):
+                # Only an answer is remembered (see 'partcad.cache_artifacts').
+                continue
+            if result.get(output.PROJECTION_FALLBACK_KEY):
+                # Nor one drawn the second-best way after a crash: the
+                # next time, the way asked for is tried again.
+                continue
+            written = self._written_besides(output_.impl, result, output_.path, output_.before)
+            if written is not None:
+                await cache_artifacts.store_files_async(cache, output_.artifact, result, output_.path, written)
 
     def _written_besides(self, impl, result, final_filepath, before) -> Optional[list]:
         """What else one run wrote, as the implementation named it, or None if it cannot be said.
@@ -5282,49 +5312,57 @@ class Shape(ShapeConfiguration):
                     ctx=ctx,
                 )
             )
-            route = {"route": final_filepath}
-            result = None if materializing else await cache_artifacts.restore_async(cache, artifact, files=route)
-            if result is not None:
-                # Kept as JSON, with what it holds of geometry encoded: a
-                # print's printability answer carries its highlights.
-                result = shape_envelope.decode(result)
-            cached = result is not None
-            if not cached:
-                # In a directory of its own, nobody else writes the file:
-                # see 'own_directory'.
-                run = self._run_implementation_locked if own_directory else self._run_implementation_async
-                result = await run(ctx, impl, script, request, final_filepath)
+            # The directory the program is written into - the caller's, the
+            # user's own among them - held from before anything is put into it
+            # until it is stored and timed: read back through what was opened
+            # ('records.held_output'), and a program whose directory something
+            # else took the place of is neither handed out nor cached.
+            with records.held_output(os.path.dirname(os.path.abspath(final_filepath))) as held:
+                route = {"route": final_filepath}
+                result = None if materializing else await cache_artifacts.restore_async(cache, artifact, files=route)
+                if result is not None:
+                    # Kept as JSON, with what it holds of geometry encoded: a
+                    # print's printability answer carries its highlights.
+                    result = shape_envelope.decode(result)
+                cached = result is not None
+                if not cached:
+                    # In a directory of its own, nobody else writes the file:
+                    # see 'own_directory'.
+                    run = self._run_implementation_locked if own_directory else self._run_implementation_async
+                    result = await run(ctx, impl, script, request, final_filepath)
+                    if not held.still_there():
+                        raise records.replaced(held, "the route of %s:%s" % (self.project_name, self.name))
 
-            if result is None:
-                raise Exception("The '%s' implementation reported nothing: %s" % (format_name, script))
-            if not result.get("success", False):
-                raise Exception(
-                    "No route for %s:%s: %s%s"
-                    % (
-                        self.project_name,
-                        self.name,
-                        result.get("exception", "Unknown error"),
-                        sandbox_note(ctx, impl),
+                if result is None:
+                    raise Exception("The '%s' implementation reported nothing: %s" % (format_name, script))
+                if not result.get("success", False):
+                    raise Exception(
+                        "No route for %s:%s: %s%s"
+                        % (
+                            self.project_name,
+                            self.name,
+                            result.get("exception", "Unknown error"),
+                            sandbox_note(ctx, impl),
+                        )
                     )
-                )
-            if request.get(pc_cam.PRINTABILITY_KEY) is not None and not isinstance(
-                result.get(pc_cam.PRINTABILITY_KEY), dict
-            ):
-                # Asked where the print fails and answered with only the
-                # route: an implementation that does not know the question,
-                # and an answer that must not be remembered as this one.
-                raise Exception("The '%s' implementation said nothing about the print: %s" % (format_name, script))
-            written = os.path.exists(final_filepath)
-            if written:
-                # How long a print takes, read off the program it runs:
-                # before it is remembered, so a second ask reads that too.
-                await self._time_print_async(result, request, final_filepath)
-            if written and not cached and not materializing:
-                # Only an answer is remembered: everything that failed has
-                # raised by now (see 'partcad.cache_artifacts').
-                storable = _storable_answer(result)
-                if storable is not None:
-                    await cache_artifacts.store_async(cache, artifact, storable, files=route)
+                if request.get(pc_cam.PRINTABILITY_KEY) is not None and not isinstance(
+                    result.get(pc_cam.PRINTABILITY_KEY), dict
+                ):
+                    # Asked where the print fails and answered with only the
+                    # route: an implementation that does not know the question,
+                    # and an answer that must not be remembered as this one.
+                    raise Exception("The '%s' implementation said nothing about the print: %s" % (format_name, script))
+                written = records.is_written_file(final_filepath)
+                if written:
+                    # How long a print takes, read off the program it runs:
+                    # before it is remembered, so a second ask reads that too.
+                    await self._time_print_async(result, request, final_filepath)
+                if written and not cached and not materializing:
+                    # Only an answer is remembered: everything that failed has
+                    # raised by now (see 'partcad.cache_artifacts').
+                    storable = _storable_answer(result)
+                    if storable is not None:
+                        await cache_artifacts.store_async(cache, artifact, storable, files=route)
 
         if not written:
             # The meta-wrapper reports what the script returned and does not look

@@ -432,27 +432,36 @@ async def render_async(
             full[key] = os.path.abspath(value)
     full[output.INPUT_FILES_KEY] = [key for key in INPUT_KEYS if full.get(key)]
     store = getattr(ctx, "cache_artifacts", None) if cache else None
-    key = None
-    if store is not None:
-        key = render_key(
-            ctx, impl, script, inputs, {k: v for k, v in full.items() if k != output.INPUT_FILES_KEY}, keyed
+    # The directory the render is written into - one the caller named, the
+    # user's own among them - held from before anything is put into it until
+    # it is stored: the script is somebody else's code, and can put a link to
+    # another directory in its place ('records.held_output').
+    with records.held_output(os.path.dirname(os.path.abspath(path))) as held:
+        key = None
+        if store is not None:
+            key = render_key(
+                ctx, impl, script, inputs, {k: v for k, v in full.items() if k != output.INPUT_FILES_KEY}, keyed
+            )
+            found = await cache_artifacts.restore_async(store, key, files={"render": path})
+            if found is not None and records.is_written_file(path):
+                pc_logging.debug("%s: '%s' drawn from the cache" % (shape.name, impl.format_name))
+                return found
+        if wrapped is not None:
+            full["wrapped"] = wrapped
+        result = await shape._run_implementation_async(  # pylint: disable=protected-access
+            ctx, impl, script, full, path
         )
-        found = await cache_artifacts.restore_async(store, key, files={"render": path})
-        if found is not None and os.path.isfile(path):
-            pc_logging.debug("%s: '%s' drawn from the cache" % (shape.name, impl.format_name))
-            return found
-    if wrapped is not None:
-        full["wrapped"] = wrapped
-    result = await shape._run_implementation_async(ctx, impl, script, full, path)  # pylint: disable=protected-access
-    if not isinstance(result, dict) or not result.get("success"):
-        said = (result or {}).get("exception") if isinstance(result, dict) else None
-        raise RenderError(said or "the '%s' render wrote nothing" % impl.format_name)
-    if not records.is_written_file(path):
-        raise RenderError("the '%s' render said it succeeded and wrote no file" % impl.format_name)
-    output.report_messages(result, "%s:%s" % (shape.project_name, shape.name))
-    if store is not None and key is not None:
-        await cache_artifacts.store_async(store, key, result, files={"render": path})
-    return result
+        if not held.still_there():
+            raise RenderError(str(records.replaced(held, "the '%s' render" % impl.format_name)))
+        if not isinstance(result, dict) or not result.get("success"):
+            said = (result or {}).get("exception") if isinstance(result, dict) else None
+            raise RenderError(said or "the '%s' render wrote nothing" % impl.format_name)
+        if not records.is_written_file(path):
+            raise RenderError("the '%s' render said it succeeded and wrote no file" % impl.format_name)
+        output.report_messages(result, "%s:%s" % (shape.project_name, shape.name))
+        if store is not None and key is not None:
+            await cache_artifacts.store_async(store, key, result, files={"render": path})
+        return result
 
 
 def fuses_live(ctx, impl) -> bool:
