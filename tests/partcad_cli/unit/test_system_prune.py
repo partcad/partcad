@@ -254,3 +254,20 @@ def test_stale_leaves_the_records_of_runs(click_runner: Iterator[CliRunner], dae
 
     assert _prune(click_runner, "--stale").exit_code == 0
     assert sorted(os.listdir(state_dir)) == ["analyze", "cache", "simulate"]
+
+
+def test_a_record_a_run_holds_is_left_and_said(click_runner: Iterator[CliRunner], monkeypatch, state_dir) -> None:
+    """Q6: a prune removed the record under an export in progress."""
+    from partcad import records
+
+    _records(state_dir)
+    (state_dir / "analyze" / "fedcba9876543210").mkdir()
+    monkeypatch.setattr(pc.runtime, "docker_available", lambda: False)
+
+    with records.hold(str(state_dir / "analyze" / "0123456789abcdef")):
+        result = _prune(click_runner)
+
+    assert result.exit_code == 0, result.output
+    assert sorted(os.listdir(state_dir / "analyze")) == ["0123456789abcdef", "0123456789abcdef.lock"]
+    assert "Left 1 record(s) a run is using" in result.output and "0123456789abcdef" in result.output
+    assert not (state_dir / "simulate").exists()

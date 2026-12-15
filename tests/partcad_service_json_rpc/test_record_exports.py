@@ -374,6 +374,8 @@ def simulated(tmp_path, monkeypatch):
     session.partcad_ctx = partcad.Context(str(root))
     sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
     session.partcad_ctx.cache_artifacts = None
+    # A state directory of the test's own, never the user's '~/.partcad'.
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
     return session
 
 
@@ -1027,3 +1029,96 @@ def test_a_kept_file_that_changes_size_while_it_is_read_is_not_handed_out(solver
 
     assert answer["exports"] == []
     assert "'job.inp' is not handed out: it changed while it was read" in caplog.text
+
+
+# --- Q6: an export in progress survives a prune ---------------------------------------
+
+
+def _prune_in_another_process(state):
+    """'pc system prune''s removal of records, run by another process as a user's prune is."""
+    import subprocess
+
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import logging, sys; from partcad_cli.click.commands.system import prune; "
+            "said = logging.getLogger('partcad'); said.addHandler(logging.StreamHandler()); "
+            "said.setLevel(logging.INFO); prune._remove_records(sys.argv[1])",
+            str(state),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("when", ["during the run", "after the run, before the files are read"])
+def test_an_export_in_progress_survives_a_prune(solver, monkeypatch, tmp_path, when):
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    state = str(root) + "-state"
+    said = []
+    if when == "during the run":
+        real_run = fake.run
+
+        async def pruned(_shape, ctx, impl, script, request, final_filepath):
+            answer = await real_run(ctx, impl, script, request, final_filepath)
+            said.append(_prune_in_another_process(state))
+            return answer
+
+        monkeypatch.setattr(Shape, "_run_implementation_async", pruned)
+    else:
+        listed = records.files_of
+
+        def pruned(directory, manifest, kind):
+            said.append(_prune_in_another_process(state))
+            return listed(directory, manifest, kind)
+
+        monkeypatch.setattr(records, "files_of", pruned)
+
+    answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
+
+    assert _written(answer, "inp") == {"bracket.fea.loaded.inp": b"*NODE\n** run 1\n"}
+    assert "Left 1 record(s) a run is using" in said[0]
+    # Once the export is answered, the record is nobody's.
+    assert "Removed 1 record(s) of runs" in _prune_in_another_process(state)
+
+
+@pytest.mark.parametrize("when", ["during the run", "after the run, before the files are read"])
+def test_a_simulation_export_in_progress_survives_a_prune(simulated, monkeypatch, when):
+    state = simulated.partcad_ctx.user_config.internal_state_dir
+    # Where a run's directory is, under the state directory as it is outside
+    # these tests, so that a prune of that state directory finds it.
+    monkeypatch.setattr(
+        pc_simulation,
+        "run_directory",
+        lambda _ctx, obj, name: os.path.join(
+            state, "simulate", ("%s-%s" % (obj, name)).replace("/", "_").replace(":", "_")
+        ),
+    )
+    said = []
+    if when == "during the run":
+        real_run = pc_simulation._run_plugin_async
+
+        async def pruned(*args, **kwargs):
+            answer = await real_run(*args, **kwargs)
+            said.append(_prune_in_another_process(state))
+            return answer
+
+        monkeypatch.setattr(pc_simulation, "_run_plugin_async", pruned)
+    else:
+        listed = records.files_of
+
+        def pruned(directory, manifest, kind):
+            said.append(_prune_in_another_process(state))
+            return listed(directory, manifest, kind)
+
+        monkeypatch.setattr(records, "files_of", pruned)
+
+    answer = _sim_export(simulated, format="mjcf")
+
+    assert _written(answer, "mjcf") == {"block.stays.mjcf.xml": b'<mujoco timestep="0.002"/>'}
+    assert "Left 1 record(s) a run is using" in said[0]

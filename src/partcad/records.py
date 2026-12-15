@@ -32,12 +32,16 @@ handed out as all of them ('files_of').
 """
 
 import collections
+import contextlib
+import contextvars
 import hashlib
 import json
 import os
 import shutil
 import stat
 import sys
+import threading
+import time
 
 from partcad_utils import exported_names, no_follow
 
@@ -828,3 +832,242 @@ def empty(directory) -> bool:
             except FileNotFoundError:
                 pass
     return replaced
+
+
+# --- A record in use -----------------------------------------------------------------
+#
+# 'pc system prune' removes records, and a run is using one from the moment it
+# empties it until whoever asked for it has read it - an export reads its files
+# after the run returns. So a run holds its record ('hold'): a lock on a file
+# beside it, '<record>.lock' in the directory of records, shared by every run
+# that holds it, which prune asks for exclusively and without waiting
+# ('removed_unless_in_use') - a record held is left, and said. One process holds
+# a record once however many of its runs do, so that the lock is the process's
+# whichever platform it is on: Windows locks a file exclusively or not at all.
+
+LOCK_SUFFIX = ".lock"
+_held = {}
+_held_guard = threading.Lock()
+# The holds that outlive the 'with' that took them, until 'holding' ends: a run
+# returns, and its record is read afterwards. A context variable of the request
+# that sets it, so that one request's holds are not another's.
+_scope = contextvars.ContextVar("partcad_records_holding", default=None)
+# How long a run waits on Windows for another process's hold before going on
+# without one, which locks only exclusively.
+_WINDOWS_WAIT = 30.0
+
+
+def lock_name(directory) -> str:
+    """The name, in the directory of records, of the file whose lock says 'directory' is in use."""
+    return os.path.basename(os.path.abspath(directory)) + LOCK_SUFFIX
+
+
+def _open_parent(directory, make):
+    """The directory of records above 'directory', opened through no link; made, and a link in its place removed, where 'make' says."""
+    above, parts = _record_parts(directory)
+    if make:
+        os.makedirs(above, exist_ok=True)
+    at = os.open(above, os.O_RDONLY | _DIRECTORY)
+    try:
+        for attempt in range(3):
+            if make:
+                try:
+                    status = os.stat(parts[0], dir_fd=at, follow_symlinks=False)
+                except FileNotFoundError:
+                    status = None
+                if status is not None and not stat.S_ISDIR(status.st_mode):
+                    os.unlink(parts[0], dir_fd=at)
+                    status = None
+                if status is None:
+                    try:
+                        os.mkdir(parts[0], 0o755, dir_fd=at)
+                    except FileExistsError:
+                        pass
+            try:
+                return no_follow.open_directory_at(at, parts[0])
+            except FileNotFoundError:
+                # A prune removed it, empty, between making and opening it.
+                if not make or attempt == 2:
+                    raise
+    finally:
+        os.close(at)
+
+
+def _try_lock(handle, exclusive, wait) -> bool:
+    """Lock the open file 'handle': True where it is locked, False where another process holds it."""
+    if os.name == "nt":
+        import msvcrt
+
+        deadline = time.monotonic() + (_WINDOWS_WAIT if wait else 0)
+        while True:
+            try:
+                os.lseek(handle, 0, os.SEEK_SET)
+                msvcrt.locking(handle, msvcrt.LK_NBLCK, 1)
+                return True
+            except OSError:
+                if time.monotonic() >= deadline:
+                    return False
+                time.sleep(0.1)
+    import fcntl
+
+    try:
+        fcntl.flock(handle, (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | (0 if wait else fcntl.LOCK_NB))
+        return True
+    except BlockingIOError:
+        return False
+
+
+def _unlock(handle) -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        try:
+            os.lseek(handle, 0, os.SEEK_SET)
+            msvcrt.locking(handle, msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+        return
+    import fcntl
+
+    fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _open_lock(directory, make):
+    """'(directory of records, lock file)', both opened through no link; the lock file made where 'make' says."""
+    name = lock_name(directory)
+    flags = os.O_RDWR | _NOFOLLOW | _BINARY | (os.O_CREAT if make else 0)
+    if _BY_DIRECTORY:
+        parent = _open_parent(directory, make)
+        try:
+            return parent, os.open(name, flags, 0o644, dir_fd=parent)
+        except BaseException:
+            os.close(parent)
+            raise
+    # By 'lstat' then by path where there is no 'dir_fd' (Windows): a known limit.
+    path = os.path.join(os.path.dirname(os.path.abspath(directory)), name)
+    if make:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+    return None, os.open(path, flags, 0o644)
+
+
+def _same_file(parent, directory, handle) -> bool:
+    """Whether the lock file 'handle' is still the one its name names: prune removes a lock file it holds."""
+    if parent is None:
+        return True
+    try:
+        named = os.stat(lock_name(directory), dir_fd=parent, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    held = os.fstat(handle)
+    return (named.st_dev, named.st_ino) == (held.st_dev, held.st_ino)
+
+
+def _acquire(directory) -> None:
+    key = os.path.abspath(directory)
+    with _held_guard:
+        if key in _held:
+            _held[key][1] += 1
+            return
+        while True:
+            parent, handle = _open_lock(directory, make=True)
+            try:
+                # Waits only while a prune removes this record, which is quick.
+                locked = _try_lock(handle, exclusive=False, wait=True)
+                # A lock file prune removed while this waited is no lock on
+                # anything: asked again, of the file now named so.
+                if locked and not _same_file(parent, directory, handle):
+                    _unlock(handle)
+                    os.close(handle)
+                    continue
+            finally:
+                if parent is not None:
+                    os.close(parent)
+            break
+        _held[key] = [handle if locked else None, 1]
+        if not locked:
+            os.close(handle)
+
+
+def _release(directory) -> None:
+    key = os.path.abspath(directory)
+    with _held_guard:
+        held = _held.get(key)
+        if held is None:
+            return
+        held[1] -= 1
+        if held[1] > 0:
+            return
+        del _held[key]
+        if held[0] is not None:
+            _unlock(held[0])
+            os.close(held[0])
+
+
+@contextlib.contextmanager
+def hold(directory):
+    """Hold the record 'directory' in use - prune leaves it - while this lasts, or until 'holding' ends where one is open."""
+    _acquire(directory)
+    try:
+        yield directory
+    finally:
+        scope = _scope.get()
+        if scope is not None:
+            scope.append(directory)
+        else:
+            _release(directory)
+
+
+@contextlib.contextmanager
+def holding():
+    """Keep every record held within this held until it ends: a run's, while whoever asked for it reads it."""
+    scope = []
+    token = _scope.set(scope)
+    try:
+        yield
+    finally:
+        _scope.reset(token)
+        for directory in scope:
+            _release(directory)
+
+
+def removed_unless_in_use(directory) -> bool:
+    """Remove the record 'directory' and its lock file unless a run holds it: whether it was removed.
+
+    The lock is asked for exclusively and without waiting, and held while the
+    record goes, so that a run starting meanwhile waits for it to be gone and
+    then makes it anew. A record nobody made a lock file for - one from before
+    there were any - is nobody's.
+    """
+    parent, handle = _open_lock(directory, make=True)
+    try:
+        if not _try_lock(handle, exclusive=True, wait=False):
+            return False
+        try:
+            name = os.path.basename(os.path.abspath(directory))
+            if parent is not None:
+                no_follow.remove_at(parent, name)
+                # Removed while held: a run that opened it meanwhile finds it is
+                # no longer the file of that name, and asks again ('_acquire').
+                os.unlink(lock_name(directory), dir_fd=parent)
+            else:
+                path = os.path.abspath(directory)
+                status = os.lstat(path) if os.path.lexists(path) else None
+                if status is not None and stat.S_ISDIR(status.st_mode) and not _is_link(status):
+                    shutil.rmtree(path)
+                elif status is not None:
+                    os.unlink(path)
+        finally:
+            _unlock(handle)
+        return True
+    finally:
+        os.close(handle)
+        if parent is not None:
+            os.close(parent)
+
+
+def remove_empty_records_directory(path) -> None:
+    """Remove the directory of records 'path' where nothing is left in it: a run making a record meanwhile wins."""
+    try:
+        os.rmdir(path)
+    except OSError:
+        pass

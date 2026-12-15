@@ -4214,7 +4214,10 @@ class Shape(ShapeConfiguration):
         exception that leaves this is the implementation failing to deliver -
         see `analyze_async`.
         """
-        with pc_logging.Action(analysis.upper(), self.project_name, self.name):
+        # The run's record is held in use - 'pc system prune' leaves it - from
+        # the moment it is emptied until this returns, or until whoever asked
+        # for it has read it ('records.holding').
+        with pc_logging.Action(analysis.upper(), self.project_name, self.name), contextlib.ExitStack() as holds:
             impl, final_filepath = self.analysis_getopts(
                 ctx, analysis, format_name, project, filepath, options_project, output_dir, scenario
             )
@@ -4335,6 +4338,7 @@ class Shape(ShapeConfiguration):
                         implementation,
                         where=getattr(project, "config_dir", ""),
                     )
+                    holds.enter_context(records.hold(record))
                     self._record_was_replaced(records.empty(record), options_project, format_name, analysis)
                     # The model goes in the record too, which is the whole answer:
                     # read back, it is put where this call asked for it.

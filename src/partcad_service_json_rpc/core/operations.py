@@ -2728,64 +2728,68 @@ def qual_sim_export(session, params):
                 problem = pc.records.keeps_problem(declared)
                 raise JsonRpcError(USAGE_ERROR, pc.records.not_kept(fmt, kept, "'%s'" % who, problem))
 
-    with pc.logging.Process("Export", package, object_name):
-        results = asyncio.run(
-            _simulate_async(
-                ctx,
-                pc,
-                [package],
-                object_name,
-                kind,
-                params.get("filter"),
-                plugin=plugin,
-                impl_params=impl_params,
-                # An export judges nothing: whether the validation held is
-                # 'pc qual test --simulation''s to say, not an error of this.
-                report=False,
+    # Each run's directory is held in use until its files are read: 'pc system
+    # prune' leaves it (see 'records.hold').
+    with pc.records.holding():
+        with pc.logging.Process("Export", package, object_name):
+            results = asyncio.run(
+                _simulate_async(
+                    ctx,
+                    pc,
+                    [package],
+                    object_name,
+                    kind,
+                    params.get("filter"),
+                    plugin=plugin,
+                    impl_params=impl_params,
+                    # An export judges nothing: whether the validation held is
+                    # 'pc qual test --simulation''s to say, not an error of this.
+                    report=False,
+                )
             )
-        )
 
-    exports = []
-    budget = _export_budget(ctx)
-    failed = []
-    for result in results:
-        stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", result.name))
-        where = "%s: the simulation '%s'" % (result.object_name, result.name)
-        if result.error is not None:
-            # Said where it failed ('simulation.simulate_async'); named here.
-            failed.append(where)
-            continue
-        if state:
-            moment = (result.result or {}).get(at)
-            if moment is None:
-                pc.logging.warning("%s has no '%s': its plugin reported none" % (where, at))
+        exports = []
+        budget = _export_budget(ctx)
+        failed = []
+        for result in results:
+            stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", result.name))
+            where = "%s: the simulation '%s'" % (result.object_name, result.name)
+            if result.error is not None:
+                # Said where it failed ('simulation.simulate_async'); named here.
+                failed.append(where)
                 continue
-            exports.append(
-                {
-                    "stem": "%s.%s" % (stem, at),
-                    "whole": False,
-                    "files": [
-                        {"name": "state.%s" % fmt, "content": simulation_state.text(moment, fmt).encode("utf-8")}
-                    ],
-                }
-            )
-            continue
-        manifest = pc.records.read(result.record)
-        kept, problems = pc.records.files_of(result.record, manifest, fmt)
-        layout = pc.records.exported(stem, fmt, kept) if kept else None
-        answer = _exported_run(pc, result.record, layout, where, budget) if layout else None
-        for problem in problems:
-            pc.logging.warning("%s: not handed out: %s" % (where, problem))
-        if answer is None:
-            pc.logging.warning(
-                "%s: %s" % (where, pc.records.not_written(fmt, manifest["kept"], "'%s'" % result.plugin_name, problems))
-            )
-            continue
-        exports.append(answer)
-    for export in exports:
-        for item in export["files"]:
-            pc.logging.info("%s: %s.%s: %s" % (_qualified(package, object_name), export["stem"], fmt, item["name"]))
-    return {"object": _qualified(package, object_name), "format": fmt, "exports": exports, "failed": failed}
+            if state:
+                moment = (result.result or {}).get(at)
+                if moment is None:
+                    pc.logging.warning("%s has no '%s': its plugin reported none" % (where, at))
+                    continue
+                exports.append(
+                    {
+                        "stem": "%s.%s" % (stem, at),
+                        "whole": False,
+                        "files": [
+                            {"name": "state.%s" % fmt, "content": simulation_state.text(moment, fmt).encode("utf-8")}
+                        ],
+                    }
+                )
+                continue
+            manifest = pc.records.read(result.record)
+            kept, problems = pc.records.files_of(result.record, manifest, fmt)
+            layout = pc.records.exported(stem, fmt, kept) if kept else None
+            answer = _exported_run(pc, result.record, layout, where, budget) if layout else None
+            for problem in problems:
+                pc.logging.warning("%s: not handed out: %s" % (where, problem))
+            if answer is None:
+                pc.logging.warning(
+                    "%s: %s"
+                    % (where, pc.records.not_written(fmt, manifest["kept"], "'%s'" % result.plugin_name, problems))
+                )
+                continue
+            exports.append(answer)
+        for export in exports:
+            for item in export["files"]:
+                pc.logging.info("%s: %s.%s: %s" % (_qualified(package, object_name), export["stem"], fmt, item["name"]))
+        return {"object": _qualified(package, object_name), "format": fmt, "exports": exports, "failed": failed}
 
 
 def _plugin_params(params) -> dict:
@@ -6280,7 +6284,6 @@ def cae_export(session, params):
     than a failure of the run. No path on this machine is taken or returned
     (specification 20).
     """
-    import asyncio
 
     from partcad import implementation_parameters
 
@@ -6377,35 +6380,48 @@ def cae_export(session, params):
         for analysis, scenario, impl_params, named in keeping:
             # A safe point (see 'cancellation'): between one solver run and the next.
             cancellation.check()
-            entry = asyncio.run(
-                _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params, record=True)
-            )
-            if entry["error"] is not None:
-                failed.append("%s: %s" % (path, named))
-                continue
-            record = entry.get(RECORD_KEY)
-            manifest = pc.records.read(record)
-            kept, problems = pc.records.files_of(record, manifest, fmt)
-            stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
-            model = "%s.%s" % (stem, entry["extension"]) if entry.get("extension") else None
-            layout = pc.records.exported(stem, fmt, kept, model=model) if kept else None
-            answer = _exported_run(pc, record, layout, "%s: %s" % (path, named), budget) if layout else None
-            for problem in problems:
-                pc.logging.warning("%s: %s: not handed out: %s" % (path, named, problem))
-            if answer is None:
-                pc.logging.warning(
-                    "%s: %s: %s"
-                    % (
-                        path,
-                        named,
-                        pc.records.not_written(fmt, manifest["kept"], "'%s'" % entry["implementation"], problems),
-                    )
+            # The run's record is held in use until its files are read: 'pc
+            # system prune' leaves it (see 'records.hold').
+            with pc.records.holding():
+                answer = _cae_export_run(
+                    ctx, pc, shape, path, analysis, scenario, params, impl_params, named, object_name, fmt, budget
                 )
-                continue
-            for item in answer["files"]:
-                pc.logging.info("%s: %s: %s" % (path, named, item["name"]))
-            exports.append(answer)
+            if answer is _FAILED:
+                failed.append("%s: %s" % (path, named))
+            elif answer is not None:
+                exports.append(answer)
     return {"object": path, "format": fmt, "exports": exports, "failed": failed}
+
+
+# A run that could not be made, as '_cae_export_run' answers it.
+_FAILED = object()
+
+
+def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_params, named, object_name, fmt, budget):
+    """One scenario of a 'cae.export': its answer, None where it handed out nothing, '_FAILED' where it could not run."""
+    import asyncio
+
+    entry = asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params, record=True))
+    if entry["error"] is not None:
+        return _FAILED
+    record = entry.get(RECORD_KEY)
+    manifest = pc.records.read(record)
+    kept, problems = pc.records.files_of(record, manifest, fmt)
+    stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
+    model = "%s.%s" % (stem, entry["extension"]) if entry.get("extension") else None
+    layout = pc.records.exported(stem, fmt, kept, model=model) if kept else None
+    answer = _exported_run(pc, record, layout, "%s: %s" % (path, named), budget) if layout else None
+    for problem in problems:
+        pc.logging.warning("%s: %s: not handed out: %s" % (path, named, problem))
+    if answer is None:
+        pc.logging.warning(
+            "%s: %s: %s"
+            % (path, named, pc.records.not_written(fmt, manifest["kept"], "'%s'" % entry["implementation"], problems))
+        )
+        return None
+    for item in answer["files"]:
+        pc.logging.info("%s: %s: %s" % (path, named, item["name"]))
+    return answer
 
 
 def cae_list(session, params):

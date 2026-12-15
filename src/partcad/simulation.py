@@ -85,6 +85,7 @@ expression said. Every judgement in that sentence belongs to the package.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import hashlib
 import os
@@ -935,7 +936,12 @@ async def run_async(
     say_error = pc_logging.error if report else pc_logging.debug
     say_info = pc_logging.info if report else pc_logging.debug
 
-    with pc_logging.Action("Simulate", shape.project_name, "%s/%s" % (shape.name, declaration.name)):
+    # The run's directory is held in use - 'pc system prune' leaves it - until
+    # this returns, or until whoever asked for it has read it ('records.hold').
+    with (
+        pc_logging.Action("Simulate", shape.project_name, "%s/%s" % (shape.name, declaration.name)),
+        contextlib.ExitStack() as holds,
+    ):
         try:
             impl = _resolve_plugin_of(ctx, shape, declaration)
             result.plugin = impl
@@ -964,6 +970,7 @@ async def run_async(
             world = scene.world_facts(ctx)
 
             directory = run_directory(ctx, object_name, declaration.name)
+            holds.enter_context(records.hold(directory))
             # What the directory holds is this run's and nothing else's: the
             # whole of it is what the cache stores, and an artifact an earlier
             # run left there would be stored as this one's - or, worse, read by

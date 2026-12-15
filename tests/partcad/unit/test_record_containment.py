@@ -707,3 +707,67 @@ def test_a_manifest_that_is_not_utf8_keeps_nothing(tmp_path):
 
     assert read["kept"] == {}
     assert "cannot be read as a manifest" in read["problem"]
+
+
+# --- Q6: a record a run holds is left by a prune ------------------------------------
+
+
+def _a_record(tmp_path, name="h"):
+    record = tmp_path / "state" / "analyze" / name
+    records.empty(str(record))
+    (record / "deck.inp").write_text("deck")
+    return record
+
+
+def test_a_record_held_is_not_removed_and_one_let_go_is(tmp_path):
+    record = _a_record(tmp_path)
+
+    with records.hold(str(record)):
+        assert records.removed_unless_in_use(str(record)) is False
+        assert (record / "deck.inp").read_text() == "deck"
+
+    assert records.removed_unless_in_use(str(record)) is True
+    assert not record.exists()
+    assert os.listdir(record.parent) == []
+
+
+def test_holding_keeps_a_record_held_after_the_run_that_took_it_returns(tmp_path):
+    """An export reads its record after the run returned: the run's hold lasts until the export's scope ends."""
+    record = _a_record(tmp_path)
+
+    with records.holding():
+        with records.hold(str(record)):
+            pass
+        assert records.removed_unless_in_use(str(record)) is False
+
+    assert records.removed_unless_in_use(str(record)) is True
+
+
+def test_one_process_holds_a_record_once_however_many_of_its_runs_do(tmp_path):
+    record = _a_record(tmp_path)
+
+    with records.hold(str(record)):
+        with records.hold(str(record)):
+            pass
+        assert records.removed_unless_in_use(str(record)) is False
+
+    assert records.removed_unless_in_use(str(record)) is True
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a lock file removed while held is POSIX's")
+def test_a_run_that_waited_on_a_lock_file_a_prune_removed_asks_again_of_the_new_one(tmp_path, monkeypatch):
+    """Without asking again, it would hold a lock on a file nothing names, and the next prune would not see it."""
+    record = _a_record(tmp_path)
+    real = records._try_lock
+    removed = []
+
+    def prune_first(handle, exclusive, wait):
+        if not exclusive and not removed:
+            removed.append(True)
+            assert records.removed_unless_in_use(str(record)) is True
+        return real(handle, exclusive, wait)
+
+    monkeypatch.setattr(records, "_try_lock", prune_first)
+    with records.hold(str(record)):
+        monkeypatch.setattr(records, "_try_lock", real)
+        assert records.removed_unless_in_use(str(record)) is False

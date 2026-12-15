@@ -5,7 +5,6 @@
 #
 
 import os
-import shutil
 
 import rich_click as click
 
@@ -36,7 +35,8 @@ def cli(cli_ctx, stale: bool) -> None:
     export - is derived data under PartCAD's state directory ('analyze/' and
     'simulate/', see 'partcad.records'): removing it costs the next export a
     run, or a read from the cache. Left alone by '--stale', which removes what
-    is out of date, and a record is not.
+    is out of date, and a record is not. A record a run holds ('records.hold')
+    is left, and said.
 
     Only what carries PartCAD's labels, and that is the whole point: a machine
     running PartCAD is a machine somebody also uses for other things, and a
@@ -109,14 +109,45 @@ RECORD_DIRECTORIES = ("analyze", "simulate")
 
 
 def _remove_records(state_dir) -> None:
-    """Remove the records analyses and simulations left under 'state_dir', saying what went."""
+    """Remove the records analyses and simulations left under 'state_dir', saying what went and what is in use.
+
+    One record at a time, each only if no run holds it ('records.hold'): a run
+    in progress - an export reading its record after it ran - keeps its own, and
+    is said. Nothing below the directory of records is reached through a link.
+    """
+    from partcad import records
+
     for name in RECORD_DIRECTORIES:
         path = os.path.join(state_dir, name)
         if not os.path.isdir(path) or os.path.islink(path):
             continue
         with pc.logging.Action("Records", name):
+            removed, in_use, failed = 0, [], []
             try:
-                shutil.rmtree(path)
-                pc.logging.info("Removed the records of runs: %s" % path)
+                entries = sorted(os.listdir(path))
             except OSError as e:
-                pc.logging.error("Could not remove the records of runs in %s: %s" % (path, e))
+                pc.logging.error("Could not list the records of runs in %s: %s" % (path, e))
+                continue
+            # A lock file is its record's, and goes with it.
+            stems = sorted(
+                {
+                    entry[: -len(records.LOCK_SUFFIX)] if entry.endswith(records.LOCK_SUFFIX) else entry
+                    for entry in entries
+                }
+            )
+            for stem in stems:
+                record = os.path.join(path, stem)
+                try:
+                    if records.removed_unless_in_use(record):
+                        removed += stem in entries
+                    else:
+                        in_use.append(stem)
+                except OSError as e:
+                    failed.append("%s (%s)" % (stem, e))
+            records.remove_empty_records_directory(path)
+            if removed:
+                pc.logging.info("Removed %d record(s) of runs: %s" % (removed, path))
+            if in_use:
+                pc.logging.info("Left %d record(s) a run is using, in %s: %s" % (len(in_use), path, ", ".join(in_use)))
+            if failed:
+                pc.logging.error("Could not remove the records of runs in %s: %s" % (path, "; ".join(failed)))

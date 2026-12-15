@@ -354,7 +354,9 @@ Host commands
     cache.
   - ``pc system prune`` — Remove the containers and images PartCAD created for the ``docker`` sandbox, and the
     records analyses and simulations left under its state directory (``analyze/``, ``simulate/``); ``--stale``
-    leaves the records.
+    leaves the records. A record a run is using -- from the moment the run empties it until whoever asked for it
+    has read it, which for ``pc cae export`` and ``pc qual sim export`` is after the run -- is left, and said: a
+    run holds a lock on the file ``<record>.lock`` beside it, which a prune asks for without waiting.
     Only what carries PartCAD's labels (see ``tools/containers/README.md``), so an image somebody else put on
     the machine is never touched — and neither is a third-party sandbox image whose author did not adopt the
     convention, which has to be removed by hand. ``--stale`` narrows it to what is out of date: images built
