@@ -393,3 +393,32 @@ def test_a_sketch_with_no_requirements_is_converted_with_none(tmp_path: Path):
     convert_sketch_action(project, "plate", "dxf")
 
     assert "requirements" not in _declared_sketches(project_dir)["plate"]
+
+
+@pytest.mark.cad
+def test_a_drawing_partcad_exported_is_read_in_its_own_coordinates_over_origin_page_and_says_so(tmp_path, caplog):
+    """Q10 (a): the declaration's 'origin: page' was passed over without a word."""
+    import logging
+
+    (tmp_path / "drawn.svg").write_text(
+        '<svg width="10mm" height="10mm" viewBox="20 -40 10 10" xmlns="http://www.w3.org/2000/svg">'
+        '<metadata><object xmlns="https://partcad.org/xmlns/drawing/1" origin="drawing"/></metadata>'
+        '<g transform="scale(1,-1)"><g fill="none" stroke="black">'
+        '<path d="M 20 30 L 30 30 L 30 40 L 20 40 Z" /></g></g></svg>'
+    )
+    (tmp_path / "partcad.yaml").write_text(
+        "sketches:\n"
+        "  page:\n    type: svg\n    path: drawn.svg\n    origin: page\n"
+        "  unsaid:\n    type: svg\n    path: drawn.svg\n"
+    )
+    ctx = Context(str(tmp_path))
+
+    with caplog.at_level(logging.INFO):
+        assert _bounds_and_edges(ctx, ":page")[0] == pytest.approx((20, 30, 30, 40), abs=0.01)
+        said = [r.getMessage() for r in caplog.records if "drawing PartCAD exported" in r.getMessage()]
+        assert len(said) == 1 and "drawn.svg" in said[0] and "'origin: page'" in said[0]
+        assert [r.levelno for r in caplog.records if "drawing PartCAD exported" in r.getMessage()] == [logging.INFO]
+        caplog.clear()
+        # Nothing was declared, so nothing was passed over.
+        assert _bounds_and_edges(ctx, ":unsaid")[0] == pytest.approx((20, 30, 30, 40), abs=0.01)
+        assert not [r for r in caplog.records if "drawing PartCAD exported" in r.getMessage()]

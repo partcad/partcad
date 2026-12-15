@@ -8,8 +8,9 @@
 Two things, each fixing a way an SVG used to come back as something other than
 what it draws.
 
-**Where an element is** ('wires_from_svg_element', installed into ocpsvg by
-'install()'). svgelements, which ocpsvg parses with, applies an element's
+**Where an element is** ('wires_from_svg_element', put in ocpsvg's place for
+as long as a drawing is read, by 'reading()', which holds svgelements' lengths
+exact meanwhile too). svgelements, which ocpsvg parses with, applies an element's
 transform to its coordinates as it reads it ("reifies" it) where it can, and
 leaves the transform on the element where it cannot: a '<rect>', '<circle>' or
 '<ellipse>' under a flip, a turn or a skew. ocpsvg 0.6.0 then applies that
@@ -23,8 +24,8 @@ its main branch have the same code. The replacement here applies the transform
 once: a path reifies itself, and a circle or an ellipse is placed by a
 similarity exactly -- staying a circle, or an ellipse -- and by any other affine
 map as the curve that map makes of it. The same fix is offered to ocpsvg
-itself; once the release 'sandbox_versions.OCPSVG' pins has it, 'install' has
-nothing left to do and can go.
+itself; once the release 'sandbox_versions.OCPSVG' pins has it, 'reading' has
+that much less to do.
 
 **What the elements make** ('sketch'). Each element is one or more wires, and a
 drawing is seldom one wire: PartCAD draws a rectangle as four '<line>' elements
@@ -41,7 +42,9 @@ Imports OCP, svgelements and ocpsvg, which the sandbox has, and the wrappers'
 own 'outlines'; nothing else of PartCAD's.
 """
 
+import contextlib
 import math
+import threading
 
 # How far apart two ends of lines may be and still meet, in the drawing's
 # units -- millimetres, for a drawing PartCAD made. svgelements reads lengths
@@ -118,29 +121,35 @@ def wires_from_svg_element(element):
 MM_PER_INCH = 25.4
 
 
-# The lengths svgelements converts through 0.0393701 inches to the millimetre -
-# 1/25.4 rounded to seven places - by how many millimetres each unit is.
+# What a physical length is in millimetres: exactly, by definition. svgelements
+# converts between them through 0.0393701 inches to the millimetre and 0.393701
+# to the centimetre - 1/25.4 and 1/2.54 rounded to seven places - wherever it
+# meets two of them: a length's value, its inches, the sum and the quotient of
+# two lengths, and a length said again in mm or cm.
+_PHYSICAL = {"mm": 1.0, "cm": 10.0, "in": MM_PER_INCH}
+# Lengths in these units and no others, by how many millimetres each one is.
 _METRIC = {"mm": 1.0, "cm": 10.0}
 
 
 def _in_inches(length):
-    """'svgelements.Length.in_inches', with the millimetre exact (see '_exact_value')."""
-    if length.units in _METRIC:
-        return length.amount * _METRIC[length.units] / MM_PER_INCH
+    """'svgelements.Length.in_inches', with the millimetre and the centimetre exact."""
+    if length.amount is None:
+        return None
     if length.units == "in":
         return length.amount
+    if length.units in _METRIC:
+        return length.amount * _METRIC[length.units] / MM_PER_INCH
     return None
 
 
 def _exact_value(original):
     """'svgelements.Length.value', with a length in millimetres or centimetres converted exactly.
 
-    svgelements converts one by multiplying by 0.0393701, which is 1/25.4
-    rounded to seven places, and ocpsvg reads a drawing at 25.4 units to the
-    inch so that a unit is a millimetre. So every drawing whose size is said in
-    'mm' came out 1.00000054 times its size - 120 mm wide read as 120.0000648 -
-    and a sketch written back over its source and read again grew by that every
-    time. Every other unit is converted as svgelements converts it.
+    ocpsvg reads a drawing at 25.4 units to the inch so that a unit is a
+    millimetre; through 0.0393701 every drawing whose size is said in 'mm' came
+    out 1.00000054 times its size - 120 mm wide read as 120.0000648 - and a
+    sketch written back over its source and read again grew by that every time.
+    Every other unit is converted as svgelements converts it.
     """
 
     def value(length, ppi=None, *args, **kwargs):
@@ -148,25 +157,102 @@ def _exact_value(original):
             return length.amount * _METRIC[length.units] * ppi / MM_PER_INCH
         return original(length, ppi, *args, **kwargs)
 
-    value.exact = True
     return value
 
 
-def install():
-    """Read every SVG from here on with 'wires_from_svg_element' rather than ocpsvg's own, and its millimetre exact.
+def _both_physical(one, other):
+    return (
+        one.units != other.units
+        and one.units in _PHYSICAL
+        and other.units in _PHYSICAL
+        and one.amount is not None
+        and other.amount is not None
+    )
 
-    ocpsvg looks the function up in its module each time it reads an element,
-    so replacing it there is all it takes; build123d's 'import_svg' reads
-    through ocpsvg. For this process alone, which is a sandbox reading one
-    file.
+
+def _exact_iadd(original, length_type):
+    """'Length.__iadd__' - which '+', '-' and '-=' go through - with two physical units added exactly."""
+
+    def iadd(self, other):
+        theirs = other if isinstance(other, length_type) else length_type(other)
+        if _both_physical(self, theirs):
+            self.amount += theirs.amount * _PHYSICAL[theirs.units] / _PHYSICAL[self.units]
+            return self
+        return original(self, other)
+
+    return iadd
+
+
+def _exact_truediv(original, length_type):
+    """'Length.__truediv__' (and '//'), with the quotient of two physical lengths exact."""
+
+    def truediv(self, other):
+        theirs = length_type(other) if isinstance(other, str) else other
+        if isinstance(theirs, length_type) and self.amount != 0.0 and _both_physical(self, theirs):
+            return self.amount * _PHYSICAL[self.units] / (theirs.amount * _PHYSICAL[theirs.units])
+        return original(self, other)
+
+    return truediv
+
+
+def _exact_to(units, length_type, default_ppi):
+    """'Length.to_mm' or 'Length.to_cm': the value in pixels said again in 'units', exactly."""
+
+    def to(self, ppi=default_ppi, relative_length=None, font_size=None, font_height=None, viewbox=None):
+        value = self.value(
+            ppi=ppi, relative_length=relative_length, font_size=font_size, font_height=font_height, viewbox=viewbox
+        )
+        return length_type("%s%s" % (length_type.str(value * MM_PER_INCH / _METRIC[units] / ppi), units))
+
+    return to
+
+
+# One read at a time holds the lengths exact: what is replaced is a class's, and
+# so every thread's while it lasts.
+_READING = threading.RLock()
+
+
+@contextlib.contextmanager
+def reading():
+    """Read SVGs within this as PartCAD does: every element where it is drawn, and every length exact.
+
+    'wires_from_svg_element' in place of ocpsvg's own - ocpsvg looks it up in its
+    module each time it reads an element, and build123d's 'import_svg' reads
+    through ocpsvg - and every one of svgelements' conversions between
+    millimetres, centimetres and inches exact. Put back as they were when it
+    ends: the sandbox this runs in may be the daemon's own process (the 'none'
+    sandbox), and what reads an SVG there afterwards - or ran before - is not to
+    depend on whether a sketch was read meanwhile. While it lasts it holds for
+    every thread of the process, and one read holds it at a time.
     """
     import svgelements
     from ocpsvg import svg
 
-    svg.wires_from_svg_element = wires_from_svg_element
-    svgelements.Length.in_inches = _in_inches
-    if not getattr(svgelements.Length.value, "exact", False):
-        svgelements.Length.value = _exact_value(svgelements.Length.value)
+    length = svgelements.Length
+    replaced = {
+        "in_inches": _in_inches,
+        "value": _exact_value(length.value),
+        "__iadd__": _exact_iadd(length.__iadd__, length),
+        "__truediv__": _exact_truediv(length.__truediv__, length),
+        "to_mm": _exact_to("mm", length, svgelements.DEFAULT_PPI),
+        "to_cm": _exact_to("cm", length, svgelements.DEFAULT_PPI),
+    }
+    replaced["__floordiv__"] = replaced["__div__"] = replaced["__truediv__"]
+    with _READING:
+        saved = {name: length.__dict__[name] for name in replaced if name in length.__dict__}
+        reader = svg.wires_from_svg_element
+        try:
+            for name, function in replaced.items():
+                setattr(length, name, function)
+            svg.wires_from_svg_element = wires_from_svg_element
+            yield
+        finally:
+            svg.wires_from_svg_element = reader
+            for name in replaced:
+                if name in saved:
+                    setattr(length, name, saved[name])
+                else:
+                    delattr(length, name)
 
 
 # What a drawing PartCAD wrote says of itself, in a '<metadata>' element

@@ -139,6 +139,12 @@ class SketchFactorySvg(SketchFactoryPython):
                     # that bound no face, which a drawing of bend lines is meant
                     # to have and an outline with a gap in it is not.
                     pc_logging.warning("%s: %s" % (self.path, result["warning"]))
+                if result.get("note"):
+                    # A drawing PartCAD exported, read in its own coordinates
+                    # whatever the declaration said (see
+                    # 'wrapper_import_svg.origin_of'): said once, as the sketch
+                    # is made once.
+                    pc_logging.info("%s: %s" % (self.path, result["note"]))
 
                 shape = result["shape"]
             except Exception as e:

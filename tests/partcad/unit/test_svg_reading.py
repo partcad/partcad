@@ -34,13 +34,12 @@ ocpsvg_svg = pytest.importorskip("ocpsvg.svg")
 
 
 @pytest.fixture
-def read(monkeypatch):
-    """Read an SVG as the wrapper does: through build123d, with ocpsvg patched, the file's own coordinates kept."""
-    monkeypatch.setattr(ocpsvg_svg, "wires_from_svg_element", ocpsvg_svg.wires_from_svg_element)
-    svg_reading.install()
+def read():
+    """Read an SVG as the wrapper does: through build123d, within 'svg_reading.reading', the file's own coordinates kept."""
 
     def read(svg):
-        return build123d.import_svg(io.StringIO(svg), flip_y=False, align=None)
+        with svg_reading.reading():
+            return build123d.import_svg(io.StringIO(svg), flip_y=False, align=None)
 
     return read
 
@@ -116,10 +115,69 @@ def test_a_circle_under_a_turn_and_a_flip_is_still_a_circle(read):
     assert edge.radius == pytest.approx(2)
 
 
-def test_install_replaces_what_ocpsvg_reads_elements_with(monkeypatch):
-    monkeypatch.setattr(ocpsvg_svg, "wires_from_svg_element", ocpsvg_svg.wires_from_svg_element)
-    svg_reading.install()
-    assert ocpsvg_svg.wires_from_svg_element is svg_reading.wires_from_svg_element
+def test_reading_replaces_what_ocpsvg_reads_elements_with_while_it_lasts_and_no_longer():
+    """Q10 (b): the patch was for the life of the process - the daemon's own, under the 'none' sandbox."""
+    import svgelements
+
+    before = (ocpsvg_svg.wires_from_svg_element, dict(svgelements.Length.__dict__))
+    with svg_reading.reading():
+        assert ocpsvg_svg.wires_from_svg_element is svg_reading.wires_from_svg_element
+        assert svgelements.Length.in_inches is not before[1]["in_inches"]
+    assert ocpsvg_svg.wires_from_svg_element is before[0]
+    assert dict(svgelements.Length.__dict__) == before[1]
+    # Read as svgelements reads it outside: what ran before does not change it.
+    assert svgelements.Length("10mm").in_inches() == 10 * 0.0393701
+
+
+@pytest.mark.parametrize(
+    "length, inches",
+    [("10mm", 10 / 25.4), ("2.54cm", 1.0), ("3in", 3.0), ("12px", None)],
+)
+def test_o3_a_length_s_inches_are_exact_while_a_drawing_is_read(length, inches):
+    import svgelements
+
+    with svg_reading.reading():
+        assert svgelements.Length(length).in_inches() == inches
+
+
+def test_every_conversion_between_millimetres_centimetres_and_inches_is_exact_while_a_drawing_is_read():
+    """'value' and 'in_inches' were made exact; addition, division and 'to_mm' went on through 0.0393701."""
+    from svgelements import Length
+
+    with svg_reading.reading():
+        assert Length("120mm").value(ppi=25.4) == 120.0
+        assert Length("12cm").value(ppi=25.4) == 120.0
+        assert (Length("1in") + Length("25.4mm")).amount == 2.0
+        assert (Length("25.4mm") + Length("1in")).amount == 50.8
+        assert (Length("1in") - Length("12.7mm")).amount == 0.5
+        assert (Length("1cm") + Length("1in")).amount == pytest.approx(3.54, abs=1e-15)
+        assert Length("254mm") / Length("1in") == 10.0
+        assert Length("1in") / Length("2.54cm") == 1.0
+        assert Length("96px").to_mm(ppi=96) == Length("25.4mm")
+        assert Length("96px").to_cm(ppi=96) == Length("2.54cm")
+        # Every other unit as svgelements has it.
+        assert Length("12pt").value(ppi=96) == 16.0
+
+
+def test_a_millimetre_drawing_with_no_viewbox_is_where_it_is_drawn():
+    """Q10 (b): it moved 2.2e-5 in Y against the reading before: the page's height was read 1.00000054 times its size.
+
+    With no viewBox a page is flipped about its height, which svgelements read
+    through 0.0393701 - 40.0000216 for 40 mm - so every point was that much
+    off. Now the height, and so every point, is exact.
+    """
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="40mm">'
+        '<path d="M 10 5 L 50 5 L 50 25 L 10 25 Z" fill="none" stroke="black"/></svg>'
+    )
+    # Read from its page, as a drawing an editor made is: flipped about the page's height.
+    (before,) = build123d.import_svg(io.StringIO(svg), flip_y=True, align=build123d.Align.MIN)
+    with svg_reading.reading():
+        (shape,) = build123d.import_svg(io.StringIO(svg), flip_y=True, align=build123d.Align.MIN)
+
+    assert _bounds(shape.wrapped) == pytest.approx((10, 15, 50, 35), abs=1e-12)
+    # What svgelements alone makes of it, which is what was read before: 40 mm through 0.0393701.
+    assert _bounds(before.wrapped)[1] == pytest.approx(15 + 40 * (25.4 * 0.0393701 - 1), abs=1e-9)
 
 
 # A plate as PartCAD draws one: its outline as four lines, a hole and a pocket

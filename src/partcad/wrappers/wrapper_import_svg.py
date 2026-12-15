@@ -38,8 +38,18 @@ import wrapper_common
 # does, the DXF reader's rule (see 'outlines'). 5: the weights of the elements read
 # only, and an edge told from another as the DXF reader does it (see 'line_weights').
 # 6: a millimetre is exactly one (see 'svg_reading._in_inches'), and a drawing
-# PartCAD wrote is read in its own coordinates (see 'origin_of').
-CACHE_VERSION = 6
+# PartCAD wrote is read in its own coordinates (see 'origin_of'). 7: every
+# conversion between millimetres, centimetres and inches exact, the sum and the
+# quotient of two lengths too, and only while a drawing is read
+# ('svg_reading.reading').
+CACHE_VERSION = 7
+
+# What the sketch's factory says, once, at INFO, where a drawing PartCAD
+# exported is read in its own coordinates over a declaration of 'origin: page'.
+OVERRIDDEN = (
+    "it is a drawing PartCAD exported, so it is read in its own coordinates - where the object it was drawn "
+    "from was - and not from its page as 'origin: page' says"
+)
 
 
 def origin_of(request):
@@ -82,20 +92,22 @@ def weighed(shape_list):
 
 def process(path, request):
     try:
-        # Every element where it is drawn: see 'svg_reading'.
-        svg_reading.install()
-        shape_list = b3d.import_svg(
-            request["path"],
-            flip_y=request["flip_y"],
-            ignore_visibility=request["ignore_visibility"],
-            # 'page' is build123d's own default, the page's lower left corner
-            # at (0, 0); no alignment at all keeps the file's coordinates (see
-            # 'sketch_factory_svg.ORIGINS', and 'origin_of').
-            align=None if origin_of(request) == "drawing" else b3d.Align.MIN,
-            # The label of an imported path is its layer's line weight, where
-            # PartCAD drew one (see 'weighed'); nothing else reads the labels.
-            label_by=line_weights.MARKER,
-        )
+        origin = origin_of(request)
+        # Every element where it is drawn, and every length exact, while it is
+        # read and no longer: see 'svg_reading.reading'.
+        with svg_reading.reading():
+            shape_list = b3d.import_svg(
+                request["path"],
+                flip_y=request["flip_y"],
+                ignore_visibility=request["ignore_visibility"],
+                # 'page' is build123d's own default, the page's lower left corner
+                # at (0, 0); no alignment at all keeps the file's coordinates (see
+                # 'sketch_factory_svg.ORIGINS', and 'origin_of').
+                align=None if origin == "drawing" else b3d.Align.MIN,
+                # The label of an imported path is its layer's line weight, where
+                # PartCAD drew one (see 'weighed'); nothing else reads the labels.
+                label_by=line_weights.MARKER,
+            )
 
         # What a filled element is, ocpsvg made a face of; what an unfilled
         # one draws, it handed over as wires. 'use-wires' reads the drawing as
@@ -141,6 +153,8 @@ def process(path, request):
             "exception": None,
             "shape": shape,
             "warning": warning,
+            # Said where the declaration asked for the page and was not obeyed.
+            "note": OVERRIDDEN if origin == "drawing" and request.get("origin") == "page" else None,
         }
 
     except Exception as e:
