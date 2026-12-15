@@ -58,10 +58,12 @@ simulation found upside down or accelerating, whose weight is its mass times
 In the UI
 =========
 
-The scenarios are listed down the left, in the order they are declared, with
-the first selected and a mark before each name saying how its last run went: a
-green tick found nothing, a red cross found something, a red exclamation could
-not run. Selecting one **runs** it -- this is the exception to "every other tab
+The scenarios are listed on the **FEA** tab, under **Static**, in the order they
+are declared, with the first selected and a mark before each name saying how its
+last run went: a green tick found nothing, a red cross found something, a red
+exclamation could not run. A part with ``dynamic:`` or ``thermal:`` scenarios
+too has them on the same tab, under **Dynamic** and **Thermal**; each group
+folds away with a click on its heading. Selecting one **runs** it -- this is the exception to "every other tab
 is a question" -- and shows the stress field over the model it produced, to
 turn and zoom like any other geometry, with what the analysis found listed
 under it.
@@ -72,13 +74,23 @@ others ``//pub/feature/cae`` registers for this analysis, and taking any other
 name typed into it -- so a machine whose solver is elsewhere is one choice away
 from an answer rather than stuck on an error. **Analyse** runs it again.
 
+Beside it, **Remeshed with** says whether the part is remade by a remesh plugin
+before it is meshed (see `Remeshing it first`_), and with which: ticked, with
+the scenario's own ``remesh:`` selected, for a scenario that has one, and
+otherwise unticked, with ``//pub/feature/remesh/quadwild-bimdf:quadmesh``
+waiting in the field. The field is enabled only while the box is ticked, offers
+the plugins ``//pub/feature/remesh`` registers, and takes any other name typed
+into it, parameters and all. Ticking it, unticking it or choosing another runs
+the scenario that way, the way another solver does.
+
 .. image:: /images/dt-analysis.png
   :width: 100%
   :align: center
   :alt: The Analysis group's FEA tab: the scenario list, the stress field, and "Analysed by"
 
-The tab is enabled for a part that declares ``fea:`` and disabled for everything
-else, which it says when the mouse is over it.
+The tab is enabled for a part that declares ``fea:``, ``dynamic:`` or
+``thermal:`` and disabled for everything else, which it says when the mouse is
+over it.
 
 On the command line
 ===================
@@ -123,6 +135,48 @@ its type and bounds before anything runs::
   pc qual test -f fea -I fea.mesh_size=0.02 :bracket
 
 See :ref:`pc cae <cae-params>` for the details.
+
+Remeshing it first
+==================
+
+A scenario may ask for the part to be remade by a **remesh plugin** before it
+is meshed, and analysed as that: a quad remesh whose faces follow the part's
+feature lines, say, rather than whatever faces its CAD kernel made. A remesh
+plugin is a part type that reads a file, named in full, as
+``<package>:<part type>``, with its parameters after it the way an object's
+name carries its own:
+
+.. code-block:: yaml
+
+  fea:
+    loaded:
+      fix: [m3-screw]
+      load: {hook: 30 N}
+      remesh: //pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2
+
+or, the same thing, the plugin under ``plugin:`` and its parameters under
+``with:`` -- a map, or a list of one-entry maps and ``<param>=<value>``
+strings:
+
+.. code-block:: yaml
+
+      remesh:
+        plugin: //pub/feature/remesh/quadwild-bimdf:quadmesh
+        with:
+          quadSize: 2
+          remeshEdgeLength: 2
+
+PartCAD writes the part out in the format the part type reads (STEP, for
+QuadWild with Bi-MDF), makes a part of the plugin's type of that file, and
+meshes that. The boundary conditions still land on the part's own ports, in its
+own frame, and its material is still its own. ``dynamic:``, ``thermal:`` and
+``cfd:`` scenarios take ``remesh:`` too.
+
+For one run, ``--remesh`` names another remesh and ``--no-remesh`` meshes the
+part as it is, over what the scenario says::
+
+  pc cae fea --remesh "//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=1" :bracket
+  pc cae fea --no-remesh :bracket
 
 Who runs it
 ===========

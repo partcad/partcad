@@ -363,9 +363,9 @@ should prefer to a formula nobody measured:
       yieldStrength: "%pick(temper, ['O', 'T4', 'T6'], [55e6, 145e6, 276e6])%"   # typical, per temper
 
 A material's numbers -- ``density``, ``viscosity``, ``youngsModulus``, ``poissonsRatio``, ``yieldStrength``,
-``thermalConductivity``, ``mu``, ``ior`` and ``transmission`` -- may be expressions, and what each comes to is held to
+``thermalConductivity``, ``mu``, ``ior``, ``transmission`` and the two under ``fff:`` -- may be expressions, and what each comes to is held to
 the range a number written out has to lie in (a density above 0, a Poisson's ratio from 0 to below 0.5, an index from
-1, a transmission from 0 to 1). An instance whose number falls
+1, a transmission from 0 to 1, an overhang angle from 0 to below 90). An instance whose number falls
 outside it, or is not a number at all -- an expression that cannot be evaluated is left as the text it was written
 as -- is refused, naming the field, the value and the instance, rather than weighing anything at it. So give every
 numeric parameter the ``min`` and ``max`` its model holds between (see :ref:`parameters`): a reference outside them is

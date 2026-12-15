@@ -7,8 +7,11 @@
 // Licensed under Apache License, Version 2.0.
 //
 
+import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { traceError } from './common/log/logging';
 import { OpenOutcome, outcomeMessage, showEditingBanner } from './editingBanner';
 import { pathKey } from './common/paths';
 import {
@@ -27,8 +30,11 @@ import {
     ITEM_TYPE_MATERIAL,
     ITEM_TYPE_FINISH,
     bareType,
+    hasEditableSource,
+    shortenName,
     sketchOrigin,
 } from './PartcadItem';
+import { editSource } from './packageConfigNavigation';
 
 /** An object the package declares that PartCAD could not create, and why. */
 type BrokenItem = { kind: string; name: string; reason: string };
@@ -274,11 +280,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
 
     public async inspectSource(item: PartcadItem) {
         if (item.itemPath !== undefined) {
-            await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(item.itemPath), 'default', {
-                viewColumn: vscode.ViewColumn.One,
-                preview: true,
-            });
-            await vscode.commands.executeCommand('partcad.inspectFile', item.itemPath);
+            await editSource(item.itemPath);
         }
     }
 
@@ -293,11 +295,55 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         this.refresh();
     }
 
-    setRoot(root: string) {
+    setRoot(root: string, configPath?: string) {
         this.root = root;
         // The workspace's own: what 'openPackage' leaves for a while.
         this.home = root;
+        this.rootConfig = configPath === undefined ? undefined : { name: root, path: configPath };
         this.refresh();
+    }
+
+    /**
+     * The workspace's package and its 'partcad.yaml', as the package loaded:
+     * the one package no listing names, since it is nobody's child.
+     */
+    private rootConfig: { name: string; path: string } | undefined;
+
+    /**
+     * The 'partcad.yaml' of the package 'name', as PartCAD reported it: the
+     * workspace's own, or what the listing of the package that has it as a
+     * child (a subfolder or a dependency) says. Undefined for a package no
+     * listing the tree has been handed names.
+     */
+    packageConfigPath(name: string): string | undefined {
+        if (this.rootConfig !== undefined && this.rootConfig.name === name) {
+            return this.rootConfig.path;
+        }
+        for (const items of Object.values(this.packages)) {
+            const child = items.packages.find((pkg) => pkg.name === name && pkg.item_path);
+            if (child !== undefined) {
+                return child.item_path;
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * The package whose 'partcad.yaml' is 'file', and the objects its listing
+     * has, as rows; undefined when no package the tree knows has that file.
+     * What the links in an open 'partcad.yaml' learn the files of its
+     * objects from, where the file itself does not say.
+     */
+    packageWithConfig(file: string): PartcadItem[] | undefined {
+        const key = pathKey(file);
+        for (const name of Object.keys(this.packages)) {
+            const config = this.packageConfigPath(name);
+            if (config !== undefined && pathKey(config) === key) {
+                const items = this.packages[name];
+                return this.expandItems(items.dir, items);
+            }
+        }
+        return undefined;
     }
 
     /**
@@ -429,6 +475,243 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         return element;
     }
 
+    /**
+     * The row of the package a row is listed under; undefined for a row at the
+     * top of the tree. What 'TreeView.reveal' climbs to expand what is above
+     * a row, so it answers only from listings the tree already has -- the
+     * caller lists the packages first ('locate').
+     */
+    getParent(element: PartcadItem): PartcadItem | undefined {
+        if (!element.pkg || element.pkg === this.root) {
+            return undefined;
+        }
+        for (const items of Object.values(this.packages)) {
+            if (items.packages.some((pkg) => pkg.name === element.pkg)) {
+                return this.expandItems(items.dir, items).find(
+                    (row) => row.itemType === ITEM_TYPE_PACKAGE && row.name === element.pkg,
+                );
+            }
+        }
+        return undefined;
+    }
+
+    /** The tree view the rows are shown in, for 'reveal'. */
+    private view: vscode.TreeView<PartcadItem | void> | undefined;
+
+    setView(view: vscode.TreeView<PartcadItem | void>): void {
+        this.view = view;
+    }
+
+    /**
+     * Whether the package 'name' is listed, asking for its listing first if
+     * it is not: the listing arrives, as a notification, before the request
+     * that asked for it is answered (see 'listed').
+     */
+    async ensureListed(name: string): Promise<boolean> {
+        if (!(name in this.packages)) {
+            await vscode.commands.executeCommand('partcad.loadPackageContents', name);
+        }
+        return name in this.packages;
+    }
+
+    /**
+     * List every package from the top of the tree down to the package 'name',
+     * and return what the tree calls it; undefined where the way there leaves
+     * the packages PartCAD lists.
+     *
+     * The way PartCAD finds a package by name ('Context.get_project'): from the
+     * root, one segment at a time, each the key a package declares a
+     * dependency under or the name of a subfolder -- which is what a row
+     * shows ('shortenName'). A name under the root's is taken from there; any
+     * other is taken from '//', as a reference outside the root package is.
+     * So '//pub/std:m3' asked of a workspace called '//pub/examples' is found
+     * through its 'pub' dependency, under whatever name PartCAD loaded it as.
+     */
+    async listTo(name: string): Promise<string | undefined> {
+        const root = this.root;
+        if (!(await this.ensureListed(root))) {
+            return undefined;
+        }
+        if (name === root) {
+            return root;
+        }
+        const relative =
+            root !== '//' && name.startsWith(root + '/')
+                ? name.slice(root.length + 1)
+                : name.startsWith('//')
+                  ? name.slice(2)
+                  : undefined;
+        if (relative === undefined) {
+            return undefined;
+        }
+        let current = root;
+        for (const segment of relative.split('/').filter((part) => part !== '')) {
+            const child = this.packages[current]?.packages.find((pkg) => shortenName(pkg.name, current) === segment);
+            if (child === undefined || !(await this.ensureListed(child.name))) {
+                return undefined;
+            }
+            current = child.name;
+        }
+        return current;
+    }
+
+    /**
+     * The row of the object 'name' of the kind 'kind' in the package 'pkg',
+     * with every package above it listed, so that the tree can show it;
+     * undefined if PartCAD does not list one. An object that could not be
+     * loaded is its row all the same.
+     */
+    async locate(kind: string, pkg: string, name: string): Promise<PartcadItem | undefined> {
+        const listedAs = await this.listTo(pkg);
+        if (listedAs === undefined) {
+            return undefined;
+        }
+        const items = this.packages[listedAs];
+        const rows = this.expandItems(items.dir, items);
+        return (
+            rows.find((row) => row.itemType === kind && row.name === name) ??
+            rows.find((row) => row.itemType === ITEM_TYPE_BROKEN && row.config.type === kind && row.name === name)
+        );
+    }
+
+    /**
+     * The row of the package 'name', with every package above it listed;
+     * undefined for the package at the top of the tree, which has no row, and
+     * for one PartCAD does not list.
+     */
+    async locatePackage(name: string): Promise<PartcadItem | undefined> {
+        const listedAs = await this.listTo(name);
+        if (listedAs === undefined || listedAs === this.root) {
+            return undefined;
+        }
+        for (const items of Object.values(this.packages)) {
+            if (items.packages.some((pkg) => pkg.name === listedAs)) {
+                return this.expandItems(items.dir, items).find(
+                    (row) => row.itemType === ITEM_TYPE_PACKAGE && row.name === listedAs,
+                );
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * Select the object 'name' of the kind 'kind' in the package 'pkg' in the
+     * tree, listing and expanding every package above it, and return its row;
+     * undefined if PartCAD does not list it. A package is selected by its
+     * name, with 'kind' 'package' and 'pkg' left empty.
+     *
+     * Selected the way a click selects it, but without what a click does:
+     * selecting a row shows nothing (that is its command, which the caller
+     * runs if it wants it), and the editor keeps the focus. A tree listing
+     * another package in place of the workspace's ('openPackage') goes back to
+     * the workspace's first when the object is not under the one it lists.
+     */
+    async reveal(kind: string, pkg: string, name: string): Promise<PartcadItem | undefined> {
+        const find = () => (kind === ITEM_TYPE_PACKAGE ? this.locatePackage(name) : this.locate(kind, pkg, name));
+        let row = await find();
+        if (row === undefined && this.home !== undefined && this.root !== this.home) {
+            await vscode.commands.executeCommand('partcad.explorerHome');
+            row = await find();
+        }
+        if (row !== undefined && this.view !== undefined) {
+            try {
+                await this.view.reveal(row, { select: true, focus: false, expand: false });
+            } catch (error) {
+                traceError(`PartCAD Explorer: could not reveal ${pkg}:${name}: ${error}`);
+            }
+        }
+        return row;
+    }
+
+    /** The package 'file' is the 'partcad.yaml' of, among the ones the tree has been told of. */
+    nameOfConfig(file: string): string | undefined {
+        const key = pathKey(file);
+        if (this.rootConfig !== undefined && pathKey(this.rootConfig.path) === key) {
+            return this.rootConfig.name;
+        }
+        for (const items of Object.values(this.packages)) {
+            const child = items.packages.find((pkg) => pkg.item_path && pathKey(pkg.item_path) === key);
+            if (child !== undefined) {
+                return child.name;
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * The package 'file' is the 'partcad.yaml' of; undefined if no package
+     * below the workspace's has it.
+     *
+     * Asked of the listings the tree has, and, where none names the file, by
+     * going down from the workspace's package into whichever listed package's
+     * directory holds it -- a subfolder holds its sub-packages, and a
+     * dependency's directory holds its own -- listing each on the way.
+     */
+    async packageOfConfig(file: string): Promise<string | undefined> {
+        const known = this.nameOfConfig(file);
+        if (known !== undefined) {
+            return known;
+        }
+        const target = pathKey(file);
+        const holds = (dir: string) => target.startsWith(pathKey(dir) + path.sep);
+        let current = this.home ?? this.root;
+        // A 'local' dependency may be a directory above the package declaring it.
+        const visited = new Set<string>();
+        for (;;) {
+            if (visited.has(current) || !(await this.ensureListed(current))) {
+                return undefined;
+            }
+            visited.add(current);
+            const children = this.packages[current].packages.filter((pkg) => pkg.item_path);
+            const exact = children.find((pkg) => pathKey(pkg.item_path!) === target);
+            if (exact !== undefined) {
+                return exact.name;
+            }
+            const into = children
+                .map((pkg) => ({ name: pkg.name, dir: pkg.item_dir ?? path.dirname(pkg.item_path!) }))
+                .filter((pkg) => holds(pkg.dir))
+                .sort((a, b) => b.dir.length - a.dir.length)[0];
+            if (into === undefined) {
+                return undefined;
+            }
+            current = into.name;
+        }
+    }
+
+    /**
+     * The package an ASSY file belongs to: the one that declares it, where a
+     * listing says so, and otherwise the one whose 'partcad.yaml' is the
+     * nearest above it; undefined if neither is known.
+     */
+    async packageOfFile(file: string): Promise<string | undefined> {
+        const declaring = this.declaringPackage(file);
+        if (declaring !== undefined) {
+            return declaring;
+        }
+        for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+            const config = path.join(dir, 'partcad.yaml');
+            if (fs.existsSync(config)) {
+                return this.packageOfConfig(config);
+            }
+            if (path.dirname(dir) === dir) {
+                return undefined;
+            }
+        }
+    }
+
+    /** The listed package that declares an assembly or a scene read from 'file', if one does. */
+    declaringPackage(file: string): string | undefined {
+        const key = pathKey(file);
+        for (const items of Object.values(this.packages)) {
+            for (const object of [...items.assemblies, ...(items.scenes ?? [])]) {
+                if (object.item_path && pathKey(object.item_path) === key) {
+                    return items.name;
+                }
+            }
+        }
+        return undefined;
+    }
+
     async getPackageContents(name: string): Promise<PartcadItem[]> {
         const elements: PartcadItem[] = [];
 
@@ -461,11 +744,8 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
             return i1['name'].localeCompare(i2['name']);
         });
         for (const assembly of items.assemblies) {
-            let filepath = undefined;
             // The assembly types that *are* a file, so the tree can open one.
-            if (assembly.type === 'assy' || assembly.type === 'urdf') {
-                filepath = assembly.item_path;
-            }
+            const filepath = hasEditableSource(ITEM_TYPE_ASSEMBLY, assembly.type) ? assembly.item_path : undefined;
             elements.push(new PartcadItem(dir, assembly.name, items.name, assembly, filepath, ITEM_TYPE_ASSEMBLY));
         }
 
@@ -479,15 +759,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
             return i1['name'].localeCompare(i2['name']);
         });
         for (const part of items.parts) {
-            let filepath = undefined;
-            if (
-                part.type === 'cadquery' ||
-                part.type === 'build123d' ||
-                part.type === 'chili3d' ||
-                part.type === 'scad'
-            ) {
-                filepath = part.item_path;
-            }
+            const filepath = hasEditableSource(ITEM_TYPE_PART, part.type) ? part.item_path : undefined;
             elements.push(new PartcadItem(dir, part.name, items.name, part, filepath, ITEM_TYPE_PART));
         }
 
@@ -508,10 +780,8 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
             return i1['name'].localeCompare(i2['name']);
         });
         for (const sketch of items.sketches) {
-            let filepath = undefined;
-            if (sketch.type === 'dxf' || sketch.type === 'svg') {
-                filepath = sketch.item_path;
-            }
+            // A drawing, and a CadQuery or build123d script, as a part's script is.
+            const filepath = hasEditableSource(ITEM_TYPE_SKETCH, sketch.type) ? sketch.item_path : undefined;
             elements.push(new PartcadItem(dir, sketch.name, items.name, sketch, filepath, ITEM_TYPE_SKETCH));
         }
 
@@ -530,7 +800,6 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
             return i1['name'].localeCompare(i2['name']);
         });
         for (const scene of scenes) {
-            let filepath = undefined;
             // The scene types that *are* a file, so the tree can open one.
             // 'mjcf' belongs here for the same reason 'world' does: without a
             // path 'PartcadItem' cannot tell it from a scene with no source,
@@ -539,9 +808,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
             // Compared bare: both engine formats are declared through the
             // package that implements them ('sim-gazebo:world'), which is the
             // only spelling that resolves now that neither is in the wheel.
-            if (['assy', 'world', 'mjcf'].includes(bareType(scene.type))) {
-                filepath = scene.item_path;
-            }
+            const filepath = hasEditableSource(ITEM_TYPE_SCENE, scene.type) ? scene.item_path : undefined;
             elements.push(new PartcadItem(dir, scene.name, items.name, scene, filepath, ITEM_TYPE_SCENE));
         }
 

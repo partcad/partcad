@@ -247,7 +247,7 @@ before. The Python side of that connection is the
 install.
 
 Beside the 3D view the panel carries tabs for the questions that are about the
-object rather than its shape -- **FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD** under **Analysis**, and
+object rather than its shape -- **FEA** and **CFD** under **Analysis**, and
 **Build vs Buy**, **Build**, **Buy**, **Bill of Materials** and **Assembly** under
 **Manufacturing**, each enabled where it applies -- and, beside the 3D view on the **Design** tab,
 **2D** and **Draft**, which render the object to a file. Those

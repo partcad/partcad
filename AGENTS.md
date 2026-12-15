@@ -655,13 +655,16 @@ one mount set. A sandbox container is named after its image **and** its mount se
 ordinary host too: named after the image alone, any process needing other mounts (another dev container on the
 same machine, a package outside the home directory) replaced the shared container, and whoever had started it
 went on running commands by name in a container without its files. Where the host's socket is not the container user's
-to write (GitHub's runners), `.devcontainer/docker-socket-start.sh` proxies it with `socat`, and that proxy needs
-`-t`: with socat's default half-second half-close timeout, `docker exec -i` returned exit 0 the moment its stdin
-closed while the command went on running, which is what failed every dev-container CI job on the `docker` sandbox
-(#727). A `DOCKER_HOST` on another machine has no such answer and still falls
-back to conda; when a package's own `dockerImage` is skipped for any such reason, PartCAD warns once and repeats
-the reason in the failure. It is one probe per process; see the docstring for what a wrong answer costs in each
-direction.
+to write (GitHub's runners, and a Linux host whose socket belongs to a `docker` group),
+`.devcontainer/docker-socket-start.sh` proxies it with `socat`, and that proxy needs `-t`: with socat's default
+half-second half-close timeout, `docker exec -i` returned exit 0 the moment its stdin closed while the command went on
+running, which is what failed every dev-container CI job on the `docker` sandbox (#727). It also needs `setsid`: the VS
+Code extension runs `postStartCommand` on a pseudo-terminal, whose hangup when the script exits killed a `nohup`ed socat
+(socat replaces the ignored SIGHUP with a handler of its own) and with it `/var/run/docker.sock` -- in every container
+started from the editor, while `devcontainer up` and CI, which use no terminal, kept theirs. A `DOCKER_HOST` on another
+machine has no such answer and still falls back to conda; when a package's own `dockerImage` is skipped for any such
+reason, PartCAD warns once and repeats the reason in the failure. It is one probe per process; see the docstring for
+what a wrong answer costs in each direction.
 
 **Every container PartCAD starts goes through `partcad_utils.containers`, and nothing else may start one.**
 That is the `docker` Python sandbox, KiCad, a plugin's `container:`, the `partcad-service-remote-docker`

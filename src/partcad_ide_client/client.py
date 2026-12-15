@@ -352,8 +352,8 @@ def show(
     about how everything is seen (see 'protocol.KEY_CONFIGURED_LOOK'), sent
     only when it says something too: its absence says nothing is configured.
     """
-    if tab is not None and tab not in protocol.viewer_tab_ids():
-        raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.viewer_tab_ids())))
+    if tab is not None and tab not in protocol.show_tab_ids():
+        raise ValueError("not a Digital Thread tab: %r (one of %s)" % (tab, ", ".join(protocol.show_tab_ids())))
     if scenario is not None and tab not in protocol.SCENARIO_TABS:
         raise ValueError(
             "a scenario is selected on a tab that lists them (one of %s), not on %r"

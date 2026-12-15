@@ -27,8 +27,9 @@ import type { SpaceMouseSettings } from './spacemouse';
  * 'dependencies', what it uses, 'usedby', what uses it, and 'impact', what a
  * change to it reaches. Each group is a strip of its own:
  * the object as '3d' (first, always), '2d', 'draft' and 'cmf' (what each of
- * its items is in: colour, material, finish); 'fea', 'dynamic',
- * 'thermal' and 'cfd'; 'bvb' (Build vs Buy), 'build', 'supply' (labelled Buy),
+ * its items is in: colour, material, finish); 'fea' (the static, dynamic and
+ * thermal analyses, a group each) and 'cfd'; 'bvb' (Build vs Buy), 'build',
+ * 'supply' (labelled Buy),
  * 'bom' and 'assembly'; and a tab per subtype of qualification - 'basic' and
  * 'topology', what 'pc qual test' says of it test by test, 'simulation', and
  * 'other', the tests plugins supply - before 'emulation' (Process Emulation),
@@ -38,15 +39,21 @@ import type { SpaceMouseSettings } from './spacemouse';
  * requirements, whether it declares any yet or not: 'requirements', a tab of
  * its own with no strip under it ('requirementsOffered' in 'viewer.ts').
  *
+ * And for a package, after 'requirements': 'contents', the document 'pc design render'
+ * writes of it (its README), again a tab of its own -- and the one a package
+ * opens on.
+ *
  * A colour, a material or a finish opened from the explorer is not an object
  * with a shape, and has none of that: Design alone, opened and not shown, with
  * 'cmf' the one tab in it (see 'isDeclaration'). Fewer of the groups apply to
  * the other kinds too (see 'tabsFor' in 'viewer.ts'): an interface is Design -
  * its 3D view alone - and Operations; a sketch is Requirements, Design - '2d'
- * and 'draft' - and Operations; and a package is Requirements and Operations.
+ * and 'draft' - and Operations; and a package is Requirements, Contents and
+ * Operations.
  */
 export type TabId =
     | 'requirements'
+    | 'contents'
     | 'design'
     | 'analysis'
     | 'manufacturing'
@@ -63,8 +70,6 @@ export type TabId =
     | 'supply'
     | 'assembly'
     | 'fea'
-    | 'dynamic'
-    | 'thermal'
     | 'cfd'
     | 'simulation'
     | 'emulation'
@@ -93,12 +98,60 @@ export function isQualTestTab(tab: TabId | string): boolean {
 }
 
 /**
- * The tabs that run an analysis, each named after the analysis it runs: the
- * name 'pc cae <analysis>' takes and 'cae.analyze' is asked with, which the
- * host passes on as it is. Spelled out in 'TabId' as well, where
+ * An engineering analysis: the name 'pc cae <analysis>' takes, a part declares
+ * a section of ('fea:', 'dynamic:', 'thermal:', 'cfd:') and 'cae.analyze' is
+ * asked with, which the host passes on as it is.
+ */
+export type AnalysisId = 'fea' | 'dynamic' | 'thermal' | 'cfd';
+
+/** Every analysis, in the order the Analysis tabs list them: structural first, static, dynamic, then heat transfer, then flow. */
+export const ANALYSES: AnalysisId[] = ['fea', 'dynamic', 'thermal', 'cfd'];
+
+/** Whether a name is one of 'ANALYSES'. */
+export function isAnalysis(name: string | null | undefined): name is AnalysisId {
+    return (ANALYSES as string[]).includes(name ?? '');
+}
+
+/**
+ * The Analysis group's tabs: FEA, which lists the static, the dynamic and the
+ * thermal scenarios, a group each - all three analyse the part's solid - and
+ * CFD, which analyses the fluid. Spelled out in 'TabId' as well, where
  * 'tests/partcad_ide_client/unit/test_protocol.py' reads every tab id from.
  */
-export type AnalysisTabId = Extract<TabId, 'fea' | 'dynamic' | 'thermal' | 'cfd'>;
+export type AnalysisTabId = Extract<TabId, 'fea' | 'cfd'>;
+
+/** The analyses each Analysis tab lists, in order: a group each, on a tab that lists more than one. */
+export const ANALYSES_ON: Record<AnalysisTabId, AnalysisId[]> = {
+    fea: ['fea', 'dynamic', 'thermal'],
+    cfd: ['cfd'],
+};
+
+/** The Analysis tab that lists an analysis. */
+export function analysisTabOf(analysis: AnalysisId): AnalysisTabId {
+    return (Object.keys(ANALYSES_ON) as AnalysisTabId[]).find((tab) => ANALYSES_ON[tab].includes(analysis))!;
+}
+
+/**
+ * What a show's 'tab' may name besides a tab: an analysis that is a group of
+ * the FEA tab rather than a tab of its own - 'pc ide view --analysis-dynamic',
+ * which opens the FEA tab on its Dynamic group. 'TAB_ALIASES' in
+ * 'src/partcad_ide_client/protocol.py' is the other copy.
+ */
+export const TAB_ALIASES: Record<string, TabId> = {
+    dynamic: 'fea',
+    thermal: 'fea',
+};
+
+/** What a show's 'tab' may name: a tab, or an analysis the FEA tab lists. */
+export type ShowTabId = TabId | AnalysisId;
+
+/**
+ * What a 'fetchTab' asks to fill in, a 'tabData' answers and a 'cancelTab'
+ * takes back: a tab - or, for a run of one scenario, the analysis it is of,
+ * which is what the host asks 'cae.analyze' for and is not always a tab of its
+ * own ('dynamic' and 'thermal' are groups of the FEA tab).
+ */
+export type FetchedId = TabId | AnalysisId;
 
 /** The Design tab's own tabs. */
 export const DESIGN_TABS: TabId[] = ['3d', '2d', 'draft', 'cmf', 'cam'];
@@ -136,7 +189,7 @@ export const CMF_KINDS = ['part', 'assembly', 'scene'];
  */
 export const TAB_GROUPS: Partial<Record<TabId, TabId[]>> = {
     design: DESIGN_TABS,
-    analysis: ['fea', 'dynamic', 'thermal', 'cfd'],
+    analysis: ['fea', 'cfd'],
     manufacturing: ['bvb', 'build', 'supply', 'bom', 'assembly'],
     // Not 'emulation' (Process Emulation) yet: it holds nothing and is always
     // disabled, so a request for it could never be met.
@@ -144,10 +197,22 @@ export const TAB_GROUPS: Partial<Record<TabId, TabId[]>> = {
     operations: ['revisions', 'dependencies', 'usedby', 'impact'],
 };
 
-/** The group a tab of 'TAB_GROUPS' is in, or undefined for anything else. */
+/**
+ * The tab a show's 'tab' opens: the tab it names, or the one an alias stands
+ * for ('dynamic' is the FEA tab).
+ */
+export function tabOf(tab: string | null | undefined): TabId | undefined {
+    if (!tab) {
+        return undefined;
+    }
+    return Object.prototype.hasOwnProperty.call(TAB_ALIASES, tab) ? TAB_ALIASES[tab] : (tab as TabId);
+}
+
+/** The group a tab of 'TAB_GROUPS' is in - or the tab an alias stands for is - or undefined for anything else. */
 export function groupOf(tab: string | null | undefined): TabId | undefined {
+    const opened = tabOf(tab);
     for (const [group, tabs] of Object.entries(TAB_GROUPS)) {
-        if (tabs?.includes(tab as TabId)) {
+        if (tabs?.includes(opened as TabId)) {
             return group as TabId;
         }
     }
@@ -193,14 +258,14 @@ export const DRAFT_PLUGINS = [
 export const SIMULATION_PLUGINS = ['//pub/feature/simulate/mujoco:mujoco', '//pub/feature/simulate/gazebo:gazebo'];
 
 /**
- * The solvers each Analysis tab offers, as '<package>:<file type>': the ones
+ * The solvers each analysis offers, as '<package>:<file type>': the ones
  * registered at '//pub/feature/cae' that implement that analysis, the user
  * configuration's default first ('caeFeaImplementation' and the rest). The one
  * a scenario runs with unasked -- its own 'implementation:', or that default --
  * is the one selected; see 'analysis.ts'. The Simulation tab's
  * 'SIMULATION_PLUGINS', for an analysis.
  */
-export const CAE_IMPLEMENTATIONS: Record<AnalysisTabId, string[]> = {
+export const CAE_IMPLEMENTATIONS: Record<AnalysisId, string[]> = {
     fea: [
         '//pub/feature/cae/calculix:fea',
         '//pub/feature/cae/code_aster:fea',
@@ -227,40 +292,68 @@ export const CAE_IMPLEMENTATIONS: Record<AnalysisTabId, string[]> = {
 };
 
 /**
+ * The remesh plugins "Remeshed with" offers, as their full names,
+ * '<package>:<part type>': the ones registered at '//pub/feature/remesh', the
+ * first selected for a scenario that names none of its own ('remesh:'). A
+ * remesh plugin is a part type that reads a file; an analysis meshes the part
+ * as it remakes it (see 'partcad.cae_remesh', whose 'REMESH_PLUGINS' a test
+ * holds this to).
+ */
+export const REMESH_PLUGINS = ['//pub/feature/remesh/quadwild-bimdf:quadmesh'];
+
+/**
  * The tabs that run an analysis rather than ask a question about the object,
- * in the order the Analysis strip shows them: the structural ones first, static
- * then dynamic, then heat transfer, then flow.
+ * in the order the Analysis strip shows them: FEA, then CFD.
  */
 export const ANALYSIS_TABS = TAB_GROUPS.analysis as AnalysisTabId[];
 
-/**
- * What each analysis is called where a person reads it: on its tab, and in its
- * pane - the implementation field's tooltip and accessible name, and the result
- * picture's alt text.
- *
- * Not derived from the id. The id is a command's word - 'pc cae dynamic' runs a
- * modal analysis, and "DYNAMIC" is not what anybody calls one - so it stays where
- * a person would type it ('pc cae <id> --implementation') and this is what is
- * shown. One table for the tab and the pane, so the two cannot come to disagree.
- */
-export const ANALYSIS_LABELS: Record<AnalysisTabId, string> = {
+/** What each Analysis tab is called on the strip. */
+export const ANALYSIS_TAB_LABELS: Record<AnalysisTabId, string> = {
     fea: 'FEA',
-    dynamic: 'Dynamic FEA',
-    thermal: 'Heat Transfer',
     cfd: 'CFD',
 };
 
-export function isAnalysisTab(tab: TabId): tab is AnalysisTabId {
-    return (ANALYSIS_TABS as TabId[]).includes(tab);
+/**
+ * What each analysis is called where a person reads it: the FEA tab's group it
+ * is listed under, and in its pane - the implementation field's tooltip, and the
+ * result picture's alt text.
+ *
+ * Not derived from the id. The id is a command's word - 'pc cae fea' runs a
+ * linear static analysis, and "FEA" is what all three on the FEA tab are - so
+ * it stays where a person would type it ('pc cae <id> --implementation') and
+ * this is what is shown. One table for the list and the pane, so the two cannot
+ * come to disagree.
+ */
+export const ANALYSIS_LABELS: Record<AnalysisId, string> = {
+    fea: 'Static',
+    dynamic: 'Dynamic',
+    thermal: 'Thermal',
+    cfd: 'CFD',
+};
+
+/**
+ * What an analysis is called on its own, away from the list that groups it:
+ * its group and its tab - "Static FEA", "Dynamic FEA", "Thermal FEA" - or the
+ * tab alone, for a tab of one analysis ("CFD"). A requirement's banner says it.
+ */
+export function analysisName(analysis: AnalysisId): string {
+    const tab = analysisTabOf(analysis);
+    return ANALYSES_ON[tab].length > 1
+        ? `${ANALYSIS_LABELS[analysis]} ${ANALYSIS_TAB_LABELS[tab]}`
+        : ANALYSIS_TAB_LABELS[tab];
+}
+
+export function isAnalysisTab(tab: FetchedId): tab is AnalysisTabId {
+    return (ANALYSIS_TABS as string[]).includes(tab);
 }
 
 /**
- * The tabs whose pane is a list of what the object declares, one of which is
- * selected and run: its simulations, and its scenarios of each analysis. What a
- * show's 'scenario' can select on; 'SCENARIO_TABS' in
+ * What a show's 'tab' can select a scenario on, by its 'scenario': the
+ * Simulation tab's simulations, and each analysis's scenarios - 'fea', the FEA
+ * tab's Static group, 'dynamic' its Dynamic one, and so on. 'SCENARIO_TABS' in
  * 'src/partcad_ide_client/protocol.py' is the other copy.
  */
-export const SCENARIO_TABS: TabId[] = [...ANALYSIS_TABS, 'simulation'];
+export const SCENARIO_TABS: ShowTabId[] = [...ANALYSES, 'simulation'];
 
 /** A packed rigid placement: [[tx, ty, tz], [ax, ay, az], angleInDegrees]. */
 export type Placement = [[number, number, number], [number, number, number], number];
@@ -443,11 +536,12 @@ export interface ShowMessage {
     package: string | null;
     keepCamera: boolean;
     /**
-     * The tab to open on, one of those in 'TAB_GROUPS', or null to stay on the
-     * one that is open. What 'pc ide view --analysis-fea' asks for; a tab that
-     * does not apply to this object is not opened.
+     * The tab to open on, one of those in 'TAB_GROUPS' or 'TAB_ALIASES', or
+     * null to stay on the one that is open. What 'pc ide view --analysis-fea'
+     * asks for - and '--analysis-dynamic', the FEA tab on its Dynamic group; a
+     * tab that does not apply to this object is not opened.
      */
-    tab?: TabId | null;
+    tab?: ShowTabId | null;
     /**
      * With a 'tab' that lists scenarios - the Simulation tab, and each analysis
      * tab - which of them to select, by the name the object declares it under:
@@ -532,7 +626,7 @@ export interface ClearMessage {
  */
 export interface TabDataMessage {
     type: 'tabData';
-    tab: TabId;
+    tab: FetchedId;
     token: number;
     data?: unknown;
     error?: string;
@@ -699,7 +793,7 @@ export interface GeometryMissingMessage {
 /** Renderer to host: fill this tab in, quoting 'token' back in the answer. */
 export interface FetchTabMessage {
     type: 'fetchTab';
-    tab: TabId;
+    tab: FetchedId;
     token: number;
     /**
      * Who should run this analysis, as '<package>:<file type>'.
@@ -714,6 +808,13 @@ export interface FetchTabMessage {
      * outrank the scenario's own.
      */
     implementation?: string;
+    /**
+     * On an analysis tab: what the part is remade as before it is meshed - a
+     * remesh plugin's full name, parameters and all, or false for none ('pc cae
+     * <analysis> --remesh' and '--no-remesh'). Left out, the scenario's own
+     * 'remesh:' decides; sent only once "Remeshed with" says otherwise.
+     */
+    remesh?: string | false;
     /** On a render tab: which file type to render to ('png', 'svg', ...). */
     format?: string;
     /**
@@ -793,10 +894,10 @@ export interface FetchTabMessage {
      * 'qual: sim:' section declares it under -- 'pc qual test --simulation -f'. Left out, the tab
      * is asking what the object declares rather than running anything.
      *
-     * On an analysis tab: the scenario to run, by the name the part's section
-     * of that analysis declares it under -- 'pc cae <analysis> -f'. What the
-     * part declares is asked once for all four, under the group's own id
-     * ('analysis'), so an analysis tab always names one.
+     * For an analysis: the scenario to run, by the name the part's section of
+     * that analysis declares it under -- 'pc cae <analysis> -f', with the
+     * analysis as 'tab'. What the part declares is asked once for all four,
+     * under the group's own id ('analysis'), so a run always names one.
      */
     scenario?: string;
     /**
@@ -1066,6 +1167,9 @@ export interface SaveCamMessage {
  * looked at, such as the two parts an interference was found between and what
  * they share. Shown the way the explorer shows anything, through the daemon;
  * not remembered as the selection, since nothing declares it.
+ *
+ * Also what a sub-package the Contents tab links to opens with: a 'package',
+ * named as both 'package' and 'name', as the host shows one ('showPackage').
  */
 export interface ShowObjectMessage {
     type: 'showObject';
@@ -1083,6 +1187,22 @@ export interface ShowObjectMessage {
 export interface OpenPackageMessage {
     type: 'openPackage';
     package: string;
+}
+
+/**
+ * Renderer to host: open a file a package's document links to, as the
+ * explorer's Edit action opens the file an object is made from -- in the first
+ * editor column, with the object the file defines shown in the panel. What a
+ * link of the Contents tab opens.
+ *
+ * The link is the document's, relative to 'directory', where the document is
+ * written; the host is what can resolve it, and say so when the daemon's
+ * directory is not on this machine.
+ */
+export interface OpenFileMessage {
+    type: 'openFile';
+    directory: string;
+    path: string;
 }
 
 /**
@@ -1146,7 +1266,7 @@ export interface FetchFormatsMessage {
  */
 export interface CancelTabMessage {
     type: 'cancelTab';
-    tab: TabId;
+    tab: FetchedId;
 }
 
 /**
@@ -1312,8 +1432,28 @@ export interface CaeFinding {
     severity?: string | null;
     /** Where in the part it is, in whatever terms the implementation uses. */
     where?: string | null;
+    /**
+     * The implementation's own threshold that decided it ('max_displacement'),
+     * which a scenario's 'validation:' replaces: such a finding does not fail a
+     * scenario that states one. Absent from every other finding.
+     */
+    limit?: string | null;
     /** An implementation may carry anything else it wants to show. */
     [key: string]: unknown;
+}
+
+/**
+ * What a scenario's 'validation:' made of a run: 'partcad.cae.validate'.
+ *
+ * 'holds' is the verdict, false whenever none was reached; 'problem' says why
+ * none was - an expression that raised, or read a measurement the
+ * implementation does not make ('missing').
+ */
+export interface CaeValidation {
+    expression: string;
+    holds: boolean;
+    problem?: string | null;
+    missing?: string | null;
 }
 
 /**
@@ -1344,12 +1484,29 @@ export interface CaeData {
     legacy?: boolean;
     /** The implementation that ran, or was to, as '<package>:<file type>'; null when nothing named one. */
     implementation?: string | null;
+    /** What the part was remade as before it was meshed, by the remesh plugin's full name; null for as it is. */
+    remesh?: string | null;
     /** Where the model was written on the machine running the daemon; null when nothing was. */
     filepath?: string | null;
     extension?: string | null;
     content?: Uint8Array | null;
-    /** Empty when the analysis found nothing to report, which is a pass. */
+    /**
+     * Empty when the analysis found nothing to report, which is a pass for a
+     * scenario that states no 'validation:'. A validation that does not hold is
+     * listed here too, as an 'error' whose 'where' is 'validation'.
+     */
     findings: CaeFinding[];
+    /** What the implementation measured, by name ('partcad.cae.MEASUREMENTS'); absent from an older daemon. */
+    measurements?: Record<string, unknown>;
+    /** What the scenario's 'validation:' made of them, or null when it states none. */
+    validation?: CaeValidation | null;
+    /**
+     * The scenario's verdict, by the rule 'pc qual test' judges it by: its
+     * validation where it states one, and every finding but those of the
+     * implementation's own thresholds ('limit'); its findings where it states
+     * none. Absent from an older daemon, which judged by the findings alone.
+     */
+    ok?: boolean;
     /** Why this scenario produced nothing, or null when it ran. */
     error?: string | null;
     /**
@@ -1385,6 +1542,14 @@ export interface CaeScenario {
     features?: string[];
     /** The section is in the form it had before it had scenarios, and this is it, named 'default'. */
     legacy?: boolean;
+    /** What the answer has to be ('validation:'), or null to judge it by its findings. */
+    validation?: string | null;
+    /**
+     * What the part is remade as before it is meshed ('remesh:'): the remesh
+     * plugin's full name, parameters and all; null, or absent from an older
+     * daemon, for as it is.
+     */
+    remesh?: string | null;
 }
 
 /**
@@ -1860,9 +2025,29 @@ export interface RequirementFeature {
     /**
      * The analysis scenarios that demonstrate it ('feature:' on an entry of a
      * part's 'fea:', 'dynamic:', 'thermal:' or 'cfd:'), in the order declared.
-     * Absent from a daemon from before analyses had scenarios.
+     * Absent from a daemon from before analyses had scenarios. 'validation' is
+     * the limit the scenario holds the part to ('validation:'), or null when it
+     * states none; absent from a daemon from before scenarios stated one.
      */
-    analyses?: { analysis: string; name: string }[];
+    analyses?: { analysis: string; name: string; validation?: string | null }[];
+}
+
+/**
+ * The 'contents' tab's data: the package's document as 'render.readme' answers
+ * -- what 'pc design render' writes into its README, as its 'render:' section says,
+ * without the "Generated by PartCAD" line.
+ */
+export interface ContentsData {
+    /** The package, as PartCAD names it. */
+    package: string;
+    /** The document, as markdown with HTML in it. */
+    markdown: string;
+    /** The directory the document is written to: what its relative links are relative to. */
+    directory: string;
+    /** Every picture of the document, by its 'src' there. */
+    images: { src: string; type: string; content: Uint8Array | null }[];
+    /** Each link to a package of the same tree, mapped to that package's name. */
+    packages: Record<string, string>;
 }
 
 /** The 'requirements' tab's data: 'partcad.requirements.Report.to_dict()'. */

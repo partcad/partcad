@@ -99,7 +99,9 @@ from partcad_utils import timeouts
 from . import cache_artifacts
 from . import feeds as pc_feeds
 from . import logging as pc_logging
-from . import output, records, request_paths, shape_envelope, source_key, wrapper
+from . import output, records, request_paths, shape_envelope, source_key
+from . import validation as pc_validation
+from . import wrapper
 from .process_crash import describe_exit_code
 from .qual import config as qual_config
 
@@ -214,44 +216,9 @@ VIDEO_MAX_SIDE = 7680
 # written the way the YAML would have been written by hand.
 IDENTITY_OFFSET = [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
 
-# What a 'validation:' expression may call. Everything else - '__import__',
-# 'open', 'eval' - is absent, and so is every module: the expression is a
-# question about two dictionaries, and the answer never needs the filesystem.
-#
-# This is not a security boundary and is not meant to be one. A package that
-# can declare a 'validation:' can also declare a CadQuery part, which is
-# arbitrary code by design; what this is for is that a validation expression
-# stays a validation expression, so that a reader of it can see what it asserts
-# without having to wonder what else it does.
-VALIDATION_BUILTINS = {
-    name: __builtins__[name] if isinstance(__builtins__, dict) else getattr(__builtins__, name)
-    for name in (
-        "abs",
-        "all",
-        "any",
-        "bool",
-        "dict",
-        "divmod",
-        "enumerate",
-        "filter",
-        "float",
-        "int",
-        "len",
-        "list",
-        "map",
-        "max",
-        "min",
-        "pow",
-        "range",
-        "round",
-        "set",
-        "sorted",
-        "str",
-        "sum",
-        "tuple",
-        "zip",
-    )
-}
+# What a 'validation:' expression may call: 'partcad.validation', which the
+# scenarios of an engineering analysis evaluate theirs with too.
+VALIDATION_BUILTINS = pc_validation.BUILTINS
 
 
 class SimulationConfigError(Exception):
@@ -1825,31 +1792,15 @@ def _evaluate(declaration: SimulationDeclaration, result: dict, object_name: str
     """
     if not declaration.validation:
         return None, None
-    # In the globals rather than in a separate locals mapping, and that is not a
-    # detail: a generator expression compiles to a function of its own, and a
-    # function body sees the enclosing globals but never a caller's locals. The
-    # natural way to write one of these expressions is
-    # "max(f(after[k]) for k in before)", and with the values in locals that
-    # fails with "name 'after' is not defined" - only the outermost iterable is
-    # evaluated in the enclosing scope.
-    scope = {
-        "__builtins__": VALIDATION_BUILTINS,
-        "before": result.get("before"),
-        "after": result.get("after"),
-        "result": result,
-    }
-    try:
-        verdict = eval(  # pylint: disable=eval-used
-            compile(declaration.validation.strip(), "<validation:%s>" % declaration.name, "eval"),
-            scope,
-        )
-    except SyntaxError as e:
-        return False, validation_problem_prefix(object_name, declaration.name) + ("is not a Python expression: %s" % e)
-    except Exception as e:  # pylint: disable=broad-except
-        return False, validation_problem_prefix(object_name, declaration.name) + (
-            "could not be evaluated: %s: %s" % (type(e).__name__, e)
-        )
-    return bool(verdict), None
+    outcome = pc_validation.evaluate(
+        declaration.validation,
+        {"before": result.get("before"), "after": result.get("after"), "result": result},
+        # The label every problem starts with, which the sheet of a run takes
+        # off again ('validation_problem_prefix'): one spelling of it.
+        validation_problem_prefix(object_name, declaration.name).rstrip(),
+        source="<validation:%s>" % declaration.name,
+    )
+    return outcome.holds, outcome.problem
 
 
 # ---------------------------------------------------------------------------
@@ -1901,7 +1852,7 @@ def validation_report(result: SimulationResult) -> str:
             result.object_name,
             declaration.name,
         )
-    expression = str(declaration.validation or "").strip().replace("\n", "\n\t\t")
+    expression = pc_validation.quoted(declaration.validation)
     return "%s\n\tvalidation:\n\t\t%s\n\t'pc qual test --simulation --json' prints what %s reported" % (
         head,
         expression,

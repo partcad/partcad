@@ -351,8 +351,8 @@ at all).
   one of four subtypes told apart by what it produces and so by how it is shown (`qual/config.py`): `basic`
   (words), `topology` (a place on the object, left behind as geometry), `sim` (a simulation run) and `other` (a
   report of another tool's own). The built-in checks are `qual/registry.py`'s list, each subtype by its class
-  (`BasicQualification`, `TopologyQualification`, ...): `defects`, `interference`, `tolerance-surfaces` and
-  `tolerance-edges` are topology, `sim` is sim, the rest basic. They are always applied; what an object says
+  (`BasicQualification`, `TopologyQualification`, ...): `defects`, `interference`, `tolerance-surfaces`,
+  `tolerance-edges` and `printability` are topology, `sim` is sim, the rest basic. They are always applied; what an object says
   about them is its `qual:` section -- `<object>.qual.<subtype>.<test>.<param>` is a built-in check's parameter,
   read through `Qualification.params()`, and an entry with `path:` is a check a **plugin** supplies, declared by
   a package's own `qual:` section (`qual/plugin.py`, `wrappers/wrapper_qual.py`) and run only where an object
@@ -385,7 +385,19 @@ at all).
   checks leave that to `manufacturability`, and a finding that is the whole part anyway is said in words with
   nothing drawn. `defects` is the place-on-the-object half of two basic checks that stay whole-part questions:
   `validity` (OCCT will not certify it) and `degenerate` (it is flat) -- the faces and edges OCCT rejects, the free
-  edges, and the slivers thinner than `degenerate`'s threshold, reported and never failed.
+  edges, and the slivers thinner than `degenerate`'s threshold, reported and never failed. `printability` leaves
+  one artifact per kind it finds on a printed part (`<part>/printability/thin-walls`, `.../overhangs`,
+  `.../long-bridges`): the layers each is on, as thin prisms the sandbox built from the route's own sections
+  (`Shape.printability_async`, `builtin/cam/cam_printability.py`); `print-time` is its basic twin, the route's time
+  (`partcad.print_time`), and the one check that keeps what it says on a pass with the cached verdict
+  (`Qualification.KEEP_INFO`), because the time is its answer. **Neither has a limit of its own**
+  (`partcad.print_limits`): the thinnest wall is the printer's `lineWidth`, the overhang and bridge the material
+  holds up are its `fff:`, the overhang area allowed is what the part's router states in its own `cam:`
+  declaration (`maxOverhangArea`, reserved there and never handed to the script; `//builtin/cam:gcode` states 0,
+  and a package re-tuning it cannot change that -- `Shape.print_router`), the time is planned at the printer's
+  `feed`/`travel`/`acceleration`/`jerk`, and the part's `qual:` outranks them all. A part that is to be made and leaves a figure out fails, naming it; one that is
+  `manufacturable: false` (unless forced) or bought is not applicable. Every figure read goes into the verdict's
+  key, because the shape's hash leaves out `properties`, `manufacturing` and `vendor`.
 
 - **What a run of `pc qual test` leaves behind is `qual/receipt.py`: the qualification receipt.** `qual.run` hands
   a `Recorder` to every place a run puts a check to an object of its own accord -- a package's walk
@@ -750,8 +762,21 @@ at all).
   once. `write_glb` colours per point and first cuts the triangles at every stop of the ramp and at its two
   ends (`split_at_levels`): a viewer blends the corners' colours, which is the value's colour only inside one
   straight stretch of the ramp -- a texture would be exact too, but the IDE's painter draws no textures. Coming back, the implementation reports **findings** beside the file it wrote, a JSON array that
-  `pc cae` prints, `pc qual test`'s per-analysis checks fail on, and the IDE lists under the model. `cae.py` imports
-  nothing from `partcad`, which is what lets it be tested without a sandbox.
+  `pc cae` prints, `pc qual test`'s per-analysis checks fail on, and the IDE lists under the model -- and
+  **measurements**, the numbers it worked out by name, under the names and in the units `cae.MEASUREMENTS`
+  gives, one row per analysis -- for `fea`: `peak_von_mises` MPa, `peak_displacement` mm, `reaction` N; for
+  `dynamic`: `first_frequency` and `frequencies` Hz; for `thermal`: `peak_temperature` and `min_temperature` C;
+  for `cfd`: `flow_rate`, `peak_speed`, `mean_speed`, `pressure_drop`, `reynolds` in SI. Each row is what every
+  implementation in the index can work out, not what one of them could. A scenario's `validation:` is a
+  Python expression over those, evaluated by `partcad.validation` (which `qual: sim:` shares) after the run and
+  outside its cached answer, and a scenario that states one is judged by it **and** by every finding it does not
+  replace -- a finding made by one of the implementation's thresholds names it as `limit` (`cae.LIMIT_KEY`) and
+  does not decide; any other says the numbers are not to be trusted (a port that reached nothing, a flow that
+  did not settle) and still fails. `cae.judge()` is that rule, read by the check, by the daemon's `cae.analyze`
+  (its per-entry `ok`) and so by `pc cae`'s exit status and the IDE's mark. The validation is never sent to the implementation and is in no
+  artifact key, so editing one re-judges without re-solving; it *is* in the check's verdict key. `cae.py` imports
+  nothing from `partcad` but `partcad.validation`, which is the standard library alone -- which is what lets
+  it be tested without a sandbox.
 
   Both checks are gated on the part *declaring* the section -- and then run every scenario of it -- and that
   gate is the whole cost model: a
@@ -946,8 +971,8 @@ at all).
 
   `cam.py` parses and converts (lengths to millimetres, feeds to millimetres per minute, and both at *every*
   layer through `normalize_job()` -- a `2400 mm/min` written by the package is as much PartCAD's to understand
-  as one written on the object). Like `cae.py` it imports nothing from `partcad`, which is what lets it be
-  tested without a sandbox. It requires nothing, on purpose: "a route needs a cutter diameter" is
+  as one written on the object). It imports nothing from `partcad`, which is what lets it be tested without a
+  sandbox, as `cae.py` is. It requires nothing, on purpose: "a route needs a cutter diameter" is
   `//builtin/cam`'s statement about itself, not PartCAD's about a plugin it has never seen.
 
   The section is also the object's **opt-in**, and `Project.routable_shapes_async()` is where that is read:

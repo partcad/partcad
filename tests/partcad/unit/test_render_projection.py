@@ -404,6 +404,28 @@ def test_a_short_line_is_still_drawn(real_svg):
     assert real_svg.drawable([line]) == [line]
 
 
+@pytest.mark.parametrize("kind", ["circle", "ellipse"])
+def test_a_short_arc_is_still_drawn(real_svg, kind):
+    """A circle and an ellipse are written from their own parameters too, however short the arc.
+
+    'drawable' asks OCCT what kind of curve an edge is rather than build123d,
+    which asks the same thing more slowly; this holds the two to one answer for
+    every kind it keeps.
+    """
+    import build123d as bd
+
+    # Half a micron of arc, on a radius of a millimetre.
+    angle = math.degrees(real_svg.MIN_EDGE_LENGTH / 2)
+    if kind == "circle":
+        arc = bd.Edge.make_circle(1, start_angle=0, end_angle=angle)
+    else:
+        arc = bd.Edge.make_ellipse(2, 1, start_angle=0, end_angle=angle)
+
+    assert arc.geom_type.name == kind.upper()
+    assert arc.length < real_svg.MIN_EDGE_LENGTH
+    assert real_svg.drawable([arc]) == [arc]
+
+
 @pytest.mark.parametrize("reproducible", [True, False])
 @pytest.mark.parametrize("colors", [1, 2])
 def test_every_projection_leaves_slivers_out(real_svg, monkeypatch, reproducible, colors):

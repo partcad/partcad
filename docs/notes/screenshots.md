@@ -26,10 +26,10 @@ up to date.
 | `dt-design-draft.png` | Its **Design > Draft** tab for `feature_interface:example-bracket`: a dimensioned drawing, with **Drawn by** above it | `docs/source/digital_thread/lifecycle/design_draft.rst` | `shoot.mjs dt-design-draft` |
 | `dt-design-3d-extra-details.png` | The **3D** tab with **Extra details** ticked, of a printed part cut through along Y: its walls, skins and the infill the cut opens. Of a package of two parts, below - not of one in the repository | `docs/source/digital_thread/lifecycle/design_3d.rst` | by hand, see below |
 | `dt-design-cam.png` | The **CAM** tab of the same part with `infill` tried at 35%: how it is made, the printer's settings, and the print cut through | `docs/source/digital_thread/lifecycle/design_cam.rst` | by hand, see below |
-| `dt-analysis.png` | Its **Analysis > FEA** tab for `feature_cae:cantilever`, which declares `fea:` scenarios | `docs/source/digital_thread/lifecycle/analysis.rst`, `analysis_fea.rst` | `shoot.mjs dt-analysis` |
-| `dt-analysis-dynamic.png` | Its **Analysis > Dynamic FEA** tab for the same part's `clamped` scenario | `docs/source/digital_thread/lifecycle/analysis_dynamic.rst` | `shoot.mjs dt-analysis-dynamic` |
-| `dt-analysis-thermal.png` | Its **Analysis > Heat Transfer** tab for the same part's `tip-heated` scenario | `docs/source/digital_thread/lifecycle/analysis_thermal.rst` | `shoot.mjs dt-analysis-thermal` |
-| `dt-analysis-cfd.png` | Its **Analysis > CFD** tab for `feature_cae:pipe`, whose part is the fluid volume | `docs/source/digital_thread/lifecycle/analysis_cfd.rst` | `shoot.mjs dt-analysis-cfd` |
+| `dt-analysis.png` | Its **Analysis > FEA** tab for `feature_cae:cantilever`: its `fea:`, `dynamic:` and `thermal:` scenarios, a group each, with the static one selected. Retake after **Remeshed with** was added: the picture has no **Remeshed with** in the toolbar over the model | `docs/source/digital_thread/lifecycle/analysis.rst`, `analysis_fea.rst` | `shoot.mjs dt-analysis` |
+| `dt-analysis-dynamic.png` | Its **Analysis > FEA** tab with the same part's `clamped` scenario selected, in the **Dynamic** group. Retake after **Remeshed with** was added: the picture has no **Remeshed with** in the toolbar over the model | `docs/source/digital_thread/lifecycle/analysis_dynamic.rst` | `shoot.mjs dt-analysis-dynamic` |
+| `dt-analysis-thermal.png` | Its **Analysis > FEA** tab with the same part's `tip-heated` scenario selected, in the **Thermal** group. Retake after **Remeshed with** was added: the picture has no **Remeshed with** in the toolbar over the model | `docs/source/digital_thread/lifecycle/analysis_thermal.rst` | `shoot.mjs dt-analysis-thermal` |
+| `dt-analysis-cfd.png` | Its **Analysis > CFD** tab for `feature_cae:pipe`, whose part is the fluid volume. Retake after **Remeshed with** was added: the picture has no **Remeshed with** in the toolbar over the model | `docs/source/digital_thread/lifecycle/analysis_cfd.rst` | `shoot.mjs dt-analysis-cfd` |
 | `dt-manufacturing.png` | Its **Manufacturing > Build vs Buy** tab for `provider_manufacturer:assembly` | `docs/source/digital_thread/lifecycle/manufacturing.rst`, `manufacturing_bvb.rst` | `shoot.mjs dt-manufacturing` |
 | `dt-manufacturing-build.png` | Its **Manufacturing > Build** tab for `provider_manufacturer:assembly`, whose lines are made by its provider | `docs/source/digital_thread/lifecycle/manufacturing_build.rst` | `shoot.mjs dt-manufacturing-build` |
 | `dt-manufacturing-buy.png` | Its **Manufacturing > Buy** tab for `provider_store:nut`, a part with a vendor and an SKU in a package that lists a supplier carrying it | `docs/source/digital_thread/lifecycle/manufacturing_buy.rst` | `shoot.mjs dt-manufacturing-buy` |
@@ -49,16 +49,16 @@ up to date.
 | `tutorial-stand-06-cli-simulation.png` | The same simulation in the IDE's terminal, and the `after.yaml` it wrote. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-06-cli-simulation` |
 | `tutorial-stand-07-scenario.png` | `partcad.yaml` at the stand's FEA scenario, as `cae-fea-from-sim` writes it, with no `cae:` section yet. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-07-scenario` |
 | `tutorial-stand-08-sag-off.png` | The stand's `cae: fea: max_displacement: null`, added by hand: strength alone is checked. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-08-sag-off` |
-| `tutorial-stand-09-fea-fails-strength.png` | The stand's **Analysis > FEA** tab at 10% infill: failed, short of its safety factor (one finding). Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-09-fea-fails-strength` |
+| `tutorial-stand-09-fea-fails-strength.png` | The stand's **Analysis > FEA** tab at 10% infill: failed, short of its safety factor (one finding). Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **Remeshed with** was added: the picture has no **Remeshed with** in the toolbar over the model | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-09-fea-fails-strength` |
 | `tutorial-stand-10-cli-fails-strength.png` | `pc qual test -f fea :stand` failing in the terminal, on strength. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-10-cli-fails-strength` |
 | `tutorial-stand-11-cam.png` | The stand's **Design > CAM** tab with the infill raised to 50%, unsaved, in section. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-11-cam` |
 | `tutorial-stand-12-cli-passes-strength.png` | The same check passing at 50%, its log line saying the top moves 5.99 mm. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-12-cli-passes-strength` |
-| `tutorial-stand-13-fea-passes-strength.png` | The **FEA** tab at 50%: passed. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-13-fea-passes-strength` |
-| `tutorial-stand-14-fea-fails-sag.png` | The **FEA** tab with `max_displacement: 2`: failed, moving 5.99 mm (one finding). Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-14-fea-fails-sag` |
+| `tutorial-stand-13-fea-passes-strength.png` | The **FEA** tab at 50%: passed. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **Remeshed with** was added: the picture has no **Remeshed with** in the toolbar over the model | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-13-fea-passes-strength` |
+| `tutorial-stand-14-fea-fails-sag.png` | The **FEA** tab with `max_displacement: 2`: failed, moving 5.99 mm (one finding). Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step. Retake after **Remeshed with** was added: the picture has no **Remeshed with** in the toolbar over the model | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-14-fea-fails-sag` |
 | `tutorial-stand-15-cli-fails-sag.png` | `pc qual test -f fea :stand` failing in the terminal, on sag. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, wound back to that step | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-15-cli-fails-sag` |
 | `tutorial-stand-16-thicker-top.png` | The top 6 mm thick: `partcad.yaml` with the two lines picked out, and `stand-design` in the **3D** tab beside it. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at the end | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-16-thicker-top` |
 | `tutorial-stand-17-cli-passes.png` | The check passing with the thicker top. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at the end | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-17-cli-passes` |
-| `tutorial-stand-18-fea-passes.png` | The **FEA** tab with the thicker top: passed. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at the end | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-18-fea-passes` |
+| `tutorial-stand-18-fea-passes.png` | The **FEA** tab with the thicker top: passed. Of the tutorial's package, `dev-tools/screenshots/tutorial-stand/`, as it stands at the end. Retake after **Remeshed with** was added: the picture has no **Remeshed with** in the toolbar over the model | `docs/source/tutorials/printed_stand.rst` | `shoot.mjs tutorial-stand-18-fea-passes` |
 | `docker-for-desktop.png` | Docker Desktop's "Containers" page, with a dev container running | `docs/source/contributing.rst` | by hand, see below |
 
 `architecture.png` and `logo.png` are drawings, not screenshots.
@@ -102,6 +102,25 @@ They are written straight into `docs/source/images/`; `PC_SCREENSHOT_OUT` writes
 extensions go. All of them together take about six minutes once PartCAD's caches are warm - longer on a first
 run, which fetches `//pub` and provisions the sandboxes.
 When one fails, the script leaves `failed.png` in the work directory: what the window looked like at the time.
+
+### Under Xvfb, with no desktop and no GPU
+
+The VS Code the extension's tests download runs under `Xvfb` too (the display as in step 3 below), but a recent
+one draws no WebGL there: Chromium no longer falls back to its software GL on its own, so the Digital Thread falls
+back to its own software renderer, flat-shaded and captioned "Drawn without a graphics card". Chromium has to be
+asked for the software GL instead, and `PC_SCREENSHOT_CODE_ARGS` is how: whatever it holds goes on VS Code's
+command line, after the folder (before it, VS Code reads the folder as the flag's value and opens none).
+
+```bash
+export DISPLAY=:98 PC_SCREENSHOT_CODE_ARGS=--enable-unsafe-swiftshader \
+    PC_SCREENSHOT_SERVICE=$PWD/../../.venv/bin/partcad-json-rpc
+PATH=$PWD/../../.venv/bin:$PATH node shoot.mjs dt-analysis dt-analysis-dynamic dt-analysis-thermal dt-analysis-cfd
+```
+
+The analysis pictures need the solvers the CAE example names on the `PATH` (CalculiX, Elmer and OpenFOAM), and
+on a machine without Docker, `PC_PYTHON_SANDBOX=venv` so that PartCAD does not wait for one. The four
+`tutorial-stand-*-fea-*` pictures are of the panel alone, so this VS Code takes the same picture the PartCAD IDE
+does; they were last taken this way.
 
 ### With the PartCAD IDE, under Xvfb
 
@@ -274,8 +293,9 @@ proves the rule: `dt-design-3d` is the same object on the same tab, with the **v
 is what that chapter is about -- and it is the only picture here in which that panel is out, because it starts
 folded and that is how a reader first meets it.
 
-`dt-analysis` and its three siblings are the analysis tab as it opens, which **runs** the first scenario: these
-are the shots that need a solver, and each of `feature_cae`'s scenarios names the implementation it was written
+`dt-analysis` and its three siblings are an analysis tab as it opens, which **runs** the first scenario -- or, for
+`dt-analysis-dynamic` and `dt-analysis-thermal`, the FEA tab with the first scenario of its Dynamic or Thermal
+group clicked, which runs that one: these are the shots that need a solver, and each of `feature_cae`'s scenarios names the implementation it was written
 against, so the picture does not depend on the user configuration. They are the slowest shots here on a cold
 machine -- a container image per solver -- and the same picture afterwards.
 

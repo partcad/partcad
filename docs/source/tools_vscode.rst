@@ -162,8 +162,10 @@ group is for). The Digital Thread opens on Design:
   a DXF cannot be shown there, and is saved and opened in another program instead.
 - **Analysis** — what engineering analysis says about the object:
 
-  - **FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD** — for a part that declares scenarios of that
-    analysis: the scenarios, and for the one selected what :ref:`pc cae <cae>` produced and what it found.
+  - **FEA** — for a part that declares ``fea:``, ``dynamic:`` or ``thermal:`` scenarios: the scenarios, in a
+    **Static**, a **Dynamic** and a **Thermal** group, and for the one selected what :ref:`pc cae <cae>`
+    produced and what it found.
+  - **CFD** — the same, for a part that declares ``cfd:`` scenarios.
 - **Manufacturing** — what making it takes:
 
   - **Build vs Buy** — for a part or an assembly: every part, piece of stock and sub-assembly it is made of,
@@ -362,10 +364,12 @@ rather than solid is one that is showing while something under it is hidden — 
 so.
 
 The analysis tabs are the exception to "questions": looking at one *runs* the analysis. Each is enabled for a
-part that declares scenarios of that analysis, and lists them on the left the way the Simulation tab lists
+part that declares scenarios of its analyses, and lists them on the left the way the Simulation tab lists
 simulations, in the order they are declared and with a mark for how each one's run went; the first is selected
-when the tab opens, and selecting one runs it -- ``pc cae fea -f <scenario>`` -- the first time it is looked at,
-and shows its answer from then on. Over the model is the Simulation tab's toolbar: **Analysed by** is filled in
+when the tab opens, and selecting one runs it -- ``pc cae fea -f <scenario>``, or ``pc cae dynamic`` or ``pc cae
+thermal`` for one of those -- the first time it is looked at, and shows its answer from then on. The **FEA** tab
+lists three analyses, each a group that folds away -- **Static** (``fea:``), **Dynamic** (``dynamic:``) and
+**Thermal** (``thermal:``) -- and a group appears only for what the part declares. Over the model is the Simulation tab's toolbar: **Analysed by** is filled in
 with the solver the scenario names -- or the configured default -- offers the others ``//pub/feature/cae``
 registers for the analysis, and takes any other name typed into it; another runs the scenario with it, so a
 machine whose solver is elsewhere is one choice away from an answer rather than stuck on an error; **Analyse**
@@ -411,15 +415,55 @@ file, and the modelling loop runs between an editor on the left and the
 - an **assembly** of type ``assy`` or ``urdf`` opens that file;
 - a **scene** of type ``assy``, or one that is an engine's own world or model
   (``sim-gazebo:world``, ``sim-mujoco:mjcf``), opens that file;
+- a **sketch** read from a DXF or an SVG file, or written as a CadQuery or
+  build123d script, opens that file;
 - a **package** in the tree opens its ``partcad.yaml``, and the button at the
   top of the Explorer, **Top level config**, opens the workspace's own.
 
 An object with no source of its own -- an ``alias``, an ``enrich``, a part read
 from a STEP or an STL file -- does not get the entry. What *declares* it is its
-package's ``partcad.yaml``, which is one click further up the tree. A sketch
-read from a DXF or an SVG has a file of its own and is not offered the entry
-either, today; open it from the editor's own Explorer, or hand it to a drafting
-application with **Open in > CADCraft** below.
+package's ``partcad.yaml``, which a double-click on the object opens.
+
+**Double-click** an object in the Explorer to open the ``partcad.yaml`` that
+declares it, with the cursor at the start of its declaration; the first click
+has already shown the object in the ``Digital Thread``. Double-click a package
+to open the ``partcad.yaml`` of the package it is listed under, at its entry
+under ``dependencies:`` -- or, for a subfolder, which no entry declares, just
+that file. **Go to Declaration** on the context menu does the same, from the
+keyboard too, and is the way there when ``workbench.list.openMode`` is set to
+``doubleClick``. An object a template makes in a loop is found at the entry the
+loop is written as; one the file does not declare by name, at the section it
+would be in. Either way the status bar says so.
+
+In the other direction, in any ``partcad.yaml`` the file of every object
+**Edit** opens is underlined as a link: its ``path:`` value, or its name where
+the file is called after it (``cube:`` of type ``build123d`` is ``cube.py``).
+**Ctrl+click** a link (**Cmd+click** on macOS) to do what **Edit** does on that
+object. A file that is not there is not linked.
+
+In an ASSY file, every ``part:``, ``assembly:`` and ``scene:`` is a link to the
+object it places, resolved the way PartCAD resolves it -- in the file's own
+package, in the node's ``package:``, or by its full ``//package:name``.
+**Ctrl+click** one to do what a double-click on that object in the Explorer
+does: show it in the ``Digital Thread`` and open its declaration. A reference
+written as a template expression is not linked.
+
+Every other name of an object in a ``partcad.yaml`` is a link too: each object
+and each dependency it declares, by its own name, and each object a declaration
+points at -- what an ``alias`` or an ``enrich`` is of (``source:``), the sketch an
+``extrude`` is drawn from, a part's ``visual:``, the interfaces it
+``implements:`` and an interface ``inherits:`` or ``mates:`` with, a port's
+``sketch:``, the colour, material and finish in ``parameters:`` and ``with:``
+(when they are references, ``:anodised-black`` rather than ``red``), a scene's
+``medium:``, and the package's ``cover:``. **Ctrl+click** one to show that
+object in the ``Digital Thread`` and, where **Edit** opens a file for it -- a
+script, an ASSY file, a dependency's ``partcad.yaml`` -- to open that file too,
+as **Edit** does. An object with nothing to edit, such as a part read from a STEP
+file, is only shown. A reference with parameters shows the object it names an
+instance of.
+
+Every kind of link selects the object in the PartCAD Explorer, too, expanding
+the packages above it -- and loading them, if they have not been opened yet.
 
 ``partcad.yaml`` and ``.assy`` are languages of their own here, with their own
 syntax highlighting and their own icon, which is why an ASSY file does not read

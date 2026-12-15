@@ -210,7 +210,7 @@
       "additionalProperties": false
     },
     "additive-fff": {
-      "description": "A filament printer: fused filament fabrication, ISO/ASTM 52900 material extrusion, what most people call FDM. A machine like the subtractive ones -- it follows a route, layer by layer, laying a bead where a router cuts one -- so it takes their axis and their 'feed:', and settings of its own for what a cut has no word for: how thick the skin is and how full the inside. A setting left out is the printer's default; PartCAD assumes the usual ones (a 0.4 mm nozzle, 1.75 mm filament, 0.2 mm layers, 0.45 mm lines, 2 walls, 4 top and 4 bottom layers, 15% rectilinear infill) only where it has to work something out: the route 'pc design cam' writes for it, and what that route deposits, which is what a printed part with no geometry of its own is.",
+      "description": "A filament printer: fused filament fabrication, ISO/ASTM 52900 material extrusion, what most people call FDM. A machine like the subtractive ones -- it follows a route, layer by layer, laying a bead where a router cuts one -- so it takes their axis and their 'feed:', and settings of its own for what a cut has no word for: how thick the skin is and how full the inside. A setting left out is the printer's default; PartCAD assumes the usual ones (a 0.4 mm nozzle, 1.75 mm filament, 0.2 mm layers, 0.45 mm lines, 2 walls, 4 top and 4 bottom layers, 15% rectilinear infill) only where it has to work something out: the route 'pc design cam' writes for it, and what that route deposits, which is what a printed part with no geometry of its own is. Never where a print is judged: 'pc qual test' holds a printed part that is to be made to the 'lineWidth' and 'layerHeight' stated here, and times it at the 'feed', 'travel', 'acceleration' and 'jerk' stated here, and fails naming what is not.",
       "type": "object",
       "properties": {
         "toolAxis": { "$ref": "#/definitions/machine-axis", "description": "The axis the nozzle comes down along, in the design's own frame: '-Z' (the default) prints it as modelled, '-Y' prints it lying on its back. The build orientation, which decides where the layer lines run and what overhangs" },
@@ -230,7 +230,13 @@
           "description": "How full the inside is: '20%', or 0.2 -- a pocket whose stepover is one line over this. A bare number above 1 is refused rather than guessed at"
         },
         "infillPattern": { "type": "string", "minLength": 1, "description": "What the inside is filled with, as the slicer names it: 'concentric' (a pocket's rings), 'rectilinear', 'grid', 'gyroid', 'honeycomb'... 'pc design cam' draws 'rectilinear', 'grid', 'lines' and 'concentric', and refuses to route any other; a print service is told it as it is" },
-        "feed": { "$ref": "#/definitions/cam-feed", "description": "How fast the head travels while it extrudes; a bare number is millimeters per minute" },
+        "feed": { "$ref": "#/definitions/cam-feed", "description": "How fast the head travels while it extrudes; a bare number is millimeters per minute. What 'pc qual test''s 'print-time' times the print at, with the three below" },
+        "travel": { "$ref": "#/definitions/cam-feed", "description": "How fast the head moves between lines, extruding nothing: the machine's own, as its nozzle is ('150 mm/s'; a bare number is millimeters per minute)" },
+        "acceleration": {
+          "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "type": "string", "minLength": 1 }],
+          "description": "How fast the head gets up to speed, in mm/s² ('1500', '1500 mm/s^2', '1.5 m/s^2'): the machine's own, what its firmware is set to ('M204')"
+        },
+        "jerk": { "$ref": "#/definitions/cam-feed", "description": "The change of speed the head makes at once, at a corner or from rest: Marlin's classic jerk ('8 mm/s'; a bare number is millimeters per minute). A Klipper printer's square corner velocity is near it" },
         "implementation": { "type": "string", "minLength": 1, "description": "Who produces this route, as '<package>:<file type>'; '//builtin/cam:gcode' unless said" },
         "desc": { "type": "string", "maxLength": 1000 }
       },
@@ -317,7 +323,7 @@
       "pattern": "^[a-zA-Z0-9_/./-]+$",
       "description": "A scenario's name: what 'pc cae <analysis> -f' selects, what a report prints beside the findings, and what names the model file a run writes ('<part>.<analysis>.<name>.<extension>'). It cannot be a key a scenario takes, which is what tells a section of named scenarios from the one unnamed set of conditions a section used to be",
       "not": {
-        "enum": ["desc", "feature", "implementation", "params", "fix", "load", "gravity", "outlet", "temperature", "heat", "convection"]
+        "enum": ["desc", "feature", "implementation", "params", "remesh", "validation", "fix", "load", "gravity", "outlet", "temperature", "heat", "convection"]
       }
     },
     "cae-scenario-feature": {
@@ -330,6 +336,34 @@
     "cae-scenario-params": {
       "type": "object",
       "description": "Parameter values handed to the implementation for this scenario, overriding what its 'cae:' configuration says (e.g. 'mesh_size'); a run's own parameters override these in turn"
+    },
+    "cae-scenario-remesh": {
+      "description": "What the object is remade as before it is meshed: a remesh plugin, which is a part type that reads a file, by its full name '<package>:<part type>' with its parameters after it as an object's name carries them ('//pub/feature/remesh/quadwild-bimdf:quadmesh;quadSize=2'), or as 'plugin:' and 'with:'. The boundary conditions still land on this object's own ports. 'pc cae <analysis> --remesh' and '--no-remesh' override it for one run",
+      "oneOf": [
+        { "type": "string", "pattern": "^[^:;]*:[^;]+(;.*)?$" },
+        {
+          "type": "object",
+          "properties": {
+            "plugin": { "type": "string", "pattern": "^[^:;]*:[^;]+(;.*)?$", "description": "The remesh plugin's full name, '<package>:<part type>'" },
+            "with": {
+              "description": "The plugin's parameters: a map of names to values, or a list of one-entry maps and '<param>=<value>' strings",
+              "oneOf": [
+                { "type": "object" },
+                { "type": "array", "items": { "oneOf": [{ "type": "object", "minProperties": 1, "maxProperties": 1 }, { "type": "string", "pattern": "=" }] } }
+              ]
+            }
+          },
+          "required": ["plugin"],
+          "additionalProperties": false
+        },
+        { "const": false },
+        { "type": "null" }
+      ]
+    },
+    "cae-scenario-validation": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the answer has to be: a Python expression over what the implementation measured, true when the object is what it has to be - for 'fea', 'peak_von_mises' in MPa, 'peak_displacement' in mm and 'reaction' in N (e.g. 'peak_von_mises <= 120 and peak_displacement <= 0.5'), plus any the implementation measures under names of its own, and all of them as 'measurements'. A scenario that states one is judged by it, and the implementation's findings are reported beside it without deciding; one that states none is judged by its findings ('pc cae info' lists the names)"
     },
     "cae-set": {
       "description": "Interface types this object implements, each meaning every instance of it: a name, a list of names, or a map from a name to the instances meant (nothing under a name is all of them)",
@@ -390,6 +424,8 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "render": { "$ref": "#/definitions/record-output-section" },
         "fix": { "$ref": "#/definitions/cae-set" },
@@ -424,6 +460,8 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "render": { "$ref": "#/definitions/record-output-section" },
         "fix": { "$ref": "#/definitions/cae-set" },
@@ -452,6 +490,8 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "render": { "$ref": "#/definitions/record-output-section" },
         "fix": { "$ref": "#/definitions/cae-set" }
@@ -478,6 +518,8 @@
         "desc": { "type": "string", "maxLength": 1000 },
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
+        "remesh": { "$ref": "#/definitions/cae-scenario-remesh" },
+        "validation": { "$ref": "#/definitions/cae-scenario-validation" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
         "render": { "$ref": "#/definitions/record-output-section" },
         "temperature": { "$ref": "#/definitions/cae-values" },
@@ -583,6 +625,21 @@
                 "transmission": {
                   "oneOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/definitions/expression" }],
                   "description": "How much of the light falling on the substance as it comes - natural, unpigmented - goes through it, from 0 to 1: the datasheet's luminous transmittance (ISO 13468-1, ASTM D1003) as a fraction, 0.89 for a clear polycarbonate. Stated only for a substance that comes clear; one that states none is opaque. A part made of it that states no colour of its own is drawn letting that much through; one in a colour of its own is drawn as that colour is, opaque unless the colour says how clear it is"
+                },
+                "fff": {
+                  "type": "object",
+                  "description": "What the substance does on a filament printer, laid down a bead at a time: the figures 'pc qual test' holds a part printed in it to ('printability'), unless the part states its own. PartCAD assumes none of them: a printed part whose material states neither, and that states neither itself, cannot be checked",
+                  "properties": {
+                    "maxOverhangAngle": {
+                      "oneOf": [{ "type": "number", "minimum": 0, "exclusiveMaximum": 90 }, { "$ref": "#/definitions/expression" }],
+                      "description": "The steepest overhang a print in it holds up with nothing underneath, in degrees from vertical: 45 is the usual rule for PLA, a well-cooled one does more, an ABS less"
+                    },
+                    "maxBridge": {
+                      "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
+                      "description": "The longest span, in mm, a print in it bridges between two anchors without sagging"
+                    }
+                  },
+                  "additionalProperties": false
                 },
                 "tags": {
                   "oneOf": [
@@ -924,7 +981,8 @@
           "description": "Basic tests: the parameters of the built-in ones that take any, and the tests plugins supply",
           "properties": {
             "connectivity": { "$ref": "#/definitions/check-connectivity" },
-            "cmf": { "$ref": "#/definitions/check-cmf" }
+            "cmf": { "$ref": "#/definitions/check-cmf" },
+            "print-time": { "$ref": "#/definitions/check-print-time" }
           },
           "additionalProperties": { "$ref": "#/definitions/qual-plugin-entry" }
         },
@@ -935,7 +993,8 @@
             "interference": { "$ref": "#/definitions/check-interference" },
             "tolerance-surfaces": { "$ref": "#/definitions/check-tolerance-surfaces" },
             "tolerance-edges": { "$ref": "#/definitions/check-tolerance-edges" },
-            "defects": { "$ref": "#/definitions/check-defects" }
+            "defects": { "$ref": "#/definitions/check-defects" },
+            "printability": { "$ref": "#/definitions/check-printability" }
           },
           "additionalProperties": { "$ref": "#/definitions/qual-plugin-entry" }
         },
@@ -999,6 +1058,25 @@
       "type": "object",
       "properties": {
         "minLength": { "type": "number", "minimum": 0, "description": "mm: an edge shorter than this, or a face narrower than it, is a sliver (0.001 by default, the 'degenerate' check's threshold)" }
+      },
+      "additionalProperties": false
+    },
+    "check-printability": {
+      "description": "What 'printability' holds this printed part to, where it says better than its printer and its material: where its layers may hang over air, span air, and how thin a wall may be. Each figure left out is its material's ('fff:' of the material) or its printer's ('fff: lineWidth:'); PartCAD assumes none, and a figure nothing states fails the check.",
+      "type": "object",
+      "properties": {
+        "maxOverhangAngle": { "type": "number", "minimum": 0, "exclusiveMaximum": 90, "description": "Degrees from vertical past which a layer's edge hangs over air and needs support. Its material's 'fff: maxOverhangAngle:' unless stated" },
+        "maxOverhangArea": { "type": "number", "minimum": 0, "description": "mm^2 of overhang the part allows before it warns, in place of what its router supports: the 'maxOverhangArea' the package writing its route states for its file type ('//builtin/cam:gcode' states 0: it lays no support)" },
+        "maxBridge": { "type": "number", "minimum": 0, "description": "mm: the longest span over air between two anchors the part allows before it warns. Its material's 'fff: maxBridge:' unless stated" },
+        "minWall": { "type": "number", "minimum": 0, "description": "mm: the thinnest wall the part means to have; by default the 'lineWidth' its printer states, below which nothing is printed" }
+      },
+      "additionalProperties": false
+    },
+    "check-print-time": {
+      "description": "What 'print-time' holds a printed part, or an assembly's printed parts, to.",
+      "type": "object",
+      "properties": {
+        "maxMinutes": { "type": "number", "exclusiveMinimum": 0, "description": "Minutes the print may take on PartCAD's own route, at the speeds its printer states ('fff:' 'feed', 'travel', 'acceleration', 'jerk'); longer fails. No limit unless stated" }
       },
       "additionalProperties": false
     },
@@ -1468,6 +1546,11 @@
               "type": "boolean",
               "default": false,
               "description": "Whether what this implementation draws is a picture to be seen against a scene's background: true, and a scene that states a 'background:' has the picture drawn on it wherever this file type's own 'background' is left unset; the scene's colour is handed to the implementation as 'look: {background: \"#RRGGBB\"}'. Read as 'visuals' is, from the implementing package's own declaration and only in a 'render:' section: PartCAD's own PNG and JPEG (shaded) and its videos say it"
+            },
+            "maxOverhangArea": {
+              "type": "number",
+              "minimum": 0,
+              "description": "For a 'cam:' file type that writes a filament printer's route: how much of a print, in mm^2, may hang over air past what its material holds up and still be printed by this implementation -- 0 for one that lays no support, as '//builtin/cam:gcode' does not, and .inf for a slicer that lays support wherever a print needs it. The implementing package's word, read from its own declaration of the file type and from no other layer, so a package re-tuning someone else's implementation cannot change it; never handed to the implementation. What the 'printability' check allows a part printed with it, unless the part states its own ('qual: topology: printability: maxOverhangArea'). An implementation that does not say leaves its parts' overhangs unjudged"
             },
             "filter": {
               "$ref": "#/definitions/link-filter",

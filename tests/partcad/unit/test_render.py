@@ -230,12 +230,20 @@ def test_an_assembly_a_check_left_behind_is_no_section_of_the_readme(tmp_path):
     assert (out / "README.md").read_text() == before
 
 
-def test_render_assembly_readme_from_config():
+def test_render_assembly_readme_from_config(monkeypatch):
     """An assembly asks for a document of its own in the package configuration"""
     ctx = pc.init("examples")
     prj = ctx.get_project("//produce_assembly_assy")
     assert prj is not None
     output_dir = tempfile.mkdtemp()
+
+    # The documents are what is under test, not the pictures 'pc render -t
+    # readme' renders on demand into an output directory that has none, which
+    # are a minute of rendering on a cold cache (see 'test_readme_page.py').
+    async def no_pictures(*args, **kwargs):
+        pass
+
+    monkeypatch.setattr(prj, "_render_readme_pictures_async", no_pictures)
     prj.render(format="readme", output_dir=output_dir)
 
     assert os.path.exists(os.path.join(output_dir, "README.md"))

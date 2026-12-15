@@ -189,6 +189,12 @@ extension names the file itself, which is the one way to give an object's output
 a name of its own. Otherwise the file is named after the object, with the
 extension the file type declares.
 
+A ``prefix`` has to be a name every operating system can use: one carrying any
+of ``< > : " | ? *`` or a control character -- none of which Windows allows in a
+file name -- is an error, and the package fails to load. So is such a name in an
+object's ``path:`` or in ``readme: path:``. The drive an absolute Windows path
+starts with (``C:\``) is no part of a name, and is allowed.
+
 An object whose name carries a ``/`` is written into a sub-directory of that
 name, and the directories are created on the way. A package may declare an
 object that way itself, and the objects another file materializes are named that
@@ -903,9 +909,12 @@ PartCAD ships no implementation of it to replace. See
 technical drawings produced by an implementation another package publishes.
 
 The package's ``readme`` takes its text from the top-level ``docs:`` section,
-and its ``exclude`` also takes ``packages``, which leaves out the list of
-sub-packages -- where a package that depends on the public index would
-otherwise list the index:
+pictures each object it lists with the first image file type ``render:``
+declares -- rendering one that is not there yet on demand -- and lists every
+package this one has as a child: its ``dependencies:`` and its sub-folders that
+are packages. Its ``exclude`` also takes ``packages``, which leaves that list
+out -- where a package that depends on the public index would otherwise list
+the index:
 
 .. code-block:: yaml
 
@@ -1374,6 +1383,30 @@ an object. The line is not tidiness: an object's section is checked against a
 list, a list can only hold what PartCAD knows the name of, and PartCAD cannot
 know the parameters of an implementation somebody else writes. So a package sets
 those for its objects, and the closed set is what buys the error message.
+
+**One key is neither: what a printer's route lays besides the part.**
+``maxOverhangArea`` is how much of a print, in mm², may hang over air past what
+its material holds up and still be printed by the routes this implementation
+writes. It is a statement about the implementation, not a parameter of it: it
+is never handed to the script, and the ``printability`` check reads it from the
+package whose script writes the part's route and from no other layer.
+``//builtin/cam``'s ``gcode`` states ``0``, because it lays no support -- no
+brim, no raft -- and a package that re-tunes it cannot change that, any more
+than it can make it lay support. An implementation that does lay support (a
+slicer's) states how much it carries, ``.inf`` where that is whatever needs it:
+
+.. code-block:: yaml
+
+  cam:
+    gcode:
+      path: slice.py
+      extension: gcode
+      maxOverhangArea: .inf    # it lays support wherever a print needs it
+
+One that states nothing leaves the overhangs of the parts it prints unjudged:
+``printability`` fails them, naming the key, until the implementation states it
+or each part states its own (``qual: topology: printability: maxOverhangArea``),
+as it fails a part whose printer does not state the line it lays.
 
 .. _drawing-ports:
 

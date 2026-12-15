@@ -787,13 +787,15 @@ const SHOTS = {
     },
 
     // The other three analyses of the same part, each its own question. One
-    // function, three names: what differs is the tab and the output file.
+    // function, three names: what differs is the tab - and, on the FEA tab, the
+    // group whose first scenario is selected (its heading's tooltip starts with
+    // its name) - and the output file.
     ...Object.fromEntries(
         [
-            ['dt-analysis-dynamic', 'dynamic', 'cantilever'],
-            ['dt-analysis-thermal', 'thermal', 'cantilever'],
-            ['dt-analysis-cfd', 'cfd', 'pipe'],
-        ].map(([name, id, object]) => [
+            ['dt-analysis-dynamic', 'fea', 'cantilever', 'Dynamic'],
+            ['dt-analysis-thermal', 'fea', 'cantilever', 'Thermal'],
+            ['dt-analysis-cfd', 'cfd', 'pipe', undefined],
+        ].map(([name, id, object, group]) => [
             name,
             async () => {
                 await inVSCode(EXAMPLES, async (page) => {
@@ -803,6 +805,14 @@ const SHOTS = {
                     await layout(page, { sidebar: 300, editor: 820 });
                     await showStill(page, object, 2);
                     await tab(page, 'analysis', id);
+                    if (group !== undefined) {
+                        const frame = await viewer(page);
+                        await frame
+                            .locator(`.cae-group[title^="${group}:"] + .cae-group-rows .cae-item:visible`)
+                            .first()
+                            .click();
+                        await sleep(2000);
+                    }
                     await filled(page, '.cae-model canvas, .cae-model img, .cae-findings-heading');
                     await tidy(page);
                     await shot(page, out(name), await panel(page));

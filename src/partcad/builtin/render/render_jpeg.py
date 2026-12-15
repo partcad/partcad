@@ -38,7 +38,19 @@ CACHE_VERSION = 9
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.process()'. A literal, because it is read without running this.
-TESSELLATION = ("projection", "reproducible", "normalize_mesh", "with_ports", "with_interfaces", "ports", "annotations")
+TESSELLATION = (
+    "projection",
+    "reproducible",
+    "normalize_mesh",
+    "with_ports",
+    "with_interfaces",
+    "ports",
+    "annotations",
+    "viewport_origin",
+    "viewport_up",
+    "turn",
+    "shape_kind",
+)
 
 # The request fields that are the JPEG encoder's own options. renderPM forwards
 # 'configPIL' to 'PIL.Image.save()', so these reach Pillow verbatim.

@@ -120,6 +120,104 @@ def _faces_at(obj, z):
         return []
 
 
+def _face_wires(faces):
+    """Every outline of a section's faces, outer and inner alike."""
+    return [wire for face in faces for wire in [face.outer_wire()] + list(face.inner_wires())]
+
+
+class _Slicer:
+    """An object's outlines at one height after another: a print's layers.
+
+    `_faces_at` intersects the whole object with a plane, and that costs as
+    much for every face the plane misses as for the ones it crosses: a
+    triangulated STEP of 8000 faces took a second a layer, 11 minutes for its
+    645 layers. A layer's outline is made only of the faces whose heights span
+    it, so this notes the heights each face spans once, and sections only
+    those -- the same intersection, of the same surfaces, by the same plane,
+    and so the same region (`cam_fff.section` adds the wires even-odd either
+    way): 35 seconds for the same part.
+
+    It gives back the section's wires rather than its faces, which is all a
+    print reads. A layer whose wires do not all close -- a design that is not
+    a closed solid, a plane through a seam OCCT cannot follow -- is sectioned
+    the old way instead, so that the slow path is still the one that decides
+    what such a layer is.
+    """
+
+    def __init__(self, obj):
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+
+        self.obj = obj
+        self.spans = []
+        for face in obj.faces():
+            box = Bnd_Box()
+            BRepBndLib.Add_s(face.wrapped, box, False)
+            if box.IsVoid():
+                # A face with no bounds is one this cannot place, so it is
+                # in every layer and the section says where it is.
+                self.spans.append((-math.inf, math.inf, face.wrapped))
+                continue
+            _, _, low, _, _, high = box.Get()
+            self.spans.append((low, high, face.wrapped))
+
+    def wires_at(self, z):
+        """The object's outlines at height z, as wires; an empty list where it has none."""
+        from OCP.BRep import BRep_Builder
+        from OCP.TopoDS import TopoDS_Compound
+
+        compound = TopoDS_Compound()
+        builder = BRep_Builder()
+        builder.MakeCompound(compound)
+        crossed = 0
+        for low, high, face in self.spans:
+            if low - TOLERANCE <= z <= high + TOLERANCE:
+                builder.Add(compound, face)
+                crossed += 1
+        if not crossed:
+            return []
+        wires = self._section(compound, z)
+        if wires is None:
+            return _face_wires(_faces_at(self.obj, z))
+        return wires
+
+    @staticmethod
+    def _section(compound, z):
+        """The closed wires a horizontal plane at z cuts from these faces, or None for "ask `_faces_at`"."""
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+        from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
+        from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
+        from OCP.TopAbs import TopAbs_EDGE
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopoDS import TopoDS
+        from OCP.TopTools import TopTools_HSequenceOfShape
+
+        try:
+            cut = BRepAlgoAPI_Section(compound, gp_Pln(gp_Pnt(0.0, 0.0, z), gp_Dir(0.0, 0.0, 1.0)), False)
+            cut.Build()
+            if not cut.IsDone():
+                return None
+            edges = TopTools_HSequenceOfShape()
+            explorer = TopExp_Explorer(cut.Shape(), TopAbs_EDGE)
+            while explorer.More():
+                edges.Append(explorer.Current())
+                explorer.Next()
+            if edges.Length() == 0:
+                # The faces' bounds reach z and the faces do not: nothing there.
+                return []
+            joined = TopTools_HSequenceOfShape()
+            ShapeAnalysis_FreeBounds.ConnectEdgesToWires_s(edges, TOLERANCE, False, joined)
+            wires = []
+            for index in range(1, joined.Length() + 1):
+                wire = b3d.Wire(TopoDS.Wire_s(joined.Value(index)))
+                if (wire.start_point() - wire.end_point()).length > TOLERANCE:
+                    return None
+                wires.append(wire)
+            return wires
+        except Exception:
+            return None
+
+
 def _planar_faces(obj):
     """An object that is already flat, as the faces it is made of.
 
@@ -169,15 +267,41 @@ def _distance(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
+def _ordered_edges(wire):
+    """A wire's edges in the order it traverses them, each turned the way it goes.
+
+    What build123d's `Wire.order_edges()` answers, without its sort: that finds
+    where along the wire each edge lies by projecting the edge's centre onto
+    the whole wire, which costs the wire's every edge for each of its edges --
+    a third of a second for one layer of a triangulated print, and more than
+    the section itself. `Wire.edges()` is already in that order (it walks the
+    wire with `BRepTools_WireExplorer`, as the wire's own parametrization
+    does), so turning each edge to start where the last one ended, by the same
+    rule and tolerance, is all that is left. Edges that do not follow on from
+    one another that way are handed to `order_edges()` after all.
+    """
+    edges = wire.edges()
+    ordered = edges[:1]
+    for edge in edges[1:]:
+        end = ordered[-1] @ 1
+        if (end - edge @ 0).length < b3d.geometry.TOLERANCE:
+            ordered.append(edge)
+        elif (end - edge @ 1).length < b3d.geometry.TOLERANCE:
+            ordered.append(edge.reversed())
+        else:
+            return wire.order_edges()
+    return ordered
+
+
 def _wire_points(wire, tolerance):
     """One closed wire as the polyline a machine cuts, first point repeated last.
 
-    'order_edges()' is what makes this a path rather than a set: it hands the
-    edges back in the order the wire traverses them, each oriented the way the
-    wire goes through it.
+    '_ordered_edges()' is what makes this a path rather than a set: it hands
+    the edges back in the order the wire traverses them, each oriented the way
+    the wire goes through it.
     """
     points = []
-    for edge in wire.order_edges():
+    for edge in _ordered_edges(wire):
         segment = _edge_points(edge, tolerance)
         if points and _distance(points[-1], segment[0]) <= TOLERANCE:
             # The edges meet, so the shared point is one point and not two.
@@ -1041,11 +1165,18 @@ def _fff(request, obj, units):
     import cam_fff
 
     helpers = type("Helpers", (), {})()
-    helpers.faces_at = _faces_at
+    helpers.slicer = _Slicer
     helpers.wire_points = _wire_points
     helpers.Program = Program
-    program, warnings, stats, paths = cam_fff.route(request, obj, units, helpers)
-    stats[REMOVAL_KEY] = {"paths": paths, "settings": cam_fff.Settings(request)}
+    program, warnings, stats, paths, heights, sections = cam_fff.route(request, obj, units, helpers)
+    # The sections ride along for 'cam_printability', which asks its questions
+    # of exactly what the route was built from.
+    stats[REMOVAL_KEY] = {
+        "paths": paths,
+        "settings": cam_fff.Settings(request),
+        "heights": heights,
+        "sections": sections,
+    }
     return program, warnings, stats
 
 
@@ -1083,6 +1214,11 @@ STOCK_BOX_KEY = "_stock_box"
 # The request key that says what the product is wanted as besides a shape:
 # 'step' for its STEP text, 'sdf' for a print's distance field as a script.
 REPRESENTATION_KEY = "representation"
+
+# The request key that asks a print, beside its route, where it hangs over air,
+# spans air and is thinner than a line (see 'cam_printability'). Its value is the
+# check's limits, every one given: '{"maxOverhangAngle": 50, "minWall": 0.45, "maxBridge": 20}'.
+PRINTABILITY_KEY = "printability"
 
 
 def _step_text(shape):
@@ -1123,6 +1259,47 @@ def _product(machine, request, obj, removed, rotation):
     if rotation is None:
         return made
     return (rotation.inverse() * _shape(made)).wrapped
+
+
+def _printability(request, removed, rotation):
+    """Where the print hangs over air, spans air and is thinner than a line, in the design's frame.
+
+    Asked of the sections the route was just built from ('_fff'), in the
+    machine's frame, and handed back in the part's: every point and height goes
+    through the inverse of the rotation the part was printed in, and so do the
+    highlight prisms, built the way 'cam_fff.deposit' builds its own.
+    """
+    import cam_fff
+    import cam_printability
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+
+    inverse = None if rotation is None else rotation.inverse()
+
+    def to_design(point):
+        if inverse is None:
+            return tuple(float(value) for value in point)
+        return tuple((inverse * b3d.Pos(*point)).position)
+
+    params = request.get(PRINTABILITY_KEY)
+    params = params if isinstance(params, dict) else {}
+    settings = removed["settings"]
+    answer, regions = cam_printability.analyse(
+        removed["sections"], removed["heights"], settings, params, to_design=to_design
+    )
+    axis = request.get("tool_axis_vector")
+    answer["axis"] = [float(value) for value in axis] if axis else [0.0, 0.0, -1.0]
+    highlights = {}
+    for kind, found in regions.items():
+        if not found:
+            continue
+        builder = BRep_Builder()
+        compound = TopoDS_Compound()
+        builder.MakeCompound(compound)
+        if cam_fff.prisms(cam_printability.highlight_regions(found), settings.layer_height, builder, compound):
+            highlights[kind] = compound if inverse is None else (inverse * _shape(compound)).wrapped
+    answer["highlights"] = highlights
+    return answer
 
 
 def _made_without_route(machine, request):
@@ -1196,6 +1373,10 @@ def process(path, request):
             f.write(program.text())
 
         result = {"success": True, "exception": None, "warnings": warnings, "stats": stats}
+        if request.get(PRINTABILITY_KEY) is not None:
+            if machine != "fff":
+                raise Exception("Only a print hangs over air or is thinner than a line: a '%s' cuts" % machine)
+            result[PRINTABILITY_KEY] = _printability(request, removed, rotation)
         if materialize:
             if request.get(REPRESENTATION_KEY) == "sdf":
                 if machine != "fff":

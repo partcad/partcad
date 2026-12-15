@@ -17,6 +17,7 @@ import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
 import { WebviewLedger } from './geometryStore';
+import { linkedFile } from './links';
 import {
     NO_IDENTITY,
     OPS_COMMANDS,
@@ -69,6 +70,10 @@ const TAB_COMMANDS: Record<string, string> = {
     // What the object is required to be, and with 'verify' whether the model is
     // it - the verdicts 'pc qual test -f requirements' reaches.
     requirements: 'partcad.requirements',
+    // What a package holds: the document 'pc design render' writes of it, with its
+    // pictures, as its 'render:' section has it - rendered where they are not
+    // there yet, into no file of the package.
+    contents: 'partcad.packageContents',
     // Every test of one subtype of qualification 'pc qual test' runs on the
     // object, and with 'verify' its verdict: the subtype is the tab's (see
     // 'QUAL_TEST_TABS').
@@ -100,7 +105,8 @@ const TAB_COMMANDS: Record<string, string> = {
     // Running one scenario of one analysis. Every analysis is the one
     // operation; which of them is asked for travels as an argument, exactly as
     // every 'pc cae <analysis>' is one operation with the analysis in the
-    // request - and the tab's id is that argument.
+    // request - and the request's 'tab' is that argument: the analysis, not the
+    // tab it is listed on, since the FEA tab lists three.
     fea: 'partcad.cae',
     dynamic: 'partcad.cae',
     thermal: 'partcad.cae',
@@ -182,6 +188,8 @@ interface FetchTabRequest extends RenderRequest {
     tab: string;
     token: number;
     implementation?: string;
+    /** On an analysis tab: the remesh plugin's full name, or false for none; absent, the scenario's own. */
+    remesh?: string | false;
     format?: string;
     plugin?: string;
     choices?: Record<string, 'build' | 'buy'>;
@@ -216,11 +224,12 @@ interface RenderedFile {
 }
 
 /**
- * The tabs that run an analysis rather than ask a question about the object,
- * each named after the analysis it asks 'cae.analyze' for. The renderer's
- * 'ANALYSIS_TABS' is the same list, in the order it draws the strip in.
+ * What a request's 'tab' names when it runs a scenario: the analysis it is of,
+ * which is what it asks 'cae.analyze' for. Not the tab it is listed on - the
+ * FEA tab lists the static, dynamic and thermal scenarios. The renderer's
+ * 'ANALYSES' is the same list.
  */
-const ANALYSIS_TABS = new Set(['fea', 'dynamic', 'thermal', 'cfd']);
+const ANALYSES = new Set(['fea', 'dynamic', 'thermal', 'cfd']);
 
 /**
  * The Qualification tabs drawn from 'qual.report', and the subtype of
@@ -517,7 +526,7 @@ export class PartcadViewer implements vscode.Disposable {
             // grow, so the larger one is the newer.
             this.latestRender.set(tab, Math.max(token, this.latestRender.get(tab) ?? 0));
         }
-        const analysis = ANALYSIS_TABS.has(tab);
+        const analysis = ANALYSES.has(tab);
         // Every file in the answer as bytes, which the panel makes a Blob URL
         // of, whether the daemon sent it so or as base64 (see 'payloads.ts').
         const post = (payload: { data?: unknown; error?: string }) => {
@@ -725,6 +734,12 @@ export class PartcadViewer implements vscode.Disposable {
                 // never filled in here: sent as an override, it would outrank
                 // the scenario's own.
                 args.implementation = implementation || undefined;
+                // Likewise only what "Remeshed with" says when it says otherwise
+                // than the scenario: a remesh plugin's full name, or false for
+                // none. Left out, the scenario's own 'remesh:' decides.
+                if (message.remesh !== undefined) {
+                    args.remesh = message.remesh;
+                }
                 // The panel is a webview with no file system in reach, so the
                 // model has to arrive as bytes rather than as the path the
                 // daemon wrote it to -- which may not even be this machine.
@@ -1201,6 +1216,35 @@ export class PartcadViewer implements vscode.Disposable {
     }
 
     /**
+     * Open a file a package's document links to, as the explorer's Edit action
+     * opens the file an object is made from: in the first editor column, with
+     * the object the file defines shown in the panel ('partcad.inspectSource').
+     *
+     * The link is relative to the directory the document is written in, which
+     * is the daemon's, and the daemon's is this machine's whenever the
+     * workspace is local. When it is not, or the link names no file, the user
+     * is told so rather than shown an editor for a path that does not exist.
+     */
+    private async openLinkedFile(directory: string, link: string): Promise<void> {
+        const file = linkedFile(directory, link);
+        if (file === undefined) {
+            void vscode.window.showWarningMessage(`PartCAD: '${link}' is not a file of this package.`);
+            return;
+        }
+        if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+            void vscode.window.showWarningMessage(
+                `PartCAD: ${file} is not on this machine (it is where the PartCAD daemon runs), so it cannot be opened here.`,
+            );
+            return;
+        }
+        try {
+            await vscode.commands.executeCommand('partcad.inspectSource', { itemPath: file });
+        } catch (error: any) {
+            void vscode.window.showErrorMessage(`PartCAD could not open ${file}: ${error?.message ?? error}`);
+        }
+    }
+
+    /**
      * Show another object in the panel, as the explorer would: what a Qualification tab
      * artifact opens with (an interference's two parts and what they share).
      *
@@ -1214,6 +1258,18 @@ export class PartcadViewer implements vscode.Disposable {
         name: string | undefined,
         kind: string | undefined,
     ): Promise<void> {
+        if (kind === 'package' && pkg) {
+            // A sub-package or a dependency a package's Contents tab lists:
+            // opened as its folder in the Explorer is (see
+            // 'partcad.openPackageFolder').
+            try {
+                await vscode.commands.executeCommand('partcad.openPackageFolder', pkg);
+            } catch (error: any) {
+                traceError(`Digital Thread: could not open ${pkg}: ${error?.message ?? error}`);
+                this.showPackage(pkg);
+            }
+            return;
+        }
         const command = INSPECT_COMMANDS[kind ?? ''];
         if (!pkg || !name || command === undefined) {
             traceError(`Digital Thread: cannot show '${pkg}:${name}', a '${kind}'`);
@@ -1472,6 +1528,11 @@ export class PartcadViewer implements vscode.Disposable {
                     void this.saveRendered(message.tab ?? '');
                 } else if (message.type === 'showObject') {
                     void this.showObject(message.package, message.name, message.kind);
+                } else if (message.type === 'openFile') {
+                    // A file the Contents tab's document links to.
+                    if (message.directory && message.path) {
+                        void this.openLinkedFile(message.directory, message.path);
+                    }
                 } else if (message.type === 'openPackage') {
                     // A package an Operations tab names: in the Package
                     // Explorer (see 'PartcadExplorer.openPackage').
@@ -1703,6 +1764,7 @@ export class PartcadViewer implements vscode.Disposable {
 					<div id="tabs" class="tabs" hidden></div>
 					<div class="panes">
 						<div id="pane-requirements" class="pane" hidden></div>
+						<div id="pane-contents" class="pane" hidden></div>
 						<div id="pane-design" class="pane pane-group">
 						<div id="design-tabs" class="tabs sub-tabs" hidden></div>
 						<div class="panes">
@@ -1730,8 +1792,6 @@ export class PartcadViewer implements vscode.Disposable {
 						<div id="analysis-tabs" class="tabs sub-tabs" hidden></div>
 						<div class="panes">
 						<div id="pane-fea" class="pane" hidden></div>
-						<div id="pane-dynamic" class="pane" hidden></div>
-						<div id="pane-thermal" class="pane" hidden></div>
 						<div id="pane-cfd" class="pane" hidden></div>
 						</div>
 						</div>

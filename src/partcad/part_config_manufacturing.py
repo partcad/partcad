@@ -183,6 +183,25 @@ DESIGN_METHODS = ("additive", "forming")
 PRINT_LENGTH_KEYS = ("layerHeight", "lineWidth", "nozzle", "filament")
 PRINT_COUNT_KEYS = ("walls", "topLayers", "bottomLayers")
 
+# How a printer moves, which is what a print's time is (see 'partcad.print_time'):
+#
+#   travel        how fast the head moves between lines, extruding nothing --
+#                 a speed, read as every feed is ('150 mm/s'; a bare number is
+#                 mm/min)
+#   acceleration  how fast it gets up to speed, in mm/s² ('1500 mm/s^2')
+#   jerk          the speed change it makes at once, at a corner or from rest:
+#                 Marlin's classic jerk ('8 mm/s'); a Klipper printer's square
+#                 corner velocity is near it
+#
+# The machine's own, as its nozzle is: what it can do, not what a job tells it.
+# The speed it prints at is the job's 'feed:'. None of them has a default: the
+# same program takes nearly 40% longer at 500 mm/s² than at 10 000 (the logo
+# example's bracket: 30 min to 22), so a time worked out for a printer nobody
+# stated would be a number nobody could act on. A printer that does not state
+# them is not timed.
+PRINT_FEED_KEYS = ("travel", "jerk")
+PRINT_MOTION_KEYS = PRINT_FEED_KEYS + ("acceleration",)
+
 # What a setting is taken to be where a printer's subsection does not say, for
 # whatever has to assume one (the route, and so the print and what it weighs).
 # The values most slicers ship for a 0.4 mm nozzle and 1.75 mm filament; a part
@@ -312,8 +331,9 @@ MACHINE_OWN_KEYS: dict[str, tuple] = {
     # build orientation, which decides where the layer lines run and what
     # overhangs, and it is why 'pc cam' orients a print the way it orients a cut.
     # The nozzle and the filament it is fed are the machine's own, as a laser's
-    # kerf is: they are what it is, not what it is told.
-    MACHINE_FFF: ("toolAxis", "along", "nozzle", "filament"),
+    # kerf is: they are what it is, not what it is told. So is how it moves
+    # ('PRINT_MOTION_KEYS'), which is what its print takes.
+    MACHINE_FFF: ("toolAxis", "along", "nozzle", "filament") + PRINT_MOTION_KEYS,
     # How much the part shrinks as it cools, as a linear fraction: what the
     # mold, filled with this material, gives back of its cavity.
     MACHINE_MOLD: ("shrinkage",),
@@ -663,8 +683,15 @@ class MachineConfig:
         if self.kind == MACHINE_CUT:
             return json.dumps(self.cuts, sort_keys=True)
         if self.kind in PRINTERS:
-            # Every setting, because every one of them moves the print.
-            return json.dumps({"toolAxis": self.tool_axis, "settings": self.settings()}, sort_keys=True)
+            # Every setting, because every one of them moves the print, and what
+            # the part itself stated, because a setting assumed and a setting
+            # stated are judged apart (see 'partcad.print_limits') -- its motion
+            # among them, which is what its print takes.
+            return json.dumps(
+                {"toolAxis": self.tool_axis, "settings": self.settings(), "stated": self.options},
+                sort_keys=True,
+                default=str,
+            )
         return str(self.tool_axis)
 
     def get(self, key: str, default=None):
@@ -764,6 +791,10 @@ def _parse_print_option(key: str, value, what: str):
         return pc_cam.parse_length(value, what)
     if key in PRINT_COUNT_KEYS:
         return _parse_count(value, what)
+    if key in PRINT_FEED_KEYS:
+        return pc_cam.parse_feed(value, what)
+    if key == "acceleration":
+        return pc_cam.parse_acceleration(value, what)
     if key == "infill":
         return parse_fraction(value, what)
     if key == "infillPattern":

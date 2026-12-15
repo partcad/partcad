@@ -20,6 +20,7 @@ import shutil
 import tempfile
 import threading
 import typing
+import urllib.parse
 
 # from pprint import pformat
 from pathlib import Path
@@ -387,6 +388,76 @@ def _as_read(value):
     if config_yaml.scalar(value) != value:
         return SingleQuotedScalarString(value)
     return value
+
+
+def _readme_cfg(render_cfg) -> dict:
+    """The package document's own file type configuration: 'readme:' under 'render:', as a mapping."""
+    cfg = (render_cfg or {}).get("readme", {})
+    if isinstance(cfg, str):
+        cfg = {"path": cfg}
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def _readme_image_markup(src, name) -> str:
+    """The '<img>' markup for the projection of the shape called 'name', found at 'src'."""
+    return '<img src="%s" alt="%s" style="%s">' % (src, name, pc_document.MARKDOWN_IMAGE_STYLE)
+
+
+# The pictures a package document can show by linking to them: what a browser
+# draws from a file, by its extension.
+_README_PICTURE_EXTENSIONS = (".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp")
+
+_README_HTML_PICTURE = re.compile(r"""<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+_README_MARKDOWN_PICTURE = re.compile(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
+
+
+# A reference definition, '[label]: target' on a line of its own, and a picture
+# that names one: '![alt][label]', '![label][]' or '![label]'.
+_README_REFERENCE_DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?", re.MULTILINE)
+_README_PICTURE_REFERENCE = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\]|(?![\[(]))")
+
+
+def _readme_label(label) -> str:
+    """A reference label as markdown matches it: whatever its case and its runs of white space."""
+    return " ".join(label.split()).casefold()
+
+
+def _readme_picture_links(lines) -> list:
+    """Every picture the lines of a package document link to, as the link is written: HTML and markdown alike.
+
+    A reference-style picture is the target of the definition it names, and a
+    definition only a link names is no picture.
+    """
+    text = "\n".join(lines)
+    links = []
+    for match in _README_HTML_PICTURE.finditer(text):
+        links.append(match.group(1) if match.group(1) is not None else match.group(2))
+    links.extend(match.group(1) for match in _README_MARKDOWN_PICTURE.finditer(text))
+    definitions = {}
+    for match in _README_REFERENCE_DEFINITION.finditer(text):
+        # The first definition of a label is the one markdown uses.
+        definitions.setdefault(_readme_label(match.group(1)), match.group(2))
+    for match in _README_PICTURE_REFERENCE.finditer(text):
+        label = match.group(2) if match.group(2) else match.group(1)
+        target = definitions.get(_readme_label(label))
+        if target is not None:
+            links.append(target)
+    return links
+
+
+def _readme_local_picture(link, document_dir):
+    """The file a picture link of a package document names, relative to the document as a browser reads it, or None.
+
+    None for what is not a file next to the document: an address, an absolute
+    link, a fragment, anything but a picture, and a file that is not there.
+    """
+    if not link or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", link) or link.startswith(("/", "\\", "#")):
+        return None
+    relative = urllib.parse.unquote(re.split(r"[?#]", link, maxsplit=1)[0])
+    if not relative or not relative.lower().endswith(_README_PICTURE_EXTENSIONS):
+        return None
+    file = os.path.normpath(os.path.join(document_dir, relative))
+    return file if os.path.isfile(file) else None
 
 
 def _readme_cell(text) -> str:
@@ -5172,6 +5243,14 @@ class Project(project_config.Configuration):
                     )
                 return
 
+            # Nor does a package whose 'partcad.yaml' could not be read - above
+            # all one where there is none: 'pc design render' run in a directory that is
+            # no package wrote a README of nothing there, over whatever README
+            # the directory had. Nothing at all is written for it.
+            if self.broken:
+                pc_logging.error("Nothing is written for '%s': its 'partcad.yaml' could not be read" % self.name)
+                return
+
             options_project = self.ctx.get_project(options_package) if options_package else None
             if options_package and options_project is None:
                 pc_logging.error("The options package is not found: %s" % options_package)
@@ -5417,6 +5496,19 @@ class Project(project_config.Configuration):
             if documents and (
                 (format == "readme" and not assemblies and not scenes) or (format is None and "readme" in render)
             ):
+                if format == "readme":
+                    # Asked for on its own, so nothing has rendered the pictures
+                    # it lists its objects under: rendered on demand, where 'pc
+                    # render' writes them. A run of every file type has just
+                    # rendered them, and does not render twice what it could not.
+                    await self._render_readme_pictures_async(
+                        render,
+                        output_dir,
+                        output_dir,
+                        fast_only=fast_only,
+                        render_opts=render_opts,
+                        options_package=options_package,
+                    )
                 self.render_readme_async(render, output_dir)
                 if tally is not None:
                     tally.documents += 1
@@ -5767,14 +5859,6 @@ class Project(project_config.Configuration):
         test_image_path = os.path.join(prefix, output.name_to_path(name, extension))
         return image_path, test_image_path
 
-    def _readme_image(self, name, render_cfg, return_path, config=None):
-        """The '<img>' markup for the projection of the shape called 'name'."""
-        src, test_image_path = self.readme_image_path(name, render_cfg, return_path, config)
-        if src is None:
-            return None, None
-        markup = '<img src="%s" alt="%s" style="%s">' % (src, name, pc_document.MARKDOWN_IMAGE_STYLE)
-        return markup, test_image_path
-
     def _assembly_document_target(
         self, format, extension, assembly_name, render_cfg=None, output_dir=None, kind="assembly", shape=None
     ):
@@ -6073,21 +6157,259 @@ class Project(project_config.Configuration):
             )
         )
 
+    def readme_path(self, render_cfg, output_dir=None) -> str:
+        """Where the package document is written: 'readme: path:', relative to 'output_dir', or its README.md."""
+        if output_dir is None:
+            output_dir = self.config_dir
+        return os.path.join(output_dir, _readme_cfg(render_cfg).get("path", "README.md"))
+
     def render_readme_async(self, render_cfg, output_dir):
+        """Write the package document - what 'pc design render -t readme' writes - where 'render:' says."""
+        path = self.readme_path(render_cfg, output_dir)
+        lines = self.readme_lines(render_cfg, output_dir)
+
+        lines = map(lambda s: s + "\n", lines)
+
+        f = open(path, "w", encoding="utf-8")
+        f.writelines(lines)
+        f.close()
+
+    # The file types the package document pictures an object with, by the
+    # extension of the file each writes ('readme_image_path').
+    _README_IMAGE_FORMATS = {".svg": "svg", ".png": "png", ".jpg": "jpeg"}
+
+    async def readme_page_async(self, scratch_dir, render_missing=True, checkpoint=None) -> dict:
+        """The package document as 'pc design render' leaves it, for a reader with no file system in reach.
+
+        What the IDE's Contents tab of a package shows: the document
+        'render_readme_async' writes, as the package's own 'render:' section
+        configures it - which objects it lists ('readme: exclude:') and which
+        file type pictures them - but without the "Generated by PartCAD" line,
+        and written nowhere. Returned as::
+
+            {"path": where the document would be written,
+             "lines": its lines of markdown,
+             "images": {each picture's link in it: the file it is},
+             "packages": {each local sub-package's link in it: that package}}
+
+        The pictures are those of the objects listed and those the document's
+        own text links to - a 'docs: intro:' picture, an object's input
+        'images:' - found relative to the document, as a browser finds them. An
+        object's picture is where 'pc design render' writes it, in the package. One
+        that is not there yet - the package has not been rendered since the
+        object was added, or ever - is rendered with 'scratch_dir' as the output
+        directory, with the file type the document asks for, exactly as 'pc
+        render' would render it (its 'prefix' included), so that the page is the
+        one rendering the package leaves rather than one with whatever happens
+        to be on disk; asked again, it comes from the cache. Only what a run over the whole
+        package renders is rendered here: an object that file type excludes, an
+        object that is not finalized ('_unfinalized_reason') and one that says
+        it is slow ('timeout:', which '--fast-only' passes over) are listed
+        where their picture is already there and passed over otherwise, as the
+        document itself passes over an object with no picture. 'render_missing'
+        false renders nothing. 'checkpoint' is called before each file type is
+        rendered: where the daemon stops a request that is no longer wanted.
+        """
+        render_cfg = self.config_obj.get("render") or {}
+        output_dir = self.config_dir
+        if not self.skipped:
+            # Made and prepared, as the render 'pc design render' writes the document
+            # after has prepared them: what an enrich is made with - its source's
+            # parameters, with the values its 'with:' gives them - is in its
+            # configuration once it is, and the document lists those values.
+            # Nothing is built (see 'Shape.prepare_async').
+            shapes = await self._enumerate_shapes_async(None, None, None, None, None)
+            outcomes = await asyncio.gather(
+                *(shape.prepare_async() for shape in shapes if shape is not None), return_exceptions=True
+            )
+            for outcome in outcomes:
+                if isinstance(outcome, Exception):
+                    # Listed as far as it can be: what preparing it would have
+                    # added is what is missing, and rendering it says why.
+                    pc_logging.debug("Could not prepare an object for the package document: %s" % outcome)
+        if render_missing:
+            await self._render_readme_pictures_async(render_cfg, output_dir, scratch_dir, checkpoint=checkpoint)
+
+        # The pictures of the page that is returned, and no others.
+        images = {}
+
+        def located(src, test_path) -> bool:
+            for directory in (output_dir, scratch_dir):
+                file = os.path.join(directory, test_path)
+                if os.path.isfile(file):
+                    images[src] = file
+                    return True
+            return False
+
+        packages = {}
+        lines = self.readme_lines(
+            render_cfg,
+            output_dir,
+            footer=False,
+            image_found=lambda kind, name, src, test_path: located(src, test_path),
+            packages=packages,
+        )
+        # And the pictures the document links to itself, which no render makes:
+        # one a 'desc:' or 'docs: intro:' shows, and an object's input 'images:'.
+        path = self.readme_path(render_cfg)
+        for link in _readme_picture_links(lines):
+            if link not in images:
+                file = _readme_local_picture(link, os.path.dirname(path))
+                if file is not None:
+                    images[link] = file
+        return {"path": path, "lines": lines, "images": images, "packages": packages}
+
+    async def _render_readme_pictures_async(
+        self,
+        render_cfg,
+        output_dir,
+        render_dir,
+        checkpoint=None,
+        fast_only=True,
+        render_opts=None,
+        options_package=None,
+    ) -> None:
+        """Render the pictures the package document needs and does not have yet, into 'render_dir'.
+
+        The document lists an object only under a picture of it, which is where
+        'pc design render' writes it ('readme_image_path', relative to 'output_dir', or
+        to the package when that is None). One that is not in 'output_dir' or
+        'render_dir' is rendered into 'render_dir' with the file type the
+        document asks for, exactly as 'pc design render' would render it - what 'pc
+        render -t readme' does before it writes the document, so that it lists
+        every object rather than only those rendered by an earlier run, and the
+        Contents tab before it shows the document, into a scratch directory.
+
+        Only what a run over the whole package renders is rendered here: an
+        object that file type excludes, one that is not finalized
+        ('_unfinalized_reason') and, with 'fast_only', one that says it is slow
+        ('timeout:', which '--fast-only' passes over) stay without a picture, and
+        so unlisted. 'fast_only' is the command's '--fast-only'; the Contents
+        tab, which asks for no command, keeps it, so that opening a tab never
+        starts a render its package says is slow. 'render_opts' are the
+        command's, the viewport of 'pc design render --view' for one, handed to each
+        picture as 'render_async' hands them to every file it writes; and
+        'options_package' is its '-e', which decides, as it does there, which
+        objects a file type is written for and how.
+        'checkpoint' is called before each file type is rendered: where the
+        daemon stops a request that is no longer wanted.
+        """
+        # What is not there yet, by the file type that writes it and the kind of
+        # object: { format: { kind: [name, ...] } }.
+        missing = {}
+        directories = [output_dir or self.config_dir] + ([render_dir] if render_dir else [])
+
+        def found_or_missing(kind, name, src, test_path) -> bool:
+            if not any(os.path.isfile(os.path.join(directory, test_path)) for directory in directories):
+                fmt = self._README_IMAGE_FORMATS.get(os.path.splitext(test_path)[1].lower())
+                if fmt is not None:
+                    missing.setdefault(fmt, {}).setdefault(kind, []).append(name)
+            return True
+
+        # The lines are not used: this pass only finds out what is missing.
+        self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
+        for fmt, by_kind in missing.items():
+            options_project = self.ctx.get_project(options_package) if options_package else None
+            shapes = await self._readme_shapes_to_render_async(fmt, by_kind, fast_only, options_project)
+            if not shapes:
+                continue
+            if checkpoint is not None:
+                checkpoint()
+            # Each the way 'render_async' writes one, and not through it: this
+            # runs inside it for 'pc design render -t readme', whose package it is.
+            await asyncio.gather(
+                *(
+                    shape.render_async(
+                        ctx=self.ctx,
+                        format_name=[fmt],
+                        project=self,
+                        output_dir=render_dir,
+                        options_package=options_package,
+                        **(render_opts or {}),
+                    )
+                    for shape in shapes
+                )
+            )
+
+    async def _readme_shapes_to_render_async(self, fmt, by_kind, fast_only=True, options_project=None) -> list:
+        """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc design render' over the package renders."""
+        # A part on this loop: one an assembly materializes is built by its
+        # asynchronous accessor (see 'get_part').
+        getters = {"sketch": self.get_sketch, "assembly": self.get_assembly, "scene": self.get_scene}
+        shapes = []
+        for kind, names in by_kind.items():
+            # An interface is a set of ports, which no file type is written of:
+            # its picture is there or it is not listed.
+            if kind != "part" and kind not in getters:
+                continue
+            for name in names:
+                shape = await self.get_part_async(name) if kind == "part" else getters[kind](name)
+                if shape is None:
+                    continue
+                if not self._should_render_format(fmt, self._output_cfg(shape, options_project), None, kind):
+                    continue
+                if _unfinalized_reason(shape) is not None or (fast_only and fast_only_mod.leaves_out(shape)):
+                    continue
+                shapes.append(shape)
+        return shapes
+
+    def readme_lines(self, render_cfg, output_dir, footer=True, image_found=None, packages=None) -> list:
+        """The package document, as the lines of markdown 'render_readme_async' writes.
+
+        Written of what the package declares, each object listed with the
+        picture of it the package renders ('readme_image_path') - and only where
+        that picture is there to be shown: an object with none is passed over,
+        with a warning. 'image_found' is how that is asked, as
+        ``image_found(kind, name, src, test_path)``: the object's kind and name,
+        the link the document carries and where the file is expected relative to
+        'output_dir'. Left out, the file is looked for there.
+
+        'footer' is the "Generated by PartCAD" line at the bottom, which a
+        reader shown the document as part of PartCAD has no use for (the IDE's
+        Contents tab of a package, see 'readme_page_async'). 'packages', a
+        mapping, is filled with the link each local sub-package is listed under
+        and the package it names, for the same reader: a link to a README.md
+        is how a document on disk reaches another package, and not how
+        anything else does.
+        """
         if output_dir is None:
             output_dir = self.config_dir
 
         if render_cfg is None:
             render_cfg = {}
-        cfg = render_cfg.get("readme", {})
-        if isinstance(cfg, str):
-            cfg = {"path": cfg}
-        if cfg is None:
-            cfg = {}
+        cfg = _readme_cfg(render_cfg)
 
-        path = os.path.join(output_dir, cfg.get("path", "README.md"))
+        path = self.readme_path(render_cfg, output_dir)
         dir_path = os.path.dirname(path)
         return_path = os.path.relpath(output_dir, dir_path)
+
+        def from_document(link):
+            """A link to a file of the package, relative to the package, written from where the document is.
+
+            The same link where the document is written in the package's own
+            directory, which is where it usually is. From a directory inside the
+            package ('readme: path: docs/README.md') the way back up is put in
+            front of it, so that the link reaches the file wherever the document
+            is read - on a forge, or in the IDE's Contents tab. A document
+            written outside the package ('pc design render -O') links as it always has.
+            """
+            document = os.path.normcase(os.path.normpath(dir_path))
+            package = os.path.normcase(os.path.normpath(self.config_dir))
+            if document == package:
+                return link
+            try:
+                inside = os.path.commonpath([document, package]) == package
+            except ValueError:
+                # Another drive.
+                inside = False
+            if not inside:
+                return link
+            return os.path.relpath(os.path.join(self.config_dir, link), dir_path).replace(os.sep, "/")
+
+        if image_found is None:
+
+            def image_found(kind, name, src, test_path):
+                return os.path.exists(os.path.join(output_dir, test_path))
 
         exclude = cfg.get("exclude", [])
         if exclude is None:
@@ -6118,36 +6440,43 @@ class Project(project_config.Configuration):
             lines += [usage]
             lines += [""]
 
-        if self.config_obj.get("dependencies", None) is not None and "packages" not in exclude:
-            dependencies = copy.copy(self.config_obj["dependencies"])
-            child_packages = self.get_child_project_names(absolute=False)
-            display_dependencies = []
-            for alias in child_packages:
-                if alias in dependencies and dependencies[alias].get("onlyInRoot", False) and self.name != "//":
-                    continue
-                display_dependencies.append(alias)
+        if "packages" not in exclude:
+            # Every package this one has as a child: what it declares under
+            # 'dependencies:' and the sub-folders that are packages of their own,
+            # whether or not it declares any. A root's 'onlyInRoot' ones are its
+            # children too ('get_child_project_names' leaves them out of any
+            # other package's). Each declaration is read from the accessor that
+            # listed it: a plugin-backed package's children are its
+            # repository's, and in no 'dependencies:' section on disk.
+            dependencies = copy.copy(self.dependencies())
+            # Once each: a sub-folder declared under 'dependencies:' as well is
+            # listed by both.
+            display_dependencies = list(dict.fromkeys(self.get_child_project_names(absolute=False) or []))
 
             if display_dependencies:
+                from .context import _dependency_package_name
+
                 lines += ["## Sub-Packages"]
                 lines += [""]
                 for alias in display_dependencies:
                     import_config = dependencies.get(alias, {})
                     columns = []
+                    # The package the entry is, by the name the context loads it
+                    # under: what a reader that can open packages (the IDE's
+                    # Contents tab) opens for it, whatever the link is to.
+                    package = _dependency_package_name(self.name, alias, import_config)
 
                     if "type" not in import_config or import_config["type"] == "local":
                         # A link, '/'-separated on every platform, like the
                         # images below: see 'output.path_to_link()'.
-                        lines += [
-                            "### [%s](%s)"
-                            % (
-                                alias,
-                                output.path_to_link(
-                                    return_path,
-                                    import_config.get("path", alias),
-                                    "README.md",
-                                ),
-                            )
-                        ]
+                        link = output.path_to_link(return_path, import_config.get("path", alias), "README.md")
+                        lines += ["### [%s](%s)" % (alias, link)]
+                    elif packages is not None:
+                        # On the page, by its name: unique, where a repository's
+                        # address need not be (two dependencies can be two
+                        # folders of one repository), and what is opened.
+                        link = package
+                        lines += ["### [%s](%s)" % (import_config.get("name", alias), link)]
                     elif import_config["type"] == "git":
                         # 'name' is optional in a dependency and most of them
                         # omit it -- the alias is the name a package gave the
@@ -6155,9 +6484,13 @@ class Project(project_config.Configuration):
                         # git dependency crash 'pc render' with a bare KeyError,
                         # which is why the other two branches below already fall
                         # back to the alias.
-                        lines += ["### [%s](%s)" % (import_config.get("name", alias), import_config["url"])]
+                        link = import_config["url"]
+                        lines += ["### [%s](%s)" % (import_config.get("name", alias), link)]
                     else:
+                        link = None
                         lines += ["### %s" % import_config.get("name", alias)]
+                    if packages is not None and link is not None:
+                        packages[link] = package
 
                     if "desc" in import_config:
                         columns += [import_config["desc"]]
@@ -6205,7 +6538,7 @@ class Project(project_config.Configuration):
                 if objects[name].config.get("orig_name", name) == name and not getattr(objects[name], "artifact", False)
             )
 
-        def add_section(name, display_name, shape, render_cfg):
+        def add_section(kind, name, display_name, shape, render_cfg):
             config = shape.config
 
             if "type" in config and config["type"] == "alias" and "aliases" in exclude:
@@ -6244,14 +6577,15 @@ class Project(project_config.Configuration):
                 path = None
 
             columns = []
-            img_text, test_image_path = self._readme_image(name, render_cfg, return_path, config)
+            src, test_image_path = self.readme_image_path(name, render_cfg, return_path, config)
 
-            if img_text is None or not os.path.exists(os.path.join(output_dir, test_image_path)):
+            if src is None or not image_found(kind, name, src, test_image_path):
                 pc_logging.warn("Skipping rendering of %s: no image found at %s" % (name, test_image_path))
                 return []
+            img_text = _readme_image_markup(src, name)
 
             if path:
-                img_text = '<a href="%s">%s</a>' % (path, img_text)
+                img_text = '<a href="%s">%s</a>' % (from_document(path), img_text)
             columns += [img_text]
 
             if "desc" in config:
@@ -6290,10 +6624,12 @@ class Project(project_config.Configuration):
             if "images" in config:
                 images = "Input images:\n"
                 for image in config["images"]:
+                    # A file of the package, which it is relative to, or an address.
+                    local = not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", str(image)) and not os.path.isabs(str(image))
                     images += (
                         '</br><img src="%s" alt="%s" style="width: auto; height: auto; max-width: 200px; max-height: 200px;" />\n'
                         % (
-                            image,
+                            from_document(str(image)) if local else image,
                             image,
                         )
                     )
@@ -6340,7 +6676,7 @@ class Project(project_config.Configuration):
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name
-                lines += add_section(name, display_name, shape, render_cfg)
+                lines += add_section("assembly", name, display_name, shape, render_cfg)
 
         if self.scenes and "scenes" not in exclude:
             # Listed as assemblies are, and only where something came of it, as
@@ -6357,7 +6693,7 @@ class Project(project_config.Configuration):
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name
-                scene_lines += add_section(name, display_name, shape, render_cfg)
+                scene_lines += add_section("scene", name, display_name, shape, render_cfg)
             if scene_lines:
                 lines += ["## Scenes", ""]
                 lines += scene_lines
@@ -6377,7 +6713,7 @@ class Project(project_config.Configuration):
                     display_name = name + " (alias to " + shape.name + ")"
                 else:
                     display_name = name
-                part_lines += add_section(name, display_name, shape, render_cfg)
+                part_lines += add_section("part", name, display_name, shape, render_cfg)
             if part_lines:
                 lines += ["## Parts", ""]
                 lines += part_lines
@@ -6386,15 +6722,15 @@ class Project(project_config.Configuration):
         # it. A package that pictures none of its sketches - it keeps them to
         # build its parts and scenes from - got a "## Sketches" heading with
         # nothing under it.
-        for kind, heading, objects in (
-            ("interfaces", "## Interfaces", self.interfaces),
-            ("sketches", "## Sketches", self.sketches),
+        for kind, section, heading, objects in (
+            ("interface", "interfaces", "## Interfaces", self.interfaces),
+            ("sketch", "sketches", "## Sketches", self.sketches),
         ):
-            if not objects or kind in exclude:
+            if not objects or section in exclude:
                 continue
             kind_lines = []
             for name in declared(objects):
-                kind_lines += add_section(name, name, objects[name], render_cfg)
+                kind_lines += add_section(kind, name, name, objects[name], render_cfg)
             if kind_lines:
                 lines += [heading, ""]
                 lines += kind_lines
@@ -6415,10 +6751,9 @@ class Project(project_config.Configuration):
                 config = software.config
                 file_text = ""
                 if software.path:
-                    # Relative to the package, the way a part's source file is
-                    # linked above: a generated README lives in the package it
-                    # documents.
-                    file_path = os.path.relpath(software.path, self.config_dir)
+                    # From the document, the way a part's source file is linked
+                    # above.
+                    file_path = from_document(os.path.relpath(software.path, self.config_dir))
                     file_name = os.path.basename(software.path)
                     if software.is_local_file():
                         # The package carries the file, so the README can link
@@ -6449,17 +6784,13 @@ class Project(project_config.Configuration):
                 ]
             lines += [""]
 
-        lines += [
-            "<br/><br/>",
-            "",
-            "*Generated by [PartCAD](https://partcad.org/)*",
-        ]
-
-        lines = map(lambda s: s + "\n", lines)
-
-        f = open(path, "w", encoding="utf-8")
-        f.writelines(lines)
-        f.close()
+        if footer:
+            lines += [
+                "<br/><br/>",
+                "",
+                "*Generated by [PartCAD](https://partcad.org/)*",
+            ]
+        return lines
 
 
 # Filled here rather than in the class body: the lock classes are nested in it,

@@ -28,6 +28,11 @@ export function el<K extends keyof HTMLElementTagNameMap>(
     return node;
 }
 
+/** A text node: text that is never read as markup, however it is spelled. */
+export function textNode(text: string): Text {
+    return document.createTextNode(text);
+}
+
 /** Empty an element, dropping everything under it. */
 export function empty(node: HTMLElement): void {
     node.replaceChildren();

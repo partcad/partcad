@@ -79,11 +79,9 @@ suite('Colours, materials and finishes in the explorer', () => {
         assert.strictEqual(red.description, '#C91A09');
         for (const item of [preview, red]) {
             assert.strictEqual(item.contextValue, 'cmf');
-            assert.strictEqual(item.command?.command, 'partcad.inspectCmf');
-            assert.deepStrictEqual(
-                (item.command?.arguments?.[0] as { kind: string; pkg: string }).kind,
-                ITEM_TYPE_COLOR,
-            );
+            // What a click does; the click itself goes through 'partcad.explorerClick'.
+            assert.strictEqual(item.open?.command, 'partcad.inspectCmf');
+            assert.deepStrictEqual((item.open?.arguments?.[0] as { kind: string; pkg: string }).kind, ITEM_TYPE_COLOR);
         }
     });
 

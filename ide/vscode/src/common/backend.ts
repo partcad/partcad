@@ -762,6 +762,9 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
+        // A package's Contents tab: the document 'pc design render' writes of it, as its
+        // 'render:' section has it, with its pictures as bytes ('render.readme').
+        reg('partcad.packageContents', (a) => this.send('render.readme', { package: a.pkg }, a.cancellation));
         // The Requirements tab: what the object is required to be, and with
         // 'verify' whether the model is it ('pc qual test -f requirements').
         reg('partcad.requirements', (a) =>
@@ -867,9 +870,10 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
-        // The Analysis tabs - FEA, Dynamic FEA, Heat Transfer and CFD. What a
-        // part declares for each of them is configuration, read on every show
-        // to decide which apply: the scenarios of every analysis, one request.
+        // The Analysis tabs - FEA, which lists the static, dynamic and thermal
+        // scenarios, and CFD. What a part declares for each analysis is
+        // configuration, read on every show to decide which apply: the
+        // scenarios of every analysis, one request.
         reg('partcad.caeList', (a) => this.send('cae.list', { package: a.pkg, object: a.name }, a.cancellation));
         // Running one is one command for all of them, as one operation backs
         // every 'pc cae <analysis>' (fea, dynamic, thermal, cfd): which one is
@@ -884,6 +888,10 @@ class JsonRpcBackend implements PartcadBackend {
                     analysis: a.analysis,
                     scenario: a.scenario,
                     implementation: a.implementation,
+                    // What the part is remade as before it is meshed: a remesh
+                    // plugin's full name, or false for none; left out (undefined
+                    // is not sent), the scenario's own 'remesh:'.
+                    remesh: a.remesh,
                     // The panel has no file system in reach, so the model comes back
                     // as bytes rather than as a path on the daemon's machine.
                     inline: a.inline === true,

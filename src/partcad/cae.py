@@ -43,6 +43,8 @@ map of simulations::
               hook:
                 left: 30 N         # one named instance carries this
                 right: 30 N
+            # What the part is held to, in N, mm and MPa: true when it holds up
+            validation: peak_von_mises <= 120 and peak_displacement <= 0.5 and reaction >= 100
           on-its-side:
             fix:
               - m3-screw
@@ -67,8 +69,10 @@ names the model file a run writes (`bracket.fea.loaded.glb`), and what the IDE
 lists on the analysis's tab. Beside the conditions a scenario may say what it is
 (`desc:`), which feature of the part's `requirements:` it demonstrates
 (`feature:`, a name or a list, read by `partcad.requirements` and by nothing that
-runs it), who runs it (`implementation:`) and what the implementation is told
-beyond its configuration (`params:`). A scenario cannot be named after any of
+runs it), who runs it (`implementation:`), what the implementation is told
+beyond its configuration (`params:`), what the part is remade as before it is
+meshed (`remesh:`, a remesh plugin: see `partcad.cae_remesh`) and what the answer
+has to be (`validation:`, below). A scenario cannot be named after any of
 those keys, nor after a key any analysis reads, and the reason is the one form
 there was before scenarios: a section holding the conditions themselves --
 `fea: {fix: [...], load: {...}}` -- is still read, as one scenario named
@@ -116,6 +120,47 @@ The values are stored in one unit each, whatever unit they were written in:
   ambient temperature the implementation is configured with (see
   `parse_film_coefficient`).
 
+**What the answer has to be.** An implementation answers with **findings** --
+what *it* thinks is wrong with the part, against thresholds of its own
+(CalculiX's `safety_factor` and `max_displacement`) -- and, beside them, with
+**measurements**: the numbers it worked out, by name (`MEASUREMENTS`). A
+scenario that states `validation:` holds the part to a limit of its own instead:
+a Python expression over those numbers, the one `qual: sim:` writes over a
+simulation's (`partcad.validation` evaluates both), true when the part is what
+it has to be. So the limit is the part's, beside the load it is for, and the
+solver is neutral: it measures, and the part judges. A scenario with none
+passes when there are no findings, as every scenario always has.
+
+A scenario with a validation passes when the validation holds **and** the
+implementation found nothing else (see `judge`). What it does not count against
+the part is a finding made by one of the implementation's own thresholds, which
+the validation replaces: such a finding names the parameter that decided it, as
+`limit` (`{"message": "The part moves 0.6 mm ...", "limit":
+"max_displacement"}`), and is reported as what the implementation had to say.
+Every other finding still fails the scenario, because it says the numbers
+cannot be trusted rather than that they are too high -- a port that reached no
+material, a flow that did not settle -- and a limit held against numbers like
+that holds nothing. An implementation that marks none of its findings is
+judged by all of them.
+
+The names a validation reads are PartCAD's, in PartCAD's units, so that an
+expression written against one solver means the same against the next: `-i`
+swaps the implementation and not the question (`MEASUREMENTS`). For `fea:`
+those are `peak_von_mises` in MPa, `peak_displacement` in mm and `reaction` in N
+-- N, mm and MPa being one consistent set, since a newton per square millimetre
+is a megapascal; for `dynamic:`, `first_frequency` and `frequencies`, the
+lowest few in ascending order, in Hz; for `thermal:`, `peak_temperature` and
+`min_temperature` in degrees Celsius, the unit a part states a temperature in;
+and for `cfd:`, `flow_rate`, `peak_speed`, `mean_speed`, `pressure_drop` and
+`reynolds`, in the SI units every flow solver works in and every one of their
+thresholds is written in. An implementation may measure more under names of its
+own, which a validation reads the same way; and one that did not measure what an
+expression reads fails that scenario saying so, rather than letting it pass
+unjudged. A
+validation is not part of the question the implementation is asked -- it is
+never sent, and changes no cached answer -- so editing one judges the last solve
+afresh without solving again.
+
 A direction and a gravity are two things an implementation has to *read*, and
 one that does not would apply the load straight down and weigh the part under
 its own gravity, and answer as if it had been asked. So an implementation says
@@ -142,11 +187,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import keyword
 import os
 import platform
 import re
 import sys
 from typing import Callable, Optional
+
+from . import cae_remesh
+from . import validation as pc_validation
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
 # is declared exactly as an `export:` or `render:` one is), a section a part
@@ -156,15 +205,18 @@ CFD = "cfd"
 DYNAMIC = "dynamic"
 THERMAL = "thermal"
 # In the order a reader meets them: the structural pair, then heat, then flow.
-# Which is also the order the IDE lays its tabs out in.
+# Which is also the order the IDE lists them in: the first three as the groups
+# of its FEA tab -- each is a finite element analysis of the part's solid --
+# and the last as a tab of its own, since what it meshes is the fluid.
 ANALYSES = (FEA, DYNAMIC, THERMAL, CFD)
 
 # What each analysis is called where there is room for words: in a report, a
-# heading, a tab. The name above is what is typed; this is what is read.
+# heading. The name above is what is typed; this is what is read -- and what
+# the IDE calls it too (`analysisName` in ide/vscode/src/webview/messages.ts).
 LABELS = {
-    FEA: "FEA",
+    FEA: "Static FEA",
     DYNAMIC: "Dynamic FEA",
-    THERMAL: "Heat Transfer",
+    THERMAL: "Thermal FEA",
     CFD: "CFD",
 }
 
@@ -578,8 +630,12 @@ READS = ("force", "gravity")
 
 # The keys of a scenario that are about the scenario rather than where anything
 # lands on the part: what it is, which requirement feature it demonstrates (see
-# 'partcad.requirements'), who runs it, and the parameters its implementation is
-# handed beyond its configuration -- a finer mesh for this question alone, say.
+# 'partcad.requirements'), who runs it, the parameters its implementation is
+# handed beyond its configuration -- a finer mesh for this question alone, say --
+# what the part is remade as before it is meshed (a remesh plugin, see
+# 'partcad.cae_remesh') and what the answer has to be ('MEASUREMENTS'). None of
+# them is sent to the implementation as a condition, and the last is not sent at
+# all.
 DESC = "desc"
 FEATURE = "feature"
 IMPLEMENTATION = "implementation"
@@ -588,7 +644,58 @@ PARAMS = "params"
 # a layer of 'pc cae render' (see 'partcad.record_render'). Read by nothing that
 # runs the analysis, and in no key of it.
 RENDER = "render"
-SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, RENDER)
+REMESH = cae_remesh.REMESH
+VALIDATION = "validation"
+SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, RENDER, REMESH, VALIDATION)
+
+# What an implementation answers with beside 'findings': the numbers it worked
+# out, by name.
+MEASUREMENTS_KEY = "measurements"
+
+# What a finding made by one of the implementation's own thresholds names: the
+# parameter that decided it ('yield_strength', 'max_displacement',
+# 'min_flow_rate'). A scenario that states a 'validation:' has replaced those
+# thresholds with its own, so such a finding does not fail it (see 'judge').
+LIMIT_KEY = "limit"
+
+# The measurements PartCAD names, by analysis: name -> (unit, what it is). An
+# implementation of the analysis reports each one it can, under this name and in
+# this unit, so that a 'validation:' written against one solver reads the same
+# number from the next. Each is one every implementation PartCAD's index lists
+# for the analysis already works out, or can with a line of solver input: the
+# set is what they have in common, not what any one of them could say.
+#
+# The units are the ones a reader of the analysis thinks in, and the ones its
+# parameters are written in. A structural analysis is in the units PartCAD
+# stores a part in -- a millimetre for a length, a newton for a force -- and a
+# megapascal for a stress, which is a newton per square millimetre and so of
+# the same set. A temperature is in degrees Celsius, as a part states one
+# ('parse_temperature'). A flow is in SI, which every flow solver works in and
+# every flow threshold ('max_velocity', 'min_flow_rate') is written in. An
+# empty unit is a number without one. An implementation may report more under
+# names of its own, which a validation reads the same way.
+MEASUREMENTS = {
+    FEA: {
+        "peak_von_mises": ("MPa", "the highest von Mises stress anywhere in the part"),
+        "peak_displacement": ("mm", "the furthest any point of the part moves"),
+        "reaction": ("N", "the magnitude of the total force the fixtures hold the part with"),
+    },
+    DYNAMIC: {
+        "first_frequency": ("Hz", "the lowest natural frequency of the part, held as it is"),
+        "frequencies": ("Hz", "the natural frequencies it found, lowest first: as many as it was asked for"),
+    },
+    THERMAL: {
+        "peak_temperature": ("C", "the highest temperature anywhere in the part"),
+        "min_temperature": ("C", "the lowest temperature anywhere in the part"),
+    },
+    CFD: {
+        "flow_rate": ("m^3/s", "the volume of fluid leaving through the outlets each second"),
+        "peak_speed": ("m/s", "the highest speed of the fluid anywhere"),
+        "mean_speed": ("m/s", "the flow rate over the outlets' area: the speed the fluid leaves at, on average"),
+        "pressure_drop": ("Pa", "the static pressure the flow is driven across, from its inlets to its outlets"),
+        "reynolds": ("", "the Reynolds number at the outlets: laminar below about 2300"),
+    },
+}
 
 # The name a section written the way it was before scenarios -- the conditions
 # themselves, with no name over them -- is read under. What '-f' selects it by,
@@ -651,6 +758,14 @@ class AnalysisConfig:
             property of the part rather than of the machine -- and it is what
             lets a package ship a working analysis without every user first
             pointing `caeFeaImplementation` at the right place.
+        validation: what the answer has to be, as a Python expression over
+            what the implementation measured, or None to leave the verdict to
+            its findings (see `judge`). Never part of `to_data()`: it is not
+            sent to the implementation, so it is in no cached answer's key.
+        remesh: what the part is remade as before it is meshed, a
+            `cae_remesh.Remesh`, or None to mesh it as it is. Not part of
+            `to_data()` either: what it changes is the shape the implementation
+            is handed, which the cached answer is keyed on already.
     """
 
     def __init__(self, analysis: str, config: Optional[dict], name: Optional[str] = None) -> None:
@@ -681,6 +796,8 @@ class AnalysisConfig:
         # Parameters handed to the implementation for this scenario, over what
         # its configuration says -- and under what a caller passes for one run.
         self.params: dict = {}
+        self.validation: Optional[str] = None
+        self.remesh: Optional[cae_remesh.Remesh] = None
 
         label = self.label
         if config is None:
@@ -712,6 +829,11 @@ class AnalysisConfig:
             raise CaeConfigError("'%s: params:' is not a map of parameter names to values: %r" % (label, params))
         self.params = dict(params or {})
         self._parse_implementation(config.get("implementation"))
+        self._parse_validation(config.get(VALIDATION))
+        try:
+            self.remesh = cae_remesh.parse(config.get(REMESH), "'%s: %s:'" % (label, REMESH))
+        except cae_remesh.RemeshError as e:
+            raise CaeConfigError(str(e)) from e
         for role in self.roles:
             if role.is_set:
                 self._parse_set(role, config.get(role.key))
@@ -780,6 +902,20 @@ class AnalysisConfig:
                 "'%s: implementation:' is not a '<package>:<file type>' name: %r" % (self.label, implementation)
             )
         self.implementation = implementation.strip()
+
+    def _parse_validation(self, validation) -> None:
+        """Read `validation:`, refusing one that is not a Python expression now rather than after the solve.
+
+        Compiled and not run: what it reads is known only once the
+        implementation has measured it. A solve can take minutes, and an
+        expression that does not compile is wrong whatever it measures.
+        """
+        if validation is None:
+            return
+        _code, problem = pc_validation.compiled(validation, "'%s: %s:'" % (self.label, VALIDATION))
+        if problem:
+            raise CaeConfigError(problem)
+        self.validation = validation.strip()
 
     def _parse_set(self, role: Role, value) -> None:
         """Read a set -- `fix:`, `outlet:` -- which comes in three shapes that mean two things.
@@ -918,8 +1054,8 @@ class Scenario:
             one unnamed set of conditions.
         legacy: whether it is that unnamed set.
         config: what the part wrote under the name, as written.
-        desc, features, implementation, params: the keys of `SCENARIO_KEYS`,
-            as far as they can be read without failing.
+        desc, features, implementation, params, remesh, validation: the keys
+            of `SCENARIO_KEYS`, as far as they can be read without failing.
     """
 
     def __init__(self, analysis: str, name: str, config, legacy: bool = False) -> None:
@@ -938,6 +1074,11 @@ class Scenario:
         )
         self.params = dict(raw.get(PARAMS)) if isinstance(raw.get(PARAMS), dict) else {}
         self.render = dict(raw.get(RENDER)) if isinstance(raw.get(RENDER), dict) else {}
+        validation = raw.get(VALIDATION)
+        self.validation = validation.strip() if isinstance(validation, str) and validation.strip() else None
+        # None where it asks for none and where it cannot be read: the second
+        # is the scenario's run to report ('conditions()').
+        self.remesh = cae_remesh.lenient(raw.get(REMESH))
 
     @property
     def label(self) -> str:
@@ -966,6 +1107,10 @@ class Scenario:
             "implementation": self.implementation,
             "features": list(self.features),
             "legacy": self.legacy,
+            "validation": self.validation,
+            # Its full name, parameters and all, which is what the IDE's
+            # "Remeshed with" offers and what 'pc cae --remesh' takes.
+            REMESH: self.remesh.name if self.remesh is not None else None,
         }
 
     def __repr__(self) -> str:
@@ -1345,6 +1490,191 @@ def normalize_findings(findings) -> list[dict]:
     return normalized
 
 
+def normalize_measurements(measurements) -> dict:
+    """What an implementation measured, as the mapping of names to values the protocol promises.
+
+    Anything but a mapping is nothing measured: an implementation written before
+    there were measurements answers with none, and one answering with something
+    else has said nothing a validation could read. Names are strings; values are
+    as the implementation gave them -- a number, in its unit, for every name
+    `MEASUREMENTS` gives, and whatever it likes for names of its own.
+    """
+    if not isinstance(measurements, dict):
+        return {}
+    return {str(name): value for name, value in measurements.items()}
+
+
+def _named(analysis: str) -> str:
+    """The measurements PartCAD names for an analysis, as a report lists them: 'peak_von_mises in MPa, ...'."""
+    return ", ".join(
+        "%s in %s" % (name, unit) if unit else name for name, (unit, _what) in MEASUREMENTS.get(analysis, {}).items()
+    )
+
+
+def validate(
+    analysis: str,
+    expression: Optional[str],
+    measurements: dict,
+    name: str,
+    implementation: str,
+    scenario: Optional[str] = None,
+) -> Optional[dict]:
+    """Judge what an implementation measured by a scenario's `validation:`, or None when it states none.
+
+    The expression is handed every measurement whose name can be written as a
+    Python name, under that name, and the whole mapping as `measurements` --
+    which is how a name that is not a Python name is read, and what a name
+    `measurements` itself would be shadowed by. It is evaluated by
+    `partcad.validation`, which is what evaluates a simulation's.
+
+    The answer is plain data, for a client as much as for the check:
+    `expression`; `holds`, the verdict, False whenever none was reached;
+    `problem`, the sentence saying why none was reached, or None; and `missing`,
+    the name of a measurement the expression read that the implementation did
+    not report. That last one is about the implementation rather than about the
+    part -- the solver measures no such thing, or this version of it does not
+    yet -- and is told apart so that a verdict reached on it is not remembered
+    past an upgrade of the implementation.
+    """
+    if not expression:
+        return None
+    label = "%s: the 'validation' of %s" % (name, titled(analysis, scenario))
+    scope = {key: value for key, value in measurements.items() if key.isidentifier() and not keyword.iskeyword(key)}
+    scope[MEASUREMENTS_KEY] = dict(measurements)
+    outcome = pc_validation.evaluate(expression, scope, label)
+    problem, missing = outcome.problem, None
+    if outcome.unknown is not None and outcome.unknown not in scope:
+        missing = outcome.unknown
+        unit = MEASUREMENTS.get(analysis, {}).get(missing)
+        if measurements:
+            measured = "it measured %s" % ", ".join(sorted(measurements))
+        else:
+            named = _named(analysis)
+            measured = (
+                "it reported no measurements at all; an implementation reports them as '%s' beside its findings%s"
+                % (
+                    MEASUREMENTS_KEY,
+                    " (for %s: %s)" % (analysis.upper(), named) if named else "",
+                )
+            )
+        problem = "%s reads '%s'%s, which %s did not measure: %s" % (
+            label,
+            missing,
+            " (%s)" % unit[0] if unit and unit[0] else "",
+            implementation,
+            measured,
+        )
+    return {"expression": expression, "holds": outcome.holds, "problem": problem, "missing": missing}
+
+
+def judge(result: dict) -> bool:
+    """Whether one scenario's answer is a pass: the one rule `pc cae`, `pc qual test` and the IDE all read.
+
+    A scenario that states a validation passes when it holds and nothing that
+    `deciding` keeps was found: the part has said what it is held to, so a
+    finding of one of the solver's own thresholds is the solver's opinion -- but
+    a finding that says the run cannot be trusted still is not. A scenario that
+    states none passes when the implementation found nothing, which is what
+    every scenario was judged by before there were validations.
+    """
+    validation = (result or {}).get(VALIDATION)
+    findings = (result or {}).get("findings") or []
+    if validation:
+        return bool(validation.get("holds")) and not deciding(findings, validated=True)
+    return not findings
+
+
+def deciding(findings: list, validated: bool) -> list:
+    """The findings a scenario is failed by: every one, or -- `validated` -- all but those of a threshold.
+
+    A finding of a threshold is one that names it (`LIMIT_KEY`): the
+    implementation's limit, which a scenario's own `validation:` replaces. The
+    others say something a limit on the numbers cannot: that a condition landed
+    on nothing, or that the solver did not settle on an answer.
+    """
+    if not validated:
+        return list(findings or [])
+    return [finding for finding in findings or [] if not (isinstance(finding, dict) and finding.get(LIMIT_KEY))]
+
+
+def validation_finding(validation: Optional[dict]) -> Optional[dict]:
+    """The finding a validation that does not hold is listed as beside the implementation's, or None.
+
+    So that it is in the one list a reader acts on: what `pc cae --json`
+    prints and what the IDE's tab shows under the model.
+    """
+    if not validation or validation.get("holds"):
+        return None
+    return {
+        "severity": "error",
+        "message": validation.get("problem")
+        or "The 'validation' does not hold: %s" % " ".join(str(validation.get("expression") or "").split()),
+        "where": VALIDATION,
+    }
+
+
+def _number(value) -> bool:
+    """Whether a measured value is a number, which a bool is not, whatever Python thinks."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _measured(analysis: str, name: str, value) -> str:
+    """One measurement as a report says it: the number -- or the numbers, of a list -- and its unit where PartCAD names one."""
+    unit = (MEASUREMENTS.get(analysis, {}).get(name) or ("",))[0]
+    suffix = " " + unit if unit else ""
+    if _number(value):
+        return "%.4g%s" % (value, suffix)
+    if isinstance(value, (list, tuple)) and value and all(_number(each) for each in value):
+        text = ", ".join("%.4g" % each for each in value)
+        return (text if len(text) <= 120 else text[:117] + "...") + suffix
+    text = json.dumps(value, default=str)
+    return text if len(text) <= 120 else text[:117] + "..."
+
+
+def validation_report(
+    name: str,
+    analysis: str,
+    validation: dict,
+    measurements: dict,
+    implementation: str,
+    scenario: Optional[str] = None,
+) -> str:
+    """What a scenario's validation made of a run: the verdict, the claim, and the numbers it was judged on.
+
+    The expression is quoted, because it is the claim and the reader has to see
+    which -- a part can state several, and the package may have been edited since
+    anybody last read it. The measurements are listed too, which a simulation's
+    report leaves out: they are a few numbers in units PartCAD names, and they
+    are what the reader needs to see by how much. They are listed in the order
+    `MEASUREMENTS` names them, then any of the implementation's own, so that two
+    implementations of one analysis read alike line for line.
+    """
+    if validation.get("problem"):
+        head = validation["problem"]
+    else:
+        head = "%s: %s ran, and its 'validation' %s" % (
+            name,
+            titled(analysis, scenario),
+            "holds" if validation.get("holds") else "does not hold",
+        )
+    lines = [head, "\tvalidation:", "\t\t%s" % pc_validation.quoted(validation.get("expression"))]
+    if measurements:
+        lines.append("\tmeasured by %s:" % implementation)
+        lines.extend(
+            "\t\t%s: %s" % (key, _measured(analysis, key, measurements[key]))
+            for key in _in_order(analysis, measurements)
+        )
+    else:
+        lines.append("\t%s measured nothing" % implementation)
+    return "\n".join(lines)
+
+
+def _in_order(analysis: str, measurements: dict) -> list:
+    """The names of 'measurements' as a report lists them: those `MEASUREMENTS` names, in its order, then the rest."""
+    named = [name for name in MEASUREMENTS.get(analysis, {}) if name in measurements]
+    return named + [name for name in measurements if name not in named]
+
+
 def _cae_section():
     """'wrappers/cae_section.py', which reads and cuts a result: put on the path here, as 'partcad.cmf' does."""
     wrappers = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wrappers")
@@ -1524,8 +1854,15 @@ def titled(analysis: str, scenario: Optional[str]) -> str:
     return analysis.upper() if not scenario else "%s '%s'" % (analysis.upper(), scenario)
 
 
-def findings_report(name: str, analysis: str, findings: list, scenario: Optional[str] = None) -> str:
-    """The findings as `pc cae` prints them: one line each, worst first, under the scenario they are of."""
+def findings_report(
+    name: str, analysis: str, findings: list, scenario: Optional[str] = None, validated: bool = False
+) -> str:
+    """The findings as `pc cae` prints them: one line each, worst first, under the scenario they are of.
+
+    A finding of one of the implementation's thresholds says which (`LIMIT_KEY`),
+    and -- `validated`, when the scenario states a 'validation:' -- that the
+    validation decides in its place.
+    """
     if not findings:
         return "%s: %s found nothing to report" % (name, titled(analysis, scenario))
 
@@ -1539,6 +1876,8 @@ def findings_report(name: str, analysis: str, findings: list, scenario: Optional
         line = "\t%s\t%s" % (severity, finding.get("message", ""))
         if where:
             line += "\t(%s)" % where
+        if finding.get(LIMIT_KEY):
+            line += "\t[limit: %s%s]" % (finding[LIMIT_KEY], ", which the 'validation' replaces" if validated else "")
         lines.append(line)
     lines.append("Total: %d finding(s)" % len(findings))
     return "\n".join(lines)
