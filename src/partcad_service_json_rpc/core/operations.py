@@ -6986,15 +6986,17 @@ def _counted(counts) -> str:
     return parts[0] if len(parts) == 1 else "%s and %s" % (", ".join(parts[:-1]), parts[-1])
 
 
-def legend_fails(findings) -> bool:
+def legend_fails(entry) -> bool:
     """Whether a picture of a run says it failed: where 'pc cae <analysis>' exits 1 for it.
 
-    That command fails on any finding ('partcad_cli.click.analysis'): a finding
-    is what the user asked about, and its answer is "no". The legend says what the
-    command says, and a test holds the two together
-    ('test_the_legend_s_verdict_is_the_command_s_exit') rather than a second rule here.
+    That command reads the scenario's verdict off the daemon's answer, 'ok',
+    which 'cae.judge' gives - the validation, where the scenario states one, and
+    otherwise any finding - and an older answer that has none by its findings
+    ('partcad_cli.click.analysis'). The legend reads the same thing the same way,
+    and a test holds the two together ('test_the_legend_s_verdict_is_the_command_s_exit')
+    rather than a second rule here.
     """
-    return bool(findings)
+    return not entry.get("ok", not entry.get("findings"))
 
 
 def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementation) -> list:
@@ -7020,15 +7022,27 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
         rows.append({"text": scenario.desc, "role": "subtitle"})
     rows.append({"text": "Analysed by %s" % implementation, "role": "subtitle"})
     findings = entry.get("findings") or []
-    if not legend_fails(findings):
-        rows.append({"text": "Passed: %s found nothing to report" % scenario.title, "role": "passed"})
+    # Under a 'validation:' the implementation's own thresholds decide nothing:
+    # the part has said what it is held to ('cae.deciding'). What they found is
+    # still said, as what it is - not deciding.
+    validation = entry.get(pc.cae.VALIDATION)
+    deciding = pc.cae.deciding(findings, validated=bool(validation))
+    if not legend_fails(entry):
+        if validation:
+            rows.append({"text": "Passed: the validation holds", "role": "passed"})
+        else:
+            rows.append({"text": "Passed: %s found nothing to report" % scenario.title, "role": "passed"})
     else:
         counts = {}
-        for finding in sorted(findings, key=_finding_order):
+        for finding in sorted(deciding or findings, key=_finding_order):
             kind = _finding_kind(finding)
             kind = "error" if kind in _SEVERE else kind
             counts[kind] = counts.get(kind, 0) + 1
         rows.append({"text": "Failed: %s" % _counted(list(counts.items())), "role": "failed"})
+    if validation:
+        rows.append(
+            {"text": "Criteria: %s" % " ".join(str(validation.get("expression") or "").split()), "role": "line"}
+        )
     yielded = [
         f for f in findings if f.get("kind") == "yield" and f.get("peak") is not None and f.get("threshold") is not None
     ]
@@ -7038,16 +7052,20 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
         said.append(found)
         material = shape.get_material(ctx)
         named = getattr(material, "name", None) if material is not None else None
+        counts_against = any(found is f for f in deciding)
         rows.append(
             {
-                "text": "Material failed: %s - %s peaks at %s, past its yield strength of %s"
+                "text": "%s: %s - %s peaks at %s, past its yield strength of %s"
                 % (
+                    # Under a validation that replaced the yield as the limit,
+                    # what the material did is said and decides nothing.
+                    "Material failed" if counts_against else "Not deciding",
                     named or "the part's material",
                     found.get("quantity") or "the stress",
                     _quantity_text(found["peak"], found.get("unit")),
                     _quantity_text(found["threshold"], found.get("unit")),
                 ),
-                "role": "failed",
+                "role": "failed" if counts_against else "line",
             }
         )
     # The rest, worst first, each by its own words once, with its kind.
@@ -7056,12 +7074,16 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
         kind = _finding_kind(finding)
         # As 'cae' normalized it: every finding has a message by now.
         message = " ".join(str(finding.get("message") or finding).split())
-        if kind not in _SEVERE:
+        counts_against = any(finding is f for f in deciding)
+        if not counts_against:
+            # A threshold of the implementation's, which the validation replaced.
+            message = "Not deciding: %s" % message
+        elif kind not in _SEVERE:
             message = "%s: %s" % (_kind_words(kind)[0].capitalize(), message)
         if message in lines:
             lines[message]["count"] += 1
             continue
-        line = {"text": message, "role": "failed" if kind in _SEVERE else "line", "count": 1}
+        line = {"text": message, "role": "failed" if kind in _SEVERE and counts_against else "line", "count": 1}
         lines[message] = line
         listed.append(line)
     for line in listed:
@@ -9687,13 +9709,13 @@ def render_formats(session, params):
 
 
 def render_readme(session, params):
-    """Return the package document ``pc render`` leaves, rather than write it.
+    """Return the package document ``pc design render`` leaves, rather than write it.
 
     What the IDE's Contents tab of a package shows: the README the package is
     rendered to (see ``Project.readme_page_async``), as its own ``render:``
     section configures it -- which objects it lists (``readme: exclude:``) and
     which file type pictures them -- without the "Generated by PartCAD" line at
-    its bottom, and written nowhere. A picture ``pc render`` has not written yet
+    its bottom, and written nowhere. A picture ``pc design render`` has not written yet
     is rendered for it, into a temporary directory that is removed afterwards
     (the cache keeps it for the next time), unless ``render_missing`` is false.
 

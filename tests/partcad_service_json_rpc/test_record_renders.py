@@ -130,6 +130,11 @@ parts:
         fix: [m3-screw]
         load: {hook: 1 kg}
         render: {png: {size: 320x240}}
+      validated:
+        desc: The hook, held to its own limit rather than the solver's
+        fix: [m3-screw]
+        load: {hook: 5 kg}
+        validation: peak_von_mises < 500
 cae:
   fea:
     path: solve.py
@@ -157,6 +162,7 @@ class Solver:
     def __init__(self):
         self.runs = 0
         self.findings = []
+        self.measurements = {}
         self.glb = cube_glb()
 
     async def run(self, _ctx, impl, _script, request, final_filepath):
@@ -166,7 +172,10 @@ class Solver:
         kept = record.Record(request)
         if kept:
             kept.write()
-        return {"success": True, "findings": list(self.findings)}
+        answer = {"success": True, "findings": list(self.findings)}
+        if self.measurements:
+            answer["measurements"] = dict(self.measurements)
+        return answer
 
 
 class Renders:
@@ -390,6 +399,45 @@ def test_the_legend_s_verdict_is_the_command_s_exit(solver, answers, monkeypatch
         exited = e.code
     assert (exited == 1) == headline.startswith("Failed:"), (headline, exited)
     assert (exited == 0) == headline.startswith("Passed:"), (headline, exited)
+
+
+@pytest.mark.parametrize("peak, holds", [(412.0, True), (612.0, False)], ids=["holds", "does-not-hold"])
+def test_under_a_validation_the_legend_s_verdict_is_still_the_command_s_exit(solver, answers, monkeypatch, peak, holds):
+    """A scenario that states a 'validation:' is judged by it ('cae.judge'): a finding of the solver's own
+    threshold - the part yields - decides nothing there, and the legend says so rather than "Failed"."""
+    from partcad_cli.click import analysis
+
+    session, fake, _renders = solver
+    fake.findings = [YIELDS]
+    fake.measurements = {"peak_von_mises": peak}
+    monkeypatch.setattr(Shape, "get_material", lambda shape, ctx, quiet=True: None)
+    _render(session, format="png", scenario="validated")
+    (result,) = answers
+    rows = _rows(result)
+    headline = [text for text, role in rows if role in ("passed", "failed")][0]
+
+    # What the daemon answers 'pc cae fea -s validated' with for the same run.
+    answered = operations.cae_analyze(session, {"object": "bracket", "analysis": "fea", "scenario": "validated"})
+    monkeypatch.setattr(analysis, "run", lambda *a, **k: answered)
+    try:
+        analysis.analysis_command(None, "fea", "validated", None, None, None, False, (), "bracket")
+        exited = 0
+    except SystemExit as e:
+        exited = e.code
+    assert exited == (0 if holds else 1)
+    assert (exited == 1) == headline.startswith("Failed:"), (headline, exited)
+    assert ("Criteria: peak_von_mises < 500", "line") in rows
+    if holds:
+        assert headline == "Passed: the validation holds"
+        # The yield is still said, once - as what it is under a validation, and not in red.
+        assert (
+            "Not deciding: the part's material - von Mises stress peaks at 412 MPa, past its yield strength of 250 MPa",
+            "line",
+        ) in rows
+        assert not [text for text, role in rows if role == "failed"]
+    else:
+        assert headline == "Failed: 1 error"
+        assert any(role == "failed" and "does not hold" in text for text, role in rows), rows
 
 
 # Each finding said once (the owner, on the pictures of stage 4: "the error
@@ -700,7 +748,11 @@ def test_a_render_is_written_by_the_client_as_its_run_names_it(solver, tmp_path)
     out = tmp_path / "out"
     out.mkdir()
     written = exported.write_renders(answer, str(out))
-    assert sorted(os.path.basename(path) for path in written) == ["bracket.fea.loaded.jpg", "bracket.fea.sized.jpg"]
+    assert sorted(os.path.basename(path) for path in written) == [
+        "bracket.fea.loaded.jpg",
+        "bracket.fea.sized.jpg",
+        "bracket.fea.validated.jpg",
+    ]
     with Image.open(written[0]) as picture:
         assert picture.format == "JPEG"
 
