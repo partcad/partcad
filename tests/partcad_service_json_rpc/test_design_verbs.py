@@ -544,7 +544,7 @@ def test_a_reads_that_names_no_option_is_said_once_with_its_type_and_package(tmp
     # Said once for the three parts; '--style' is 'look', which it does read.
     assert recorded.warnings == [
         "'reads:' of the file type 'sheet' of '//' names 'camra', which is no option group "
-        "(camera, look, canvas, overlays, video) and no option: it is read as if it were not there"
+        "(camera, look, canvas, overlays, video, data, moment) and no option: it is read as if it were not there"
     ]
 
 
