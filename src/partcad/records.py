@@ -730,7 +730,11 @@ def not_kept(kind, kept, who, problem=None) -> str:
 
 
 def not_written(kind, written, who, problems=()) -> str:
-    """What is said of a declared type this run has nothing of to hand out: an ordinary answer, not a failure of the run.
+    """What is said of a declared type this run has nothing of to hand out, which fails the export of it.
+
+    Not a failure of the run, whose verdict is its own, but of the command: it
+    wrote nothing of what it was asked for, so the run is named under 'failed'
+    and the command exits non-zero after writing what the other runs kept.
 
     'written' is what the run's manifest lists, by type, and 'problems' what
     'files_of' passed over: a type the run listed and none of whose files can be

@@ -87,14 +87,17 @@ class Solver:
         with open(final_filepath, "w") as f:
             f.write("model of run %d" % len(self.runs))
         kept = record.Record(request)
+        # What each run keeps, in the order the runs are made, where a test
+        # needs runs of one export that keep differently.
+        keep = self.keep_by_run[len(self.runs) - 1] if getattr(self, "keep_by_run", None) else self.keep
         if kept and self.records:
             work = os.path.join(os.path.dirname(final_filepath), ".work-%d" % len(self.runs))
             os.makedirs(os.path.join(work, "case", "system"), exist_ok=True)
-            if "inp" in self.keep:
+            if "inp" in keep:
                 with open(os.path.join(work, "job.inp"), "wb") as f:
                     f.write(self.deck())
                 kept.keep("inp", os.path.join(work, "job.inp"))
-            if "case" in self.keep:
+            if "case" in keep:
                 with open(os.path.join(work, "case", "system", "controlDict"), "w") as f:
                     f.write("application simpleFoam;\n")
                 with open(os.path.join(work, "case", "boundary"), "w") as f:
@@ -257,17 +260,49 @@ def test_an_implementation_from_before_records_keeps_nothing_and_says_so(solver,
     assert fake.runs == []
 
 
-def test_a_kept_type_this_run_did_not_write_is_an_answer_and_not_a_failure(solver, monkeypatch, caplog):
+def _said_of_none(caplog):
+    return [record_ for record_ in caplog.records if "this run wrote none" in record_.getMessage()]
+
+
+def test_a_kept_type_this_run_did_not_write_fails_the_export_and_is_said_once(solver, monkeypatch, caplog):
+    """B6: it exited 0 having written nothing of what it was asked for, with one WARNING."""
     root, fake = solver
     fake.keep = ("inp",)
-    import logging
 
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.INFO):
         answer = _export(_session(root, monkeypatch), format="case", scenario="loaded")
 
     assert answer["exports"] == []
-    assert "keeps 'case', and this run wrote none: it wrote 'inp'" in caplog.text
-    assert not [record_ for record_ in caplog.records if record_.levelno >= logging.ERROR]
+    assert answer["failed"] == ["//:bracket: FEA 'loaded'"]
+    said = _said_of_none(caplog)
+    assert [record_.levelno for record_ in said] == [logging.ERROR]
+    assert said[0].getMessage() == (
+        "//:bracket: FEA 'loaded': '//:fea' keeps 'case', and this run wrote none: it wrote 'inp'"
+    )
+
+
+def test_a_run_that_kept_none_of_the_type_fails_and_the_others_are_handed_out(solver, monkeypatch, caplog):
+    root, fake = solver
+    fake.keep_by_run = [("inp", "case"), ("inp",)]
+
+    with caplog.at_level(logging.INFO):
+        answer = _export(_session(root, monkeypatch), format="case")
+
+    assert [export["stem"] for export in answer["exports"]] == ["bracket.fea.loaded"]
+    assert answer["failed"] == ["//:bracket: FEA 'light'"]
+    assert [record_.levelno for record_ in _said_of_none(caplog)] == [logging.ERROR]
+
+
+def test_nothing_is_said_of_a_type_nobody_asked_for(solver, monkeypatch, caplog):
+    """Every run kept 'inp', and one of them no 'case': an export of 'inp' has nothing to say about that."""
+    root, fake = solver
+    fake.keep_by_run = [("inp", "case"), ("inp",)]
+
+    with caplog.at_level(logging.INFO):
+        answer = _export(_session(root, monkeypatch), format="inp")
+
+    assert len(answer["exports"]) == 2 and answer["failed"] == []
+    assert not [record_ for record_ in caplog.records if record_.levelno >= logging.WARNING]
 
 
 # --- The record ----------------------------------------------------------------
@@ -422,17 +457,36 @@ def test_a_type_the_plugin_does_not_keep_is_refused_with_the_ones_it_does(simula
     assert started == []
 
 
-def test_a_simulation_that_could_not_run_is_named_and_nothing_of_it_is_handed_out(simulated):
+def test_a_simulation_that_could_not_run_is_named_and_nothing_of_it_is_handed_out(simulated, caplog):
     # The fixture's workspace is the current directory.
     with open("stub_sim.py", "w", encoding="utf-8") as f:
         f.write("output = {'success': False, 'exception': 'the engine is not installed'}\n")
 
-    answer = _sim_export(simulated, format="yaml")
+    with caplog.at_level(logging.INFO):
+        answer = _sim_export(simulated, format="yaml")
 
     assert answer["exports"] == []
     (failed,) = answer["failed"]
-    # Named here, and said where it failed: the reason is in the log, once.
+    # Named here, and said with why: the reason is in the log, once, at ERROR.
     assert failed.endswith("the simulation 'stays'") and "the engine is not installed" not in failed
+    said = [record_ for record_ in caplog.records if "the engine is not installed" in record_.getMessage()]
+    assert [record_.levelno for record_ in said] == [logging.ERROR]
+    assert said[0].getMessage().startswith(failed + " failed: ")
+
+
+def test_a_simulation_that_kept_none_of_the_type_fails_the_export_and_is_said_once(simulated, caplog):
+    """B6: 'pc qual sim export -t video' on a run that recorded none exited 0, having written nothing."""
+    with open("stub_sim.py", "w", encoding="utf-8") as f:
+        f.write(KEEPING_SIMULATOR.replace('    kept.keep("mjcf", model)\n', ""))
+
+    with caplog.at_level(logging.INFO):
+        answer = _sim_export(simulated, format="mjcf")
+
+    assert answer["exports"] == []
+    (failed,) = answer["failed"]
+    assert failed.endswith("the simulation 'stays'")
+    said = [record_ for record_ in caplog.records if "this run wrote no kept file" in record_.getMessage()]
+    assert [record_.levelno for record_ in said] == [logging.ERROR]
 
 
 def test_at_is_for_a_state(simulated):
@@ -938,6 +992,8 @@ def test_a_kept_file_swapped_for_a_link_after_it_was_listed_is_not_handed_out(so
         answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
 
     assert answer["exports"] == []
+    # Nothing of what was asked for: the run is named, as one that failed.
+    assert answer["failed"] == ["//:bracket: FEA 'loaded'"]
     assert "'job.inp' is not handed out: it is no longer a regular file reached through no link" in caplog.text
     _untouched(victim)
 

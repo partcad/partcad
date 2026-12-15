@@ -847,7 +847,8 @@ Object commands
   keep is refused naming the ones it does, as ``keeps:`` on its ``simulation:`` declaration says (see
   :doc:`/plugins/simulations`), and ``--at`` with a type that is not a state is refused. An export judges
   nothing: a ``validation:`` that does not hold does not make it exit non-zero, and it writes no receipt. A
-  simulation that could not be run does, once what the others kept is written.
+  simulation that could not be run does, once what the others kept is written, and so does one that kept none
+  of the type asked for; each is said once, with why.
 
 ``pc qual add``
   Declare a qualification test of an object, writing ``<object>.qual.<subtype>.<name>`` into its package:
@@ -1260,7 +1261,9 @@ Object commands
   its deck and its results, and writing no mesh, answers ``'<package>:fea' keeps no 'msh': it keeps 'frd',
   'inp'``. Which types it keeps is what its package declares on its file type (``keeps:``, see
   :ref:`cae-section`), so it is known without running anything. A type it keeps that a run did not write after
-  all is said as a warning, and is not a failure. An implementation that declares no ``keeps:`` keeps nothing,
+  all -- or none of whose files can be handed out -- leaves the command nothing of that run to write, which is a
+  failure: it is said once, with why, and the command exits 1 once what the other runs kept is written. An
+  implementation that declares no ``keeps:`` keeps nothing,
   and every type is refused: its record is the model alone, which is what an implementation written before
   records leaves -- the solver packages of the public index declare theirs as each is updated. An export judges
   nothing, so a finding of the analysis does not make it exit non-zero; a scenario that could not be run does,

@@ -2642,7 +2642,9 @@ def qual_sim_export(session, params):
     this, and writes no qualification receipt. A run that failed is said once,
     where it failed, and named under ``failed``: a run that did not happen is no
     finding, and a client exits non-zero over it, after writing what the others
-    kept. No path on this machine is taken or returned
+    kept. So is a run that handed out nothing of what was asked for - none of
+    the type kept after all, or no state of that moment reported - said once,
+    with why. No path on this machine is taken or returned
     (specification 20).
     """
     import asyncio
@@ -2755,13 +2757,20 @@ def qual_sim_export(session, params):
             stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", result.name))
             where = "%s: the simulation '%s'" % (result.object_name, result.name)
             if result.error is not None:
-                # Said where it failed ('simulation.simulate_async'); named here.
+                # Said here, once: the run was asked not to report
+                # ('report=False' keeps the validation's verdict out of an
+                # export), which says its failure only at DEBUG -- and a client
+                # tells its user the log says why.
+                pc.logging.error("%s failed: %s" % (where, result.error))
                 failed.append(where)
                 continue
             if state:
                 moment = (result.result or {}).get(at)
                 if moment is None:
-                    pc.logging.warning("%s has no '%s': its plugin reported none" % (where, at))
+                    # Nothing of what was asked for: a failure of the export,
+                    # said once, here, with why.
+                    pc.logging.error("%s has no '%s': its plugin reported none" % (where, at))
+                    failed.append(where)
                     continue
                 exports.append(
                     {
@@ -2780,10 +2789,13 @@ def qual_sim_export(session, params):
             for problem in problems:
                 pc.logging.warning("%s: not handed out: %s" % (where, problem))
             if answer is None:
-                pc.logging.warning(
+                # Nothing of what was asked for: a failure of the export, said
+                # once, here, with why.
+                pc.logging.error(
                     "%s: %s"
                     % (where, pc.records.not_written(fmt, manifest["kept"], "'%s'" % result.plugin_name, problems))
                 )
+                failed.append(where)
                 continue
             exports.append(answer)
         for export in exports:
@@ -6292,9 +6304,12 @@ def cae_export(session, params):
     refused as a ``USAGE_ERROR`` naming the types it does (specification 8).
     With no analysis named, the runs whose implementations keep the type are
     exported and the others said at INFO; only when none does is it refused.
-    One it keeps and that the run did not write is said, as an answer rather
-    than a failure of the run. No path on this machine is taken or returned
-    (specification 20).
+    A run that kept none of the type after all - one its implementation keeps,
+    and that this run did not write or that none of can be handed out - has
+    written nothing of what was asked for, which is a failure of the export: it
+    is said once, with why, and named under ``failed``, and a client exits
+    non-zero over it after writing what the others kept. No path on this
+    machine is taken or returned (specification 20).
     """
 
     from partcad import implementation_parameters
@@ -6400,7 +6415,7 @@ def cae_export(session, params):
                 )
             if answer is _FAILED:
                 failed.append("%s: %s" % (path, named))
-            elif answer is not None:
+            else:
                 exports.append(answer)
     return {"object": path, "format": fmt, "exports": exports, "failed": failed}
 
@@ -6410,7 +6425,7 @@ _FAILED = object()
 
 
 def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_params, named, object_name, fmt, budget):
-    """One scenario of a 'cae.export': its answer, None where it handed out nothing, '_FAILED' where it could not run."""
+    """One scenario of a 'cae.export': its answer, or '_FAILED' where it could not run or handed out nothing of 'fmt'."""
     import asyncio
 
     entry = asyncio.run(_cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params, record=True))
@@ -6426,11 +6441,13 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
     for problem in problems:
         pc.logging.warning("%s: %s: not handed out: %s" % (path, named, problem))
     if answer is None:
-        pc.logging.warning(
+        # Nothing of what was asked for: a failure of the export, said once,
+        # here, with why.
+        pc.logging.error(
             "%s: %s: %s"
             % (path, named, pc.records.not_written(fmt, manifest["kept"], "'%s'" % entry["implementation"], problems))
         )
-        return None
+        return _FAILED
     for item in answer["files"]:
         pc.logging.info("%s: %s: %s" % (path, named, item["name"]))
     return answer

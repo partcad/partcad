@@ -1159,7 +1159,9 @@ known without running anything -- as a list, or as a map that says more of each:
 
 A type that is not declared is refused by ``pc cae export``, naming the ones
 that are; a declared one that a run did not write after all -- a solver that
-stopped before writing its results -- is said, not failed. ``keeps:`` is
+stopped before writing its results -- leaves nothing of that run to hand out,
+which fails the export: it is said, and the command exits 1 once what the other
+runs kept is written. ``keeps:`` is
 PartCAD's, as ``reads:`` is: it is not handed to the script as a parameter, and
 it is no part of the run's key. An implementation that declares none keeps
 nothing, and its record is its model alone, which is what an implementation
