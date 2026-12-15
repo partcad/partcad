@@ -407,3 +407,128 @@ def test_a_run_as_an_animated_glb_is_its_geometry_once_and_its_poses(tmp_path):
 def test_a_glb_is_refused_of_a_recording(tmp_path):
     result = _render(tmp_path / "run.glb", {"output_format": "glb", "video": str(tmp_path / "video.webm")})
     assert not result["success"] and "no 3D video" in result["exception"]
+
+
+# --------------------------------------------------------------------------- #
+# Turning: pinned about each axis, in the matrix, the picture and the glb (W4)  #
+# --------------------------------------------------------------------------- #
+
+_C, _S = 0.7071067811865476, 0.7071067811865476
+
+
+@pytest.mark.parametrize(
+    "quat, before, after",
+    [
+        ([_C, _S, 0.0, 0.0], [0, 1, 0], [0, 0, 1]),
+        ([_C, 0.0, _S, 0.0], [0, 0, 1], [1, 0, 0]),
+        ([_C, 0.0, 0.0, _S], [1, 0, 0], [0, 1, 0]),
+    ],
+    ids=["about-x", "about-y", "about-z"],
+)
+def test_a_quarter_turn_about_each_axis_turns_the_way_the_right_hand_says(quat, before, after):
+    """(w, x, y, z): read in that order, not inverted, and not dropped."""
+    import numpy as np
+    import run_poses
+
+    turn = run_poses.rotation_of(quat)
+    assert np.allclose(turn @ before, after)
+    assert np.allclose(turn.T @ after, before)
+    assert not np.allclose(turn, np.eye(3))
+
+
+def test_a_turn_carries_a_point_off_its_axis_around_it():
+    import numpy as np
+    import run_poses
+
+    turn, shift = run_poses.move_between(([1, 0, 0, 0], [0, 0, 0]), ([_C, 0, 0, _S], [10, 0, 0]))
+    assert np.allclose(turn @ [1, 0, 0] + shift, [10, 1, 0])
+    # Against a rest that is turned already, only the difference turns it.
+    turn, shift = run_poses.move_between(([_C, 0, 0, _S], [0, 0, 0]), ([_C, 0, 0, _S], [0, 0, 0]))
+    assert np.allclose(turn, np.eye(3)) and np.allclose(shift, 0)
+
+
+def _long_request(**more):
+    """A 40 x 4 x 4 mm bar along X, 15 mm up, seen from the front: a turn shows in its silhouette."""
+    import build123d as bd
+    import ocp_serialize
+
+    bar = ocp_serialize.encode_shape(bd.Box(40, 4, 4).wrapped, name="//s:block", label="block")
+    bar = dict(bar, location=[[0, 0, 15], [0, 0, 1], 0], cmf=None)
+    tree = dict(ocp_serialize.encode_assembly([bar], name="//s:scene", label="scene"), kind="scene")
+    whole, tree = ocp_serialize.decode_tree(tree)
+    request = {"wrapped": whole, "shape_tree": tree, "viewport_origin": [0, -1, 0], "viewport_up": [0, 0, 1]}
+    request.update(more)
+    return request
+
+
+def _ends(image):
+    """'(height, top column, bottom column)' of what is drawn on white: how tall, and where its top and bottom rows are."""
+    import numpy as np
+
+    mask = np.any(np.abs(image.astype(int) - 255) > 30, axis=2)
+    rows = np.nonzero(mask.any(axis=1))[0]
+    top, bottom = rows[0], rows[-1]
+    return bottom - top, float(np.nonzero(mask[top])[0].mean()), float(np.nonzero(mask[bottom])[0].mean())
+
+
+def test_a_tilt_is_drawn_the_way_it_tilts_and_its_inverse_the_other_way():
+    """A quarter of a right angle about +Y takes the bar's +X end down: seen from the front, its top is on the left."""
+    import math
+
+    import run_poses
+
+    half = math.radians(45.0) / 2.0
+    flat = {"block": {"pos": [0.0, 0.0, 15.0], "quat": [1.0, 0.0, 0.0, 0.0]}}
+    tilted = {"block": {"pos": [0.0, 0.0, 15.0], "quat": [math.cos(half), 0.0, math.sin(half), 0.0]}}
+    back = {"block": {"pos": [0.0, 0.0, 15.0], "quat": [math.cos(half), 0.0, -math.sin(half), 0.0]}}
+    run = run_poses.PosedRun(_long_request(background="#FFFFFF"), 200, 200, [])
+    run.build(run.box([flat, tilted, back]))
+    painter = run.painter()
+    flat_h, _, _ = _ends(run.draw(flat, painter))
+    tilted_h, tilted_top, tilted_bottom = _ends(run.draw(tilted, painter))
+    back_h, back_top, back_bottom = _ends(run.draw(back, painter))
+    assert tilted_h > 2 * flat_h and back_h > 2 * flat_h
+    assert tilted_top < tilted_bottom
+    assert back_top > back_bottom
+
+
+def test_a_glb_writes_each_turn_as_x_y_z_w(tmp_path):
+    import struct
+
+    import feed
+
+    frames = tmp_path / "frames"
+    os.makedirs(frames)
+    (frames / feed.MANIFEST).write_bytes(feed.encode(feed.manifest(25.0, ["block"])))
+    turns = [[1.0, 0.0, 0.0, 0.0], [_C, 0.0, 0.0, _S], [_C, _S, 0.0, 0.0]]
+    for index, quat in enumerate(turns):
+        pose = {"block": {"pos": [0.0, 0.0, 15.0], "quat": quat}}
+        (frames / feed.frame_name(index)).write_bytes(feed.encode(feed.frame(index, index / 25.0, pose)))
+    (frames / "end.json").write_text(json.dumps({"error": None, "frames": 3}))
+    result = _render(
+        tmp_path / "run.glb", _request(output_format="glb", poses=str(frames), feed_frames=3, feed_rate=25.0)
+    )
+    assert result["success"], result.get("exception")
+    document, binary = _glb_json(tmp_path / "run.glb")
+    (animation,) = document["animations"]
+    rotation = next(c for c in animation["channels"] if c["target"]["path"] == "rotation")
+    accessor = document["accessors"][animation["samplers"][rotation["sampler"]]["output"]]
+    view = document["bufferViews"][accessor["bufferView"]]
+    written = [struct.unpack_from("<4f", binary, view["byteOffset"] + 16 * i) for i in range(3)]
+    assert written[0] == pytest.approx((0.0, 0.0, 0.0, 1.0))
+    assert written[1] == pytest.approx((0.0, 0.0, _S, _C))
+    assert written[2] == pytest.approx((_S, 0.0, 0.0, _C))
+    times = document["accessors"][animation["samplers"][rotation["sampler"]]["input"]]
+    assert times["min"] == [0.0] and times["max"] == [pytest.approx(0.08)]
+
+
+def test_a_frame_names_at_most_max_bodies():
+    import feed
+
+    pose = {"pos": [0.0, 0.0, 0.0], "quat": [1.0, 0.0, 0.0, 0.0]}
+    most = {"b%d" % i: pose for i in range(feed.MAX_BODIES)}
+    assert len(feed.decode_frame(feed.encode(feed.frame(0, 0.0, most)), 0)["bodies"]) == feed.MAX_BODIES
+    with pytest.raises(feed.FeedError, match="at most %d bodies" % feed.MAX_BODIES):
+        feed.decode_frame(feed.encode(feed.frame(0, 0.0, dict(most, extra=pose))), 0)
+    with pytest.raises(feed.FeedError):
+        feed.decode_manifest(feed.encode(feed.manifest(25.0, ["b%d" % i for i in range(feed.MAX_BODIES + 1)])))

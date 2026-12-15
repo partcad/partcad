@@ -578,6 +578,25 @@ def _warnings(request):
     return request.setdefault(_WARNINGS, [])
 
 
+def _frame_size(request):
+    """The size a frame of a run is drawn at: 'size' (the command line's wins), the type's 'width'/'height', or HD.
+
+    Whatever a picture of a run's poses does not read is said, as every option
+    a file type does not read is: it is drawn shaded, whatever 'style' says.
+    """
+    style = request.get("style")
+    if style is not None and style != "shaded" and "style" not in request.get(_TOLD, ()):
+        request.setdefault(_TOLD, []).append("style")
+        _warnings(request).append(
+            "'style: %s' is not read by a picture of a run drawn from its poses, which is drawn shaded" % style
+        )
+    return render_raster.size_of(request, FRAME_SIZE)
+
+
+# What has been said once of a request's options ('_frame_size').
+_TOLD = "_told"
+
+
 def _posed(request, width, height):
     import run_poses
 
@@ -654,7 +673,7 @@ def _drawn_at(request, seconds):
     found = poses.frame(frame_index(seconds, rate, count))
     if not found:
         raise OptionError("the frame of the run at %g s is not there" % seconds)
-    width, height = render_raster.size_of(request, FRAME_SIZE) if request.get("size") else FRAME_SIZE
+    width, height = _frame_size(request)
     run = _posed(request, width, height)
     run.build(run.box([found["bodies"]]), (poses.manifest() or {}).get("added"))
     return _image(run.draw(found["bodies"]))
@@ -673,7 +692,7 @@ def _drawn_video(path, request):
         )
     live = _flag(request.get(LIVE_KEY), False)
     poses = _poses(request, live=live)
-    width, height = render_raster.size_of(request, FRAME_SIZE) if request.get("size") else FRAME_SIZE
+    width, height = _frame_size(request)
     # A video's frame is two pixels at a time each way: its colour is halved.
     width, height = width - width % 2, height - height % 2
     start = _seconds(request, "from", 0.0)

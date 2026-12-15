@@ -68,7 +68,16 @@ NESTED = (RENDER, EXPORT)
 # What the object's own 'render:' entry of a type says to a picture of one of
 # its records: how it is looked at, and nothing about what is drawn - the
 # camera, the canvas and the background ("one viewpoint, said once").
-VIEW_FIELDS = output.OPTION_GROUPS["camera"] + ("size", "background", "antialias", "perspective", "margin", "zoom")
+VIEW_FIELDS = output.OPTION_GROUPS["camera"] + (
+    "size",
+    "width",
+    "height",
+    "background",
+    "antialias",
+    "perspective",
+    "margin",
+    "zoom",
+)
 
 # The fields of a request that name the files it is drawn from, carried for a
 # sandbox that is sent files rather than sharing them (see 'request_paths').
@@ -388,6 +397,13 @@ async def render_async(
 
     script = await output.materialize_script(ctx, impl)
     full = dict(impl.parameters)
+    if request.get("size") is not None:
+        # The command line's size is the picture's: the type's own 'width' and
+        # 'height', which 'render_raster.size_of' lets override a 'size', do
+        # not override this one.
+        for side in ("width", "height"):
+            if side not in request:
+                full.pop(side, None)
     full.update(request)
     for key, value in inputs.items():
         if value:

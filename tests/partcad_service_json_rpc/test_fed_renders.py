@@ -579,3 +579,38 @@ def test_a_service_too_old_to_send_into_draws_the_video_once_the_run_is_over(fed
     assert "deliver" not in asked and "tail" not in asked
     found = video_encode.discover(str(_file(answer, tmp_path, "after.webm")))
     assert found["width"] == 160 and abs(found["duration"] - 26 / 25.0) < 0.1
+
+
+def test_a_picture_of_a_frame_is_the_size_the_command_line_says_else_the_type_s(fed, tmp_path, caplog):
+    """W11: the object's 'render: png: width:' was read only under '--size', and then beat it."""
+    session, _runs_file = fed
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["render"]["png"]["width"] = 300
+    told = _render(session, format="png", at=0.2, size="640x480")
+    assert told["failed"] == []
+    assert Image.open(_file(told, tmp_path, "told.png")).size[0] == 640
+    own = _render(session, format="png", at=0.2)
+    assert own["failed"] == []
+    assert Image.open(_file(own, tmp_path, "own.png")).size[0] == 300
+
+
+def test_a_style_a_picture_of_a_frame_does_not_read_is_said(fed, caplog):
+    """From the command line the daemon says it ('reads no --style'); from a 'render:' section the picture says it."""
+    session, _runs_file = fed
+    with caplog.at_level(logging.WARNING):
+        answer = _render(session, format="png", at=0.2, style="lines")
+    assert answer["failed"] == []
+    said = [r.getMessage() for r in caplog.records if "style" in r.getMessage()]
+    assert said and "reads no --style; it is not used" in said[0]
+
+
+def test_a_style_a_render_section_gives_a_picture_of_a_frame_is_said_by_the_picture():
+    import render_run
+
+    request = {"style": "lines", "size": "64x48"}
+    assert render_run._frame_size(request) == (64, 48)
+    render_run._frame_size(request)
+    assert request["_warnings"] == [
+        "'style: lines' is not read by a picture of a run drawn from its poses, which is drawn shaded"
+    ]
+    assert render_run._frame_size({"style": "shaded", "width": 300}) == (300, render_run.FRAME_SIZE[1])
