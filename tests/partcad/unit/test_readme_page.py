@@ -274,26 +274,27 @@ def test_pc_render_of_the_readme_renders_the_pictures_it_needs_on_demand(tmp_pat
     out = tmp_path / "out"
     asked = []
 
-    async def render_pictures(render_cfg, output_dir, render_dir, checkpoint=None, fast_only=True):
+    async def render_pictures(render_cfg, output_dir, render_dir, checkpoint=None, fast_only=True, render_opts=None):
         # Where 'pc render' writes it, which is where the document looks; and
         # with the command's own '--fast-only', which a plain run does not give.
-        asked.append((output_dir, render_dir, fast_only))
+        asked.append((output_dir, render_dir, fast_only, render_opts))
         os.makedirs(os.path.join(render_dir, "images"), exist_ok=True)
         with open(os.path.join(render_dir, "images", "plan.svg"), "w") as f:
             f.write("<svg/>")
 
-    monkeypatch.setattr(project, "render_readme_pictures_async", render_pictures)
+    monkeypatch.setattr(project, "_render_readme_pictures_async", render_pictures)
 
-    asyncio.run(project.render_async(format="readme", output_dir=str(out)))
+    asyncio.run(project.render_async(format="readme", output_dir=str(out), render_opts={"viewport_origin": [1, 0, 0]}))
 
-    assert asked == [(str(out), str(out), False)]
+    # And with the command's render options: what 'pc render --view' asked for.
+    assert asked == [(str(out), str(out), False, {"viewport_origin": [1, 0, 0]})]
     assert "### plan" in (out / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_pictures_a_readme_needs_are_rendered_where_pc_render_writes_them(tmp_path, rendered):
     package, project = _package(tmp_path, SKETCHES)
 
-    asyncio.run(project.render_readme_pictures_async(project.config_obj.get("render"), None, None))
+    asyncio.run(project._render_readme_pictures_async(project.config_obj.get("render"), None, None))
 
     # The package's own output, as a run of 'pc render' with no '-O' writes it;
     # not the sketch its file type excludes.
@@ -323,10 +324,39 @@ def test_an_object_that_says_it_is_slow_is_pictured_unless_the_command_is_fast_o
     (package / "set.assy").write_text("links:\n  - part: cube\n")
     render_cfg = project.config_obj.get("render")
 
-    asyncio.run(project.render_readme_pictures_async(render_cfg, None, None, fast_only=False))
+    asyncio.run(project._render_readme_pictures_async(render_cfg, None, None, fast_only=False))
     slow = sorted(name for name, _, _ in rendered)
     rendered.clear()
-    asyncio.run(project.render_readme_pictures_async(render_cfg, None, None, fast_only=True))
+    asyncio.run(project._render_readme_pictures_async(render_cfg, None, None, fast_only=True))
 
     assert slow == ["cube", "set"]
     assert [name for name, _, _ in rendered] == ["cube"]
+
+
+def test_the_pictures_a_readme_needs_are_rendered_with_the_command_s_render_options(tmp_path, monkeypatch):
+    _, project = _package(tmp_path, SKETCHES)
+    asked = []
+
+    async def render_async(self, ctx, format_name, project=None, output_dir=None, **options):
+        asked.append(options)
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+
+    asyncio.run(
+        project._render_readme_pictures_async(
+            project.config_obj.get("render"), None, None, render_opts={"viewport_origin": [1, 0, 0]}
+        )
+    )
+
+    assert asked == [{"viewport_origin": [1, 0, 0]}]
+
+
+def test_a_sub_folder_declared_as_a_dependency_too_is_listed_once(tmp_path):
+    package, _ = _package(tmp_path, "desc: Both\ndependencies:\n  child:\n    type: local\n    path: child\n")
+    (package / "child").mkdir()
+    (package / "child" / "partcad.yaml").write_text("desc: A child\n")
+    project = pc.Context(str(package)).get_project("//")
+
+    page = _page(project, tmp_path, render_missing=False)
+
+    assert page["lines"].count("### [child](./child/README.md)") == 1

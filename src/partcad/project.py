@@ -5387,7 +5387,9 @@ class Project(project_config.Configuration):
                     # it lists its objects under: rendered on demand, where 'pc
                     # render' writes them. A run of every file type has just
                     # rendered them, and does not render twice what it could not.
-                    await self.render_readme_pictures_async(render, output_dir, output_dir, fast_only=fast_only)
+                    await self._render_readme_pictures_async(
+                        render, output_dir, output_dir, fast_only=fast_only, render_opts=render_opts
+                    )
                 self.render_readme_async(render, output_dir)
                 if format == "readme":
                     # The document asked for, and the one a part, a sketch or
@@ -6096,7 +6098,7 @@ class Project(project_config.Configuration):
                     # added is what is missing, and rendering it says why.
                     pc_logging.debug("Could not prepare an object for the package document: %s" % outcome)
         if render_missing:
-            await self.render_readme_pictures_async(render_cfg, output_dir, scratch_dir, checkpoint=checkpoint)
+            await self._render_readme_pictures_async(render_cfg, output_dir, scratch_dir, checkpoint=checkpoint)
 
         # The pictures of the page that is returned, and no others.
         images = {}
@@ -6127,8 +6129,8 @@ class Project(project_config.Configuration):
                     images[link] = file
         return {"path": path, "lines": lines, "images": images, "packages": packages}
 
-    async def render_readme_pictures_async(
-        self, render_cfg, output_dir, render_dir, checkpoint=None, fast_only=True
+    async def _render_readme_pictures_async(
+        self, render_cfg, output_dir, render_dir, checkpoint=None, fast_only=True, render_opts=None
     ) -> None:
         """Render the pictures the package document needs and does not have yet, into 'render_dir'.
 
@@ -6147,7 +6149,9 @@ class Project(project_config.Configuration):
         ('timeout:', which '--fast-only' passes over) stay without a picture, and
         so unlisted. 'fast_only' is the command's '--fast-only'; the Contents
         tab, which asks for no command, keeps it, so that opening a tab never
-        starts a render its package says is slow.
+        starts a render its package says is slow. 'render_opts' are the
+        command's, the viewport of 'pc render --view' for one, handed to each
+        picture as 'render_async' hands them to every file it writes.
         'checkpoint' is called before each file type is rendered: where the
         daemon stops a request that is no longer wanted.
         """
@@ -6175,7 +6179,9 @@ class Project(project_config.Configuration):
             # runs inside it for 'pc render -t readme', whose package it is.
             await asyncio.gather(
                 *(
-                    shape.render_async(ctx=self.ctx, format_name=[fmt], project=self, output_dir=render_dir)
+                    shape.render_async(
+                        ctx=self.ctx, format_name=[fmt], project=self, output_dir=render_dir, **(render_opts or {})
+                    )
                     for shape in shapes
                 )
             )
@@ -6298,7 +6304,9 @@ class Project(project_config.Configuration):
             # listed it: a plugin-backed package's children are its
             # repository's, and in no 'dependencies:' section on disk.
             dependencies = copy.copy(self.dependencies())
-            display_dependencies = self.get_child_project_names(absolute=False)
+            # Once each: a sub-folder declared under 'dependencies:' as well is
+            # listed by both.
+            display_dependencies = list(dict.fromkeys(self.get_child_project_names(absolute=False) or []))
 
             if display_dependencies:
                 from .context import _dependency_package_name
