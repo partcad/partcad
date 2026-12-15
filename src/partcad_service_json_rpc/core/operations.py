@@ -2618,11 +2618,13 @@ def _qual_simulate(session, params):
         # the IDE's Simulation tab needs -- a webview has no file system in
         # reach, and the daemon that wrote them may not be on the machine
         # showing them -- and what 'pc qual test --simulation --video' saves.
+        # Held to the request's budget, as every file a method hands out is.
+        budget = _export_budget(ctx)
         for entry, result in zip(simulations, results):
             record = getattr(result, "record", None)
-            entry["images"] = _inline_snapshots(pc, record, entry.get("snapshots") or {})
+            entry["images"] = _inline_snapshots(pc, record, entry.get("snapshots") or {}, budget)
             if entry.get("video"):
-                recording = _inline_file(pc, record, entry["video"], "video")
+                recording = _inline_file(pc, record, entry["video"], "video", budget)
                 if recording is not None:
                     entry["recording"] = recording
             # And where they were taken from, for the viewpoint beside them.
@@ -2848,17 +2850,17 @@ def _plugin_params(params) -> dict:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
 
-def _inline_snapshots(pc, record, snapshots: dict) -> dict:
+def _inline_snapshots(pc, record, snapshots: dict, budget=None) -> dict:
     """Each snapshot of a run, as the file's name, extension and bytes (see '_inline_file')."""
     images = {}
     for moment, path in snapshots.items():
-        image = _inline_file(pc, record, path, "'%s' snapshot" % moment)
+        image = _inline_file(pc, record, path, "'%s' snapshot" % moment, budget)
         if image is not None:
             images[moment] = image
     return images
 
 
-def _inline_file(pc, record, path: str, what: str):
+def _inline_file(pc, record, path: str, what: str, budget=None):
     """A file a run wrote, as its name, extension and bytes; None, and a warning, if it cannot be read.
 
     Read through 'record', the run's directory as the run opened it and as it is
@@ -2889,7 +2891,21 @@ def _inline_file(pc, record, path: str, what: str):
         )
         return None
     with handle:
-        content = handle.read()
+        size = pc.records.size_of(handle)
+        if budget is not None and budget.used + size > budget.limit:
+            # The verdict stands without it, as it does without a file that
+            # could not be read; what it would have taken is said.
+            pc.logging.warning(
+                "The %s is not handed out: it is %s, more than the %s left of what this request may hand out (%s): %s"
+                % (what, _size_text(size), _size_text(budget.limit - budget.used), budget.whose, path)
+            )
+            return None
+        content = handle.read(size + 1)
+    if len(content) != size:
+        pc.logging.warning("Failed to read the %s back: it changed while it was read: %s" % (what, path))
+        return None
+    if budget is not None:
+        budget.used += size
     return {
         "filename": os.path.basename(path),
         "extension": os.path.splitext(path)[1].lstrip(".").lower(),
@@ -6643,10 +6659,38 @@ def _say_unread(pc, impl, options, where):
         pc.logging.warning("%s: '%s' reads no %s; it is not used" % (where, impl.format_name, typed))
 
 
-def _render_answer(pc, stem, path):
-    """One run's render, as an export's entry is: '{stem, whole, files: [{name, content}]}'."""
+def _over_budget(budget, size, where, what):
+    """Refuse, as a USAGE_ERROR naming the size and the setting, 'size' more bytes than 'budget' has left."""
+    if budget.used + size > budget.limit:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "%s: the file to hand out is %s%s, more than the %s %s may hand out (%s): nothing of it is read"
+            % (
+                where,
+                _size_text(size),
+                ", after %s already read for this request" % _size_text(budget.used) if budget.used else "",
+                _size_text(budget.limit),
+                what,
+                budget.whose,
+            ),
+        )
+
+
+def _render_answer(pc, stem, path, budget, where):
+    """One run's render, as an export's entry is: '{stem, whole, files: [{name, content}]}'.
+
+    Held to the request's budget as an export is ('_export_budget'): one budget
+    for everything a method hands out, its size asked of the file system before
+    anything is read - a render answered 160 KB of model past a limit of 1000
+    bytes that refused the export of the same run.
+    """
+    size = os.path.getsize(path)
+    _over_budget(budget, size, where, "a render")
     with open(path, "rb") as f:
-        content = f.read()
+        content = f.read(size + 1)
+    if len(content) != size:
+        raise RuntimeError("%s: the render changed while it was read" % where)
+    budget.used += size
     return {"stem": stem, "whole": False, "files": [{"name": os.path.basename(path), "content": content}]}
 
 
@@ -6865,6 +6909,7 @@ def cae_render(session, params):
         planned.append((analysis, scenario, impl_params, named, project, format_name, impl))
 
     exports, failed = [], []
+    budget = _export_budget(ctx)
     with pc.logging.Process("Render", package, object_name):
         for analysis, scenario, impl_params, named, project, format_name, impl in planned:
             cancellation.check()
@@ -6891,8 +6936,19 @@ def cae_render(session, params):
                         pc.logging.error("%s: the run's model is not in its record to draw" % where)
                         failed.append(where)
                         continue
+                    model_path = os.path.join(directory, "model." + extension)
                     with handle:
-                        content = handle.read()
+                        if section is not None:
+                            # Cut in memory: no more of it than the request
+                            # may hand out, asked before it is read.
+                            size = pc.records.size_of(handle)
+                            _over_budget(_ExportBudget(budget.limit, budget.whose), size, where, "a cut")
+                            content = handle.read(size + 1)
+                        else:
+                            # Drawn from a copy, read by the renderer: never
+                            # the whole of it in the daemon's memory.
+                            with open(model_path, "wb") as f:
+                                shutil.copyfileobj(handle, f)
                     if _record_gone(pc, record, where):
                         failed.append(where)
                         continue
@@ -6903,9 +6959,10 @@ def cae_render(session, params):
                         failed.append(where)
                         continue
                     content, extension = model["content"], "glb"
-                model_path = os.path.join(directory, "model." + extension)
-                with open(model_path, "wb") as f:
-                    f.write(content)
+                    model_path = os.path.join(directory, "model." + extension)
+                    with open(model_path, "wb") as f:
+                        f.write(content)
+                    content = None
                 stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
                 out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
                 out = os.path.join(directory, "render." + out_ext)
@@ -6927,7 +6984,7 @@ def cae_render(session, params):
                     pc.logging.error("%s: the %s could not be drawn: %s" % (where, impl.format_name, e))
                     failed.append(where)
                     continue
-                answer = _render_answer(pc, stem, out)
+                answer = _render_answer(pc, stem, out, budget, where)
                 answer["files"][0]["name"] = "render.%s" % out_ext
                 exports.append(answer)
                 pc.logging.info("%s: %s.%s" % (where, stem, out_ext))
@@ -7163,6 +7220,7 @@ def qual_sim_render(session, params):
                 )
             )
             exports, failed = [], []
+            budget = _export_budget(ctx)
             for result in results:
                 where = "%s: the simulation '%s'" % (result.object_name, result.name)
                 if result.error is not None:
@@ -7205,7 +7263,7 @@ def qual_sim_render(session, params):
                     if _record_gone(pc, result.record, where):
                         failed.append(where)
                         continue
-                    exports.append(_render_answer(pc, stem, out))
+                    exports.append(_render_answer(pc, stem, out, budget, where))
                     pc.logging.info("%s: %s.%s" % (where, stem, out_ext))
                 finally:
                     shutil.rmtree(directory, ignore_errors=True)
@@ -9442,14 +9500,29 @@ def render_inline(session, params):
         if not written:
             raise JsonRpcError(USAGE_ERROR, "No %s file was produced for %s; the log says why." % (fmt, path))
         filepath = _inline_main_file(pc, ctx, shape, fmt, options_package, directory, verb, written)
-        with open(filepath, "rb") as f:
-            content = f.read()
+        # Held to the request's budget as every export and render is: one budget
+        # for everything a method hands out, asked of the file system first.
+        sizes = {item: os.path.getsize(item) for item in written}
+        _over_budget(
+            _export_budget(ctx),
+            sum(sizes.values()),
+            path,
+            "an export" if (as_export or verb == "export") else "a render",
+        )
+
+        def read(item):
+            with open(item, "rb") as f:
+                data = f.read(sizes[item] + 1)
+            if len(data) != sizes[item]:
+                raise RuntimeError("%s: '%s' changed while it was read" % (path, os.path.basename(item)))
+            return data
+
+        content = read(filepath)
         beside = []
         for item in written:
             if item != filepath:
-                with open(item, "rb") as f:
-                    name = os.path.relpath(item, os.path.dirname(filepath)).replace(os.sep, "/")
-                    beside.append({"name": name, "content": f.read()})
+                name = os.path.relpath(item, os.path.dirname(filepath)).replace(os.sep, "/")
+                beside.append({"name": name, "content": read(item)})
     finally:
         shutil.rmtree(directory, ignore_errors=True)
 

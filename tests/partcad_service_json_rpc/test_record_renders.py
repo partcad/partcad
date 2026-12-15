@@ -1089,3 +1089,33 @@ def test_the_implementation_s_own_render_is_a_layer_under_the_scenario_s(solver,
     assert _picture(_render(session, format="png", scenario="loaded", size="200x150")).size == (200, 150)
     # And it is no parameter of the solver, nor in its key: it ran once for each scenario.
     assert fake.runs == 2
+
+
+# --- One budget for everything a method hands out -----------------------------
+
+
+def test_a_render_is_held_to_the_budget_an_export_is(solver, monkeypatch):
+    """With PC_EXPORT_MAX_SIZE=1000 'pc cae export' was refused and 'pc cae render -t glb' handed out 164412 bytes."""
+    session, fake, _renders = solver
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1000, raising=False)
+    with pytest.raises(JsonRpcError) as refused:
+        _render(session, format="glb", scenario="loaded")
+    said = refused.value.message
+    assert "more than the 1000 bytes a render may hand out" in said and "nothing of it is read" in said
+    assert "as the client asked for with this request" in said
+    # Within it, handed out.
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1 << 20, raising=False)
+    answer = _render(session, format="glb", scenario="loaded")
+    assert answer["exports"][0]["files"][0]["content"] == fake.glb
+
+
+def test_a_run_s_render_is_held_to_the_budget_an_export_is(simulated, monkeypatch):
+    session, _runs_file = simulated
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1000, raising=False)
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_render(session, format="webm", **{"from": 0, "to": 1})
+    assert "a render may hand out" in refused.value.message
+    # The budget is the request's, across its runs: two renders within it, one past it.
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1 << 20, raising=False)
+    answer = _sim_render(session, format="png", at="after")
+    assert answer["exports"] and answer["failed"] == []

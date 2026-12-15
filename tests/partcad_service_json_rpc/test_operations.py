@@ -6105,6 +6105,29 @@ def test_a_video_that_cannot_be_read_back_is_left_out_rather_than_failing_the_ru
     assert sum("Failed to read the video back" in m for m in warnings) == 2
 
 
+def test_a_file_of_a_run_past_the_request_s_budget_is_left_out_and_said(tmp_path):
+    """One budget for everything a method hands out: 'qual.simulate' inline is held to it too."""
+    session, _ = make_session()
+    budget = operations._ExportBudget(10)
+
+    with _held_run(tmp_path, session) as record:
+        (tmp_path / "state" / "simulate" / "0123" / "snapshot-before.png").write_bytes(b"12345678")
+        (tmp_path / "state" / "simulate" / "0123" / "snapshot-after.png").write_bytes(b"12345678")
+        images = operations._inline_snapshots(
+            session.partcad,
+            record,
+            {
+                "before": os.path.join(record, "snapshot-before.png"),
+                "after": os.path.join(record, "snapshot-after.png"),
+            },
+            budget,
+        )
+
+    assert set(images) == {"before"} and budget.used == 8
+    (warning,) = [m for m in session.partcad.logging.messages("warning") if "is not handed out" in m]
+    assert "'after' snapshot" in warning and "8 bytes, more than the 2 bytes left" in warning
+
+
 # ---- what an object is, looked up from its name ----------------------------
 #
 # A name is one object of its package whatever its kind, so a request that does

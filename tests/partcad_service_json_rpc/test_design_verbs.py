@@ -774,6 +774,23 @@ def test_render_inline_with_as_export_beside_the_render_verb_is_refused(package,
     assert refused.value.code == operations.USAGE_ERROR
 
 
+def test_render_inline_is_held_to_the_budget_an_export_is(package, monkeypatch):
+    """One budget for everything a method hands out: the MCP 'export' tool's files and the IDE's pictures too."""
+    from partcad_utils import user_config as own
+
+    monkeypatch.setattr(own.user_config, "export_max_size", 2, raising=False)
+    with pytest.raises(JsonRpcError) as refused:
+        _inline(package, monkeypatch, as_export=True)
+    assert refused.value.code == operations.USAGE_ERROR
+    assert "more than the 2 bytes an export may hand out" in str(refused.value)
+    with pytest.raises(JsonRpcError) as refused:
+        _inline(package, monkeypatch, verb="render")
+    assert "a render may hand out" in str(refused.value)
+    monkeypatch.setattr(own.user_config, "export_max_size", 3, raising=False)
+    answer, _asked = _inline(package, monkeypatch)
+    assert answer["content"] == b"png"
+
+
 # --- '--section' --------------------------------------------------------------
 
 

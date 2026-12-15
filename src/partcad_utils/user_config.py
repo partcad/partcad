@@ -1282,10 +1282,14 @@ class UserConfig(vyper.Vyper):
         self.cache_max_entry_size = self.get_int("cacheFilesMaxEntrySize")
 
         # option: exportMaxSize
-        # description: the most one 'pc cae export' or 'pc qual sim export' hands
-        #              out, in bytes, all its files together. The daemon reads
-        #              them into its memory to send them, so an export over it is
-        #              refused, with its size, before any of it is read.
+        # description: the most one request hands out, in bytes, all its files
+        #              together: an export ('pc cae export', 'pc qual sim
+        #              export', 'pc design export'), a render ('pc cae render',
+        #              'pc qual sim render', a picture the IDE shows) and the
+        #              pictures and video of 'pc qual test --simulation'. The
+        #              daemon reads them into its memory to send them, so a
+        #              request over it is refused, with its size, before any of
+        #              it is read.
         # values: >0
         # default: 2*1024*1024*1024 (2GB)
         self.bind_env("exportMaxSize", "PC_EXPORT_MAX_SIZE")
