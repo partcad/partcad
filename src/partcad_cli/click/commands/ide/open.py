@@ -50,6 +50,20 @@ named `.world`, is refused. `kind` on the conversion request is how a
 scene conversion would be asked for, between formats PartCAD itself writes;
 there is none today.
 
+**Under `--json` it says what it is doing, on standard error.** Standard output
+is one JSON object, printed when the application closes, and the editor reads
+it; each progress line -- the conversion, which route was taken (the
+application installed here, or a container, from which image), the command --
+is written to standard error as it happens, as a JSON object of its own,
+`{"step": "..."}`, so that the editor can say what PartCAD did while the
+application is open, before there is any result. Standard error, because an
+editor from before this reads standard output as one document and would fail
+on a second one, and appends standard error to its log, where a line more is
+harmless. A failure reports the same trail in its JSON (`OpenAttempt`), beside
+the error: the error says why, and the trail says what was being tried --
+without which "the container could not start" and "FreeCAD would not start"
+read alike to somebody deciding whether to look at Docker or at FreeCAD.
+
 The application is run from this machine when it is installed here, and
 otherwise -- with `--use-docker` -- from a container PartCAD keeps for it. The
 finding, the container, the X forwarding and the rule about which types are
@@ -68,6 +82,7 @@ applications there are, never opens one.
 
 import json
 import os
+import traceback
 
 import rich_click as click
 
@@ -209,6 +224,23 @@ def cli(
             err=True,
         )
 
+    def step(message: str) -> None:
+        """A progress line, under --json as one JSON object on stderr (see the module's docstring)."""
+        click.echo(json.dumps({"step": message}), err=True)
+
+    def failed(message: str, **extra) -> None:
+        # Machine-readable and self-contained, so a caller needs neither the log
+        # stream nor the exit code to know what to show the user. The message is
+        # the whole point of the failure -- it says which X server to install, or
+        # how to let PartCAD use a container -- and what was being tried when it
+        # came is the other half of it.
+        report = {"ok": False, "tool": tool, "path": path, "error": message}
+        report.update(attempt.to_dict())
+        report.update(extra)
+        click.echo(json.dumps(report))
+        click_ctx.exit(1)
+
+    attempt = external.OpenAttempt()
     try:
         result = external.open_file(
             path,
@@ -218,12 +250,14 @@ def cli(
             object_type=object_type,
             object_kind=object_kind,
             transcode=transcode,
-            # Silent under --json: the caller parses stdout, and progress lines
-            # would be in the way of the one thing it is there to read. (A
-            # conversion still logs through the shared renderer, which
-            # `--no-ansi` sends to stderr -- which is why anything parsing this
-            # output passes it, as the VS Code extension does.)
-            log=None if as_json else click.echo,
+            # Under --json the caller parses stdout, and progress lines would be
+            # in the way of the one thing it is there to read -- so they go to
+            # stderr instead, where an editor can follow them. (A conversion also
+            # logs through the shared renderer, which `--no-ansi` sends to stderr
+            # -- which is why anything parsing this output passes it, as the VS
+            # Code extension does.)
+            log=step if as_json else click.echo,
+            attempt=attempt,
         )
     except (external.ExternalToolError, click.ClickException) as e:
         # A failed conversion arrives as a ClickException from `run`, and it is
@@ -232,16 +266,23 @@ def cli(
         # non-zero exit.
         message = e.format_message() if isinstance(e, click.ClickException) else str(e)
         if as_json:
-            # Machine-readable and self-contained, so a caller needs neither the
-            # log stream nor the exit code to know what to show the user. The
-            # message is the whole point of the failure -- it says which X
-            # server to install, or how to let PartCAD use a container.
-            click.echo(json.dumps({"ok": False, "tool": tool, "path": path, "error": message}))
-            click_ctx.exit(1)
+            failed(message)
         raise click.ClickException(message)
+    except (click.exceptions.Exit, click.Abort):
+        # How click itself stops a command, not a failure to report.
+        raise
+    except Exception as e:  # pylint: disable=broad-except
+        if not as_json:
+            raise
+        # A bug, or a library failing in a way nothing here anticipated. Left to
+        # itself it would print a traceback on stderr and nothing on stdout,
+        # and the editor would have no reason to show -- so the traceback still
+        # goes to stderr, for the log, and the reason goes where it is read.
+        click.echo(traceback.format_exc(), err=True, nl=False)
+        failed("PartCAD failed unexpectedly: %s: %s" % (type(e).__name__, e), unexpected=True)
 
     if as_json:
-        click.echo(json.dumps(result.to_dict()))
+        click.echo(json.dumps({**result.to_dict(), "steps": list(attempt.steps)}))
         return
     if result.source is not None:
         # What was actually handed over, when it is not what was asked for: the

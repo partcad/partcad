@@ -12,7 +12,15 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { EDITING_CONTEXT, bannerHtml, outcomeMessage } from '../../editingBanner';
+import {
+    EDITING_CONTEXT,
+    bannerHtml,
+    failureReport,
+    firstStep,
+    outcomeDetails,
+    outcomeIsWarning,
+    outcomeMessage,
+} from '../../editingBanner';
 
 suite('Editing an object in another application', () => {
     test('the banner names the object and the application, and how to come back', () => {
@@ -35,6 +43,32 @@ suite('Editing an object in another application', () => {
         const html = bannerHtml('<img src=x onerror=alert(1)>', 'FreeCAD', 'n', 'c');
         assert.ok(!html.includes('<img src=x'));
         assert.ok(html.includes('&lt;img src=x'));
+    });
+
+    test('the banner says what PartCAD did, starting before it has said anything', () => {
+        const html = bannerHtml('bracket', 'FreeCAD', 'n0nce', 'vscode-resource:');
+        assert.ok(html.includes('What PartCAD did'));
+        assert.ok(html.includes(`<li>${firstStep('bracket', 'FreeCAD')}</li>`));
+        // And it listens for the steps `pc ide open` reports, asking for any it missed.
+        assert.ok(html.includes("message.type !== 'steps'"));
+        assert.ok(html.includes("vscode.postMessage('ready')"));
+    });
+
+    test('the steps name the route PartCAD took', () => {
+        const html = bannerHtml('bracket', 'FreeCAD', 'n', 'c', [
+            'FreeCAD is not installed on this machine, so PartCAD runs it in a container.',
+            "Opening /w/bracket.step in FreeCAD (container 'partcad-open-freecad-1', DISPLAY=:0).",
+        ]);
+        assert.ok(html.includes('so PartCAD runs it in a container.'));
+        assert.ok(html.includes('container &#39;partcad-open-freecad-1&#39;'));
+    });
+
+    test('a step is text in the banner, not markup', () => {
+        // A step names paths and images, which come from packages.
+        const html = bannerHtml('bracket', 'FreeCAD', 'n', 'c', ['<img src=x onerror=alert(1)>']);
+        assert.ok(!html.includes('<img src=x'));
+        // The page sets each step as text when it is sent one, too.
+        assert.ok(html.includes('item.textContent = String(step)'));
     });
 
     test('nothing changed is said as such', () => {
@@ -65,6 +99,88 @@ suite('Editing an object in another application', () => {
         });
         assert.ok(message.includes('/w/.partcad/open/bracket-1.step'));
         assert.ok(message.includes('left as it was'));
+    });
+
+    test('an application that exited unhappily having changed nothing is a warning with its status', () => {
+        const outcome = {
+            detail: 'FreeCAD is installed on this machine (/usr/bin/freecad).',
+            method: 'native',
+            changed: false,
+            exitCode: 127,
+        };
+        assert.strictEqual(
+            outcomeMessage('bracket', 'FreeCAD', outcome),
+            "FreeCAD exited with status 127; 'bracket' is unchanged.",
+        );
+        assert.ok(outcomeIsWarning(outcome));
+        assert.ok(!outcomeIsWarning({ detail: '', method: 'native', changed: false, exitCode: 0 }));
+        assert.ok(
+            outcomeDetails({ ...outcome, steps: ['Opening x in FreeCAD.'] }).includes('1. Opening x in FreeCAD.'),
+        );
+    });
+
+    test('a failure says what PartCAD tried before why it failed, in the text a notification shows', () => {
+        const report = failureReport('bracket', 'FreeCAD', {
+            error: 'pull access denied for freecad/freecad\nCheck the image name.',
+            attempted:
+                'FreeCAD is not installed on this machine, so PartCAD tried to run it in a container from the image freecad/freecad.',
+            method: 'docker',
+            steps: ['FreeCAD is not installed on this machine, so PartCAD runs it in a container.'],
+        });
+        assert.strictEqual(
+            report.summary,
+            "Could not open 'bracket' in FreeCAD. FreeCAD is not installed on this machine, so PartCAD tried to run " +
+                'it in a container from the image freecad/freecad. pull access denied for freecad/freecad Check the ' +
+                'image name.',
+        );
+        // A notification shows no line breaks; the details keep them.
+        assert.ok(!report.summary.includes('\n'));
+        assert.ok(report.details.includes('pull access denied for freecad/freecad\nCheck the image name.'));
+        assert.ok(report.details.includes('1. FreeCAD is not installed on this machine'));
+    });
+
+    test('the details have everything else that is known', () => {
+        const { details } = failureReport('bracket', 'FreeCAD', {
+            error: 'PartCAD failed unexpectedly: KeyError: OSType',
+            attempted: 'PartCAD tried to run FreeCAD installed on this machine (/usr/bin/freecad).',
+            method: 'native',
+            command: ['/usr/bin/freecad', '/w/bracket.step'],
+            exitCode: 1,
+            steps: [],
+            unexpected: true,
+            status: 1,
+            log: 'Traceback (most recent call last):\nKeyError: OSType',
+        });
+        assert.ok(details.includes('Command: /usr/bin/freecad /w/bracket.step'));
+        assert.ok(details.includes('FreeCAD exited with status 1.'));
+        assert.ok(details.includes('pc ide open exited with status 1.'));
+        assert.ok(details.includes('KeyError: OSType'));
+        assert.ok(details.includes('bug in PartCAD'));
+    });
+
+    test('a failure before either route was chosen says neither was tried', () => {
+        // So that nobody goes looking at Docker, or at FreeCAD, for a file that
+        // could not be converted.
+        const { summary, details } = failureReport('bracket', 'Blender', {
+            error: 'The daemon could not read bracket.step',
+            method: null,
+            steps: ['Converting /w/bracket.step to STL for Blender...'],
+        });
+        assert.strictEqual(summary, "Could not open 'bracket' in Blender. The daemon could not read bracket.step");
+        assert.ok(details.includes('PartCAD did not get as far as starting Blender.'));
+        assert.ok(details.includes('1. Converting /w/bracket.step to STL for Blender...'));
+    });
+
+    test('a failure from an older PartCAD is shown with what there is', () => {
+        const report = failureReport('bracket', 'FreeCAD', {
+            error: 'FreeCAD was not found on this machine.',
+            steps: [],
+        });
+        assert.strictEqual(
+            report.summary,
+            "Could not open 'bracket' in FreeCAD. FreeCAD was not found on this machine.",
+        );
+        assert.ok(!report.details.includes('did not get as far'));
     });
 
     test('every PartCAD command is paused while an application is open', () => {

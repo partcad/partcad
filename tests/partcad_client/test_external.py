@@ -372,6 +372,87 @@ def test_an_application_that_exits_unhappily_is_not_a_failure_to_open(part, dock
     assert result.method == "docker"
 
 
+def test_but_how_it_exited_is_said_with_the_end_of_what_it_printed(part, docker):
+    """A window that never appeared has no other account of itself: nothing else kept its output."""
+    docker.exit_code = 1
+    docker.stderr = "".join("line %d\n" % n for n in range(40)) + "cannot open display: :0\n"
+    result = external.open_file(str(part), use_docker=True)
+    assert result.exit_code == 1
+    assert "FreeCAD exited with status 1." in result.detail
+    assert "cannot open display: :0" in result.detail
+    # The end of it, not all of it.
+    assert "line 39" in result.detail and "line 0\n" not in result.detail
+
+
+# ---------------------------------------------------------------------------
+# What was tried, for whoever has to say so when it fails
+# ---------------------------------------------------------------------------
+
+
+def test_the_attempt_names_the_local_installation_it_ran(monkeypatch, spawned, part):
+    _installed(monkeypatch, "freecad")
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), attempt=attempt)
+    assert (attempt.method, attempt.runner) == ("native", "/usr/bin/freecad")
+    assert attempt.command == ["/usr/bin/freecad", str(part)]
+    assert attempt.summary() == "PartCAD tried to run FreeCAD installed on this machine (/usr/bin/freecad)."
+    # And the progress lines say it too, as it happens: the editor shows them.
+    assert any("installed on this machine (/usr/bin/freecad)" in step for step in attempt.steps)
+
+
+def test_the_attempt_names_the_container_and_its_image(part, docker):
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), use_docker=True, image="freecad/freecad:weekly", attempt=attempt)
+    assert (attempt.method, attempt.runner) == ("docker", "freecad/freecad:weekly")
+    assert attempt.container == "partcad-open-freecad-test-000000000000"
+    assert attempt.command[-1] == str(part)
+    assert attempt.summary() == (
+        "FreeCAD is not installed on this machine, so PartCAD tried to run it in the "
+        "'partcad-open-freecad-test-000000000000' container from the image freecad/freecad:weekly."
+    )
+    assert attempt.steps[0] == "FreeCAD is not installed on this machine, so PartCAD runs it in a container."
+
+
+def test_a_container_that_would_not_start_is_still_known_to_have_been_tried(part, docker):
+    """The case the attempt is for: the error alone does not say a container was involved."""
+    docker.refuse = "pull access denied for freecad/freecad"
+    attempt = external.OpenAttempt()
+    with pytest.raises(external.ExternalToolError, match="pull access denied"):
+        external.open_file(str(part), use_docker=True, attempt=attempt)
+    assert attempt.method == "docker"
+    assert attempt.container is None
+    assert attempt.summary().startswith("FreeCAD is not installed on this machine, so PartCAD tried to run it in a ")
+    assert attempt.to_dict()["attempted"] == attempt.summary()
+
+
+def test_a_refusal_before_either_route_names_none(part):
+    attempt = external.OpenAttempt()
+    with pytest.raises(external.ExternalToolError):
+        external.open_file(str(part), attempt=attempt)
+    assert attempt.method is None
+    assert attempt.summary() is None
+
+
+def test_progress_is_recorded_whether_or_not_anybody_is_listening(monkeypatch, spawned, part):
+    _installed(monkeypatch, "freecad")
+    said = []
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), log=said.append, attempt=attempt)
+    assert said == attempt.steps and said
+
+
+def test_a_local_application_that_fails_as_it_starts_is_not_taken_for_a_hand_off(monkeypatch, spawned, part):
+    """A copy handing the file to another exits cleanly; one exiting unhappily at once most likely crashed."""
+    _installed(monkeypatch, "freecad")
+    spawned.returncode = 127
+    result = external.open_file(str(part), tool="freecad")
+    assert result.exit_code == 127
+    assert "exited with status 127" in result.detail
+    assert "failed to start" in result.detail
+    assert "/usr/bin/freecad " + str(part) in result.detail
+    assert "returned at once" not in result.detail
+
+
 # ---------------------------------------------------------------------------
 # 'upload' mode: the file goes with the command and comes back
 # ---------------------------------------------------------------------------

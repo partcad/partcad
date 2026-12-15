@@ -587,7 +587,19 @@ is told so rather than left with a menu entry that quietly does nothing.
 
 **While it is open, the editor waits.** A banner fills the editor saying what is
 being edited and where, and every PartCAD command is paused, so that nothing is
-built from a version that is about to be replaced. Make the change, save it and
+built from a version that is about to be replaced. Under **What PartCAD did**
+the banner lists each step as PartCAD takes it -- converting the object, and
+which way it started the application: the one installed on this machine (and
+where), or a container (and from which image, on which display). If no window
+appears, that is the first thing to know: whether to look at Docker or at the
+local installation.
+
+If the application cannot be opened, the notification says what PartCAD tried
+and why it failed; **Show Details** has the rest -- every step, the command, how
+the application or ``pc ide open`` exited, and the end of PartCAD's log -- and
+**Copy Details** puts it on the clipboard. An application that exits with an
+error at once, having changed nothing, most likely never started, and the
+message that it closed says so as a warning rather than a note. Make the change, save it and
 close the application: what you saved is brought back into the object's own file
 -- converted back into its own format where it had to be converted to be opened,
 and kept beside the file where it cannot be (a drawing made from a script). What

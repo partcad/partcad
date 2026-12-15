@@ -572,6 +572,8 @@ class OpenResult:
     # object whose source is a script, an alias, an extrude -- nothing a STEP
     # could be written back into.
     edited: Optional[str] = None
+    # What the application exited with, where that is known.
+    exit_code: Optional[int] = None
 
     def to_dict(self) -> dict:
         return {
@@ -585,6 +587,59 @@ class OpenResult:
             "changed": self.changed,
             "writtenBack": self.written_back,
             "edited": self.edited,
+            "exitCode": self.exit_code,
+        }
+
+
+@dataclass
+class OpenAttempt:
+    """What `open_file` has tried so far, so that a caller can say so when it fails.
+
+    Filled in as it goes, so it is there whatever stops it -- a refusal, a
+    conversion the daemon could not do, an application or a container that would
+    not start, or a bug -- and `pc ide open --json` reports it beside the error.
+    A failure used to say *why* and never *what*: whether PartCAD had run the
+    application installed on this machine or tried a container, which is the
+    first thing anybody has to know to put it right.
+    """
+
+    # The application's name, as a person reads it.
+    application: Optional[str] = None
+    # "native" or "docker", once one of the two routes has been chosen.
+    method: Optional[str] = None
+    # What runs it: the local command for "native", the image for "docker".
+    runner: Optional[str] = None
+    # The application's command line, once there is one: here, or in its container.
+    command: Optional[List[str]] = None
+    # The container it runs in, once there is one.
+    container: Optional[str] = None
+    # What the application exited with, once it has.
+    exit_code: Optional[int] = None
+    # Every progress line, in order: what `pc ide open` prints without --json.
+    steps: List[str] = field(default_factory=list)
+
+    def summary(self) -> Optional[str]:
+        """One sentence saying which route was tried; None before one was chosen."""
+        if self.method == "native":
+            return "PartCAD tried to run %s installed on this machine (%s)." % (self.application, self.runner)
+        if self.method == "docker":
+            where = "the '%s' container" % self.container if self.container else "a container"
+            image = " from the image %s" % self.runner if self.runner else ""
+            return "%s is not installed on this machine, so PartCAD tried to run it in %s%s." % (
+                self.application,
+                where,
+                image,
+            )
+        return None
+
+    def to_dict(self) -> dict:
+        return {
+            "method": self.method,
+            "attempted": self.summary(),
+            "command": None if self.command is None else list(self.command),
+            "container": self.container,
+            "exitCode": self.exit_code,
+            "steps": list(self.steps),
         }
 
 
@@ -621,6 +676,7 @@ def open_file(
     transcode: Optional[Callable[..., None]] = None,
     mode: Optional[str] = None,
     object_kind: Optional[str] = None,
+    attempt: Optional[OpenAttempt] = None,
 ) -> OpenResult:
     """Open ``path`` in ``tool``, wait for it to close, and bring back what was done in it.
 
@@ -647,14 +703,24 @@ def open_file(
     does not say: a 'cadquery' file is a part or a sketch depending on which
     section declared it. Anything else, or None, is a part; whether the file is
     a scene is the application's to say.
+
+    ``attempt`` is filled in with what was tried, as it is tried -- which route,
+    which command, which container, every progress line -- so that a caller
+    holding one can say what PartCAD did when this raises (see `OpenAttempt`).
     """
-    say = log or (lambda _message: None)
+    record = attempt if attempt is not None else OpenAttempt()
+
+    def say(message: str) -> None:
+        record.steps.append(message)
+        if log is not None:
+            log(message)
 
     spec = TOOLS.get(tool)
     if spec is None:
         raise ExternalToolError(
             "Unknown application '%s'. PartCAD can open files in: %s." % (tool, ", ".join(tool_names()))
         )
+    record.application = spec.display_name
 
     named = os.path.abspath(os.path.expanduser(path))
     if not os.path.exists(named):
@@ -688,11 +754,15 @@ def open_file(
     native = native_command(spec)
     if native is not None:
         command = list(native) + list(spec.launch_args(native[-1])) + list(spec.file_arguments(opened))
-        say("Opening %s in %s. Close %s to continue." % (opened, spec.display_name, spec.display_name))
+        record.method, record.runner, record.command = "native", " ".join(native), command
+        say(
+            "Opening %s in %s, installed on this machine (%s). Close %s to continue."
+            % (opened, spec.display_name, record.runner, spec.display_name)
+        )
         started = time.monotonic()
-        _launch(command)
+        record.exit_code = _launch(command)
         elapsed = time.monotonic() - started
-        method, detail = "native", "%s is installed on this machine." % spec.display_name
+        method, detail = "native", "%s is installed on this machine (%s)." % (spec.display_name, record.runner)
     else:
         if not use_docker:
             raise ExternalToolError(
@@ -700,8 +770,10 @@ def open_file(
                 "Install it, or let PartCAD run it in a container: pass --use-docker to `pc ide open` "
                 "(the 'partcad.open.useDocker' setting in the VS Code extension)." % spec.display_name
             )
+        record.method, record.runner = "docker", image or spec.image
+        say("%s is not installed on this machine, so PartCAD runs it in a container." % spec.display_name)
         started = time.monotonic()
-        command, detail = _open_in_container(spec, opened, root, image, say, mode)
+        command, detail = _open_in_container(spec, opened, root, image, say, mode, record)
         elapsed = time.monotonic() - started
         method = "docker"
 
@@ -714,13 +786,11 @@ def open_file(
         command=command,
         detail=detail,
         changed=after != before,
+        exit_code=record.exit_code,
     )
+    if method == "native":
+        _explain_exit(result, spec, elapsed)
     if not result.changed:
-        if method == "native" and elapsed < HANDOFF_SECONDS:
-            result.detail += (
-                "\n%s returned at once. If it handed the file to a copy of itself that was already "
-                "running, close that copy too -- PartCAD cannot see edits made there." % spec.display_name
-            )
         return result
 
     if target_type is None:
@@ -729,6 +799,31 @@ def open_file(
         return result
     _bring_back(spec, result, resolved, opened, target_type, object_type, kind, transcode, say)
     return result
+
+
+def _explain_exit(result: OpenResult, spec: Tool, elapsed: float) -> None:
+    """Add to ``result.detail`` what the way a local application exited says.
+
+    Its output goes nowhere -- it runs in a session of its own and has to
+    outlive this process -- so its exit status and how long it ran are what
+    there is to go on when it never showed a window.
+    """
+    if not result.changed and elapsed < HANDOFF_SECONDS:
+        if result.exit_code:
+            # Not a hand-off: a copy handing the file to another one exits
+            # cleanly. One failing as it starts is far likelier.
+            result.detail += (
+                "\n%s exited with status %s after %.1f seconds, having changed nothing: it most likely failed "
+                "to start. Run it in a terminal to see what it says: %s"
+                % (spec.display_name, result.exit_code, elapsed, " ".join(result.command))
+            )
+        else:
+            result.detail += (
+                "\n%s returned at once. If it handed the file to a copy of itself that was already "
+                "running, close that copy too -- PartCAD cannot see edits made there." % spec.display_name
+            )
+    elif result.exit_code:
+        result.detail += "\n%s exited with status %s." % (spec.display_name, result.exit_code)
 
 
 def _bring_back(spec, result, source, edited, edited_type, object_type, kind, transcode, say) -> None:
@@ -1110,6 +1205,7 @@ def _open_in_container(
     image: Optional[str],
     say: Callable[[str], None],
     mode: Optional[str] = None,
+    attempt: Optional[OpenAttempt] = None,
 ) -> Tuple[List[str], str]:
     """Run ``spec`` on ``path`` in its container, until it is closed: (command, what to tell the user).
 
@@ -1117,7 +1213,11 @@ def _open_in_container(
     it was asked about rather than from ``path``: the two differ when ``path``
     is a copy PartCAD converted, which lives under that workspace's state
     directory and is not in a workspace of its own.
+
+    ``attempt`` is told the container and the command as soon as each is known,
+    and what the application exited with (see `OpenAttempt`).
     """
+    record = attempt if attempt is not None else OpenAttempt()
     if not _docker_available():
         raise ExternalToolError(
             "%s is not installed on this machine and Docker is not available to run it in a container.\n"
@@ -1182,8 +1282,10 @@ def _open_in_container(
     except containers.ContainerUnavailable as e:
         raise ExternalToolError(str(e))
 
+    record.container = endpoint.name
     binary = _container_binary(spec, endpoint, reference)
     command = [binary, *spec.launch_args(binary), *spec.file_arguments(path)]
+    record.command = command
     transfers = {}
     if mode == containers.UPLOAD:
         # The file goes with the command and comes back when the application
@@ -1207,8 +1309,17 @@ def _open_in_container(
         raise ExternalToolError(
             "Failed to run %s in the '%s' container: %s" % (spec.display_name, endpoint.name, stderr)
         )
+    record.exit_code = code
 
     detail = "%s ran in the '%s' container, displaying on %s." % (spec.display_name, endpoint.name, display)
+    if code:
+        # What it said on its way out is the only account there is of a window
+        # that never appeared -- an X server that refused it, a library missing
+        # from the image -- and nobody else has kept it.
+        detail += "\n%s exited with status %s." % (spec.display_name, code)
+        said = _tail(stderr)
+        if said:
+            detail += " The last of what it printed:\n" + said
     if advice:
         detail += "\n" + advice
     return command, detail
@@ -1470,6 +1581,17 @@ def _is_within(path: str, directory: str) -> bool:
     if relative == os.curdir:
         return True
     return relative != os.pardir and not relative.startswith(os.pardir + os.sep)
+
+
+# How much of what an application printed is kept for a report: its end, where
+# the reason it stopped is.
+TAIL_LINES = 20
+
+
+def _tail(text: Optional[str], lines: int = TAIL_LINES) -> str:
+    """The last ``lines`` non-empty lines of ``text``."""
+    kept = [line for line in (text or "").splitlines() if line.strip()]
+    return "\n".join(kept[-lines:])
 
 
 def _message(result: subprocess.CompletedProcess) -> str:

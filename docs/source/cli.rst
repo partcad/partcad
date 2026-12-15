@@ -2250,6 +2250,19 @@ instead.
   command does not make. ``--json`` prints what happened (or the reason it did not) as one object, which is
   what the VS Code extension's "Open in..." context menu reads.
 
+  Each thing it does on the way -- a conversion, which of the two routes it took (the application installed
+  here, and where, or a container, and from which image), the command -- is a progress line. Without ``--json``
+  those are printed as they happen; with it, each is written to standard error as it happens, as a JSON object
+  of its own (``{"step": "..."}``), so that standard output stays one object. The object repeats them as
+  ``steps``, and on a failure it also says what was being tried when the failure came: ``method`` (``native``,
+  ``docker``, or ``null`` when it stopped before choosing either), ``attempted`` (the same as a sentence),
+  ``command`` and ``container``. That is the difference between "the container would not start" and "FreeCAD
+  would not start", which the error alone does not always make. A failure PartCAD did not anticipate is
+  reported the same way, with ``"unexpected": true`` and its traceback on standard error. ``exitCode`` is what
+  the application exited with; an application that exits unhappily is not a failure to open (it may have been
+  used and then crashed on the way out), but one that does so at once, having changed nothing, most likely
+  never started, and ``detail`` says so with the command to run in a terminal to see why.
+
 **************************
 Interacting with AI agents
 **************************
