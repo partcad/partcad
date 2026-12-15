@@ -582,7 +582,7 @@ existed. A client says so with `Accept-Attachments: 1` in the header of a messag
 that per connection (a `framing.Peer`), beside the ANSI renderer `log.mode` asks for and for the same reason:
 the session is every client's at once. `DaemonClient` says it on every request, and so does the editor
 extension (`ide/vscode/src/common/framing.ts`); the FreeCAD addon does not, and is handed no file anyway.
-`--http` has no attachments: its answers are base64, as they were (`framing.to_json`).
+`--http` has no attachments: its answers are base64, as they were (`framing.json_body`).
 
 Two things follow, and both matter. **A reader of such a field takes both forms** -- `framing.as_bytes` on
 the Python side, `bytesOf` in the extension -- because a daemon older than this, or one reached over HTTP, still
@@ -601,8 +601,10 @@ would have to learn whether its daemon does before sending one.
 of `qual.simulate` are each a `framing.FileAttachment` in the answer: a descriptor opened when the answer is made,
 read a chunk at a time as the frame is written -- a segment, or base64 streamed into the body for a client that
 reads no attachments -- so the daemon never holds one whole. The socket and named-pipe writers queue it as it is
-and read it as they send it (`takes_pieces`); a file found short by then cannot be written whole, and the
-connection is dropped saying why. A test that calls such a method in its own process reads the answer through
+and read it as they send it (`takes_pieces`); `--http` writes the answer's body in the same pieces, its length
+announced first and each file read and encoded off the loop as it is sent (`framing.json_body`; `framing.to_json`,
+which reads a file whole, is left for its events, which carry none). A file found short by then cannot be written
+whole, and the connection is dropped saying why. A test that calls such a method in its own process reads the answer through
 `tests/partcad/unit/handed_out.py`, which is what a client would have been sent.
 
 ### A run's feed is told as it goes

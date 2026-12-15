@@ -252,7 +252,8 @@ def _base64(value):
     if isinstance(value, _BINARY):
         return base64.b64encode(value).decode("ascii")
     if isinstance(value, FileAttachment):
-        # In memory: for 'to_json', whose transport writes one string.
+        # In memory: 'to_json' writes one string. What carries a file - an
+        # answer over HTTP - is written as 'json_body', which streams it.
         return base64.b64encode(value.read()).decode("ascii")
     raise _unserializable(value)
 
@@ -314,12 +315,26 @@ def encode_message(message: Any, attachments: bool = False, accept_attachments: 
 
 
 def to_json(message: Any) -> str:
-    """``message`` as JSON text, for a transport with no attachments at all (HTTP).
+    """``message`` as JSON text, for a transport with no attachments at all: an event over HTTP, a wrapper's answer.
 
     Its files are base64 text there, and the rest is what ``json.dumps`` always
-    wrote for it.
+    wrote for it. A :class:`FileAttachment` is read whole into memory to be
+    written so, which is why a message that can carry one - an answer over
+    HTTP - is written with :func:`json_body` instead.
     """
     return json.dumps(message, default=_base64)
+
+
+def json_body(message: Any) -> list:
+    """``message`` as its JSON text, in pieces: a :class:`FileAttachment` in it as its base64, streamed.
+
+    For a transport with no attachments that writes a body of known length (an
+    answer over HTTP): what :func:`to_json` writes, as UTF-8, but with each file
+    read from its file as it is written rather than held whole. Write the pieces
+    with :func:`piece_chunks`; :func:`frame_size` is their length in all, and
+    :func:`streamed` whether any is read from a file.
+    """
+    return encode_message(message)[1:]
 
 
 def write_message(stream: BinaryIO, message: Any, attachments: bool = False, accept_attachments: bool = False) -> None:

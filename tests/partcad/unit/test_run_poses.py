@@ -60,6 +60,13 @@ def _pose(z, turn=0.0):
     return {"block": {"pos": [0.0, 0.0, z], "quat": [math.cos(half), 0.0, 0.0, math.sin(half)]}}
 
 
+def _put(directory, name, data: bytes) -> None:
+    """A file written whole or not at all, as a producer writes a frame ('feed.Producer'), for a reader polling meanwhile."""
+    partial = directory / (".%s.partial" % name)
+    partial.write_bytes(data)
+    os.replace(str(partial), str(directory / name))
+
+
 def _write_frames(directory, count, rate=25.0, end=True, error=None, start_z=15.0, fall=0.4):
     import feed
 
@@ -214,8 +221,8 @@ def test_live_frames_are_waited_for_until_the_run_is_over(tmp_path):
 
     def later():
         time.sleep(0.3)
-        (tmp_path / feed.frame_name(2)).write_bytes(feed.encode(feed.frame(2, 0.08, _pose(14.0))))
-        (tmp_path / "end.json").write_text(json.dumps({"error": "diverged", "frames": 3}))
+        _put(tmp_path, feed.frame_name(2), feed.encode(feed.frame(2, 0.08, _pose(14.0))))
+        _put(tmp_path, "end.json", json.dumps({"error": "diverged", "frames": 3}).encode("utf-8"))
 
     writer = threading.Thread(target=later)
     writer.start()
@@ -327,11 +334,9 @@ def test_a_live_video_grows_while_the_run_goes_on_and_plays_what_ran_when_it_fai
                         sizes.append(out.stat().st_size)
                         gate.set()
                     time.sleep(0.05)
-            (frames / feed.frame_name(index)).write_bytes(
-                feed.encode(feed.frame(index, index / 25.0, _pose(15 - index * 0.2)))
-            )
+            _put(frames, feed.frame_name(index), feed.encode(feed.frame(index, index / 25.0, _pose(15 - index * 0.2))))
             time.sleep(0.01)
-        (frames / "end.json").write_text(json.dumps({"error": "the simulator was stopped", "frames": 40}))
+        _put(frames, "end.json", json.dumps({"error": "the simulator was stopped", "frames": 40}).encode("utf-8"))
 
     producer = threading.Thread(target=produce)
     producer.start()
