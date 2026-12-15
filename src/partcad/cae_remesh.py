@@ -54,7 +54,8 @@ import hashlib
 import json
 import os
 import re
-import uuid
+import shutil
+import tempfile
 from typing import Optional
 
 import yaml
@@ -359,13 +360,15 @@ async def subject_async(ctx, analysed, subject, remesh: Optional[Remesh]):
     path = os.path.join(directory, "%s.%s" % (re.sub(r"[^A-Za-z0-9_.-]", "_", name.split("/")[0]), extension))
     if not os.path.isfile(path):
         os.makedirs(directory, exist_ok=True)
-        # Written beside it and renamed into place, so that a process reading
-        # the file while another writes it finds either nothing or all of it;
-        # a name of its own for each export, so that two writing the same file
-        # at once do not rename each other's away. Named with the extension
-        # last, which is what an exporter goes by.
-        temporary = os.path.join(directory, "writing-%d-%s.%s" % (os.getpid(), uuid.uuid4().hex[:12], extension))
+        # Written into a directory of this attempt's own, under the name it
+        # will have, and moved into place: a process reading the file while
+        # another writes it finds either nothing or all of it, two exports at
+        # once do not move each other's away, and what an exporter writes
+        # beside the file -- an OBJ's '.mtl' and its images, named after it --
+        # goes with it, or, when the export fails, goes with the directory.
+        staging = tempfile.mkdtemp(prefix="writing-", dir=directory)
         try:
+            temporary = os.path.join(staging, os.path.basename(path))
             written = await source.render_async(ctx, extension, project=project, filepath=temporary)
             # An export that said it failed is not one, whatever it left
             # behind: 'render_async' logs that and does not raise.
@@ -379,10 +382,17 @@ async def subject_async(ctx, analysed, subject, remesh: Optional[Remesh]):
                         ": %s" % answer["exception"] if isinstance(answer, dict) and answer.get("exception") else "",
                     )
                 )
+            # What it wrote beside the file first, so that the file, once it
+            # is there, finds them there; the file last.
+            for entry in os.listdir(staging):
+                if entry != os.path.basename(path):
+                    target = os.path.join(directory, entry)
+                    if os.path.isdir(target) and not os.path.islink(target):
+                        shutil.rmtree(target, ignore_errors=True)
+                    os.replace(os.path.join(staging, entry), target)
             os.replace(temporary, path)
         finally:
-            if os.path.exists(temporary):
-                os.remove(temporary)
+            shutil.rmtree(staging, ignore_errors=True)
 
     part = project.objects("part").get(name)
     if part is None:

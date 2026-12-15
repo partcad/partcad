@@ -275,6 +275,9 @@ class _Source:
         self.written.append((format_name, filepath))
         with open(filepath, "w") as f:
             f.write("ISO-10303-21; the bracket")
+        # What an exporter may write beside the file, named after it: an OBJ's library.
+        with open(os.path.splitext(filepath)[0] + ".mtl", "w") as f:
+            f.write("newmtl steel")
         if self.failing:
             return {format_name: {"success": False, "exception": self.failing}}
         return {format_name: {"success": True}}
@@ -333,9 +336,13 @@ def test_the_part_is_written_as_the_plugin_reads_it_and_remade_by_it(tmp_path):
     assert config["path"].startswith(os.path.join(str(tmp_path), cae_remesh.FOLDER))
     assert config["path"].endswith(".step") and os.path.isfile(config["path"])
     assert not os.path.exists(written)
-    # Written under a name of its own, so that two exports of it at once do not
-    # rename each other's away; the extension last, which an exporter goes by.
-    assert re.search(r"writing-\d+-[0-9a-f]{12}\.step$", written)
+    # Written in a directory of its own, so that two exports of it at once do
+    # not move each other's away, under the name it has once it is in place;
+    # what was written beside it is beside it there too, named after it.
+    assert os.path.basename(os.path.dirname(written)).startswith("writing-")
+    assert os.path.basename(written) == os.path.basename(config["path"])
+    assert os.path.isfile(os.path.splitext(config["path"])[0] + ".mtl")
+    assert not os.path.exists(os.path.dirname(written))
     assert re.match(r"^bracket/remeshed-[0-9a-f]{16}$", config["name"])
     # Left out of what lists the package's declarations.
     assert subject.shape.artifact is True
