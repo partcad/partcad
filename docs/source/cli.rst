@@ -2253,7 +2253,8 @@ instead.
   Each thing it does on the way -- a conversion, which of the two routes it took (the application installed
   here, and where, or a container, and from which image), the command -- is a progress line. Without ``--json``
   those are logged as they happen (``INFO`` lines); with it, each is written to standard error as it happens, as
-  a JSON object of its own (``{"step": "..."}``), so that standard output stays one object. The object repeats them as
+  a JSON object of its own (``{"step": "..."}``), so that standard output stays one object. The rest of the log is plain lines on standard
+  error under ``--json`` too, ``--no-ansi`` or not. The object repeats them as
   ``steps``, and on a failure it also says what was being tried when the failure came: ``method`` (``native``,
   ``docker``, or ``null`` when it stopped before choosing either), ``attempted`` (the same as a sentence),
   ``command`` and ``container``. That is the difference between "the container would not start" and "FreeCAD

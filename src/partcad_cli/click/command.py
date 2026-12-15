@@ -565,6 +565,11 @@ def cli(ctx: click.Context, verbose: bool, quiet: bool, no_ansi: bool, path: str
     # not corrupt the protocol with a progress bar, so the choice is not offered.
     if ctx.invoked_subcommand == "mcp":
         no_ansi = True
+    # Nor may a log line land in the one JSON object `pc ide open --json` writes
+    # there -- neither one the daemon forwards while it runs, nor a warning
+    # released below, before it runs (see 'Loader.stdout_is_a_document').
+    if getattr(ctx.command, "document_on_stdout", False):
+        no_ansi = True
     # 'NO_COLOR' asks for what '--no-ansi' does ('PC_NO_ANSI' click has read
     # into 'no_ansi' already): the ANSI renderer is colour and cursor movement,
     # and has no colourless mode short of the plain one.

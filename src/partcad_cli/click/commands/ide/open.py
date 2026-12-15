@@ -91,7 +91,6 @@ import traceback
 import rich_click as click
 
 from partcad_utils import logging as pc_logging
-from partcad_utils import logging_remote_client
 from partcad_utils.workspace import determine_root_path
 
 from ...service import run
@@ -239,13 +238,6 @@ def cli(
         if status.finished or status.failed:
             end_download()
 
-    if as_json:
-        # Standard output is the one JSON object. Run without --no-ansi, the
-        # renderer draws there, and what the daemon forwards for this command's
-        # own requests -- the context `open.tools` makes, a conversion -- would
-        # be drawn into the middle of it. So plain lines on stderr instead.
-        logging_remote_client.plain_from_here()
-
     attempt = external.OpenAttempt()
     # How it shows itself while it runs. Under --json, as JSON lines on stderr,
     # for an editor to follow. Otherwise as every command shows itself: an "Open"
@@ -258,7 +250,10 @@ def cli(
     # daemon opens for this command's own requests -- a conversion, a context
     # -- is a line of the footer like an action (see
     # `partcad_utils.logging_ansi_terminal`). Under --json there is no process
-    # and no footer: the log is plain lines on stderr (see above).
+    # and no footer: standard output is the one JSON object, so `pc` logs plain
+    # lines on stderr for the whole command, --no-ansi or not -- decided before
+    # it starts, since what the root callback says comes first
+    # (`partcad_cli.click.loader.stdout_is_a_document`).
     with contextlib.ExitStack() as running:
         if not as_json:
             running.enter_context(pc_logging.Process("Open", path, tool))

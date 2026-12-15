@@ -368,6 +368,16 @@ class _PullTracker:
         return status
 
 
+class _ReporterFailed(Exception):
+    """Whoever was told how far a pull had got raised, rather than the pull failing.
+
+    Kept apart from the pull's own errors: those send `resolve_image` on to the
+    next name to try, which would be a second download for a reporter's fault,
+    and would report it as the registry's. Carries the reporter's own error, as
+    ``__cause__``, which `resolve_image` raises as it was.
+    """
+
+
 def _pull_reporting(
     client, name: str, progress: Callable[[PullProgress], None], clock: Callable[[], float] = time.monotonic
 ) -> None:
@@ -385,6 +395,13 @@ def _pull_reporting(
 
     ``clock`` is what the spacing between reports is measured with.
     """
+
+    def tell(status: PullProgress) -> None:
+        try:
+            progress(status)
+        except Exception as e:
+            raise _ReporterFailed() from e
+
     tracker = _PullTracker(name)
     last = None
     try:
@@ -396,13 +413,15 @@ def _pull_reporting(
             now = clock()
             if last is None or now - last >= PULL_REPORT_SECONDS:
                 last = now
-                progress(tracker.snapshot())
+                tell(tracker.snapshot())
+    except _ReporterFailed:
+        raise
     except Exception:
         if last is not None:
-            progress(tracker.snapshot(failed=True))
+            tell(tracker.snapshot(failed=True))
         raise
     if last is not None:
-        progress(tracker.snapshot(finished=True))
+        tell(tracker.snapshot(finished=True))
 
 
 def resolve_image(client, image: str, progress: Optional[Callable[[PullProgress], None]] = None):
@@ -431,6 +450,9 @@ def resolve_image(client, image: str, progress: Optional[Callable[[PullProgress]
                 return name, client.images.pull(name)
             _pull_reporting(client, name, progress)
             return name, client.images.get(name)
+        except _ReporterFailed as e:
+            # Not this name's failure, and no reason to try another.
+            raise e.__cause__
         except Exception as e:
             errors.append("%s: %s" % (name, e))
     raise ContainerUnavailable("Cannot get an image for '%s': %s" % (image, "; ".join(errors)))

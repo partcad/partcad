@@ -1010,3 +1010,17 @@ def test_extra_hosts_reach_the_container(daemon):
 def test_display_plumbing_and_hosts_are_identity():
     assert containers.identity(spec()) != containers.identity(spec(extra_hosts={"h": "a"}))
     assert containers.identity(spec()) != containers.identity(spec(local_binds={"/x": {"bind": "/x", "mode": "rw"}}))
+
+
+def test_a_reporter_that_fails_is_its_own_error_and_not_the_pulls(daemon, monkeypatch):
+    """Taken for the pull's, it sent PartCAD on to the next name -- a second download -- and blamed the registry."""
+    daemon.local_images = set()
+    monkeypatch.setattr(containers.docker_image, "candidates", lambda image, machine=None: [image + "-amd64", image])
+    pulled = _streaming(daemon, PULL)
+
+    def broken(status):
+        raise BrokenPipeError("the reader went away")
+
+    with pytest.raises(BrokenPipeError, match="the reader went away"):
+        containers.ensure_image(IMAGE, client=daemon, progress=broken)
+    assert pulled == [IMAGE + "-amd64"]

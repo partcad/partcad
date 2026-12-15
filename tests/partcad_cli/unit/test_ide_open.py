@@ -708,3 +708,20 @@ def test_a_download_that_failed_part_of_the_way_ends_its_action_without_reaching
     # The failed one ends; the report after it, about a download that finished
     # with nothing shown, starts nothing.
     assert kinds == ["process_start", "action_start", "action_progress", "action_end", "process_end"]
+
+
+def test_json_keeps_even_what_is_said_before_the_command_off_stdout(
+    click_runner: Iterator[CliRunner], opened, monkeypatch
+) -> None:
+    """A warning held until there is a renderer -- a 'threadsMax' below the minimum -- is said by the root callback.
+
+    That is before `ide open` runs at all, so the command could not switch the
+    renderer in time: it is decided from the command line, before anything is said.
+    """
+    from partcad_utils import logging as pc_logging
+
+    monkeypatch.setattr(pc_logging, "release_held_warnings", lambda say=True: pc_logging.warning("held until now"))
+    result = click_runner.invoke(cli, ["ide", "open", "--json", "x.step"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["ok"] is True
+    assert "held until now" in result.stderr

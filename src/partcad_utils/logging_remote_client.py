@@ -187,26 +187,6 @@ def _replay(levelno: int, message: str, created) -> None:
     logger.handle(record)
 
 
-def plain_from_here(stream=None) -> None:
-    """Replace an ANSI renderer with plain lines on standard error, for the rest of the command.
-
-    For a command whose standard output is a document -- ``pc ide open --json``
-    -- run without ``--no-ansi``: the ANSI renderer draws on standard output, and
-    what a daemon forwards for the command's own requests would be drawn into
-    the middle of the document. ``pc mcp`` is decided before the renderer is
-    chosen (see ``partcad_cli.click.command``); a subcommand's own option is
-    known only once the subcommand runs, which is after. The level the command
-    chose (``--verbose``, ``--quiet``) is kept. Nothing when it is plain already.
-    """
-    if not _want_ansi:
-        return
-    logger = logging.getLogger("partcad")
-    level = logger.level
-    fini()
-    init(want_ansi=False, stream=stream)
-    logger.setLevel(level)
-
-
 def fini() -> None:
     """Flush and detach whatever renderer ``init`` installed, and give the logger its level back."""
     global _plain_handler, _level_before
