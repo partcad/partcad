@@ -6023,14 +6023,25 @@ def test_the_thumbnails_of_a_build_vs_buy_table_come_back_as_bytes(monkeypatch):
     ).decode("ascii")
 
 
+def _held_run(tmp_path, session):
+    """A run directory as the run holds it open ('records.Opened'), and PartCAD's records on the fake to read it."""
+    from partcad import records
+
+    session.partcad.records = records
+    return records.opened(str(tmp_path / "state" / "simulate" / "0123"))
+
+
 def test_the_snapshots_of_a_run_come_back_as_bytes_when_asked(tmp_path):
-    (tmp_path / "snapshot-before.png").write_bytes(b"\x89PNG before")
     session, _ = make_session()
 
-    images = operations._inline_snapshots(
-        session.partcad,
-        {"before": str(tmp_path / "snapshot-before.png"), "after": str(tmp_path / "gone.png")},
-    )
+    # Read back through the run's directory as it holds it (S1), never by the path.
+    with _held_run(tmp_path, session) as record:
+        (tmp_path / "state" / "simulate" / "0123" / "snapshot-before.png").write_bytes(b"\x89PNG before")
+        images = operations._inline_snapshots(
+            session.partcad,
+            record,
+            {"before": os.path.join(record, "snapshot-before.png"), "after": os.path.join(record, "gone.png")},
+        )
 
     # The one that is there, named and typed; the one that is not is left out
     # rather than failing the run it belongs to.
@@ -6042,9 +6053,13 @@ def test_the_snapshots_of_a_run_come_back_as_bytes_when_asked(tmp_path):
 
 def test_the_video_of_a_run_comes_back_as_bytes_when_asked_and_its_path_is_said(tmp_path, monkeypatch):
     """What the IDE's Simulation tab plays, and 'pc qual test --simulation --video' saves: the daemon may be on another machine."""
-    (tmp_path / "video.webm").write_bytes(b"\x1a\x45\xdf\xa3 webm")
     session, _ = make_session()
     session.partcad_ctx.projects["//"] = FakeObject("//")
+    held = _held_run(tmp_path, session)
+    record = held.__enter__()
+    video = os.path.join(record, "video.webm")
+    with open(video, "wb") as f:
+        f.write(b"\x1a\x45\xdf\xa3 webm")
 
     class Run:
         object_name = "//:stack"
@@ -6053,32 +6068,41 @@ def test_the_video_of_a_run_comes_back_as_bytes_when_asked_and_its_path_is_said(
         passed = True
         failed = False
         snapshots = {}
-        video = str(tmp_path / "video.webm")
 
         def to_dict(self):
             return {"object": self.object_name, "simulation": self.name, "snapshots": {}, "video": self.video}
+
+    Run.video = video
+    Run.record = record
 
     async def simulate(*_args, **_kwargs):
         return [Run()]
 
     monkeypatch.setattr(operations, "_simulate_async", simulate)
 
-    plain = operations.qual_simulate(session, {"package": "//", "object": "stack"})
-    inline = operations.qual_simulate(session, {"package": "//", "object": "stack", "inline": True})
+    try:
+        plain = operations.qual_simulate(session, {"package": "//", "object": "stack"})
+        inline = operations.qual_simulate(session, {"package": "//", "object": "stack", "inline": True})
+    finally:
+        held.__exit__(None, None, None)
 
-    assert plain["simulations"][0]["video"] == str(tmp_path / "video.webm")
+    assert plain["simulations"][0]["video"] == video
     assert "recording" not in plain["simulations"][0]
     recording = inline["simulations"][0]["recording"]
     assert (recording["filename"], recording["extension"]) == ("video.webm", "webm")
     assert recording["content"] == b"\x1a\x45\xdf\xa3 webm"
-    assert any("video: %s" % (tmp_path / "video.webm") in m for m in session.partcad.logging.messages("info"))
+    assert any("video: %s" % video in m for m in session.partcad.logging.messages("info"))
 
 
 def test_a_video_that_cannot_be_read_back_is_left_out_rather_than_failing_the_run(tmp_path):
     session, _ = make_session()
 
-    assert operations._inline_file(session.partcad, str(tmp_path / "gone.webm"), "video") is None
-    assert any("Failed to read the video back" in m for m in session.partcad.logging.messages("warning"))
+    with _held_run(tmp_path, session) as record:
+        assert operations._inline_file(session.partcad, record, os.path.join(record, "gone.webm"), "video") is None
+    # And a run whose directory is not held any more has nothing read back at all.
+    assert operations._inline_file(session.partcad, None, str(tmp_path / "video.webm"), "video") is None
+    warnings = session.partcad.logging.messages("warning")
+    assert sum("Failed to read the video back" in m for m in warnings) == 2
 
 
 # ---- what an object is, looked up from its name ----------------------------
