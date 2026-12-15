@@ -203,6 +203,25 @@ suite('The Contents tab', () => {
         });
     });
 
+    test('a dependency the document lists opens its package, its repository and its bare name included', () => {
+        const packages = {
+            'https://github.com/partcad/partcad-index.git': '//pub',
+            '//pkg/vendor': '//pkg/vendor',
+        };
+        // The repository a git dependency links to is the package, not a web page.
+        assert.deepStrictEqual(linkTarget('https://github.com/partcad/partcad-index.git', packages), {
+            kind: 'package',
+            name: '//pub',
+        });
+        // One with nothing to link to is linked by its name.
+        assert.deepStrictEqual(linkTarget('//pkg/vendor', packages), { kind: 'package', name: '//pkg/vendor' });
+        // Any other address is still a web page.
+        assert.deepStrictEqual(linkTarget('https://github.com/partcad', packages), {
+            kind: 'web',
+            url: 'https://github.com/partcad',
+        });
+    });
+
     test('a relative link is a file of the package, without its query or fragment and with its escapes undone', () => {
         assert.deepStrictEqual(linkTarget('cube.py', {}), { kind: 'file', path: 'cube.py' });
         assert.deepStrictEqual(linkTarget('./src/my%20part.py#L3', {}), { kind: 'file', path: './src/my part.py' });

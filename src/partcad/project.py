@@ -5374,6 +5374,12 @@ class Project(project_config.Configuration):
             # The package document is skipped when specific assemblies or scenes
             # were asked for: their own documents are what was requested.
             if (format == "readme" and not assemblies and not scenes) or (format is None and "readme" in render):
+                if format == "readme":
+                    # Asked for on its own, so nothing has rendered the pictures
+                    # it lists its objects under: rendered on demand, where 'pc
+                    # render' writes them. A run of every file type has just
+                    # rendered them, and does not render twice what it could not.
+                    await self.render_readme_pictures_async(render, output_dir, output_dir)
                 self.render_readme_async(render, output_dir)
                 if format == "readme":
                     # The document asked for, and the one a part, a sketch or
@@ -6081,10 +6087,11 @@ class Project(project_config.Configuration):
                     # Listed as far as it can be: what preparing it would have
                     # added is what is missing, and rendering it says why.
                     pc_logging.debug("Could not prepare an object for the package document: %s" % outcome)
+        if render_missing:
+            await self.render_readme_pictures_async(render_cfg, output_dir, scratch_dir, checkpoint=checkpoint)
+
+        # The pictures of the page that is returned, and no others.
         images = {}
-        # What is not there yet, by the file type that writes it and the kind of
-        # object: { format: { kind: [name, ...] } }.
-        missing = {}
 
         def located(src, test_path) -> bool:
             for directory in (output_dir, scratch_dir):
@@ -6094,37 +6101,6 @@ class Project(project_config.Configuration):
                     return True
             return False
 
-        def found_or_missing(kind, name, src, test_path) -> bool:
-            if located(src, test_path):
-                return True
-            fmt = self._README_IMAGE_FORMATS.get(os.path.splitext(test_path)[1].lower())
-            if fmt is not None:
-                missing.setdefault(fmt, {}).setdefault(kind, []).append(name)
-            # Listed for now: whether it is, once its picture has been asked
-            # for, is the second pass's to say.
-            return True
-
-        if render_missing:
-            # The first pass only finds out what is missing; its lines are not
-            # the page, which the pass after the render writes.
-            self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
-            for fmt, by_kind in missing.items():
-                named = await self._readme_images_to_render_async(fmt, by_kind)
-                if not any(named.values()):
-                    continue
-                if checkpoint is not None:
-                    checkpoint()
-                await self.render_async(
-                    sketches=named.get("sketch"),
-                    parts=named.get("part"),
-                    assemblies=named.get("assembly"),
-                    scenes=named.get("scene"),
-                    format=fmt,
-                    output_dir=scratch_dir,
-                )
-
-        # The pictures of the page that is returned, and no others.
-        images.clear()
         packages = {}
         lines = self.readme_lines(
             render_cfg,
@@ -6142,6 +6118,54 @@ class Project(project_config.Configuration):
                 if file is not None:
                     images[link] = file
         return {"path": path, "lines": lines, "images": images, "packages": packages}
+
+    async def render_readme_pictures_async(self, render_cfg, output_dir, render_dir, checkpoint=None) -> None:
+        """Render the pictures the package document needs and does not have yet, into 'render_dir'.
+
+        The document lists an object only under a picture of it, which is where
+        'pc render' writes it ('readme_image_path', relative to 'output_dir', or
+        to the package when that is None). One that is not in 'output_dir' or
+        'render_dir' is rendered into 'render_dir' with the file type the
+        document asks for, exactly as 'pc render' would render it - what 'pc
+        render -t readme' does before it writes the document, so that it lists
+        every object rather than only those rendered by an earlier run, and the
+        Contents tab before it shows the document, into a scratch directory.
+
+        Only what a run over the whole package renders is rendered here: an
+        object that file type excludes, one that is not finalized
+        ('_unfinalized_reason') and one that says it is slow ('timeout:', which
+        '--fast-only' passes over) stay without a picture, and so unlisted.
+        'checkpoint' is called before each file type is rendered: where the
+        daemon stops a request that is no longer wanted.
+        """
+        # What is not there yet, by the file type that writes it and the kind of
+        # object: { format: { kind: [name, ...] } }.
+        missing = {}
+        directories = [output_dir or self.config_dir] + ([render_dir] if render_dir else [])
+
+        def found_or_missing(kind, name, src, test_path) -> bool:
+            if not any(os.path.isfile(os.path.join(directory, test_path)) for directory in directories):
+                fmt = self._README_IMAGE_FORMATS.get(os.path.splitext(test_path)[1].lower())
+                if fmt is not None:
+                    missing.setdefault(fmt, {}).setdefault(kind, []).append(name)
+            return True
+
+        # The lines are not used: this pass only finds out what is missing.
+        self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
+        for fmt, by_kind in missing.items():
+            named = await self._readme_images_to_render_async(fmt, by_kind)
+            if not any(named.values()):
+                continue
+            if checkpoint is not None:
+                checkpoint()
+            await self.render_async(
+                sketches=named.get("sketch"),
+                parts=named.get("part"),
+                assemblies=named.get("assembly"),
+                scenes=named.get("scene"),
+                format=fmt,
+                output_dir=render_dir,
+            )
 
     async def _readme_images_to_render_async(self, fmt, by_kind) -> dict:
         """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders."""
@@ -6252,33 +6276,33 @@ class Project(project_config.Configuration):
             lines += [usage]
             lines += [""]
 
-        if self.config_obj.get("dependencies", None) is not None and "packages" not in exclude:
-            dependencies = copy.copy(self.config_obj["dependencies"])
-            child_packages = self.get_child_project_names(absolute=False)
-            display_dependencies = []
-            for alias in child_packages:
-                if alias in dependencies and dependencies[alias].get("onlyInRoot", False) and self.name != "//":
-                    continue
-                display_dependencies.append(alias)
+        if "packages" not in exclude:
+            # Every package this one has as a child: what it declares under
+            # 'dependencies:' and the sub-folders that are packages of their own,
+            # whether or not it declares any. A root's 'onlyInRoot' ones are its
+            # children too ('get_child_project_names' leaves them out of any
+            # other package's).
+            dependencies = copy.copy(self.config_obj.get("dependencies") or {})
+            display_dependencies = self.get_child_project_names(absolute=False)
 
             if display_dependencies:
+                from .context import _dependency_package_name
+
                 lines += ["## Sub-Packages"]
                 lines += [""]
                 for alias in display_dependencies:
                     import_config = dependencies.get(alias, {})
                     columns = []
+                    # The package the entry is, by the name the context loads it
+                    # under: what a reader that can open packages (the IDE's
+                    # Contents tab) opens for it, whatever the link is to.
+                    package = _dependency_package_name(self.name, alias, import_config)
 
                     if "type" not in import_config or import_config["type"] == "local":
                         # A link, '/'-separated on every platform, like the
                         # images below: see 'output.path_to_link()'.
                         link = output.path_to_link(return_path, import_config.get("path", alias), "README.md")
                         lines += ["### [%s](%s)" % (alias, link)]
-                        if packages is not None:
-                            # The package the link is to, by the name the
-                            # context loads it under.
-                            from .context import _dependency_package_name
-
-                            packages[link] = _dependency_package_name(self.name, alias, import_config)
                     elif import_config["type"] == "git":
                         # 'name' is optional in a dependency and most of them
                         # omit it -- the alias is the name a package gave the
@@ -6286,9 +6310,18 @@ class Project(project_config.Configuration):
                         # git dependency crash 'pc render' with a bare KeyError,
                         # which is why the other two branches below already fall
                         # back to the alias.
-                        lines += ["### [%s](%s)" % (import_config.get("name", alias), import_config["url"])]
+                        link = import_config["url"]
+                        lines += ["### [%s](%s)" % (import_config.get("name", alias), link)]
+                    elif packages is not None:
+                        # Nothing on disk or on the web to link to, but a package
+                        # all the same, which such a reader opens by its name.
+                        link = package
+                        lines += ["### [%s](%s)" % (import_config.get("name", alias), link)]
                     else:
+                        link = None
                         lines += ["### %s" % import_config.get("name", alias)]
+                    if packages is not None and link is not None:
+                        packages[link] = package
 
                     if "desc" in import_config:
                         columns += [import_config["desc"]]

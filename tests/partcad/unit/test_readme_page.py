@@ -245,3 +245,73 @@ def test_a_reference_style_picture_comes_with_the_page_and_a_link_to_a_picture_d
     page = _page(project, tmp_path, render_missing=False)
 
     assert page["images"] == {"overview.png": str(package / "overview.png")}
+
+
+def test_a_sub_folder_package_is_listed_whether_or_not_the_package_declares_dependencies(tmp_path):
+    package, _ = _package(tmp_path, "desc: A monorepo\n")
+    (package / "child").mkdir()
+    (package / "child" / "partcad.yaml").write_text("desc: A child\n")
+    project = pc.Context(str(package)).get_project("//")
+
+    page = _page(project, tmp_path, render_missing=False)
+
+    assert "## Sub-Packages" in page["lines"]
+    assert page["packages"] == {"./child/README.md": "//child"}
+
+
+def test_every_dependency_on_the_page_is_its_package_and_the_readme_links_only_what_it_can(tmp_path):
+    """A git dependency is linked to its repository, and one with nothing to link to by its name on the page."""
+    _, project = _package(
+        tmp_path,
+        "desc: Dependencies\n"
+        "dependencies:\n"
+        "  index:\n    type: git\n    url: https://example.com/index.git\n"
+        "  vendor:\n    type: tar\n    url: https://example.com/vendor.tar.gz\n",
+    )
+
+    page = _page(project, tmp_path, render_missing=False)
+
+    assert "### [index](https://example.com/index.git)" in page["lines"]
+    assert "### [vendor](//vendor)" in page["lines"]
+    assert page["packages"] == {"https://example.com/index.git": "//index", "//vendor": "//vendor"}
+    # The README on disk links what a reader there can follow, and no name.
+    written = project.readme_lines(project.config_obj.get("render"), project.config_dir)
+    assert "### [index](https://example.com/index.git)" in written
+    assert "### vendor" in written
+
+
+def test_pc_render_of_the_readme_renders_the_pictures_it_needs_on_demand(tmp_path, monkeypatch):
+    """'pc render -t readme' on a package rendered by nothing before lists its objects all the same."""
+    package, project = _package(tmp_path, SKETCHES)
+    out = tmp_path / "out"
+    asked = []
+
+    async def render_pictures(render_cfg, output_dir, render_dir, checkpoint=None):
+        # Where 'pc render' writes it, which is where the document looks.
+        asked.append((output_dir, render_dir))
+        os.makedirs(os.path.join(render_dir, "images"), exist_ok=True)
+        with open(os.path.join(render_dir, "images", "plan.svg"), "w") as f:
+            f.write("<svg/>")
+
+    monkeypatch.setattr(project, "render_readme_pictures_async", render_pictures)
+
+    asyncio.run(project.render_async(format="readme", output_dir=str(out)))
+
+    assert asked == [(str(out), str(out))]
+    assert "### plan" in (out / "README.md").read_text(encoding="utf-8")
+
+
+def test_the_pictures_a_readme_needs_are_rendered_where_pc_render_writes_them(tmp_path, monkeypatch):
+    package, project = _package(tmp_path, SKETCHES)
+    asked = []
+
+    async def render_async(sketches=None, parts=None, assemblies=None, scenes=None, format=None, output_dir=None, **_):
+        asked.append({"sketches": sketches, "format": format, "output_dir": output_dir})
+
+    monkeypatch.setattr(project, "render_async", render_async)
+
+    asyncio.run(project.render_readme_pictures_async(project.config_obj.get("render"), None, None))
+
+    # The package's own output, as a run of 'pc render' with no '-O' writes it;
+    # not the sketch its file type excludes.
+    assert asked == [{"sketches": ["plan"], "format": "svg", "output_dir": None}]

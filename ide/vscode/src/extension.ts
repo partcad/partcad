@@ -1194,6 +1194,21 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             }
             await vscode.commands.executeCommand('partcad.getStats');
         }),
+        registerCommand(`partcad.openPackageFolder`, async (name: string) => {
+            // A package the Digital Thread's Contents tab lists -- a sub-package
+            // or a dependency -- opened as its folder in the Explorer is, by a
+            // click: the row revealed and selected, and what a click on it runs.
+            // Shown in the panel alone where the Explorer does not list it.
+            if (typeof name !== 'string' || !name) {
+                return;
+            }
+            const row = await partcadExplorer?.reveal(PartcadItem.ITEM_TYPE_PACKAGE, '', name);
+            if (row?.open !== undefined) {
+                await vscode.commands.executeCommand(row.open.command, ...(row.open.arguments ?? []));
+                return;
+            }
+            partcadViewer?.showPackage(name);
+        }),
         registerCommand(`partcad.openInExplorer`, async (name: string) => {
             // A package listed in place of the workspace's, with a row that goes
             // back (see 'PartcadExplorer.openPackage'): what the Digital Thread's

@@ -1259,10 +1259,15 @@ export class PartcadViewer implements vscode.Disposable {
         kind: string | undefined,
     ): Promise<void> {
         if (kind === 'package' && pkg) {
-            // A package of the same tree, which a package's Contents tab links
-            // to: shown here as the explorer shows one, and not remembered
-            // either.
-            this.showPackage(pkg);
+            // A sub-package or a dependency a package's Contents tab lists:
+            // opened as its folder in the Explorer is (see
+            // 'partcad.openPackageFolder').
+            try {
+                await vscode.commands.executeCommand('partcad.openPackageFolder', pkg);
+            } catch (error: any) {
+                traceError(`Digital Thread: could not open ${pkg}: ${error?.message ?? error}`);
+                this.showPackage(pkg);
+            }
             return;
         }
         const command = INSPECT_COMMANDS[kind ?? ''];

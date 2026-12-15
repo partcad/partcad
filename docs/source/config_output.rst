@@ -796,9 +796,12 @@ PartCAD ships no implementation of it to replace. See
 technical drawings produced by an implementation another package publishes.
 
 The package's ``readme`` takes its text from the top-level ``docs:`` section,
-and its ``exclude`` also takes ``packages``, which leaves out the list of
-sub-packages -- where a package that depends on the public index would
-otherwise list the index:
+pictures each object it lists with the first image file type ``render:``
+declares -- rendering one that is not there yet on demand -- and lists every
+package this one has as a child: its ``dependencies:`` and its sub-folders that
+are packages. Its ``exclude`` also takes ``packages``, which leaves that list
+out -- where a package that depends on the public index would otherwise list
+the index:
 
 .. code-block:: yaml
 
