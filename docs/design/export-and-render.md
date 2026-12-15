@@ -1019,7 +1019,10 @@ And for every one of them:
 ### 11.5 The order they move in
 
 PartCAD first: the record writer, the verdicts and the feed are released, and nothing that exists changes. Then each
-plugin, with its `partcad:` floor raised to that release (they say `>=0.8.220` today). Then the index pins the new
+plugin, with its `partcad:` floor raised to that release (they say `>=0.8.220` today). A plugin branch's floor names
+the release the change it relies on ships in - `>=0.10.86` on the `partcad-cae-calculix` and `partcad-sim-mujoco`
+branches of stage 3, the release after 0.10.85 - and is checked again when the pull request merges: a release cut
+before then moves it. Then the index pins the new
 revisions - on its `devel` first, and on its `main` only after that PartCAD is on PyPI, as "Releasing the two
 repositories, in order" in `docs/source/contributing.rst` has it. A plugin from before and a PartCAD from after work
 together throughout ([section 13](#13-compatibility)).
@@ -1232,9 +1235,16 @@ Each stage starts when the review of the one before it says so.
 | Stage 3 part A was said, in its commits and its documentation, to change no cache key ("in no cache key", "asked as it always was"); every analysis's and simulation's key moved, once (found in the review of part A) | this record, 3.2 | 3 |
 | A solver that answered NaN passed every limit: each package compares with `>` or `<`, and a NaN compares false - but Elmer's thermal and dynamic checks are written the other way round and failed it, with "nan C" in the sentence. Decided in the review of stage 3 part A: a measured value that is not finite is an ERROR of its own, "its answer cannot be judged", whether a limit is set or not, naming no `limit`, written as plain JSON (`cae_support.cannot_judge`); a limit that is not finite is compared as the packages compare it, a NaN or an infinite ceiling judging nothing. A deliberate change of verdict, made in every package as it moves onto the shared verdicts (part B) | `cae_support`; the six solver packages | 3 |
 | An export's files cross in the daemon's memory: `framing.encode_message` writes an attachment from the bytes it is handed, so the daemon reads every kept file it hands out first, and one export is bounded by `exportMaxSize` (2 GB unless set), refused by its size before anything is read (found in the review of stage 3 part A). Sending an attachment from its file is not a change of `framing` alone: the socket, named-pipe and stdio writers each write a segment as bytes, a peer that reads no attachments is sent base64 inside one JSON body, and the client reads a whole frame before it writes - each would have to stream. The stage that sends files of that size - frames and recordings out of a run - is the one that needs it | `partcad_utils.framing`, `transport/stdio.py`, `win_pipe.py`, `partcad_client.client` | 5 |
+| In `mount` mode a container bound no `type: local` dependency outside the home directory, the temporary one, the state directory, the installation and the workspace root: the wrapper was handed the package by path and failed with `FileNotFoundError` naming it, where `upload` mode, which sends the files, worked (found in stage 3 part B, running CalculiX from a checkout beside the workspace). Every package the context loaded from this machine's files is in the mount set now, for the `docker` sandbox, KiCad and a plugin's `container:` alike (`container_mounts.package_paths`), read again before every command because a context loads packages as it is asked for them; a set that grew is a container of its own under a name of its own, replacing none, and in a dev container a package on none of its mounts is refused by name | `src/partcad/container_mounts.py`, `src/partcad/runtime_python_docker.py` | 3 |
 | The MCP server's `render` tool has no `credit` parameter, so an agent cannot ask it for a picture without the line - which is what anything that measures a picture asks for (found in the review of stage 2) | `src/partcad_client/mcp_server` | 8 |
 
 ## 18. Open questions
 
-None. The six this section held were answered as it recommended - an approval without comment is an answer - and are
-decisions 20 to 25 of [section 16](#16-decisions-taken-in-review).
+The six this section held were answered as it recommended - an approval without comment is an answer - and are
+decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). One is open, for the owner once stage 3 is in:
+
+- **Whether a run that failed leaves a record that can be exported.** It keeps nothing today: `pc cae export` and
+  `pc qual sim export` say "1 run(s) could not be exported" and write nothing of it - and the deck and the solver's log
+  of a run that failed are exactly what a person wants to read (found in stage 3 part B, where CalculiX's CFD fails as
+  its README says). Not built: what a failed run's record would be, how long it is kept and whether it is cached are
+  the question.

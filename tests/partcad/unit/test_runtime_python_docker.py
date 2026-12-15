@@ -354,6 +354,147 @@ def test_everything_under_one_directory_is_one_mount(tmp_path, monkeypatch):
     }
 
 
+# ---- the packages a context loaded from this machine's files ---------------- #
+
+
+def _narrow(tmp_path, monkeypatch):
+    """The home and temporary directories inside 'tmp_path/box', so that 'tmp_path/elsewhere' is under neither."""
+    box = tmp_path / "box"
+    (box / "tmp").mkdir(parents=True)
+    _one_big_directory(box, monkeypatch)
+    return box
+
+
+def _loaded(made, *packages):
+    """The packages the runtime's context has loaded, as 'Context.projects' holds them: (name, directory, local)."""
+    made.ctx.projects = {
+        name: types.SimpleNamespace(is_local=local, config_dir=directory) for name, directory, local in packages
+    }
+
+
+def test_a_local_package_outside_every_other_mount_is_mounted(tmp_path, monkeypatch):
+    """A 'type: local' dependency is wherever its 'path:' says.
+
+    Nothing put it in the set: a package beside the workspace, on another
+    volume, or under a home directory that is not this user's was handed to the
+    wrapper by path and was not in the container -- 'FileNotFoundError' naming
+    the package, in 'mount' mode only.
+    """
+    _narrow(tmp_path, monkeypatch)
+    package = tmp_path / "elsewhere" / "partcad-cae-calculix"
+    package.mkdir(parents=True)
+    made = _runtime(tmp_path)
+    assert not _reachable(made, str(package / "fea_calculix.py"))
+
+    _loaded(made, ("//calculix", str(package), True))
+
+    assert _reachable(made, str(package / "fea_calculix.py"))
+
+
+def test_a_package_under_a_directory_already_mounted_costs_nothing(tmp_path, monkeypatch):
+    """Which is every package fetched into the state directory, and most local ones: the set does not vary."""
+    box = _narrow(tmp_path, monkeypatch)
+    package = box / "work" / "dependency"
+    package.mkdir(parents=True)
+    made = _runtime(tmp_path)
+    before = (made._mounts(None), made.container_name)
+
+    _loaded(made, ("//dependency", str(package), True))
+
+    assert (made._mounts(None), made.container_name) == before
+
+
+def test_a_package_elsewhere_is_a_container_of_its_own(tmp_path, monkeypatch):
+    """Named after its mounts, so it replaces nothing another context is running commands in."""
+    _narrow(tmp_path, monkeypatch)
+    package = tmp_path / "elsewhere" / "dependency"
+    package.mkdir(parents=True)
+    here = _runtime(tmp_path)
+    there = _runtime(tmp_path)
+
+    _loaded(there, ("//dependency", str(package), True))
+
+    assert here._mounts(None) != there._mounts(None)
+    assert here.container_name != there.container_name
+
+
+def test_only_a_directory_of_this_machine_s_is_a_package_to_mount(tmp_path, monkeypatch):
+    """A plugin's package has no directory here, a broken one may name none, and the root is not a mount."""
+    from partcad import container_mounts
+
+    _narrow(tmp_path, monkeypatch)
+    real = tmp_path / "elsewhere" / "real"
+    served = tmp_path / "elsewhere" / "served"
+    real.mkdir(parents=True)
+    served.mkdir(parents=True)
+    made = _runtime(tmp_path)
+    _loaded(
+        made,
+        ("//real", str(real), True),
+        ("//served", str(served), False),
+        ("//missing", str(tmp_path / "elsewhere" / "missing"), True),
+        ("//root", os.path.abspath(os.sep), True),
+        ("//none", None, True),
+    )
+
+    assert container_mounts.package_paths(made.ctx) == [str(real)]
+
+
+def test_the_sandbox_and_the_other_containers_ask_for_one_set(tmp_path, monkeypatch):
+    """KiCad and a plugin's 'container:' bind 'container_mounts.standard_paths' too; a copy here is a disagreement."""
+    from partcad import container_mounts
+
+    _narrow(tmp_path, monkeypatch)
+    package = tmp_path / "elsewhere" / "dependency"
+    package.mkdir(parents=True)
+    made = _runtime(tmp_path)
+    _loaded(made, ("//dependency", str(package), True))
+
+    assert made._mounted == container_mounts.standard_paths(made.ctx)
+    assert str(package) in made._mounted
+
+
+def test_a_package_loaded_after_the_container_started_gets_a_container_of_its_own(tmp_path, monkeypatch):
+    """A context loads packages as it is asked for them, so the set is read again before every command.
+
+    The container started first goes on serving whoever else is using it: the
+    wider set is another name, and nothing is replaced.
+    """
+    from partcad import container_mounts
+    from partcad_utils import containers
+
+    _narrow(tmp_path, monkeypatch)
+    acquired = []
+
+    def acquire(spec, client=None):
+        acquired.append(spec)
+        return types.SimpleNamespace(name=containers.container_name(spec), container=object())
+
+    monkeypatch.setattr(runtime, "docker_available", lambda: True)
+    monkeypatch.setattr("docker.from_env", lambda: object())
+    monkeypatch.setattr(runtime_python_docker, "resolve_image", lambda client, image, version: image)
+    monkeypatch.setattr(runtime_python_docker, "mount_sources", lambda client, image: None)
+    monkeypatch.setattr(container_mounts, "acquire", acquire)
+    made = _runtime(tmp_path)
+
+    first = made._start()
+    assert made._start() is first
+    assert len(acquired) == 1
+    first_name = made.container_name
+
+    package = tmp_path / "elsewhere" / "partcad-cae-calculix"
+    package.mkdir(parents=True)
+    _loaded(made, ("//calculix", str(package), True))
+    second = made._start()
+
+    assert second is not first
+    assert len(acquired) == 2
+    assert made.container_name != first_name
+    assert any(docker_mount.contains(mount, str(package)) for mount in acquired[1].mounts)
+    assert made._start() is second
+    assert len(acquired) == 2
+
+
 def test_everything_is_writable(tmp_path):
     """Mounting the installation read-only was tried and taken back out.
 
