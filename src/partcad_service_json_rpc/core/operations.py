@@ -7535,17 +7535,27 @@ def cae_render(session, params):
                     if drawn is False:
                         failed.append(where)
                         continue
+                    unread = None
+                    if isinstance(drawn, _Unread):
+                        unread, drawn = drawn, None
                     content = scale = result_path = None
                     if drawn is not None:
                         model_path, extension, scale, result_path, content = drawn
                     else:
-                        if not _said_without_fields(pc, used, impl, where):
-                            failed.append(where)
-                            continue
                         held = os.path.basename(pc.records.model_in(record, "." + extension))
                         handle = pc.records.open_kept(record, held)
                         if handle is None:
-                            pc.logging.error("%s: the run's model is not in its record to draw" % where)
+                            if unread is not None:
+                                pc.logging.error(
+                                    "%s: the run's result cannot be read: %s - and it wrote no model beside it to "
+                                    "draw instead" % (where, unread.reason)
+                                )
+                            else:
+                                pc.logging.error("%s: the run's model is not in its record to draw" % where)
+                            failed.append(where)
+                            continue
+                        if not _said_without_fields(pc, used, impl, where, unread):
+                            handle.close()
                             failed.append(where)
                             continue
                         model_path = os.path.join(directory, "model." + extension)
@@ -7644,8 +7654,9 @@ def _result_drawn(pc, record, used, impl, directory, where, budget, cut):
     try:
         loaded = cae_result.load(data)
     except cae_result.ResultError as e:
-        pc.logging.error("%s: the run's result cannot be drawn: %s" % (where, e))
-        return False
+        # Drawn as a package that has not moved is - from the model beside it,
+        # where there is one - as 'pc cae fea' hands that back ('_Unread').
+        return _Unread(str(e))
     for problem in loaded.problems:
         pc.logging.warning("%s: the run's result: %s" % (where, problem))
     if str(impl.parameters.get("output_format") or "").lower() == "video":
@@ -7677,20 +7688,45 @@ def _result_drawn(pc, record, used, impl, directory, where, budget, cut):
     return model_path, "glb", scale, None, None
 
 
-def _said_without_fields(pc, used, impl, where) -> bool:
-    """Say once that a result holding a coloured model only has no field, range, step or deformation to choose."""
+class _Unread:
+    """A result the record holds that cannot be read: 'reason', the sentence why. Drawn from the model beside it."""
+
+    def __init__(self, reason):
+        self.reason = reason
+
+
+def _said_without_fields(pc, used, impl, where, unread=None) -> bool:
+    """Say once that a result holding a coloured model only has no field, range, step or deformation to choose.
+
+    Or, with 'unread', that the run's result could not be read - why - and that
+    the model beside it is drawn instead, those options with it not used.
+    """
     asked = [key for key in RESULT_OPTIONS if key in used]
-    if asked:
+    options = "%s %s not used" % (", ".join("'--%s'" % key for key in asked), "is" if len(asked) == 1 else "are")
+    if unread is not None:
+        # Why the result is not used has been said by the run ('Shape._model_from_result'); what of what was
+        # asked is not used is this command's to say.
+        if asked:
+            pc.logging.warning(
+                "%s: the run's result cannot be read, so the model it wrote beside it is drawn, and %s"
+                % (where, options)
+            )
+    elif asked:
         pc.logging.warning(
             "%s: this result holds a coloured model and no fields - its solver has not moved onto the result "
-            "record - so %s %s not used"
-            % (where, ", ".join("'--%s'" % key for key in asked), "is" if len(asked) == 1 else "are")
+            "record - so %s" % (where, options)
         )
     if str(impl.parameters.get("output_format") or "").lower() == "video":
-        pc.logging.error(
-            "%s: a video of a result is drawn from its fields, and this result holds a coloured model only: "
-            "ask for a picture ('-t png') or a 'glb'" % where
-        )
+        if unread is not None:
+            pc.logging.error(
+                "%s: a video of a result is drawn from its fields, and this run's result cannot be read: %s"
+                % (where, unread.reason)
+            )
+        else:
+            pc.logging.error(
+                "%s: a video of a result is drawn from its fields, and this result holds a coloured model only: "
+                "ask for a picture ('-t png') or a 'glb'" % where
+            )
         return False
     return True
 

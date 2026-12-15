@@ -110,8 +110,10 @@ def split(data):
         if kind == b"JSON":
             try:
                 document = json.loads(chunk)
-            except ValueError as e:  # Not JSON, or not UTF-8.
-                raise CutError("This result's glTF document is not JSON: %s" % e) from None
+            except (ValueError, RecursionError) as e:  # Not JSON, not UTF-8, or nested past the interpreter's depth.
+                raise CutError(
+                    "This result's glTF document is not JSON: %s" % (str(e)[:80] or type(e).__name__)
+                ) from None
         elif kind == b"BIN\0":
             binary = chunk
         offset += 8 + length

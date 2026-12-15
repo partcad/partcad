@@ -1693,6 +1693,16 @@ def result_module():
     return cae_result
 
 
+def result_problem(data: bytes):
+    """Why the result 'data' cannot be read, or None where it can: what a run that also wrote a model is told."""
+    cae_result = result_module()
+    try:
+        cae_result.load(data)
+    except cae_result.ResultError as e:
+        return str(e)
+    return None
+
+
 # The model an analysis hands back where its implementation wrote a result
 # record and no model of its own: written by PartCAD from the record, in the
 # field and over the range the result says to show by default.

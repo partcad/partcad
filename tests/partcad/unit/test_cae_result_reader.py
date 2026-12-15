@@ -236,3 +236,111 @@ def test_a_field_crossing_every_stop_on_every_edge_holds_no_more_than_the_worst_
     found = _measured(tmp_path, n=200, noisy=True)
     assert found["outcome"] == "drawn"
     assert found["draw"] <= cae_result.MEMORY["DRAW_WORST"] * found["bytes"] + _SLACK
+
+
+# --------------------------------------------------------------------------- #
+# Whatever a result says, reading it is a ResultError or a result (review Y2) #
+# --------------------------------------------------------------------------- #
+
+
+def with_limit():
+    result = small_result()
+    result.limit("von_mises", threshold=50.0, peak=3.0, unit="MPa", name="yield strength")
+    result.step(0, time=0.0)
+    result.default("von_mises", "auto")
+    return result
+
+
+def _held_to_one_error(data):
+    """Reading 'data', and drawing what was read: a ResultError or nothing, never another exception."""
+    try:
+        loaded = cae_result.load(data, name="the record 'fea'")
+        cae_result.coloured(loaded)
+        cae_result.vtu_bytes(loaded)
+    except cae_result.ResultError as e:
+        assert str(e)
+        return str(e)
+    return None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda d: said(d).update(steps=5),
+        lambda d: said(d).update(limits=5),
+        lambda d: said(d).update(steps={}),
+        lambda d: said(d).update(default={"field": []}),
+        lambda d: said(d).update(default={"field": "von_mises", "range": [[1], 2]}),
+        lambda d: said(d)["fields"][0].update(kind=[]),
+        lambda d: said(d)["fields"][0].update(location={}),
+        lambda d: said(d)["fields"][0]["steps"].update({"0": 1.5}),
+        lambda d: d["meshes"][0]["primitives"][0].update(indices=1.0),
+        lambda d: d["meshes"][0]["primitives"][0]["attributes"].update(POSITION=True),
+        lambda d: d["meshes"][0]["primitives"][0].update(attributes=[0]),
+        lambda d: d["accessors"][0].update(count=2.5),
+        lambda d: d["accessors"][0].update(componentType=[5126]),
+        lambda d: d["accessors"][0].update(type={"VEC3": 1}),
+        lambda d: d["bufferViews"][0].update(byteOffset=-4),
+        lambda d: said(d)["limits"][0].update(of=["run"]),
+        lambda d: said(d)["limits"][0].update(bound=["upper"]),
+        lambda d: said(d).update(cells=0.5, corners=[4]),
+    ],
+)
+def test_metadata_of_the_wrong_type_is_said_or_read(change):
+    """The reviewer's list: each was a bare TypeError or KeyError, unhandled in the daemon's RPC."""
+    _held_to_one_error(rewritten(with_limit().glb(), change))
+
+
+def test_json_nested_past_the_interpreter_s_depth_is_a_result_error():
+    """200,000 '[' made a RecursionError in the JSON reader."""
+    nested = b"[" * 200000 + b"]" * 200000
+    data = cae_support.pack_glb({"asset": {"version": "2.0"}}, b"")
+    header = nested + b" " * (-len(nested) % 4)
+    total = 12 + 8 + len(header) + 8
+    import struct
+
+    data = struct.pack("<4sII", b"glTF", 2, total) + struct.pack("<I4s", len(header), b"JSON") + header
+    data += struct.pack("<I4s", 0, b"BIN\0")
+    with pytest.raises(cae_result.ResultError, match="not JSON"):
+        cae_result.load(data)
+
+
+def test_an_unreadable_result_is_said_naming_the_record():
+    with pytest.raises(cae_result.ResultError, match="^the record 'fea': "):
+        cae_result.load(rewritten(with_limit().glb(), lambda d: said(d).update(version=9)), name="the record 'fea'")
+
+
+def _paths(value, path=()):
+    """Every place in a JSON value: a key of a mapping or an index of a list, as a path to it."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            yield path + (key,)
+            yield from _paths(inner, path + (key,))
+    elif isinstance(value, list):
+        for k, inner in enumerate(value[:3]):
+            yield path + (k,)
+            yield from _paths(inner, path + (k,))
+
+
+_REPLACEMENTS = (7, 2.5, "x", [], [1, [2]], {}, {"a": 1}, None, True, False, -1, 10**30)
+
+
+def test_every_key_of_a_result_replaced_by_every_type_is_said_or_read():
+    """A fuzz of what a result says: every key, everywhere, replaced by each JSON type in turn."""
+    data = with_limit().glb()
+    document, binary = cae_section.split(data)
+    paths = [path for path in _paths(document) if path and path[0] in ("meshes", "accessors", "bufferViews", "buffers")]
+    assert len(paths) > 80
+    errors = set()
+    for path in paths:
+        for replacement in _REPLACEMENTS:
+            changed = json.loads(json.dumps(document))
+            inner = changed
+            for key in path[:-1]:
+                inner = inner[key]
+            inner[path[-1]] = replacement
+            said_error = _held_to_one_error(cae_support.pack_glb(changed, binary))
+            if said_error:
+                errors.add(said_error.split(":")[0])
+    # Something was refused, and refused in sentences.
+    assert errors

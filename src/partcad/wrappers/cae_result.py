@@ -132,8 +132,29 @@ def _said(document):
     return partcad.get(RESULT_KEY) if isinstance(partcad, dict) else None
 
 
-def load(data) -> Loaded:
-    """A result record's glTF, read and held to what one may be: a 'Loaded', or ResultError saying why not."""
+def load(data, name=None) -> Loaded:
+    """A result record's glTF, read and held to what one may be: a 'Loaded', or ResultError saying why not.
+
+    Every key is checked for its type where it is read; and this is the one
+    boundary out of the reader - whatever else a file written by somebody else
+    makes it raise (a list where a number goes, JSON nested past the
+    interpreter's depth) is a ResultError too, a sentence naming 'name' (the
+    record, where the caller knows it), never a bare Python exception: a
+    result that cannot be read is that one scenario failing, said.
+    """
+    try:
+        return _load(data)
+    except ResultError as e:
+        if name:
+            raise ResultError("%s: %s" % (name, e)) from None
+        raise
+    except (TypeError, KeyError, IndexError, ValueError, AttributeError, OverflowError, RecursionError) as e:
+        said = "%s cannot be read: %s" % (name or "this result", type(e).__name__)
+        detail = str(e)[:MAX_TEXT]
+        raise ResultError(said + (" (%s)" % detail if detail else "")) from None
+
+
+def _load(data) -> Loaded:
     if len(data) > MAX_BYTES:
         raise ResultError("a result is at most %d bytes, and this one is %d" % (MAX_BYTES, len(data)))
     try:
@@ -149,15 +170,17 @@ def load(data) -> Loaded:
     loaded = Loaded()
 
     def numbers(index, code, what, limit):
+        if not _index(index):
+            raise ResultError("its %s are not an array it holds: %r is no index of one" % (what, index))
         try:
-            accessor = document["accessors"][int(index)]
+            accessor = document["accessors"][index]
             count = int(accessor["count"]) * cae_section._WIDTHS[accessor["type"]]  # pylint: disable=protected-access
         except (KeyError, IndexError, TypeError, ValueError) as e:
             raise ResultError("its %s are not an array it holds: %s" % (what, e)) from None
         if count > limit:
             raise ResultError("its %s are %d numbers, more than a result holds (%d)" % (what, count, limit))
         try:
-            values, _width = cae_section.read_accessor(document, [binary], int(index))
+            values, _width = cae_section.read_accessor(document, [binary], index)
         except cae_section.CutError as e:
             raise ResultError("its %s cannot be read: %s" % (what, e)) from None
         # Already an array of the file's bytes; turned into another only where
@@ -169,7 +192,7 @@ def load(data) -> Loaded:
         )
 
     attributes = (primitive or {}).get("attributes") or {}
-    if "POSITION" not in attributes or primitive.get("indices") is None:
+    if not isinstance(attributes, dict) or "POSITION" not in attributes or primitive.get("indices") is None:
         raise ResultError("it has no surface: no points, or no triangles")
     loaded.points = numbers(attributes["POSITION"], "f", "points", 3 * MAX_POINTS)
     if not loaded.points or len(loaded.points) % 3 or not all(math.isfinite(v) for v in loaded.points):
@@ -186,7 +209,8 @@ def load(data) -> Loaded:
             cells = None
         if cells is not None:
             if (
-                corners not in cae_support.CELL_TETRAHEDRA
+                not _index(corners)
+                or corners not in cae_support.CELL_TETRAHEDRA
                 or len(cells) % corners
                 or (cells and max(cells) >= loaded.count)
             ):
@@ -236,7 +260,11 @@ def load(data) -> Loaded:
         }
     if len(fields) > MAX_FIELDS:
         loaded.problems.append("it holds %d fields; the first %d are read" % (len(fields), MAX_FIELDS))
-    for step in (said.get("steps") or [])[:MAX_STEPS]:
+    steps_said = said.get("steps") or []
+    if not isinstance(steps_said, list):
+        loaded.problems.append("its 'steps' are not a list: what each step is, is not said")
+        steps_said = []
+    for step in steps_said[:MAX_STEPS]:
         number = step.get("step") if isinstance(step, dict) else None
         if isinstance(number, int) and not isinstance(number, bool) and 0 <= number < 10**6:
             kept = {"step": step["step"]}
@@ -246,7 +274,11 @@ def load(data) -> Loaded:
             if isinstance(step.get("mode"), int) and not isinstance(step["mode"], bool) and 0 <= step["mode"] < 10**6:
                 kept["mode"] = step["mode"]
             loaded.steps.append(kept)
-    for limit in (said.get("limits") or [])[:MAX_LIMITS]:
+    limits_said = said.get("limits") or []
+    if not isinstance(limits_said, list):
+        loaded.problems.append("its 'limits' are not a list: no limit is read")
+        limits_said = []
+    for limit in limits_said[:MAX_LIMITS]:
         problem = _limit_problem(limit, loaded.fields)
         if problem is not None:
             loaded.problems.append(problem)
@@ -267,7 +299,7 @@ def load(data) -> Loaded:
             kept["at"] = [float(c) for c in at]
         loaded.limits.append(kept)
     default = said.get("default")
-    if isinstance(default, dict) and default.get("field") in loaded.fields:
+    if isinstance(default, dict) and isinstance(default.get("field"), str) and default["field"] in loaded.fields:
         chosen = _range_of(default.get("range", "auto"))
         loaded.default = {"field": default["field"], "range": chosen if chosen is not None else "auto"}
     if not loaded.fields:
@@ -292,6 +324,11 @@ def _bound_of(limit, peak, threshold):
     return "upper"
 
 
+def _index(value):
+    """Whether 'value' is what a glTF index is: a whole number, not a bool, not negative."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def _finite(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
@@ -306,7 +343,12 @@ def _field_problem(found):
     name = found.get("name")
     if not isinstance(name, str) or not NAME.match(name):
         return "a field's name %r is no name a field is drawn by: left out" % (str(name)[:MAX_TEXT],)
-    if found.get("kind") not in KINDS or found.get("location") not in LOCATIONS:
+    if (
+        not isinstance(found.get("kind"), str)
+        or not isinstance(found.get("location"), str)
+        or found["kind"] not in KINDS
+        or found["location"] not in LOCATIONS
+    ):
         return "field '%s' is of no kind or place a result has: left out" % name
     if not _text(found.get("unit", ""), empty=True) or not _text(found.get("quantity", name), empty=True):
         return "field '%s' says its unit or its quantity in more than a short line: left out" % name
@@ -320,7 +362,7 @@ def _field_problem(found):
 def _limit_problem(limit, fields=None):
     if not isinstance(limit, dict):
         return "a limit is not a mapping: left out"
-    if limit.get("of") == RUN:
+    if limit.get("of") == RUN and isinstance(limit.get("of"), str):
         # Of the run as a whole: no field, and what it is a limit of is its quantity.
         if "field" in limit or not _text(limit.get("quantity")):
             return "a limit of the run says what it is a limit of, and names no field: left out"

@@ -484,3 +484,97 @@ def test_a_peak_on_what_is_drawn_says_nothing_of_where_it_is(valued, answers):
     session, fake, _renders = valued
     _render(session, format="png", scenario="loaded", credit=False)
     assert not [text for text, _role in _rows(answers[0]) if "not on what is drawn" in text]
+
+
+# --- A result that cannot be read (review Y2, Y8) ---------------------------------
+
+
+def _spoil(kept):
+    """The result 'kept' wrote, said to be of a layout this PartCAD does not read: written, and not readable."""
+    path = os.path.join(kept.directory, "result.glb")
+    with open(path, "rb") as f:
+        document, binary = cae_section.split(f.read())
+    document["meshes"][0]["primitives"][0]["extras"]["partcad"]["result"]["version"] = 99
+    with open(path, "wb") as f:
+        f.write(cae_support.pack_glb(document, binary))
+
+
+def _solving(fake, monkeypatch, model, spoiled):
+    """The fixture solver writing its result as values - and its own coloured model where 'model' - spoiling the
+    result of each run 'spoiled(run)' says to."""
+
+    async def run(ctx, impl, script, request, final_filepath):
+        fake.runs += 1
+        if model:
+            with open(final_filepath, "wb") as f:
+                f.write(fake.glb)
+        import record
+
+        kept = record.Record(request)
+        if kept:
+            cube_result(kept)
+            kept.write()
+            if spoiled(fake.runs):
+                _spoil(kept)
+        return {"success": True, "findings": list(fake.findings)}
+
+    monkeypatch.setattr(fake, "run", run)
+
+
+def test_a_result_that_cannot_be_read_fails_its_own_scenario_and_the_others_are_drawn(
+    solver, answers, caplog, monkeypatch
+):
+    """One unreadable result among three scenarios took the whole request, and nothing was written."""
+    session, fake, _renders = solver
+    _solving(fake, monkeypatch, model=False, spoiled=lambda run: run == 1)
+    with caplog.at_level(logging.WARNING):
+        answer = _render(session, format="png", credit=False)
+    assert len(answer["exports"]) == 2 and len(answer["failed"]) == 1
+    # Failed as 'pc cae fea' fails it: no model, and the error says why.
+    assert "result cannot be read" in caplog.text and "layout 99" in caplog.text
+    assert "no model beside it" in caplog.text
+
+
+def test_render_draws_the_model_beside_a_result_it_cannot_read_and_says_why_once(solver, answers, caplog, monkeypatch):
+    session, fake, _renders = solver
+    _solving(fake, monkeypatch, model=True, spoiled=lambda run: True)
+    with caplog.at_level(logging.WARNING):
+        answer = _render(session, format="png", scenario="loaded", credit=False, field="von_mises")
+    assert len(answer["exports"]) == 1 and answer["failed"] == []
+    said = [r.getMessage() for r in caplog.records if "result is not used" in r.getMessage()]
+    assert len(said) == 1
+    assert "cannot be read" in said[0] and "layout 99" in said[0] and "model it wrote beside it" in said[0]
+    unused = [r.getMessage() for r in caplog.records if "'--field' is not used" in r.getMessage()]
+    assert len(unused) == 1 and "the model it wrote beside it is drawn" in unused[0]
+    # Asked again, from the cache: said again, once.
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        _render(session, format="png", scenario="loaded", credit=False)
+    assert len([r for r in caplog.records if "result is not used" in r.getMessage()]) == 1
+    assert all("scale" not in entry["request"] for entry in answers)
+
+
+def test_analyze_hands_back_the_model_beside_a_result_it_cannot_read_and_says_why(solver, caplog, monkeypatch):
+    """What 'pc cae fea' does, and the same as what 'pc cae render' does."""
+    session, fake, _renders = solver
+    _solving(fake, monkeypatch, model=True, spoiled=lambda run: True)
+    with caplog.at_level(logging.WARNING):
+        answer = _analyze(session)
+    assert answer and _model_beside() == fake.glb
+    assert "result is not used - it cannot be read" in caplog.text and "handed back" in caplog.text
+
+
+def test_analyze_with_neither_a_readable_result_nor_a_model_says_why_and_reports_the_findings(
+    solver, caplog, monkeypatch
+):
+    session, fake, _renders = solver
+    _solving(fake, monkeypatch, model=False, spoiled=lambda run: True)
+    fake.findings = [{"severity": "warning", "message": "The part bends a long way under this load."}]
+    with caplog.at_level(logging.WARNING):
+        try:
+            _analyze(session)
+        except Exception as e:  # pylint: disable=broad-except
+            caplog.records.append(logging.makeLogRecord({"msg": str(e)}))
+    said = " ".join(r.getMessage() for r in caplog.records)
+    assert "its result cannot be read" in said and "layout 99" in said and "no model beside it" in said
+    assert "The part bends a long way under this load." in said

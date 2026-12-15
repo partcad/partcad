@@ -4488,24 +4488,40 @@ class Shape(ShapeConfiguration):
         )
         return result
 
-    def _model_from_result(self, record, final_filepath, allowable, analysis) -> None:
-        """Write the model of an analysis from the result its record holds, where there is one and the model is a '.glb'."""
+    def _model_from_result(self, record, final_filepath, allowable, analysis):
+        """Write the model of an analysis from the result its record holds, where there is one and the model is a '.glb'.
+
+        None, or - for a result that cannot be read - the sentence why: the
+        model the run wrote beside it, if it wrote one, is handed back instead,
+        as a package that has not moved hands its back, and that is said once;
+        where it wrote none, the caller's error says why there is no model.
+        """
         data = records.result_of(record)
-        if data is None or not final_filepath.lower().endswith(".glb"):
-            return
+        if data is None:
+            return None
+        if os.path.exists(final_filepath):
+            # It wrote its own model beside the result, which is handed back
+            # as it was; a result it wrote that cannot be read is said.
+            problem = pc_cae.result_problem(data)
+            if problem is not None:
+                pc_logging.warning(
+                    "%s:%s: the %s run's result is not used - it cannot be read: %s - so the model it wrote beside "
+                    "it is handed back" % (self.project_name, self.name, analysis.upper(), problem)
+                )
+            return None
+        if not final_filepath.lower().endswith(".glb"):
+            return None
         try:
             model, problems = pc_cae.write_default_model(data, allowable=allowable)
         except ValueError as e:
-            pc_logging.warning(
-                "%s:%s: the %s run's result cannot be drawn: %s" % (self.project_name, self.name, analysis.upper(), e)
-            )
-            return
+            return str(e)
         for problem in problems:
             pc_logging.warning(
                 "%s:%s: the %s run's result: %s" % (self.project_name, self.name, analysis.upper(), problem)
             )
         with open(final_filepath, "wb") as f:
             f.write(model)
+        return None
 
     async def _analysis_run_async(
         self,
@@ -4671,6 +4687,8 @@ class Shape(ShapeConfiguration):
                     self._record_was_replaced(record.replaced, options_project, format_name, analysis)
                     records.empty(record)
                     swapped = False
+                    # Why the run's result could not be read, where it could not.
+                    result_unread = None
                     # The model goes in the record too, which is the whole answer:
                     # read back, it is put where this call asked for it.
                     held = os.path.basename(records.model_in(record, os.path.splitext(final_filepath)[1]))
@@ -4711,12 +4729,14 @@ class Shape(ShapeConfiguration):
                                 sandbox_note(ctx, impl),
                             )
                         )
-                    if not cached and not os.path.exists(final_filepath) and record.still_there():
+                    if record.still_there():
                         # A solver that wrote its result as values and no model of
                         # its own: the model an analysis hands back - what 'pc cae
                         # fea', the Analysis tabs and a qualification read - is
-                        # coloured by PartCAD from the record.
-                        self._model_from_result(record, final_filepath, allowable, analysis)
+                        # coloured by PartCAD from the record. One that wrote both
+                        # hands back its own, and a result of it that cannot be
+                        # read is said.
+                        result_unread = self._model_from_result(record, final_filepath, allowable, analysis)
                     written = os.path.exists(final_filepath)
                     if written and not cached and not record.still_there():
                         # The record is the implementation's to write, and the
@@ -4770,6 +4790,17 @@ class Shape(ShapeConfiguration):
                             record, kept, records.kept_by(options_project, format_name, output.CAE)
                         )
 
+        if not written and result_unread is not None:
+            # A result that cannot be read and no model beside it: the findings
+            # are the run's all the same, and the error says why there is none.
+            output.report_messages(result, "%s:%s" % (self.project_name, self.name))
+            findings = pc_cae.normalize_findings(result.get("findings") or [])
+            if findings:
+                pc_logging.warning(pc_cae.findings_report("%s:%s" % (self.project_name, self.name), analysis, findings))
+            raise Exception(
+                "%s produced no model for %s:%s: its result cannot be read - %s - and it wrote no model beside it"
+                % (analysis.upper(), self.project_name, self.name, result_unread)
+            )
         if not written:
             # The meta-wrapper reports what the script returned and does not look
             # at the path, so "success" alone is the script's word for it. This
