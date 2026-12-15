@@ -50,15 +50,19 @@ def stdout_is_a_document(args) -> bool:
     until there is a renderer -- comes before the subcommand could say
     otherwise. So it is read off the arguments as given, like
     'plain_output_requested', and the whole command logs plain lines on stderr.
+
+    A ``--`` ends the options of the command it is given to and no other: one
+    before ``open`` is the root's, and open's own options still follow it
+    (``pc --threads-max 1 -- ide open --json``); only one after ``open`` makes
+    a ``--json`` behind it an argument.
     """
-    words = []
-    for arg in args:
-        if arg == "--":
-            break
-        words.append(arg)
+    words = list(args)
     if "open" not in words:
         return False
-    return "--json" in words[words.index("open") + 1 :]
+    after = words[words.index("open") + 1 :]
+    if "--" in after:
+        after = after[: after.index("--")]
+    return "--json" in after
 
 
 class Loader(click.RichGroup):

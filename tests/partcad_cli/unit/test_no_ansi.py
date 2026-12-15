@@ -197,6 +197,8 @@ def test_a_command_writes_plain(fake_commands, click_runner: CliRunner, monkeypa
         # '--json' that is not open's.
         (["lint", "--json", "open.py"], False),
         (["ide", "open", "x.step", "--", "--json"], False),
+        # A '--' before the subcommand is the root's: open's options still follow it.
+        (["--threads-max", "1", "--", "ide", "open", "--json", "x.step"], True),
     ],
 )
 def test_stdout_is_a_document(args, expected) -> None:
