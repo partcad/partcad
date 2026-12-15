@@ -1448,10 +1448,14 @@ Each stage starts when the review of the one before it says so.
 ## 18. Open questions
 
 The six this section held were answered as it recommended - an approval without comment is an answer - and are
-decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). One is open, for the owner once stage 3 is in:
+decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). Two are open, for the owner:
 
 - **Whether a run that failed leaves a record that can be exported.** It keeps nothing today: `pc cae export` and
   `pc qual sim export` say "1 run(s) could not be exported" and write nothing of it - and the deck and the solver's log
   of a run that failed are exactly what a person wants to read (found in stage 3 part B, where CalculiX's CFD fails as
   its README says). Not built: what a failed run's record would be, how long it is kept and whether it is cached are
   the question.
+- **Whether a sandbox container is given the CA of a TLS-intercepting proxy.** Behind one, `pip` inside the `docker`
+  sandbox fails certificate checks, and PartCAD has no way to hand the container the host's CA bundle (seen while
+  verifying stage 5; worked around there with images rebuilt to carry one). Not built: whether it should, from
+  where - a setting, the host's own bundle - and whether that belongs in the container's identity are the question.
