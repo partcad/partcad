@@ -767,12 +767,20 @@ def test_reports_are_spaced_out_but_the_end_is_always_said(daemon):
     _streaming(daemon, PULL)
     # One reading per event about a layer to fetch, of which PULL has twelve.
     readings = iter([0.0, 0.1, 0.2, 0.49, 0.5, 0.6, 0.99, 1.0, 1.2, 1.4, 1.5, 1.6])
-    seen = []
-    containers._pull_reporting(daemon, IMAGE, seen.append, clock=lambda: next(readings))
-    # The first, then each at or past half a second since the last one said --
-    # 0.49 is not, 0.5 is -- and the end.
-    assert len(seen) == 5
-    assert [status.finished for status in seen] == [False, False, False, False, True]
+    now = [None]
+
+    def clock():
+        now[0] = next(readings)
+        return now[0]
+
+    reported_at = []
+    containers._pull_reporting(
+        daemon, IMAGE, lambda status: reported_at.append("end" if status.finished else now[0]), clock=clock
+    )
+    # The first, then each reading at or past half a second since the last one
+    # reported -- 0.49 is not, 0.5 is -- and the end. Which readings, and not
+    # only how many: a spacing of 0.49 would give as many reports, at others.
+    assert reported_at == [0.0, 0.5, 1.0, 1.5, "end"]
 
 
 def test_a_pull_that_stops_part_of_the_way_ends_its_reports_without_calling_them_done(daemon, monkeypatch):
