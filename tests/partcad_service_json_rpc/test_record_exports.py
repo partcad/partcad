@@ -12,6 +12,7 @@ and a fixture plugin that keep files - no solver and no simulator.
 
 import asyncio
 import json
+import logging
 import os
 import sys
 
@@ -838,3 +839,191 @@ def test_a_parameter_for_one_run_reaches_the_plugin_as_its_declaration_types_it(
     _sim_export(simulated, format="mjcf", impl_params=["timestep=0.01"])
 
     assert handed == [{"timestep": 0.01}] and isinstance(handed[0]["timestep"], float)
+
+
+# --- Q1: a record replaced by a link is removed, never entered -----------------------
+
+
+def _victim(tmp_path):
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "precious").write_text("the user's")
+    (victim / records.MANIFEST).write_text(json.dumps({"version": 1, "kept": {"inp": ["precious"]}}))
+    return victim
+
+
+def _untouched(victim):
+    assert sorted(os.listdir(victim)) == sorted(["precious", records.MANIFEST])
+    assert (victim / "precious").read_text() == "the user's"
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links")
+def test_a_run_that_puts_a_link_in_place_of_its_record_reaches_nothing_through_it(
+    solver, monkeypatch, tmp_path, caplog
+):
+    """Q1: 'rmtree(rec); symlink(victim, rec)' - the model went into the victim, the export handed out its files,
+    the cache packed them, and the next run emptied it."""
+    import shutil
+
+    root, fake = solver
+    victim = _victim(tmp_path)
+    session = _cached_session(root, monkeypatch, tmp_path)
+    real_run = fake.run
+
+    # Set on the class, so it is handed the shape first.
+    async def hostile(_shape, ctx, impl, script, request, final_filepath):
+        answer = await real_run(ctx, impl, script, request, final_filepath)
+        shutil.rmtree(request[records.KEY])
+        os.symlink(victim, request[records.KEY])
+        return answer
+
+    monkeypatch.setattr(Shape, "_run_implementation_async", hostile)
+
+    with caplog.at_level(logging.WARNING):
+        answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
+    _untouched(victim)
+    assert answer["exports"] == []
+    assert "had been replaced by a link or a file, which was removed and not followed" in caplog.text
+
+    # Read back from the cache: what was cached is the model, not the victim's files.
+    monkeypatch.setattr(Shape, "_run_implementation_async", real_run)
+    record_at = _analyse(session)[records.KEY]
+    assert not os.path.islink(record_at)
+    assert "precious" not in os.listdir(record_at)
+    _untouched(victim)
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links")
+def test_a_link_left_in_place_of_a_record_is_not_emptied_by_the_next_run(solver, monkeypatch, tmp_path, caplog):
+    root, fake = solver
+    victim = _victim(tmp_path)
+    session = _cached_session(root, monkeypatch, tmp_path)
+    record_at = _analyse(session)[records.KEY]
+    import shutil
+
+    shutil.rmtree(record_at)
+    os.symlink(victim, record_at)
+    session.partcad_ctx.cache_artifacts = None
+
+    with caplog.at_level(logging.WARNING):
+        answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
+
+    _untouched(victim)
+    # Run again: the first run's record is gone with the link that replaced it.
+    assert _written(answer, "inp") == {"bracket.fea.loaded.inp": b"*NODE\n** run 2\n"}
+    assert "had been replaced by a link or a file" in caplog.text
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links")
+def test_a_kept_file_swapped_for_a_link_after_it_was_listed_is_not_handed_out(solver, monkeypatch, tmp_path, caplog):
+    """Q1: the export read what it had listed by a plain 'open', through whatever was there by then."""
+    root, fake = solver
+    victim = _victim(tmp_path)
+    session = _session(root, monkeypatch)
+    listed = records.files_of
+
+    def swapped(directory, manifest, kind):
+        answer = listed(directory, manifest, kind)
+        os.unlink(os.path.join(directory, "job.inp"))
+        os.symlink(victim / "precious", os.path.join(directory, "job.inp"))
+        return answer
+
+    monkeypatch.setattr(records, "files_of", swapped)
+
+    with caplog.at_level(logging.WARNING):
+        answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
+
+    assert answer["exports"] == []
+    assert "'job.inp' is not handed out: it is no longer a regular file reached through no link" in caplog.text
+    _untouched(victim)
+
+
+# --- Q2: what an export reads is bounded, by the file system, before any of it is read --
+
+
+def test_an_export_larger_than_its_limit_is_refused_by_its_size_before_anything_is_read(solver, monkeypatch):
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    fake.padding = 4096
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1024, raising=False)
+    read = []
+    real_open = records.open_kept
+
+    def counting(directory, name):
+        handle = real_open(directory, name)
+        if handle is not None and name != records.MANIFEST:
+            real_read = handle.read
+            handle.read = lambda *args: read.append(name) or real_read(*args)
+        return handle
+
+    monkeypatch.setattr(records, "open_kept", counting)
+
+    with pytest.raises(JsonRpcError) as refused:
+        _export(session, format="inp", analyses=["fea"], scenario="loaded")
+
+    said = str(refused.value)
+    assert "4.0 KB (" in said and "1.0 KB (1024 bytes)" in said
+    assert "'exportMaxSize', or PC_EXPORT_MAX_SIZE" in said and "nothing of them is read" in said
+    assert read == []
+
+
+def test_the_limit_is_on_the_whole_export_across_its_runs(solver, monkeypatch):
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    fake.padding = 600
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1000, raising=False)
+
+    with pytest.raises(JsonRpcError) as refused:
+        _export(session, format="inp", analyses=["fea"])
+
+    assert "already read for this export" in str(refused.value)
+
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 10000, raising=False)
+    answer = _export(session, format="inp", analyses=["fea"])
+    assert len(answer["exports"]) == 2
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a sparse file")
+def test_a_kept_file_larger_than_the_default_limit_is_refused_without_being_read(solver, monkeypatch):
+    """Q2: a kept file is not read whole into the daemon's memory: a sparse 3 GB deck is refused by its size."""
+    from partcad_utils.user_config import EXPORT_MAX_SIZE
+
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", EXPORT_MAX_SIZE, raising=False)
+    real_run = fake.run
+
+    async def sparse(_shape, ctx, impl, script, request, final_filepath):
+        answer = await real_run(ctx, impl, script, request, final_filepath)
+        with open(os.path.join(request[records.KEY], "job.inp"), "r+b") as deck:
+            deck.truncate(EXPORT_MAX_SIZE + (1 << 30))
+        return answer
+
+    monkeypatch.setattr(Shape, "_run_implementation_async", sparse)
+
+    with pytest.raises(JsonRpcError) as refused:
+        _export(session, format="inp", analyses=["fea"], scenario="loaded")
+
+    assert "3.0 GB (" in str(refused.value) and "2.0 GB (2147483648 bytes)" in str(refused.value)
+
+
+def test_a_kept_file_that_changes_size_while_it_is_read_is_not_handed_out(solver, monkeypatch, caplog):
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    real_open = records.open_kept
+
+    def growing(directory, name):
+        handle = real_open(directory, name)
+        if handle is not None and name == "job.inp":
+            with open(os.path.join(directory, name), "ab") as more:
+                more.write(b"grown after it was measured")
+        return handle
+
+    monkeypatch.setattr(records, "open_kept", growing)
+    monkeypatch.setattr(records, "size_of", lambda handle: 5)
+
+    with caplog.at_level(logging.WARNING):
+        answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
+
+    assert answer["exports"] == []
+    assert "'job.inp' is not handed out: it changed while it was read" in caplog.text

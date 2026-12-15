@@ -89,7 +89,6 @@ import copy
 import hashlib
 import os
 import re
-import shutil
 import typing
 
 from partcad_utils import timeouts
@@ -601,7 +600,10 @@ def run_directory(ctx, object_name: str, simulation_name: str) -> str:
     """
     digest = hashlib.sha256(("%s\0%s" % (object_name, simulation_name)).encode("utf-8")).hexdigest()[:16]
     directory = os.path.join(ctx.user_config.internal_state_dir, "simulate", digest)
-    os.makedirs(directory, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.dirname(directory)), exist_ok=True)
+    # Not the directory itself: the caller empties it through no link, and
+    # says so where a link or a file was in its place ('records.empty') - the
+    # plugin's container has the state directory mounted.
     return directory
 
 
@@ -968,7 +970,7 @@ async def run_async(
             # whoever opens the directory as what this run produced. That
             # includes last run's pictures, which would otherwise be reported as
             # this run's when the plugin draws none.
-            _empty(directory)
+            _replaced(_empty(directory), object_name, declaration, impl)
 
             # The pictures to ask for, and the video. Part of the question, so
             # that a scene looked at from somewhere else -- or a video wanted
@@ -1001,7 +1003,7 @@ async def run_async(
             ran = result.result is None
             if result.result is None:
                 # Whatever a failed restore managed to write is not this run's.
-                _empty(directory)
+                _replaced(_empty(directory), object_name, declaration, impl)
                 scene_file = await _export_scene_async(ctx, scene, impl, directory)
                 result.result = await _run_plugin_async(
                     ctx,
@@ -1016,6 +1018,9 @@ async def run_async(
                     # Only when there are any: a run with none is asked as it always was.
                     **({"impl_params": run_params} if run_params else {}),
                 )
+                # The plugin may have put a link in the place of its directory:
+                # removed, never entered, before anything is read or stored.
+                _replaced(records.make_record(directory), object_name, declaration, impl)
                 # Only an answer is remembered: a run that failed raised above.
                 await cache_artifacts.store_async(cache, artifact, result.result, directory=directory)
             # Restored or run, the pictures and the video are files in the
@@ -1137,10 +1142,19 @@ async def question_key_async(ctx, shape, kind: str, declaration: SimulationDecla
     return artifact.get() if artifact is not None else None
 
 
-def _empty(directory: str) -> None:
-    """Leave 'directory' there and empty."""
-    shutil.rmtree(directory, ignore_errors=True)
-    os.makedirs(directory, exist_ok=True)
+def _empty(directory: str) -> bool:
+    """Leave 'directory' there and empty, through no link ('records.empty'): True where a link or a file was in its place."""
+    return records.empty(directory)
+
+
+def _replaced(replaced: bool, object_name: str, declaration, impl) -> None:
+    """Say that a run's directory had something other than a directory in its place, which is gone."""
+    if replaced:
+        pc_logging.warning(
+            "%s: the simulation '%s': the run directory of '%s:%s' had been replaced by a link or a file, which was "
+            "removed and not followed: the run keeps nothing of what was there"
+            % (object_name, declaration.name, impl.project.name, impl.format_name)
+        )
 
 
 def _scene_export(ctx, scene, impl, directory: str):

@@ -4335,7 +4335,7 @@ class Shape(ShapeConfiguration):
                         implementation,
                         where=getattr(project, "config_dir", ""),
                     )
-                    records.empty(record)
+                    self._record_was_replaced(records.empty(record), options_project, format_name, analysis)
                     # The model goes in the record too, which is the whole answer:
                     # read back, it is put where this call asked for it.
                     held = os.path.basename(records.model_in(record, os.path.splitext(final_filepath)[1]))
@@ -4378,8 +4378,12 @@ class Shape(ShapeConfiguration):
                         )
                     written = os.path.exists(final_filepath)
                     if written and not cached:
-                        # Into the record without following whatever the
-                        # implementation left where it goes ('records.put').
+                        # The record is the implementation's to write, and it
+                        # may have put a link in its place: removed, never
+                        # entered ('records.make_record'). Then the model goes
+                        # in without following whatever is where it goes
+                        # ('records.put').
+                        self._record_was_replaced(records.make_record(record), options_project, format_name, analysis)
                         records.put(record, held, final_filepath)
                         # Only an answer is remembered: everything that failed has
                         # raised by now (see 'partcad.cache_artifacts'). The model
@@ -4454,6 +4458,15 @@ class Shape(ShapeConfiguration):
             # condition landed, not handed a BREP of every port outline.
             "boundary": [{key: value for key, value in record.items() if key != "sketch"} for record in boundary],
         }
+
+    def _record_was_replaced(self, replaced: bool, options_project, format_name: str, analysis: str) -> None:
+        """Say that an analysis's record had something other than a directory in its place, which is gone."""
+        if replaced:
+            pc_logging.warning(
+                "%s:%s: the %s record of '%s:%s' had been replaced by a link or a file, which was removed and not "
+                "followed: the run keeps nothing of what was there"
+                % (self.project_name, self.name, analysis.upper(), options_project.name, format_name)
+            )
 
     def _analysis_stated(self, ctx, format_name: str, project, kwargs: dict) -> set:
         """The analysis parameters something other than the implementation states: the package, the object, the run.

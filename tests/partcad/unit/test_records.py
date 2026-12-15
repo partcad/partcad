@@ -156,7 +156,10 @@ def test_an_analysis_record_is_one_directory_per_run_and_per_package(tmp_path):
     assert one == records.analysis_directory(ctx, "//:bracket", "fea", "loaded", "//:fea", where="/a")
     assert one != records.analysis_directory(ctx, "//:bracket", "fea", "light", "//:fea", where="/a")
     assert one != records.analysis_directory(ctx, "//:bracket", "fea", "loaded", "//:fea", where="/b")
-    assert os.path.isdir(one) and os.path.dirname(one) == os.path.join(str(tmp_path), "analyze")
+    assert os.path.dirname(one) == os.path.join(str(tmp_path), "analyze")
+    # Not made: the run empties it through no link and says if a link was there ('records.empty').
+    assert not os.path.exists(one)
+    assert records.empty(one) is False and os.path.isdir(one)
 
 
 # --- The verdicts: the solver packages' own findings, one implementation of each ---

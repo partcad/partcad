@@ -1262,7 +1262,10 @@ Object commands
   and every type is refused: its record is the model alone, which is what an implementation written before
   records leaves -- the solver packages of the public index declare theirs as each is updated. An export judges
   nothing, so a finding of the analysis does not make it exit non-zero; a scenario that could not be run does,
-  once what the others kept is written, since what was asked for is then missing.
+  once what the others kept is written, since what was asked for is then missing. The daemon reads what it hands
+  out into its memory to send it, so one export -- every file of every run it covers, ``pc qual sim export``
+  alike -- is bounded by ``exportMaxSize`` (``PC_EXPORT_MAX_SIZE``, 2 GB unless set): an export over it is
+  refused by its size, which the file system is asked before anything is read, naming the size and the setting.
 
   .. _cae-params:
 

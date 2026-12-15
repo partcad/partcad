@@ -79,7 +79,7 @@ def test_a_manifest_that_is_not_one_keeps_nothing_and_says_why(tmp_path, content
 
 def test_a_manifest_that_is_not_json_keeps_nothing(tmp_path):
     (tmp_path / records.MANIFEST).write_text("{")
-    assert "is not JSON" in records.read(str(tmp_path))["problem"]
+    assert "cannot be read as a manifest" in records.read(str(tmp_path))["problem"]
 
 
 def test_a_manifest_too_large_keeps_nothing(tmp_path):
@@ -535,3 +535,158 @@ def test_several_kept_files_are_each_written_under_its_own_name(tmp_path):
         "whole": True,
         "files": [("a.inp", "a.inp"), ("b.inp", "b.inp")],
     }
+
+
+# --- Q1: the record's own place, and the directory of records, are never followed ---
+
+
+def _victim(tmp_path):
+    """A directory of this machine's, with a file in it, that a record must never reach."""
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "precious").write_text("the user's")
+    (victim / records.MANIFEST).write_text(json.dumps({"version": 1, "kept": {"txt": ["precious"]}}))
+    return victim
+
+
+def _linked_record(tmp_path, linked):
+    """'state/analyze/<hash>' with 'linked' ('record' or 'records') a link to a victim directory."""
+    victim = _victim(tmp_path)
+    analyze = tmp_path / "state" / "analyze"
+    if linked == "records":
+        analyze.parent.mkdir(parents=True)
+        os.symlink(victim, analyze)
+        os.makedirs(victim / "h", exist_ok=True)
+        (victim / "h" / "precious").write_text("the user's")
+        (victim / "h" / records.MANIFEST).write_text(json.dumps({"version": 1, "kept": {"txt": ["precious"]}}))
+    else:
+        analyze.mkdir(parents=True)
+        os.symlink(victim, analyze / "h")
+    return victim, analyze / "h"
+
+
+def _untouched(victim):
+    assert (victim / "precious").read_text() == "the user's"
+    assert (victim / records.MANIFEST).exists()
+    if (victim / "h").exists():
+        assert (victim / "h" / "precious").read_text() == "the user's"
+
+
+@needs_links
+@pytest.mark.parametrize("linked", ["record", "records"])
+def test_a_record_replaced_by_a_link_is_read_as_no_record(tmp_path, linked):
+    """Q1: 'rmtree(rec); symlink(victim, rec)' - the manifest handed out the victim's files."""
+    victim, rec = _linked_record(tmp_path, linked)
+
+    manifest = records.read(str(rec))
+
+    assert manifest["kept"] == {}
+    assert records.files_of(str(rec), {"kept": {"txt": ["precious"]}}, "txt")[0] == []
+    assert records.open_kept(str(rec), "precious") is None
+    assert records.read_kept(str(rec), "precious") is None
+    assert records.regular_files(str(rec)) == []
+    _untouched(victim)
+
+
+@needs_links
+@pytest.mark.parametrize("linked", ["record", "records"])
+def test_emptying_a_record_replaced_by_a_link_removes_the_link_and_empties_nothing_else(tmp_path, linked):
+    """Q1: the next run emptied the victim, as the record it was linked in place of."""
+    victim, rec = _linked_record(tmp_path, linked)
+
+    assert records.empty(str(rec)) is True
+
+    _untouched(victim)
+    assert not os.path.islink(rec) and not os.path.islink(rec.parent)
+    assert os.listdir(rec) == []
+    # A real record, emptied, is not a replaced one.
+    (rec / "x").write_text("x")
+    assert records.empty(str(rec)) is False
+    assert os.listdir(rec) == []
+
+
+@needs_links
+@pytest.mark.parametrize("linked", ["record", "records"])
+def test_the_model_is_not_written_through_a_record_replaced_by_a_link(tmp_path, linked):
+    """Q1: the model went into the victim through the linked record."""
+    victim, rec = _linked_record(tmp_path, linked)
+    model = tmp_path / "model.glb"
+    model.write_bytes(b"glTF")
+
+    with pytest.raises(OSError):
+        records.put(str(rec), "partcad-model.glb", str(model))
+    _untouched(victim)
+    assert not (victim / "partcad-model.glb").exists()
+
+    # Made a record again - the link removed - it is written into the record.
+    assert records.make_record(str(rec)) is True
+    records.put(str(rec), "partcad-model.glb", str(model))
+    assert (rec / "partcad-model.glb").read_bytes() == b"glTF"
+    _untouched(victim)
+    assert not (victim / "partcad-model.glb").exists()
+
+
+@needs_links
+def test_a_file_in_the_place_of_a_record_is_replaced_by_one(tmp_path):
+    analyze = tmp_path / "state" / "analyze"
+    analyze.mkdir(parents=True)
+    (analyze / "h").write_text("not a directory")
+
+    assert records.make_record(str(analyze / "h")) is True
+    assert os.path.isdir(analyze / "h") and os.listdir(analyze / "h") == []
+    assert records.make_record(str(analyze / "h")) is False
+
+
+@needs_links
+@pytest.mark.parametrize("linked", ["record", "records"])
+def test_a_record_replaced_by_a_link_is_not_cached(tmp_path, linked):
+    """Q1: the cache packed what the link pointed at, and handed it back as the run's."""
+    import asyncio
+    import types
+
+    from partcad.cache import Cache
+    from partcad.cache_hash import CacheHash
+
+    victim, rec = _linked_record(tmp_path, linked)
+    cache = Cache(
+        "artifacts",
+        types.SimpleNamespace(
+            cache=True,
+            internal_state_dir=str(tmp_path / "cache-state"),
+            cache_min_entry_size=1,
+            cache_max_entry_size=64 * 1024 * 1024,
+        ),
+    )
+    key = CacheHash("analysis", cache=True)
+    key.add_string("a run")
+
+    asyncio.run(cache_artifacts.store_async(cache, key, {"success": True}, directory=str(rec)))
+    os.unlink(rec if linked == "record" else rec.parent)
+    os.makedirs(rec)
+    restored = asyncio.run(cache_artifacts.restore_async(cache, key, directory=str(rec)))
+
+    assert "precious" not in os.listdir(rec)
+    assert restored is None or "precious" not in str(restored)
+    _untouched(victim)
+
+
+# --- Q4: whatever reading the manifest raises, the record keeps nothing -------------
+
+
+def test_a_manifest_nested_past_what_json_reads_keeps_nothing_and_says_why(tmp_path):
+    """Q4: '[' * 200000 raised RecursionError out of 'records.read', and failed the analysis."""
+    (tmp_path / records.MANIFEST).write_text("[" * 200000)
+
+    read = records.read(str(tmp_path))
+
+    assert read["kept"] == {}
+    assert "cannot be read as a manifest" in read["problem"]
+
+
+def test_a_manifest_that_is_not_utf8_keeps_nothing(tmp_path):
+    (tmp_path / records.MANIFEST).write_bytes(b'{"kept": {"x": ["\xff"]}}')
+
+    read = records.read(str(tmp_path))
+
+    assert read["kept"] == {}
+    assert "cannot be read as a manifest" in read["problem"]

@@ -113,6 +113,7 @@ import json
 import os
 import secrets
 import shutil
+import stat
 import tarfile
 from typing import Iterable, Optional
 
@@ -429,15 +430,17 @@ def _relocate(value, old: str, new: str):
 
 
 def _directory_files(directory: str) -> list:
-    """Every regular file under 'directory', relative to it, in a stable order."""
-    found = []
-    for root, dirs, files in os.walk(directory):
-        dirs.sort()
-        for filename in sorted(files):
-            path = os.path.join(root, filename)
-            if os.path.isfile(path) and not os.path.islink(path):
-                found.append(os.path.relpath(path, directory).replace(os.sep, "/"))
-    return found
+    """Every regular file under 'directory', relative to it, in a stable order.
+
+    A run's directory is a record ('partcad.records'), written into by code
+    PartCAD does not trust: it is walked, and every file of it read, through no
+    link at any step - its own place included, which an implementation in a
+    container that has the state directory mounted can replace with a link to
+    anywhere on this machine.
+    """
+    from . import records
+
+    return records.regular_files(directory)
 
 
 def _limit(cache) -> int:
@@ -455,12 +458,14 @@ def entry_limit(cache) -> tuple:
 
 def directory_size(directory: str) -> int:
     """How many bytes the regular files under 'directory' hold: what storing it whole would pack."""
+    from . import records
+
     total = 0
     for relative in _directory_files(directory):
-        try:
-            total += os.lstat(os.path.join(directory, relative)).st_size
-        except OSError:
-            pass
+        handle = records.open_file(directory, relative)
+        if handle is not None:
+            with handle:
+                total += records.size_of(handle)
     return total
 
 
@@ -489,10 +494,23 @@ def _add_members(tar, result: dict, files: dict, directory: Optional[str], only=
     for role, path in sorted(files.items()):
         tar.add(path, arcname=_FILES_PREFIX + role, recursive=False)
     if directory:
+        from . import records
+
         for relative in _directory_files(directory):
             if only is not None and relative not in only:
                 continue
-            tar.add(os.path.join(directory, relative), arcname=_DIRECTORY_PREFIX + relative, recursive=False)
+            handle = records.open_file(directory, relative)
+            if handle is None:
+                # Gone, or no longer a regular file reached through no link,
+                # since the directory was listed: not this run's to store.
+                continue
+            with handle:
+                status = os.fstat(handle.fileno())
+                info = tarfile.TarInfo(_DIRECTORY_PREFIX + relative)
+                info.size = status.st_size
+                info.mtime = int(status.st_mtime)
+                info.mode = stat.S_IMODE(status.st_mode)
+                tar.addfile(info, handle)
 
 
 def _open_entry(data: bytes):

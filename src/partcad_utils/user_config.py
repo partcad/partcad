@@ -558,6 +558,7 @@ OPTION_KEYS = (
     "cacheS3MinBuildTime",
     "cacheDependenciesIgnore",
     "cacheBypass",
+    "exportMaxSize",
     "fileFingerprintSampleSize",
     "pythonSandbox",
     "pythonSandboxZygote",
@@ -689,6 +690,10 @@ THREADS_MAX_MINIMUM = 4
 # and half of the largest file read whole for it ('fileFingerprintSampleSize',
 # read by 'partcad.cache_hash.file_fingerprint').
 FILE_FINGERPRINT_SAMPLE_SIZE = 64 * 1024
+
+
+# The default of 'exportMaxSize'.
+EXPORT_MAX_SIZE = 2 * 1024 * 1024 * 1024
 
 
 def positive_int_or(value, default):
@@ -1083,6 +1088,9 @@ class UserConfig(vyper.Vyper):
         # again from its sub-assemblies on every run.
         self.set_default("cacheFilesMaxEntrySize", 50 * 1024 * 1024)
         self.set_default("cacheFilesMinEntrySize", 100)
+        # What one 'pc cae export' or 'pc qual sim export' may hand out, in
+        # bytes: the daemon reads the files into its memory to send them.
+        self.set_default("exportMaxSize", EXPORT_MAX_SIZE)
         # How long a shape has to have taken to build before a tier keeps it,
         # in seconds (see 'Shape.get_wrapped', 'CacheBackend.min_build_seconds').
         # Below it, reading the entry back costs about what building it again
@@ -1272,6 +1280,16 @@ class UserConfig(vyper.Vyper):
         # default: 50*1024*1024 (50MB)
         self.bind_env("cacheFilesMaxEntrySize", "PC_CACHE_FILES_MAX_ENTRY_SIZE")
         self.cache_max_entry_size = self.get_int("cacheFilesMaxEntrySize")
+
+        # option: exportMaxSize
+        # description: the most one 'pc cae export' or 'pc qual sim export' hands
+        #              out, in bytes, all its files together. The daemon reads
+        #              them into its memory to send them, so an export over it is
+        #              refused, with its size, before any of it is read.
+        # values: >0
+        # default: 2*1024*1024*1024 (2GB)
+        self.bind_env("exportMaxSize", "PC_EXPORT_MAX_SIZE")
+        self.export_max_size = positive_int_or(self.get("exportMaxSize"), EXPORT_MAX_SIZE)
 
         # option: cacheFilesMinEntrySize
         # description: the minimum size of a single file cache entry (except test results) in bytes

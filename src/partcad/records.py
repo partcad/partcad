@@ -183,7 +183,7 @@ def read(directory) -> dict:
         return {"kept": {}}
     data = read_kept(directory, MANIFEST, limit=MANIFEST_LIMIT)
     if data is None:
-        if _lexists(os.path.join(directory, MANIFEST)):
+        if _status(directory, MANIFEST, link=True) is not None:
             return {
                 "kept": {},
                 "problem": "its '%s' is not a regular file of at most %d bytes" % (MANIFEST, MANIFEST_LIMIT),
@@ -191,9 +191,15 @@ def read(directory) -> dict:
         return {"kept": {}}
     try:
         manifest = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as e:
-        return {"kept": {}, "problem": "its '%s' is not JSON: %s" % (MANIFEST, e)}
-    reason = _manifest_problem(manifest)
+        reason = _manifest_problem(manifest)
+    except Exception as e:  # pylint: disable=broad-except
+        # Whatever reading it raises - not UTF-8, not JSON, nested deeper than
+        # the parser recurses (a RecursionError on '[[[...') - it keeps nothing,
+        # and the run's own answer stands.
+        return {
+            "kept": {},
+            "problem": "its '%s' cannot be read as a manifest: %s" % (MANIFEST, str(e) or type(e).__name__),
+        }
     if reason is not None:
         return {"kept": {}, "problem": "its '%s' %s" % (MANIFEST, reason)}
     return {**manifest, "kept": {kind: list(names) for kind, names in manifest.get("kept", {}).items()}}
@@ -246,52 +252,176 @@ def _is_link(status) -> bool:
     return stat.S_ISLNK(status.st_mode) or bool(getattr(status, "st_file_attributes", 0) & _REPARSE_POINT)
 
 
-def _lexists(path) -> bool:
+# How far above a record the directory PartCAD trusts is: the state directory,
+# '<state>/analyze/<record>' ('analysis_directory') or '<state>/simulate/<run>'
+# ('simulation.run_directory'). The two parts below it are reached one at a
+# time through no link: an implementation run in a container that has the state
+# directory mounted can replace its record - or the directory of records - with
+# a link to anywhere on this machine, and PartCAD would then empty, read and
+# cache whatever that link points at.
+_RECORD_DEPTH = 2
+
+
+class NotARecord(OSError):
+    """The record's directory, or the one above it, is not a directory reached through no link."""
+
+
+def _record_parts(directory):
+    """'(trusted directory, [the parts below it])' for the record 'directory'."""
+    parts = []
+    above = os.path.abspath(directory)
+    for _ in range(_RECORD_DEPTH):
+        above, part = os.path.split(above)
+        parts.insert(0, part)
+    return above, parts
+
+
+def _open_record(directory, make=False):
+    """The record 'directory' opened as a directory, each part below the trusted one reached through no link.
+
+    'make' makes what is missing and replaces what is no directory - a link is
+    removed, never entered - and answers '(descriptor, replaced)'; without it a
+    part that is missing or no directory raises NotARecord. POSIX only
+    ('_BY_DIRECTORY').
+    """
+    above, parts = _record_parts(directory)
+    if make:
+        # The state directory, which is this machine's and trusted.
+        os.makedirs(above, exist_ok=True)
+    at = os.open(above, os.O_RDONLY | _DIRECTORY)
+    replaced = False
     try:
-        os.lstat(path)
-    except OSError:
-        return False
+        for part in parts:
+            if make:
+                try:
+                    status = os.stat(part, dir_fd=at, follow_symlinks=False)
+                except FileNotFoundError:
+                    status = None
+                if status is not None and not stat.S_ISDIR(status.st_mode):
+                    os.unlink(part, dir_fd=at)
+                    replaced, status = True, None
+                if status is None:
+                    try:
+                        os.mkdir(part, 0o755, dir_fd=at)
+                    except FileExistsError:
+                        pass
+            try:
+                below = os.open(part, os.O_RDONLY | _DIRECTORY | _NOFOLLOW, dir_fd=at)
+            except OSError as e:
+                raise NotARecord(e.errno, "%s is not a directory reached through no link" % os.path.join(above, part))
+            os.close(at)
+            at = below
+            above = os.path.join(above, part)
+    except BaseException:
+        os.close(at)
+        raise
+    return (at, replaced) if make else at
+
+
+def _record_is_real(directory) -> bool:
+    """Whether the record 'directory' and the one above it are directories, by 'lstat' (where there is no 'dir_fd')."""
+    above, parts = _record_parts(directory)
+    for part in parts:
+        above = os.path.join(above, part)
+        try:
+            status = os.lstat(above)
+        except OSError:
+            return False
+        if _is_link(status) or not stat.S_ISDIR(status.st_mode):
+            return False
     return True
 
 
-def _status(directory, name):
-    """'name' under 'directory' as 'os.lstat' says it is, reached through no link; None where it cannot be."""
-    path = directory
+def make_record(directory) -> bool:
+    """Make 'directory' a record's directory, empty or not; True where a link or a file was in its place and is gone.
+
+    What is in the place of the record, or of the directory of records - a
+    link, a file - is removed, never entered, and a directory made there. Said
+    by the caller: the implementation replaced its record, and what it kept is
+    gone with it.
+    """
+    if _BY_DIRECTORY:
+        at, replaced = _open_record(directory, make=True)
+        os.close(at)
+        return replaced
+    # Where there is no 'dir_fd' (Windows): by 'lstat' then by path, which a
+    # process racing this one can get between - a known limit, there alone.
+    replaced = False
+    above, parts = _record_parts(directory)
+    for part in parts:
+        above = os.path.join(above, part)
+        try:
+            status = os.lstat(above)
+        except FileNotFoundError:
+            status = None
+        if status is not None and (_is_link(status) or not stat.S_ISDIR(status.st_mode)):
+            if stat.S_ISDIR(status.st_mode):
+                os.rmdir(above)
+            else:
+                os.unlink(above)
+            replaced, status = True, None
+        if status is None:
+            os.makedirs(above, exist_ok=True)
+    return replaced
+
+
+def _status(directory, name, link=False):
+    """'name' under 'directory' as 'os.lstat' says it is, reached through no link; None where it cannot be.
+
+    A link is no file of the record: None, unless 'link' asks for the status of
+    a link at the very end - whether anything is there at all.
+    """
     parts = name.split(exported_names.SEPARATOR)
+    if _BY_DIRECTORY:
+        try:
+            at = _open_record(directory)
+        except OSError:
+            return None
+        try:
+            for index, part in enumerate(parts):
+                status = os.stat(part, dir_fd=at, follow_symlinks=False)
+                if _is_link(status) and not (link and index == len(parts) - 1):
+                    return None
+                if index < len(parts) - 1:
+                    if not stat.S_ISDIR(status.st_mode):
+                        return None
+                    below = os.open(part, os.O_RDONLY | _DIRECTORY | _NOFOLLOW, dir_fd=at)
+                    os.close(at)
+                    at = below
+            return status
+        except OSError:
+            return None
+        finally:
+            os.close(at)
+    if not _record_is_real(directory):
+        return None
+    path = directory
     for index, part in enumerate(parts):
         path = os.path.join(path, part)
         try:
             status = os.lstat(path)
         except OSError:
             return None
-        if _is_link(status):
+        if _is_link(status) and not (link and index == len(parts) - 1):
             return None
         if index < len(parts) - 1 and not stat.S_ISDIR(status.st_mode):
             return None
     return status
 
 
-def open_kept(directory, name):
-    """'name' under the record 'directory', opened to read, or None where it is not a regular file reached through no link.
-
-    Everything PartCAD reads in a record once its implementation has run is
-    read this way: what is there was put there by code PartCAD does not trust,
-    and a link left in a record that a container had mounted points, on this
-    machine, wherever it was made to - a link that dangles inside the
-    container is a path out here. So no link is followed at any step, and only
-    a regular file is opened: a named pipe opened to read would block the
-    daemon for every client until something wrote to it.
-    """
-    if exported_names.problem(name) is not None:
+def _open_below(directory, parts):
+    """The regular file 'parts' below the record 'directory', opened through no link at any step; None where it cannot be."""
+    if any(part in ("", ".", "..") or "/" in part or "\\" in part for part in parts):
         return None
-    parts = name.split(exported_names.SEPARATOR)
     if not _BY_DIRECTORY:
-        status = _status(directory, name)
+        # By 'lstat' then by path: a known limit where there is no 'dir_fd'
+        # (Windows), where a process racing this one can get between the two.
+        status = _status(directory, exported_names.SEPARATOR.join(parts))
         if status is None or not stat.S_ISREG(status.st_mode):
             return None
         return open(os.path.join(directory, *parts), "rb")
     try:
-        at = os.open(directory, os.O_RDONLY | _DIRECTORY)
+        at = _open_record(directory)
     except OSError:
         return None
     try:
@@ -310,12 +440,50 @@ def open_kept(directory, name):
     return os.fdopen(handle, "rb")
 
 
+def open_kept(directory, name):
+    """'name' under the record 'directory', opened to read, or None where it is not a regular file reached through no link.
+
+    Everything PartCAD reads in a record once its implementation has run is
+    read this way: what is there was put there by code PartCAD does not trust,
+    and a link left in a record that a container had mounted points, on this
+    machine, wherever it was made to - a link that dangles inside the
+    container is a path out here. So no link is followed at any step - the
+    record's own directory and the one above it included ('_open_record') -
+    and only a regular file is opened: a named pipe opened to read would block
+    the daemon for every client until something wrote to it.
+    """
+    if exported_names.problem(name) is not None:
+        return None
+    return _open_below(directory, name.split(exported_names.SEPARATOR))
+
+
+def open_file(directory, relative):
+    """A regular file of the record 'directory' by its '/'-separated name, through no link; None where it is not one.
+
+    Of any name a file of it has - 'open_kept' is for the names a manifest
+    gives, held to the export's rule - for what stores the record whole
+    ('cache_artifacts').
+    """
+    return _open_below(directory, relative.split(exported_names.SEPARATOR))
+
+
+def size_of(handle) -> int:
+    """How many bytes the file 'handle' holds, as the file system says - before any of it is read."""
+    return os.fstat(handle.fileno()).st_size
+
+
 def read_kept(directory, name, limit=None):
-    """The bytes of 'name' in the record 'directory', read as 'open_kept' opens it; None where it cannot be, or is over 'limit'."""
+    """The bytes of 'name' in the record 'directory', read as 'open_kept' opens it; None where it cannot be, or is over 'limit'.
+
+    The size is asked of the file system before anything is read: a file over
+    'limit' is not read at all.
+    """
     handle = open_kept(directory, name)
     if handle is None:
         return None
     with handle:
+        if limit is not None and size_of(handle) > limit:
+            return None
         data = handle.read() if limit is None else handle.read(limit + 1)
     if limit is not None and len(data) > limit:
         return None
@@ -332,33 +500,117 @@ def put(directory, name, source) -> None:
     """Copy the file 'source' into the record 'directory' as 'name' (one part), replacing what is there and following no link.
 
     The model goes into the record this way: an implementation may have left a
-    link where it goes, and copying onto that link would write through it - onto
-    a file of this machine's that a container saw as a dangling name. The link
-    is removed, never followed, and the file is created anew.
+    link where it goes - or in the place of the record itself - and copying
+    through it would write onto a file of this machine's that a container saw
+    as a dangling name. A link is removed, never followed, and the file is
+    created anew.
     """
     if exported_names.problem(name, one_part=True) is not None:
         raise ValueError("%r is no name of a file in a record" % (name,))
-    path = os.path.join(directory, name)
-    try:
-        status = os.lstat(path)
-    except FileNotFoundError:
-        status = None
-    if status is not None:
-        if stat.S_ISDIR(status.st_mode) and not _is_link(status):
-            shutil.rmtree(path)
-        else:
-            os.unlink(path)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | _BINARY
     if _BY_DIRECTORY:
-        at = os.open(directory, os.O_RDONLY | _DIRECTORY)
+        at = _open_record(directory)
         try:
+            try:
+                status = os.stat(name, dir_fd=at, follow_symlinks=False)
+            except FileNotFoundError:
+                status = None
+            if status is not None:
+                if stat.S_ISDIR(status.st_mode):
+                    _remove_tree_at(at, name)
+                else:
+                    os.unlink(name, dir_fd=at)
             handle = os.open(name, flags, 0o644, dir_fd=at)
         finally:
             os.close(at)
     else:
+        if not _record_is_real(directory):
+            raise NotARecord("%s is not a directory reached through no link" % directory)
+        path = os.path.join(directory, name)
+        try:
+            status = os.lstat(path)
+        except FileNotFoundError:
+            status = None
+        if status is not None:
+            if stat.S_ISDIR(status.st_mode) and not _is_link(status):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
         handle = os.open(path, flags, 0o644)
     with os.fdopen(handle, "wb") as target, open(source, "rb") as origin:
         shutil.copyfileobj(origin, target)
+
+
+def _remove_tree_at(at, name) -> None:
+    """Remove 'name' - a directory and all it holds - below the directory descriptor 'at', following no link.
+
+    A link inside it is removed as the link it is. What cannot be removed is
+    an error; what went away meanwhile is not.
+    """
+    try:
+        below = os.open(name, os.O_RDONLY | _DIRECTORY | _NOFOLLOW, dir_fd=at)
+    except FileNotFoundError:
+        return
+    try:
+        for entry in os.listdir(below):
+            try:
+                status = os.stat(entry, dir_fd=below, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISDIR(status.st_mode):
+                _remove_tree_at(below, entry)
+            else:
+                try:
+                    os.unlink(entry, dir_fd=below)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(below)
+    try:
+        os.rmdir(name, dir_fd=at)
+    except FileNotFoundError:
+        pass
+
+
+def regular_files(directory) -> list:
+    """Every regular file of the record 'directory', '/'-separated and sorted, reached through no link: what storing it whole stores."""
+    found = []
+    if _BY_DIRECTORY:
+        try:
+            at = _open_record(directory)
+        except OSError:
+            return found
+        _files_at(at, "", found)
+        return sorted(found)
+    if not _record_is_real(directory):
+        return found
+    for root, dirs, names in os.walk(directory):
+        dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(root, d)))
+        for name in sorted(names):
+            path = os.path.join(root, name)
+            if os.path.isfile(path) and not os.path.islink(path):
+                found.append(os.path.relpath(path, directory).replace(os.sep, "/"))
+    return sorted(found)
+
+
+def _files_at(at, prefix, found):
+    """Into 'found': the regular files below the directory descriptor 'at' (which this closes), through no link."""
+    try:
+        for entry in os.listdir(at):
+            try:
+                status = os.stat(entry, dir_fd=at, follow_symlinks=False)
+            except OSError:
+                continue
+            if stat.S_ISDIR(status.st_mode):
+                try:
+                    below = os.open(entry, os.O_RDONLY | _DIRECTORY | _NOFOLLOW, dir_fd=at)
+                except OSError:
+                    continue
+                _files_at(below, prefix + entry + "/", found)
+            elif stat.S_ISREG(status.st_mode):
+                found.append(prefix + entry)
+    finally:
+        os.close(at)
 
 
 def files_of(directory, manifest, kind):
@@ -384,36 +636,68 @@ def files_of(directory, manifest, kind):
             kept.append(Kept(name, False, []))
         elif stat.S_ISDIR(status.st_mode):
             files = []
-            _walk(os.path.join(directory, *name.split("/")), "", files, problems, name)
+            _walk_kept(directory, name, files, problems)
             kept.append(Kept(name, True, files))
         else:
             problems.append("'%s' is not a regular file or a directory" % name)
     return kept, problems
 
 
-def _walk(path, prefix, files, problems, top):
+def _walk_kept(directory, name, files, problems):
+    """Into 'files': what the directory 'name' kept in the record 'directory' holds, reached through no link at any step."""
+    if not _BY_DIRECTORY:
+        _walk(os.path.join(directory, *name.split("/")), "", files, problems, name)
+        return
     try:
-        found = sorted(os.scandir(path), key=lambda entry: entry.name)
+        at = _open_record(directory)
+        for part in name.split(exported_names.SEPARATOR):
+            below = os.open(part, os.O_RDONLY | _DIRECTORY | _NOFOLLOW, dir_fd=at)
+            os.close(at)
+            at = below
+    except OSError as e:
+        problems.append("'%s' cannot be read: %s" % (name, e.strerror or e))
+        return
+    _walk(at, "", files, problems, name)
+
+
+def _walk(where, prefix, files, problems, top):
+    """Into 'files': the regular files below 'where' - a path, or a directory descriptor this closes - through no link."""
+    try:
+        found = sorted(os.scandir(where), key=lambda entry: entry.name)
     except OSError as e:
         problems.append("'%s' cannot be read: %s" % (top, e.strerror or e))
+        if isinstance(where, int):
+            os.close(where)
         return
-    for entry in found:
-        name = prefix + entry.name
-        try:
-            status = entry.stat(follow_symlinks=False)
-        except OSError:
-            continue
-        reason = exported_names.part_problem(entry.name)
-        if reason is not None:
-            problems.append("%r in '%s' is no name a file is written under: %s" % (name, top, reason))
-        elif _is_link(status):
-            problems.append("'%s/%s' is a link" % (top, name))
-        elif stat.S_ISDIR(status.st_mode):
-            _walk(entry.path, name + exported_names.SEPARATOR, files, problems, top)
-        elif stat.S_ISREG(status.st_mode):
-            files.append(name)
-        else:
-            problems.append("'%s/%s' is not a regular file" % (top, name))
+    try:
+        for entry in found:
+            name = prefix + entry.name
+            try:
+                status = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            reason = exported_names.part_problem(entry.name)
+            if reason is not None:
+                problems.append("%r in '%s' is no name a file is written under: %s" % (name, top, reason))
+            elif _is_link(status):
+                problems.append("'%s/%s' is a link" % (top, name))
+            elif stat.S_ISDIR(status.st_mode):
+                if isinstance(where, int):
+                    try:
+                        below = os.open(entry.name, os.O_RDONLY | _DIRECTORY | _NOFOLLOW, dir_fd=where)
+                    except OSError:
+                        problems.append("'%s/%s' cannot be read" % (top, name))
+                        continue
+                    _walk(below, name + exported_names.SEPARATOR, files, problems, top)
+                else:
+                    _walk(entry.path, name + exported_names.SEPARATOR, files, problems, top)
+            elif stat.S_ISREG(status.st_mode):
+                files.append(name)
+            else:
+                problems.append("'%s/%s' is not a regular file" % (top, name))
+    finally:
+        if isinstance(where, int):
+            os.close(where)
 
 
 def exported(stem, kind, kept, model=None) -> dict:
@@ -520,20 +804,40 @@ def analysis_directory(ctx, object_name: str, analysis: str, scenario, implement
     key = "\0".join(str(part) for part in (where or "", object_name, analysis, scenario or "", implementation or ""))
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
     directory = os.path.join(ctx.user_config.internal_state_dir, "analyze", digest)
-    os.makedirs(directory, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.dirname(directory)), exist_ok=True)
+    # Not the record itself: the caller empties it through no link, and says
+    # so where a link or a file was in its place ('empty').
     return directory
 
 
-def empty(directory) -> None:
-    """Make 'directory' empty: what it holds is one run's record and nothing else's.
+def empty(directory) -> bool:
+    """Make 'directory' an empty record: what it holds is one run's record and nothing else's.
 
-    A link in it is removed, never followed. What cannot be removed is an
-    error, a directory's content as much as a file: what is left would be
-    handed out as the next run's.
+    True where something other than a directory - a link, which is removed and
+    never entered - was in the place of the record or of the directory of
+    records ('make_record'): the caller says so. A link in it is removed, never
+    followed. What cannot be removed is an error, a directory's content as much
+    as a file: what is left would be handed out as the next run's.
     """
-    if not os.path.isdir(directory):
-        os.makedirs(directory, exist_ok=True)
-        return
+    if _BY_DIRECTORY:
+        at, replaced = _open_record(directory, make=True)
+        try:
+            for name in os.listdir(at):
+                try:
+                    status = os.stat(name, dir_fd=at, follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISDIR(status.st_mode):
+                    _remove_tree_at(at, name)
+                else:
+                    try:
+                        os.unlink(name, dir_fd=at)
+                    except FileNotFoundError:
+                        pass
+        finally:
+            os.close(at)
+        return replaced
+    replaced = make_record(directory)
 
     def gone_already(_function, _path, error):
         # 'onerror' is handed '(type, value, traceback)' before 3.12 and the
@@ -558,3 +862,4 @@ def empty(directory) -> None:
                 os.unlink(path)
             except FileNotFoundError:
                 pass
+    return replaced

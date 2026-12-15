@@ -2746,6 +2746,7 @@ def qual_sim_export(session, params):
         )
 
     exports = []
+    budget = _export_budget(ctx)
     failed = []
     for result in results:
         stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", result.name))
@@ -2772,7 +2773,7 @@ def qual_sim_export(session, params):
         manifest = pc.records.read(result.record)
         kept, problems = pc.records.files_of(result.record, manifest, fmt)
         layout = pc.records.exported(stem, fmt, kept) if kept else None
-        answer = _exported_run(pc, result.record, layout, where) if layout else None
+        answer = _exported_run(pc, result.record, layout, where, budget) if layout else None
         for problem in problems:
             pc.logging.warning("%s: not handed out: %s" % (where, problem))
         if answer is None:
@@ -6122,26 +6123,86 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
 RECORD_KEY = "record"
 
 
-def _exported_run(pc, record, layout, where):
-    """One run's export as a client is answered with it, the files read from 'record' as 'records.read_kept' reads them.
+class _ExportBudget:
+    """What one export may still hand out, in bytes: its 'exportMaxSize', less what it has read.
+
+    The daemon reads every file it hands out into its memory and keeps it there
+    until the answer is sent (an attachment is sent from that one copy, see
+    'partcad_utils.framing'), so the sum of an export's files is what is
+    bounded, across all its runs, and asked of the file system before any
+    of them is read.
+    """
+
+    def __init__(self, limit):
+        self.limit = limit
+        self.used = 0
+
+
+def _export_budget(ctx) -> _ExportBudget:
+    from partcad_utils.user_config import EXPORT_MAX_SIZE
+
+    return _ExportBudget(getattr(ctx.user_config, "export_max_size", None) or EXPORT_MAX_SIZE)
+
+
+def _size_text(size) -> str:
+    """'size' bytes as a refusal says it: '2.0 GB (2147483648 bytes)'."""
+    for unit, scale in (("GB", 1 << 30), ("MB", 1 << 20), ("KB", 1 << 10)):
+        if size >= scale:
+            return "%.1f %s (%d bytes)" % (float(size) / scale, unit, size)
+    return "%d bytes" % size
+
+
+def _exported_run(pc, record, layout, where, budget):
+    """One run's export as a client is answered with it, the files read from 'record' as 'records.open_kept' opens them.
 
     '{"stem", "whole", "files": [{"name", "content"}]}' (and "model", the name
     the run's model has beside it, which a client does not write over): bytes,
     never a path - the daemon may be on another machine, so a file crosses as
     its content (specification 20), and a client that reads no attachments is
     sent base64 under the same key (see 'partcad_utils.framing'). A file that
-    is not a regular file reached through no link by the time it is read is
-    left out and said; None where nothing is left.
+    is not a regular file reached through no link by the time it is opened, or
+    that changes size while it is read, is left out and said; None where
+    nothing is left.
+
+    Every file is opened, and its size asked of the file system, before any is
+    read: a run whose files would take the export over 'budget' is refused, as
+    a USAGE_ERROR naming the size and the setting, with nothing of it read.
     """
-    files = []
-    for name, held in layout["files"]:
-        data = pc.records.read_kept(record, held)
-        if data is None:
-            pc.logging.warning(
-                "%s: '%s' is not handed out: it is no longer a regular file reached through no link" % (where, held)
+    opened = []
+    try:
+        for name, held in layout["files"]:
+            handle = pc.records.open_kept(record, held)
+            if handle is None:
+                pc.logging.warning(
+                    "%s: '%s' is not handed out: it is no longer a regular file reached through no link" % (where, held)
+                )
+                continue
+            opened.append((name, held, handle, pc.records.size_of(handle)))
+        size = sum(length for _, _, _, length in opened)
+        if budget.used + size > budget.limit:
+            raise JsonRpcError(
+                USAGE_ERROR,
+                "%s: the files to hand out are %s%s, more than the %s an export may hand out"
+                " ('exportMaxSize', or PC_EXPORT_MAX_SIZE): nothing of them is read"
+                % (
+                    where,
+                    _size_text(size),
+                    ", after %s already read for this export" % _size_text(budget.used) if budget.used else "",
+                    _size_text(budget.limit),
+                ),
             )
-            continue
-        files.append({"name": name, "content": data})
+        files = []
+        for name, held, handle, length in opened:
+            # One more byte than it held: a file that grew since is not cut short.
+            data = handle.read(length + 1)
+            if len(data) != length:
+                pc.logging.warning("%s: '%s' is not handed out: it changed while it was read" % (where, held))
+                continue
+            budget.used += length
+            files.append({"name": name, "content": data})
+    finally:
+        for _, _, handle, _ in opened:
+            handle.close()
     if not files or (not layout["whole"] and len(files) != 1):
         return None
     answer = {key: layout[key] for key in ("stem", "whole", "model") if key in layout}
@@ -6307,6 +6368,7 @@ def cae_export(session, params):
         pc.logging.info("%s: %s: not exported: %s" % (path, named, refusal))
 
     exports = []
+    budget = _export_budget(ctx)
     # What could not be run, named: a run that did not happen is no finding, and
     # the client exits non-zero over it once it has written what the others kept.
     # Its reason is in the log already, said once where it was caught.
@@ -6327,7 +6389,7 @@ def cae_export(session, params):
             stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
             model = "%s.%s" % (stem, entry["extension"]) if entry.get("extension") else None
             layout = pc.records.exported(stem, fmt, kept, model=model) if kept else None
-            answer = _exported_run(pc, record, layout, "%s: %s" % (path, named)) if layout else None
+            answer = _exported_run(pc, record, layout, "%s: %s" % (path, named), budget) if layout else None
             for problem in problems:
                 pc.logging.warning("%s: %s: not handed out: %s" % (path, named, problem))
             if answer is None:

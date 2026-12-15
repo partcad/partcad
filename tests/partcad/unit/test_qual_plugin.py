@@ -206,3 +206,35 @@ def test_a_plugin_that_reads_a_drawing_is_handed_the_export_and_no_credit_line(t
         assert layers and layers != {"0"}
         assert "PARTCAD_NAME" in text
         assert not any(entity.dxftype() == "LWPOLYLINE" for entity in ezdxf.readfile(handed).modelspace())
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links")
+def test_a_link_left_in_place_of_a_run_directory_is_removed_and_not_written_through(tmp_path, caplog):
+    """Q1: 'rmtree' then 'makedirs' left a link to a directory in place, and the plugin wrote through it."""
+    import logging
+
+    from partcad.qual import plugin
+
+    package = tmp_path / "package"
+    package.mkdir()
+    (package / "partcad.yaml").write_text(PACKAGE)
+    (package / "tally.py").write_text(SCRIPT)
+    shutil.copy(BOX, package / "box.brep")
+    config = pc.UserConfig()
+    config.cache_bypass = True
+    config.internal_state_dir = str(tmp_path / "state")
+    context = pc.Context(str(package), user_config=config)
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "precious").write_text("the user's")
+    where = plugin.run_directory(context, context.get_part("//:right"), "count")
+    os.makedirs(os.path.dirname(where))
+    os.symlink(victim, where)
+
+    with caplog.at_level(logging.WARNING):
+        count = _other(context, "right")["count"]
+
+    assert count.status == report.PASSED
+    assert os.listdir(victim) == ["precious"]
+    assert not os.path.islink(where) and os.path.isfile(os.path.join(where, "seen.txt"))
+    assert "its run directory had been replaced by a link or a file, which was removed and not followed" in caplog.text

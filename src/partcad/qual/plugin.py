@@ -48,11 +48,10 @@ import asyncio
 import hashlib
 import json
 import os
-import shutil
 import typing
 
 from .. import logging as pc_logging
-from .. import output, shape_envelope, wrapper
+from .. import output, records, shape_envelope, wrapper
 from ..process_crash import describe_exit_code
 from ..utils import resolve_resource_path
 from . import config as qual_config
@@ -299,8 +298,14 @@ class PluginQualification(Qualification):
 
     async def _run_async(self, ctx, shape, impl, kind: str) -> dict:
         directory = run_directory(ctx, shape, self.name)
-        shutil.rmtree(directory, ignore_errors=True)
-        os.makedirs(directory, exist_ok=True)
+        # Emptied through no link: a plugin's container has the state directory
+        # mounted, and 'rmtree' then 'makedirs' made a directory where a link
+        # had been left only when it dangled - and wrote through it otherwise.
+        if records.empty(directory):
+            pc_logging.warning(
+                "%s:%s: the qualification '%s': its run directory had been replaced by a link or a file, which was "
+                "removed and not followed" % (shape.project_name, shape.name, self.name)
+            )
 
         params = dict(impl.parameters)
         params.update(self.declaration.params)
