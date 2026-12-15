@@ -151,11 +151,13 @@ def test_the_spool_is_attacked_as_a_record_was_and_nothing_is_followed(tmp_path)
         _write(spool, feed.frame_name(1), b" " * (feed.MAX_FRAME_BYTES + 1))
         os.mkfifo(os.path.join(spool.path, feed.frame_name(2)))
         _write(spool, feed.frame_name(3), _frame(4))
+        _write(spool, feed.frame_name(4), _frame(4))
         _write(spool, "stray.bin", b"anything")
         os.mkdir(os.path.join(spool.path, feed.frame_name(5)))
         _write(spool, feed.frame_name(6), _frame(6))
         taken = spool.drain()
-        assert [index for index, _f, _d in taken] == [6]
+        # Each number taken in its turn, whatever was in its place: only the frames that are frames are kept.
+        assert [index for index, _f, _d in taken] == [4, 6]
         said = " | ".join(spool.problems)
         assert "frame-00000000.json' is not a regular file of the spool" in said
         assert "frame-00000001.json' is %d bytes" % (feed.MAX_FRAME_BYTES + 1) in said
@@ -169,16 +171,17 @@ def test_the_spool_is_attacked_as_a_record_was_and_nothing_is_followed(tmp_path)
 def test_a_spool_swapped_for_a_link_is_read_as_it_was_opened(tmp_path):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    (elsewhere / feed.frame_name(0)).write_bytes(_frame(0))
+    (elsewhere / feed.frame_name(2)).write_bytes(_frame(2))
     with feeds.Spool(_Ctx(tmp_path / "state")) as spool:
+        _write(spool, feed.frame_name(0), _frame(0))
         _write(spool, feed.frame_name(1), _frame(1))
         moved = spool.path + ".moved"
         os.rename(spool.path, moved)
         os.symlink(elsewhere, spool.path)
         taken = spool.drain()
-        # The directory opened, wherever its path points now: frame 1, never 'elsewhere's frame 0.
-        assert [index for index, _f, _d in taken] == [1]
-        assert (elsewhere / feed.frame_name(0)).exists()
+        # The directory opened, wherever its path points now: frames 0 and 1, never 'elsewhere's frame 2.
+        assert [index for index, _f, _d in taken] == [0, 1]
+        assert (elsewhere / feed.frame_name(2)).exists()
         os.remove(spool.path)
         os.rename(moved, spool.path)
 

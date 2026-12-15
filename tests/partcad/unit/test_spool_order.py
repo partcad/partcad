@@ -42,16 +42,83 @@ def _manifest(spool, bodies):
 
 def test_a_frame_numbered_again_is_left_out_and_said_once(spool):
     _manifest(spool, ["a"])
-    for index in (17, 18, 19):
+    for index in (0, 1, 2):
         _write(spool, index, index / 25.0, {"a": _pose(index)})
-    assert [index for index, _frame, _data in spool.drain()] == [17, 18, 19]
-    _write(spool, 18, 18 / 25.0, {"a": _pose(-1)})
-    _write(spool, 20, 20 / 25.0, {"a": _pose(20)})
-    assert [index for index, _frame, _data in spool.drain()] == [20]
-    _write(spool, 19, 19 / 25.0, {"a": _pose(-1)})
-    spool.drain()
-    said = [problem for problem in spool.problems if "numbered once and in order" in problem]
-    assert len(said) == 1 and said[0].startswith("frame 18 came after frame 19")
+    assert [index for index, _frame, _data in spool.drain()] == [0, 1, 2]
+    _write(spool, 1, 1 / 25.0, {"a": _pose(-1)})
+    _write(spool, 3, 3 / 25.0, {"a": _pose(3)})
+    assert [index for index, _frame, _data in spool.drain()] == [3]
+    _write(spool, 2, 2 / 25.0, {"a": _pose(-1)})
+    assert spool.drain() == []
+    said = [problem for problem in spool.problems if "came twice" in problem]
+    assert said == ["frame 1 came twice: a frame is numbered once, so the second is left out"]
+    assert spool.gap is None
+
+
+def test_frames_are_taken_in_the_order_of_their_numbers_and_one_listed_late_is_taken_next(spool):
+    """A listing of a directory being written into is not a prefix of it: frame 2 may first be seen after 3 was."""
+    _manifest(spool, ["a"])
+    for index in (0, 1, 3, 4):
+        _write(spool, index, index / 25.0, {"a": _pose(index)})
+    assert [index for index, _frame, _data in spool.drain()] == [0, 1]
+    _write(spool, 2, 2 / 25.0, {"a": _pose(2)})
+    assert [index for index, _frame, _data in spool.drain()] == [2, 3, 4]
+    assert spool.problems == [] and spool.gap is None
+
+
+def test_a_number_still_missing_at_the_next_drain_is_the_producer_s_and_the_run_is_drawn_up_to_it(spool):
+    _manifest(spool, ["a"])
+    for index in (0, 2, 3):
+        _write(spool, index, index / 25.0, {"a": _pose(index)})
+    assert [index for index, _frame, _data in spool.drain()] == [0]
+    assert spool.problems == []
+    # Frame 1 was written before frame 2, which was there at the last drain: it is not coming.
+    assert spool.drain() == []
+    assert spool.gap == 1
+    assert spool.problems == [
+        "frame 1 never came, though frame 2 did: frames are numbered from nought without a gap, so the run is "
+        "drawn up to the frame before it and what came after it is left out"
+    ]
+    # Nothing after the gap is taken, and it is removed rather than left to pile up.
+    _write(spool, 1, 1 / 25.0, {"a": _pose(1)})
+    _write(spool, 4, 4 / 25.0, {"a": _pose(4)})
+    assert spool.drain() == []
+    assert [name for name in spool._names() if name != pc_feed.MANIFEST] == []  # pylint: disable=protected-access
+
+
+def test_a_number_missing_when_the_run_is_over_is_the_producer_s(spool):
+    _manifest(spool, ["a"])
+    for index in (0, 1, 3):
+        _write(spool, index, index / 25.0, {"a": _pose(index)})
+    assert [index for index, _frame, _data in spool.drain(final=True)] == [0, 1]
+    assert spool.gap == 2 and len(spool.problems) == 1 and "frame 2 never came" in spool.problems[0]
+
+
+def test_a_fast_producer_racing_the_drains_loses_no_frame_and_is_blamed_for_nothing(tmp_path):
+    """The reviewer's run: tens of thousands of frames written with no pause, taken out of while they land."""
+    import threading
+
+    ctx = types.SimpleNamespace(user_config=types.SimpleNamespace(internal_state_dir=str(tmp_path / "state")))
+    count = 20001
+    with feeds.Spool(ctx, "race") as spool:
+        producer = pc_feed.Producer(
+            {pc_feed.REQUEST_KEY: {pc_feed.SPOOL: spool.path, pc_feed.RATE: 25.0}, pc_feed.SPOOL_KEY: spool.path}
+        )
+
+        def produce():
+            for index in range(count):
+                producer.frame(index / 25.0, {"a": _pose(index)})
+
+        thread = threading.Thread(target=produce)
+        thread.start()
+        taken = []
+        while thread.is_alive():
+            taken.extend(index for index, _frame, _data in spool.drain())
+        thread.join()
+        taken.extend(index for index, _frame, _data in spool.drain(final=True))
+        assert producer.problem is None
+        assert taken == list(range(count))
+        assert spool.problems == [] and spool.gap is None
 
 
 def test_a_time_that_does_not_go_forward_is_left_out_and_said_once(spool):

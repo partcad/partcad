@@ -88,6 +88,13 @@ class Spool:
         self._seen = {}
         # The time the run diverged at, once a frame put a body past MAX_POSITION.
         self.diverged = None
+        # Frames are taken in the order of their numbers, from nought: the next
+        # number to take; the one a drain found missing while a later one was
+        # there ('drain'); and, once a missing one is the producer's fault, the
+        # number the run was drawn up to.
+        self._next = 0
+        self._waiting = None
+        self.gap = None
         # What has been said once of this run, by its kind.
         self._told = set()
 
@@ -257,13 +264,23 @@ class Spool:
         if problem not in self.problems:
             self.problems.append(problem)
 
-    def drain(self) -> list:
+    def drain(self, final=False) -> list:
         """What the producer has written since the last time, taken out of the spool: '[(index, frame, bytes)]', in order.
 
-        The manifest is read once, when it is there ('manifest'). A frame is
-        removed whatever it held; one that is no frame is said in 'problems'
-        and left out. A file still being written - its name begins with a dot -
-        is left for the next time, and anything else is a stray, removed unread.
+        The manifest is read once, when it is there ('manifest'). Frames are
+        taken in the order of their numbers, from nought: a drain takes the
+        unbroken run of them that follows the last one taken, and leaves what
+        lies beyond a missing number for the next drain - a listing of a
+        directory being written into is not a prefix of what is in it, so a
+        frame can first be listed after a later one was. A number still missing
+        at the next drain is the producer's fault - it writes each frame before
+        the next one, and the one listed after it was there by then - and so is
+        one still missing when the run is over ('final'), and a number that
+        comes twice: each is said once, and the run is drawn up to the gap.
+        A frame is removed whatever it held; one that is no frame is said in
+        'problems' and left out. A file still being written - its name begins
+        with a dot - is left for the next time, and anything else is a stray,
+        removed unread.
         """
         frames = []
         names = self._names()
@@ -289,7 +306,34 @@ class Spool:
                 if name not in self._strays:
                     self._strays.add(name)
                     self._said("%s is no frame of the feed: removed unread" % pc_feed.quote(name))
+        missing = None
         for index, name in sorted(numbered):
+            if self.gap is not None:
+                # Past a gap that was the producer's: nothing after it is drawn.
+                self._remove(name)
+                continue
+            if index < self._next:
+                self._remove(name)
+                self._once(
+                    "twice",
+                    "frame %d came twice: a frame is numbered once, so the second is left out" % index,
+                )
+                continue
+            if index > self._next:
+                if final or self._waiting == self._next:
+                    self.gap = self._next
+                    self._once(
+                        "gap",
+                        "frame %d never came, though frame %d did: frames are numbered from nought without a gap, "
+                        "so the run is drawn up to the frame before it and what came after it is left out"
+                        % (self._next, index),
+                    )
+                    self._remove(name)
+                    continue
+                # Not listed yet, or still being renamed into place: the next drain takes it.
+                missing = self._next
+                break
+            self._next = index + 1
             data = self._read(name, pc_feed.MAX_FRAME_BYTES)
             self._remove(name)
             if data is None:
@@ -305,6 +349,7 @@ class Spool:
             if kept != decoded:
                 data = pc_feed.encode(kept)
             frames.append((index, kept, data))
+        self._waiting = missing
         self.taken += len(frames)
         return frames
 
@@ -458,7 +503,7 @@ class Run:
             pc_feed.SPOOL_KEY: self.spool.path,
         }
 
-    async def _take_async(self, runtime=None) -> None:
+    async def _take_async(self, runtime=None, final=False) -> None:
         collect = getattr(runtime, "collect_async", None) if getattr(runtime, "EXCHANGES_FILES", False) else None
         if collect is not None:
             # In a container sent files, the spool is over there: what appeared
@@ -469,7 +514,7 @@ class Run:
                     self.spool.put(name, data)
             except Exception as e:  # pylint: disable=broad-except
                 pc_logging.debug("The feed could not be collected from the sandbox: %s" % e)
-        taken = self.spool.drain()
+        taken = self.spool.drain(final=final)
         if taken and taken[-1][0] >= self.limit:
             # Past the bound: kept no more, and the time reached is said once.
             kept = [item for item in taken if item[0] < self.limit]
@@ -504,7 +549,7 @@ class Run:
             if not task.done():
                 task.cancel()
             try:
-                await self._take_async(None)
+                await self._take_async(None, final=True)
             except Exception as e:  # pylint: disable=broad-except
                 pc_logging.debug("The feed's last frames could not be taken: %s" % e)
 
