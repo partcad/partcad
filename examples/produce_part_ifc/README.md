@@ -46,12 +46,19 @@ pc info wall                       # the element, its property sets and its laye
 pc ide view valve
 ```
 
-In a package of your own that declares neither yet, these are the two
-commands that declare a valve the two ways this package does:
+In a package of your own that declares no `valve` yet, either of these
+declares one - they are alternatives, and the second refuses the name the
+first has taken. As `valve` is declared here, with the ports the file
+defines:
 
 ```shell
-pc import part valve.ifc           # 'valve', with the ports the file defines
-pc add part ifc valve.ifc          # 'valve' again, where it is, without them
+pc import part valve.ifc
+```
+
+Or as `valve_added` is, where the file is and without its ports:
+
+```shell
+pc add part ifc valve.ifc
 ```
 
 
