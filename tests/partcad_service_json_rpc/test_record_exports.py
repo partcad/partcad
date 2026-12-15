@@ -1065,12 +1065,17 @@ def test_the_limit_is_the_daemon_s_own_and_a_request_may_only_ask_for_less(solve
     assert "1.0 KB (1024 bytes)" in str(refused.value)
     assert "as the PartCAD service was started with" in str(refused.value)
 
-    # Asking for less than the daemon allows is held to what it asked.
+    # Asking for less than the daemon allows is held to what it asked - and
+    # said to be the client's limit, not the service's (S6).
     monkeypatch.setattr(own.user_config, "export_max_size", 1 << 30, raising=False)
     monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 2048, raising=False)
     with pytest.raises(JsonRpcError) as refused:
         _export(session, format="inp", analyses=["fea"], scenario="loaded")
-    assert "2.0 KB (2048 bytes)" in str(refused.value)
+    said = str(refused.value)
+    assert "2.0 KB (2048 bytes)" in said
+    assert "as the client asked for with this request" in said
+    assert "the PartCAD service would hand out up to 1.0 GB (1073741824 bytes)" in said
+    assert "as the PartCAD service was started with" not in said
 
     monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1 << 20, raising=False)
     assert len(_export(session, format="inp", analyses=["fea"], scenario="loaded")["exports"]) == 1

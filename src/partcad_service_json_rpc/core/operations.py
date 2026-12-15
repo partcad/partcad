@@ -6217,9 +6217,15 @@ class _ExportBudget:
     of them is read.
     """
 
-    def __init__(self, limit):
+    def __init__(self, limit, whose=None):
         self.limit = limit
         self.used = 0
+        # Who set the limit that holds, as a refusal names it: this daemon's
+        # configuration, or the client's smaller one sent with the request.
+        self.whose = whose or (
+            "'exportMaxSize', or PC_EXPORT_MAX_SIZE, as the PartCAD service was started with - a request may ask "
+            "for less"
+        )
 
 
 def _export_budget(ctx) -> _ExportBudget:
@@ -6237,7 +6243,11 @@ def _export_budget(ctx) -> _ExportBudget:
     limit = getattr(own.user_config, "export_max_size", None) or EXPORT_MAX_SIZE
     asked = getattr(ctx.user_config, "export_max_size", None)
     if asked and asked < limit:
-        limit = asked
+        return _ExportBudget(
+            asked,
+            "'exportMaxSize', or PC_EXPORT_MAX_SIZE, as the client asked for with this request - the PartCAD "
+            "service would hand out up to %s" % _size_text(limit),
+        )
     return _ExportBudget(limit)
 
 
@@ -6292,14 +6302,13 @@ def _exported_run(pc, record, layout, where, budget):
         if budget.used + size > budget.limit:
             raise JsonRpcError(
                 USAGE_ERROR,
-                "%s: the files to hand out are %s%s, more than the %s an export may hand out"
-                " ('exportMaxSize', or PC_EXPORT_MAX_SIZE, as the PartCAD service was started with - a request"
-                " may ask for less): nothing of them is read"
+                "%s: the files to hand out are %s%s, more than the %s an export may hand out (%s): nothing of them is read"
                 % (
                     where,
                     _size_text(size),
                     ", after %s already read for this export" % _size_text(budget.used) if budget.used else "",
                     _size_text(budget.limit),
+                    budget.whose,
                 ),
             )
         files = []
