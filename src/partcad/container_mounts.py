@@ -72,6 +72,12 @@ def package_paths(ctx) -> list:
     Read whenever a container is about to be used rather than once, because a
     context loads packages as it is asked for them (see
     `DockerPythonRuntime._start`).
+
+    Each as it is written and as it really is, where the two differ: a package
+    reached through a link under a directory already mounted is dropped as
+    nested, and inside the container the link points at a directory nobody
+    bound - the `FileNotFoundError` again. A wrapper is handed the path as
+    written, and the container has to resolve it.
     """
     paths = set()
     for project in list((getattr(ctx, "projects", None) or {}).values()):
@@ -80,10 +86,10 @@ def package_paths(ctx) -> list:
         directory = getattr(project, "config_dir", None)
         if not directory or not os.path.isdir(directory):
             continue
-        directory = os.path.abspath(directory)
-        # Never the filesystem's root, which is not a thing to bind-mount.
-        if os.path.dirname(directory) != directory:
-            paths.add(directory)
+        for spelling in (os.path.abspath(directory), os.path.realpath(directory)):
+            # Never the filesystem's root, which is not a thing to bind-mount.
+            if os.path.dirname(spelling) != spelling:
+                paths.add(spelling)
     return sorted(paths)
 
 

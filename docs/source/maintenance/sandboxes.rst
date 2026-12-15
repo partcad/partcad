@@ -198,7 +198,10 @@ as short as it can be -- on an ordinary machine, two directories:
   over by path like PartCAD's own. Read again before every command, since
   packages are loaded as they are asked for: one outside everything above is one
   more mount, and so a container of its own, which replaces none that another
-  ``pc`` is using.
+  ``pc`` is using. A package reached through a link is mounted both where the
+  link is and where it points, since inside the container the link has to lead
+  somewhere; and one inside a directory already mounted changes nothing - the
+  container is the same, and is not asked for again.
 
 Nested directories are mounted once, by the outermost of them, since two views
 of one directory leave it undecided which a write lands in. So when the package,

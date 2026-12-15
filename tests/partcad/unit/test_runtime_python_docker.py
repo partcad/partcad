@@ -495,6 +495,70 @@ def test_a_package_loaded_after_the_container_started_gets_a_container_of_its_ow
     assert len(acquired) == 2
 
 
+def _acquiring(tmp_path, monkeypatch):
+    """A runtime whose '_start' hands out containers by 'acquire', which records each spec; and that record."""
+    from partcad import container_mounts
+    from partcad_utils import containers
+
+    acquired = []
+
+    def acquire(spec, client=None):
+        acquired.append(spec)
+        return types.SimpleNamespace(name=containers.container_name(spec), container=object())
+
+    monkeypatch.setattr(runtime, "docker_available", lambda: True)
+    monkeypatch.setattr("docker.from_env", lambda: object())
+    monkeypatch.setattr(runtime_python_docker, "resolve_image", lambda client, image, version: image)
+    monkeypatch.setattr(runtime_python_docker, "mount_sources", lambda client, image: None)
+    monkeypatch.setattr(container_mounts, "acquire", acquire)
+    return _runtime(tmp_path), acquired
+
+
+def test_a_package_loaded_inside_a_directory_already_mounted_is_the_same_container_without_asking_again(
+    tmp_path, monkeypatch
+):
+    """S3 (b): the list grew, so the container was acquired again, though what it mounts and its name were the same."""
+    box = _narrow(tmp_path, monkeypatch)
+    made, acquired = _acquiring(tmp_path, monkeypatch)
+    first = made._start()
+    package = box / "work" / "dependency"
+    package.mkdir(parents=True)
+    asked = []
+    monkeypatch.setattr("docker.from_env", lambda: asked.append("docker") or object())
+
+    _loaded(made, ("//dependency", str(package), True))
+
+    assert made._start() is first
+    assert len(acquired) == 1
+    # Nothing asked of the daemon at all: no client, no image, no probe of its mounts.
+    assert asked == []
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links")
+def test_a_local_package_reached_through_a_link_inside_a_mounted_directory_has_its_real_directory_mounted(
+    tmp_path, monkeypatch
+):
+    """S3 (a): '~/work/dependency' a link to a checkout elsewhere was dropped as nested in '~' - and inside the
+    container the link pointed at a directory nobody bound: 'FileNotFoundError' again."""
+    from partcad import container_mounts
+
+    box = _narrow(tmp_path, monkeypatch)
+    real = tmp_path / "elsewhere" / "partcad-cae-calculix"
+    real.mkdir(parents=True)
+    (box / "work").mkdir()
+    linked = box / "work" / "dependency"
+    os.symlink(real, linked)
+    made = _runtime(tmp_path)
+
+    _loaded(made, ("//calculix", str(linked), True))
+
+    # As it is written, which is what a wrapper is handed, and as it really is, where the link points.
+    assert str(linked) in container_mounts.package_paths(made.ctx)
+    assert str(real) in container_mounts.package_paths(made.ctx)
+    assert _reachable(made, str(linked / "fea_calculix.py"))
+    assert _reachable(made, str(real / "fea_calculix.py"))
+
+
 def test_everything_is_writable(tmp_path):
     """Mounting the installation read-only was tried and taken back out.
 

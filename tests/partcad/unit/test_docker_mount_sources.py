@@ -174,10 +174,13 @@ def _sandbox(tmp_path):
     return runtime_python_docker.DockerPythonRuntime(ctx, "3.11", image="ghcr.io/x/solver:abc")
 
 
-def test_every_directory_but_home_has_to_be_backed(tmp_path):
+def test_every_directory_but_home_has_to_be_backed(tmp_path, monkeypatch):
+    # The installation somewhere none of the sources has, wherever the checkout
+    # is: a checkout under the temporary directory is backed by it (S3).
+    install = "/opt/partcad-installation-on-no-mount"
+    monkeypatch.setattr(runtime_python_docker, "INSTALL_DIR", install)
     sandbox = _sandbox(tmp_path)
     sources = [(str(tmp_path), "/daemon/t"), (tempfile.gettempdir(), DAEMON_TMP)]
-    install = runtime_python_docker.INSTALL_DIR
     with pytest.raises(runtime.SandboxUnavailable) as raised:
         sandbox._mounts(sources)
     # Named, so the reader knows what to mount.

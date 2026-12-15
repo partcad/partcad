@@ -430,6 +430,15 @@ async def _stopped_to_the_end(runs):
 
 
 @telemetry.instrument()
+def _mount_set(paths) -> list:
+    """What a container started for ``paths`` mounts: the host directories 'docker_mount.mounts' binds, sorted.
+
+    A path nested in one of them is no other mount, so a list that grew by such
+    a path is the same container.
+    """
+    return sorted(docker_mount.mounts(paths))
+
+
 class DockerPythonRuntime(runtime_python.PythonRuntime):
     # What runs here is a 'docker exec' client, and Docker's daemon stops
     # waiting for it two seconds after the command exits: an answer PartCAD has
@@ -618,7 +627,9 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         # every other mount is one more directory to bind. A set that grew is a
         # container of its own, under a name of its own -- the one started
         # before goes on serving whoever else uses it, and is not replaced.
-        if self._container is not None and self._mounted == self._started_with:
+        # Compared by what it mounts, not by what was listed: a package nested
+        # in a directory already bound changes the list and not the container.
+        if self._container is not None and _mount_set(self._mounted) == self._started_with:
             return self._container
 
         if not runtime.docker_available():
@@ -663,11 +674,11 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
             pc_logging.debug("Sandbox mount: %s -> %s" % (host, spec["bind"]))
 
         with self._start_guard:
-            if self._container is None or self._started_with != paths:
+            if self._container is None or self._started_with != _mount_set(paths):
                 endpoint = container_mounts.acquire(sandbox_spec(self.image, mounts), client=client)
                 self.container_name = endpoint.name
                 self._container = endpoint.container
-                self._started_with = paths
+                self._started_with = _mount_set(paths)
         return self._container
 
     # ----------------------------------------------------------- execution --
