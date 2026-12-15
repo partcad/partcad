@@ -58,7 +58,7 @@ the metres every solver's material constants are written in.
 
 import json
 import math
-import numbers
+import numbers as number_kinds
 import os
 import signal
 import struct
@@ -103,9 +103,59 @@ class ToolFailed(Exception):
     """The solver ran and did not produce an answer, with what it said."""
 
 
+class Misconfigured(Exception):
+    """What the analysis was asked to judge against is not something it can be held to: said before anything runs."""
+
+
 def failed(exception):
     """The answer PartCAD's meta-wrapper expects when nothing was produced."""
     return {"success": False, "exception": str(exception)}
+
+
+def numbers(request, required=(), optional=(), positive=()):
+    """'request' with the limits it names as numbers: converted once, up front, or refused naming the one that is not.
+
+    The one conversion every analysis makes of its limits before it meshes
+    anything. 'required' are '(key, default)' pairs: a number, or the default
+    where the key is absent - not null, which judged nothing at all, silently,
+    once the verdicts here were handed it (an explicit 'yield_strength: null'
+    passed every part). 'optional' are keys whose absence, or null, means no
+    such limit. Anything else that is not a number is refused, with
+    'Misconfigured', rather than after minutes of meshing and solving as a
+    traceback from the comparison - NaN among them ('.nan', "nan"), which every
+    comparison answers no to and so judges nothing, and an infinity, which is
+    no limit either. 'positive' are keys whose number has to be above nought: a
+    safety factor of 0 or less is no factor a stress can be held to.
+    """
+    converted = dict(request)
+    for key, default in required:
+        value = request.get(key, default)
+        converted[key] = _number(
+            key, value, "give a number, or leave '%s' out for %s" % (key, default), key in positive
+        )
+    for key in optional:
+        value = request.get(key)
+        if value is not None:
+            converted[key] = _number(
+                key, value, "give a number, or leave '%s' out for no such limit" % key, key in positive
+            )
+    return converted
+
+
+def _number(key, value, remedy, positive=False):
+    if isinstance(value, bool):
+        raise Misconfigured("'%s' is %r, which is not a number: %s" % (key, value, remedy))
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise Misconfigured("'%s' is %r, which is not a number: %s" % (key, value, remedy)) from None
+    if math.isnan(number):
+        raise Misconfigured("'%s' is %r, which is not a number: %s" % (key, value, remedy))
+    if math.isinf(number):
+        raise Misconfigured("'%s' is %r, which is not a finite number: %s" % (key, value, remedy))
+    if positive and number <= 0:
+        raise Misconfigured("'%s' is %r, which is not a number above 0: %s" % (key, value, remedy))
+    return number
 
 
 # --------------------------------------------------------------------------- #
@@ -1534,7 +1584,7 @@ def _volume_corners(cells, corners, count):
         return None
     if not isinstance(cells, array):
         cells = list(cells)
-    if isinstance(cells, array) or (cells and isinstance(cells[0], numbers.Integral)):
+    if isinstance(cells, array) or (cells and isinstance(cells[0], number_kinds.Integral)):
         flat = array("I", (int(k) for k in cells))
     else:
         flat = array("I")

@@ -324,8 +324,11 @@ binary glTF of the surface - points in metres, Y up as glTF is, turned from the 
 turns everything - with no colours, and under `extras.partcad.result` of its one primitive: `version`, `fields`
 (each `name`, `quantity`, `unit`, `kind` - `scalar`, `vector` or `tensor` - `location` - `point` or `face` -
 `components`, and `steps`, each step's values an accessor of their own, vectors and tensors turned into glTF's
-frame), `steps` (`step`, and a `time`, or a `mode` and its `frequency`), `limits` (`field`, `quantity`, `unit`,
-`threshold`, `peak`, `held`, `name`, `at` in the part's millimetres), `default` (`field`, `range`), and `cells` and
+frame), `steps` (`step`, and a `time`, or a `mode` and its `frequency`), `limits` (`field` - one the result holds -
+or `"of": "run"` for a limit of the run as a whole, its first natural frequency or its flow rate, which then says
+what it is of in its `quantity`; `unit`, `threshold`, `peak`, `held`, `bound` - `upper` for a ceiling, `lower` for a
+floor, said by a package that knows which -, `name`, `at` in the part's millimetres, and `where` in words where its
+peak is not on what is drawn, "inside the flow"), `default` (`field`, `range`), and `cells` and
 `corners` where it keeps its volume. Every value is finite, a name is `[A-Za-z][A-Za-z0-9_]{0,63}`, a text is a
 short printable line, and the counts are bounded: the writer refuses anything else where it is put, naming it, and
 PartCAD's reader (`wrappers/cae_result.py`) holds a result written by anybody to the same, leaving out what is not
@@ -333,7 +336,9 @@ and saying so, and refusing a file larger than 2 GB or with no field it can draw
 (`cae_result.coloured`): the model an analysis hands back, where its implementation wrote none, is the default field
 over the default range (`Shape._model_from_result`), so `cae.analyze`, the Analysis tabs and a qualification's
 pictures read a coloured GLB as they did; and `pc cae render` colours it again in the daemon for the field, range,
-step and deformation asked (`operations._result_drawn`), a vector by its magnitude and a tensor by its von Mises
+step and deformation asked (`operations._result_drawn`) - a limit of the run in a row of its own, and a peak beyond
+the extremes of what is drawn (a flow's over every cell, drawn on its boundary; a node inside the part) said to be
+where it is, "not on what is drawn" - a vector by its magnitude and a tensor by its von Mises
 equivalent, a face field flat per triangle, the triangles cut at the ramp's stops as before. The coloured model says
 under `extras.partcad.field` what it is of - `field`, `quantity`, `unit`, `range` (`auto`, `allowable`, `given`),
 `limit`, `step`, `deformation` - so the picture's bar has its numbers and unit at its ends and the limit marked
@@ -1247,6 +1252,18 @@ debugging. Each is changed to write into the record's directory instead.
 | `code_saturne` | `cfd` | the case directory, its EnSight results, `msh` | velocity and pressure, per cell | Whether its pressure is absolute is to be stated. Medium. |
 | `moose` | `fea`, `dynamic`, `thermal`, `cfd` | `i`, `msh`, `csv`; an Exodus file, new | stress, temperature, velocity, pressure - and only the *magnitude* of the displacement | The displacement vector is sampled; modes beyond the first need a loop. Medium to large. |
 
+What each hands over, built in stage 6 and checked against each solver's own output in the review of the packages
+(and, for Elmer, code_saturne and MOOSE, against a run of the solver in its published image):
+
+| Package | Fields in its result | Steps | Limits |
+|---|---|---|---|
+| `calculix` | `fea`: `von_mises` (MPa), `displacement` (mm, vector), `stress` (MPa, tensor: SXX SYY SZZ SXY SYZ SZX); `cfd`: `velocity`, `pressure` (absolute, outlets at 100 kPa) | one | the allowable stress, the displacement allowed; the speed allowed |
+| `elmer` | `fea`: `von_mises`, `displacement`, `stress` (MPa, tensor - its six `stress_xx` ... `stress_xz` put back together), `nodal_force`; `thermal`: `temperature` (C); `cfd`: `velocity`, `pressure` (relative, outlets free at 0 Pa) | a mode a step in `dynamic`, each with its frequency | as CalculiX; the hottest allowed; the first natural frequency, a floor of the run |
+| `openfoam` | `velocity` (m/s), `pressure` (Pa, relative to the outlets: kinematic times density), per boundary face | one | the speed allowed, its peak inside the flow |
+| `code_aster` | `fea`: `von_mises`, `displacement` (no tensor); `thermal`: `temperature` (C) | a mode a step in `dynamic` | as Elmer |
+| `code_saturne` | `velocity`, `pressure` (Pa, relative to 101325 Pa), per boundary face | one | the speed allowed, its peak inside the flow |
+| `moose` | `fea`: `von_mises`, `displacement` (no tensor); `thermal`: `temperature` (C); `cfd`: `velocity`, `pressure` | a mode a step in `dynamic`, one solve each | as Elmer |
+
 And for every one of them:
 
 - **`scale_to_allowable` stops being a parameter of the solver.** Four FEA packages take it today, which makes the
@@ -1267,11 +1284,13 @@ And for every one of them:
 ### 11.5 The order they move in
 
 PartCAD first: the record writer, the verdicts and the feed are released, and nothing that exists changes. Then each
-plugin, with its `partcad:` floor raised to that release (they say `>=0.8.220` today). A plugin branch's floor names
-the release the change it relies on ships in - `>=0.10.96` on the `partcad-cae-calculix`, `partcad-sim-mujoco` and
-`partcad-sim-gazebo` branches, the release after the 0.10.95 this branch last merged (stage 3 named 0.10.86, the
-release after 0.10.85; 0.10.86 to 0.10.95 were then published without any of this) - and is checked again when the
-pull request merges: a release cut before then moves it. Then the index pins the new
+plugin, with its `partcad:` floor raised to that release (they say `>=0.8.220` today). **Plugin floors are set to the
+release this merges as, as the last step.** Until then a plugin branch's floor is one this branch's checkout
+satisfies (it counts as the release after the version it states), and the comment beside it says in so many words
+that the number is set when PartCAD's change is released: chasing it by hand went stale three times (stage 3 named
+0.10.86, then 0.10.96 - and `devel` was at 0.10.96, a release with none of this, the evening it was named), and a
+test that pins a number that has to move is a test that fails for no defect, so no plugin's test names one. Then the
+index pins the new
 revisions - on its `devel` first, and on its `main` only after that PartCAD is on PyPI, as "Releasing the two
 repositories, in order" in `docs/source/contributing.rst` has it. A plugin from before and a PartCAD from after work
 together throughout ([section 13](#13-compatibility)).
@@ -1517,3 +1536,10 @@ decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). Two are open,
   sandbox fails certificate checks, and PartCAD has no way to hand the container the host's CA bundle (seen while
   verifying stage 5; worked around there with images rebuilt to carry one). Not built: whether it should, from
   where - a setting, the host's own bundle - and whether that belongs in the container's identity are the question.
+- **What pressure a flow's result is relative to, and what its pressure drop is.** The three CFD packages state
+  three references - CalculiX absolute, its outlets at 100 kPa; OpenFOAM relative to its outlets; code_saturne
+  relative to 101325 Pa - and work out `pressure_drop` three ways: the highest less the lowest over every node,
+  judged (CalculiX); the inlets' mean less the outlets', measured and not judged (OpenFOAM); not at all
+  (code_saturne). Each legend is true of itself, and only differences compare - not between solvers (found in the
+  review of the six packages). Not changed: whether PartCAD names one reference and one drop for every package is
+  the question.

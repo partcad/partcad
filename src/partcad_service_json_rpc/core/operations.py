@@ -7267,11 +7267,14 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
     limits = (scale or {}).get("limits") or []
     # The stress the material is judged by, whatever is drawn; and the limit of
     # the field drawn, where that is another.
-    material_limit = next((one for one in limits if _limit_category(one) == "stress"), None)
+    material_limit = next(
+        (one for one in limits if one.get("field") is not None and _limit_category(one) == "stress"), None
+    )
     drawn_limit = next((one for one in limits if one.get("field") == (scale or {}).get("field")), None)
-    # And what is said of the run as a whole rather than of a field - its lowest
-    # frequency, its flow rate - which no colour shows.
-    whole = [one for one in limits if _limit_category(one) in _WHOLE_RUN and one is not drawn_limit]
+    # And what is said of the run as a whole rather than of a field - its first
+    # natural frequency, its flow rate - which no colour shows: a limit 'of' the
+    # run, as the record says it ('record.Result.limit').
+    whole = [one for one in limits if one.get("of") == _OF_RUN]
     for limit in [material_limit] + ([drawn_limit] if drawn_limit is not material_limit else []) + whole:
         if limit is None:
             continue
@@ -7353,8 +7356,8 @@ _FINDING_CATEGORIES = {
 }
 
 
-# What a limit is about that is a number of the run as a whole, not a field.
-_WHOLE_RUN = ("frequency", "flow")
+# What a limit of the run as a whole, not of a field, says it is of ('record.RUN').
+_OF_RUN = "run"
 
 
 def _limit_category(limit):
@@ -7405,7 +7408,18 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
         verdict, role = _kind_words(_finding_kind(worst))[0].capitalize(), "line"
     margin = ((peak - threshold) if floor else (threshold - peak)) / threshold * 100.0 if threshold else None
     spare = (" (%.0f%% to spare)" % margin) if held and margin is not None else ""
-    text = "%s: %s%s %s %s, %s its %s of %s%s" % (
+    # A peak where nothing drawn is - a flow's over every cell, drawn on its
+    # boundary; a node inside the part - is past the colours, and said to be.
+    shown = scale.get("shown") if drawn else None
+    hidden = ""
+    if isinstance(shown, list) and len(shown) == 2:
+        tolerance = 1e-6 * max(abs(peak), abs(shown[0]), abs(shown[1]), 1e-12)
+        if (peak < shown[0] - tolerance) if floor else (peak > shown[1] + tolerance):
+            hidden = "; the %s is %s, not on what is drawn" % (
+                "lowest" if floor else "peak",
+                limit.get("where") or "inside the part",
+            )
+    text = "%s: %s%s %s %s, %s its %s of %s%s%s" % (
         verdict,
         "%s - " % material if stress else "",
         quantity,
@@ -7415,6 +7429,7 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
         name,
         _quantity_text(threshold, unit),
         spare,
+        hidden,
     )
     return {"text": text, "role": role}
 

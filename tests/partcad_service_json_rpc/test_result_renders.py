@@ -428,7 +428,7 @@ def test_a_floor_is_said_as_one_whatever_field_is_drawn(valued, answers, bound, 
     def with_modes(kept, **_said):
         result = cube_result(kept, modes=True)
         extra = {"bound": bound} if bound else {"held": held}
-        result.limit("frequency", threshold=100.0, peak=412.0, unit="Hz", quantity="first natural frequency",
+        result.limit(None, threshold=100.0, peak=412.0, unit="Hz", quantity="first natural frequency",
                      name="lowest frequency allowed", **extra)  # fmt: skip
         return result
 
@@ -436,3 +436,51 @@ def test_a_floor_is_said_as_one_whatever_field_is_drawn(valued, answers, bound, 
     _render(session, format="png", scenario="loaded", credit=False, step=2)
     rows = _rows(answers[0])
     assert (said, "passed") in rows
+
+
+def test_a_limit_of_the_run_is_said_whatever_its_quantity_is_called(valued, answers):
+    """Of the run, not of a field: said in its own row by what the record says it is - not by matching its words."""
+    session, fake, _renders = valued
+
+    def with_modes(kept, **_said):
+        result = cube_result(kept, modes=True)
+        result.limit(None, threshold=100.0, peak=412.0, unit="Hz", quantity="lowest mode", bound="lower",
+                     name="lowest allowed")  # fmt: skip
+        return result
+
+    fake.result = with_modes
+    _render(session, format="png", scenario="loaded", credit=False, step=1)
+    assert ("Held: lowest mode is 412 Hz, above its lowest allowed of 100 Hz (312% to spare)", "passed") in _rows(
+        answers[0]
+    )
+
+
+@pytest.mark.parametrize("where, said", [("inside the flow", "inside the flow"), (None, "inside the part")])
+def test_a_peak_that_is_not_on_what_is_drawn_is_said_to_be_where_it_is(valued, answers, where, said):
+    """A flow's speed over every cell, drawn on its boundary: the peak is past the colours, and the legend says so."""
+    session, fake, _renders = valued
+
+    def interior(kept, **_said):
+        points = [(x * 0.01, y * 0.01, z * 0.01) for x in (0, 1) for y in (0, 1) for z in (0, 1)]
+        points.append((0.005, 0.005, 0.005))
+        triangles = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6),
+                     (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]  # fmt: skip
+        result = kept.result(points, triangles)
+        result.field("speed", [1.0] * 8 + [9.0], unit="m/s", quantity="speed")
+        extra = {"where": where} if where else {}
+        result.limit("speed", threshold=5.0, peak=9.0, unit="m/s", name="speed allowed", **extra)
+        return result
+
+    fake.result = interior
+    _render(session, format="png", scenario="loaded", credit=False)
+    texts = [text for text, _role in _rows(answers[0])]
+    assert (
+        "Failed: speed peaks at 9 m/s, past its speed allowed of 5 m/s; the peak is %s, not on what is drawn" % said
+        in texts
+    )
+
+
+def test_a_peak_on_what_is_drawn_says_nothing_of_where_it_is(valued, answers):
+    session, fake, _renders = valued
+    _render(session, format="png", scenario="loaded", credit=False)
+    assert not [text for text, _role in _rows(answers[0]) if "not on what is drawn" in text]

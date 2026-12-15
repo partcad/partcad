@@ -126,6 +126,8 @@ STEP_NUMBERS = 10**6
 MAX_LIMITS = 64
 # What a limit bounds: a ceiling, or a floor.
 BOUNDS = ("upper", "lower")
+# What a limit with no field is a limit of ('Result.limit').
+RUN = "run"
 MAX_TEXT = 80
 
 
@@ -342,23 +344,39 @@ class Result:
             self.step(step)
         return self
 
-    def limit(self, field, threshold, peak, unit, held=None, quantity=None, at=None, name=None, bound=None):
+    def limit(self, field, threshold, peak, unit, held=None, quantity=None, at=None, name=None, bound=None, where=None):
         """Say what 'field' was judged against: the 'threshold', the 'peak' found, and whether it held.
+
+        'field' None is a limit of the run as a whole rather than of a field it
+        holds - its first natural frequency, its flow rate - which no colour
+        shows: written '"of": "run"', with no field, and its 'quantity' is then
+        what it is ("first natural frequency"). A field it names is one this
+        result holds by the time it is written.
 
         'bound' is "upper" for a ceiling - held where the peak is at most the
         threshold, as a yield strength is - or "lower" for a floor, held where
         it is at least the threshold, as a lowest frequency allowed is; and the
         'peak' of a floor is the lowest value found. Unsaid, it is a ceiling -
         unless 'held' says otherwise: held past its threshold, or failed short of
-        it, is a floor. 'at' is where the peak is,
-        in millimetres in the part's frame; 'name' what the threshold is
-        ("yield strength", "yield strength over a safety factor of 1.5").
+        it, is a floor; a package that knows it is a floor says so. 'at' is
+        where the peak is, in millimetres in the part's frame; 'where' the same
+        in words, where it is not on what is drawn ("inside the flow": a peak
+        over every cell of a flow drawn on its boundary); 'name' what the
+        threshold is ("yield strength", "yield strength over a safety factor of
+        1.5").
         """
         if bound is not None and bound not in BOUNDS:
             raise ValueError("A limit's bound is one of %s, not %r" % (", ".join(BOUNDS), bound))
         if len(self.limits) >= MAX_LIMITS:
             raise ValueError("A result has at most %d limits" % MAX_LIMITS)
-        said = {"field": _text(field, "A limit's field"), "unit": _text(unit, "A limit's unit", empty=True)}
+        if field is None:
+            if quantity is None:
+                raise ValueError("A limit of the run says what it is a limit of: its quantity")
+            said = {"of": RUN}
+            field = quantity
+        else:
+            said = {"field": _text(field, "A limit's field")}
+        said["unit"] = _text(unit, "A limit's unit", empty=True)
         for key, value in (("threshold", threshold), ("peak", peak)):
             value = float(value)
             if not math.isfinite(value):
@@ -378,6 +396,8 @@ class Result:
         said["quantity"] = _text(quantity or field.replace("_", " "), "A limit's quantity")
         if name is not None:
             said["name"] = _text(name, "A limit's name")
+        if where is not None:
+            said["where"] = _text(where, "Where a limit's peak is")
         if at is not None:
             at = [float(c) for c in at]
             if len(at) != 3 or not all(math.isfinite(c) for c in at):
@@ -400,6 +420,14 @@ class Result:
         """The result as the bytes of a binary glTF: the surface, and every field an array of its own (see the module)."""
         if self.chosen is not None and not any(f["name"] == self.chosen["field"] for f in self.fields):
             raise ValueError("The default field '%s' is not one this result holds" % self.chosen["field"])
+        held = {f["name"] for f in self.fields}
+        for limit in self.limits:
+            if "field" in limit and limit["field"] not in held:
+                # A number of the run rather than of a field is a limit of the run.
+                raise ValueError(
+                    "The limit on '%s' names no field this result holds: a limit of the run as a whole has no field"
+                    % limit["field"]
+                )
         blobs = []
         accessors = []
 

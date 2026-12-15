@@ -62,6 +62,8 @@ LENGTHS = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "µm": 1e-6, "in": 0.02
 # What '--range' may say besides two numbers.
 RANGES = ("auto", "allowable")
 
+# What a limit with no field is a limit of ('record.RUN').
+RUN = "run"
 # What a limit bounds ('record.BOUNDS').
 BOUNDS = ("upper", "lower")
 
@@ -229,17 +231,21 @@ def load(data) -> Loaded:
                 kept["mode"] = step["mode"]
             loaded.steps.append(kept)
     for limit in (said.get("limits") or [])[:MAX_LIMITS]:
-        problem = _limit_problem(limit)
+        problem = _limit_problem(limit, loaded.fields)
         if problem is not None:
             loaded.problems.append(problem)
             continue
-        kept = {key: limit[key] for key in ("field", "quantity", "unit", "threshold", "peak", "held") if key in limit}
+        kept = {
+            key: limit[key] for key in ("field", "of", "quantity", "unit", "threshold", "peak", "held") if key in limit
+        }
         kept["threshold"], kept["peak"] = float(limit["threshold"]), float(limit["peak"])
         kept["bound"] = _bound_of(limit, kept["peak"], kept["threshold"])
         within = kept["peak"] <= kept["threshold"] if kept["bound"] == "upper" else kept["peak"] >= kept["threshold"]
         kept["held"] = bool(limit.get("held", within))
         if _text(limit.get("name")):
             kept["name"] = limit["name"]
+        if _text(limit.get("where")):
+            kept["where"] = limit["where"]
         at = limit.get("at")
         if isinstance(at, list) and len(at) == 3 and all(_finite(c) for c in at):
             kept["at"] = [float(c) for c in at]
@@ -295,15 +301,28 @@ def _field_problem(found):
     return None
 
 
-def _limit_problem(limit):
+def _limit_problem(limit, fields=None):
     if not isinstance(limit, dict):
         return "a limit is not a mapping: left out"
-    if not _text(limit.get("field")) or not _text(limit.get("unit", ""), empty=True):
-        return "a limit names no field, or says its unit in more than a short line: left out"
+    if limit.get("of") == RUN:
+        # Of the run as a whole: no field, and what it is a limit of is its quantity.
+        if "field" in limit or not _text(limit.get("quantity")):
+            return "a limit of the run says what it is a limit of, and names no field: left out"
+        named = limit["quantity"]
+    else:
+        if not _text(limit.get("field")):
+            return "a limit names no field, and is not one of the run: left out"
+        named = limit["field"]
+        if fields is not None and named not in fields:
+            return "the limit on '%s' names no field this result holds: left out" % named
+    if not _text(limit.get("unit", ""), empty=True):
+        return "the limit on '%s' says its unit in more than a short line: left out" % named
     if not _finite(limit.get("threshold")) or not _finite(limit.get("peak")):
-        return "the limit on '%s' is not two finite numbers: left out" % limit.get("field")
-    if not _text(limit.get("quantity", limit["field"]), empty=True):
-        return "the limit on '%s' says its quantity in more than a short line: left out" % limit.get("field")
+        return "the limit on '%s' is not two finite numbers: left out" % named
+    if not _text(limit.get("quantity", named), empty=True):
+        return "the limit on '%s' says its quantity in more than a short line: left out" % named
+    if "where" in limit and not _text(limit.get("where")):
+        return "the limit on '%s' says where its peak is in more than a short line: left out" % named
     return None
 
 
@@ -381,7 +400,7 @@ def quantity_of(found):
 
 def limit_on(loaded, name):
     """The limit 'name' was judged against, or None."""
-    return next((limit for limit in loaded.limits if limit["field"] == name), None)
+    return next((limit for limit in loaded.limits if limit.get("field") == name), None)
 
 
 def displacement_of(loaded, step):
@@ -402,7 +421,8 @@ def choose(loaded, field=None, step=None, span=None):
     if field is None:
         # What the result says to show; else what it was judged by; else its first field.
         field = (loaded.default or {}).get("field") or next(
-            (limit["field"] for limit in loaded.limits if limit["field"] in loaded.fields), next(iter(loaded.fields))
+            (limit["field"] for limit in loaded.limits if limit.get("field") in loaded.fields),
+            next(iter(loaded.fields)),
         )
     found = loaded.field(field)
     steps = sorted(found["steps"])
@@ -468,6 +488,15 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
         how = "auto"
     elif chosen != "allowable":
         (low, high), how = chosen, "given"
+    # The extremes of what is drawn: a value per face is drawn on every face,
+    # one per node only at the nodes of the surface - an interior node's is in
+    # the range and in no colour. A limit's peak beyond them is not on the
+    # picture, which the legend says ('shown').
+    if found["location"] == "face":
+        drawn = values
+    else:
+        drawn = [values[k] for k in set(loaded.triangles)]
+    shown = [min(drawn, default=0.0), max(drawn, default=0.0)]
     points = [(loaded.points[k], loaded.points[k + 1], loaded.points[k + 2]) for k in range(0, len(loaded.points), 3)]
     factor = None
     if deformation:
@@ -503,14 +532,16 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
     }
     if limit is not None:
         said["limit"] = {
-            key: limit[key] for key in ("threshold", "peak", "held", "name", "unit", "bound") if key in limit
+            key: limit[key] for key in ("threshold", "peak", "held", "name", "unit", "bound", "where") if key in limit
         }
     step_said = describe_step(loaded, step)
     if step_said:
         said["step"] = step_said
     if factor is not None:
         said["deformation"] = factor
-    scale = dict(said, low=low, high=high, problems=problems, limits=[dict(limit) for limit in loaded.limits])
+    scale = dict(
+        said, low=low, high=high, shown=shown, problems=problems, limits=[dict(limit) for limit in loaded.limits]
+    )
     if surface:
         points, triangles, _values, colours, _low, _high = cae_support.coloured_surface(
             part, triangles, values, low, high

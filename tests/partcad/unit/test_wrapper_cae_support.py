@@ -441,3 +441,60 @@ def test_flow_through_integrates_the_velocity_over_a_group():
     assert cae_support.flow_through(Mesh(), "outlet0", lambda _k: None, [0, 0, 1]) == 0.0
     assert cae_support.outward_normal({"faces": [{"normal": None}, {"normal": [0, 0, 1]}]}) == [0, 0, 1]
     assert cae_support.outward_normal({"faces": []}) is None
+
+
+# --- The limits an analysis is handed, as numbers, before anything runs ---------
+
+
+@pytest.mark.parametrize(
+    "value, said",
+    [
+        (None, "is None, which is not a number: give a number, or leave 'yield_strength' out for 250000000.0"),
+        (float("nan"), "is nan, which is not a number"),
+        ("nan", "is 'nan', which is not a number"),
+        (float("inf"), "is inf, which is not a finite number"),
+        (True, "is True, which is not a number"),
+        ("strong", "is 'strong', which is not a number"),
+    ],
+)
+def test_a_required_limit_that_is_no_number_is_refused_before_anything_runs(value, said):
+    """An explicit null passed every part: no stress verdict at all, silently. Now it is refused, naming the key."""
+    import cae_support
+
+    with pytest.raises(cae_support.Misconfigured) as refused:
+        cae_support.numbers({"yield_strength": value}, required=(("yield_strength", 2.5e8),))
+    assert str(refused.value).startswith("'yield_strength' ") and said in str(refused.value)
+
+
+def test_a_required_limit_left_out_is_its_default_and_an_optional_one_is_none():
+    import cae_support
+
+    converted = cae_support.numbers(
+        {"max_displacement": "0.5", "other": "kept"},
+        required=(("yield_strength", 2.5e8), ("safety_factor", 1.5)),
+        optional=("max_displacement", "max_temperature"),
+        positive=("safety_factor",),
+    )
+    assert converted == {
+        "yield_strength": 2.5e8,
+        "safety_factor": 1.5,
+        "max_displacement": 0.5,
+        "other": "kept",
+    }
+    assert "max_temperature" not in converted
+
+
+@pytest.mark.parametrize("factor", [0, -1.5, None])
+def test_a_safety_factor_that_is_not_above_nought_is_refused(factor):
+    import cae_support
+
+    with pytest.raises(cae_support.Misconfigured, match="'safety_factor' is"):
+        cae_support.numbers({"safety_factor": factor}, required=(("safety_factor", 1.5),), positive=("safety_factor",))
+
+
+def test_an_optional_limit_that_is_null_is_no_limit_and_one_that_is_nan_is_refused():
+    import cae_support
+
+    assert cae_support.numbers({"max_displacement": None}, optional=("max_displacement",)) == {"max_displacement": None}
+    with pytest.raises(cae_support.Misconfigured, match="leave 'max_displacement' out for no such limit"):
+        cae_support.numbers({"max_displacement": float("nan")}, optional=("max_displacement",))

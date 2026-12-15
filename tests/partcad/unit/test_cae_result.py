@@ -609,9 +609,73 @@ def test_the_default_model_is_the_default_field_coloured_and_a_valid_gltf():
 def test_a_floor_is_held_above_its_threshold_said_or_shown_by_held(said, expected):
     points, triangles = beam(segments=1)
     result = record.Result(points, triangles).field("t", [1.0] * len(points), unit="K")
-    result.limit("frequency", threshold=100.0, peak=412.0, unit="Hz", **said)
+    result.limit(None, threshold=100.0, peak=412.0, unit="Hz", quantity="first natural frequency", **said)
     (limit,) = cae_result.load(result.glb()).limits
     assert (limit["bound"], limit["held"]) == expected
+
+
+def test_a_floor_said_is_a_floor_where_its_peak_is_its_threshold():
+    """Inferred from 'held', a peak at the threshold reads as a ceiling: a package that knows says so."""
+    points, triangles = beam(segments=1)
+    result = record.Result(points, triangles).field("t", [1.0] * len(points), unit="K")
+    result.limit(None, threshold=100.0, peak=100.0, unit="Hz", quantity="first natural frequency", bound="lower")
+    (limit,) = cae_result.load(result.glb()).limits
+    assert (limit["bound"], limit["held"]) == ("lower", True)
+
+
+def test_a_limit_of_the_run_names_no_field_and_says_what_it_is_of():
+    points, triangles = beam(segments=1)
+    result = record.Result(points, triangles).field("t", [1.0] * len(points), unit="K")
+    result.limit(None, threshold=500.0, peak=812.0, unit="Hz", quantity="first natural frequency", bound="lower")
+    document = json.loads(result.glb()[20 : 20 + struct.unpack("<I", result.glb()[12:16])[0]])
+    (written,) = _said(document)["limits"]
+    assert written["of"] == "run" and "field" not in written
+    (limit,) = cae_result.load(result.glb()).limits
+    assert limit["of"] == "run" and "field" not in limit and limit["quantity"] == "first natural frequency"
+    # Never the limit of a field, so never what a picture is drawn up to, nor its default.
+    assert cae_result.limit_on(cae_result.load(result.glb()), "t") is None
+    with pytest.raises(ValueError, match="says what it is a limit of"):
+        record.Result(points, triangles).limit(None, threshold=1, peak=0, unit="Hz")
+
+
+def test_a_limit_naming_a_field_the_result_does_not_hold_is_refused_written_and_left_out_read():
+    points, triangles = beam(segments=1)
+    result = record.Result(points, triangles).field("t", [1.0] * len(points), unit="K")
+    result.limit("frequency", threshold=100.0, peak=412.0, unit="Hz")
+    with pytest.raises(ValueError, match="names no field this result holds"):
+        result.glb()
+    # Written by something else: read back without it, and said.
+    good = record.Result(points, triangles).field("t", [1.0] * len(points), unit="K").glb()
+    length = struct.unpack("<I", good[12:16])[0]
+    document = json.loads(good[20 : 20 + length])
+    _said(document)["limits"] = [{"field": "frequency", "unit": "Hz", "threshold": 100.0, "peak": 412.0}]
+    loaded = cae_result.load(_with_document(good, document))
+    assert loaded.limits == [] and "names no field this result holds" in loaded.problems[0]
+
+
+def _with_document(data, document):
+    """'data', a binary glTF, with its JSON chunk replaced by 'document' (padded as glTF pads it)."""
+    length = struct.unpack("<I", data[12:16])[0]
+    rest = data[20 + length :]
+    text = json.dumps(document).encode("utf-8")
+    text += b" " * (-len(text) % 4)
+    body = struct.pack("<II", len(text), 0x4E4F534A) + text + rest
+    return struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body
+
+
+def test_a_peak_where_nothing_drawn_is_is_known_to_the_legend():
+    """Every face is drawn, and a value per node only at the surface's nodes: the extremes of what is drawn."""
+    points, triangles = beam(segments=2)
+    # One node no triangle names, inside: the field's highest value, which no colour shows.
+    points = points + [(0.05, 0.005, 0.005)]
+    result = record.Result(points, triangles)
+    result.field("speed", [1.0] * (len(points) - 1) + [9.0], unit="m/s")
+    result.limit("speed", threshold=5.0, peak=9.0, unit="m/s", where="inside the flow")
+    loaded = cae_result.load(result.glb())
+    assert loaded.limits[0]["where"] == "inside the flow"
+    _model, scale = cae_result.coloured(loaded)
+    assert scale["shown"] == [1.0, 1.0] and scale["high"] == 9.0
+    assert scale["limit"]["where"] == "inside the flow"
 
 
 def test_allowable_is_no_range_of_a_field_held_above_a_floor():
