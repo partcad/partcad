@@ -9330,6 +9330,10 @@ def render_inline(session, params):
     # every older client: the picture, as it always was.
     verb = params.get("verb")
     _validate_output_format(pc, ctx, fmt, [package] + ([options_package] if options_package else []), verb=verb)
+    # 'pc export' of one object, as the MCP 'export' tool asks it: any type, the
+    # export of a type that is both, and none with the credit line (decided by
+    # the owner on 2026-12-15; see '_as_export').
+    as_export = _as_export(pc, params)
 
     link_filter = _link_filter(params, "the filter")
     if link_filter is not None and kind not in ("assembly", "scene"):
@@ -9378,6 +9382,7 @@ def render_inline(session, params):
                     compound=compound,
                     visuals=visuals,
                     **({"verb": verb} if verb else {}),
+                    **({"as_export": True} if as_export else {}),
                     **render_opts,
                 )
             )

@@ -354,7 +354,8 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   and no warning, and a client that sends one to a daemon from before it is answered that way too. `as_export`
   (`_as_export`), which `pc export` sends, asks every object for its exports and nothing with the credit line --
   an `svg` or a `dxf` as `design.export` writes it, placed where the package's `export:` or `render:` puts it
-  (decided by the owner on 2026-12-15); beside `verb: render` it is refused. `export.part|assembly|scene`, the IDE
+  (decided by the owner on 2026-12-15); beside `verb: render` it is refused. `render.inline` takes it too, for
+  the MCP `export` tool, which is `pc export` of one object. `export.part|assembly|scene`, the IDE
   Explorer's "Export", ask the same of `Shape.render`. `section`
   is the cut `render.inline` already takes, now taken here too (`pc design render --section`).
 * `render.inline` and `render.formats`, behind the Digital Thread's 2D and Draft tabs. The first renders one object

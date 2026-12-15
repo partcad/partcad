@@ -968,9 +968,10 @@ Method names mirror the commands, as the registry says they do:
   reaches both; their curated tools are stage 8's.
 - `render.objects`, `render.inline`, `render.formats` and `export.part|assembly|scene` stay, answering as they do
   today - but that `export.part|assembly|scene` write the export of an `svg` or a `dxf` and nothing with the credit
-  line, as `pc export` does, and `render.objects` takes `as_export` for it
-  ([decision 26](#16-decisions-taken-in-review)); `cae.analyze` and `qual.simulate` keep `inline`, so an older
-  extension still gets its model, its pictures and its recording. The protocol stays additive: a parameter is sent only when it says something.
+  line, as `pc export` does, and `render.objects` and `render.inline` take `as_export` for it (the MCP `export`
+  tool sends it to `render.inline`) ([decision 26](#16-decisions-taken-in-review)); `cae.analyze` and
+  `qual.simulate` keep `inline`, so an older extension still gets its model, its pictures and its recording. The
+  protocol stays additive: a parameter is sent only when it says something.
 - The **MCP server** gets one tool per command (`design_export`, `design_render`, `design_cam`, `cae_export`,
   `cae_render`, `qual_sim_export`, `qual_sim_render`), a picture coming back inline where no path is given. Today's
   `render` and `export` tools stay as they are for a release, described as what they now are. A tool must not come to
@@ -1286,7 +1287,7 @@ Each is a requirement and the scenario that pins it.
 | 23 | Every example is rendered again with the credit line, once, in stage 2, rather than `credit: false` in `examples/partcad.yaml`. | [5.3](#53-rendered-by-partcad) |
 | 24 | A package's render type is handed `credit` and the function that draws it; PartCAD does not stamp the pictures it is handed back. | [5.3](#53-rendered-by-partcad) |
 | 25 | "Every plugin, in full" stops where 11.4 says: no transient analysis is added, and CalculiX's `cfd` is not made to work, by this project. | [11.4](#114-what-all-of-it-does-not-reach) |
-| 26 | 2026-12-15, by the owner: "'pc export' (for DXF and SVG included) must not add any 'rendered by'. Only 'pc render' can if not forbidden explicitly." `pc export` and the daemon's `export.part\|assembly\|scene` write every type as the object's data and none with the credit line; an `svg` or a `dxf` is what `pc design export` writes; where each file goes and which objects are written stay as they were. It replaces 3.1's "the shims keep today's answer for both commands: the render". | [3.1](#31-the-verbs), [7.3](#73-the-commands-there-are), [13](#13-compatibility) |
+| 26 | 2026-12-15, by the owner: "'pc export' (for DXF and SVG included) must not add any 'rendered by'. Only 'pc render' can if not forbidden explicitly." `pc export` and the daemon's `export.part\|assembly\|scene` write every type as the object's data and none with the credit line; an `svg` or a `dxf` is what `pc design export` writes; where each file goes and which objects are written stay as they were. It replaces 3.1's "the shims keep today's answer for both commands: the render". Ruled in the review that followed: a thing called export never adds the line, so the MCP `export` tool is `pc export` too - `render.inline` with `as_export` - with no `render` flag and no overlays; a render is the `render` tool's. | [3.1](#31-the-verbs), [7.3](#73-the-commands-there-are), [9](#9-the-daemon-and-the-mcp-server), [13](#13-compatibility) |
 
 ## 17. Roadmap
 

@@ -481,12 +481,12 @@ def test_render_sends_the_kind_it_is_told(tmp_path):
     ]
 
 
-@pytest.mark.parametrize(
-    "tool, arguments",
-    [("render", {}), ("export", {"format": "svg", "path": "out/box.svg"})],
-)
+@pytest.mark.parametrize("tool, arguments", [("render", {})])
 def test_the_overlays_and_callouts_are_asked_for_as_pc_render_asks(tmp_path, tool, arguments):
-    """Each under the name `pc render` sends it, and each name switch only when it is off."""
+    """Each under the name `pc render` sends it, and each name switch only when it is off.
+
+    The 'render' tool's alone: the 'export' tool is 'pc export', which draws no overlay (S7).
+    """
     daemon, server = serve(tmp_path, {"render.inline": rendered("svg", b"<svg/>")})
     call(
         server,
@@ -557,10 +557,11 @@ def test_the_overlay_and_callout_switches_are_the_ones_pc_render_has(tmp_path):
     sent = set(re.findall(r'"(with_[a-z_]+)"', inspect.getsource(overlays)))
     _, server = serve(tmp_path)
     tools = {tool.name: tool for tool in using(server, lambda client: client.list_tools()).tools}
-    for name in ("render", "export"):
-        offered = {key for key in tools[name].input_schema["properties"] if key.startswith("with_")}
-        assert offered, name
-        assert offered <= sent, (name, offered - sent)
+    offered = {key for key in tools["render"].input_schema["properties"] if key.startswith("with_")}
+    assert offered
+    assert offered <= sent, offered - sent
+    # And the 'export' tool, which is 'pc export', offers none (S7).
+    assert not [key for key in tools["export"].input_schema["properties"] if key.startswith("with_")]
 
 
 @DAEMONS
@@ -1706,37 +1707,54 @@ def test_an_array_of_arrays_reaches_the_daemon_whole(tmp_path):
 # --- Q3 of the review of stage 3 part A: the verbs, and the files beside --------------
 
 
-@pytest.mark.parametrize(
-    "tool, arguments, method, verb",
-    [
-        ("render", {}, "design.render", "render"),
-        ("export", {"format": "step", "path": "out/box.step"}, "design.export", "export"),
-        ("export", {"format": "png", "path": "out/box.png", "render": True}, "design.render", "render"),
-    ],
-)
-def test_a_file_is_asked_for_as_pc_design_asks_held_to_its_verb(tmp_path, tool, arguments, method, verb):
-    """'render.inline' with no verb answered 'export -t png' with the picture, and an export of svg with it too."""
-    daemon, server = serve(tmp_path, {method: rendered("png", PNG)})
+def test_the_render_tool_is_asked_as_pc_design_render_asks_held_to_its_verb(tmp_path):
+    """'render.inline' with no verb answered with whatever the type was; the 'render' tool is 'pc design render'."""
+    daemon, server = serve(tmp_path, {"design.render": rendered("png", PNG)})
 
-    result = call(server, tool, {"object": "box", **arguments})
+    result = call(server, "render", {"object": "box"})
 
     assert not result.is_error, result.content[0].text
-    (request,) = requests(daemon, method)
-    assert request["verb"] == verb and request["inline"] is True
+    (request,) = requests(daemon, "design.render")
+    assert request["verb"] == "render" and request["inline"] is True
     assert requests(daemon, "render.inline") == []
 
 
-@pytest.mark.parametrize("tool, arguments", [("render", {}), ("export", {"format": "step", "path": "out/box.step"})])
-def test_a_daemon_from_before_the_design_methods_is_asked_the_older_one_with_the_same_request(
-    tmp_path, tool, arguments
-):
-    daemon, server = serve(tmp_path, {"render.inline": rendered("step", b"ISO-10303-21;")})
+@pytest.mark.parametrize(
+    "arguments",
+    [{"format": "step", "path": "out/box.step"}, {"format": "png", "path": "out/box.png"}],
+    ids=["an export type", "a render-only type"],
+)
+def test_the_export_tool_is_pc_export_any_type_as_the_object_s_data_and_no_credit_line(tmp_path, arguments):
+    """S7, the owner's ruling: a thing called export never adds the line - 'pc export', not 'pc design render'."""
+    daemon, server = serve(tmp_path, {"render.inline": rendered(arguments["format"], PNG)})
 
-    result = call(server, tool, {"object": "box", **arguments})
+    result = call(server, "export", {"object": "box", **arguments})
 
     assert not result.is_error, result.content[0].text
     (request,) = requests(daemon, "render.inline")
-    assert request["inline"] is True and request["verb"] in ("render", "export")
+    assert request["as_export"] is True and request["inline"] is True
+    assert "verb" not in request
+    assert requests(daemon, "design.export") == [] and requests(daemon, "design.render") == []
+
+
+def test_the_export_tool_has_no_render_flag_and_draws_no_overlay(tmp_path):
+    """A render is asked of the 'render' tool, with its overlays and the line."""
+    _, server = serve(tmp_path)
+    tools = {tool.name: tool for tool in using(server, lambda client: client.list_tools()).tools}
+    properties = tools["export"].input_schema["properties"]
+    assert "render" not in properties
+    assert not [key for key in properties if key.startswith("with_")]
+    assert "credit" in tools["export"].description and "'render' tool" in tools["export"].description
+
+
+def test_a_daemon_from_before_the_design_methods_is_asked_the_older_one_with_the_same_request(tmp_path):
+    daemon, server = serve(tmp_path, {"render.inline": rendered("png", PNG)})
+
+    result = call(server, "render", {"object": "box"})
+
+    assert not result.is_error, result.content[0].text
+    (request,) = requests(daemon, "render.inline")
+    assert request["inline"] is True and request["verb"] == "render"
 
 
 def test_a_refusal_of_the_design_method_is_not_retried_as_the_older_one(tmp_path):
@@ -1744,16 +1762,15 @@ def test_a_refusal_of_the_design_method_is_not_retried_as_the_older_one(tmp_path
 
     def refuse(params, emit):
         raise DaemonError(
-            {"code": -32002, "message": "'png' is a render type, not an export one: pc design render -t png"}
+            {"code": -32002, "message": "'step' is an export type, not a render one: pc design export -t step"}
         )
 
-    daemon, server = serve(tmp_path, {"design.export": refuse, "render.inline": rendered("png", PNG)})
+    daemon, server = serve(tmp_path, {"design.render": refuse, "render.inline": rendered("step", b"ISO-10303-21;")})
 
-    reply = body(call(server, "export", {"object": "box", "format": "png", "path": "out/box.png"}))
+    reply = body(call(server, "render", {"object": "box", "format": "step"}))
 
-    assert reply["ok"] is False and "pc design render -t png" in json.dumps(reply)
+    assert reply["ok"] is False and "pc design export -t step" in json.dumps(reply)
     assert requests(daemon, "render.inline") == []
-    assert not (tmp_path / "out" / "box.png").exists()
 
 
 def _with_beside(beside):
@@ -1769,7 +1786,7 @@ def _with_beside(beside):
 def test_an_export_writes_the_files_its_type_writes_beside_it(tmp_path):
     """Only the '.gltf' was written, naming a '.bin' that was not there."""
     beside = [{"name": "box.bin", "content": b"\x00\x01"}, {"name": "textures/a.png", "content": PNG}]
-    _, server = serve(tmp_path, {"design.export": _with_beside(beside)})
+    _, server = serve(tmp_path, {"render.inline": _with_beside(beside)})
 
     reply = body(call(server, "export", {"object": "box", "format": "gltf", "path": "out/model.gltf"}))
 
@@ -1783,7 +1800,7 @@ def test_an_export_writes_the_files_its_type_writes_beside_it(tmp_path):
 @pytest.mark.parametrize("name", ["../escaped.bin", "/etc/passwd", "a//b", "nul.bin", "x\nWrote y", 3])
 def test_a_name_beside_that_could_lead_anywhere_else_is_refused_and_nothing_is_written(tmp_path, name):
     beside = [{"name": "box.bin", "content": b"ok"}, {"name": name, "content": b"escaped"}]
-    _, server = serve(tmp_path, {"design.export": _with_beside(beside)})
+    _, server = serve(tmp_path, {"render.inline": _with_beside(beside)})
 
     reply = body(call(server, "export", {"object": "box", "format": "gltf", "path": "out/model.gltf"}))
 

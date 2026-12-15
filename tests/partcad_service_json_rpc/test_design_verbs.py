@@ -733,6 +733,47 @@ def test_as_export_beside_the_render_verb_or_that_is_no_flag_is_refused(package,
     assert recorded.files == []
 
 
+def _inline(package, monkeypatch, **params):
+    """'render.inline' of the cube, its file written by a stub: what 'Shape.render_async' was asked."""
+    import os
+
+    asked = {}
+
+    async def render_async(shape, ctx, format_name, *args, output_dir=None, **kwargs):
+        asked.update(kwargs, format=format_name)
+        with open(os.path.join(output_dir, "cube.png"), "wb") as f:
+            f.write(b"png")
+        return {}
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.init(str(package))
+    answer = operations.render_inline(session, {"object": "cube", "format": "png", **params})
+    return answer, asked
+
+
+def test_render_inline_with_as_export_is_pc_export_of_one_object(package, monkeypatch):
+    """The MCP 'export' tool (S7): any type, the export of svg and dxf, nothing with the credit line."""
+    answer, asked = _inline(package, monkeypatch, as_export=True)
+
+    assert answer["content"] == b"png"
+    assert asked["as_export"] is True and "verb" not in asked
+
+
+def test_render_inline_without_it_asks_as_it_always_did(package, monkeypatch):
+    _answer, asked = _inline(package, monkeypatch)
+
+    assert "as_export" not in asked
+
+
+def test_render_inline_with_as_export_beside_the_render_verb_is_refused(package, monkeypatch):
+    with pytest.raises(JsonRpcError) as refused:
+        _inline(package, monkeypatch, as_export=True, verb="render")
+
+    assert refused.value.code == operations.USAGE_ERROR
+
+
 # --- '--section' --------------------------------------------------------------
 
 

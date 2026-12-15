@@ -517,8 +517,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         format: Annotated[
             str,
             Field(
-                description="The file type: step, stl, 3mf, obj, gltf, brep, svg, dxf, ... - or, with render, a "
-                "picture, a video or a document: png, jpg, svg, mp4, webm, pdf, ..."
+                description="The file type: step, stl, 3mf, obj, gltf, brep, svg, dxf, ... - any file type of "
+                "either section, as 'pc export' writes it: an svg or a dxf is the drawing as data, and a picture "
+                "(png, ...) is written without the credit line. A render is asked of the 'render' tool."
             ),
         ],
         path: Annotated[
@@ -536,14 +537,6 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             Field(description="A package whose 'export:' or 'render:' section implements the file type."),
         ] = None,
         params: Parameters = None,
-        with_ports: WithPorts = False,
-        with_interfaces: WithInterfaces = False,
-        with_internals: WithInternals = False,
-        with_component_names: WithComponentNames = False,
-        with_component_prices: WithComponentPrices = False,
-        with_materials: WithMaterials = False,
-        with_port_names: WithPortNames = True,
-        with_interface_names: WithInterfaceNames = True,
         compound: Annotated[
             bool,
             Field(
@@ -551,20 +544,13 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
                 "than the tree of what it places. Nothing for a part or a sketch."
             ),
         ] = False,
-        render: Annotated[
-            bool,
-            Field(
-                description="Write a render - a picture, a video, a document - rather than an export of the object's "
-                "data: 'pc design render' rather than 'pc design export'. svg and dxf are both, and are the drawing "
-                "of the object as data without it, the picture with it. A type of the other kind is refused, naming it."
-            ),
-        ] = False,
     ) -> CallToolResult:
-        """Export or render one object to a file in the workspace.
+        """Export one object to a file in the workspace.
 
-        `pc design export` for one object, written where the agent says - or `pc design render` with `render`. The
-        ports, interfaces and callouts are drawn on a picture (png, svg, ...) and mean nothing to a model format such as
-        step. `compound` is `pc design export --compound`.
+        `pc export` for one object, written where the agent says: any file type of either section, the export of
+        an svg or a dxf (the drawing as data), and nothing with the credit line - decided by the owner on
+        2026-12-15, "a thing called export never adds the line". A render, with overlays and the line, is asked of
+        the 'render' tool. `compound` is `pc export --compound`.
         """
         try:
             target = scope.check(path)
@@ -577,21 +563,11 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             request["params"] = _assignments(params)
         if compound:
             request["compound"] = True
-        request.update(
-            _drawn(
-                with_ports,
-                with_interfaces,
-                with_internals,
-                with_component_names,
-                with_component_prices,
-                with_materials,
-                with_port_names,
-                with_interface_names,
-            )
-        )
+        # 'render.inline' with no verb and 'as_export': what 'pc export' asks of
+        # 'render.objects', for one object with its file sent back.
         try:
             outcome = _produced_a_file(
-                await design_inline(ctx, "render" if render else "export", request), object, format
+                await call(ctx, "render.inline", {**request, "inline": True, "as_export": True}), object, format
             )
         except CallFailed as e:
             return report(e.outcome, failure=e)
