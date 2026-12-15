@@ -159,10 +159,12 @@ whether the flow settled, which the package decides from what its solver says),
 carries its numbers -- ``kind``, ``quantity``, ``peak``, ``threshold``, ``unit``
 and, where it is known, ``at`` the peak is on the part -- so that a picture's
 legend and the Digital Thread can read any of them. Every comparison is the one
-the packages make: a value exactly at its limit is within it, and a limit that
-is not set judges nothing. A measured value that is no finite number is an
-ERROR of its own -- the solver's answer cannot be judged -- and no finding ever
-holds a number JSON cannot write. ``verdict`` makes a finding for a limit of the
+the packages make: a value exactly at its limit is within it, a limit that is
+not set judges nothing, and one that is not finite is compared as it is (a NaN
+or an infinite ceiling judges nothing). A measured value that is not finite is
+an ERROR of its own, whether a limit is set or not -- the solver's answer cannot
+be judged, and the finding names no ``limit`` -- and no finding ever holds a
+number JSON cannot write. ``verdict`` makes a finding for a limit of the
 package's own.
 
 A plugin that needs a solver ``pip`` cannot install names a ``dockerImage``

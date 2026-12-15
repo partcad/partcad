@@ -290,7 +290,15 @@ def test_a_value_exactly_at_its_limit_is_within_it(judge, peak, limit):
         cae_support.safety_factor(0.0, 250e6, 1.5),
         # No limit set is nothing judged, whatever the peak.
         cae_support.displacement(9.0, None),
-        cae_support.temperature(float("nan"), None),
+        # A limit that is not finite is compared as every package compares it (Q8 (a)):
+        # NaN and an infinite ceiling judge nothing; an infinite floor judges nothing under minus infinity.
+        cae_support.temperature(90.0, float("nan")),
+        cae_support.temperature(90.0, float("inf")),
+        cae_support.displacement(9.0, "inf"),
+        cae_support.frequency(60.0, float("nan")),
+        cae_support.frequency(60.0, float("-inf")),
+        cae_support.yields(300e6, float("nan")),
+        cae_support.safety_factor(200e6, 250e6, float("nan")),
         # A value not measured is not a value of 0 (C6): nothing is judged of it,
         # above a limit or below one.
         cae_support.velocity(None, 2.0),
@@ -314,21 +322,45 @@ def test_within_the_limit_or_with_none_set_is_no_finding(within):
         cae_support.velocity(float("-inf"), 2.0),
         cae_support.flow_rate(float("nan"), 1e-5),
         cae_support.turbulent(float("nan")),
+        # Q8 (b): whether a limit is set or not - the mutant V6.
+        cae_support.displacement(float("nan"), None),
+        cae_support.temperature(float("inf"), None),
+        cae_support.frequency(float("nan"), None),
+        cae_support.velocity(float("nan"), None),
+        cae_support.pressure_drop(float("nan"), None),
+        cae_support.flow_rate(float("-inf"), None),
+        cae_support.yields(float("nan"), None),
+        cae_support.stress(float("nan"), None, None)[0],
     ],
 )
-def test_a_value_that_is_no_number_is_an_error_of_its_own_and_plain_json(found):
+def test_a_value_that_is_not_finite_is_an_error_of_its_own_and_plain_json(found):
     """P8 (c), decided: NaN passed every '>' check, and 'yields(nan, ...)' answered "peak": NaN, which is not JSON."""
     assert found["severity"] == "error"
-    assert "which is no number: its answer cannot be judged" in found["message"]
-    assert "peak" not in found and "threshold" not in found
+    assert "which is not a finite number: its answer cannot be judged" in found["message"]
+    # Q8 (c): no limit decided it, so none is named.
+    assert "peak" not in found and "threshold" not in found and "limit" not in found
     _json(found)
 
 
 def test_a_limit_that_is_no_number_fails_the_run_as_one_that_is_not_one_did():
     with pytest.raises(ValueError):
         cae_support.temperature(90.0, "hot")
-    with pytest.raises(ValueError, match="no limit"):
-        cae_support.temperature(90.0, float("nan"))
+
+
+@pytest.mark.parametrize(
+    "found, threshold",
+    [
+        (cae_support.temperature(90.0, float("-inf")), None),
+        (cae_support.displacement(0.1, "-inf"), None),
+        (cae_support.frequency(60.0, float("inf")), None),
+        (cae_support.velocity(0.0, float("-inf")), None),
+    ],
+)
+def test_an_infinite_limit_on_the_wrong_side_finds_as_every_package_finds(found, threshold):
+    """Q8 (a): a ceiling of minus infinity is passed by every value, as 'peak > float("-inf")' says in each package."""
+    assert found is not None and found["severity"] == "warning"
+    assert "threshold" not in found
+    _json(found)
 
 
 def test_where_on_the_part_is_a_point_in_floats():

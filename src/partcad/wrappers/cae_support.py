@@ -138,16 +138,15 @@ def _finite(value):
 def _threshold(limit, name):
     """A limit the request set, as a number - None where it is not set; a ValueError where it is no number.
 
-    Read as every solver package reads one: 'float(limit)', so that text that
-    is no number fails the run as it did. One that is not finite fails it too,
-    where it used to judge nothing (a NaN compares false with everything).
+    Read and compared as every solver package reads and compares one:
+    'float(limit)', so that text that is no number fails the run as it did, and
+    one that is not finite is compared as it is - a NaN or an infinite ceiling
+    judges nothing, a ceiling of minus infinity finds every value past it (an
+    infinite floor, every value under it). 'name' is the parameter it is.
     """
     if limit is None:
         return None
-    number = float(limit)
-    if not math.isfinite(number):
-        raise ValueError("'%s' is %r, which is no limit" % (name, limit))
-    return number
+    return float(limit)
 
 
 def verdict(severity, message, where=None, limit=None, **fields):
@@ -177,42 +176,41 @@ def verdict(severity, message, where=None, limit=None, **fields):
     return finding
 
 
-def cannot_judge(quantity, value, where=None, limit=None, kind=None, at=None):
-    """The finding for a measured value that is no finite number: the solver's answer cannot be judged.
+def cannot_judge(quantity, value, where=None, kind=None, at=None):
+    """The finding for a measured value that is not finite: the solver's answer cannot be judged.
 
-    An ERROR of its own (decided in the review of stage 3 part A): every check
-    compares with '>' or '<', and a NaN compares false with everything, so a
-    solver that answered NaN passed every limit - or, written the other way
-    round, failed it with "nan" in the sentence. The value is said in words, and
-    'peak' is null: nothing that is not JSON is written.
+    An ERROR of its own, whether a limit is set or not (decided in the review of
+    stage 3 part A): every check compares with '>' or '<', and a NaN compares
+    false with everything, so a solver that answered NaN passed every limit -
+    or, written the other way round, failed it with "nan" in the sentence; and
+    an answer that is not a number is wrong whatever it is compared with. The
+    value is said in words. It names no 'limit', since none decided it, and has
+    no 'peak': nothing that is not JSON is written.
     """
     return verdict(
         ERROR,
-        "The solver's %s is %s, which is no number: its answer cannot be judged against any limit." % (quantity, value),
+        "The solver's %s is %s, which is not a finite number: its answer cannot be judged against any limit."
+        % (quantity, value),
         where,
-        limit,
         kind=kind,
         quantity=quantity,
-        peak=None,
         at=at,
     )
 
 
-def _measured(value, quantity, where, limit, kind, at):
+def _measured(value, quantity, where, kind, at):
     """'(number, None)' for a finite measurement, '(None, finding)' for one that is not, '(None, None)' for none."""
     if value is None:
         return None, None
     number = _finite(value)
     if number is None:
-        return None, cannot_judge(quantity, value, where, limit, kind, at)
+        return None, cannot_judge(quantity, value, where, kind, at)
     return number, None
 
 
 def yields(peak_stress, yield_strength, at=None):
     """An ERROR when the peak von Mises stress (in Pa) passes the yield strength: the part yields. None within it."""
-    peak, refused = _measured(
-        peak_stress, "peak von Mises stress", "peak von Mises stress", "yield_strength", "yield", at
-    )
+    peak, refused = _measured(peak_stress, "peak von Mises stress", "peak von Mises stress", "yield", at)
     if refused is not None or peak is None:
         return refused
     strength = _threshold(yield_strength, "yield_strength")
@@ -244,9 +242,7 @@ def safety_factor(peak_stress, yield_strength, required, at=None):
     Only where the part does not yield: 'stress' is the two as every package
     asks them, one or the other.
     """
-    peak, refused = _measured(
-        peak_stress, "peak von Mises stress", "peak von Mises stress", "safety_factor", "safety_factor", at
-    )
+    peak, refused = _measured(peak_stress, "peak von Mises stress", "peak von Mises stress", "safety_factor", at)
     if refused is not None or peak is None:
         return refused
     strength, factor = _threshold(yield_strength, "yield_strength"), _threshold(required, "safety_factor")
@@ -280,10 +276,10 @@ def stress(peak_stress, yield_strength, required, at=None):
 
 def displacement(peak_mm, limit_mm, at=None):
     """A WARNING when the part moves (in mm) past 'max_displacement'; None within it, or with no limit set."""
-    peak, refused = _measured(peak_mm, "peak displacement", "peak displacement", "max_displacement", "displacement", at)
+    peak, refused = _measured(peak_mm, "peak displacement", "peak displacement", "displacement", at)
     limit = _threshold(limit_mm, "max_displacement")
     if refused is not None or peak is None or limit is None:
-        return refused if limit is not None else None
+        return refused
     if not peak > limit:
         return None
     return verdict(
@@ -302,10 +298,10 @@ def displacement(peak_mm, limit_mm, at=None):
 
 def temperature(hottest_c, limit_c, at=None):
     """A WARNING when the hottest point (in Celsius) passes 'max_temperature'; None within it, or with no limit set."""
-    peak, refused = _measured(hottest_c, "hottest temperature", "hottest point", "max_temperature", "temperature", at)
+    peak, refused = _measured(hottest_c, "hottest temperature", "hottest point", "temperature", at)
     limit = _threshold(limit_c, "max_temperature")
     if refused is not None or peak is None or limit is None:
-        return refused if limit is not None else None
+        return refused
     if not peak > limit:
         return None
     return verdict(
@@ -324,12 +320,10 @@ def temperature(hottest_c, limit_c, at=None):
 
 def frequency(lowest_hz, minimum_hz):
     """A WARNING when the first natural frequency is under 'min_frequency': the part resonates with what drives it there."""
-    lowest, refused = _measured(
-        lowest_hz, "first natural frequency", "first natural frequency", "min_frequency", "frequency", None
-    )
+    lowest, refused = _measured(lowest_hz, "first natural frequency", "first natural frequency", "frequency", None)
     minimum = _threshold(minimum_hz, "min_frequency")
     if refused is not None or lowest is None or minimum is None:
-        return refused if minimum is not None else None
+        return refused
     if not lowest < minimum:
         return None
     return verdict(
@@ -354,10 +348,10 @@ def velocity(peak_speed, limit, meant_to_hold=False, at=None):
     the "peak speed".
     """
     where = "peak velocity" if meant_to_hold else "peak speed"
-    peak, refused = _measured(peak_speed, "peak speed", where, "max_velocity", "velocity", at)
+    peak, refused = _measured(peak_speed, "peak speed", where, "velocity", at)
     allowed = _threshold(limit, "max_velocity")
     if refused is not None or peak is None or allowed is None:
-        return refused if allowed is not None else None
+        return refused
     if not peak > allowed:
         return None
     return verdict(
@@ -377,10 +371,10 @@ def velocity(peak_speed, limit, meant_to_hold=False, at=None):
 
 def pressure_drop(drop_pa, limit_pa):
     """A WARNING when the pressure drop across the part (Pa) passes 'max_pressure_drop'."""
-    drop, refused = _measured(drop_pa, "pressure drop", "pressure drop", "max_pressure_drop", "pressure_drop", None)
+    drop, refused = _measured(drop_pa, "pressure drop", "pressure drop", "pressure_drop", None)
     limit = _threshold(limit_pa, "max_pressure_drop")
     if refused is not None or drop is None or limit is None:
-        return refused if limit is not None else None
+        return refused
     if not drop > limit:
         return None
     return verdict(
@@ -398,10 +392,10 @@ def pressure_drop(drop_pa, limit_pa):
 
 def flow_rate(flow, minimum):
     """A WARNING when the part passes less flow (m^3/s) than 'min_flow_rate'."""
-    passed, refused = _measured(flow, "flow rate", "flow rate", "min_flow_rate", "flow_rate", None)
+    passed, refused = _measured(flow, "flow rate", "flow rate", "flow_rate", None)
     least = _threshold(minimum, "min_flow_rate")
     if refused is not None or passed is None or least is None:
-        return refused if least is not None else None
+        return refused
     if not passed < least:
         return None
     return verdict(
@@ -423,7 +417,7 @@ def turbulent(reynolds, rate_reported=False):
     None where the number is not known. 'rate_reported' is OpenFOAM's longer
     sentence, which says what that does to the flow rate it reports.
     """
-    number, refused = _measured(reynolds, "Reynolds number", None, None, "turbulent", None)
+    number, refused = _measured(reynolds, "Reynolds number", None, "turbulent", None)
     if refused is not None or number is None:
         return refused
     if not number > TURBULENT_REYNOLDS:
