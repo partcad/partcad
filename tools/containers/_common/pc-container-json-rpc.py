@@ -137,6 +137,10 @@ under ``PC_CONTAINER_SANDBOX_ROOT`` may run too; see `_sandbox_interpreter`.
 ``PC_CONTAINER_TOKEN``, when set, is a bearer token every request must carry. A
 container PartCAD starts for its own use on this machine listens on loopback and
 has one anyway, since it costs nothing; one reached across a network needs it.
+It is taken out of the service's environment as it starts (`take_token`), so
+that no command it runs inherits it: a solver that writes its environment into
+a file it keeps -- code_saturne's ``summary`` does -- would otherwise hand the
+token to whoever reads that file.
 
 ``GET /`` answers without authentication and without running anything, so that
 whoever started the container can tell when it is ready: Docker reports a
@@ -2151,10 +2155,20 @@ def serve(host="0.0.0.0", port=DEFAULT_PORT, token=None, store=None):
     return server_class((host, port), handler)
 
 
+def take_token(environ=None):
+    """The bearer token every request must carry, taken out of 'environ' (this process's): None for none.
+
+    Taken, not read: what this service runs inherits its environment, and a
+    command has no use for the key to the service that ran it.
+    """
+    environ = os.environ if environ is None else environ
+    return environ.pop("PC_CONTAINER_TOKEN", None) or None
+
+
 def main():
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
     port = int(os.environ.get("PC_CONTAINER_PORT") or DEFAULT_PORT)
-    token = os.environ.get("PC_CONTAINER_TOKEN") or None
+    token = take_token()
     server = serve("0.0.0.0", port, token)
     log.info(
         "PartCAD container service (protocol %d) on port %d; allowed: %s; store: %s",

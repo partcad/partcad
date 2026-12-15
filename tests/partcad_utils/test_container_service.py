@@ -447,6 +447,33 @@ def test_a_request_with_the_token_is_served(http):
     assert response.json()["result"]["exit_code"] == 0
 
 
+def test_the_token_is_taken_out_of_what_the_commands_it_runs_inherit(monkeypatch):
+    """A solver that writes its environment into a file it keeps would otherwise hand the key on with it."""
+    monkeypatch.setenv("PC_CONTAINER_TOKEN", "secret")
+    monkeypatch.setenv("PC_CONTAINER_PORT", "0")
+    seen = {}
+
+    class Server:
+        def serve_forever(self):
+            # What a command it runs from here on inherits.
+            seen["environment"] = dict(os.environ)
+
+    def serve(host, port, token):
+        seen["token"] = token
+        return Server()
+
+    monkeypatch.setattr(service, "serve", serve)
+    service.main()
+    assert seen["token"] == "secret"
+    assert "PC_CONTAINER_TOKEN" not in seen["environment"]
+
+
+def test_no_token_is_none_whichever_way_it_is_missing():
+    for environ in ({}, {"PC_CONTAINER_TOKEN": ""}):
+        assert service.take_token(environ) is None
+        assert "PC_CONTAINER_TOKEN" not in environ
+
+
 def test_a_refusal_is_a_json_rpc_error_rather_than_a_crash(http):
     url = http()
     body = _call(

@@ -232,6 +232,14 @@ def test_the_service_refuses_a_request_without_the_containers_token(client):
     assert endpoint.run(["python", "-c", "1"])[0] == 0
 
 
+def test_a_command_the_service_runs_does_not_inherit_its_token(client):
+    """code_saturne writes its whole environment into a file it keeps; the key to the service is not in it."""
+    endpoint = containers.acquire(live("token-inherited"), client=client)
+    code, out, _err = endpoint.run(["python", "-c", "import os; print(sorted(k for k in os.environ if 'TOKEN' in k))"])
+    assert code == 0
+    assert out.strip() == "[]"
+
+
 def test_threads_asking_at_once_share_one_container(client):
     spec = live("threads")
     found = []
