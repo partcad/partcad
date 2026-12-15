@@ -408,9 +408,14 @@ async def render_async(
 def fuses_live(ctx, impl) -> bool:
     """Whether a video of 'impl' can be drawn beside the run it is of, from frames as they land.
 
-    Only where its renderer shares this machine's files: a sandbox that is sent
-    them, or a container of its own, is sent the frames there are when it starts
-    and hands its video back when it is over, so there it is drawn afterwards.
+    Where its renderer shares this machine's files, it reads each frame where it
+    lands and writes the video where it is read. A sandbox that is sent its files
+    - the 'docker' one in 'upload' mode, the 'remote' one - is sent each frame as
+    it lands and read the video from as it grows, by its service's 'deliver' and
+    'tail' (see 'exchanging'); one whose service is too old for those, and a
+    container of the implementation's own, is sent the frames there are when it
+    starts and hands its video back when it is over, so there it is drawn
+    afterwards.
     """
     if getattr(impl, "container", None):
         return False
@@ -418,4 +423,26 @@ def fuses_live(ctx, impl) -> bool:
         runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image)
     except Exception:  # pylint: disable=broad-except
         return False
-    return not getattr(runtime, "EXCHANGES_FILES", False)
+    if not getattr(runtime, "EXCHANGES_FILES", False):
+        return True
+    return exchanging(ctx, impl) is not None
+
+
+def exchanging(ctx, impl):
+    """The sandbox a video of 'impl' is drawn in, where it is sent its files and can be sent more and read from as it runs.
+
+    None where it shares this machine's files - nothing has to be sent - and
+    where its service cannot do either ('live_files'). What 'run_render' sends
+    a run's frames into and reads the growing video out of.
+    """
+    try:
+        runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image)
+    except Exception:  # pylint: disable=broad-except
+        return None
+    if not getattr(runtime, "EXCHANGES_FILES", False):
+        return None
+    live = getattr(runtime, "live_files", None)
+    try:
+        return runtime if callable(live) and live() else None
+    except Exception:  # pylint: disable=broad-except
+        return None

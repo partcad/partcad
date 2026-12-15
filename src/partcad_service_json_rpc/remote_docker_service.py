@@ -65,7 +65,7 @@ from partcad_utils import stdio_encoding
 
 
 class Handler(BaseHTTPRequestHandler):
-    """`execute`, `missing` and `collect`, over POST, at any path; what it speaks on `GET /`.
+    """`execute`, `missing`, `collect`, `deliver` and `tail`, over POST, at any path; what it speaks on `GET /`.
 
     ``pool`` and ``environments`` are set on the server rather than reached
     through module globals, so that the handler is testable against a pool that
@@ -151,9 +151,29 @@ class Handler(BaseHTTPRequestHandler):
                 if not frames:
                     files = dict((name, base64.b64encode(data).decode("ascii")) for name, data in files.items())
                 result = {"files": files}
+            elif request.get("method") == "deliver":
+                # Beside an `execute` still running here: files written into a
+                # directory its command was sent - the frames a video drawn as
+                # they land reads (`partcad.run_render`).
+                written = remote_sandbox.deliver(str(params.get("directory") or ""), params.get("files") or {})
+                if written is None:
+                    # Not yet, or no more: what the caller asks again for, not
+                    # a failure of this service - answered, and not logged.
+                    self._not_running(request_id, "No command running here reads %s" % params.get("directory"), frames)
+                    return
+                result = {"written": written}
+            elif request.get("method") == "tail":
+                # Beside an `execute` still running here: what a file its command
+                # writes holds so far - that video, as it grows.
+                found = remote_sandbox.tail(str(params.get("file") or ""), int(params.get("offset") or 0))
+                if found is None:
+                    self._not_running(request_id, "No command running here writes %s" % params.get("file"), frames)
+                    return
+                data, size = found
+                result = {"data": data if frames else base64.b64encode(data).decode("ascii"), "size": size}
             else:
                 raise ValueError(
-                    "Unknown method: %r. This service serves 'execute', 'missing' and 'collect'."
+                    "Unknown method: %r. This service serves 'execute', 'missing', 'collect', 'deliver' and 'tail'."
                     % request.get("method")
                 )
             self._reply({"jsonrpc": "2.0", "id": request_id, "result": result}, frames=frames)
@@ -169,6 +189,10 @@ class Handler(BaseHTTPRequestHandler):
                 status=500,
                 frames=frames,
             )
+
+    def _not_running(self, request_id, message: str, frames: bool) -> None:
+        """'deliver' or 'tail' of a command that is not running here: a refusal of the request, as the container says it."""
+        self._reply({"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": message}}, frames=frames)
 
     def _reply(self, payload: dict, status: int = 200, frames: bool = False) -> None:
         """``payload``, in the dialect the request came in."""

@@ -100,6 +100,18 @@ and removes them there (`handle_collect`). It is how a feed's frames leave a
 container as the command writes them (`partcad_utils.feed`), rather than all
 together when it is over.
 
+And two more, asked the same way while an `execute` runs, for a command that
+reads and writes as it goes -- a video drawn from a feed's frames as they land
+(`partcad.run_render`): `deliver`, ``{"directory": <a path an input directory of
+the running command was sent under>, "files": {name: bytes}}``, writes each file
+into the directory it was unpacked into, whole and under its name at once
+(`handle_deliver`); and `tail`, ``{"file": <a name output_files of the running
+command named>, "offset": n}``, answers with what that file holds from ``offset``
+on, at most `TAIL_MAX` bytes, and how large it is now (`handle_tail`), leaving
+it where it is. So the frames that land after the command started reach it, and
+the video it writes leaves the container as it grows rather than once it is
+over.
+
 What can be run is the allowlist: ``PC_CONTAINER_ALLOWED_COMMANDS``, a JSON object
 mapping a name to an absolute path -- or to ``null``, meaning "whatever that name
 resolves to on this container's PATH", for an application whose install
@@ -151,16 +163,24 @@ from socketserver import ThreadingMixIn
 # in-place edits back, sends `output_dirs`, resolves a null allowlist entry on
 # PATH and rewrites `cwd`; 3 holds a `lock` around a command; 4 takes `env` and
 # answers `which`; 5 speaks frames, keeps a store, and answers `missing`; 6
-# answers `collect` while an `execute` is still running.
+# answers `collect` while an `execute` is still running; 7 answers `deliver` and
+# `tail` while it runs.
 #
 # A container always runs the release of the PartCAD that started it, so
 # nothing PartCAD starts needs to ask. `partcad-service-remote-docker` reports
 # the same number on its own `GET /`, and it is a service on another machine,
 # installed on its own -- so that is where a client does ask.
-PROTOCOL = 6
+PROTOCOL = 7
 
 # The protocol `collect` arrived in.
 COLLECT_PROTOCOL = 6
+
+# The protocol `deliver` and `tail` arrived in: what a video drawn live from
+# frames that are still landing needs of the container it is drawn in.
+LIVE_PROTOCOL = 7
+
+# The most one `tail` answers with, in bytes: what is left is asked for next.
+TAIL_MAX = 1 << 20
 
 # The most one `collect` answers with, in bytes, all its files together, and the
 # most one file it hands over may be: what is left is asked for next time, or
@@ -1333,7 +1353,147 @@ def handle_missing(digests, store=None):
 # for each: what `collect` reads, while `execute` still runs. A command is in
 # here from when its directories are made until it is answered.
 _RUNNING = {}
+# The input directories of the commands running now, by the path the caller sent
+# each as: what `deliver` writes into. And their output files, by the name the
+# caller gave each: what `tail` reads.
+_RECEIVING = {}
+_GROWING = {}
 _RUNNING_GUARD = threading.Lock()
+
+
+def _plain_name(name) -> bool:
+    """Whether 'name' names a file directly in a directory, and one 'collect' would hand over: no path, no dot first."""
+    return (
+        isinstance(name, str)
+        and 0 < len(name) <= 255
+        and "/" not in name
+        and "\\" not in name
+        and "\0" not in name
+        and not name.startswith(".")
+    )
+
+
+def _inside(path, registry):
+    """`path` as it is here: in whichever directory of ``registry`` holds it, the longest first; None if none does.
+
+    Named by the caller as it named the directory, or below it -- a feed's spool
+    inside a package that was sent whole, a video inside an output directory --
+    and never above it: a "." or ".." among the parts below is no path here.
+    """
+    with _RUNNING_GUARD:
+        entries = dict(registry)
+    for host_path in sorted(entries, key=len, reverse=True):
+        inside = _within(path, host_path)
+        if inside is None:
+            continue
+        if any(part in (".", "..") for part in inside):
+            return None
+        return os.path.join(entries[host_path], *inside) if inside else entries[host_path]
+    return None
+
+
+def handle_deliver(directory, files, frames=False):
+    """Write ``files`` into the directory a running command was sent as ``directory``: each whole, under its name at once.
+
+    ``directory`` is the path the caller named an input directory of the
+    running `execute` by, or a directory below it. Each file is written beside its final name, under a
+    name that begins with a dot, through no link, and then renamed onto it: a
+    reader polling the directory sees a file whole or not at all, which is what
+    a feed's frames are read as (`partcad_utils.feed`). A name with a path in
+    it, or one that begins with a dot, is refused; so is a file larger than
+    COLLECT_MAX_FILE, and more than COLLECT_MAX_BYTES at once. Answers
+    ``{"written": [name, ...]}``.
+    """
+    if not isinstance(directory, str) or not directory:
+        raise ExecuteError(-32602, "directory must be the path an input directory of a running command was sent as")
+    if not isinstance(files, dict):
+        raise ExecuteError(-32602, "files must be an object of names and their contents")
+    target = _inside(directory, _RECEIVING)
+    if target is None or os.path.islink(target) or not os.path.isdir(target):
+        raise ExecuteError(-32602, "No command running here reads %s" % directory)
+    contents = {}
+    total = 0
+    for name, data in files.items():
+        if not _plain_name(name):
+            raise ExecuteError(-32602, "A file delivered is named by a plain name, without a dot first: %r" % (name,))
+        if isinstance(data, str) and not frames:
+            try:
+                data = base64.b64decode(data, validate=True)
+            except (ValueError, TypeError):
+                raise ExecuteError(-32602, "The content of %r is not base64" % name)
+        if not isinstance(data, (bytes, bytearray, memoryview)):
+            raise ExecuteError(-32602, "The content of %r is not bytes" % name)
+        data = bytes(data)
+        if len(data) > COLLECT_MAX_FILE:
+            raise ExecuteError(
+                -32602, "%r is %d bytes, more than the %d a file delivered may be" % (name, len(data), COLLECT_MAX_FILE)
+            )
+        total += len(data)
+        if total > COLLECT_MAX_BYTES:
+            raise ExecuteError(-32602, "More than the %d bytes one delivery may carry" % COLLECT_MAX_BYTES)
+        contents[name] = data
+    written = []
+    for name, data in contents.items():
+        partial = os.path.join(target, ".%s.partial" % name)
+        try:
+            os.unlink(partial)
+        except OSError:
+            pass
+        handle = os.open(
+            partial,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0),
+            0o644,
+        )
+        with os.fdopen(handle, "wb") as f:
+            f.write(data)
+        os.replace(partial, os.path.join(target, name))
+        written.append(name)
+    return {"written": sorted(written)}
+
+
+def handle_tail(file, offset=0, frames=False):
+    """What the output file ``file`` of a running command holds from ``offset`` on, and how large it is now.
+
+    ``file`` is the name the caller gave it among the running `execute`'s
+    ``output_files``, or a file in one of its ``output_dirs`` -- where a file
+    named alone comes back as the directory it is written into
+    (`partcad.runtime_python_remote.outputs_for`). Read through no link, at most TAIL_MAX bytes, and left
+    where it is: it comes back whole with the command's answer, as every output
+    file does. A file the command has not written yet holds nothing. Answers
+    ``{"data": bytes, "size": n}``, base64 in the JSON dialect.
+    """
+    if not isinstance(file, str) or not file:
+        raise ExecuteError(-32602, "file must be a name an output_files of a running command named")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ExecuteError(-32602, "offset must be a whole number of bytes, nought or more")
+    with _RUNNING_GUARD:
+        path = _GROWING.get(file)
+    if path is None:
+        path = _inside(file, _RUNNING)
+    if path is None:
+        raise ExecuteError(-32602, "No command running here writes %s" % file)
+    data, size = b"", 0
+    try:
+        handle = os.open(
+            path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+        )
+    except FileNotFoundError:
+        handle = None
+    except OSError as e:
+        raise ExecuteError(-32602, "%s cannot be read: %s" % (file, e))
+    if handle is not None:
+        status = os.fstat(handle)
+        if not stat.S_ISREG(status.st_mode):
+            os.close(handle)
+            raise ExecuteError(-32602, "%s is not a regular file" % file)
+        with os.fdopen(handle, "rb") as f:
+            size = status.st_size
+            if offset < size:
+                f.seek(offset)
+                data = f.read(min(TAIL_MAX, size - offset))
+    if frames:
+        return {"data": data, "size": size}
+    return {"data": base64.b64encode(data).decode("ascii"), "size": size}
 
 
 def handle_collect(directory, frames=False):
@@ -1427,8 +1587,15 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
     # fills up.
     scratch = []
     running = {}
+    receiving = {}
+    growing = {}
     try:
         directories = carried.directories(scratch)
+        # What `deliver` may write into while the command runs: the directories
+        # it was sent, as the caller named them.
+        receiving = dict(
+            (host_path, target) for host_path, target in directories.items() if host_path not in output_dirs
+        )
         for host_path in output_dirs:
             if host_path not in directories:
                 target = tempfile.mkdtemp(prefix="pc-out-")
@@ -1468,6 +1635,11 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
                 relocated = _relocate(original, directories)
                 if relocated is not None:
                     command[i] = relocated
+        # What `tail` may read while the command runs.
+        growing = dict(produced)
+        with _RUNNING_GUARD:
+            _RECEIVING.update(receiving)
+            _GROWING.update(growing)
 
         if cwd:
             relocated = _relocate(cwd, directories)
@@ -1531,9 +1703,10 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
         }
     finally:
         with _RUNNING_GUARD:
-            for host_path, target in running.items():
-                if _RUNNING.get(host_path) == target:
-                    del _RUNNING[host_path]
+            for registry, entries in ((_RUNNING, running), (_RECEIVING, receiving), (_GROWING, growing)):
+                for key, target in entries.items():
+                    if registry.get(key) == target:
+                        del registry[key]
         for directory in scratch:
             shutil.rmtree(directory, ignore_errors=True)
 
@@ -1583,7 +1756,7 @@ def dispatch(payload, frames=False, store=None):
     request_id = payload.get("id") if isinstance(payload, dict) else None
     if not isinstance(payload, dict) or payload.get("method") is None:
         return {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32600, "message": "Invalid request"}}
-    if payload["method"] not in ("execute", "which", "missing", "collect"):
+    if payload["method"] not in ("execute", "which", "missing", "collect", "deliver", "tail"):
         return {
             "jsonrpc": "2.0",
             "id": request_id,
@@ -1599,6 +1772,10 @@ def dispatch(payload, frames=False, store=None):
             result = handle_missing(params.get("digests"), store)
         elif payload["method"] == "collect":
             result = handle_collect(params.get("directory"), frames=frames)
+        elif payload["method"] == "deliver":
+            result = handle_deliver(params.get("directory"), params.get("files"), frames=frames)
+        elif payload["method"] == "tail":
+            result = handle_tail(params.get("file"), params.get("offset", 0), frames=frames)
         elif frames:
             result = handle_execute_frames(
                 store=store, **dict((key, params[key]) for key in _FRAME_PARAMS if key in params)

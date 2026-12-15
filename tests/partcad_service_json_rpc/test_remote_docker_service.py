@@ -234,6 +234,84 @@ def test_collect_over_http_answers_with_no_files_when_nothing_runs(served):
     assert answer == {"jsonrpc": "2.0", "id": 5, "result": {"files": {}}}
 
 
+def test_deliver_and_tail_ask_the_container_running_the_command_that_names_the_path(pool, environments, monkeypatch):
+    """Beside an `execute` still running: by what it was sent, what it writes, or a directory holding either."""
+    import base64
+
+    started = threading.Event()
+    release = threading.Event()
+    asked = []
+
+    class _Client:
+        def __init__(self, host, port, token=None):
+            self.endpoint = "%s:%d" % (host, port)
+
+        def call(self, method, params, timeout=None):
+            asked.append((method, self.endpoint, dict(params)))
+            if method == "deliver":
+                return {"jsonrpc": "2.0", "id": 2, "result": {"written": sorted(params["files"])}}
+            if method == "tail":
+                return {"jsonrpc": "2.0", "id": 3, "result": {"data": b"def", "size": 6}}
+            started.set()
+            release.wait(30)
+            return {"jsonrpc": "2.0", "id": 1, "result": {"stdout": b"", "exit_code": 0}}
+
+    monkeypatch.setattr(remote_sandbox, "RuntimeJsonRpcClient", _Client)
+    params = {
+        "image": "ghcr.io/x/a:1",
+        "python_version": "3.11",
+        "command": ["x"],
+        "input_trees": {"/here/package": {}},
+        "output_dirs": ["/here/video"],
+        "output_files": ["/here/named.webm"],
+    }
+    running = threading.Thread(target=service.execute, args=(pool, environments, params), kwargs={"frames": True})
+    running.start()
+    assert started.wait(30)
+
+    # Base64 from a client that speaks JSON, bytes to the container.
+    sent = {"frame-1.json": base64.b64encode(b"one").decode()}
+    assert remote_sandbox.deliver("/here/package/feeds/spool", sent) == ["frame-1.json"]
+    assert asked[-1] == (
+        "deliver",
+        "127.0.0.1:5999",
+        {"directory": "/here/package/feeds/spool", "files": {"frame-1.json": b"one"}},
+    )
+    assert remote_sandbox.tail("/here/video/run.webm", 3) == (b"def", 6)
+    assert asked[-1] == ("tail", "127.0.0.1:5999", {"file": "/here/video/run.webm", "offset": 3})
+    assert remote_sandbox.tail("/here/named.webm", 0) == (b"def", 6)
+    # A path no command running here names asks nobody; nor does one that only
+    # begins like one.
+    count = len(asked)
+    assert remote_sandbox.deliver("/elsewhere", sent) is None
+    assert remote_sandbox.deliver("/here/packaged", sent) is None
+    assert remote_sandbox.tail("/here/videos/run.webm", 0) is None
+    assert len(asked) == count
+
+    release.set()
+    running.join(timeout=30)
+    assert remote_sandbox.deliver("/here/package", sent) is None
+    assert remote_sandbox.tail("/here/video/run.webm", 0) is None
+    assert len(asked) == count
+    assert not remote_sandbox._RUNNING
+
+
+@pytest.mark.parametrize(
+    "method, params",
+    [
+        ("deliver", {"directory": "/x", "files": {"a.json": "YQ=="}}),
+        ("tail", {"file": "/x/run.webm", "offset": 0}),
+    ],
+)
+def test_deliver_and_tail_over_http_are_refused_where_nothing_runs(served, method, params, caplog):
+    """Not yet, or no more - what the caller asks again for: a refusal of the request, and nothing logged."""
+    status, answer = _post(served, {"jsonrpc": "2.0", "id": 6, "method": method, "params": params})
+    assert status == 200
+    assert answer["id"] == 6 and answer["error"]["code"] == -32602
+    assert "/x" in answer["error"]["message"] and "result" not in answer
+    assert not [record for record in caplog.records if record.levelname == "WARNING"]
+
+
 def test_the_image_decides_which_container(pool, environments, upstream):
     service.execute(pool, environments, {"image": "ghcr.io/x/a:1", "python_version": "3.11", "command": ["python"]})
     service.execute(pool, environments, {"image": "ghcr.io/x/b:1", "python_version": "3.11", "command": ["python"]})

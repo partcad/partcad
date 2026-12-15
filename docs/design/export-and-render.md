@@ -469,9 +469,16 @@ reason `timeouts` and `staging` are there.
   and VP9 are encoded with no frames held back and written to an unbuffered file (`video_encode`'s `live`), so the
   file grows as the run goes and is sent to the client as it grows. A run that fails, times out or is cancelled
   leaves the video of what ran, and its error says how long that is. **Where the renderer is sent its files** - the
-  `docker` sandbox in `upload` mode, the `remote` sandbox, a container - the frames are still live, as events, but
-  the video is drawn once the run is over and arrives with the answer. Collecting the growing file as the spool is
-  collected is what would lift that; it is not built.
+  `docker` sandbox in `upload` mode, the `remote` sandbox - it is sent the spool as it stands when it starts, and
+  is live all the same (built after stage 5): `container_service` (protocol 7) answers `deliver` (files written
+  whole, by plain name, into a directory the running command was sent) and `tail` (a file it writes, from an
+  offset, read through no link and left where it is) while `execute` runs, and `remote_sandbox` and
+  `partcad-service-remote-docker` forward both. `run_render.Sender` sends each frame that lands after the renderer
+  started, and the end last, into its spool there; `_tail_remote` reads the growing video out by offset and hands
+  it to the client as `feed_video`, then reads what the answer brought back past that. What grows on the client is
+  as long as the video, and the answer writes it whole over it (the encoder writes its header again once it knows
+  the length), as next door. A service older than 7 - `partcad-service-remote-docker` is installed on its own - and
+  a container of the implementation's own still draw it once the run is over, from the same frames.
 - Found on the way: each feed event crossed `logging`, where Sentry's integration took every one as a CRITICAL
   record and serialised it - some 10 ms a frame, 17 s for a minute's run. The events go to the forwarding hook
   directly now, and the timeout window's markers are dropped before Sentry, as the process and action markers were.

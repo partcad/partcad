@@ -893,9 +893,11 @@ Object commands
 
   The frames are kept in the cache under the run's key, so another look at the same run runs nothing, and the
   scene's own viewpoint aims the run's pictures as it aims the design's. A video is drawn as the run goes and
-  written as it grows -- a run that fails, times out or is stopped leaves the video of what ran -- wherever the
-  sandbox shares this machine's files; one that is sent its files (``useDockerRemote``, the ``remote`` sandbox)
-  draws it once the run is over. A run read back from the cache is drawn straight away. It takes the object, ``-a``, ``-S``, ``-f``,
+  written as it grows -- a run that fails, times out or is stopped leaves the video of what ran -- in a sandbox
+  that shares this machine's files and in one that is sent them (``useDockerRemote``, the ``remote`` sandbox)
+  alike: there the frames are sent in as they land and the video is read out as it grows. A
+  ``partcad-service-remote-docker`` older than this release draws it once the run is over. A run read back from
+  the cache is drawn straight away. It takes the object, ``-a``, ``-S``, ``-f``,
   ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``simulation:
   render:`` the file type is also read from. Each is written as ``<object>.<simulation>.<extension>`` -- with
   ``--at``, ``<object>.<simulation>.<at>.<extension>`` -- under ``-O`` or the current directory: the daemon sends

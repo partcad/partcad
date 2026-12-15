@@ -638,6 +638,266 @@ def test_collect_hands_over_no_more_than_its_bound_at_once(tmp_path, monkeypatch
 
 
 # --------------------------------------------------------------------------- #
+# What a running command is sent, and what it writes, as it runs               #
+# --------------------------------------------------------------------------- #
+
+# Writes what it reads into its output as it reads it: the first frame it was
+# sent, then each one delivered while it runs, then a last byte once the end is
+# there - and says what its input directory held, so that a delivery leaves no
+# half-written file behind.
+GROWER = """
+import os, sys, time
+inp, out = sys.argv[1], sys.argv[2]
+def wait(name):
+    deadline = time.monotonic() + 60
+    while not os.path.exists(os.path.join(inp, name)) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    with open(os.path.join(inp, name), "rb") as f:
+        return f.read()
+with open(out, "wb") as f:
+    for name in ("frame-0.json", "frame-1.json", "frame-2.json"):
+        f.write(wait(name))
+        f.flush()
+    wait("end.json")
+    f.write(b"!")
+print(" ".join(sorted(os.listdir(inp))))
+"""
+
+
+def _until(url, payload, done, deadline=60):
+    """Asked until ``done`` holds of the answer; refused meanwhile only as "nobody runs it yet"."""
+    stop = time.monotonic() + deadline
+    while time.monotonic() < stop:
+        body = _call(url, payload).json()
+        if "error" in body:
+            assert body["error"]["code"] == -32602, body
+        elif done(body["result"]):
+            return body["result"]
+        time.sleep(0.02)
+    raise AssertionError("never answered as hoped: %s" % payload)
+
+
+@pytest.mark.parametrize("named", ["file", "directory"])
+def test_a_running_command_is_sent_files_and_read_from_as_it_grows(http, tmp_path, named):
+    """'deliver' and 'tail' beside a running 'execute', over HTTP in the JSON dialect.
+
+    The video a renderer writes is named alone ('output_files') or comes back as
+    the directory it is written into ('output_dirs'), as a sandbox sent its
+    files names it; either way it is read where the command writes it.
+    """
+    url = http()
+    package = tmp_path / "package"
+    package.mkdir()
+    (package / "frame-0.json").write_bytes(b"zero")
+    caller_in = "/callers/spool"
+    caller_out = "/callers/video/run.webm"
+    if named == "file":
+        outputs = {"output_files": [caller_out]}
+    else:
+        outputs = {"output_dirs": ["/callers/video"]}
+    finished = {}
+
+    def execute():
+        finished["body"] = _call(
+            url,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "execute",
+                "params": dict(
+                    {
+                        "command": ["python", "-c", GROWER, caller_in, caller_out],
+                        "input_dirs": {caller_in: service.pack_directory(str(package))},
+                    },
+                    **outputs,
+                ),
+            },
+        ).json()
+
+    running = threading.Thread(target=execute, daemon=True)
+    running.start()
+
+    def tail(offset):
+        return {"jsonrpc": "2.0", "id": 2, "method": "tail", "params": {"file": caller_out, "offset": offset}}
+
+    first = _until(url, tail(0), lambda result: unb64(result["data"]) == b"zero")
+    assert first["size"] == 4
+    # Read and left where it is: asked again from the start, it is all still there.
+    assert unb64(_call(url, tail(0)).json()["result"]["data"]) == b"zero"
+
+    sent = {"frame-1.json": b64(b"one"), "frame-2.json": b64(b"two")}
+    delivered = _call(
+        url,
+        {"jsonrpc": "2.0", "id": 3, "method": "deliver", "params": {"directory": caller_in, "files": sent}},
+    ).json()
+    assert delivered["result"] == {"written": ["frame-1.json", "frame-2.json"]}
+    grown = _until(url, tail(4), lambda result: result["size"] >= 10)
+    assert unb64(grown["data"]) == b"onetwo"
+    # Past what it holds: nothing, and how large it is.
+    assert _call(url, tail(100)).json()["result"] == {"data": "", "size": 10}
+
+    _call(
+        url,
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "deliver",
+            "params": {"directory": caller_in, "files": {"end.json": b64(b"{}")}},
+        },
+    )
+    running.join(timeout=60)
+    result = finished["body"]["result"]
+    assert result["exit_code"] == 0, unb64(result["stderr"])
+    # Every delivery whole, under its own name: nothing half-written is left.
+    assert unb64(result["stdout"]).split() == [b"end.json", b"frame-0.json", b"frame-1.json", b"frame-2.json"]
+    if named == "file":
+        assert unb64(result["output_files"][caller_out]) == b"zeroonetwo!"
+    else:
+        back = tmp_path / "back"
+        back.mkdir()
+        service.unpack_directory(result["output_dirs"]["/callers/video"], str(back))
+        assert (back / "run.webm").read_bytes() == b"zeroonetwo!"
+    # Once answered, nobody is sent anything, nor read from.
+    for method, params in (
+        ("deliver", {"directory": caller_in, "files": {"x.json": b64(b"x")}}),
+        ("tail", {"file": caller_out, "offset": 0}),
+    ):
+        over = _call(url, {"jsonrpc": "2.0", "id": 5, "method": method, "params": params}).json()
+        assert over["error"]["code"] == -32602
+    assert not service._RECEIVING and not service._GROWING and not service._RUNNING
+
+
+@pytest.fixture
+def receiving(tmp_path, monkeypatch):
+    """An input directory of a command running now, as the caller named it, and where it was unpacked."""
+    target = tmp_path / "unpacked"
+    target.mkdir()
+    monkeypatch.setattr(service, "_RECEIVING", {"/callers/spool": str(target)})
+    return target
+
+
+@pytest.mark.parametrize(
+    "name", ["../escape.json", "sub/frame.json", "sub\\frame.json", ".hidden", "", "a\0b", 3, "x" * 256]
+)
+def test_a_delivery_is_refused_a_name_that_is_not_a_plain_one(receiving, tmp_path, name):
+    with pytest.raises(service.ExecuteError) as refused:
+        service.handle_deliver("/callers/spool", {name: b"x"}, frames=True)
+    assert refused.value.code == -32602
+    assert os.listdir(receiving) == []
+    assert not (tmp_path / "escape.json").exists()
+
+
+@pytest.mark.parametrize(
+    "directory", [None, "", 3, "/nobody/runs/this", "/callers/spool/../../etc", "/callers/spool/./x", "/callers"]
+)
+def test_a_delivery_into_no_directory_of_a_running_command_is_refused(receiving, directory):
+    with pytest.raises(service.ExecuteError) as refused:
+        service.handle_deliver(directory, {"frame-0.json": b"0"}, frames=True)
+    assert refused.value.code == -32602
+
+
+def test_a_delivery_reaches_a_directory_below_one_that_was_sent_and_no_link(receiving, tmp_path):
+    """A spool inside a package sent whole is reached through it; a link inside it is not followed."""
+    (receiving / "feeds" / "spool").mkdir(parents=True)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    os.symlink(str(elsewhere), str(receiving / "linked"))
+
+    answer = service.handle_deliver("/callers/spool/feeds/spool", {"frame-0.json": b"0"}, frames=True)
+    assert answer == {"written": ["frame-0.json"]}
+    assert (receiving / "feeds" / "spool" / "frame-0.json").read_bytes() == b"0"
+    with pytest.raises(service.ExecuteError):
+        service.handle_deliver("/callers/spool/linked", {"frame-0.json": b"0"}, frames=True)
+    assert os.listdir(elsewhere) == []
+
+
+def test_a_delivery_replaces_a_link_rather_than_writing_through_it(receiving, tmp_path):
+    secret = tmp_path / "secret.json"
+    secret.write_bytes(b"not yours")
+    os.symlink(str(secret), str(receiving / "frame-1.json"))
+    service.handle_deliver("/callers/spool", {"frame-1.json": b"one"}, frames=True)
+    assert secret.read_bytes() == b"not yours"
+    assert not os.path.islink(str(receiving / "frame-1.json"))
+    assert (receiving / "frame-1.json").read_bytes() == b"one"
+
+
+def test_a_delivery_takes_base64_in_the_json_dialect_and_holds_to_its_bounds(receiving, monkeypatch):
+    assert service.handle_deliver("/callers/spool", {"a.json": b64(b"ay")}) == {"written": ["a.json"]}
+    assert (receiving / "a.json").read_bytes() == b"ay"
+    with pytest.raises(service.ExecuteError):
+        service.handle_deliver("/callers/spool", {"b.json": "not base64!"})
+    monkeypatch.setattr(service, "COLLECT_MAX_FILE", 4)
+    with pytest.raises(service.ExecuteError):
+        service.handle_deliver("/callers/spool", {"c.json": b"12345"}, frames=True)
+    monkeypatch.setattr(service, "COLLECT_MAX_BYTES", 6)
+    with pytest.raises(service.ExecuteError):
+        service.handle_deliver("/callers/spool", {"d.json": b"1234", "e.json": b"1234"}, frames=True)
+    # Refused whole: nothing of a refused delivery is written.
+    assert sorted(os.listdir(receiving)) == ["a.json"]
+
+
+@pytest.fixture
+def growing(tmp_path, monkeypatch):
+    """A file a command running now writes, named alone, and an output directory it writes into."""
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "named.webm").write_bytes(b"0123456789")
+    video = tmp_path / "video"
+    video.mkdir()
+    (video / "run.webm").write_bytes(b"abcdef")
+    monkeypatch.setattr(service, "_GROWING", {"/callers/named.webm": str(out / "named.webm")})
+    monkeypatch.setattr(service, "_RUNNING", {"/callers/video": str(video)})
+    return out, video
+
+
+def test_tail_reads_from_an_offset_no_more_than_its_bound(growing, monkeypatch):
+    monkeypatch.setattr(service, "TAIL_MAX", 4)
+    assert service.handle_tail("/callers/named.webm", 0, frames=True) == {"data": b"0123", "size": 10}
+    assert service.handle_tail("/callers/named.webm", 8, frames=True) == {"data": b"89", "size": 10}
+    assert service.handle_tail("/callers/named.webm", 10, frames=True) == {"data": b"", "size": 10}
+    assert service.handle_tail("/callers/named.webm", 2) == {"data": b64(b"2345"), "size": 10}
+    # In an output directory, by the name the caller gave it there.
+    assert service.handle_tail("/callers/video/run.webm", 3, frames=True) == {"data": b"def", "size": 6}
+    # Not written yet: nothing, yet.
+    assert service.handle_tail("/callers/video/later.webm", 0, frames=True) == {"data": b"", "size": 0}
+
+
+@pytest.mark.parametrize(
+    "file, offset",
+    [
+        ("/callers/named.webm", -1),
+        ("/callers/named.webm", True),
+        ("/callers/named.webm", "3"),
+        (None, 0),
+        ("", 0),
+        ("/nobody/writes/this.webm", 0),
+        ("/callers/video/../named.webm", 0),
+        ("/callers/video/./run.webm", 0),
+    ],
+)
+def test_tail_is_refused_what_no_running_command_writes_and_an_offset_that_is_none(growing, file, offset):
+    with pytest.raises(service.ExecuteError) as refused:
+        service.handle_tail(file, offset, frames=True)
+    assert refused.value.code == -32602
+
+
+@pytest.mark.parametrize("kind", ["link", "fifo", "directory"])
+def test_tail_reads_a_regular_file_only_and_follows_nothing(growing, tmp_path, kind):
+    _out, video = growing
+    secret = tmp_path / "secret.webm"
+    secret.write_bytes(b"not yours")
+    if kind == "link":
+        os.symlink(str(secret), str(video / "odd.webm"))
+    elif kind == "fifo":
+        os.mkfifo(str(video / "odd.webm"))
+    else:
+        (video / "odd.webm").mkdir()
+    with pytest.raises(service.ExecuteError) as refused:
+        service.handle_tail("/callers/video/odd.webm", 0, frames=True)
+    assert refused.value.code == -32602
+
+
+# --------------------------------------------------------------------------- #
 # A lock held around a command                                                 #
 # --------------------------------------------------------------------------- #
 

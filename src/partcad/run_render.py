@@ -26,9 +26,18 @@ first frame that lands starts the renderer, every frame is written into the
 directory as it lands and read from there by the renderer while the run goes on,
 and the end is written once the run is over, with what it failed of. The video
 grows where it is written ('on_video' is handed each piece it grew by), and a
-run that fails, times out or is stopped halfway leaves a video of what ran. Only
-where the renderer shares this machine's files ('record_render.fuses_live');
-elsewhere it is drawn once the run is over, from the same frames.
+run that fails, times out or is stopped halfway leaves a video of what ran.
+
+Where the renderer shares this machine's files, it reads each frame where it
+lands and writes the video where it is read. Where it is sent its files - the
+'docker' sandbox in 'upload' mode, the 'remote' one - it is sent the frames
+there are when it starts, each that lands afterwards is sent into the
+container it runs in ('Sender', its service's 'deliver'), and the video it
+writes is read out of there by offset as it grows ('_tail_remote', its
+service's 'tail'), so that a client sees it grow as it does next door
+('record_render.exchanging'). Where neither can be - a container of the
+implementation's own, a service too old to answer them - it is drawn once the
+run is over, from the same frames ('record_render.fuses_live').
 
 A client that asked for the live feed is told of each frame on the request's
 notification stream ('events', as 'partcad_utils.feed' says them), and an
@@ -56,6 +65,15 @@ END = "end.json"
 # How often a video drawn live is looked at for what it grew by, in seconds.
 VIDEO_POLL_SECONDS = 0.25
 
+# How long a frame that landed is held before it is sent to a renderer in a
+# sandbox that is sent its files, in seconds, and how long between two asks
+# while that renderer has not started yet: a batch is one request.
+SEND_SECONDS = 0.25
+
+# The most one sending carries, in bytes: what is left goes in the next one.
+# Below what the container takes at once ('container_service.COLLECT_MAX_BYTES').
+SEND_MAX_BYTES = 8 << 20
+
 # How long a video drawn live is given to close once its run was stopped from
 # outside, in seconds: what is left to draw of the frames that landed, and the
 # encoder's end.
@@ -75,6 +93,9 @@ class Fuser(pc_feeds.Listener):
         self.spool = spool
         self.on_first = on_first
         self.events = events
+        # Where what lands is put instead of the spool, once set: a renderer
+        # that was sent the spool as it stood is sent the rest ('Sender').
+        self.sink = None
         self.count = 0
         self.manifest = None
         self.started = False
@@ -89,16 +110,22 @@ class Fuser(pc_feeds.Listener):
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("A client could not be told of the feed: %s" % e)
 
+    def _put(self, name, data) -> None:
+        if self.sink is not None:
+            self.sink(name, data)
+        else:
+            self.spool.put(name, data, atomic=True)
+
     def put_manifest(self, manifest) -> None:
         if manifest is None or self.manifest is not None:
             return
         self.manifest = manifest
-        self.spool.put(pc_feed.MANIFEST, pc_feed.encode(manifest), atomic=True)
+        self._put(pc_feed.MANIFEST, pc_feed.encode(manifest))
 
     def put_frames(self, frames) -> None:
         """'[(index, frame)]', each written into the spool under its number."""
         for index, frame in frames:
-            self.spool.put(pc_feed.frame_name(index), pc_feed.encode(frame), atomic=True)
+            self._put(pc_feed.frame_name(index), pc_feed.encode(frame))
             self.count = max(self.count, index + 1)
 
     def frames(self, manifest, frames) -> None:
@@ -121,7 +148,7 @@ class Fuser(pc_feeds.Listener):
             return
         self.ended = True
         self.error = error
-        self.spool.put(END, json.dumps({"error": error, "frames": self.count}).encode("utf-8"), atomic=True)
+        self._put(END, json.dumps({"error": error, "frames": self.count}).encode("utf-8"))
         if self.started:
             # A client is told of the end of a feed it was told the start of:
             # a run read back from the cache hands over nothing, live.
@@ -166,6 +193,111 @@ async def _tail(path, on_video, done: asyncio.Event) -> None:
             pass
 
 
+async def _tail_remote(runtime, path, on_video, done: asyncio.Event) -> None:
+    """'_tail' of a video written in a sandbox that is sent its files: read out of there by offset, and here once it is back.
+
+    Asked of the container while the render runs ('tail_async'); nothing there
+    yet, or no command writing it, is nothing yet. Once 'done' is set the file
+    has come back whole with the render's answer, and what it holds past what
+    was handed on is read here.
+    """
+    offset = 0
+    while not done.is_set():
+        try:
+            found = await runtime.tail_async(path, offset)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("The video could not be read from the sandbox as it grows: %s" % e)
+            found = None
+        data = found[0] if found else b""
+        for start in range(0, len(data), pc_feed.MAX_VIDEO_CHUNK):
+            on_video(offset, data[start : start + pc_feed.MAX_VIDEO_CHUNK])
+            offset += len(data[start : start + pc_feed.MAX_VIDEO_CHUNK])
+        if data and found[1] > offset:
+            # More than one answer carries: asked for again at once.
+            continue
+        try:
+            await asyncio.wait_for(done.wait(), VIDEO_POLL_SECONDS)
+        except asyncio.TimeoutError:
+            pass
+    try:
+        with open(path, "rb") as f:
+            f.seek(offset)
+            while True:
+                data = f.read(pc_feed.MAX_VIDEO_CHUNK)
+                if not data:
+                    return
+                on_video(offset, data)
+                offset += len(data)
+    except FileNotFoundError:
+        return
+
+
+class Sender:
+    """What lands of a run after its renderer started, sent into the sandbox it runs in: frames, then the end.
+
+    For a renderer in a sandbox that is sent its files: it was sent the spool as
+    it stood when it started, and is sent every frame after it into the same
+    directory, by name and whole ('deliver_async'), in the order they landed -
+    so that the end, which it stops waiting at, comes after the last frame. A
+    sending nobody takes - the renderer has not started yet - is tried again; it
+    stops when the end was taken or the renderer is over.
+    """
+
+    def __init__(self, runtime, path):
+        self.runtime = runtime
+        self.path = path
+        self.queue = []
+        self.wake = asyncio.Event()
+        self.sent = 0
+
+    def put(self, name, data) -> None:
+        self.queue.append((name, bytes(data)))
+        self.wake.set()
+
+    def _batch(self) -> list:
+        batch, size = [], 0
+        for name, data in self.queue:
+            if batch and size + len(data) > SEND_MAX_BYTES:
+                break
+            # One name once in a batch: a later one is the newer and goes next.
+            if any(name == taken for taken, _ in batch):
+                break
+            batch.append((name, data))
+            size += len(data)
+        return batch
+
+    async def run_async(self, render) -> None:
+        """Send what lands until the end was taken or 'render' - the renderer's task - is over."""
+        while True:
+            if not self.queue:
+                if render.done():
+                    return
+                self.wake.clear()
+                woken = asyncio.ensure_future(self.wake.wait())
+                try:
+                    await asyncio.wait({render, woken}, timeout=SEND_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    # Not left pending past the wait it was for.
+                    if not woken.done():
+                        woken.cancel()
+                continue
+            batch = self._batch()
+            try:
+                written = await self.runtime.deliver_async(self.path, dict(batch))
+            except Exception as e:  # pylint: disable=broad-except
+                pc_logging.debug("Frames could not be sent to the renderer: %s" % e)
+                written = None
+            if written is None:
+                if render.done():
+                    return
+                await asyncio.sleep(SEND_SECONDS)
+                continue
+            del self.queue[: len(batch)]
+            self.sent += len(batch)
+            if any(name == END for name, _ in batch):
+                return
+
+
 async def render_async(
     ctx,
     shape,
@@ -194,6 +326,9 @@ async def render_async(
     scene = pc_simulation.scene_of(ctx, shape, kind, declaration)
     wrapped = await scene.get_wrapped(ctx)
     live = is_video(impl) and record_render.fuses_live(ctx, impl)
+    # The sandbox the renderer is sent its files in, where it is: what lands
+    # after it started is sent there, and the video read out of there.
+    remote = record_render.exchanging(ctx, impl) if live else None
     holder = {}
 
     async def make(fresh):
@@ -204,14 +339,26 @@ async def render_async(
             # The run is being made: its video is drawn beside it, from the
             # frames as they land, into the file asked for.
             asked = dict(request, poses_live=True, feed_rate=pc_simulation.FEED_RATE)
+            if remote is not None:
+                # Sent the spool as it stands, which is then written no more
+                # here: what lands after is sent into the sandbox.
+                sender = Sender(remote, spool.path)
+                fuser.sink = sender.put
             holder["task"] = asyncio.ensure_future(
                 record_render.render_async(
                     ctx, scene, impl, {"poses": spool.path}, asked, path, wrapped=wrapped, cache=False
                 )
             )
+            if remote is not None:
+                holder["sender"] = asyncio.ensure_future(sender.run_async(holder["task"]))
             if on_video is not None:
                 holder["done"] = asyncio.Event()
-                holder["tail"] = asyncio.ensure_future(_tail(path, on_video, holder["done"]))
+                tail = (
+                    _tail_remote(remote, os.path.abspath(path), on_video, holder["done"])
+                    if remote is not None
+                    else _tail(path, on_video, holder["done"])
+                )
+                holder["tail"] = asyncio.ensure_future(tail)
 
         fuser = Fuser(spool, on_first=start if live else None, events=events)
         result = await pc_simulation.run_async(
@@ -261,6 +408,9 @@ async def render_async(
                 task.cancel()
         if "done" in holder:
             holder["done"].set()
+        sender = holder.get("sender")
+        if sender is not None and not sender.done():
+            sender.cancel()
         for spool in holder.get("spools", []):
             spool.close()
 

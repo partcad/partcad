@@ -40,6 +40,7 @@ import video_encode  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "partcad", "unit"))
 import handed_out  # noqa: E402 - a helper of these tests, beside 'test_sim_check'
 import test_sim_check as sim_fixtures  # noqa: E402
+import test_sim_feed as feed_fixtures  # noqa: E402
 
 sys.path.pop(0)
 
@@ -76,9 +77,12 @@ parts:
 """
 
 # Falls 0.4 mm a frame for 'steps' frames, at the feed's rate; fails after frame
-# 'fail_after' where asked; counts its runs in PC_TEST_RUNS.
+# 'fail_after' where asked; counts its runs in PC_TEST_RUNS; and, where
+# PC_TEST_GATE names a file, waits after frame 8 until it is there, then says
+# in '<gate>.seen' whether it went on because it was let or because it gave up.
 FEEDING_SIMULATOR = """
 import os
+import time
 
 import feed
 
@@ -97,6 +101,13 @@ def process(path, request):
         producer.frame(k / producer.rate, pose(k))
         if request.get("fail_after") is not None and k == int(request["fail_after"]):
             raise RuntimeError("the stub simulator diverged at frame %d" % k)
+        gate = os.environ.get("PC_TEST_GATE")
+        if gate and k == 8:
+            deadline = time.monotonic() + 60
+            while not os.path.exists(gate) and time.monotonic() < deadline:
+                time.sleep(0.05)
+            with open(gate + ".seen", "w") as f:
+                f.write("true" if os.path.exists(gate) else "false")
     return {
         "success": True,
         "before": {"time": 0.0, "bodies": pose(0)},
@@ -388,3 +399,142 @@ def test_the_simulation_tab_is_shown_pictures_and_a_recording_partcad_drew(fed, 
     found = video_encode.discover(path)
     assert (found["width"], found["height"]) == (854, 480)
     assert _runs(runs) == 1
+
+
+# --------------------------------------------------------------------------- #
+# A sandbox that is sent its files                                             #
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def uploading(fed, tmp_path, monkeypatch):
+    """The context's sandbox made one that is sent files, through the real container service.
+
+    The plugin and the renderer both run in it, as they do in the 'docker'
+    sandbox in upload mode: the spool is collected out of it while the run goes
+    on, and the frames that land after the renderer started are sent into it.
+    """
+    import importlib.util
+    import json
+
+    from partcad import runtime_python_remote
+    from partcad_utils import container_service
+
+    session, _runs_file = fed
+    ctx = session.partcad_ctx
+    monkeypatch.setenv("PC_CONTAINER_ALLOWED_COMMANDS", json.dumps({"python": sys.executable}))
+    monkeypatch.setenv("PC_CONTAINER_SANDBOX_ROOT", str(tmp_path / "pc-sandbox"))
+    monkeypatch.setenv("PC_CONTAINER_STORE", str(tmp_path / "pc-store"))
+    spec = importlib.util.spec_from_file_location("pc_container_json_rpc_fed", container_service.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    service = feed_fixtures._ContainerService(module, ("test_fed_renders", str(tmp_path)))
+
+    class Uploading(runtime_python_remote.RemotePythonRuntime):
+        def _client(self):
+            return service
+
+        def once(self):
+            self.provisioned = True
+
+        async def prepare_for_package(self, project, session=None):
+            return None
+
+        async def ensure_async(self, requirement, session=None, path=None, force=False):
+            return None
+
+    runtime = Uploading(ctx, image="partcad-test-image", endpoint="in-process")
+    monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: runtime)
+    return service
+
+
+def _let_go_on_the_first_piece(events, gate):
+    """A thread writing 'gate' once 'events' holds a piece of the video: what lets the held run go on."""
+    import threading
+    import time
+
+    from partcad_utils import feed
+
+    def watch():
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if any(event.get("kind") == feed.VIDEO_EVENT for event in list(events)):
+                with open(gate, "w") as f:
+                    f.write("go")
+                return
+            time.sleep(0.02)
+
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    return watcher
+
+
+def test_in_a_sandbox_sent_its_files_the_video_grows_on_the_client_while_the_run_goes_on(
+    fed, client, uploading, tmp_path, monkeypatch
+):
+    """4.3 in upload mode: frames sent in as they land ('deliver'), the video read out as it grows ('tail').
+
+    The run is held after frame 8 until the client has a piece of the video, so
+    that piece reached it while the run went on; and the video plays all 26
+    frames, so every frame that landed after the renderer started reached it.
+    """
+    from partcad_utils import feed
+
+    session, _runs_file = fed
+    gate = str(tmp_path / "gate")
+    monkeypatch.setenv("PC_TEST_GATE", gate)
+    watcher = _let_go_on_the_first_piece(client, gate)
+    answer = _render(session, format="webm", size="160x120", live=True)
+    watcher.join(timeout=5)
+    assert answer["failed"] == []
+    with open(gate + ".seen") as f:
+        assert f.read() == "true"
+    events = _feed(client)
+    kinds = [event["kind"] for event in events]
+    assert kinds.index(feed.VIDEO_EVENT) < kinds.index(feed.END_EVENT)
+    frames = [event for event in events if event["kind"] == feed.FRAME_EVENT]
+    assert [event["index"] for event in frames] == list(range(26))
+    pieces = [event for event in events if event["kind"] == feed.VIDEO_EVENT]
+    assert pieces[0]["offset"] == 0
+    assert all(b["offset"] == a["offset"] + len(base64.b64decode(a["data"])) for a, b in zip(pieces, pieces[1:]))
+    # What grew on the client is as long as the video the answer carries: read
+    # out of the sandbox while it ran, and here once it was back. Not the same
+    # bytes - the encoder writes the header again once it knows the length - so
+    # the answer writes it whole over what grew, as it does next door.
+    out = tmp_path / "out"
+    out.mkdir()
+    growing = exported.Growing(str(out))
+    for event in events:
+        growing.event("log", event)
+    growing.close()
+    name = answer["exports"][0]["stem"] + ".webm"
+    whole = answer["exports"][0]["files"][0]["content"]
+    assert (out / name).stat().st_size == pieces[-1]["offset"] + len(base64.b64decode(pieces[-1]["data"]))
+    assert (out / name).stat().st_size == len(whole)
+    exported.write_renders(answer, str(out))
+    found = video_encode.discover(str(out / name))
+    assert found["width"] == 160 and abs(found["duration"] - 26 / 25.0) < 0.1
+    # Sent in and read out while the renderer ran - the end last of all.
+    asked = [method for method, _params in uploading.asked]
+    assert "deliver" in asked and "tail" in asked
+    delivered = [name for method, params in uploading.asked if method == "deliver" for name in params["files"]]
+    assert delivered[-1] == "end.json" and "frame-00000025.json" in delivered
+    # Nothing is left on either side.
+    assert not uploading.module._RUNNING and not uploading.module._RECEIVING and not uploading.module._GROWING
+    assert os.listdir(os.path.join(session.partcad_ctx.user_config.internal_state_dir, "cache", "feeds")) == []
+
+
+def test_a_service_too_old_to_send_into_draws_the_video_once_the_run_is_over(fed, client, uploading, tmp_path):
+    """A service before 'deliver' and 'tail' (6): the video is drawn afterwards, from the same frames, and whole."""
+    from partcad_utils import feed
+
+    session, _runs_file = fed
+    uploading.protocol = lambda: 6
+    answer = _render(session, format="webm", size="160x120", live=True)
+    assert answer["failed"] == []
+    kinds = [event["kind"] for event in _feed(client)]
+    assert feed.VIDEO_EVENT not in kinds and kinds.count(feed.END_EVENT) == 1
+    asked = [method for method, _params in uploading.asked]
+    assert "deliver" not in asked and "tail" not in asked
+    found = video_encode.discover(str(_file(answer, tmp_path, "after.webm")))
+    assert found["width"] == 160 and abs(found["duration"] - 26 / 25.0) < 0.1

@@ -452,9 +452,28 @@ _FRAME_FORWARDED = ("stdin", "cwd", "input_files", "output_files", "input_trees"
 
 # The container running each command now, by the output directories the command
 # named: what 'collect' asks, while 'execute' still runs (a feed's frames, as the
-# command writes them - see 'partcad_utils.feed').
+# command writes them - see 'partcad_utils.feed') - and by the directories it was
+# sent and the files it writes, which 'deliver' and 'tail' ask (a video drawn as
+# a run's frames land: 'partcad.run_render').
 _RUNNING = {}
 _RUNNING_GUARD = threading.Lock()
+
+
+def _lease_for(path: str):
+    """The container running the command that names ``path``, or a directory holding it: None if none does.
+
+    The longest name first, as the container finds it ('container_service'): a
+    spool inside a package that was sent whole, a video inside the directory it
+    comes back as.
+    """
+    from partcad_utils import container_service
+
+    with _RUNNING_GUARD:
+        entries = dict(_RUNNING)
+    for name in sorted(entries, key=len, reverse=True):
+        if container_service._within(path, name) is not None:  # pylint: disable=protected-access
+            return entries[name]
+    return None
 
 
 def collect(directory: str, timeout: Optional[float] = 30.0) -> dict:
@@ -479,6 +498,43 @@ def collect(directory: str, timeout: Optional[float] = 30.0) -> dict:
         if isinstance(name, str) and data is not None:
             collected[name] = data
     return collected
+
+
+def deliver(directory: str, files: dict, timeout: Optional[float] = 30.0):
+    """Write ``files`` - '{name: bytes}' - into the input directory ``directory`` of a command running now.
+
+    Asked of the container running it (its service's `deliver`). The names
+    written, or None where no command running here was sent ``directory`` - it
+    has not started yet, or it is over - or the container did not take them.
+    """
+    lease = _lease_for(directory)
+    if lease is None:
+        return None
+    # Bytes to the container, whichever way they came: base64 from a client
+    # that speaks JSON to the service in front of it.
+    files = dict((name, framing.as_bytes(data)) for name, data in files.items())
+    answer = _client(lease).call("deliver", {"directory": directory, "files": files}, timeout=timeout)
+    if not answer or answer.get("error"):
+        return None
+    return list((answer.get("result") or {}).get("written") or [])
+
+
+def tail(file: str, offset: int, timeout: Optional[float] = 30.0):
+    """What the output file ``file`` of a command running now holds from ``offset`` on: '(bytes, size)', or None.
+
+    Asked of the container running it (its service's `tail`); None where no
+    command running here writes ``file`` or the container does not answer: the
+    file then comes back whole with the command's answer.
+    """
+    lease = _lease_for(file)
+    if lease is None:
+        return None
+    answer = _client(lease).call("tail", {"file": file, "offset": int(offset)}, timeout=timeout)
+    if not answer or answer.get("error"):
+        return None
+    result = answer.get("result") or {}
+    data = framing.as_bytes(result.get("data")) or b""
+    return data, int(result.get("size") or 0)
 
 
 def execute(pool, environments, params: dict, timeout: Optional[float] = None, frames: bool = False) -> dict:
@@ -513,7 +569,11 @@ def execute(pool, environments, params: dict, timeout: Optional[float] = None, f
     interpreter = environments.ensure(image, version, params.get("requirements") or [])
 
     lease = pool.acquire(image)
+    # What 'collect', 'deliver' and 'tail' may ask of this command while it runs:
+    # its output directories, the directories it is sent and the files it writes.
     running = [str(directory) for directory in params.get("output_dirs") or []]
+    running += [str(directory) for directory in (params.get("input_trees") or params.get("input_dirs") or {})]
+    running += [str(name) for name in params.get("output_files") or []]
     with _RUNNING_GUARD:
         for directory in running:
             _RUNNING[directory] = lease

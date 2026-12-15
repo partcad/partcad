@@ -216,6 +216,8 @@ class _ContainerService:
         self.module = module
         self.key = key
         self.collected = []
+        # Every call but 'execute', as '(method, params)', in the order made.
+        self.asked = []
 
     def protocol(self):
         return self.module.PROTOCOL
@@ -224,6 +226,8 @@ class _ContainerService:
         params = dict(params)
         if method == "execute":
             params["command"] = ["python"] + list(params["command"])
+        else:
+            self.asked.append((method, params))
         answer = self.module.dispatch({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, frames=True)
         if method == "collect":
             self.collected.extend(sorted(((answer.get("result") or {}).get("files") or {}).keys()))

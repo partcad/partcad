@@ -929,7 +929,7 @@ def _local_service():
 
 
 class _InProcessService:
-    """`partcad-service-remote-docker`'s ``execute``, ``missing`` and ``collect``, called here rather than over HTTP.
+    """`partcad-service-remote-docker`'s ``execute``, ``missing``, ``collect``, ``deliver`` and ``tail``, called here rather than over HTTP.
 
     The same functions, so a sandbox in ``upload`` mode provisions its
     environment, prepends its interpreter and moves its files exactly as a
@@ -953,6 +953,22 @@ class _InProcessService:
                 result = {"missing": remote_sandbox.missing(pool, params["image"], params["digests"], timeout=timeout)}
             elif method == "collect":
                 result = {"files": remote_sandbox.collect(str(params.get("directory") or ""), timeout=timeout)}
+            elif method == "deliver":
+                written = remote_sandbox.deliver(
+                    str(params.get("directory") or ""), params.get("files") or {}, timeout=timeout
+                )
+                if written is None:
+                    return {
+                        "error": {"code": -32602, "message": "No command running reads %s" % params.get("directory")}
+                    }
+                result = {"written": written}
+            elif method == "tail":
+                found = remote_sandbox.tail(
+                    str(params.get("file") or ""), int(params.get("offset") or 0), timeout=timeout
+                )
+                if found is None:
+                    return {"error": {"code": -32602, "message": "No command running writes %s" % params.get("file")}}
+                result = {"data": found[0], "size": found[1]}
             else:
                 result = remote_sandbox.execute(pool, environments, params, timeout=timeout, frames=True)
         except remote_sandbox.ContainerError as e:

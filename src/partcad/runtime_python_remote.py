@@ -424,6 +424,60 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
 
         return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.collect, directory))
 
+    def live_files(self) -> bool:
+        """Whether a command here can be sent files and read from while it runs (`deliver`, `tail`).
+
+        What a video drawn as a run's frames land needs of the container it is
+        drawn in (`partcad.run_render`). A service too old to answer either -
+        `partcad-service-remote-docker` is installed on its own machine, and may
+        be any release - draws it once the run is over, as it always did.
+        """
+        from partcad_utils import container_service
+
+        protocol = getattr(self._client(), "protocol", None)
+        found = protocol() if callable(protocol) else None
+        return bool(found) and found >= container_service.LIVE_PROTOCOL
+
+    def deliver(self, directory, files: dict):
+        """Write ``files`` - '{name: bytes}' - into the directory ``directory`` a command running now was sent.
+
+        The names written, or None where nothing running there was sent it yet
+        - it has not started, or it is over - which the caller asks again for,
+        or lets be.
+        """
+        answer = self._client().call("deliver", {"directory": str(directory), "files": dict(files)}, timeout=30.0)
+        if not answer or answer.get("error"):
+            return None
+        return list((answer.get("result") or {}).get("written") or [])
+
+    async def deliver_async(self, directory, files: dict):
+        """`deliver`, off the event loop."""
+        import asyncio
+        import functools
+
+        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.deliver, directory, files))
+
+    def tail(self, file, offset: int):
+        """What the file ``file`` a command running now writes holds from ``offset`` on: '(bytes, size)', or None.
+
+        None where nothing running writes it - not started yet, or over: the
+        file then comes back whole with the command's answer.
+        """
+        from partcad_utils import framing
+
+        answer = self._client().call("tail", {"file": str(file), "offset": int(offset)}, timeout=30.0)
+        if not answer or answer.get("error"):
+            return None
+        result = answer.get("result") or {}
+        return framing.as_bytes(result.get("data")) or b"", int(result.get("size") or 0)
+
+    async def tail_async(self, file, offset: int):
+        """`tail`, off the event loop."""
+        import asyncio
+        import functools
+
+        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.tail, file, offset))
+
     def run(
         self,
         cmd,
