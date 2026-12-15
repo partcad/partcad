@@ -328,6 +328,17 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   nothing: `qual.sim.export` runs with `report=False`, so a validation that did not hold logs nothing at
   `ERROR` and records no receipt. A state (`-t yaml|json`, `at: before|after`) is serialized by
   `partcad_utils.simulation_state`, which the CLI's `--before`/`--after` write with too.
+* `cae.render` and `qual.sim.render`, which are `pc cae render` and `pc qual sim render`: a picture or a video
+  of what a run left, drawn by a file type of `cae: render:` or `simulation: render:` (`partcad.record_render`,
+  layered as a design's file types are, and run through the same `Shape._run_implementation_async` and wrapper),
+  from the run's record - the model read through the descriptor the run opened, the pictures and the recording
+  copied out of the run directory the same way - and never by running the producer again. The run is made as
+  for an export (`_cae_runs`, `_simulate_async(report=False)`), or read from the cache; the render is cached on
+  its own (`record_render.render_key`: the digest of its inputs, its type and its fields). The answer is an
+  export's - `exports: [{stem, whole: false, files: [{name, content}]}]`, plus `extension` - so the client
+  writes it as it writes an export, and no daemon path goes in or out. The legend of a result
+  (`result_legend`) and the sheet of a run (`run_legend`) are composed here and drawn by the scripts; a
+  recording's viewpoint is refused another (`--view`, a section, a look) before anything runs, naming it.
 * `render.objects` with a `verb`, which is what `design.export` and `design.render` are
   (`docs/design/export-and-render.md`). `verb` is `export` or `render`. Which of the two a file type is, is each
   object's to say, by the layers its configuration is merged from (`output.type_section`, the one answer to which

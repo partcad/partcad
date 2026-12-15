@@ -1171,6 +1171,72 @@ each into the record and writes the manifest that says which file is of which
 type; see :doc:`/plugins/analyses`. A simulation plugin's ``simulation:`` file
 type declares ``keeps:`` the same way, for ``pc qual sim export``.
 
+.. _record-render-config:
+
+**How a run's result is drawn.** ``pc cae render`` and ``pc qual sim render``
+draw what a run left -- an analysis's coloured model, a simulation's pictures and
+recording -- by file types of their own, nested under the domain's section rather
+than beside a design's (decided in the design record, 8). ``//builtin/render``
+declares them: ``png``, ``jpeg`` and ``glb`` of a result, and ``png``, ``jpeg``
+and the ten video types of a run. A package re-tunes one, or adds one of its own
+with a ``path``, the way it does a design's:
+
+.. code-block:: yaml
+
+  cae:
+    fea:                       # a solver, as above
+      path: solve_fea.py
+      extension: glb
+      render:                  # how this implementation's results are drawn
+        png: {background: "#F4F4F4"}
+    render:                    # every result this package draws
+      png: {size: 1920x1080, legend: true}
+
+  simulation:
+    render:
+      webm: {quality: 80}
+
+  parts:
+    bracket:
+      render:
+        png: {viewport_origin: [1, -1, 0.6]}   # lends a result its viewpoint, and nothing else
+      fea:
+        loaded:
+          fix: [mount]
+          load: {hook: 150}
+          render: {png: {size: 800x600}}      # this scenario's pictures alone
+
+  assemblies:
+    rover:
+      qual:
+        sim:
+          climbs:
+            path: //pub/feature/simulate/mujoco:mujoco
+            render: {mp4: {from: 2, to: 8}}
+
+They are layered lowest first: ``//builtin/render``; the package whose solver or
+plugin ran, its ``cae: render:`` (or ``simulation: render:``) and then the
+implementation's own ``render:``; the package a ``<package>:<type>`` names; the
+options package (``-e``); the object's package, then the object -- each first
+lending what its own ``render:`` entry of the same type says of **how it is looked
+at** (the camera, ``size``, ``background``, ``antialias``, ``perspective``,
+``margin``, ``zoom``: one viewpoint, said once) and then its ``cae: render:``;
+the scenario's or the simulation's ``render:``; and the command line. ``render``
+and ``export`` are reserved there: neither is ever the name of a solver or a
+plugin, a parameter handed to one, or part of the key of a run -- so drawing a
+result from elsewhere, or a run's recording at another size, runs nothing again.
+A render is cached on its own, under the digest of what it is drawn from, its
+file type and its resolved fields.
+
+A result's types read ``legend`` (``false`` leaves the legend off, ``pc cae
+render --no-legend``), the camera, ``size``, ``background``, ``quality`` and
+``credit``; a run's read ``legend``, ``at``, ``size``, ``quality``, ``credit``,
+and for a video ``from``, ``to`` and ``preset``. Each says so under ``reads:``
+(with the groups ``data``, which is ``legend``, and ``moment``, which is ``at``),
+and an option a run asks for that its type does not read is said. A run's
+recording is from one viewpoint, so a camera, a section or a look asked of it on
+the command line is refused, naming the viewpoint it is from.
+
 .. _cam-section:
 
 Routes
@@ -1576,6 +1642,8 @@ and the filters.
   file declares its own. No other field sends the package, whatever it says: a
   line of ``text`` that is the name of a file is a line of text.
 
+.. _video-encoders:
+
 Where GStreamer comes from
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1594,6 +1662,17 @@ Debian and Ubuntu that is::
     apt install gstreamer1.0-tools gstreamer1.0-plugins-base-apps \
       gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
       gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x
+
+**A machine with no GStreamer encodes with FFmpeg** -- the ``ffmpeg`` of the
+``imageio-ffmpeg`` wheel, which the sandbox installs with pip, or one
+``PC_FFMPEG`` names or the ``PATH`` holds. It is handed the same frames with the
+same ``preset`` and ``quality`` and writes the same ten containers, so a video,
+a recording trimmed by ``pc qual sim render`` and a frame read back from one need
+neither GStreamer nor Docker. What it does not do is what GStreamer adds on the
+way -- ``text``, a ``logo``, ``filters`` and an ``audio`` soundtrack: a video
+asking for any of them on a machine with FFmpeg alone is refused, naming it,
+rather than written without it. ``PC_VIDEO_ENCODER`` (``gstreamer`` or
+``ffmpeg``) picks one where both are there.
 
 A machine with neither is told so before anything is drawn, and ``pc
 healthcheck`` says the same ahead of time (``GStreamer``).

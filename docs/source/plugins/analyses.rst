@@ -104,6 +104,18 @@ bounds, allowed values and a description. ``pc cae params`` and ``pc cae info``
 list them, and ``-I``/``--impl-param`` is checked against them; see
 :ref:`cae-section`.
 
+**Its model is drawn by PartCAD**, for ``pc cae render``: the binary glTF it
+writes as its result is a surface coloured by the field, a colour per point
+(``COLOR_0``), and that is what a picture of the result shows, unlit, from any
+viewpoint, with a legend PartCAD composes from the findings. A result written by
+``cae_support.write_glb`` says the range it was coloured over, and gets a colour
+bar; a finding written by ``cae_support``'s verdicts carries the quantity, the
+peak, the threshold and the unit, which is what lets the legend say the material
+failed and by how much. How the package's results are drawn is a ``render:``
+under its implementation, or a ``cae: render:`` of the package (see
+:ref:`how a run's result is drawn <record-render-config>`); neither is handed to
+the script, and neither is in the key of a run.
+
 **It keeps what the solver wrote**, for ``pc cae export`` to hand out byte for
 byte. PartCAD makes a directory for each run -- its *record* -- and names it in
 the request under ``record``; the script keeps files in it by type, and declares

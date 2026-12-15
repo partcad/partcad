@@ -695,6 +695,21 @@ byte for byte (see :ref:`pc qual sim export <qual-sim-export>`)::
 
   pc qual sim export -f sinks -t yaml --at before block   # block.sinks.before.yaml
 
+``pc qual sim render`` draws the run from what it left, never simulating it
+again: ``-t png`` is **the whole run on one sheet** -- the simulation's ``desc``
+across the top, the picture before on the left and the one after on the right
+with an arrow between them, and under them whether the validation held, the
+criteria, the time simulated, the plugin and the scene -- and with ``--at
+before``, ``--at after`` or ``--at <seconds>`` one frame of it; a video type is
+the recording, trimmed to ``--from`` and ``--to`` and encoded again. The
+recording is from the viewpoint above, at the size it was recorded at, so
+another viewpoint is refused, saying which one it is from (see :ref:`pc qual sim
+render <qual-sim-render>`)::
+
+  pc qual sim render -f sinks -t png block                        # block.sinks.png: the sheet
+  pc qual sim render -f sinks -t png --at after block             # block.sinks.after.png
+  pc qual sim render -f sinks -t mp4 --from 1 --to 3 block        # block.sinks.mp4, two seconds
+
 .. _sim-test:
 
 ``pc qual test``'s ``sim`` check

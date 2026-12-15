@@ -88,7 +88,16 @@ directory and refuses a name that leads out of it. An export judges nothing: a f
 commands, unlike `pc cae fea`. A run that could not be made is, since what was asked for is missing: the daemon
 names it under `failed`, and `write_files` writes what the other runs kept and then exits 1. A state (`pc qual sim export -t yaml|json --at before|after`) is written by
 `partcad_utils.simulation_state`, the code `pc qual test --simulation --before|--after` writes it with, so the two
-cannot write different bytes. `pc qual sim` is a group under `pc qual` with `export` alone for now.
+cannot write different bytes. `pc qual sim` is a group under `pc qual` with `export` and `render`.
+
+**`pc cae render` and `pc qual sim render` draw what a run left, and write it here.** They send `cae.render` and
+`qual.sim.render`, whose answer is an export's (one entry per run, its stem and its file's bytes), and
+`exported.write_renders` writes each as `<stem>.<extension>` through `write_files`. They are made of option
+groups and nothing else: `camera`, `cut`, the look's `--background` (and `--style`, which a recording refuses),
+the canvas's `--size`, `--quality` and `--no-credit`, `data.py` (`--no-legend`) and, for a run, `moment.py`
+(`--at`, `--from`, `--to`) and the video group's `--preset`. The field, range, colour map and deformation of the
+`data` group come with the results that hand over their fields (stage 6 of the design record) and are not
+offered before.
 
 `pc render`, `pc export` and `pc cam` are what the three were called before, and are kept **hidden and silent**
 (`click/shims.py`): not in `--help`, and saying nothing about being old -- unlike `pc open`, whose

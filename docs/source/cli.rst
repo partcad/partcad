@@ -201,7 +201,8 @@ bolt;length=30`` unquoted renders the bolt at its default length and then sets a
     pc design render ...:bolt -p length=30               # every bolt from here down, each thirty long
 
 ``pc design render``, ``pc design export``, ``pc design cam``, ``pc qual test``, ``pc qual test --simulation``,
-``pc cae`` (``info``, ``params`` and ``export`` included), ``pc qual sim export``, ``pc sim info``, ``pc sim params``,
+``pc cae`` (``info``, ``params``, ``export`` and ``render`` included), ``pc qual sim export``, ``pc qual sim render``,
+``pc sim info``, ``pc sim params``,
 ``pc instructions``, ``pc info``,
 ``pc params``, ``pc bom`` and ``pc ide view`` take it. A list is written with commas, ``-p include=BEND_UP,BEND_DOWN``, and each
 value is read as the type its parameter declares. ``-p`` with no object to give the values to is refused.
@@ -850,6 +851,44 @@ Object commands
   simulation that could not be run does, once what the others kept is written, and so does one that kept none
   of the type asked for; each is said once, with why.
 
+.. _qual-sim-render:
+
+``pc qual sim render``
+  Draw a simulation's run from what it left -- the render ``pc cae render`` is for an analysis (see
+  :ref:`pc cae render <cae-render>`). The run is the one ``pc qual test --simulation`` makes, read back from the
+  cache when nothing it depends on has changed, and it is never simulated again to be drawn: the pictures the
+  plugin took before anything moved and when it was over, and the recording of the whole run, are what is
+  drawn from::
+
+      pc qual sim render -f climbs -t png :rover               # the run on one sheet
+      pc qual sim render -f climbs -t png --at after :rover    # one frame: 'before', 'after', or a time
+      pc qual sim render -f climbs -t png --at 2.5 :rover      # the recording's frame at 2.5 s
+      pc qual sim render -f climbs -t mp4 --from 1 --to 3 :rover   # two seconds of the recording, as MP4
+
+  A ``png`` or a ``jpeg`` with no ``--at`` is **the sheet** of the run: the simulation's ``desc`` across the
+  top, the picture before on the left and the one after on the right, each captioned with its time, an arrow
+  from one to the other, and under them whether the ``validation:`` held (or that it states none), the
+  criteria, how much time was simulated, the plugin (``<nickname> (<package>:<name>)``) and the scene.
+  ``--no-legend`` leaves those last rows off. With ``--at`` it is **one frame**: ``before`` and ``after`` are
+  the two pictures the sheet is made of, and a time in seconds is the frame of the recording then; a time past
+  its end is refused with the run's length. A video type -- ``webm``, ``mp4`` and the rest of the ten a
+  design's video takes -- is **the recording**, trimmed to ``--from`` and ``--to`` (its start and its end by
+  default) and encoded again, by GStreamer, or by FFmpeg where there is no GStreamer (see
+  :ref:`video-encoders`). Every picture and every frame carries "Rendered by PartCAD" unless ``--no-credit``;
+  the pictures a plugin hands back are not stamped, what PartCAD draws of them is.
+
+  **A recording is from one viewpoint, at one size**, fixed when the run was asked for (by the scene's own
+  ``render: png:`` -- see :doc:`/digital_thread/lifecycle/simulation`). So ``--view``, ``--viewport-origin``, ``--viewport-up``,
+  ``--turn``, ``--section``, ``--style`` and ``--background`` are refused before anything runs, saying which
+  viewpoint it is from; ``--size`` scales what was recorded. It takes the object, ``-a``, ``-S``, ``-f``,
+  ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``simulation:
+  render:`` the file type is also read from. Each is written as ``<object>.<simulation>.<extension>`` -- with
+  ``--at``, ``<object>.<simulation>.<at>.<extension>`` -- under ``-O`` or the current directory: the daemon sends
+  the bytes, and no path of its own. A render judges nothing: a validation that did not hold is what the
+  sheet says, and no failure of the command. A simulation that could not be run, or drawn, is said once and
+  makes it exit 1 once the others are written. How a run's pictures are configured is in
+  :ref:`how a run's result is drawn <record-render-config>`.
+
 ``pc qual add``
   Declare a qualification test of an object, writing ``<object>.qual.<subtype>.<name>`` into its package:
   ``pc qual add --other --path <package>:<plugin> --set lockfile=rover.yaml rover budgets`` declares a test
@@ -1271,6 +1310,39 @@ Object commands
   out into its memory to send it, so one export -- every file of every run it covers, ``pc qual sim export``
   alike -- is bounded by ``exportMaxSize`` (``PC_EXPORT_MAX_SIZE``, 2 GB unless set): an export over it is
   refused by its size, which the file system is asked before anything is read, naming the size and the setting.
+
+  .. _cae-render:
+
+  **A picture of a result** is ``pc cae render``. It is drawn from the run's record -- the model the solver
+  left, a surface coloured by the field it worked out -- by a file type of ``cae: render:`` (see
+  :ref:`how a run's result is drawn <record-render-config>`), and the run is the one ``pc cae <analysis>`` makes, read back from the cache
+  when nothing it depends on has changed: drawing it from elsewhere, at another size, cut by a section or with
+  another background solves nothing again. It takes the options ``pc cae export`` takes, and the camera
+  (``--view``, ``--viewport-origin``, ``--viewport-up``, ``--turn``), the cut (``--section``), ``--background``,
+  ``--size``, ``--quality``, ``--no-credit`` and ``--no-legend``::
+
+      pc cae render --fea -f loaded -t png :bracket                  # bracket.fea.loaded.png, with its legend
+      pc cae render --fea -t png --view front --no-legend :bracket   # every FEA scenario, from the front
+      pc cae render --fea -f loaded -t glb :bracket                  # the coloured model itself
+
+  ``png`` and ``jpeg`` are **the result with its legend** beside it (5.1 of the design record): what it is of
+  -- the part, the scenario and its ``desc``, the implementation that ran it, as ``<nickname> (<package>:<type>)``
+  -- and the verdict ``pc cae <analysis>`` gives: passed, or failed with how many findings and the worst of
+  them. Where a finding carries its numbers -- a part that yields, from a solver using PartCAD's verdicts --
+  it also says the material failed, naming the material, its yield strength and the peak; where the part
+  names a material and nothing passed its limit, that the material held. It says nothing the run did not:
+  a result coloured on PartCAD's scale gets a colour bar, low to high, with numbers at its ends only where the
+  result says what they are of and in which unit -- which no solver says yet -- and a result that says nothing
+  of its colours gets none. **The colours are the solver's, drawn unlit**: a pixel inside a face is the colour
+  the solver gave the value there, whatever the viewpoint, with no light, shade or tone mapping on it (the
+  corners' colours blended across each triangle as it is seen in depth). ``glb`` is the coloured model
+  exactly as the solver wrote it, with no legend and no credit, since it is a 3D file. ``--section`` cuts the
+  result first, through its volume where it keeps one, as the Analysis tabs' section sliders do.
+
+  Each is written as ``<part>.<analysis>.<scenario>.<extension>`` under ``-O`` or the current directory, the
+  daemon sending the bytes and no path of its own. A render judges nothing: a finding is what its legend says,
+  and no failure of the command; a scenario that could not be run or drawn is said once, and makes it exit 1
+  once the others are written. ``--at``, ``--from`` and ``--to`` are a simulation's and are refused here.
 
   .. _cae-params:
 

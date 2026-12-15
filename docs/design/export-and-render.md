@@ -335,6 +335,14 @@ already (#848). Three things follow:
 
 The one way a render comes to run the producer is the way any cache does: what it needs is no longer there.
 
+Built in stage 4, for the renders of what there is: `pc cae render` and `pc qual sim render` draw from the run's
+record (`partcad.record_render`). `render:` and `export:` are reserved under an analysis section, its scenarios, a
+`cae:` and a `simulation:` section and a `qual: sim:` entry, and none of them reaches the key of the part
+(`shape._without_record_renders`, which leaves every configuration without them as it was), of the analysis or of
+the simulation (`Implementation.keyed_config`). A render is cached on its own, under the digest of the files it is
+drawn from - which stands for the record's key: the same bytes solved again are the same picture - its file type
+and its resolved fields (`record_render.render_key`).
+
 ## 4. Frames: how a video is made
 
 A video, in all three domains, is a **frame source** and a **fuser**.
@@ -420,6 +428,11 @@ A fuser is a `render:` file type that takes frames:
 | `glb` (animated glTF) | a node per body, an animation channel per pose track; morph targets for a mesh feed | - |
 | `vmesh` (MPEG V-DMC) | the mesh sequence, encoded | - |
 
+Built in stage 4, from raster frames: `png` and `jpeg` with `--at` pick the plugin's picture before or after, or
+the recording's frame at a time (refused past its end, with its length), and a video type trims the recording
+to `--from`/`--to` and encodes it again (`render_run.py`). The unlit mode is built too (`raster_scene.ColouredMesh`,
+`draw_unlit`), for a result; posing is stage 5's.
+
 Drawing a 3D frame is `raster_scene`, with two additions the prototypes found small
 ([section 14](#14-prototypes-what-was-run-and-measured)): **posing** - moving groups of triangles relative to each
 other and lighting them again, where today only the camera moves - and an **unlit** mode for a mesh whose colours are
@@ -473,6 +486,22 @@ A picture of a result carries a legend, unless `--no-legend`:
 finding's text, so until a solver package reports them ([section 11](#11-the-plugins-in-the-index)) the legend says
 the verdict, and a colour bar with no numbers: a coloured GLB does not hold its range.
 
+Built in stage 4 (`render_result.py`, the rows composed by `operations.result_legend`): what it is of, as
+`<part> - <ANALYSIS> '<scenario>'`, its `desc`, and `Analysed by <nickname> (<package>:<type>)`; the verdict, `Passed:
+... found nothing to report` or `Failed: N finding(s); the worst: <SEVERITY> <message>`, ranked as `pc cae` ranks
+them; and where a finding of `kind: yield` carries its `quantity`, `peak`, `threshold` and `unit` - which CalculiX's
+does, on its part B branch - `Material failed: <material> - <quantity> peaks at <peak>, past its yield strength of
+<threshold>`. Where the part names a material that states a yield strength and nothing passed it, `Material held:
+<material>, yield strength <limit>`, with the peak only where a finding gives it (a safety-factor warning): a run
+that passes reports its peak in a note, which is text, and the legend prints no number the run did not hand over
+as one. Correction: a GLB written by `cae_support.write_glb` (or CalculiX's copy of it) *does* hold the range it
+was coloured over, under `extras.partcad.field` - what it does not hold is what quantity that is and in which
+unit. So such a result gets PartCAD's ramp as its bar, with no numbers at its ends and a note saying it names no
+quantity or unit; one that says nothing of its colours gets no bar. The numbers, and the limit marked on the
+bar, are stage 6's, with the fields. The picture is the model drawn unlit, in a column on the right of a picture
+wider than it is tall (a band along the bottom of one that is not), its text in `stroke_text`, shrunk to fit and
+never cut.
+
 ### 5.2 The sheet of a run
 
 `pc qual sim render -t png` with no `--at` is **the whole run on one sheet**, as the Simulation tab shows it:
@@ -484,6 +513,14 @@ the verdict, and a colour bar with no numbers: a coloured GLB does not hold its 
 
 With `--at` it is one frame. The two pictures on the sheet are the two frames `--at before` and `--at after` draw,
 so the sheet, the tab and the snapshots cannot show three different things.
+
+Built in stage 4 (`render_run.sheet`, the text composed by `operations.run_legend`), on white: the `desc` as the
+title and `<object> - simulation '<name>'` under it (the latter as the title where there is no `desc`); each
+picture captioned `Before, at <t> s` / `After, at <t> s` from the readings' `time`; the arrow; and the rows
+`Validation held` / `Validation failed[: why]` / `No criteria stated: ...`, `Criteria: <expression>`, `Time
+simulated: <after - before> s`, `Simulated by <nickname> (<package>:<name>)`, `Scene: <scene>`. `--no-legend`
+leaves the rows off and keeps the title and the captions. A plugin that left no picture of a moment has the
+recording's first or last frame there instead.
 
 ### 5.3 "Rendered by PartCAD"
 
@@ -704,6 +741,11 @@ pc qual sim render -f climbs -t glb :rover                 # the run, to walk ar
   `partcad_utils.simulation_state`, which `--before`/`--after` now write with too. Both commands always take the
   files' bytes back and write them under `-O` or the current directory: there is no daemon-side `output_dir` for a
   record's files, since they are named, not built, and a daemon path is what specification 20 rules out.
+- Built in stage 4: `pc cae render` and `pc qual sim render`, with the groups the table below gives them but for
+  the `data` group's `--field`, `--range`, `--colormap` and `--deformation`, which come with the fields (stage 6) -
+  `--no-legend` alone is offered now - and `--step`, which has nothing to choose before a result has steps. Each
+  writes `<object>.<analysis>.<scenario>.<ext>` or `<object>.<simulation>[.<at>].<ext>` under `-O`, from bytes the
+  daemon sends (`exported.write_renders`).
 - An export or a render **runs what it needs**: `pc cae render` of a scenario that has no cached result runs the
   solver, exactly as `pc design render` builds the shape. It does not judge: only `pc cae <analysis>` and
   `pc qual test` exit non-zero on a finding or a failed validation.
@@ -844,7 +886,15 @@ assemblies:
   writes (`Implementation.keyed_config`): naming a type, or saying what it reads, writes nothing again, and declaring
   both on every built-in type would otherwise have emptied every cache once.
 - **`credit`** and **`legend`** are fields of a render type, `true` unless said otherwise (`credit` built in
-  stage 2, see [5.3](#53-rendered-by-partcad)).
+  stage 2, see [5.3](#53-rendered-by-partcad); `legend` in stage 4).
+- Built in stage 4 (`partcad.record_render`): `cae: render:` and `simulation: render:` in `//builtin/render`
+  (`png`, `jpeg`, `glb` of a result; `png`, `jpeg` and the ten video types of a run), and the layering above, with
+  one more layer than the list gives, asked for in the review of stage 3 part B: the implementing package's own
+  section and then the **implementation's own `render:`** (`cae: fea: render: png:`, `simulation: mujoco: render:`),
+  between the built-in package and a named one - how a solver's or a plugin's results are drawn is that package's
+  to say first. The object's `render:` entry of the type lends only the view (`record_render.VIEW_FIELDS`). `reads:`
+  takes two more groups, `data` (`legend`) and `moment` (`at`), and the video group `from` and `to`; `--section`
+  cuts a result through `cae.client_model_async`, as the Analysis tabs do, and is refused for a recording.
 - `render` and `export` become reserved names inside `cae:` and `simulation:`, and inside a scenario and a
   `qual: sim:` entry, as `output_dir` is reserved in a section today. `keeps:` and `feed:` are new reserved keys of an
   implementation. Nothing existing changes meaning. (`keeps:` built in stage 3: `output.KEEPS_KEY`, in
@@ -885,6 +935,10 @@ Method names mirror the commands, as the registry says they do:
   part A, `inline` was made to return every file a type wrote (`beside`, beside the one `filename` names), and an
   export's answer one entry per run - `{stem, whole, files, model}` - out of which a client composes every name it
   writes (`partcad_utils.exported_names`).
+- Built in stage 4: `cae.render` and `qual.sim.render` are registered. Their answer is an export's - `exports`,
+  one `{stem, whole: false, files: [{name, content}]}` per run, and `extension` - so a client writes a render as it
+  writes an export, and no daemon path goes in or out; every file a type wrote is in `files`. The MCP `execute`
+  reaches both; their curated tools are stage 8's.
 - `render.objects`, `render.inline`, `render.formats` and `export.part|assembly|scene` stay, answering as they do
   today; `cae.analyze` and `qual.simulate` keep `inline`, so an older extension still gets its model, its pictures and
   its recording. The protocol stays additive: a parameter is sent only when it says something.
@@ -1067,7 +1121,10 @@ Decided: in scope, and moved with the stage that changes what it describes ([sec
 - **Encoding** (decided): `video_encode.py` gains a second backend, the FFmpeg of the `imageio-ffmpeg` wheel the
   plugins already use, for the plain case - frames to a file. Text, a logo and sound stay GStreamer's. Without it,
   moving the fusing into the core would take a simulation's video away from every machine that has neither GStreamer
-  nor Docker, which today gets one from the plugin.
+  nor Docker, which today gets one from the plugin. Built in stage 4: `video_encode.backend` - GStreamer where
+  it is found, FFmpeg where it is not (the `imageio-ffmpeg` wheel's, `PC_FFMPEG`, or the `PATH`'s),
+  `PC_VIDEO_ENCODER` to choose - with `video_encode.pipeline`, `decode_frames` and `discover` answering the same
+  either way; a video asking for text, a logo, filters or sound on FFmpeg alone is refused by name.
 
 ## 14. Prototypes: what was run and measured
 
@@ -1230,7 +1287,7 @@ Each stage starts when the review of the one before it says so.
 | A scenario's `params:` were said to sit "under what `-p` says for one run", where `-p` is a parameter of the object | `docs/source/cli.rst` - already corrected on `devel`, which added `-I`/`--impl-param` for a parameter of the implementation for one run; and the new commands take that same `-I` | 1; 3 |
 | CalculiX is said to be the default CFD implementation; OpenFOAM is | `partcad-cae-calculix/README.md` | 3 |
 | The `supply_*` and `prices` tests replaced `partcad` with a fake package and reached the real `partcad.supply_quote` through it, which works only when a test before them in the same worker imported it - an order dependence CLAUDE.md forbids, hidden by the order a serial run happens to keep (found in the review of the stage 1 fixes) | `tests/partcad_service_json_rpc/test_operations.py` (`install_fake_supply`) | 1 |
-| A video whose frame row is not a multiple of four bytes - `--size 480p`, 854 pixels of RGB, 2562 bytes - comes out sheared, credit or not (found in stage 2): `rawvideoparse` takes a row of `format=rgb` to be padded to four bytes, 2564, while the frames are written packed, so every row starts two bytes later than the one above it; and `decode_frames` reads `width*height*3` bytes a frame from a `video/x-raw,format=RGB` that GStreamer pads the same way, so it shears what it reads back too. A few lines, and the encoder half tried: `plane-strides=<width*3>` on both `rawvideoparse` elements (the new frames and the prefix) makes an 854-wide frame of vertical stripes come back vertical; `decode_frames` reads rows of `width*3` rounded up to four and drops the padding. A width whose RGB row is a multiple of four - 640, 1280, 1920 - was never affected | `src/partcad/builtin/render/video_encode.py` (`Pipeline.argv`, `decode_frames`) | 4 |
+| A video whose frame row is not a multiple of four bytes - `--size 480p`, 854 pixels of RGB, 2562 bytes - comes out sheared, credit or not (found in stage 2): `rawvideoparse` takes a row of `format=rgb` to be padded to four bytes, 2564, while the frames are written packed, so every row starts two bytes later than the one above it; and `decode_frames` reads `width*height*3` bytes a frame from a `video/x-raw,format=RGB` that GStreamer pads the same way, so it shears what it reads back too. A few lines, and the encoder half tried: `plane-strides=<width*3>` on both `rawvideoparse` elements (the new frames and the prefix) makes an 854-wide frame of vertical stripes come back vertical; `decode_frames` reads rows of `width*3` rounded up to four and drops the padding. A width whose RGB row is a multiple of four - 640, 1280, 1920 - was never affected. Fixed in stage 4 (`Pipeline.plane_strides`, `row_stride`), pinned at 854 by both encoders | `src/partcad/builtin/render/video_encode.py` (`Pipeline.argv`, `decode_frames`) | 4 |
 | `test_upgrade_never_touches_the_package_graph` ran `pc upgrade`'s real hook, which stops every PartCAD daemon of the user in every state directory: three daemons alive, that one test run, none alive, and an export in flight died with "the PartCAD service closed the connection" (found in the review of stage 3 part A) | `tests/partcad_cli/unit/test_upgrade.py` | 3 |
 | Stage 3 part A was said, in its commits and its documentation, to change no cache key ("in no cache key", "asked as it always was"); every analysis's and simulation's key moved, once (found in the review of part A) | this record, 3.2 | 3 |
 | A solver that answered NaN passed every limit: each package compares with `>` or `<`, and a NaN compares false - but Elmer's thermal and dynamic checks are written the other way round and failed it, with "nan C" in the sentence. Decided in the review of stage 3 part A: a measured value that is not finite is an ERROR of its own, "its answer cannot be judged", whether a limit is set or not, naming no `limit`, written as plain JSON (`cae_support.cannot_judge`); a limit that is not finite is compared as the packages compare it, a NaN or an infinite ceiling judging nothing. A deliberate change of verdict, made in every package as it moves onto the shared verdicts (part B) | `cae_support`; the six solver packages | 3 |

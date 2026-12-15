@@ -261,6 +261,14 @@ agree to within what their meshes differ by. The model is written
 beside the package as `<part>.fea.<scenario>.glb`. `pc qual test -f fea :<part>` runs
 every scenario of the part as a check, yours included.
 
+A picture of the result, to look at or to hand on, is
+`pc --no-ansi cae render --fea -f <scenario> -t png -O ./out :<part>`: the coloured
+model, drawn unlit (a pixel is the colour of the value there), with a legend that
+says whether the test failed and - where the finding carries its numbers - whether
+the material yielded, naming it, its yield strength and the peak. It is drawn from
+the run's record and solves nothing again; `--view front` or `--size 800x600` draw
+another picture of the same run.
+
 If the daemon was already running when you edited an ASSY file, `pc daemon stop`
 first: it rereads a changed `partcad.yaml` on its own, and an ASSY file it does
 not.

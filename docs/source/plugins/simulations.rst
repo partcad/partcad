@@ -125,7 +125,14 @@ simulated), ``subject_kind`` and ``simulation`` (the declaration's name).
 out -- the model exactly as the simulator was handed it, the scene it was started
 with -- it keeps there by type, through the record writer, and declares the
 types on its file type, so that ``pc qual sim export`` can refuse one that is not
-kept without running anything (see :ref:`pc qual sim export <qual-sim-export>`):
+kept without running anything (see :ref:`pc qual sim export <qual-sim-export>`).
+What ``pc qual sim render`` draws from is the two pictures and the recording the
+run reports under ``snapshots`` and ``video`` -- read from the run directory, not
+through ``keeps:`` -- so a plugin that records them is drawn as it is: the sheet
+of the run, a frame of it, a trimmed recording, with no change to the plugin.
+How its runs are drawn is a ``render:`` under its declaration, or a
+``simulation: render:`` of its package (see :ref:`how a run's result is drawn
+<record-render-config>`):
 
 .. code-block:: yaml
 

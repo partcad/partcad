@@ -296,6 +296,17 @@ implementation does not keep, naming the ones it does (see :ref:`pc cae export
 <cae-export>`, and :ref:`what a run keeps <cae-keeps>` for how an implementation says what it
 keeps). An export runs what is not cached and judges nothing.
 
+``pc cae render`` draws the result from the same record: ``-t png`` (or
+``jpeg``) is the coloured model with its legend -- what it is of, whether the
+test failed and, where the findings carry their numbers, whether the material
+did, naming it, its limit and the peak -- and ``-t glb`` the coloured model
+itself. The colours are the solver's, drawn unlit, so a pixel inside a face is
+the colour of the value there whatever the viewpoint. Another viewpoint, size or
+section draws again and solves nothing (see :ref:`pc cae render <cae-render>`)::
+
+  pc cae render --fea -f loaded -t png :bracket                 # bracket.fea.loaded.png
+  pc cae render --fea -f loaded -t png --view front --no-legend :bracket
+
 Not running is deliberately not a skip. A skip says the question does not apply
 here; a part that declares ``fea:`` has asked, and a plugin that was asked and
 delivered nothing has failed. The consequence is the point: declaring ``fea:``
