@@ -742,6 +742,8 @@ def test_a_moment_or_a_stretch_that_is_no_time_is_refused(tmp_path):
     video = _webm(tmp_path)
     for request in ({"at": True}, {"output_format": "video", "container_format": "mp4", "from": True}):
         answer = render_run.process(str(tmp_path / "x.png"), {"video": video, "output_format": "png", **request})
-        assert not answer["success"] and "is 'before', 'after' or a time" in answer["exception"] or (
-            "is a time in seconds, not True" in answer["exception"]
+        assert (
+            not answer["success"]
+            and "is 'before', 'after' or a time" in answer["exception"]
+            or ("is a time in seconds, not True" in answer["exception"])
         ), answer

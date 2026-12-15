@@ -133,6 +133,13 @@ EZDXF = "ezdxf==1.4.4"
 # is the one that read the image's size and mean colour in the first place.
 PILLOW = "pillow==12.2.0"
 
+# The FFmpeg a video is encoded with where GStreamer is missing: the
+# 'imageio-ffmpeg' wheel, which carries an 'ffmpeg' binary of its own. Every
+# video file type of '//builtin/render' declares it - a design's and a run's
+# alike - so that a machine with neither GStreamer nor an FFmpeg of its own
+# still writes one ('video_encode.backend').
+IMAGEIO_FFMPEG = "imageio-ffmpeg==0.6.0"
+
 # Installing a package on the left overwrites files owned by the packages on
 # the right, so those have to be installed again afterwards -- forcibly, since
 # pip otherwise considers them satisfied and leaves the clobbered files alone.

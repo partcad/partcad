@@ -1567,11 +1567,11 @@ def test_a_run_directory_swapped_before_its_pictures_are_read_back_hands_out_non
     real = operations._inline_snapshots
     swapped = []
 
-    def swap_first(pc, record, snapshots):
+    def swap_first(pc, record, snapshots, *budget):
         if not swapped:
             swapped.append(str(record))
             _swap(str(record), str(victim), "renamed")
-        return real(pc, record, snapshots)
+        return real(pc, record, snapshots, *budget)
 
     monkeypatch.setattr(operations, "_inline_snapshots", swap_first)
     with caplog.at_level(logging.WARNING):

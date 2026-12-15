@@ -33,7 +33,11 @@ def _places(render):
         {"cae": {"fea": {"path": "solve.py", "render": render}}},
         {"simulation": {"render": render}},
         {"parts": {"p": {"type": "step", "path": "p.step", "fea": {"loaded": {"render": render}}}}},
-        {"parts": {"p": {"type": "step", "path": "p.step", "qual": {"sim": {"rests": {"path": ":m", "render": render}}}}}},
+        {
+            "parts": {
+                "p": {"type": "step", "path": "p.step", "qual": {"sim": {"rests": {"path": ":m", "render": render}}}}
+            }
+        },
     ]
 
 

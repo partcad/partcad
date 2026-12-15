@@ -255,6 +255,7 @@ def test_builtin_requirements_match_the_pinned_cad_stack():
         "rlpycairo": sandbox_versions.RLPYCAIRO,
         "ezdxf": sandbox_versions.EZDXF,
         "pillow": sandbox_versions.PILLOW,
+        "imageio-ffmpeg": sandbox_versions.IMAGEIO_FFMPEG,
         "urdf-parser-py": sandbox_versions.URDF_PARSER_PY,
         "dracopy": sandbox_versions.DRACOPY,
     }
@@ -283,6 +284,12 @@ def _builtin_requirements():
         yield section, section, config.get("pythonRequirements") or []
         for format_name, format_config in config[section].items():
             yield section, format_name, format_config.get("pythonRequirements") or []
+        # And the render types of a record, nested under their domain
+        # ('cae: render:', 'simulation: render:'), which install the same way.
+        for domain in (output.CAE, output.SIMULATE):
+            nested = (config.get(domain) or {}).get(output.RENDER) or {}
+            for format_name, format_config in nested.items():
+                yield section, "%s: %s" % (domain, format_name), (format_config or {}).get("pythonRequirements") or []
 
 
 def test_only_what_imports_cadquery_asks_for_its_ocp_build():
