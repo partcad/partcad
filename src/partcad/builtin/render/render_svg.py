@@ -55,8 +55,10 @@ import wrapper_common
 # read from it is where it was; a DXF's layer it cannot name is written under
 # one it can (see 'render_dxf.DrawingDXF.layer_name'). 10: a drawing as flat as a
 # line has its credit sized from its length, not from the stroke around it
-# (see 'credit.extent').
-CACHE_VERSION = 10
+# (see 'credit.extent'). 11: a drawing's credit is sized from no less than a
+# quarter of its longer side, the canvas wider where the line needs it (see
+# 'credit.drawing_extent').
+CACHE_VERSION = 11
 
 # How this implementation meshes what it is handed, for the files of one
 # object to share a decoding and a mesh when they are written together (see

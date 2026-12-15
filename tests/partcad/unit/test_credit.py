@@ -451,8 +451,12 @@ def _credit_caps_dxf(path):
 
 @pytest.mark.cad
 @pytest.mark.parametrize("vertical", [False, True], ids=["horizontal", "vertical"])
-def test_a_line_s_dxf_has_the_credit_sized_from_its_length_as_its_svg_does(tmp_path, vertical):
-    """A DXF as flat as a line got no credit, silently; its SVG had one sized from the stroke around it."""
+def test_a_line_s_dxf_has_the_credit_sized_from_a_quarter_of_its_length_as_its_svg_does(tmp_path, vertical):
+    """A DXF as flat as a line got no credit, silently; its SVG had one sized from the stroke around it.
+
+    Sized from a quarter of its length (the rule of the review of stage 3 part A), and the canvas wider where
+    the line needs it - a vertical line's drawing is no wider than its stroke.
+    """
     import re
 
     import render_dxf
@@ -463,7 +467,7 @@ def test_a_line_s_dxf_has_the_credit_sized_from_its_length_as_its_svg_does(tmp_p
     assert render_dxf.process(dxf, dict(request))["success"]
     assert render_svg.process(svg, {**request, "scale": 1.0})["success"]
 
-    expected = credit.CAP_HEIGHT * 80
+    expected = credit.CAP_HEIGHT * 80 * credit.LONGER_SHARE
     assert _credit_caps_dxf(dxf) == pytest.approx(expected, rel=0.05)
     text = open(svg, encoding="utf-8").read()
     assert 'id="partcad-credit"' in text or "partcad-credit" in text
@@ -471,6 +475,11 @@ def test_a_line_s_dxf_has_the_credit_sized_from_its_length_as_its_svg_does(tmp_p
     numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", next(group for group in path.groups() if group))]
     ys = numbers[1::2]
     assert (max(ys) - min(ys)) / credit.TEXT_HEIGHT == pytest.approx(expected, rel=0.05)
+    # The whole line is on the canvas: the viewBox reaches past its last letter.
+    left, _top, width, _height = (float(n) for n in re.search(r'viewBox="([^"]+)"', text).group(1).split())
+    assert left + width >= max(numbers[0::2])
+    if vertical:
+        assert width >= credit.strip_width(expected) - 1e-6
 
 
 @pytest.mark.cad
@@ -718,3 +727,89 @@ def test_a_frame_drawer_without_a_background_decides_on_its_first_frame_and_keep
         return tuple(np.median(box[inked], axis=0))
 
     assert ink_of(first) == ink_of(later)
+
+
+# --- The vector rule of the review of stage 3 part A (Q9 (c)) ------------------------
+
+
+@pytest.mark.parametrize(
+    "width, height, flat, sized",
+    [
+        (100, 100, 0, 100),
+        (400, 200, 0, 200),
+        # Flatter than four to one: a quarter of the longer side.
+        (400, 50, 0, 100),
+        (50, 400, 0, 100),
+        # A true line falls under the same rule.
+        (80, 0, 0, 20),
+        (0, 80, 0, 20),
+        (80, 0.5, 0.5, 20),
+        (0, 0, 0, 0),
+        (0.5, 0.5, 0.5, 0),
+    ],
+)
+def test_a_drawing_is_sized_from_its_smaller_side_and_no_less_than_a_quarter_of_its_longer(width, height, flat, sized):
+    assert credit.drawing_extent(width, height, flat) == pytest.approx(sized)
+
+
+def test_a_picture_is_still_sized_from_its_shorter_side():
+    """The rule is a drawing's: a raster banner keeps the size it had."""
+    assert credit.cap_height(1920, 200) == pytest.approx(credit.CAP_HEIGHT * 200)
+
+
+def test_a_drawing_narrower_than_its_line_grows_to_the_right_and_nothing_in_it_moves():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="2mm" height="100mm" viewBox="-1 0 2 100">'
+        '<g><path d="M 0,0 L 0,100" stroke-width="0.1" /></g></svg>'
+    )
+
+    credited = credit.with_strip(svg)
+
+    import re
+
+    extra, cap = credit.strip(2, 100, 0.1)
+    left, top, width, height = (float(n) for n in re.search(r'viewBox="([^"]+)"', credited).group(1).split())
+    assert (left, top) == (-1, 0)
+    assert width == pytest.approx(credit.strip_width(cap)) and height == pytest.approx(100 + extra)
+    # A millimetre is a millimetre, across as down.
+    assert float(re.search(r'\swidth="([0-9.]+)mm"', credited).group(1)) == pytest.approx(width)
+    assert float(re.search(r'\sheight="([0-9.]+)mm"', credited).group(1)) == pytest.approx(height)
+    assert '<g><path d="M 0,0 L 0,100" stroke-width="0.1" /></g>' in credited
+
+
+def test_a_drawing_wider_than_its_line_keeps_its_width_as_written():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400mm" height="50mm" viewBox="0 0 400.000 50"></svg>'
+
+    credited = credit.with_strip(svg)
+
+    assert 'width="400mm"' in credited and 'viewBox="0 0 400.000 ' in credited
+
+
+# --- K4 and K7: the two survivors of the review of the stage-2 fixes' mutants -------
+
+
+def test_k4_below_its_legible_size_a_stroke_is_a_pixel_wide_at_least():
+    assert credit.raster_stroke(4.0) == credit.MIN_STROKE_PIXELS
+    assert credit.raster_stroke(credit.MIN_PIXELS) == pytest.approx(credit.STROKE * credit.MIN_PIXELS)
+    # What is drawn is that wide: the ink covers as much as strokes a pixel wide along the letters do.
+    width = height = 72
+    cap = credit.raster_cap(width, height)
+    assert cap < credit.MIN_PIXELS
+    _left, _top, coverage, _outline = credit.masks(width, height)
+    covered = np.asarray(coverage, dtype=np.float64).sum() / 255.0
+    lines = credit.polylines(0, 0, width, height, cap=cap)
+    length = sum(
+        ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5 for line in lines for (x0, y0), (x1, y1) in zip(line, line[1:])
+    )
+    assert covered >= 0.85 * length * credit.MIN_STROKE_PIXELS
+
+
+def test_k7_a_small_video_is_drawn_in_black_or_white_not_the_grey():
+    """Below its legible size what is drawn of a grey is paler still: a frame is held to that as a picture is."""
+    width = height = 72
+    assert credit.raster_cap(width, height) < credit.MIN_PIXELS
+    frame = np.full((height, width, 3), 255, dtype=np.uint8)
+
+    credit.frame_drawer(width, height, (255, 255, 255))(frame)
+
+    assert frame.min() < 100

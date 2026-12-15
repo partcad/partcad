@@ -45,8 +45,10 @@ import render_svg
 # it is written under a name it can, said; and a nameless one is '0', with no
 # nameless entry in the layer table (see 'DrawingDXF.layer_name'). 8: the header
 # says where the drawing is ($EXTMIN, $EXTMAX), and a drawing as flat as a line
-# has its credit line, sized from its length (see 'credit.extent').
-CACHE_VERSION = 8
+# has its credit line, sized from its length (see 'credit.extent'). 9: sized
+# from no less than a quarter of the drawing's longer side
+# ('credit.drawing_extent').
+CACHE_VERSION = 9
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.draw()'. A literal, because it is read without running this.

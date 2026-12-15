@@ -494,7 +494,11 @@ Every picture, every drawing and every frame of a video carries that line, small
   canvas is the extents plus half a line - so a line drawn in its corner lay on the drawing's own lines. It stands in
   a strip under the drawing instead: the canvas grows downward by it (the viewBox and the height of an SVG, the
   extents of a DXF), not one element of the drawing moves or scales, and with `--no-credit` the canvas is what it
-  was.
+  was. It is sized from the drawing's smaller side, and from no less than a quarter of its longer one, a true line
+  included, and where the line is then longer than the drawing is wide the canvas grows to the right by what it
+  needs too (decided in the review of stage 3 part A, `credit.drawing_extent`). Of the 164 credited drawings checked
+  in under `examples/`, the four flatter than four to one moved: `feature_simulate_joints/nut.svg` and `rod.svg`
+  (which also grew to the right), `produce_part_extrude/dxf.svg` and `produce_scene_walls/bay.svg`.
 - **A raster keeps its size**, which is the user's. The line is drawn inside it, in its bottom left corner, in the
   margin the picture has, and it is never cut off: where it does not fit the width at its legible size it is drawn
   smaller, down to a floor, and below the floor it is left out, which the render says once at INFO. The object is
@@ -506,8 +510,9 @@ Every picture, every drawing and every frame of a video carries that line, small
     some letters and light under others, an object under it - where the picture leaves no margin the line may lie
     over the object, and may not be unreadable there;
   - **R2** one video has one look: decided once for the file, and still readable when something moves under it;
-  - **R3** at the smallest size it is drawn, what is *drawn* meets the contrast - measured on the pixels, not on the
-    nominal ink;
+  - **R3** below its legible size, where it is drawn in black or white (the strong ink), what is *drawn* meets the
+    contrast - measured on the pixels, not on the nominal ink. A rule of the strong ink: the grey at the legible size
+    is small print by intent (below);
   - **R4** on the backgrounds the built-in types default to, the picture is pixel for pixel what it was, so no
     checked-in raster moves.
 
@@ -526,9 +531,14 @@ Every picture, every drawing and every frame of a video carries that line, small
   the background back around each stroke there, so such a picture moves whatever ink is chosen -
   `examples/feature_render/images/cylinder.png` and `.jpg` did, in the review of the stage-2 fixes (the cylinder's
   bottom edge crosses 'PartCAD'). The cube beside it reaches into the box between the letters and stays as it was.
-  And at exactly the legible size (7 pixels) on white, the grey's weakest letter measures 2.88:1 on the pixels,
-  short of 3:1: R3 would have it black there and R4 keeps every checked-in picture as it was. R4 holds, which is
-  the owner's call to revisit.
+  And the grey at the legible size is small print, by intent (decided in the review of stage 3 part A: R4 holds).
+  The cap height is 1.6% of the shorter side but never under 7 pixels, so every picture whose shorter side is under
+  438 pixels - from the 125 pixels across at which 7 pixels first fits - draws the line at exactly 7, in the grey
+  wherever the grey's nominal contrast with the background reaches 3:1, which on white and on a video's #1F1F1F it
+  does. On the pixels it does not: its faintest letter measures 2.2 to 2.65:1 on white and 2.46:1 on #1F1F1F by the
+  review's measure, and 2.65:1 and 2.96:1 by the best pixel of its faintest connected stroke. Drawing it in black
+  there would move every checked-in picture under 438 pixels; R3 is held to the strong ink only, and this is the
+  owner's call to revisit.
 - **One way of writing it.** In an SVG or a DXF it is `stroke_text` - line segments, as port labels are written
   today, the same on every machine and with no font, so a `reproducible` drawing stays one. On a raster it is drawn
   into the picture, and into each frame before the frame is encoded, so both encoders
@@ -545,8 +555,8 @@ Every picture, every drawing and every frame of a video carries that line, small
 
 Built in stage 2: `output.CREDIT_KEY`, set in every export and render request by `Shape._run_together_locked`
 (`Implementation.credit`: a render's unless it says `credit: false`, never an export's); `--no-credit` in the
-canvas group, and on `pc adhoc render`; `wrappers/credit.py` draws it - its cap height 1.6% of the drawing's or
-the picture's shorter side; in an SVG or a DXF in a strip that the viewBox and height, or the extents, grow
+canvas group, and on `pc adhoc render`; `wrappers/credit.py` draws it - its cap height 1.6% of the picture's
+shorter side, and of a drawing's but no less than of a quarter of its longer side; in an SVG or a DXF in a strip that the viewBox and height, or the extents, grow
 downward by; in a raster at least 7 pixels high where that fits, smaller to fit its width or height down to 4
 pixels, and left out below that with a note (`credit_left_out`); grey, or black or white where what it lands on
 is too close to grey (WCAG contrast under 3) - and `wrapper_common` offers it (`credit_wanted`,
