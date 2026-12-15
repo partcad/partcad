@@ -465,6 +465,16 @@ instance of.
 Every kind of link selects the object in the PartCAD Explorer, too, expanding
 the packages above it -- and loading them, if they have not been opened yet.
 
+Opening an object from the Explorer shows it in the ``Digital Thread`` and opens
+its file, but the panel stays on that object while you go on to other editors.
+**Open in Digital Thread**, the PartCAD icon at the left of the editor's title
+bar, takes the panel back to the file in front, as **Open Preview** does for a
+Markdown file: in a ``partcad.yaml`` it shows that package, and in an ASSY file
+the assembly or the scene its package declares with that file as its ``path:``,
+selecting it in the Explorer as a click would. An ASSY file two declarations
+read from -- one assembly declared twice, with other parameters -- asks which.
+It is in the Command Palette too, as **PartCAD: Open in Digital Thread**.
+
 ``partcad.yaml`` and ``.assy`` are languages of their own here, with their own
 syntax highlighting and their own icon, which is why an ASSY file does not read
 as plain YAML.
@@ -485,7 +495,8 @@ assembly that places it, its bill of materials, its checks -- is asked again
 while the rest of the package is read back from the cache (see :ref:`caching`).
 
 What a save does **not** do is redraw the panel on its own. Showing the object
-again is the other half of the loop: **Display** in the Explorer, or
+again is the other half of the loop: **Display** in the Explorer, **Open in
+Digital Thread** on the title bar of a ``partcad.yaml`` or an ASSY file, or
 ``pc ide view`` typed in the ``PartCAD`` terminal beside it. **Reload the
 package** and **Restart PartCAD** are there for what a stat cannot see -- a
 dependency fetched by hand, a file outside the packages a request names --

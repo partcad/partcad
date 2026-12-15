@@ -708,6 +708,39 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         return undefined;
     }
 
+    /**
+     * The scenes and the assemblies PartCAD reads from the ASSY file 'file',
+     * scenes first, as the daemon's 'inspect.file' looks for one: what "Open in
+     * Digital Thread" shows of an ASSY file in the editor. Empty if the package
+     * the file belongs to ('packageOfFile') declares none, or if no package below
+     * the workspace's has it.
+     *
+     * Usually one. A file can be the 'path:' of several declarations, though --
+     * an assembly declared twice with other parameters -- and which one the user
+     * has in mind is theirs to say. An instance of one with parameters
+     * ('robot;size=2') is that object, and not listed again.
+     */
+    async objectsReadFrom(file: string): Promise<{ kind: string; pkg: string; name: string }[]> {
+        const pkg = await this.packageOfFile(file);
+        if (pkg === undefined || !(await this.ensureListed(pkg))) {
+            return [];
+        }
+        const items = this.packages[pkg];
+        const key = pathKey(file);
+        const found: { kind: string; pkg: string; name: string }[] = [];
+        for (const [kind, objects] of [
+            [ITEM_TYPE_SCENE, items.scenes ?? []],
+            [ITEM_TYPE_ASSEMBLY, items.assemblies],
+        ] as const) {
+            for (const object of objects) {
+                if (object.item_path && pathKey(object.item_path) === key && !object.name.includes(';')) {
+                    found.push({ kind, pkg: items.name, name: object.name });
+                }
+            }
+        }
+        return found;
+    }
+
     async getPackageContents(name: string): Promise<PartcadItem[]> {
         const elements: PartcadItem[] = [];
 

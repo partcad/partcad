@@ -1270,6 +1270,28 @@ selecting a row runs nothing, so a link shows the object itself.
 CadQuery or build123d script, which had neither. A script sketch keeps `sketchScript` as its context value with an
 `itemPath` too, so the menus that tell a drawing from a script still can.
 
+**"Open in Digital Thread" on an editor's title bar goes back from the file to its object**
+(`partcad.openInDigitalThread`, `src/openInDigitalThread.ts`), as "Open Preview" does for Markdown. It is on the bar of a
+`partcad.yaml` and of an ASSY file, and shows what the file is as a click on its row would: a `partcad.yaml` its
+package, an ASSY file the scene or the assembly its package declares with it as its `path:`. Opening such a file has
+usually shown that already; what it is for is the user going from editor to editor while the panel stays on whatever
+was shown last. Which object a file is, is looked up in the Explorer's listings (`objectsReadFrom`, the package found
+as an ASSY link finds it), not asked of the daemon: `inspect.file` shows what it finds without selecting the row or
+remembering it as the object on screen, and finds nothing for a `partcad.yaml`. The row's own command runs with
+`keepEditor` (`showRow`), because the file is open already and the inspection would open it again in the first column.
+A file several declarations read from -- one ASSY file declared twice, with other parameters -- asks which
+(`chooseObject`), scenes first as `inspect.file` looks; the workspace's own package has no row and is shown in the
+panel alone (`PartcadViewer.showPackage`), as `partcad.openPackageFolder` shows a package the Explorer does not list.
+
+Its `editor/title` entry is `navigation@-1000`. The `navigation` group is what puts it on the bar as an icon rather
+than under "..."; VS Code sorts that group by order (`order || 0`) and then by title, and the editor's own actions
+there are at 0 or above -- Markdown's preview `@1`, Git's "Open Changes" `@2`, "Split Editor" at 100000, and none of
+the built-in extensions below 0 -- so a negative order is what makes it the leftmost: in the PartCAD IDE, and in VS
+Code wherever no other extension asks for a lower one. The icon is
+`resources/logo.svg`, which the bar draws in its own colours, as it draws any icon given as a file. The entry and the
+Command Palette's share one `when`: `partcad.packageLoaded`, since nothing can be looked up before, and a `file:`
+resource called `partcad.yaml` or ending in `.assy`, whatever language the editor shows it as.
+
 ## Changing an object's type: the Inspector's Type list and "Convert to"
 
 A part's, a sketch's or an assembly's **Type** row in the Inspector is a `<select>` of its own type and every type

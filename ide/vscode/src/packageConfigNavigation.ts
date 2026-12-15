@@ -389,11 +389,11 @@ export async function followObjectLink(host: LinkHost, link: ObjectLink): Promis
             return;
         }
     }
-    show(row, `${pkg}:${name}`);
+    showRow(row, `${pkg}:${name}`);
 }
 
 /** Run what a click on ``row`` runs, leaving the editor as it is. */
-function show(row: RevealedRow, what: string): void {
+export function showRow(row: RevealedRow, what: string): void {
     if (row.open !== undefined) {
         vscode.commands
             .executeCommand(row.open.command, ...(row.open.arguments ?? []), false, { keepEditor: true })
@@ -440,9 +440,11 @@ export interface LinkHost {
 /**
  * Whether a link must not be followed now: while another application has the
  * package, every PartCAD command is paused, and the editor's link opener runs
- * a command with no regard to its `enablement`.
+ * a command with no regard to its `enablement`. Asked by "Open in Digital
+ * Thread" too (`openInDigitalThread.ts`), which `executeCommand` can run
+ * whatever its `enablement` says.
  */
-function refusedWhileEditing(host: LinkHost): boolean {
+export function refusedWhileEditing(host: Pick<LinkHost, 'editing'>): boolean {
     const editing = host.editing();
     if (editing !== undefined) {
         void vscode.window.showWarningMessage(
@@ -501,7 +503,7 @@ export async function followReference(host: LinkHost, reference: ReferenceLink):
         return;
     }
     host.keepEditor();
-    show(row, `${pkg}:${name}`);
+    showRow(row, `${pkg}:${name}`);
     await goToDeclaration(row, (of) => host.configOf(of));
 }
 

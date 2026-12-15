@@ -7,7 +7,9 @@
 // listing and expanding the packages above it first (see
 // `PartcadExplorer.reveal`), and what following each kind of link does: one in a
 // `partcad.yaml` to the file an object is made from, and one in an ASSY file to
-// the object it places (see `packageConfigNavigation.ts`).
+// the object it places (see `packageConfigNavigation.ts`). And what "Open in
+// Digital Thread" on the title bar of an editor holding either kind of file
+// shows (see `openInDigitalThread.ts`).
 //
 
 /* eslint-disable @typescript-eslint/naming-convention -- package names, and the daemon's names for fields. */
@@ -21,8 +23,9 @@ import * as vscode from 'vscode';
 import { removeTemporary } from './temporary';
 
 import { PartcadExplorer } from '../../PartcadExplorer';
-import { ITEM_TYPE_PACKAGE, ITEM_TYPE_PART } from '../../PartcadItem';
+import { ITEM_TYPE_ASSEMBLY, ITEM_TYPE_PACKAGE, ITEM_TYPE_PART, ITEM_TYPE_SCENE } from '../../PartcadItem';
 import { LinkHost, followObjectLink, followReference, followSourceLink } from '../../packageConfigNavigation';
+import { FileObject, OPEN_IN_DIGITAL_THREAD, ThreadHost, openInDigitalThread } from '../../openInDigitalThread';
 
 /** What a row runs when it is shown, in place of the real one: nothing here renders. */
 const SHOW = 'partcad.test.showRow';
@@ -48,13 +51,20 @@ function workspace(root: string) {
         root: write('partcad.yaml', 'name: //pub/examples\nparts:\n  nut:\n    type: step\n'),
         sub: write(
             'sub/partcad.yaml',
-            'parts:\n  bolt:\n    type: cadquery\nassemblies:\n  robot:\n    type: assy\n    path: asm/robot.assy\n',
+            'parts:\n  bolt:\n    type: cadquery\nassemblies:\n  robot:\n    type: assy\n    path: asm/robot.assy\n' +
+                '  arm-short:\n    type: assy\n    path: asm/arm.assy\n' +
+                '  arm-long:\n    type: assy\n    path: asm/arm.assy\n' +
+                'scenes:\n  stage:\n    type: assy\n    path: asm/stage.assy\n',
         ),
         bolt: write('sub/bolt.py', ''),
         robot: write(
             'sub/asm/robot.assy',
             'links:\n  - part: bolt\n  - part: //pub/std:m3\n  - package: ..\n    part: nut\n  - part: gone\n',
         ),
+        arm: write('sub/asm/arm.assy', 'links:\n  - part: bolt\n'),
+        stage: write('sub/asm/stage.assy', 'links:\n  - assembly: robot\n'),
+        // In the package's directory, and declared by nothing.
+        loose: write('sub/asm/loose.assy', 'links:\n  - part: bolt\n'),
         index: write('index/partcad.yaml', 'name: //pub\n'),
         std: write(
             'index/std/partcad.yaml',
@@ -69,7 +79,14 @@ function workspace(root: string) {
         }),
         '//pub/examples/sub': listing('//pub/examples/sub', {
             parts: [{ name: 'bolt', type: 'cadquery', item_path: files.bolt }],
-            assemblies: [{ name: 'robot', type: 'assy', item_path: files.robot }],
+            assemblies: [
+                { name: 'robot', type: 'assy', item_path: files.robot },
+                { name: 'arm-short', type: 'assy', item_path: files.arm },
+                { name: 'arm-long', type: 'assy', item_path: files.arm },
+                // An instance with parameters, as a daemon that has built one lists it.
+                { name: 'arm-long;reach=2', type: 'assy', item_path: files.arm },
+            ],
+            scenes: [{ name: 'stage', type: 'assy', item_path: files.stage }],
         }),
         '//pub/examples/pub': listing('//pub/examples/pub', { packages: [pkg('//pub/examples/pub/std', files.std)] }),
         '//pub/examples/pub/std': listing('//pub/examples/pub/std', {
@@ -286,5 +303,197 @@ suite('Selecting an object in the Explorer from a link', () => {
         await followObjectLink(host, { kind: ITEM_TYPE_PART, pattern: ':nut', config: files.root });
         assert.deepStrictEqual(revealed, []);
         assert.strictEqual(vscode.window.activeTextEditor, undefined);
+    });
+});
+
+/**
+ * The host "Open in Digital Thread" is run with, around ``explorer``: what it
+ * selects goes to ``revealed`` as ``hostOf`` records it, a package shown with no
+ * row to ``packages``, and a choice between objects to ``asked``, answered with
+ * the object ``pick`` names (none, if it names nothing).
+ */
+function threadHostOf(
+    explorer: PartcadExplorer,
+    revealed: string[],
+    packages: string[],
+    asked: string[][],
+    pick?: string,
+): ThreadHost {
+    const links = hostOf(explorer, revealed);
+    return {
+        editing: links.editing,
+        packageOfConfig: links.packageOfConfig,
+        reveal: links.reveal,
+        objectsReadFrom: (file) => explorer.objectsReadFrom(file),
+        choose: async (objects: FileObject[]) => {
+            asked.push(objects.map((object) => `${object.kind} ${object.pkg}:${object.name}`));
+            return objects.find((object) => object.name === pick);
+        },
+        showPackage: (name) => packages.push(name),
+    };
+}
+
+type MenuEntry = { command?: string; when?: string; group?: string };
+
+suite('Opening what an editor has open in the Digital Thread', () => {
+    let directory: string;
+    let shown: unknown[][];
+    let registrations: vscode.Disposable[];
+
+    setup(() => {
+        directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-thread-'));
+        shown = [];
+        registrations = [vscode.commands.registerCommand(SHOW, (...args: unknown[]) => shown.push(args))];
+    });
+
+    teardown(async () => {
+        registrations.forEach((registration) => registration.dispose());
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        removeTemporary(directory);
+    });
+
+    test('an ASSY file is the scenes and assemblies its package declares with it as their path', async () => {
+        const { explorer, loaded, files } = workspace(directory);
+        assert.deepStrictEqual(await explorer.objectsReadFrom(files.robot), [
+            { kind: ITEM_TYPE_ASSEMBLY, pkg: '//pub/examples/sub', name: 'robot' },
+        ]);
+        // The package listed on the way: nothing had opened it.
+        assert.deepStrictEqual(loaded, ['//pub/examples/sub']);
+        assert.deepStrictEqual(await explorer.objectsReadFrom(files.stage), [
+            { kind: ITEM_TYPE_SCENE, pkg: '//pub/examples/sub', name: 'stage' },
+        ]);
+        // Both declarations of one file, and not the instance one of them has made.
+        assert.deepStrictEqual((await explorer.objectsReadFrom(files.arm)).map((object) => object.name).sort(), [
+            'arm-long',
+            'arm-short',
+        ]);
+        assert.deepStrictEqual(await explorer.objectsReadFrom(files.loose), []);
+        assert.deepStrictEqual(await explorer.objectsReadFrom(path.join(directory, 'elsewhere.assy')), []);
+    });
+
+    test('an ASSY file shows its object as a click on the row does, and leaves the editor be', async () => {
+        const { explorer, files } = workspace(directory);
+        const revealed: string[] = [];
+        const packages: string[] = [];
+        const asked: string[][] = [];
+        const host = threadHostOf(explorer, revealed, packages, asked);
+
+        await openInDigitalThread(host, files.robot);
+        assert.deepStrictEqual(revealed, ['assembly //pub/examples/sub:robot']);
+        assert.deepStrictEqual(shown, [['robot', false, { keepEditor: true }]]);
+
+        await openInDigitalThread(host, files.stage);
+        assert.deepStrictEqual(revealed[1], 'scene //pub/examples/sub:stage');
+        assert.deepStrictEqual(shown[1], ['stage', false, { keepEditor: true }]);
+
+        assert.deepStrictEqual(asked, []);
+        assert.deepStrictEqual(packages, []);
+        assert.strictEqual(vscode.window.activeTextEditor, undefined);
+    });
+
+    test('an ASSY file several objects are read from shows the one chosen, and nothing if none is', async () => {
+        const { explorer, files } = workspace(directory);
+        const revealed: string[] = [];
+        const asked: string[][] = [];
+
+        await openInDigitalThread(threadHostOf(explorer, revealed, [], asked), files.arm);
+        assert.strictEqual(asked.length, 1);
+        assert.deepStrictEqual(asked[0].slice().sort(), [
+            'assembly //pub/examples/sub:arm-long',
+            'assembly //pub/examples/sub:arm-short',
+        ]);
+        assert.deepStrictEqual(revealed, []);
+        assert.deepStrictEqual(shown, []);
+
+        await openInDigitalThread(threadHostOf(explorer, revealed, [], asked, 'arm-long'), files.arm);
+        assert.deepStrictEqual(revealed, ['assembly //pub/examples/sub:arm-long']);
+        assert.deepStrictEqual(shown, [['arm-long', false, { keepEditor: true }]]);
+    });
+
+    test("a partcad.yaml shows its package: the row's, or the Digital Thread alone for the workspace's own", async () => {
+        const { explorer, files } = workspace(directory);
+        const revealed: string[] = [];
+        const packages: string[] = [];
+        const host = threadHostOf(explorer, revealed, packages, []);
+
+        await openInDigitalThread(host, files.sub);
+        assert.deepStrictEqual(revealed, ['package //pub/examples://pub/examples/sub']);
+        assert.deepStrictEqual(shown, [['//pub/examples/sub', false, { keepEditor: true }]]);
+
+        // A dependency's, found by going down into the directory that holds it.
+        await openInDigitalThread(host, files.std);
+        assert.strictEqual(revealed[1], 'package //pub/examples/pub://pub/examples/pub/std');
+        assert.deepStrictEqual(shown[1], ['//pub/examples/pub/std', false, { keepEditor: true }]);
+
+        // The workspace's own has no row: the tree lists what is in it.
+        await openInDigitalThread(host, files.root);
+        assert.strictEqual(revealed[2], 'package ://pub/examples (none)');
+        assert.strictEqual(shown.length, 2);
+        assert.deepStrictEqual(packages, ['//pub/examples']);
+        assert.strictEqual(vscode.window.activeTextEditor, undefined);
+    });
+
+    test('a file nothing PartCAD lists is read from shows nothing', async () => {
+        const { explorer, files } = workspace(directory);
+        const revealed: string[] = [];
+        const packages: string[] = [];
+        const host = threadHostOf(explorer, revealed, packages, []);
+        await openInDigitalThread(host, files.loose);
+        await openInDigitalThread(host, path.join(directory, 'nowhere', 'partcad.yaml'));
+        assert.deepStrictEqual(revealed, []);
+        assert.deepStrictEqual(shown, []);
+        assert.deepStrictEqual(packages, []);
+    });
+
+    test('nothing is shown while another application has the package', async () => {
+        const { explorer, files } = workspace(directory);
+        const revealed: string[] = [];
+        const packages: string[] = [];
+        const host = { ...threadHostOf(explorer, revealed, packages, []), editing: () => 'bracket' };
+        await openInDigitalThread(host, files.robot);
+        await openInDigitalThread(host, files.root);
+        assert.deepStrictEqual(revealed, []);
+        assert.deepStrictEqual(shown, []);
+        assert.deepStrictEqual(packages, []);
+    });
+
+    test('is the leftmost action on the title bar of a partcad.yaml or an ASSY file, with the PartCAD icon', () => {
+        const root = path.join(__dirname, '..', '..', '..');
+        const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+        const command = manifest.contributes.commands.find(
+            (entry: { command: string }) => entry.command === OPEN_IN_DIGITAL_THREAD,
+        );
+        assert.strictEqual(command?.title, 'Open in Digital Thread');
+        assert.deepStrictEqual(command?.icon, { light: 'resources/logo.svg', dark: 'resources/logo.svg' });
+        assert.ok(fs.existsSync(path.join(root, 'resources', 'logo.svg')));
+        // Paused, as every PartCAD command is, while another application has the package.
+        assert.strictEqual(command?.enablement, '!partcad.editingExternally');
+
+        const menus: Record<string, MenuEntry[]> = manifest.contributes.menus;
+        const entries = menus['editor/title'].filter((entry) => entry.command === OPEN_IN_DIGITAL_THREAD);
+        assert.strictEqual(entries.length, 1);
+        const [entry] = entries;
+        // An icon on the bar rather than an item under "...", and before every
+        // action that states no order of its own (0) or a later one.
+        const [group, order] = (entry.group ?? '').split('@');
+        assert.strictEqual(group, 'navigation');
+        assert.ok(Number(order) < 0, entry.group);
+        // On no other action of this extension's on that bar.
+        for (const other of menus['editor/title']) {
+            if (other !== entry && other.group?.startsWith('navigation')) {
+                assert.ok(Number(other.group.split('@')[1] ?? 0) > Number(order), other.command);
+            }
+        }
+        for (const clause of [
+            'resourceScheme == file',
+            'resourceFilename == partcad.yaml',
+            'resourceExtname == .assy',
+            'partcad.packageLoaded',
+        ]) {
+            assert.ok(entry.when?.includes(clause), `${clause} in ${entry.when}`);
+        }
+        // In the Command Palette where it is on the bar, and nowhere else.
+        const palette = menus.commandPalette.find((other) => other.command === OPEN_IN_DIGITAL_THREAD);
+        assert.strictEqual(palette?.when, entry.when);
     });
 });
