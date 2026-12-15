@@ -4355,7 +4355,14 @@ class Shape(ShapeConfiguration):
                         where=getattr(project, "config_dir", ""),
                     )
                     holds.enter_context(records.hold(record))
-                    self._record_was_replaced(records.empty(record), options_project, format_name, analysis)
+                    # Opened once, through no link, and held until whoever asked
+                    # for the run has read it: emptied, put back from the cache,
+                    # written, stored and read through that one descriptor,
+                    # never by its path again ('records.Opened').
+                    record = holds.enter_context(records.opened(record))
+                    self._record_was_replaced(record.replaced, options_project, format_name, analysis)
+                    records.empty(record)
+                    swapped = False
                     # The model goes in the record too, which is the whole answer:
                     # read back, it is put where this call asked for it.
                     held = os.path.basename(records.model_in(record, os.path.splitext(final_filepath)[1]))
@@ -4380,7 +4387,7 @@ class Shape(ShapeConfiguration):
                         # this machine keeps it is in no key: the same question
                         # asked on another machine, or with another state
                         # directory, is the same question.
-                        request[records.KEY] = record
+                        request[records.KEY] = str(record)
                         result = await self._run_implementation_async(ctx, impl, script, request, final_filepath)
 
                     if result is None:
@@ -4397,13 +4404,16 @@ class Shape(ShapeConfiguration):
                             )
                         )
                     written = os.path.exists(final_filepath)
-                    if written and not cached:
-                        # The record is the implementation's to write, and it
-                        # may have put a link in its place: removed, never
-                        # entered ('records.make_record'). Then the model goes
-                        # in without following whatever is where it goes
-                        # ('records.put').
-                        self._record_was_replaced(records.make_record(record), options_project, format_name, analysis)
+                    if written and not cached and not record.still_there():
+                        # The record is the implementation's to write, and the
+                        # path it was handed no longer names the directory this
+                        # run opened: whatever was written there is nobody's
+                        # to cache or hand out.
+                        swapped = True
+                        self._record_was_swapped(options_project, format_name, analysis)
+                    elif written and not cached:
+                        # The model goes in without following whatever is where
+                        # it goes ('records.put'), into the directory opened.
                         records.put(record, held, final_filepath)
                         # Only an answer is remembered: everything that failed has
                         # raised by now (see 'partcad.cache_artifacts'). The model
@@ -4412,6 +4422,11 @@ class Shape(ShapeConfiguration):
                         stored = await cache_artifacts.store_async(
                             cache, artifact, result, directory=record, essential=(held, records.MANIFEST)
                         )
+                        # What was stored is the directory opened, wherever the
+                        # path points; one swapped by now is handed out no more.
+                        if not record.still_there():
+                            swapped = True
+                            self._record_was_swapped(options_project, format_name, analysis)
                         if stored == cache_artifacts.PARTIAL:
                             limit, setting = cache_artifacts.entry_limit(cache)
                             pc_logging.warning(
@@ -4427,6 +4442,15 @@ class Shape(ShapeConfiguration):
                                     " ('%s')" % setting if setting else "",
                                 )
                             )
+                    # Read while the record is held open: once this block ends it
+                    # is closed, unless whoever asked for the run holds it on.
+                    # A record whose path was swapped keeps nothing to hand out.
+                    kept = {"kept": {}} if swapped or not written else records.read(record)
+                    declared_against = []
+                    if written and not cached and not swapped and not kept.get("problem"):
+                        declared_against = records.kept_against_declared(
+                            record, kept, records.kept_by(options_project, format_name, output.CAE)
+                        )
 
         if not written:
             # The meta-wrapper reports what the script returned and does not look
@@ -4444,19 +4468,15 @@ class Shape(ShapeConfiguration):
         output.report_messages(result, "%s:%s" % (self.project_name, self.name))
         # A manifest that is not one keeps nothing; the analysis's own answer
         # stands, and the implementation is named for whoever has to fix it.
-        kept = records.read(record)
         if kept.get("problem"):
             pc_logging.warning(
                 "%s:%s: the record '%s:%s' wrote keeps nothing: %s"
                 % (self.project_name, self.name, options_project.name, format_name, kept["problem"])
             )
-        elif not cached:
-            for said in records.kept_against_declared(
-                record, kept, records.kept_by(options_project, format_name, output.CAE)
-            ):
-                pc_logging.warning(
-                    "%s:%s: '%s:%s': %s" % (self.project_name, self.name, options_project.name, format_name, said)
-                )
+        for said in declared_against:
+            pc_logging.warning(
+                "%s:%s: '%s:%s': %s" % (self.project_name, self.name, options_project.name, format_name, said)
+            )
 
         return {
             "object": "%s:%s" % (self.project_name, self.name),
@@ -4472,12 +4492,20 @@ class Shape(ShapeConfiguration):
             # on this machine - which is the daemon's to read, and is taken out
             # of what a client is answered with (see 'records.KEY').
             "kept": sorted(kept["kept"]),
-            records.KEY: record,
+            records.KEY: None if swapped else record,
             # Without the sketches: they are geometry for the sandbox, and a
             # client -- the CLI's '--json', the IDE's tab -- is told where each
             # condition landed, not handed a BREP of every port outline.
             "boundary": [{key: value for key, value in record.items() if key != "sketch"} for record in boundary],
         }
+
+    def _record_was_swapped(self, options_project, format_name: str, analysis: str) -> None:
+        """Say that an analysis's record path stopped naming the directory the run opened: nothing of it is kept."""
+        pc_logging.warning(
+            "%s:%s: the %s record of '%s:%s' was replaced while it ran - its path no longer names the directory "
+            "the run opened - so nothing of what it kept is cached or handed out"
+            % (self.project_name, self.name, analysis.upper(), options_project.name, format_name)
+        )
 
     def _record_was_replaced(self, replaced: bool, options_project, format_name: str, analysis: str) -> None:
         """Say that an analysis's record had something other than a directory in its place, which is gone."""

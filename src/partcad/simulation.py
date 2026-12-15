@@ -971,13 +971,21 @@ async def run_async(
 
             directory = run_directory(ctx, object_name, declaration.name)
             holds.enter_context(records.hold(directory))
+            # Opened once, through no link, and held until whoever asked for the
+            # run has read it: emptied, put back from the cache, stored and read
+            # through that one descriptor, never by its path again - the
+            # plugin's container has the state directory mounted
+            # ('records.Opened'). The exporter and the plugin are handed the
+            # path; PartCAD's own reads and writes go through the descriptor.
+            record = holds.enter_context(records.opened(directory))
+            _replaced(record.replaced, object_name, declaration, impl)
             # What the directory holds is this run's and nothing else's: the
             # whole of it is what the cache stores, and an artifact an earlier
             # run left there would be stored as this one's - or, worse, read by
             # whoever opens the directory as what this run produced. That
             # includes last run's pictures, which would otherwise be reported as
             # this run's when the plugin draws none.
-            _replaced(_empty(directory), object_name, declaration, impl)
+            _empty(record)
 
             # The pictures to ask for, and the video. Part of the question, so
             # that a scene looked at from somewhere else -- or a video wanted
@@ -1006,11 +1014,12 @@ async def run_async(
                 **({"impl_params": run_params} if run_params else {}),
             )
             result.artifact_key = artifact.get() if artifact is not None else None
-            result.result = await cache_artifacts.restore_async(cache, artifact, directory=directory)
+            result.result = await cache_artifacts.restore_async(cache, artifact, directory=record)
             ran = result.result is None
+            swapped = False
             if result.result is None:
                 # Whatever a failed restore managed to write is not this run's.
-                _replaced(_empty(directory), object_name, declaration, impl)
+                _empty(record)
                 scene_file = await _export_scene_async(ctx, scene, impl, directory)
                 result.result = await _run_plugin_async(
                     ctx,
@@ -1026,14 +1035,25 @@ async def run_async(
                     **({"impl_params": run_params} if run_params else {}),
                 )
                 # The plugin may have put a link in the place of its directory:
-                # removed, never entered, before anything is read or stored.
-                _replaced(records.make_record(directory), object_name, declaration, impl)
-                # Only an answer is remembered: a run that failed raised above.
-                await cache_artifacts.store_async(cache, artifact, result.result, directory=directory)
+                # what the path names then is not what this run opened, and
+                # nothing of it is cached or handed out.
+                if record.still_there():
+                    # Only an answer is remembered: a run that failed raised above.
+                    await cache_artifacts.store_async(cache, artifact, result.result, directory=record)
+                # Asked again once it is stored: what was stored is the
+                # directory opened, and a path swapped by now is handed out no
+                # more (the store refuses one swapped while it was packed).
+                if not record.still_there():
+                    swapped = True
+                    pc_logging.warning(
+                        "%s: the simulation '%s': the run directory of '%s:%s' was replaced while it ran - its path "
+                        "no longer names the directory the run opened - so nothing of what it kept is cached or "
+                        "handed out" % (object_name, declaration.name, impl.project.name, impl.format_name)
+                    )
             # Restored or run, the pictures and the video are files in the
             # directory now, and so is what the plugin kept for an export.
-            result.record = directory
-            kept = records.read(directory)
+            result.record = None if swapped else record
+            kept = {"kept": {}} if swapped else records.read(record)
             plugin_name = "%s:%s" % (impl.project.name, impl.format_name)
             if kept.get("problem"):
                 # A manifest that is not one keeps nothing; the run's own answer stands.
@@ -1049,8 +1069,9 @@ async def run_async(
                         "%s: the simulation '%s': '%s': %s" % (object_name, declaration.name, plugin_name, said)
                     )
             result.kept = sorted(kept["kept"])
-            result.snapshots = collect_snapshots(directory, result.result, object_name, declaration.name)
-            result.video = collect_video(directory, result.result, object_name, declaration.name)
+            if not swapped:
+                result.snapshots = collect_snapshots(directory, result.result, object_name, declaration.name)
+                result.video = collect_video(directory, result.result, object_name, declaration.name)
         except Exception as e:  # pylint: disable=broad-except
             result.error = str(e)
             result.exception = e
@@ -1149,8 +1170,8 @@ async def question_key_async(ctx, shape, kind: str, declaration: SimulationDecla
     return artifact.get() if artifact is not None else None
 
 
-def _empty(directory: str) -> bool:
-    """Leave 'directory' there and empty, through no link ('records.empty'): True where a link or a file was in its place."""
+def _empty(directory) -> bool:
+    """Empty the run's directory - held open, 'records.Opened' - through no link ('records.empty')."""
     return records.empty(directory)
 
 

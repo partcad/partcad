@@ -2782,10 +2782,17 @@ def qual_sim_export(session, params):
                     }
                 )
                 continue
+            if _record_gone(pc, result.record, where):
+                failed.append(where)
+                continue
             manifest = pc.records.read(result.record)
             kept, problems = pc.records.files_of(result.record, manifest, fmt)
             layout = pc.records.exported(stem, fmt, kept) if kept else None
             answer = _exported_run(pc, result.record, layout, where, budget) if layout else None
+            # Asked again once everything is read (see 'cae_export').
+            if _record_gone(pc, result.record, where):
+                failed.append(where)
+                continue
             for problem in problems:
                 pc.logging.warning("%s: not handed out: %s" % (where, problem))
             if answer is None:
@@ -6180,6 +6187,19 @@ def _size_text(size) -> str:
     return "%d bytes" % size
 
 
+def _record_gone(pc, record, where) -> bool:
+    """Whether a run's record cannot be handed out - replaced while the run had it, or since - said once if so.
+
+    The record is read through the directory the run opened ('records.Opened'),
+    wherever its path points by then; but a path that no longer names that
+    directory is a record somebody swapped, and nothing of it is handed out.
+    """
+    if record is None or (isinstance(record, pc.records.Opened) and not record.still_there()):
+        pc.logging.error("%s: its record was replaced since the run opened it, so nothing of it is handed out" % where)
+        return True
+    return False
+
+
 def _exported_run(pc, record, layout, where, budget):
     """One run's export as a client is answered with it, the files read from 'record' as 'records.open_kept' opens them.
 
@@ -6432,12 +6452,18 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
     if entry["error"] is not None:
         return _FAILED
     record = entry.get(RECORD_KEY)
+    if _record_gone(pc, record, "%s: %s" % (path, named)):
+        return _FAILED
     manifest = pc.records.read(record)
     kept, problems = pc.records.files_of(record, manifest, fmt)
     stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
     model = "%s.%s" % (stem, entry["extension"]) if entry.get("extension") else None
     layout = pc.records.exported(stem, fmt, kept, model=model) if kept else None
     answer = _exported_run(pc, record, layout, "%s: %s" % (path, named), budget) if layout else None
+    # Asked again once everything is read: a path swapped meanwhile is a record
+    # nobody hands out, whatever the descriptor read.
+    if _record_gone(pc, record, "%s: %s" % (path, named)):
+        return _FAILED
     for problem in problems:
         pc.logging.warning("%s: %s: not handed out: %s" % (path, named, problem))
     if answer is None:

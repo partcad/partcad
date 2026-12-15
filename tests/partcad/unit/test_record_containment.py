@@ -771,3 +771,50 @@ def test_a_run_that_waited_on_a_lock_file_a_prune_removed_asks_again_of_the_new_
     with records.hold(str(record)):
         monkeypatch.setattr(records, "_try_lock", real)
         assert records.removed_unless_in_use(str(record)) is False
+
+
+# --- R6: what is at a lock's name is PartCAD's to replace, never to follow --------
+
+
+def _blocked_lock(record, what, target):
+    lock = record.parent / (record.name + records.LOCK_SUFFIX)
+    if what == "link":
+        os.symlink(target, lock)
+    elif what == "dangling link":
+        os.symlink(target / "nothing-here", lock)
+    else:
+        lock.mkdir()
+        (lock / "inside").write_text("left by somebody")
+    return lock
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links")
+@pytest.mark.parametrize("what", ["link", "dangling link", "directory"])
+def test_a_lock_that_is_not_a_regular_file_is_replaced_and_not_followed(tmp_path, what):
+    """A link or a directory at '<id>.lock' made every later run of the record and every prune of it fail."""
+    record = _a_record(tmp_path)
+    target = tmp_path / "victim"
+    target.mkdir()
+    (target / "precious").write_text("the user's")
+    lock = _blocked_lock(record, what, target)
+
+    with records.hold(str(record)):
+        assert lock.is_file() and not lock.is_symlink()
+        assert records.removed_unless_in_use(str(record)) is False
+
+    assert sorted(os.listdir(target)) == ["precious"] and (target / "precious").read_text() == "the user's"
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links")
+@pytest.mark.parametrize("what", ["link", "directory"])
+def test_a_record_whose_lock_is_not_a_regular_file_can_be_pruned(tmp_path, what):
+    record = _a_record(tmp_path)
+    target = tmp_path / "victim"
+    target.mkdir()
+    (target / "precious").write_text("the user's")
+    _blocked_lock(record, what, target)
+
+    assert records.removed_unless_in_use(str(record)) is True
+    assert not record.exists()
+    assert os.listdir(record.parent) == []
+    assert sorted(os.listdir(target)) == ["precious"]

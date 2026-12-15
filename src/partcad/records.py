@@ -34,6 +34,7 @@ handed out as all of them ('files_of').
 import collections
 import contextlib
 import contextvars
+import errno
 import hashlib
 import json
 import os
@@ -266,6 +267,96 @@ class NotARecord(OSError):
     """The record's directory, or the one above it, is not a directory reached through no link."""
 
 
+def _identity(status) -> tuple:
+    return (status.st_dev, status.st_ino)
+
+
+class Opened(str):
+    """A record's directory, opened once through no link, held for as long as the run's request lasts.
+
+    It is the record's path - a string, so that whatever names a record goes on
+    naming it, in a log or in an answer - and the directory itself: every
+    function here handed one works through the descriptor it holds, never by
+    the path again. An implementation that leaves a process behind can swap the
+    path for a link at any moment; what was opened is the directory the run
+    emptied, and what is emptied, put back from the cache, written, stored and
+    read is that one, wherever the path points by then. 'still_there' says
+    whether the path still names it - a run whose record was swapped is
+    neither cached nor handed out.
+
+    Where there is no 'dir_fd' (Windows) it holds no descriptor and is its path,
+    checked by 'lstat': a known limit, there alone. Closed, it is refused rather
+    than opened by its path.
+    """
+
+    def __new__(cls, path, fd, replaced=False):
+        self = super().__new__(cls, path)
+        self.fd = fd
+        self.replaced = replaced
+        self.closed = False
+        if fd is not None:
+            self.identity = _identity(os.fstat(fd))
+        else:
+            try:
+                self.identity = _identity(os.lstat(path))
+            except OSError:
+                self.identity = None
+        return self
+
+    def close(self) -> None:
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+        self.closed = True
+
+    def still_there(self) -> bool:
+        """Whether the record's path still names, through no link, the directory this opened."""
+        if self.closed:
+            return False
+        if _BY_DIRECTORY:
+            try:
+                at = _open_record(str(self))
+            except OSError:
+                return False
+            try:
+                return _identity(os.fstat(at)) == self.identity
+            finally:
+                os.close(at)
+        if not _record_is_real(str(self)):
+            return False
+        try:
+            return _identity(os.lstat(str(self))) == self.identity
+        except OSError:
+            return False
+
+
+def open_record(directory) -> Opened:
+    """The record 'directory', made where it is missing and opened once through no link (see 'Opened').
+
+    What is in the place of the record, or of the directory of records - a
+    link, a file - is removed, never entered, and a directory made there;
+    'replaced' on the answer says so, for the caller to say.
+    """
+    if _BY_DIRECTORY:
+        at, replaced = _open_record(directory, make=True)
+        return Opened(directory, at, replaced)
+    return Opened(directory, None, make_record(directory))
+
+
+@contextlib.contextmanager
+def opened(directory):
+    """'open_record' for as long as this lasts, or until 'holding' ends where one is open: what reads the record later reads this."""
+    record = open_record(directory)
+    try:
+        yield record
+    finally:
+        scope = _scope.get()
+        if scope is not None:
+            scope.append(record.close)
+        else:
+            record.close()
+
+
 def _record_parts(directory):
     """'(trusted directory, [the parts below it])' for the record 'directory'."""
     parts = []
@@ -284,6 +375,12 @@ def _open_record(directory, make=False):
     part that is missing or no directory raises NotARecord. POSIX only
     ('_BY_DIRECTORY').
     """
+    if isinstance(directory, Opened):
+        # The directory the record was opened as, never its path again.
+        if directory.closed or directory.fd is None:
+            raise NotARecord(errno.EBADF, "%s is no longer held open" % directory)
+        at = os.dup(directory.fd)
+        return (at, False) if make else at
     above, parts = _record_parts(directory)
     if make:
         # The state directory, which is this machine's and trusted.
@@ -943,6 +1040,19 @@ def _open_lock(directory, make):
     if _BY_DIRECTORY:
         parent = _open_parent(directory, make)
         try:
+            # PartCAD's own directory: whatever is at the lock's name and is not
+            # a regular file - a link, a directory, a pipe - is removed and the
+            # lock made anew, never followed. Left there, it failed every later
+            # run of the record and every prune of it.
+            try:
+                status = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            except FileNotFoundError:
+                status = None
+            if status is not None and not stat.S_ISREG(status.st_mode):
+                if stat.S_ISDIR(status.st_mode):
+                    _remove_tree_at(parent, name)
+                else:
+                    os.unlink(name, dir_fd=parent)
             return parent, os.open(name, flags, 0o644, dir_fd=parent)
         except BaseException:
             os.close(parent)
@@ -951,6 +1061,15 @@ def _open_lock(directory, make):
     path = os.path.join(os.path.dirname(os.path.abspath(directory)), name)
     if make:
         os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        status = os.lstat(path)
+    except FileNotFoundError:
+        status = None
+    if status is not None and not stat.S_ISREG(status.st_mode):
+        if stat.S_ISDIR(status.st_mode) and not _is_link(status):
+            shutil.rmtree(path)
+        else:
+            os.unlink(path)
     return None, os.open(path, flags, 0o644)
 
 
@@ -1016,7 +1135,7 @@ def hold(directory):
     finally:
         scope = _scope.get()
         if scope is not None:
-            scope.append(directory)
+            scope.append(lambda: _release(directory))
         else:
             _release(directory)
 
@@ -1030,8 +1149,9 @@ def holding():
         yield
     finally:
         _scope.reset(token)
-        for directory in scope:
-            _release(directory)
+        # What each run left to end with it: its hold, and its opened record.
+        for end in scope:
+            end()
 
 
 def removed_unless_in_use(directory) -> bool:

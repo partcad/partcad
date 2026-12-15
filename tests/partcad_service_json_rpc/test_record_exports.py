@@ -941,7 +941,10 @@ def test_a_run_that_puts_a_link_in_place_of_its_record_reaches_nothing_through_i
         answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
     _untouched(victim)
     assert answer["exports"] == []
-    assert "had been replaced by a link or a file, which was removed and not followed" in caplog.text
+    # The path no longer names the directory the run opened: nothing of it is
+    # cached or handed out, and the run is named as one the export failed.
+    assert "was replaced while it ran - its path no longer names the directory the run opened" in caplog.text
+    assert answer["failed"] == ["//:bracket: FEA 'loaded'"]
 
     # Read back from the cache: what was cached is the model, not the victim's files.
     monkeypatch.setattr(Shape, "_run_implementation_async", real_run)
@@ -1180,3 +1183,161 @@ def test_a_simulation_export_in_progress_survives_a_prune(simulated, monkeypatch
 
     assert _written(answer, "mjcf") == {"block.stays.mjcf.xml": b'<mujoco timestep="0.002"/>'}
     assert "Left 1 record(s) a run is using" in said[0]
+
+
+# --- R1: the record is the directory the run opened, wherever its path points ------
+#
+# A process the implementation leaves behind can swap the record's path for a link
+# at any moment ('os.rename(rec, aside); os.symlink(victim, rec)', or 'rmtree' in
+# place of the rename). Before, a cache hit emptied the record by its descriptor
+# and then put the cached files back by its path - into the victim - and every
+# later step re-opened the record by path too. Now everything goes through the
+# directory the run opened ('records.Opened'), and a path that no longer names it
+# is a record that is neither cached nor handed out. Each step is swapped before,
+# deterministically, by wrapping the function that does it.
+
+from partcad import cache_artifacts  # noqa: E402
+
+
+def _swap(path, victim, how):
+    import shutil
+
+    if how == "another directory":
+        # Not a link, which no open through no link follows anyway: a directory
+        # of somebody else's making at the path, which only its device and
+        # inode tell from the one the run opened.
+        os.rename(path, path + ".aside")
+        os.mkdir(path)
+        with open(os.path.join(path, "job.inp"), "w") as f:
+            f.write("not this run's")
+        with open(os.path.join(path, records.MANIFEST), "w") as f:
+            f.write(json.dumps({"version": 1, "kept": {"inp": ["job.inp"], "mjcf": ["job.inp"]}}))
+        return
+    if how == "renamed":
+        os.rename(path, path + ".aside")
+    else:
+        shutil.rmtree(path)
+    os.symlink(victim, path)
+
+
+def _swapping(monkeypatch, module, name, victim, how="renamed"):
+    """Wrap 'module.name' to swap the record it is handed, once, just before it runs."""
+    real = getattr(module, name)
+    done = []
+
+    def swap(args, kwargs):
+        record_ = kwargs["directory"] if "directory" in kwargs else (args[0] if args else None)
+        if not done and isinstance(record_, records.Opened):
+            done.append(str(record_))
+            _swap(str(record_), victim, how)
+
+    if asyncio.iscoroutinefunction(real):
+
+        async def wrapper(*args, **kwargs):
+            swap(args, kwargs)
+            return await real(*args, **kwargs)
+
+    else:
+
+        def wrapper(*args, **kwargs):
+            swap(args, kwargs)
+            return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, wrapper)
+    return done
+
+
+_ANALYSIS_STEPS = [
+    # (step, module, function, whether the run before it is a cache hit, how)
+    ("before the record is emptied", records, "empty", True, "renamed"),
+    ("before the cache is read into it", cache_artifacts, "restore_async", True, "renamed"),
+    ("before the model is read back", records, "is_kept_file", True, "renamed"),
+    ("before the model goes in", records, "put", False, "renamed"),
+    ("before it is stored", cache_artifacts, "store_async", False, "renamed"),
+    ("before it is stored, removed", cache_artifacts, "store_async", False, "removed"),
+    ("before its manifest is read", records, "read", True, "renamed"),
+    ("before the export reads it", records, "files_of", True, "renamed"),
+    ("before the export reads it, removed", records, "files_of", True, "removed"),
+    ("before it is stored, another directory", cache_artifacts, "store_async", False, "another directory"),
+    ("before the export reads it, another directory", records, "files_of", True, "another directory"),
+]
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links, and descriptors")
+@pytest.mark.parametrize("step, module, name, hit, how", _ANALYSIS_STEPS, ids=[step[0] for step in _ANALYSIS_STEPS])
+def test_an_analysis_record_swapped_at_any_step_reaches_nothing_and_hands_out_nothing(
+    solver, monkeypatch, tmp_path, caplog, step, module, name, hit, how
+):
+    root, fake = solver
+    victim = _victim(tmp_path)
+    session = _cached_session(root, monkeypatch, tmp_path)
+    if hit:
+        _export(session, format="inp", analyses=["fea"], scenario="loaded")
+    real = getattr(module, name)
+    done = _swapping(monkeypatch, module, name, victim, how)
+
+    with caplog.at_level(logging.WARNING):
+        answer = _export(session, format="inp", analyses=["fea"], scenario="loaded")
+
+    assert done, "the step was never reached"
+    _untouched(victim)
+    assert answer["exports"] == []
+    assert answer["failed"] == ["//:bracket: FEA 'loaded'"]
+    assert "nothing of it is handed out" in caplog.text
+    if name == "store_async":
+        # The run itself saw it, before anything was handed out.
+        assert "was replaced while it ran" in caplog.text
+    # The link is the next run's to remove, never to follow.
+    monkeypatch.setattr(module, name, real)
+    runs = len(fake.runs)
+    record_at = _analyse(session)[records.KEY]
+    assert not os.path.islink(record_at)
+    _untouched(victim)
+    if not hit:
+        # Nothing of the swapped run was cached: the next one runs again.
+        assert len(fake.runs) == runs + 1
+
+
+_SIMULATION_STEPS = [
+    ("before the run directory is emptied", records, "empty", True, "renamed"),
+    ("before the cache is read into it", cache_artifacts, "restore_async", True, "renamed"),
+    ("before it is stored", cache_artifacts, "store_async", False, "renamed"),
+    ("before the export reads it", records, "files_of", True, "renamed"),
+    ("before the export reads it, removed", records, "files_of", True, "removed"),
+    ("before it is stored, another directory", cache_artifacts, "store_async", False, "another directory"),
+    ("before the export reads it, another directory", records, "files_of", True, "another directory"),
+]
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links, and descriptors")
+@pytest.mark.parametrize("step, module, name, hit, how", _SIMULATION_STEPS, ids=[step[0] for step in _SIMULATION_STEPS])
+def test_a_simulation_record_swapped_at_any_step_reaches_nothing_and_hands_out_nothing(
+    simulated, monkeypatch, tmp_path, caplog, step, module, name, hit, how
+):
+    import types
+
+    from partcad.cache import Cache
+
+    victim = _victim(tmp_path)
+    simulated.partcad_ctx.cache_artifacts = Cache(
+        "artifacts",
+        types.SimpleNamespace(
+            cache=True, internal_state_dir=str(tmp_path / "c"), cache_min_entry_size=1, cache_max_entry_size=1 << 24
+        ),
+    )
+    if hit:
+        _sim_export(simulated, format="mjcf")
+    done = _swapping(monkeypatch, module, name, victim, how)
+
+    with caplog.at_level(logging.WARNING):
+        answer = _sim_export(simulated, format="mjcf")
+
+    assert done, "the step was never reached"
+    _untouched(victim)
+    assert answer["exports"] == []
+    (failed,) = answer["failed"]
+    assert failed.endswith("the simulation 'stays'")
+    assert "nothing of it is handed out" in caplog.text
+    if name == "store_async":
+        # The run itself saw it, before anything was handed out.
+        assert "was replaced while it ran" in caplog.text

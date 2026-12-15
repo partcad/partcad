@@ -471,7 +471,7 @@ def directory_size(directory: str) -> int:
 
 def _pack(result: dict, files: dict, directory: Optional[str], limit: int, only=None) -> bytes:
     if directory:
-        result = _relocate(result, directory, DIRECTORY_PLACEHOLDER)
+        result = _relocate(result, str(directory), DIRECTORY_PLACEHOLDER)
     buffer = _BoundedBuffer(limit)
     if _ZstdFile is None:  # pragma: no cover - PartCAD depends on zstd; see shape_envelope
         with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
@@ -654,10 +654,110 @@ class _Staging:
         self.created = []
 
 
+class _HeldStaging:
+    """'_Staging' for a record held open ('records.Opened'): every file placed relative to its descriptor.
+
+    Never by path: an implementation that left a process behind can swap the
+    record's path for a link at any moment, and a path resolved now -
+    'realpath' included - is resolved against whatever is there by then. Each
+    directory below the record is reached one part at a time through no link,
+    made where it is missing, and the file staged and renamed within it.
+    Whatever is in the way - a link, a directory where a file goes - makes the
+    entry a miss.
+    """
+
+    def __init__(self, record) -> None:
+        self.record = record
+        # (member name, parent descriptor, staged name, final name), in order.
+        self.staged = []
+        # (descriptor of the directory a directory was made in, its name).
+        self.created = []
+        self.descriptors = []
+
+    def _parent(self, relative: str):
+        parts = relative.split("/")
+        at = os.dup(self.record.fd)
+        try:
+            for part in parts[:-1]:
+                try:
+                    os.stat(part, dir_fd=at, follow_symlinks=False)
+                except FileNotFoundError:
+                    os.mkdir(part, 0o755, dir_fd=at)
+                    self.created.append((os.dup(at), part))
+                below = os.open(part, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_NOFOLLOW, dir_fd=at)
+                os.close(at)
+                at = below
+        except BaseException:
+            os.close(at)
+            raise
+        self.descriptors.append(at)
+        return at, parts[-1]
+
+    def stage(self, name: str, source, relative: str, mode: int) -> None:
+        at, final = self._parent(relative)
+        try:
+            status = os.stat(final, dir_fd=at, follow_symlinks=False)
+        except FileNotFoundError:
+            status = None
+        if status is not None and (stat.S_ISDIR(status.st_mode) or stat.S_ISLNK(status.st_mode)):
+            raise ValueError("%s is %s" % (relative, "a directory" if stat.S_ISDIR(status.st_mode) else "a link"))
+        staged = ".%s.%s%s" % (final, secrets.token_hex(6), _STAGING_SUFFIX)
+        fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode, dir_fd=at)
+        self.staged.append((name, at, staged, final))
+        with os.fdopen(fd, "wb") as f:
+            shutil.copyfileobj(source, f, _COPY_CHUNK)
+
+    def place(self, first=()) -> None:
+        rank = {name: index for index, name in enumerate(first)}
+        for _name, at, staged, final in sorted(self.staged, key=lambda item: rank.get(item[0], len(rank))):
+            os.replace(staged, final, src_dir_fd=at, dst_dir_fd=at)
+            try:
+                os.utime(final, dir_fd=at, follow_symlinks=False)
+            except (NotImplementedError, OSError):
+                pass
+        self.staged = []
+        self.created = []
+
+    def discard(self) -> None:
+        for _name, at, staged, _final in self.staged:
+            try:
+                os.unlink(staged, dir_fd=at)
+            except OSError:
+                pass
+        for parent, name in reversed(self.created):
+            try:
+                os.rmdir(name, dir_fd=parent)
+            except OSError:
+                pass
+        for parent, _name in self.created:
+            os.close(parent)
+        for at in self.descriptors:
+            os.close(at)
+        self.staged = []
+        self.created = []
+        self.descriptors = []
+
+
+def _held(directory) -> bool:
+    """Whether 'directory' is a record held open through a descriptor ('records.Opened')."""
+    from . import records
+
+    return isinstance(directory, records.Opened) and directory.fd is not None
+
+
+def _held_relative(record, path: str) -> str:
+    """'path' as a '/'-separated name inside the held 'record', or raise: a role must be one of its files."""
+    relative = _safe_relative(os.path.relpath(path, str(record)).replace(os.sep, "/"))
+    if relative is None:
+        raise ValueError("%s leads outside %s" % (path, record))
+    return relative.replace(os.sep, "/")
+
+
 def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
     stream = _open_entry(data)
     reader = _BoundedReader(stream, max(_MAX_EXPANSION_FLOOR, _MAX_EXPANSION * len(data)))
-    staging = _Staging()
+    held = _held(directory)
+    staging = _HeldStaging(directory) if held else _Staging()
     try:
         with stream, tarfile.open(fileobj=reader, mode="r|") as tar:
             members = iter(tar)
@@ -684,7 +784,10 @@ def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
                     # Named by what the entry says rather than by the caller
                     # alone when there is a directory, so held to it the way a
                     # directory's members are.
-                    destination = _destination(directory, roles[member.name])
+                    if held:
+                        destination = _held_relative(directory, roles[member.name])
+                    else:
+                        destination = _destination(directory, roles[member.name])
                     # The modes these were written with before there was any
                     # staging, umask applied: 0o644 in a run's directory, and
                     # what 'open()' gives anywhere else.
@@ -693,7 +796,11 @@ def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
                     relative = _safe_relative(member.name[len(_DIRECTORY_PREFIX) :])
                     if relative is None:
                         return None
-                    destination = _destination(directory, os.path.join(directory, relative))
+                    if held:
+                        # Relative to the record held open, never by its path.
+                        destination = relative.replace(os.sep, "/")
+                    else:
+                        destination = _destination(directory, os.path.join(directory, relative))
                     mode = 0o644
                 else:
                     continue
@@ -709,7 +816,7 @@ def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
         staging.discard()
 
     if directory:
-        result = _relocate(result, DIRECTORY_PLACEHOLDER, directory)
+        result = _relocate(result, DIRECTORY_PLACEHOLDER, str(directory))
     return result
 
 
@@ -777,6 +884,12 @@ async def store_async(
             return False
     except Exception as e:
         pc_logging.debug("Failed to pack the result of %s for the cache: %s" % (hash.name, e))
+        return False
+    # Packed through the descriptor of a record held open ('records.Opened'),
+    # whatever its path names by now; one whose path no longer names it was
+    # swapped, and nothing of that run is cached.
+    if _held(directory) and not directory.still_there():
+        pc_logging.debug("Not caching the result of %s: its record was replaced while it was read" % hash.name)
         return False
     saved = await cache.write_data_async(hash, {ARTIFACT_KEY: data})
     return stored if saved.get(ARTIFACT_KEY) else False
