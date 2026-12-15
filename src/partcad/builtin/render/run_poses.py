@@ -18,8 +18,9 @@ scene's root, in millimetres and as a quaternion (w, x, y, z): the frame
 which is the frame the scene PartCAD wrote placed it in. So the move that takes
 a body's geometry from where the scene has it to where a frame says it is, is
 that pose after the inverse of the body's frame at rest. A body a frame does
-not name stays where it last was; a body no frame names - one welded to the
-world - stays where the scene has it.
+not name stays where it last was: PartCAD completes every frame with it as the
+frames land ('partcad.feeds.Spool'), so each frame drawn here names it; a body no
+frame names - one welded to the world - stays where the scene has it.
 
 **What a run is framed on.** Drawn afterwards, on everything the bodies moved
 through in the stretch drawn, so that the camera stands still and nothing leaves

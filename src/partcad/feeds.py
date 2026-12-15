@@ -81,6 +81,13 @@ class Spool:
         self.problems = []
         self.taken = 0
         self._strays = set()
+        # The frame taken last - its number and its time - and where each body
+        # was last seen: a frame comes once, in order and later than the last,
+        # and one that leaves a body out has it where it last was.
+        self._last = None
+        self._seen = {}
+        # What has been said once of this run, by its kind.
+        self._told = set()
 
     def __enter__(self):
         return self
@@ -182,6 +189,56 @@ class Spool:
             if atomic:
                 os.replace(os.path.join(str(self.record), written), os.path.join(str(self.record), name))
 
+    def _once(self, kind, problem) -> None:
+        """Say 'problem' the first time something of 'kind' happens in this run, and nothing the times after."""
+        if kind not in self._told:
+            self._told.add(kind)
+            self._said(problem)
+
+    def _accepted(self, index, frame):
+        """'frame' as it is kept, or None where it is refused: numbered once and in order, later than the last, its bodies the manifest's.
+
+        A body the manifest does not name is left out of it, and said; one the
+        frame leaves out is put where it was last seen.
+        """
+        if self._last is not None:
+            last_index, last_time = self._last
+            if index <= last_index:
+                self._once(
+                    "order",
+                    "frame %d came after frame %d: a frame is numbered once and in order, and this one and every "
+                    "other that is not are left out" % (index, last_index),
+                )
+                return None
+            if not frame["time"] > last_time:
+                self._once(
+                    "time",
+                    "frame %d is at %.6g s, not after frame %d at %.6g s: time goes forward, and this frame and every "
+                    "other that does not are left out" % (index, frame["time"], last_index, last_time),
+                )
+                return None
+        named = set((self.manifest or {}).get("bodies") or ())
+        bodies = dict(frame["bodies"])
+        if named:
+            unknown = sorted(set(bodies) - named)
+            if unknown:
+                self._once(
+                    "unknown",
+                    "frame %d moves %s, which the feed's manifest does not name: no frame of it is drawn"
+                    % (
+                        index,
+                        ", ".join(pc_feed.quote(name) for name in unknown[:3])
+                        + (" and more" if len(unknown) > 3 else ""),
+                    ),
+                )
+                for name in unknown:
+                    del bodies[name]
+        for name, pose in self._seen.items():
+            bodies.setdefault(name, pose)
+        self._seen.update(bodies)
+        self._last = (index, frame["time"])
+        return dict(frame, bodies=bodies)
+
     def _said(self, problem) -> None:
         if problem not in self.problems:
             self.problems.append(problem)
@@ -224,9 +281,16 @@ class Spool:
             if data is None:
                 continue
             try:
-                frames.append((index, pc_feed.decode_frame(data, index), data))
+                decoded = pc_feed.decode_frame(data, index)
             except pc_feed.FeedError as e:
                 self._said("frame %d is not one: %s" % (index, e))
+                continue
+            kept = self._accepted(index, decoded)
+            if kept is None:
+                continue
+            if kept != decoded:
+                data = pc_feed.encode(kept)
+            frames.append((index, kept, data))
         self.taken += len(frames)
         return frames
 
