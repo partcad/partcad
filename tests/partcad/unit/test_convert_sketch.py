@@ -418,7 +418,109 @@ def test_a_drawing_partcad_exported_is_read_in_its_own_coordinates_over_origin_p
         said = [r.getMessage() for r in caplog.records if "drawing PartCAD exported" in r.getMessage()]
         assert len(said) == 1 and "drawn.svg" in said[0] and "'origin: page'" in said[0]
         assert [r.levelno for r in caplog.records if "drawing PartCAD exported" in r.getMessage()] == [logging.INFO]
+
+    # Made again by another context - from the cache, wherever the cache has it
+    # - and said again: the declaration is passed over every time it is read.
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        assert _bounds_and_edges(Context(str(tmp_path)), ":page")[0] == pytest.approx((20, 30, 30, 40), abs=0.01)
+        assert len([r for r in caplog.records if "drawing PartCAD exported" in r.getMessage()]) == 1
         caplog.clear()
         # Nothing was declared, so nothing was passed over.
         assert _bounds_and_edges(ctx, ":unsaid")[0] == pytest.approx((20, 30, 30, 40), abs=0.01)
         assert not [r for r in caplog.records if "drawing PartCAD exported" in r.getMessage()]
+
+
+def _drawn_by_partcad(tmp_path, origin="page"):
+    (tmp_path / "drawn.svg").write_text(
+        '<svg width="10mm" height="10mm" viewBox="20 -40 10 10" xmlns="http://www.w3.org/2000/svg">'
+        '<metadata><object xmlns="https://partcad.org/xmlns/drawing/1" origin="drawing"/></metadata>'
+        '<path d="M 20 30 L 30 30 L 30 40 Z" /></svg>'
+    )
+    declared = "    origin: %s\n" % origin if origin else ""
+    (tmp_path / "partcad.yaml").write_text("sketches:\n  page:\n    type: svg\n    path: drawn.svg\n" + declared)
+    return Context(str(tmp_path))
+
+
+def _said(caplog):
+    return [r for r in caplog.records if "drawing PartCAD exported" in r.getMessage()]
+
+
+def test_the_override_is_said_as_the_sketch_is_prepared_so_a_cached_sketch_says_it_too(tmp_path, caplog, monkeypatch):
+    """A sketch out of the cache is never made, so what is said only as it is made was said once, ever."""
+    import asyncio
+    import logging
+
+    from partcad.sketch_factory_svg import SketchFactorySvg
+
+    def never(*_args, **_kwargs):
+        raise AssertionError("the sketch was made")
+
+    monkeypatch.setattr(SketchFactorySvg, "instantiate", never)
+    sketch = _drawn_by_partcad(tmp_path)._get_sketch(":page")
+    with caplog.at_level(logging.INFO):
+        asyncio.run(sketch.prepare_async(wait=True))
+        asyncio.run(sketch.prepare_async(wait=True))
+    said = _said(caplog)
+    assert [r.levelno for r in said] == [logging.INFO]
+    assert said[0].getMessage().startswith(str(tmp_path / "drawn.svg") + ": ")
+
+
+@pytest.mark.parametrize("origin", [None, "drawing"])
+def test_nothing_is_said_where_the_declaration_did_not_ask_for_the_page(tmp_path, caplog, origin):
+    import asyncio
+    import logging
+
+    sketch = _drawn_by_partcad(tmp_path, origin)._get_sketch(":page")
+    with caplog.at_level(logging.INFO):
+        asyncio.run(sketch.prepare_async(wait=True))
+    assert _said(caplog) == []
+
+
+def test_nothing_is_said_of_a_drawing_partcad_did_not_write(tmp_path, caplog):
+    import asyncio
+    import logging
+
+    (tmp_path / "drawn.svg").write_text(
+        '<svg viewBox="0 0 10 10" xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1"/></svg>'
+    )
+    (tmp_path / "partcad.yaml").write_text("sketches:\n  page:\n    type: svg\n    path: drawn.svg\n    origin: page\n")
+    sketch = Context(str(tmp_path))._get_sketch(":page")
+    with caplog.at_level(logging.INFO):
+        asyncio.run(sketch.prepare_async(wait=True))
+    assert _said(caplog) == []
+
+
+_OBJECT = '<svg xmlns="http://www.w3.org/2000/svg"><metadata><object xmlns="%s"%s/></metadata></svg>'
+_PARTCAD = "https://partcad.org/xmlns/drawing/1"
+
+
+@pytest.mark.parametrize(
+    "content, expected",
+    [
+        (_OBJECT % (_PARTCAD, ' origin="drawing"'), "drawing"),
+        (_OBJECT % (_PARTCAD, ' origin="page"'), "page"),
+        (_OBJECT % (_PARTCAD, ""), None),
+        (_OBJECT % ("https://partcad.org/xmlns/drawing/2", ' origin="drawing"'), None),
+        ('<svg xmlns="http://www.w3.org/2000/svg"><object origin="drawing"/></svg>', None),
+        ("<svg not even XML", None),
+        (None, None),
+    ],
+)
+def test_the_factory_reads_where_a_drawing_says_its_origin_is_as_the_importer_does(tmp_path, content, expected):
+    """'sketch_factory_svg.stated_origin' is the twin of 'svg_reading.stated_origin', which this process cannot import."""
+    import importlib.util
+
+    import partcad as pc
+    from partcad.sketch_factory_svg import stated_origin
+
+    reading_path = Path(pc.__file__).parent / "wrappers" / "svg_reading.py"
+    spec = importlib.util.spec_from_file_location("_svg_reading_twin", reading_path)
+    svg_reading = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(svg_reading)
+
+    path = tmp_path / "drawn.svg"
+    if content is not None:
+        path.write_text(content)
+    assert stated_origin(str(path)) == expected
+    assert svg_reading.stated_origin(str(path)) == expected

@@ -35,6 +35,33 @@ from .sketch_factory_python import SketchFactoryPython
 # source.
 ORIGINS = ("page", "drawing")
 
+# What a drawing PartCAD wrote says of itself, in a '<metadata>' element
+# ('render_svg.METADATA_NAMESPACE'), and the attribute saying where its (0, 0)
+# is: the twin of 'svg_reading.stated_origin', which the importer reads in its
+# sandbox and this process cannot import. A test holds the two to one answer.
+METADATA_NAMESPACE = "https://partcad.org/xmlns/drawing/1"
+ORIGIN_ATTRIBUTE = "origin"
+
+# What the sketch says, once, at INFO, where a drawing PartCAD exported is read
+# in its own coordinates over a declaration of 'origin: page'.
+OVERRIDDEN = (
+    "it is a drawing PartCAD exported, so it is read in its own coordinates - where the object it was drawn "
+    "from was - and not from its page as 'origin: page' says"
+)
+
+
+def stated_origin(path):
+    """Where the drawing at 'path' says its (0, 0) is - 'drawing', for one PartCAD wrote - or None."""
+    import xml.etree.ElementTree as ElementTree
+
+    try:
+        for _event, element in ElementTree.iterparse(path, events=("start",)):
+            if element.tag == "{%s}object" % METADATA_NAMESPACE:
+                return element.get(ORIGIN_ATTRIBUTE)
+    except (OSError, ElementTree.ParseError):
+        return None
+    return None
+
 
 @telemetry.instrument()
 class SketchFactorySvg(SketchFactoryPython):
@@ -85,6 +112,16 @@ class SketchFactorySvg(SketchFactoryPython):
                 self.origin = config["origin"]
 
             self._create(config)
+
+    async def prepare_async(self, sketch) -> None:
+        await super().prepare_async(sketch)
+        # A drawing PartCAD exported is read in its own coordinates whatever
+        # the declaration says (see 'wrapper_import_svg.origin_of'). Said as
+        # the sketch is prepared, once, and not as it is made: a sketch that
+        # comes out of the cache is never made, and the declaration is passed
+        # over all the same.
+        if self.origin == "page" and stated_origin(self.path) == "drawing":
+            pc_logging.info("%s: %s" % (self.path, OVERRIDDEN))
 
     async def instantiate(self, sketch):
         await super().instantiate(sketch)
@@ -139,12 +176,6 @@ class SketchFactorySvg(SketchFactoryPython):
                     # that bound no face, which a drawing of bend lines is meant
                     # to have and an outline with a gap in it is not.
                     pc_logging.warning("%s: %s" % (self.path, result["warning"]))
-                if result.get("note"):
-                    # A drawing PartCAD exported, read in its own coordinates
-                    # whatever the declaration said (see
-                    # 'wrapper_import_svg.origin_of'): said once, as the sketch
-                    # is made once.
-                    pc_logging.info("%s: %s" % (self.path, result["note"]))
 
                 shape = result["shape"]
             except Exception as e:

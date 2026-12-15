@@ -44,13 +44,6 @@ import wrapper_common
 # ('svg_reading.reading').
 CACHE_VERSION = 7
 
-# What the sketch's factory says, once, at INFO, where a drawing PartCAD
-# exported is read in its own coordinates over a declaration of 'origin: page'.
-OVERRIDDEN = (
-    "it is a drawing PartCAD exported, so it is read in its own coordinates - where the object it was drawn "
-    "from was - and not from its page as 'origin: page' says"
-)
-
 
 def origin_of(request):
     """Where the drawing's (0, 0) is read from: 'page' or 'drawing' (see 'sketch_factory_svg.ORIGINS').
@@ -153,8 +146,6 @@ def process(path, request):
             "exception": None,
             "shape": shape,
             "warning": warning,
-            # Said where the declaration asked for the page and was not obeyed.
-            "note": OVERRIDDEN if origin == "drawing" and request.get("origin") == "page" else None,
         }
 
     except Exception as e:
