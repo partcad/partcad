@@ -6153,26 +6153,26 @@ class Project(project_config.Configuration):
         # The lines are not used: this pass only finds out what is missing.
         self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
         for fmt, by_kind in missing.items():
-            named = await self._readme_images_to_render_async(fmt, by_kind)
-            if not any(named.values()):
+            shapes = await self._readme_shapes_to_render_async(fmt, by_kind)
+            if not shapes:
                 continue
             if checkpoint is not None:
                 checkpoint()
-            await self.render_async(
-                sketches=named.get("sketch"),
-                parts=named.get("part"),
-                assemblies=named.get("assembly"),
-                scenes=named.get("scene"),
-                format=fmt,
-                output_dir=render_dir,
+            # Each the way 'render_async' writes one, and not through it: this
+            # runs inside it for 'pc render -t readme', whose package it is.
+            await asyncio.gather(
+                *(
+                    shape.render_async(ctx=self.ctx, format_name=[fmt], project=self, output_dir=render_dir)
+                    for shape in shapes
+                )
             )
 
-    async def _readme_images_to_render_async(self, fmt, by_kind) -> dict:
+    async def _readme_shapes_to_render_async(self, fmt, by_kind) -> list:
         """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders."""
         # A part on this loop: one an assembly materializes is built by its
         # asynchronous accessor (see 'get_part').
         getters = {"sketch": self.get_sketch, "assembly": self.get_assembly, "scene": self.get_scene}
-        named = {}
+        shapes = []
         for kind, names in by_kind.items():
             # An interface is a set of ports, which no file type is written of:
             # its picture is there or it is not listed.
@@ -6186,8 +6186,8 @@ class Project(project_config.Configuration):
                     continue
                 if _unfinalized_reason(shape) is not None or fast_only_mod.leaves_out(shape):
                     continue
-                named.setdefault(kind, []).append(name)
-        return named
+                shapes.append(shape)
+        return shapes
 
     def readme_lines(self, render_cfg, output_dir, footer=True, image_found=None, packages=None) -> list:
         """The package document, as the lines of markdown 'render_readme_async' writes.

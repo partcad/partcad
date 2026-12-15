@@ -134,25 +134,32 @@ def test_an_instruction_book_of_a_part_is_an_error(tmp_path, rendered, caplog):
 
 
 def test_the_package_document_asked_for_is_what_was_written(tmp_path, rendered, caplog):
-    """'pc render -t readme cube' writes the package README, which is what lists the part."""
+    """'pc render -t readme cube' writes the package README, which is what lists the part.
+
+    Under a picture of it, rendered on demand: the one picture the README lists it under. The kicad
+    board is not finalized, which a run over the package leaves out, and the interface is no shape.
+    """
     out = tmp_path / "out"
     out.mkdir()
 
     errors = _render(_context(tmp_path), caplog, parts=["cube"], format="readme", output_dir=str(out))
 
-    assert rendered == []
+    assert rendered == [("cube", ["svg"])]
     assert errors == []
     assert (out / "README.md").exists()
 
 
 def test_the_package_document_asked_for_of_an_interface_is_what_was_written(tmp_path, rendered, caplog):
-    """'pc render -t readme -i mount' asks for the package README, which is written: nothing is missing."""
+    """'pc render -t readme -i mount' asks for the package README, which is written: nothing is missing.
+
+    The interface is listed under no picture, and the part's is rendered on demand, as for any README.
+    """
     out = tmp_path / "out"
     out.mkdir()
 
     errors = _render(_context(tmp_path), caplog, interfaces=["mount"], format="readme", output_dir=str(out))
 
-    assert rendered == []
+    assert rendered == [("cube", ["svg"])]
     assert errors == []
     assert (out / "README.md").exists()
 
