@@ -228,10 +228,10 @@ def run(argv, cwd: str, timeout: int = TIMEOUT, env=None) -> subprocess.Complete
     except subprocess.TimeoutExpired as e:
         raise SlicerFailed("%s did not finish in %d s" % (os.path.basename(str(argv[0])), timeout)) from e
     if done.returncode != 0:
-        raise SlicerFailed(
-            "%s exited with %d: %s"
-            % (os.path.basename(str(argv[0])), done.returncode, tail(done.stderr or done.stdout))
-        )
+        # What it printed to stderr, unless that is only blank lines: then the
+        # error is on stdout, as some slicers print it.
+        said = done.stderr if (done.stderr or "").strip() else done.stdout
+        raise SlicerFailed("%s exited with %d: %s" % (os.path.basename(str(argv[0])), done.returncode, tail(said)))
     return done
 
 
@@ -244,15 +244,48 @@ def tail(text: str, lines: int = 12) -> str:
 _WORD = re.compile(r"([A-Z])([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?)")
 
 
+def _arc_length(command: str, words: dict, x: float, y: float, nx: float, ny: float) -> float:
+    """How long a G2 (clockwise) or G3 arc from (x, y) to (nx, ny) is in the XY plane.
+
+    From its centre, offset from where it starts ('I', 'J'), where a start that
+    is also its end makes it a whole circle; or from its radius ('R', negative
+    for the longer of the two arcs). An arc that gives neither is its chord.
+    """
+    chord = math.hypot(nx - x, ny - y)
+    if "R" in words:
+        radius = float(words["R"])
+        if radius == 0 or chord == 0:
+            return chord
+        angle = 2.0 * math.asin(min(1.0, chord / (2.0 * abs(radius))))
+        if radius < 0:
+            angle = 2.0 * math.pi - angle
+        return abs(radius) * angle
+    if "I" not in words and "J" not in words:
+        return chord
+    cx, cy = x + float(words.get("I", 0.0)), y + float(words.get("J", 0.0))
+    radius = math.hypot(x - cx, y - cy)
+    if radius == 0:
+        return chord
+    start, end = math.atan2(y - cy, x - cx), math.atan2(ny - cy, nx - cx)
+    sweep = (start - end if command == "G2" else end - start) % (2.0 * math.pi)
+    if sweep < 1e-9:
+        sweep = 2.0 * math.pi
+    return radius * sweep
+
+
 def program_stats(path: str) -> dict:
     """What a G-code program says about itself, read off its moves.
 
     'layers' is how many heights it extrudes at, 'filament_length' the
     millimetres of filament it feeds, and 'cut_length' the millimetres of path
     it extrudes along -- the same names '//builtin/cam:gcode' reports its own
-    route's under. Absolute and relative extrusion (M82/M83, G92) are followed.
+    route's under. Absolute and relative extrusion (M82/M83) are followed, and
+    so is G92 on every axis: a position is kept as the machine's, with the
+    offset G92 gives each axis, so that a layer is the height it prints at. An
+    arc (G2/G3) is as long as its arc, not its chord.
     """
     x = y = z = e = 0.0
+    offset = {"X": 0.0, "Y": 0.0, "Z": 0.0}
     relative_e = False
     absolute = True
     heights = set()
@@ -280,6 +313,10 @@ def program_stats(path: str) -> dict:
                 continue
             words = dict(_WORD.findall(code[len(command) :]))
             if command == "G92":
+                # Where the program says the head is now, which moves it nowhere.
+                for axis, here in (("X", x), ("Y", y), ("Z", z)):
+                    if axis in words:
+                        offset[axis] = here - float(words[axis])
                 if "E" in words:
                     e = float(words["E"])
                 continue
@@ -287,22 +324,26 @@ def program_stats(path: str) -> dict:
                 continue
             nx, ny, nz = x, y, z
             if "X" in words:
-                nx = float(words["X"]) if absolute else x + float(words["X"])
+                nx = float(words["X"]) + offset["X"] if absolute else x + float(words["X"])
             if "Y" in words:
-                ny = float(words["Y"]) if absolute else y + float(words["Y"])
+                ny = float(words["Y"]) + offset["Y"] if absolute else y + float(words["Y"])
             if "Z" in words:
-                nz = float(words["Z"]) if absolute else z + float(words["Z"])
+                nz = float(words["Z"]) + offset["Z"] if absolute else z + float(words["Z"])
             de = 0.0
             if "E" in words:
                 value = float(words["E"])
                 if relative_e:
                     de = value
+                    e += value
                 else:
                     de = value - e
                     e = value
             if de > 0:
                 fed += de
-                length = math.hypot(nx - x, ny - y)
+                if command in ("G2", "G3"):
+                    length = _arc_length(command, words, x, y, nx, ny)
+                else:
+                    length = math.hypot(nx - x, ny - y)
                 if length > 0:
                     extruded += length
                     heights.add(round(nz, 4))

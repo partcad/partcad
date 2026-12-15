@@ -221,8 +221,8 @@ PartCAD's `plugin_models`, which `conftest.py` finds in an installed `partcad` (
 package's own. The toolkit's own tests run here:
 
 ```shell
-cd incubator/_shared && pytest -c /dev/null --rootdir . .
-cd incubator/_shared_slicer && pytest -c /dev/null --rootdir . .
+(cd incubator/_shared && pytest -c /dev/null --rootdir . .)
+(cd incubator/_shared_slicer && pytest -c /dev/null --rootdir . .)
 ```
 
 `-c /dev/null` keeps this repository's own pytest configuration, which is PartCAD's, out of

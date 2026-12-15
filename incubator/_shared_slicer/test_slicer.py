@@ -190,6 +190,10 @@ def test_a_slicer_that_fails_says_what_it_printed(tmp_path):
     failing = _executable(tmp_path, "failing", "echo 'loading'; echo 'no printable object' >&2; exit 3")
     with pytest.raises(slicer.SlicerFailed, match=r"failing exited with 3: no printable object"):
         slicer.run([failing], cwd=str(tmp_path))
+    # Blank lines on stderr are not what it said: the error on stdout is.
+    blank = _executable(tmp_path, "blank", "echo 'invalid profile'; echo '  ' >&2; exit 2")
+    with pytest.raises(slicer.SlicerFailed, match=r"blank exited with 2: invalid profile"):
+        slicer.run([blank], cwd=str(tmp_path))
     assert slicer.run([_executable(tmp_path, "fine", "echo ok")], cwd=str(tmp_path)).stdout == "ok\n"
 
 
@@ -216,6 +220,44 @@ def test_absolute_extrusion_and_a_reset_are_followed(tmp_path):
     assert stats["layers"] == 2
     assert stats["filament_length"] == pytest.approx(3.0)
     assert stats["cut_length"] == pytest.approx(60.0)
+
+
+def test_a_reset_of_the_head_s_position_moves_nothing(tmp_path):
+    """G92 on X, Y or Z says where the head is now; the next move is measured from where it really is."""
+    program = tmp_path / "reset.gcode"
+    program.write_text(
+        "G90\nM83\nG1 Z0.2\nG0 X20 Y0\nG92 X0\nG1 X5 E1 ; 5 mm, not 15\n"
+        "G92 Z0\nG1 Z0.2 ; 0.4 mm up, the second layer\nG1 X0 E1\n"
+    )
+    stats = slicer.program_stats(str(program))
+    assert stats["cut_length"] == pytest.approx(10.0)
+    assert stats["layers"] == 2
+
+
+def test_relative_extrusion_moves_the_filament_s_position_too(tmp_path):
+    """M83 then M82: an absolute E after relative ones counts from where they left the filament."""
+    program = tmp_path / "both.gcode"
+    program.write_text("G90\nM83\nG1 Z0.2\nG1 X10 E1\nM82\nG1 X20 E2\n")
+    assert slicer.program_stats(str(program))["filament_length"] == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize(
+    "arc, length",
+    [
+        ("G3 I-10 J0 E1", 20.0 * math.pi),  # a whole circle: no X and Y, back where it began
+        ("G3 X0 Y10 I-10 J0 E1", 5.0 * math.pi),  # a quarter, anticlockwise
+        ("G2 X0 Y10 I-10 J0 E1", 15.0 * math.pi),  # three quarters, clockwise
+        ("G2 X0 Y10 R10 E1", 5.0 * math.pi),  # the shorter arc of radius 10
+        ("G2 X0 Y10 R-10 E1", 15.0 * math.pi),  # the longer one
+    ],
+)
+def test_an_arc_is_as_long_as_its_arc(tmp_path, arc, length):
+    """G2/G3, as a slicer that fits arcs writes them, measured along the arc rather than its chord."""
+    program = tmp_path / "arc.gcode"
+    program.write_text("G90\nM83\nG1 Z0.2\nG0 X10 Y0\n%s\n" % arc)
+    stats = slicer.program_stats(str(program))
+    assert stats["cut_length"] == pytest.approx(length)
+    assert stats["layers"] == 1
 
 
 def test_the_filament_s_volume_is_its_length_at_its_diameter():
