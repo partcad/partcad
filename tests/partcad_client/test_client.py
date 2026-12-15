@@ -853,3 +853,41 @@ def test_verify_endpoint_leaves_what_it_cannot_check_to_the_caller(socket_dir):
     # connection on is the caller's to find out about.
     client_module.verify_endpoint("\\\\.\\pipe\\partcad-0123456789abcdef")
     client_module.verify_endpoint(str(socket_dir / "nothing-here"))
+
+
+def test_ctrl_c_tells_the_service_to_stop_what_it_was_doing(socket_dir):
+    """Q7: Ctrl-C left the service projecting for minutes, writing the drawing after 'Aborted'.
+
+    The service found out the client had gone only at its next write, which a
+    silent sandbox does not make: the client now says so, with '$/cancelRequest'.
+    """
+    from partcad_utils import interruption
+
+    stopped = threading.Event()
+
+    def slow(session, params):
+        interruption.current().register(stopped.set)
+        session.emitter.emit(events.INFO, "projecting")
+        stopped.wait(30)
+        return "written for nobody"
+
+    server, path = _serve(socket_dir, {"slow": slow})
+    try:
+        client = _client(path)
+
+        def ctrl_c(method, params):
+            raise KeyboardInterrupt
+
+        with pytest.raises(KeyboardInterrupt):
+            client.call("slow", {}, on_event=ctrl_c)
+        assert stopped.wait(10), "the service was not told"
+        client.close()
+    finally:
+        server.stop()
+
+
+def test_the_client_cancels_with_the_notification_the_service_reads():
+    from partcad_client import client
+    from partcad_service_json_rpc.core import cancellation
+
+    assert client.CANCEL_METHOD == cancellation.CANCEL_METHOD

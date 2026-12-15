@@ -72,7 +72,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
   request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
   supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
-  (`partcad.section_cuts`). It is here because the daemon reloads `partcad` in place, modules and all: a context
+  (`partcad.section_cuts`), and the sandbox writing a file, an exact projection running for minutes among them
+  (`interruption.interruptible`, in `Shape._run_together_locked`). `pc` sends `$/cancelRequest` on Ctrl-C
+  (`partcad_client.client`): the daemon otherwise finds out a client has gone only at its next write, which a silent
+  sandbox does not make. It is here because the daemon reloads `partcad` in place, modules and all: a context
   variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
 
   `stdio_encoding` is how both ends set up their standard streams as they start -- `pc` in `Loader.main`, before

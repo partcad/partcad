@@ -2876,8 +2876,14 @@ class Shape(ShapeConfiguration):
                     else None
                 ),
             )
+            # Stopped where it waits when the request it runs for is cancelled or
+            # superseded: the sandbox's process tree is killed, and nothing is
+            # written after - an exact projection runs for minutes, and every
+            # request behind it waited for a file nobody wanted.
             with window:
-                exitcode, response_serialized, errors = await runtime.run_async(command, request_serialized, **extra)
+                exitcode, response_serialized, errors = await interruption.interruptible(
+                    runtime.run_async(command, request_serialized, **extra)
+                )
             if exitcode != 0 and len(errors) == 0:
                 errors = command_failure(command, exitcode)
             # A projection asked for the exact way, whose sandbox died of a

@@ -134,3 +134,30 @@ def check() -> None:
     scope = _current.get()
     if scope is not None:
         scope.check()
+
+
+async def interruptible(coroutine):
+    """Await 'coroutine' as a task the work's scope cancels when it is interrupted; that raises :class:`Interrupted`.
+
+    What a step that cannot look at anything registers: a sandbox run awaited
+    this way is cancelled where it waits, and a sandbox run cancelled kills its
+    process tree (see 'partcad.runtime'). Outside any scope it is awaited as
+    it is.
+    """
+    import asyncio
+
+    scope = current()
+    if scope is None:
+        return await coroutine
+    scope.check()
+    loop = asyncio.get_running_loop()
+    task = loop.create_task(coroutine)
+    unregister = scope.register(lambda: loop.call_soon_threadsafe(task.cancel))
+    try:
+        return await task
+    except asyncio.CancelledError:
+        if scope.interrupted:
+            raise Interrupted(scope.reason) from None
+        raise
+    finally:
+        unregister()

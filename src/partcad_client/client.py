@@ -70,6 +70,10 @@ DEFAULT_IDLE_TIMEOUT = 300.0
 # How often the stdio watchdog looks at the clock. Only the coarseness of the
 # bound, not its length -- see '_watch_for_stall'.
 _STALL_POLL_SECONDS = 1.0
+# The notification a request is cancelled with: LSP's, which the service reads
+# ('partcad_service_json_rpc.core.cancellation.CANCEL_METHOD', held to this by a
+# test) and the editor sends as well.
+CANCEL_METHOD = "$/cancelRequest"
 
 # What a Windows named pipe's name starts with, which is how an endpoint says
 # which of the two kinds it is.
@@ -518,10 +522,26 @@ class DaemonClient:
                     self._observe(message["method"], message.get("params"))
                     if on_event is not None:
                         on_event(message["method"], message.get("params"))
+        except KeyboardInterrupt:
+            # Ctrl-C: the service is told it is no longer wanted, as an editor
+            # tells it with the same notification, so that what it is doing for
+            # this request is stopped - a sandbox projecting for minutes is
+            # killed - rather than run to the end and written for nobody. The
+            # service would otherwise find out only at its next write, which a
+            # silent sandbox does not make (see 'core.cancellation').
+            self._cancel(request_id)
+            raise
         finally:
             stop.set()
             if watchdog is not None:
                 watchdog.join(timeout=_STALL_POLL_SECONDS * 2)
+
+    def _cancel(self, request_id) -> None:
+        """Send '$/cancelRequest' for 'request_id', as best it can: a connection already gone is nothing to tell."""
+        try:
+            write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": {"id": request_id}})
+        except Exception:  # pylint: disable=broad-except
+            pass
 
     def _observe(self, method: str, params) -> None:
         """Open or close a timeout window the service announced, if this is one."""

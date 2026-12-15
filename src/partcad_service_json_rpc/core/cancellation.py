@@ -20,9 +20,10 @@ What a cancellation does depends on where the request is:
   that looks at it -- :func:`check` -- by raising :class:`RequestCancelled`,
   which is answered with :data:`REQUEST_CANCELLED`. And what of it can be
   stopped where it is, is: work registered with the request's
-  ``partcad_utils.interruption.Scope`` -- a sandbox cutting a section, which is
-  killed (``partcad.section_cuts``) -- raises ``Interrupted``, answered the
-  same way. A request that reaches neither after being cancelled finishes and
+  ``partcad_utils.interruption.Scope`` -- a sandbox cutting a section, or
+  writing a file, which is killed (``partcad.section_cuts``,
+  ``partcad_utils.interruption.interruptible``) -- raises ``Interrupted``,
+  answered the same way. ``pc`` sends ``$/cancelRequest`` on Ctrl-C. A request that reaches neither after being cancelled finishes and
   is answered as usual, which the protocol allows: a cancellation is a hint.
 
 A request is cancelled by its client, and also by a newer request of the same
