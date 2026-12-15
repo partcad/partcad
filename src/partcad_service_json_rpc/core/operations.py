@@ -7112,6 +7112,7 @@ def supply_quote_cart(session, params):
     unless ``json`` is set. None when the provider named is not found.
     """
     from partcad.render_overlay import price_label
+    from partcad.supply_quote import as_price
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -7151,12 +7152,15 @@ def supply_quote_cart(session, params):
                     if not quote.result:
                         pc.logging.info(f"\t\t{supplier}: No quote received")
                         continue
-                    price = quote.result["price"]
-                    cart_id = quote.result["cartId"]
+                    price = as_price(quote.result.get("price"))
+                    cart_id = quote.result.get("cartId")
                     # In the currency it is in, which PartCAD has made sure
                     # every quote says (see 'plugin_provider.with_currency').
                     currency = quote.result.get("currency")
-                    pc.logging.info(f"\t\t{supplier}: {cart_id}: {price_label(price, currency)}")
+                    # A quote may come with no price: a supplier that publishes
+                    # none says in its message what to ask for instead.
+                    label = "no price" if price is None else price_label(price, currency)
+                    pc.logging.info(f"\t\t{supplier}: {cart_id}: {label}")
                     # What the price is of, where the supplier says: the
                     # parts alone, before shipping and tax, say.
                     if quote.result.get("message"):
