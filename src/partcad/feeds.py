@@ -86,6 +86,8 @@ class Spool:
         # and one that leaves a body out has it where it last was.
         self._last = None
         self._seen = {}
+        # The time the run diverged at, once a frame put a body past MAX_POSITION.
+        self.diverged = None
         # What has been said once of this run, by its kind.
         self._told = set()
 
@@ -201,6 +203,18 @@ class Spool:
         A body the manifest does not name is left out of it, and said; one the
         frame leaves out is put where it was last seen.
         """
+        if self.diverged is not None:
+            return None
+        far = [name for name, pose in frame["bodies"].items() if max(abs(c) for c in pose["pos"]) > MAX_POSITION]
+        if far:
+            self.diverged = frame["time"]
+            self._once(
+                "diverged",
+                "the run diverged at t = %.6g s: frame %d puts %s more than %g km from the scene's origin, so it and "
+                "every frame after it are left out and the run is drawn up to it"
+                % (frame["time"], index, pc_feed.quote(far[0]), MAX_POSITION / 1e6),
+            )
+            return None
         if self._last is not None:
             last_index, last_time = self._last
             if index <= last_index:
@@ -294,6 +308,12 @@ class Spool:
         self.taken += len(frames)
         return frames
 
+
+# The farthest from the scene's origin a body can be, in millimetres - a thousand
+# kilometres, which no scene is: a frame that puts one farther is where the run
+# diverged, not a place to draw (a diverging engine writes 1e300, which drew a
+# blank video, overflowed the renderer and made a glTF with no finite bounds).
+MAX_POSITION = 1e9
 
 # How many frames one store or one read asks of the cache at once: a run of
 # minutes is thousands of them, which a tier answers in pieces of this size

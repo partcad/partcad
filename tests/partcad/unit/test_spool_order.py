@@ -91,3 +91,17 @@ def test_a_body_a_frame_leaves_out_stays_where_it_was_last_seen(spool):
     zs = [{name: pose["pos"][2] for name, pose in frame["bodies"].items()} for _index, frame, _data in taken]
     assert zs == [{"a": 0, "b": 100}, {"a": 1, "b": 100}, {"a": 2, "b": 102}, {"a": 2, "b": 103}]
     assert spool.problems == []
+
+
+def test_a_frame_beyond_any_scene_is_where_the_run_diverged_and_nothing_after_it_is_kept(spool):
+    _manifest(spool, ["a"])
+    _write(spool, 0, 0.0, {"a": _pose(0)})
+    _write(spool, 1, 0.04, {"a": _pose(1e300)})
+    _write(spool, 2, 0.08, {"a": _pose(2)})
+    taken = spool.drain()
+    assert [index for index, _frame, _data in taken] == [0]
+    assert spool.diverged == pytest.approx(0.04)
+    said = [problem for problem in spool.problems if "diverged" in problem]
+    assert len(said) == 1 and "t = 0.04 s" in said[0] and "'a'" in said[0] and len(said[0]) < 300
+    _write(spool, 3, 0.12, {"a": _pose(3)})
+    assert spool.drain() == []
