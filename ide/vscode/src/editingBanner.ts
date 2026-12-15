@@ -32,9 +32,9 @@
 
 import * as vscode from 'vscode';
 
-import { OpenFailure, OpenOutcome } from './common/externalOpen';
+import { ImageDownload, OpenFailure, OpenOutcome } from './common/externalOpen';
 
-export type { OpenFailure, OpenOutcome } from './common/externalOpen';
+export type { ImageDownload, OpenFailure, OpenOutcome } from './common/externalOpen';
 
 /** Set while an application opened by `pc ide open` is open; every PartCAD command is disabled while it is. */
 export const EDITING_CONTEXT = 'partcad.editingExternally';
@@ -233,6 +233,114 @@ export function failureReport(
         sections.push('This looks like a bug in PartCAD. Please report it, with these details.');
     }
     return { summary, details: sections.join('\n\n') };
+}
+
+/** What the download notification says beside its bar: how far. Pure, for tests. */
+export function downloadMessage(download: ImageDownload): string {
+    const megabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
+    const parts = [`${Math.floor(download.fraction * 100)}%`];
+    if (download.total > 0) {
+        parts.push(`${megabytes(download.downloaded)} of ${megabytes(download.total)} MB`);
+    }
+    if (download.layers > 0) {
+        parts.push(`${download.layersDone} of ${download.layers} layers`);
+    }
+    return parts.join(', ');
+}
+
+/**
+ * What to tell somebody who stopped the wait. Pure, for tests.
+ *
+ * Stopped while the image was still downloading, nothing was started yet, so
+ * "it is still open" would send them looking for a window that never existed.
+ */
+export function stoppedMessage(name: string, application: string, duringDownload: boolean): string {
+    if (duringDownload) {
+        return `Stopped while the ${application} image was downloading. ${application} was not started, and '${name}' is as it was.`;
+    }
+    return (
+        `Stopped waiting for ${application}. It is still open, and what you save there now is not ` +
+        `brought back into '${name}'.`
+    );
+}
+
+/** The download of an application's image, on screen while it runs. */
+export interface ImageDownloadNotice extends vscode.Disposable {
+    /** Say how far it has got; the first report shows the notification, and the last one closes it. */
+    update(download: ImageDownload): void;
+    /** Whether a download is under way: begun, and not finished. */
+    readonly active: boolean;
+}
+
+/**
+ * A notification with a bar of its own for the download of an application's
+ * image, beside the "Editing" one.
+ *
+ * Its own, because a notification's bar cannot go back to spinning once it has
+ * been given a percentage: the "Editing" one spins for as long as somebody is
+ * editing, and this one fills and goes. Cancelling it calls `onCancel`, which
+ * stops `pc ide open` -- and with it the pull, which the daemon gives up when its
+ * client goes. Nothing is shown for an image that is already here, or for one
+ * whose download is over before it is first reported.
+ */
+export function showImageDownload(application: string, onCancel: () => void): ImageDownloadNotice {
+    let state: 'idle' | 'active' | 'done' = 'idle';
+    let latest: ImageDownload | undefined;
+    let progress: vscode.Progress<{ message?: string; increment?: number }> | undefined;
+    let close: (() => void) | undefined;
+    let shown = 0;
+    const report = () => {
+        if (progress === undefined || latest === undefined) {
+            return;
+        }
+        const percent = Math.floor(latest.fraction * 100);
+        progress.report({ message: downloadMessage(latest), increment: percent > shown ? percent - shown : undefined });
+        shown = Math.max(shown, percent);
+    };
+    const finish = () => {
+        state = 'done';
+        close?.();
+        close = undefined;
+    };
+    return {
+        get active() {
+            return state === 'active';
+        },
+        update(download: ImageDownload) {
+            if (state === 'done') {
+                return;
+            }
+            latest = download;
+            if (download.finished) {
+                finish();
+                return;
+            }
+            if (state === 'active') {
+                report();
+                return;
+            }
+            state = 'active';
+            void vscode.window.withProgress(
+                {
+                    location: vscode.ProgressLocation.Notification,
+                    title: `Downloading the ${application} image (${download.image})`,
+                    cancellable: true,
+                },
+                (given, token) => {
+                    progress = given;
+                    token.onCancellationRequested(onCancel);
+                    report();
+                    return new Promise<void>((resolve) => {
+                        close = resolve;
+                        if (state === 'done') {
+                            resolve();
+                        }
+                    });
+                },
+            );
+        },
+        dispose: finish,
+    };
 }
 
 function nonce(): string {

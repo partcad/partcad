@@ -56,7 +56,10 @@ it; each progress line -- the conversion, which route was taken (the
 application installed here, or a container, from which image), the command --
 is written to standard error as it happens, as a JSON object of its own,
 `{"step": "..."}`, so that the editor can say what PartCAD did while the
-application is open, before there is any result. Standard error, because an
+application is open, before there is any result. The download of a container's
+image, which the first open of a containerised application waits minutes for,
+is reported the same way as it goes, `{"download": {...}}` (a
+`partcad_utils.containers.PullProgress`), so that the editor can draw a bar. Standard error, because an
 editor from before this reads standard output as one document and would fail
 on a second one, and appends standard error to its log, where a line more is
 harmless. A failure reports the same trail in its JSON (`OpenAttempt`), beside
@@ -240,6 +243,30 @@ def cli(
         click.echo(json.dumps(report))
         click_ctx.exit(1)
 
+    deciles = []
+
+    def download(status) -> None:
+        """How far the image's download has got: every report under --json, every tenth of it otherwise."""
+        if as_json:
+            click.echo(json.dumps({"download": status.to_dict()}), err=True)
+            return
+        decile = int(status.fraction * 10)
+        if deciles and decile <= deciles[-1] and not status.finished:
+            return
+        deciles.append(decile)
+        megabytes = 1024 * 1024
+        click.echo(
+            "%s: %d%% (%d of %d MB so far, %d of %d layers)"
+            % (
+                status.image,
+                round(status.fraction * 100),
+                status.downloaded // megabytes,
+                status.total // megabytes,
+                status.layers_done,
+                status.layers,
+            )
+        )
+
     attempt = external.OpenAttempt()
     try:
         result = external.open_file(
@@ -258,6 +285,7 @@ def cli(
             # Code extension does.)
             log=step if as_json else click.echo,
             attempt=attempt,
+            download=download,
         )
     except (external.ExternalToolError, click.ClickException) as e:
         # A failed conversion arrives as a ClickException from `run`, and it is

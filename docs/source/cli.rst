@@ -2257,7 +2257,14 @@ instead.
   ``steps``, and on a failure it also says what was being tried when the failure came: ``method`` (``native``,
   ``docker``, or ``null`` when it stopped before choosing either), ``attempted`` (the same as a sentence),
   ``command`` and ``container``. That is the difference between "the container would not start" and "FreeCAD
-  would not start", which the error alone does not always make. A failure PartCAD did not anticipate is
+  would not start", which the error alone does not always make.
+
+  The application's image is fetched before anything is started from it, as a step of its own: the first open
+  of a containerised application downloads it, which can take minutes. While it downloads, ``pc ide open``
+  prints how far it has got every tenth of the way (with ``--json``, a ``{"download": {...}}`` object on
+  standard error on every report: the image, bytes and layers so far, a ``fraction`` from 0 to 1 that never goes
+  back, and ``finished``). An image that is already here is not mentioned, and one the registry refuses is
+  reported with the registry's own reason. A failure PartCAD did not anticipate is
   reported the same way, with ``"unexpected": true`` and its traceback on standard error. ``exitCode`` is what
   the application exited with; an application that exits unhappily is not a failure to open (it may have been
   used and then crashed on the way out), but one that does so at once, having changed nothing, most likely

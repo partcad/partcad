@@ -1407,6 +1407,17 @@ from before this says no steps, and the banner then shows only the first one, wh
 The banner and the commands it pauses are released *before* any message is shown, not after: a message with
 buttons stays until somebody answers it, and "Open in" refuses a second object while the first is open.
 
+**The download of a container's image has a notification of its own** (`showImageDownload` in
+`editingBanner.ts`). `pc ide open` fetches the image as a step before anything is started from it
+(`partcad_client.external._fetch_image`, through `partcad_utils.containers.ensure_image`, which watches the pull
+stream rather than calling `images.pull`), and while it downloads writes `{"download": {...}}` lines to standard
+error beside the steps (`downloadOf`). They are drawn as a *second* notification, not as the "Editing" one's bar,
+because a notification's bar cannot go back to spinning once it has been given a percentage, and that one spins
+for as long as somebody is editing; this one fills and goes when the last report says `finished`. Cancelling it
+aborts `pc ide open` like Stop waiting does, and the message then says the application was never started
+(`stoppedMessage`) rather than that it is still open. Nothing is shown for an image already here: the stream
+reports nothing until it has a layer to fetch.
+
 What is handed over is `config.item_path`, not the item's `itemPath`. The tree sets `itemPath` only for the
 types this editor can *edit* -- the scripts -- so a STEP or BREP part, which is exactly what another CAD
 application is for, has none; `config.item_path` is the file the daemon reported for the object either way.

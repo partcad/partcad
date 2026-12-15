@@ -128,6 +128,13 @@ class FakeDocker:
         self.exit_code = 0
         self.stderr = ""
         self.refuse = None
+        # What a pull of an image this machine lacks reports, in order; empty
+        # for an image that is already here, which reports nothing.
+        self.pull_reports = []
+        # Why the image cannot be had, if it cannot.
+        self.refuse_image = None
+        # What was asked of the daemon, in order: 'image' and 'container'.
+        self.asked = []
         # Where the daemon has this machine's directories (see
         # 'external._mount_sources'): None for an ordinary host.
         self.sources = None
@@ -136,13 +143,26 @@ class FakeDocker:
         from partcad_utils import containers
 
         monkeypatch.setattr(external, "_docker_available", lambda: self.available)
+        monkeypatch.setattr(containers, "ensure_image", self.ensure_image)
         monkeypatch.setattr(containers, "acquire", self.acquire)
         monkeypatch.setattr(external, "_mount_sources", lambda reference, python: self.sources)
         return self
 
+    def ensure_image(self, image, client=None, progress=None):
+        from partcad_utils import containers
+
+        self.asked.append(("image", image))
+        if self.refuse_image:
+            raise containers.ContainerUnavailable(self.refuse_image)
+        for report in self.pull_reports:
+            if progress is not None:
+                progress(report)
+        return image
+
     def acquire(self, spec, client=None, ping=None):
         from partcad_utils import containers
 
+        self.asked.append(("container", spec.image))
         if self.refuse:
             raise containers.ContainerUnavailable(self.refuse)
         self.specs.append(spec)
@@ -423,6 +443,54 @@ def test_a_container_that_would_not_start_is_still_known_to_have_been_tried(part
     assert attempt.container is None
     assert attempt.summary().startswith("FreeCAD is not installed on this machine, so PartCAD tried to run it in a ")
     assert attempt.to_dict()["attempted"] == attempt.summary()
+
+
+def _pulled(image, fraction, finished=False):
+    from partcad_utils import containers
+
+    return containers.PullProgress(
+        image=image, downloaded=int(fraction * 100), total=100, layers=2, fraction=fraction, finished=finished
+    )
+
+
+def test_the_image_is_fetched_before_anything_is_started_from_it(part, docker):
+    """A first pull takes minutes; done inside starting the container, it looked like a container that hung."""
+    external.open_file(str(part), use_docker=True, image="freecad/freecad:weekly")
+    assert docker.asked == [("image", "freecad/freecad:weekly"), ("container", "freecad/freecad:weekly")]
+
+
+def test_a_download_is_said_as_steps_and_reported_as_it_goes(part, docker):
+    docker.pull_reports = [_pulled("freecad/freecad:weekly", 0.25), _pulled("freecad/freecad:weekly", 1.0, True)]
+    seen = []
+    attempt = external.OpenAttempt()
+    external.open_file(
+        str(part), use_docker=True, image="freecad/freecad:weekly", attempt=attempt, download=seen.append
+    )
+    assert [status.fraction for status in seen] == [0.25, 1.0]
+    downloading = [step for step in attempt.steps if "image freecad/freecad:weekly" in step]
+    assert downloading[0] == (
+        "Downloading the image freecad/freecad:weekly for FreeCAD; the first time takes a while..."
+    )
+    assert downloading[1].startswith("Downloaded the image freecad/freecad:weekly in ")
+    # Before the container is started, which is the step that names it.
+    assert attempt.steps.index(downloading[1]) < next(
+        i for i, step in enumerate(attempt.steps) if step.startswith("Starting the container")
+    )
+
+
+def test_an_image_already_here_says_nothing_about_downloading(part, docker):
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), use_docker=True, attempt=attempt)
+    assert not any("Download" in step for step in attempt.steps)
+
+
+def test_an_image_that_cannot_be_had_is_a_reason_and_starts_nothing(part, docker):
+    docker.refuse_image = "Cannot get an image for 'freecad/freecad': pull access denied"
+    attempt = external.OpenAttempt()
+    with pytest.raises(external.ExternalToolError, match="pull access denied"):
+        external.open_file(str(part), use_docker=True, image="freecad/freecad", attempt=attempt)
+    assert docker.specs == []
+    assert attempt.method == "docker"
 
 
 def test_a_refusal_before_either_route_names_none(part):

@@ -10,7 +10,7 @@
 
 import * as assert from 'assert';
 
-import { OpenFailed, OpenFailure, logTail, readOpenAnswer, stepOf } from '../../common/externalOpen';
+import { OpenFailed, OpenFailure, downloadOf, logTail, readOpenAnswer, stepOf } from '../../common/externalOpen';
 
 function failureOf(run: Parameters<typeof readOpenAnswer>[0]): OpenFailure {
     try {
@@ -38,8 +38,51 @@ suite('What `pc ide open` says', () => {
         assert.strictEqual(stepOf(''), undefined);
     });
 
+    test('how far an image has downloaded is a JSON line of its own too', () => {
+        const line = JSON.stringify({
+            download: {
+                image: 'linuxserver/freecad:latest',
+                downloaded: 300,
+                total: 700,
+                layers: 4,
+                layersDone: 1,
+                fraction: 0.4,
+                finished: false,
+            },
+        });
+        assert.deepStrictEqual(downloadOf(line), {
+            image: 'linuxserver/freecad:latest',
+            downloaded: 300,
+            total: 700,
+            layers: 4,
+            layersDone: 1,
+            fraction: 0.4,
+            finished: false,
+        });
+        assert.strictEqual(stepOf(line), undefined);
+        assert.strictEqual(downloadOf('{"step": "one"}'), undefined);
+    });
+
+    test('a download report is read defensively', () => {
+        // A bar is drawn from it: nothing in it may be out of range or missing.
+        const read = downloadOf('{"download": {"image": "x", "fraction": 7, "total": "lots"}}');
+        assert.ok(read);
+        assert.strictEqual(read.fraction, 1);
+        assert.strictEqual(read.total, 0);
+        assert.strictEqual(read.finished, false);
+        assert.strictEqual(downloadOf('{"download": {"fraction": 0.5}}'), undefined);
+    });
+
     test('the log a failure keeps is its end, without the steps', () => {
-        const stderr = ['{"step": "one"}', 'first', '', 'second', '{"step": "two"}', 'third'].join('\n');
+        const stderr = [
+            '{"step": "one"}',
+            'first',
+            '',
+            'second',
+            '{"download": {"image": "x", "fraction": 0.5}}',
+            '{"step": "two"}',
+            'third',
+        ].join('\n');
         assert.strictEqual(logTail(stderr), 'first\nsecond\nthird');
         assert.strictEqual(logTail(stderr, 2), 'second\nthird');
     });

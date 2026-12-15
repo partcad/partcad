@@ -29,7 +29,7 @@ import { Disposable } from 'vscode';
 import { createMessageConnection, MessageConnection } from 'vscode-jsonrpc/node';
 
 import { RequestCancelledError } from './cancellation';
-import { OpenFailed, OpenOutcome, readOpenAnswer, stepOf } from './externalOpen';
+import { downloadOf, ImageDownload, OpenFailed, OpenOutcome, readOpenAnswer, stepOf } from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
 import { traceError, traceInfo } from './log/logging';
 import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } from './staging';
@@ -504,7 +504,8 @@ class JsonRpcBackend implements PartcadBackend {
      * `onStep` is told each thing `pc ide open` says it is doing, as it does it
      * -- which route it took above all, the application installed here or a
      * container -- and a failure is thrown as an `OpenFailed` carrying all of
-     * it (see `externalOpen.ts`).
+     * it (see `externalOpen.ts`). `onDownload` is told how far the download of
+     * a container's image has got, while it runs.
      */
     private async openExternal(arg: {
         path?: string;
@@ -513,6 +514,7 @@ class JsonRpcBackend implements PartcadBackend {
         kind?: string;
         signal?: AbortSignal;
         onStep?: (step: string) => void;
+        onDownload?: (download: ImageDownload) => void;
     }): Promise<OpenOutcome> {
         const config = vscode.workspace.getConfiguration('partcad');
         const image = (config.get<string>('open.dockerImage') ?? '').trim();
@@ -548,6 +550,11 @@ class JsonRpcBackend implements PartcadBackend {
                 if (step !== undefined) {
                     steps.push(step);
                     arg?.onStep?.(step);
+                    return;
+                }
+                const download = downloadOf(line);
+                if (download !== undefined) {
+                    arg?.onDownload?.(download);
                 }
             },
         });

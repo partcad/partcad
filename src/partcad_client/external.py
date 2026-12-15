@@ -677,6 +677,7 @@ def open_file(
     mode: Optional[str] = None,
     object_kind: Optional[str] = None,
     attempt: Optional[OpenAttempt] = None,
+    download: Optional[Callable[[containers.PullProgress], None]] = None,
 ) -> OpenResult:
     """Open ``path`` in ``tool``, wait for it to close, and bring back what was done in it.
 
@@ -707,6 +708,10 @@ def open_file(
     ``attempt`` is filled in with what was tried, as it is tried -- which route,
     which command, which container, every progress line -- so that a caller
     holding one can say what PartCAD did when this raises (see `OpenAttempt`).
+
+    ``download`` is told how far the download of a container's image has got,
+    while it runs: the first open of a containerised application fetches an
+    image that can take minutes (see `_fetch_image`).
     """
     record = attempt if attempt is not None else OpenAttempt()
 
@@ -773,7 +778,7 @@ def open_file(
         record.method, record.runner = "docker", image or spec.image
         say("%s is not installed on this machine, so PartCAD runs it in a container." % spec.display_name)
         started = time.monotonic()
-        command, detail = _open_in_container(spec, opened, root, image, say, mode, record)
+        command, detail = _open_in_container(spec, opened, root, image, say, mode, record, download)
         elapsed = time.monotonic() - started
         method = "docker"
 
@@ -1206,6 +1211,7 @@ def _open_in_container(
     say: Callable[[str], None],
     mode: Optional[str] = None,
     attempt: Optional[OpenAttempt] = None,
+    download: Optional[Callable[[containers.PullProgress], None]] = None,
 ) -> Tuple[List[str], str]:
     """Run ``spec`` on ``path`` in its container, until it is closed: (command, what to tell the user).
 
@@ -1215,7 +1221,8 @@ def _open_in_container(
     directory and is not in a workspace of its own.
 
     ``attempt`` is told the container and the command as soon as each is known,
-    and what the application exited with (see `OpenAttempt`).
+    and what the application exited with (see `OpenAttempt`); ``download``, how
+    far the image's download has got (see `_fetch_image`).
     """
     record = attempt if attempt is not None else OpenAttempt()
     if not _docker_available():
@@ -1245,6 +1252,8 @@ def _open_in_container(
             "name would be one the container does not have. Its 'fileArgs' have to name the file as an "
             "argument of its own ('{path}')." % spec.display_name
         )
+    # Before anything is started from it -- the mount probe below runs it too.
+    _fetch_image(spec, reference, say, download)
     mounts = {}
     user = None
     if mode == containers.MOUNT:
@@ -1323,6 +1332,40 @@ def _open_in_container(
     if advice:
         detail += "\n" + advice
     return command, detail
+
+
+def _fetch_image(
+    spec: Tool,
+    reference: str,
+    say: Callable[[str], None],
+    download: Optional[Callable[[containers.PullProgress], None]] = None,
+) -> None:
+    """Have the application's image on the daemon before anything is started from it, saying so while it downloads.
+
+    The first open of a containerised application downloads its image, which
+    can take minutes. It used to happen inside whatever first needed the image
+    -- the mount probe or `containers.acquire` -- under "Starting the
+    container", with nothing to tell it from a container that would not start.
+    Now it is a step of its own, said when it starts and when it ends, and
+    ``download`` is told how far it has got as it goes. An image already here
+    says nothing at all.
+    """
+    began = []
+
+    def report(status: containers.PullProgress) -> None:
+        if not began:
+            began.append(time.monotonic())
+            say("Downloading the image %s for %s; the first time takes a while..." % (status.image, spec.display_name))
+        if download is not None:
+            download(status)
+
+    try:
+        fetched = containers.ensure_image(reference, progress=report)
+    except containers.ContainerUnavailable as e:
+        raise ExternalToolError(str(e))
+    if began:
+        seconds = max(1, round(time.monotonic() - began[0]))
+        say("Downloaded the image %s in %d second%s." % (fetched, seconds, "" if seconds == 1 else "s"))
 
 
 def _mount_sources(reference: str, python: str):

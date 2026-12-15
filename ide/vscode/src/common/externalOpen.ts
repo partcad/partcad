@@ -14,7 +14,9 @@
  * command, every step. Standard error carries, besides the log, one
  * `{"step": "..."}` line for each of those steps as it is taken, so that the
  * editor can say what PartCAD did while the application is open and there is no
- * result yet.
+ * result yet -- and, while a container's image downloads, `{"download": {...}}`
+ * lines saying how far it has got (`partcad_utils.containers.PullProgress`),
+ * which the editor draws as a progress bar.
  *
  * A `pc` from before that says neither, and the editor then says no more than
  * it did before. Pure, so that it is tested without a `pc`.
@@ -74,26 +76,66 @@ export interface OpenRun {
     steps: string[];
 }
 
+/** How far the download of a container's image has got, as `pc ide open` reports it. */
+export interface ImageDownload {
+    image: string;
+    /** Bytes downloaded so far, and the size of the layers whose size is known yet. */
+    downloaded: number;
+    total: number;
+    /** The layers to fetch, and how many are in. */
+    layers: number;
+    layersDone: number;
+    /** From 0 to 1, never going back. */
+    fraction: number;
+    finished: boolean;
+}
+
 /** How much of standard error a failure keeps: its end, where the reason is. */
 export const LOG_TAIL_LINES = 20;
 
-/** The step one line of `pc ide open`'s standard error reports, or undefined for any other line. */
-export function stepOf(line: string): string | undefined {
+/** One line of `pc ide open`'s standard error as the object it is, or undefined for a line that is not one. */
+function eventOf(line: string): any {
     const text = line.trim();
     if (!text.startsWith('{')) {
         return undefined;
     }
     try {
         const parsed = JSON.parse(text);
-        return typeof parsed?.step === 'string' ? parsed.step : undefined;
+        return parsed !== null && typeof parsed === 'object' ? parsed : undefined;
     } catch {
         return undefined;
     }
 }
 
-/** The end of standard error without the step lines, which a failure carries as `steps`. */
+/** The step one line of `pc ide open`'s standard error reports, or undefined for any other line. */
+export function stepOf(line: string): string | undefined {
+    const step = eventOf(line)?.step;
+    return typeof step === 'string' ? step : undefined;
+}
+
+/** The progress of an image's download one line of standard error reports, or undefined for any other line. */
+export function downloadOf(line: string): ImageDownload | undefined {
+    const download = eventOf(line)?.download;
+    if (download === null || typeof download !== 'object' || typeof download.image !== 'string') {
+        return undefined;
+    }
+    const number = (value: unknown) => (typeof value === 'number' && isFinite(value) ? value : 0);
+    return {
+        image: download.image,
+        downloaded: number(download.downloaded),
+        total: number(download.total),
+        layers: number(download.layers),
+        layersDone: number(download.layersDone),
+        fraction: Math.min(1, Math.max(0, number(download.fraction))),
+        finished: download.finished === true,
+    };
+}
+
+/** The end of standard error without the lines `pc ide open` writes for the editor, which a failure carries otherwise. */
 export function logTail(stderr: string, lines: number = LOG_TAIL_LINES): string {
-    const kept = stderr.split(/\r?\n/).filter((line) => line.trim() !== '' && stepOf(line) === undefined);
+    const kept = stderr
+        .split(/\r?\n/)
+        .filter((line) => line.trim() !== '' && stepOf(line) === undefined && downloadOf(line) === undefined);
     return kept.slice(-lines).join('\n');
 }
 

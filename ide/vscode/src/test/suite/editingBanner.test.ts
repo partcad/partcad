@@ -15,11 +15,14 @@ import * as path from 'path';
 import {
     EDITING_CONTEXT,
     bannerHtml,
+    downloadMessage,
     failureReport,
     firstStep,
     outcomeDetails,
     outcomeIsWarning,
     outcomeMessage,
+    showImageDownload,
+    stoppedMessage,
 } from '../../editingBanner';
 
 suite('Editing an object in another application', () => {
@@ -181,6 +184,69 @@ suite('Editing an object in another application', () => {
             "Could not open 'bracket' in FreeCAD. FreeCAD was not found on this machine.",
         );
         assert.ok(!report.details.includes('did not get as far'));
+    });
+
+    test('a download says how far it has got in the words beside its bar', () => {
+        const megabyte = 1024 * 1024;
+        const download = {
+            image: 'linuxserver/freecad:latest',
+            downloaded: 312 * megabyte,
+            total: 740 * megabyte,
+            layers: 9,
+            layersDone: 3,
+            fraction: 0.4234,
+            finished: false,
+        };
+        assert.strictEqual(downloadMessage(download), '42%, 312 of 740 MB, 3 of 9 layers');
+        // Before any layer has said how big it is.
+        assert.strictEqual(
+            downloadMessage({ ...download, downloaded: 0, total: 0, layers: 0, layersDone: 0, fraction: 0 }),
+            '0%',
+        );
+    });
+
+    test('stopping during a download does not say the application is open', () => {
+        const during = stoppedMessage('bracket', 'FreeCAD', true);
+        assert.ok(during.includes('FreeCAD was not started'));
+        assert.ok(!during.includes('still open'));
+        assert.ok(stoppedMessage('bracket', 'FreeCAD', false).includes('It is still open'));
+    });
+
+    test('the download notice is up from the first report until the last', () => {
+        const download = {
+            image: 'linuxserver/freecad:latest',
+            downloaded: 1,
+            total: 2,
+            layers: 1,
+            layersDone: 0,
+            fraction: 0.5,
+            finished: false,
+        };
+        const notice = showImageDownload('FreeCAD', () => undefined);
+        assert.strictEqual(notice.active, false);
+        notice.update(download);
+        assert.strictEqual(notice.active, true);
+        notice.update({ ...download, fraction: 1, finished: true });
+        assert.strictEqual(notice.active, false);
+        // And a report after the end does not bring it back.
+        notice.update(download);
+        assert.strictEqual(notice.active, false);
+        notice.dispose();
+    });
+
+    test('a download over before it was first reported shows nothing', () => {
+        const notice = showImageDownload('FreeCAD', () => undefined);
+        notice.update({
+            image: 'x',
+            downloaded: 0,
+            total: 0,
+            layers: 0,
+            layersDone: 0,
+            fraction: 1,
+            finished: true,
+        });
+        assert.strictEqual(notice.active, false);
+        notice.dispose();
     });
 
     test('every PartCAD command is paused while an application is open', () => {

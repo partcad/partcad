@@ -594,6 +594,12 @@ where), or a container (and from which image, on which display). If no window
 appears, that is the first thing to know: whether to look at Docker or at the
 local installation.
 
+The first time an application runs in a container, its image is downloaded
+before anything else happens, and that can take minutes: a notification of its
+own shows the download with a progress bar -- the image, how much of it is in --
+and **Cancel** on it stops the whole open. It goes away when the download is
+done, and the image is reused from then on.
+
 If the application cannot be opened, the notification says what PartCAD tried
 and why it failed; **Show Details** has the rest -- every step, the command, how
 the application or ``pc ide open`` exited, and the end of PartCAD's log -- and

@@ -15,12 +15,15 @@ import { traceError } from './common/log/logging';
 import {
     EditingBanner,
     failureReport,
+    ImageDownload,
     OpenFailure,
     OpenOutcome,
     outcomeDetails,
     outcomeIsWarning,
     outcomeMessage,
     showEditingBanner,
+    showImageDownload,
+    stoppedMessage,
 } from './editingBanner';
 import { pathKey } from './common/paths';
 import {
@@ -255,6 +258,10 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         let outcome: OpenOutcome | undefined;
         let failed = false;
         let error: unknown;
+        let stoppedDownloading = false;
+        // The first open of a containerised application downloads its image,
+        // which takes minutes: a bar of its own while it does.
+        const imageDownload = showImageDownload(application, () => stop.abort());
         this.editing = item.name;
         try {
             // `pc ide open` waits for the application to close, so that what was
@@ -269,9 +276,6 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
                 },
                 async (progress, token) => {
                     token.onCancellationRequested(() => stop.abort());
-                    // The first open of a containerised application downloads
-                    // its image, which takes minutes and would otherwise look
-                    // like nothing happening.
                     progress.report({ message: `close ${application} to continue` });
                     // The declared type travels with the path, because the path
                     // does not always say: a '.py' is a CadQuery script, a
@@ -290,13 +294,24 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
                         // What PartCAD does on the way -- which route it took
                         // above all -- said in the banner as it happens.
                         onStep: (step: string) => banner?.step(step),
+                        onDownload: (download: ImageDownload) => {
+                            const starting = !imageDownload.active && !download.finished;
+                            imageDownload.update(download);
+                            if (starting) {
+                                progress.report({ message: `downloading the ${application} image first` });
+                            } else if (download.finished) {
+                                progress.report({ message: `close ${application} to continue` });
+                            }
+                        },
                     })) as OpenOutcome;
                 },
             );
         } catch (e) {
             failed = true;
             error = e;
+            stoppedDownloading = imageDownload.active;
         } finally {
+            imageDownload.dispose();
             // Before any message rather than after it: a message with buttons
             // stays until somebody answers it, and until this runs the banner
             // is up, every PartCAD command is paused and no other object can be
@@ -306,10 +321,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         }
 
         if (failed && stop.signal.aborted) {
-            await vscode.window.showWarningMessage(
-                `Stopped waiting for ${application}. It is still open, and what you save there now is not ` +
-                    `brought back into '${item.name}'.`,
-            );
+            await vscode.window.showWarningMessage(stoppedMessage(item.name, application, stoppedDownloading));
         } else if (failed) {
             // `OpenFailed` carries everything known; anything else -- no `pc` to
             // run at all -- has only its message.

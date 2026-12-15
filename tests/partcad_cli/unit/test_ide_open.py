@@ -48,6 +48,8 @@ def opened(monkeypatch):
             # it returns or raises -- as the real one does through `attempt`.
             self.steps = []
             self.method = None
+            # How far an image's download gets, reported before the opening.
+            self.pulls = []
             self.result = external.OpenResult(
                 tool="freecad",
                 method="native",
@@ -67,6 +69,7 @@ def opened(monkeypatch):
             transcode=None,
             object_kind=None,
             attempt=None,
+            download=None,
         ):
             self.calls.append(
                 {
@@ -79,8 +82,11 @@ def opened(monkeypatch):
                     "object_kind": object_kind,
                     "transcode": transcode,
                     "attempt": attempt,
+                    "download": download,
                 }
             )
+            for status in self.pulls:
+                download(status)
             attempt.application = "FreeCAD"
             for step in self.steps:
                 attempt.steps.append(step)
@@ -118,6 +124,7 @@ def test_the_options_reach_the_opener(click_runner: Iterator[CliRunner], opened)
             "object_kind": "part",
             "transcode": opened.calls[0]["transcode"],
             "attempt": opened.calls[0]["attempt"],
+            "download": opened.calls[0]["download"],
         }
     ]
 
@@ -206,6 +213,42 @@ def test_json_reports_progress_on_stderr_as_it_happens(click_runner: Iterator[Cl
     assert said == [{"step": step} for step in opened.steps]
     # And the whole trail again with the result, for whoever reads only that.
     assert json.loads(result.stdout)["steps"] == opened.steps
+
+
+def _pull(fraction, finished=False):
+    from partcad_utils import containers
+
+    megabyte = 1024 * 1024
+    return containers.PullProgress(
+        image="linuxserver/freecad:latest",
+        downloaded=int(fraction * 700) * megabyte,
+        total=700 * megabyte,
+        layers=4,
+        layers_done=4 if finished else 1,
+        fraction=fraction,
+        finished=finished,
+    )
+
+
+def test_json_reports_an_image_download_on_stderr_as_it_goes(click_runner: Iterator[CliRunner], opened) -> None:
+    """What the editor draws its progress bar from, while there is no result yet."""
+    opened.pulls = [_pull(0.25), _pull(1.0, finished=True)]
+    result = _invoke(click_runner, "--json", "x.step")
+    reported = [json.loads(line)["download"] for line in result.stderr.splitlines() if line.startswith('{"download"')]
+    assert [(d["fraction"], d["finished"]) for d in reported] == [(0.25, False), (1.0, True)]
+    assert reported[0]["image"] == "linuxserver/freecad:latest"
+    assert reported[0]["total"] == 700 * 1024 * 1024
+    assert json.loads(result.stdout)["ok"] is True
+
+
+def test_without_json_a_download_is_a_line_per_tenth(click_runner: Iterator[CliRunner], opened) -> None:
+    opened.pulls = [_pull(0.01), _pull(0.02), _pull(0.15), _pull(0.16), _pull(1.0, finished=True)]
+    lines = [line for line in _invoke(click_runner, "x.step").stdout.splitlines() if "linuxserver" in line]
+    assert lines == [
+        "linuxserver/freecad:latest: 1% (7 of 700 MB so far, 1 of 4 layers)",
+        "linuxserver/freecad:latest: 15% (105 of 700 MB so far, 1 of 4 layers)",
+        "linuxserver/freecad:latest: 100% (700 of 700 MB so far, 4 of 4 layers)",
+    ]
 
 
 def test_without_json_progress_is_plain_text(click_runner: Iterator[CliRunner], opened) -> None:
