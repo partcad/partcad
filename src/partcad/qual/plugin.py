@@ -293,15 +293,17 @@ class PluginQualification(Qualification):
         format_name = impl.config.get("format")
         if not format_name:
             return None
-        import shutil
-        import tempfile
-
-        staging = tempfile.mkdtemp(prefix="partcad-qual-")
-        try:
+        # Held through its descriptor from the moment it is made
+        # ('records.staging'): what is read back of it is what is in the
+        # directory made, never what its path names by then.
+        with records.staging("partcad-qual-") as staging:
             name = await self._export_into_async(ctx, shape, impl, format_name, staging)
+            if not staging.still_there():
+                raise Exception(
+                    "the directory PartCAD made for the object, %s, was replaced while it was written: "
+                    "nothing of it is used" % staging
+                )
             records.put_tree(directory, staging)
-        finally:
-            shutil.rmtree(staging, ignore_errors=True)
         if not records.is_kept_file(directory, name):
             raise Exception("the object was not written as '%s'" % format_name)
         return os.path.join(str(directory), name)
@@ -328,7 +330,7 @@ class PluginQualification(Qualification):
             verb=verb,
             **{output.CREDIT_KEY: False, **(impl.config.get("formatOptions") or {})},
         )
-        if not os.path.isfile(path) or os.path.islink(path):
+        if not records.is_written_file(path):
             raise Exception("the object was not written as '%s'" % format_name)
         return os.path.basename(path)
 

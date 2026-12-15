@@ -152,6 +152,11 @@ class FakePartcad:
         # it to tell "PartCAD is too old" apart from an ordinary failure.
         self.exception = types.SimpleNamespace(NeedsUpdateException=FakeNeedsUpdateException)
         self.fast_only = FakeFastOnly(self.logging)
+        # The real one: what a render writes into and is read back out of is a
+        # directory held through its descriptor ('records.staging').
+        from partcad import records
+
+        self.records = records
 
 
 class FakeFastOnly:

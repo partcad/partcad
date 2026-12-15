@@ -41,12 +41,11 @@ every route is.
 
 import hashlib
 import json
-import shutil
-import tempfile
 
 from ... import cam as pc_cam
 from ... import print_limits
 from ... import print_time as pc_print_time
+from ... import records
 from ... import runtime as pc_runtime
 from ... import shape as pc_shape
 from ...assembly import Assembly
@@ -282,13 +281,13 @@ class PrintTimeTest(BasicQualification):
         """
         from ...part_config_manufacturing import MACHINE_FFF
 
-        scratch = tempfile.mkdtemp(prefix="partcad-print-time-")
+        scratch = records.make_staging("partcad-print-time-")
         try:
             return await part.route_async(
                 ctx, output_dir=scratch, machine=MACHINE_FFF, own_directory=True, purpose="print time"
             )
         finally:
-            shutil.rmtree(scratch, ignore_errors=True)
+            records.remove_staging(scratch)
 
     async def _assembly(self, ctx, shape, limit, test_ctx) -> bool:
         counts, parts = {}, {}

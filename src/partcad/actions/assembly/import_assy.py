@@ -45,7 +45,6 @@ the package as a STEP part, which keeps the colours and materials it states.
 import asyncio
 import json
 import os
-import shutil
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -57,6 +56,7 @@ from partcad_utils import object_names
 from partcad_utils.config_template import literal
 
 from ... import logging as pc_logging
+from ... import records
 from ...assembly_step_reader import read_assembly_tree
 from ...exception import AlreadyDeclared
 from ...project import REPLACE_HINT, Project, already_declared
@@ -225,7 +225,8 @@ def import_compound_action(
             declaration[key] = config[key]
     staging_root = Path(project.ctx.user_config.internal_state_dir) / "import"
     staging_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="compound-", dir=staging_root) as staging:
+    # Held through its descriptor ('records.staging'), and read back through it.
+    with records.staging("compound-", directory=staging_root) as staging:
         # Written beside the package and copied in only once it is there: a
         # failed export leaves no file at all, where with 'replace' one written
         # in place would leave the old 'target' to be declared as the new one.
@@ -239,7 +240,7 @@ def import_compound_action(
         # The export's word as well as the file: a failed export can leave one
         # behind, empty or half-written, without raising.
         answer = (rendered or {}).get("step") if isinstance(rendered, dict) else None
-        if not staged.is_file() or not isinstance(answer, dict) or not answer.get("success", False):
+        if not records.is_written_file(str(staged)) or not isinstance(answer, dict) or not answer.get("success", False):
             raise RuntimeError("The compound of '%s' could not be written; the log says why" % assembly_file)
         # Asked again under the lock the copy and the declaration are made
         # under: what is in the way now is what is replaced.
@@ -254,7 +255,7 @@ def import_compound_action(
                     "'%s' is in the way; rename the %s file or remove it first, or say '--replace' to replace it"
                     % (target, file_type.upper())
                 )
-            shutil.copyfile(staged, target)
+            records.copy_back(str(staged), str(target))
             if not add_part_action(project, "step", str(target), config, replace=replace):
                 raise ValueError("The part '%s' was not declared in '%s'" % (name, project.name))
     pc_logging.info("Imported the %s '%s' as one part" % (file_type.upper(), name))

@@ -474,7 +474,7 @@ def _files_size(files: dict, directory) -> int:
     total = directory_size(directory) if directory else 0
     for path in files.values():
         try:
-            total += os.stat(path).st_size
+            total += os.lstat(path).st_size
         except OSError:
             pass
     return total
@@ -502,10 +502,24 @@ def _add_members(tar, result: dict, files: dict, directory: Optional[str], only=
     info = tarfile.TarInfo(_RESULT_MEMBER)
     info.size = len(encoded)
     tar.addfile(info, io.BytesIO(encoded))
+    from . import records
+
     for role, path in sorted(files.items()):
-        tar.add(path, arcname=_FILES_PREFIX + role, recursive=False)
+        # What code PartCAD ran wrote, read as a regular file through no link -
+        # through the directory held that it is in, never by that directory's
+        # path ('records.open_written'): a link where it should be, or in the
+        # place of a directory PartCAD made for it, is nothing to store.
+        handle = records.open_written(path)
+        if handle is None:
+            raise ValueError("%s is not a regular file reached through no link" % path)
+        with handle:
+            status = os.fstat(handle.fileno())
+            info = tarfile.TarInfo(_FILES_PREFIX + role)
+            info.size = status.st_size
+            info.mtime = int(status.st_mtime)
+            info.mode = stat.S_IMODE(status.st_mode)
+            tar.addfile(info, handle)
     if directory:
-        from . import records
 
         for relative in _directory_files(directory):
             if only is not None and relative not in only:
@@ -764,11 +778,46 @@ def _held_relative(record, path: str) -> str:
     return relative.replace(os.sep, "/")
 
 
+def _held_roles(files, known=None) -> dict:
+    """'{role: (_HeldStaging, name below it)}' for each role of 'files' whose path is in a directory held now ('records.holder').
+
+    One staging per directory held, shared by its roles ('known' carries those
+    made already). 'files' that is a function of the result is answered later.
+    """
+    from . import records
+
+    if callable(files) or not files:
+        return {}
+    by_directory = {id(staging.record): staging for staging, _name in (known or {}).values()}
+    found = {}
+    for role, path in files.items():
+        owner, relative = records.holder(path)
+        if owner is None or getattr(owner, "fd", None) is None or not relative:
+            continue
+        staging = by_directory.setdefault(id(owner), _HeldStaging(owner))
+        found[role] = (staging, relative)
+    return found
+
+
+def _distinct(through: dict) -> list:
+    """The stagings of '_held_roles', each once."""
+    seen, stagings = set(), []
+    for staging, _name in through.values():
+        if id(staging) not in seen:
+            seen.add(id(staging))
+            stagings.append(staging)
+    return stagings
+
+
 def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
     stream = _open_entry(data)
     reader = _BoundedReader(stream, max(_MAX_EXPANSION_FLOOR, _MAX_EXPANSION * len(data)))
     held = _held(directory)
     staging = _HeldStaging(directory) if held else _Staging()
+    # A role whose file goes into a directory held now - a record held open, or
+    # one PartCAD made with 'records.staging' - is put back through it, never
+    # by its path: '(staging, name below it)' by role.
+    through = {} if held else _held_roles(files)
     try:
         with stream, tarfile.open(fileobj=reader, mode="r|") as tar:
             members = iter(tar)
@@ -787,9 +836,16 @@ def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
                 if files is None:
                     return None
             roles = {_FILES_PREFIX + role: path for role, path in files.items()}
+            if not held:
+                through.update(_held_roles(files, through))
             found = set()
             for member in members:
                 if not member.isfile():
+                    continue
+                if member.name in roles and member.name[len(_FILES_PREFIX) :] in through:
+                    other, relative = through[member.name[len(_FILES_PREFIX) :]]
+                    other.stage(member.name, tar.extractfile(member), relative, 0o666 if not directory else 0o644)
+                    found.add(member.name)
                     continue
                 if member.name in roles:
                     # Named by what the entry says rather than by the caller
@@ -822,8 +878,12 @@ def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
             if not found.issuperset(roles):
                 return None
         # The caller's files in the caller's order, then the directory's.
+        for other in _distinct(through):
+            other.place(first=list(roles))
         staging.place(first=list(roles))
     finally:
+        for other in _distinct(through):
+            other.discard()
         staging.discard()
 
     if directory:
@@ -1000,9 +1060,12 @@ def files_layout(path: str, written=()) -> Optional[dict]:
             candidate: (layout["stem"] + _slashed(candidate[cut:]).split("/")[0]).encode("utf-8") for candidate in paths
         }
         anchor = directory.encode("utf-8")
+        from . import records
+
         for candidate in paths:
-            with open(candidate, "rb") as f:
-                content = f.read()
+            content = records.read_written(candidate)
+            if content is None:
+                return None
             # Not the name it is under itself: two meshes in 'logo_meshes/'
             # reach each other as 'bone.stl', which no rename changes.
             if layout["stem"] and any(

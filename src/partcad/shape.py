@@ -2186,7 +2186,9 @@ class Shape(ShapeConfiguration):
         # 'render_async()' uses when it has to invent a file name.
         extension = PART_EXTENSION_MAPPING.get(part_type) or SKETCH_EXTENSION_MAPPING.get(part_type, part_type)
 
-        with tempfile.TemporaryDirectory(prefix="partcad-convert-") as temp_dir:
+        # Held through its descriptor ('records.staging'): what is read back is
+        # what the exporter wrote into the directory made.
+        with records.staging("partcad-convert-") as temp_dir:
             # A fixed basename keeps shape names with path separators or other
             # awkward characters out of the filesystem.
             filepath = os.path.join(temp_dir, f"shape.{extension}")
@@ -2197,14 +2199,12 @@ class Shape(ShapeConfiguration):
             kwargs.setdefault("verb", output.EXPORT)
             await self.render_async(ctx, part_type, filepath=filepath, **kwargs)
 
-            if not os.path.exists(filepath):
+            data = records.read_written(filepath)
+            if data is None:
                 raise RuntimeError(
                     f"Failed to convert {self.project_name}:{self.name} to '{part_type}': "
                     "the exporter produced no output"
                 )
-
-            with open(filepath, "rb") as f:
-                data = f.read()
 
         if part_type in TEXT_PART_TYPES:
             return data.decode("utf-8")
@@ -5359,8 +5359,12 @@ class Shape(ShapeConfiguration):
         stats.pop("print_time_model", None)
 
         def timed():
-            with open(path, "r", encoding="utf-8", errors="replace") as f:
-                return print_time.summary(f.read(), limits)
+            # The program code PartCAD ran wrote: read through the directory
+            # held that it is in, through no link ('records.read_written').
+            program = records.read_written(path)
+            if program is None:
+                raise ValueError("%s is not a regular file reached through no link" % path)
+            return print_time.summary(program.decode("utf-8", errors="replace"), limits)
 
         try:
             answer = await asyncio.to_thread(timed)
@@ -5468,7 +5472,6 @@ class Shape(ShapeConfiguration):
             partcad.cam.CamConfigError: the part is not made by following
                 anything, or names what it is made from and it is not there.
         """
-        import tempfile
 
         from .part_config import PartConfiguration
         from .part_config_manufacturing import (
@@ -5554,7 +5557,9 @@ class Shape(ShapeConfiguration):
 
         scratch = None
         if discard_route:
-            scratch = tempfile.mkdtemp(prefix="partcad-materialize-")
+            # Held through its descriptor ('records.staging'): what is read of
+            # the route is what was written into the directory made.
+            scratch = records.make_staging("partcad-materialize-")
             output_dir = scratch
         try:
             if chosen.kind in ROUTED_MACHINES:
@@ -5573,9 +5578,8 @@ class Shape(ShapeConfiguration):
                 )
         finally:
             if scratch is not None:
-                import shutil
 
-                shutil.rmtree(scratch, ignore_errors=True)
+                records.remove_staging(scratch)
 
         made = {
             "product": result.get("product"),
@@ -5753,11 +5757,10 @@ class Shape(ShapeConfiguration):
 
     async def _printability_run_async(self, ctx: Context, request: dict) -> dict:
         """'printability_async''s one route run, into a scratch directory thrown away after."""
-        import shutil
 
         from .part_config_manufacturing import MACHINE_FFF
 
-        scratch = tempfile.mkdtemp(prefix="partcad-printability-")
+        scratch = records.make_staging("partcad-printability-")
         asked = {} if request is None else {pc_cam.PRINTABILITY_KEY: request}
         try:
             result = await self.route_async(
@@ -5773,7 +5776,7 @@ class Shape(ShapeConfiguration):
                 **asked,
             )
         finally:
-            shutil.rmtree(scratch, ignore_errors=True)
+            records.remove_staging(scratch)
         # '_route_run_async' refuses an answer without it where it was asked.
         return {"printability": result.get(pc_cam.PRINTABILITY_KEY), "stats": result.get("stats") or {}}
 

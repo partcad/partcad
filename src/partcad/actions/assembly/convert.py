@@ -41,6 +41,7 @@ from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from partcad_utils import object_names
 
 from ... import logging as pc_logging
+from ... import records
 from ... import requirements as pc_requirements
 from ... import yaml_edit
 from ...assembly import Assembly, AssemblyChild
@@ -593,14 +594,14 @@ def import_converted(project: Project, convert, replace: bool, what: str, stand_
     their paths the package's. 'stand_in' is what the conversion runs inside
     (see 'standing_in'), and is left before anything is written.
     """
-    import shutil
-    import tempfile
 
     root = Path(project.config_dir).resolve()
     staging_root = Path(project.ctx.user_config.internal_state_dir) / "import"
     staging_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="convert-", dir=staging_root) as staging:
-        staging = Path(staging).resolve()
+    # Held through its descriptor ('records.staging'): what is listed and copied
+    # into the package is what the converter wrote into the directory made.
+    with records.staging("convert-", directory=staging_root) as held:
+        staging = Path(str(held)).resolve()
         with stand_in if stand_in is not None else contextlib.nullcontext():
             sections = convert(staging)
         # A converter names its files relative to the package, which is where
@@ -611,7 +612,7 @@ def import_converted(project: Project, convert, replace: bool, what: str, stand_
                 path = entry.get("path") if isinstance(entry, dict) else None
                 if isinstance(path, str) and Path(path).is_absolute() and Path(path).resolve().is_relative_to(staging):
                     entry["path"] = Path(path).resolve().relative_to(staging).as_posix()
-        written = sorted(path for path in staging.rglob("*") if path.is_file())
+        written = sorted(staging / relative for relative in records.regular_files(held))
         with project._editing():
             if not Path(project.config_path).is_file():
                 # Asked before a file is copied: the declarations have nowhere
@@ -640,7 +641,7 @@ def import_converted(project: Project, convert, replace: bool, what: str, stand_
                     different.append(
                         "'%s' is a folder in the package, where the import writes a file" % relative.as_posix()
                     )
-                elif target.exists() and target.read_bytes() != path.read_bytes():
+                elif target.exists() and target.read_bytes() != records.read_written(str(path)):
                     different.append(
                         "'%s' is in the package already and is a different file: %s"
                         % (relative.as_posix(), REPLACE_HINT)
@@ -649,7 +650,7 @@ def import_converted(project: Project, convert, replace: bool, what: str, stand_
             for path in written:
                 target = root / path.relative_to(staging)
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(path, target)
+                records.copy_back(str(path), str(target))
             apply_config(project, merged)
     return sections
 

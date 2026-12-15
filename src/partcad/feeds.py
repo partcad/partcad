@@ -70,6 +70,9 @@ class Spool:
         label = re.sub(r"[^A-Za-z0-9_.-]", "_", str(label or ""))[:40]
         self.path = os.path.join(root, "%s%s" % (secrets.token_hex(8), "-" + label if label else ""))
         self.record = records.open_record(self.path)
+        # What reads it back by a path below it reads through what is held
+        # ('records.holder'): a render keyed on its frames, among them.
+        records.register(self.record)
         self.manifest = None
         self.problems = []
         self.taken = 0
@@ -82,23 +85,16 @@ class Spool:
         self.close()
 
     def close(self) -> None:
-        """Remove the spool and whatever is left in it, following no link, and let go of it."""
-        try:
-            parent = os.path.dirname(self.path)
-            if no_follow.BY_DIRECTORY:
-                at = os.open(parent, os.O_RDONLY | no_follow.DIRECTORY | no_follow.NOFOLLOW)
-                try:
-                    no_follow.remove_tree_at(at, os.path.basename(self.path))
-                finally:
-                    os.close(at)
-            else:
-                import shutil
+        """Remove the spool and whatever is left in it, through what is held and following no link, and let go of it.
 
-                shutil.rmtree(self.path, ignore_errors=True)
+        Emptied through its descriptor, and removed while its path still names
+        it ('records.remove_staging'): a directory swapped into its place is
+        somebody else's, and left as it is.
+        """
+        try:
+            records.remove_staging(self.record)
         except OSError as e:
             pc_logging.debug("The feed's spool %s could not be removed: %s" % (self.path, e))
-        finally:
-            self.record.close()
 
     def _names(self) -> list:
         try:

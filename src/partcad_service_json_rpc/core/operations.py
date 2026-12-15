@@ -2866,12 +2866,10 @@ def _fed(pc, result) -> bool:
 
 def _drawn_pictures(pc, ctx, result, budget):
     """'(images, recording)': what the tab opens on for a run that fed, drawn by PartCAD, as '_inline_file' answers each."""
-    import shutil
-    import tempfile
 
     from partcad import run_render
 
-    directory = tempfile.mkdtemp(prefix="partcad-show-")
+    directory = pc.records.make_staging("partcad-show-")
     try:
         try:
             drawn = asyncio.run(run_render.pictures_async(ctx, result, directory))
@@ -2893,7 +2891,7 @@ def _drawn_pictures(pc, ctx, result, budget):
                 images[moment] = found
         return images, recording
     finally:
-        shutil.rmtree(directory, ignore_errors=True)
+        pc.records.remove_staging(directory)
 
 
 def _inline_drawn(pc, path: str, what: str, budget=None):
@@ -2902,15 +2900,18 @@ def _inline_drawn(pc, path: str, what: str, budget=None):
     Handed out from its file ('_handed_out'): a run's recording is the largest
     thing a request is answered with, and the daemon holds none of it whole.
     """
-    size = os.path.getsize(path)
+    content = _handed_out(path)
+    if content is None:
+        pc.logging.warning("The %s is not handed out: it is not a regular file reached through no link" % what)
+        return None
+    size = len(content) if isinstance(content, bytes) else content.size
     if budget is not None and budget.used + size > budget.limit:
+        if not isinstance(content, bytes):
+            content.close()
         pc.logging.warning(
             "The %s is not handed out: it is %s, more than the %s left of what this request may hand out (%s)"
             % (what, _size_text(size), _size_text(budget.limit - budget.used), budget.whose)
         )
-        return None
-    content = _handed_out(path)
-    if (len(content) if isinstance(content, bytes) else content.size) != size:
         return None
     if budget is not None:
         budget.used += size
@@ -6912,13 +6913,22 @@ def _render_answer(pc, stem, path, budget, where):
     ('_handed_out'), never read into this process's memory.
     """
     content = _handed_out(path)
-    _over_budget(budget, content.size, where, "a render")
-    budget.used += content.size
+    if content is None:
+        raise RuntimeError("%s: the render is not a regular file reached through no link: %s" % (where, path))
+    size = len(content) if isinstance(content, bytes) else content.size
+    _over_budget(budget, size, where, "a render")
+    budget.used += size
     return {"stem": stem, "whole": False, "files": [{"name": os.path.basename(path), "content": content}]}
 
 
 def _handed_out(path):
-    """The file 'path', drawn into a directory removed once the answer is made, as an answer hands it out.
+    """The file 'path', drawn into a directory removed once the answer is made, as an answer hands it out; None where there is none.
+
+    What code PartCAD ran wrote, so read as 'records.open_written' reads it: a
+    regular file reached through no link, through the directory PartCAD made
+    and holds for it ('records.staging') - never by that directory's path, which
+    a process left behind can have swapped for a link to anywhere on this
+    machine, nor through a link left where the file should be.
 
     Opened now and sent from that descriptor as the answer is written
     ('partcad_utils.framing.FileAttachment'): the directory can go, and the
@@ -6926,12 +6936,16 @@ def _handed_out(path):
     file that is open cannot be removed, and the directory would be left behind:
     there it is read into memory now, as every answer was before.
     """
+    from partcad import records
     from partcad_utils import framing
 
+    handle = records.open_written(path)
+    if handle is None:
+        return None
     if os.name == "nt":
-        with open(path, "rb") as f:
-            return f.read()
-    return framing.FileAttachment.open(path)
+        with handle:
+            return handle.read()
+    return framing.FileAttachment(handle)
 
 
 def _quantity_text(value, unit) -> str:
@@ -7130,7 +7144,6 @@ def cae_render(session, params):
     """
     import asyncio
     import shutil
-    import tempfile
 
     _check_record_render_params(
         params, (("format", "the name of one file type"), ("scenario", "the name of one scenario"))
@@ -7180,7 +7193,7 @@ def cae_render(session, params):
         for analysis, scenario, impl_params, named, project, format_name, impl, used in planned:
             cancellation.check()
             where = "%s: %s" % (path, named)
-            directory = tempfile.mkdtemp(prefix="partcad-render-")
+            directory = pc.records.make_staging("partcad-render-")
             try:
                 with pc.records.holding():
                     entry = asyncio.run(
@@ -7212,8 +7225,9 @@ def cae_render(session, params):
                             content = handle.read(size + 1)
                         else:
                             # Drawn from a copy, read by the renderer: never
-                            # the whole of it in the daemon's memory.
-                            with open(model_path, "wb") as f:
+                            # the whole of it in the daemon's memory. Written
+                            # into the directory held, never by its path.
+                            with pc.records.create_in(directory, os.path.basename(model_path)) as f:
                                 shutil.copyfileobj(handle, f)
                     if _record_gone(pc, record, where):
                         failed.append(where)
@@ -7226,7 +7240,7 @@ def cae_render(session, params):
                         continue
                     content, extension = model["content"], "glb"
                     model_path = os.path.join(directory, "model." + extension)
-                    with open(model_path, "wb") as f:
+                    with pc.records.create_in(directory, os.path.basename(model_path)) as f:
                         f.write(content)
                     content = None
                 stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
@@ -7255,7 +7269,7 @@ def cae_render(session, params):
                 exports.append(answer)
                 pc.logging.info("%s: %s.%s" % (where, stem, out_ext))
             finally:
-                shutil.rmtree(directory, ignore_errors=True)
+                pc.records.remove_staging(directory)
     return {
         "object": path,
         "format": fmt,
@@ -7352,7 +7366,8 @@ def _run_inputs(pc, result, directory, where):
         copy = os.path.join(directory, "%s-%s" % (key, name.rsplit("/", 1)[-1]))
         import shutil
 
-        with handle, open(copy, "wb") as f:
+        # Into the directory held, never by its path ('records.create_in').
+        with handle, pc.records.create_in(directory, os.path.basename(copy)) as f:
             shutil.copyfileobj(handle, f)
         inputs[key] = copy
     return inputs
@@ -7371,8 +7386,6 @@ def _draw_fed_run(
     """
     import asyncio
     import base64
-    import shutil
-    import tempfile
 
     from partcad import run_render
     from partcad_utils import feed as pc_feed
@@ -7397,7 +7410,7 @@ def _draw_fed_run(
             )
         )
 
-    directory = tempfile.mkdtemp(prefix="partcad-render-")
+    directory = pc.records.make_staging("partcad-render-")
     try:
         out = os.path.join(directory, "render." + out_ext)
         try:
@@ -7423,7 +7436,7 @@ def _draw_fed_run(
             failed.append(where)
             return
         if result.error is not None:
-            if drawn is None or not os.path.isfile(out):
+            if drawn is None or not pc.records.is_written_file(out):
                 pc.logging.error("%s failed: %s" % (where, result.error))
                 failed.append(where)
                 return
@@ -7436,7 +7449,7 @@ def _draw_fed_run(
         exports.append(_render_answer(pc, stem, out, budget, where))
         pc.logging.info("%s: %s" % (where, name))
     finally:
-        shutil.rmtree(directory, ignore_errors=True)
+        pc.records.remove_staging(directory)
 
 
 def qual_sim_render(session, params):
@@ -7457,8 +7470,6 @@ def qual_sim_render(session, params):
     held is what the sheet says, and no failure of this.
     """
     import asyncio
-    import shutil
-    import tempfile
 
     _check_record_render_params(
         params,
@@ -7610,7 +7621,7 @@ def qual_sim_render(session, params):
                 if _record_gone(pc, result.record, where):
                     failed.append(where)
                     continue
-                directory = tempfile.mkdtemp(prefix="partcad-render-")
+                directory = pc.records.make_staging("partcad-render-")
                 try:
                     # What the run left, read out of its record through the
                     # directory the run opened - never by its path, which a
@@ -7641,7 +7652,7 @@ def qual_sim_render(session, params):
                     exports.append(_render_answer(pc, stem, out, budget, where))
                     pc.logging.info("%s: %s.%s" % (where, stem, out_ext))
                 finally:
-                    shutil.rmtree(directory, ignore_errors=True)
+                    pc.records.remove_staging(directory)
     return {
         "object": _qualified(package, object_name),
         "format": fmt,
@@ -9729,8 +9740,6 @@ def render_readme(session, params):
     another machine, or none.
     """
     import mimetypes
-    import shutil
-    import tempfile
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -9746,7 +9755,9 @@ def render_readme(session, params):
         except ValueError as e:
             raise JsonRpcError(USAGE_ERROR, str(e)) from e
 
-    scratch = tempfile.mkdtemp(prefix="partcad-readme-")
+    # The pictures rendered for it are drawn into a directory held through its
+    # descriptor ('records.staging'), and read back through it.
+    scratch = pc.records.make_staging("partcad-readme-")
     try:
         with pc.logging.Process("Readme", project.name):
             page = asyncio.run(
@@ -9759,8 +9770,15 @@ def render_readme(session, params):
             )
         images = []
         for src, file in page["images"].items():
-            with open(file, "rb") as f:
-                content = f.read()
+            if pc.records.holder(file)[0] is not None:
+                # Drawn now, by code PartCAD ran: through what is held.
+                content = pc.records.read_written(file)
+                if content is None:
+                    continue
+            else:
+                # The package's own picture, as the package has it.
+                with open(file, "rb") as f:
+                    content = f.read()
             images.append(
                 {
                     "src": src,
@@ -9769,7 +9787,7 @@ def render_readme(session, params):
                 }
             )
     finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+        pc.records.remove_staging(scratch)
     return {
         "package": project.name,
         "markdown": "".join(line + "\n" for line in page["lines"]),
@@ -9838,8 +9856,6 @@ def render_inline(session, params):
     client is streaming; the error here says only that there is no file.
     """
     import asyncio
-    import shutil
-    import tempfile
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -9912,7 +9928,10 @@ def render_inline(session, params):
 
     overlay = _overlay(session, params)
 
-    directory = tempfile.mkdtemp(prefix="partcad-render-")
+    # Held through its descriptor from the moment it is made ('records.staging'):
+    # what is listed and read back of it is what is in the directory made,
+    # never what its path names by then.
+    directory = pc.records.make_staging("partcad-render-")
     try:
         with pc.logging.Process("Render", package, name):
             results = asyncio.run(
@@ -9938,17 +9957,20 @@ def render_inline(session, params):
         # 'content' name - what the IDE shows - is the file the type is written
         # as, where the others sit beside it.
         written = sorted(
-            os.path.join(root, file)
-            for root, _, files in os.walk(directory)
-            for file in files
-            if os.path.isfile(os.path.join(root, file)) and not os.path.islink(os.path.join(root, file))
+            os.path.join(str(directory), *relative.split("/")) for relative in pc.records.regular_files(directory)
         )
         if not written:
             raise JsonRpcError(USAGE_ERROR, "No %s file was produced for %s; the log says why." % (fmt, path))
         filepath = _inline_main_file(pc, ctx, shape, fmt, options_package, directory, verb, written)
         # Held to the request's budget as every export and render is: one budget
         # for everything a method hands out, asked of the file system first.
-        sizes = {item: os.path.getsize(item) for item in written}
+        sizes = {}
+        for item in written:
+            handle = pc.records.open_written(item)
+            if handle is None:
+                raise RuntimeError("%s: '%s' is no longer a regular file" % (path, os.path.basename(item)))
+            with handle:
+                sizes[item] = pc.records.size_of(handle)
         _over_budget(
             _export_budget(ctx),
             sum(sizes.values()),
@@ -9957,9 +9979,8 @@ def render_inline(session, params):
         )
 
         def read(item):
-            with open(item, "rb") as f:
-                data = f.read(sizes[item] + 1)
-            if len(data) != sizes[item]:
+            data = pc.records.read_written(item, limit=sizes[item])
+            if data is None or len(data) != sizes[item]:
                 raise RuntimeError("%s: '%s' changed while it was read" % (path, os.path.basename(item)))
             return data
 
@@ -9970,7 +9991,7 @@ def render_inline(session, params):
                 name = os.path.relpath(item, os.path.dirname(filepath)).replace(os.sep, "/")
                 beside.append({"name": name, "content": read(item)})
     finally:
-        shutil.rmtree(directory, ignore_errors=True)
+        pc.records.remove_staging(directory)
 
     filename = os.path.basename(filepath)
     # One file type was asked for, so there is one answer, under whatever name

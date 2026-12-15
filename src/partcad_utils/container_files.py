@@ -320,11 +320,10 @@ def write_back(result: dict, output_files=None, output_dirs=None, who: str = "Th
     it that is what was sent is not sent back at all (see
     `container_service.tree_back`).
     """
-    wanted = set(output_files or ())
+    wanted = {str(name): name for name in output_files or ()}
     for name, payload in (result.get("output_files") or {}).items():
         if name in wanted:
-            with open(name, "wb") as f:
-                f.write(payload)
+            _write_file(wanted[name], payload)
         else:
             pc_logging.error("%s sent a file nobody asked for: %s" % (who, name))
     # By what the caller named, which may be a directory it holds open: a
@@ -346,6 +345,47 @@ def write_back(result: dict, output_files=None, output_dirs=None, who: str = "Th
             _write_tree(back, name)
         else:
             pc_logging.error("%s sent a directory nobody asked for: %s" % (who, name))
+
+
+def _write_file(name: str, payload) -> None:
+    """Write ``payload`` as the file ``name``, through no link at its last step: a link there is removed, never written through.
+
+    What a command left where its output goes on this machine - a sandbox that
+    shares the directory and is also sent files, a process an earlier run left
+    behind - points wherever it was made to, and writing the answer through it
+    would write over that. A name in a directory the caller holds open
+    ('partcad.records.HeldFile': ``held``, a directory with a descriptor, and
+    ``relative``, the name below it) is written through that descriptor, each
+    step through no link, and never by its path.
+    """
+    held = getattr(getattr(name, "held", None), "fd", None)
+    if held is not None and no_follow.BY_DIRECTORY:
+        parts = str(name.relative).split("/")
+        at = os.dup(held)
+        try:
+            for part in parts[:-1]:
+                below = no_follow.open_directory_at(at, part)
+                os.close(at)
+                at = below
+            try:
+                if no_follow.is_link(os.stat(parts[-1], dir_fd=at, follow_symlinks=False)):
+                    os.unlink(parts[-1], dir_fd=at)
+            except FileNotFoundError:
+                pass
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | no_follow.NOFOLLOW | no_follow.BINARY
+            with os.fdopen(os.open(parts[-1], flags, 0o666, dir_fd=at), "wb") as f:
+                f.write(payload)
+        finally:
+            os.close(at)
+        return
+    try:
+        if no_follow.is_link(os.lstat(name)):
+            os.unlink(name)
+    except FileNotFoundError:
+        pass
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | no_follow.NOFOLLOW | no_follow.BINARY
+    with os.fdopen(os.open(name, flags, 0o666), "wb") as f:
+        f.write(payload)
 
 
 def _write_tree(back: dict, target: str) -> None:

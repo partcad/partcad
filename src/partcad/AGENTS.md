@@ -859,6 +859,22 @@ at all).
   a run whose path was swapped is neither cached nor handed out. The review of the stage-3 fixes keeps the
   list of every such place; a new one goes through the descriptor or says why a path is safe there.
 
+  **So is every directory PartCAD makes for code it runs to write into and then reads back**
+  (`records.staging`, or `make_staging`/`remove_staging` around a `try`): the scene and the subject staged
+  before they are copied into a run, a render's or an export's output that is handed to a client, a
+  thumbnail, a conversion, a route, a remesh, a guide's pictures, an import's converted files. It lives in
+  the shared temporary directory, which a container in `mount` mode has bound in, so a process left behind
+  can rename it away and put a link to anywhere in its place between two steps. It is opened through no link
+  the moment `mkdtemp` makes it (private, empty and ours, or refused), and then: read back with
+  `records.open_written`/`read_written`, listed with `regular_files`, copied into a record with `put_tree`,
+  moved out with `move_out`, written into by PartCAD itself with `create_in`, written back into by a sandbox
+  that is sent files and by a cache entry put back through the descriptor (`records.holder`: a path below a
+  directory held finds it), and removed by emptying it through the descriptor - the path itself only while
+  it still names it. What was written through a swapped path is then simply not there, and a run that
+  needed it fails saying the directory was replaced. Outside every directory held, `open_written` still
+  refuses a link left where the file should be. A feed's spool is registered the same way
+  (`records.register`).
+
   An export or a render writes into a directory it shares with every other object's output, so it cannot be
   taken whole: the implementation says what it wrote besides `path` -- `files` in its result
   (`output.FILES_KEY`), relative to that directory, `[]` for nothing -- and only those come back with the file.

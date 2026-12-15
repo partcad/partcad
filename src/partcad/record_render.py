@@ -49,7 +49,7 @@ import os
 import typing
 
 from . import logging as pc_logging
-from . import output
+from . import output, records
 
 # The two domains whose runs are rendered, by the section each declares its
 # implementations in - and its render types, nested under it.
@@ -328,19 +328,31 @@ def render_key(ctx, impl, script: str, inputs: dict, request: dict, keyed=None):
             continue
         digest.update(key.encode("utf-8") + b"\0")
         try:
-            if os.path.isdir(path):
+            # What it reads, as code PartCAD ran wrote it: through the directory
+            # held that it is in - the record, the spool - and through no link
+            # at any step ('records.open_written'); a file that is not one makes
+            # a render no cache entry.
+            owner, relative = records.holder(path)
+            if owner is not None and relative == "":
                 # A directory of frames: every file of it, by name and content.
-                for name in sorted(os.listdir(path)):
-                    if name.startswith("."):
-                        continue
-                    digest.update(name.encode("utf-8") + b"\0")
-                    with open(os.path.join(path, name), "rb") as f:
-                        for block in iter(lambda: f.read(1 << 20), b""):
-                            digest.update(block)
-                continue
-            with open(path, "rb") as f:
-                for block in iter(lambda: f.read(1 << 20), b""):
-                    digest.update(block)
+                names = sorted(name for name in records.regular_files(owner) if "/" not in name)
+                files = [(name, records.open_file(owner, name)) for name in names if not name.startswith(".")]
+            elif os.path.isdir(path) and not os.path.islink(path):
+                files = [
+                    (name, records.open_written(os.path.join(path, name)))
+                    for name in sorted(os.listdir(path))
+                    if not name.startswith(".")
+                ]
+            else:
+                files = [(None, records.open_written(path))]
+            for name, handle in files:
+                if handle is None:
+                    return None
+                with handle:
+                    if name is not None:
+                        digest.update(name.encode("utf-8") + b"\0")
+                    for block in iter(lambda: handle.read(1 << 20), b""):
+                        digest.update(block)
         except OSError:
             return None
     question = {
@@ -397,7 +409,7 @@ async def render_async(
     if not isinstance(result, dict) or not result.get("success"):
         said = (result or {}).get("exception") if isinstance(result, dict) else None
         raise RenderError(said or "the '%s' render wrote nothing" % impl.format_name)
-    if not os.path.isfile(path):
+    if not records.is_written_file(path):
         raise RenderError("the '%s' render said it succeeded and wrote no file" % impl.format_name)
     output.report_messages(result, "%s:%s" % (shape.project_name, shape.name))
     if store is not None and key is not None:

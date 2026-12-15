@@ -1427,11 +1427,12 @@ async def _export_scene_async(ctx, scene, impl, record) -> str:
     what refers to them by a relative path still does. The answer is the path
     the plugin is handed.
     """
-    import shutil
-    import tempfile
-
-    staging = tempfile.mkdtemp(prefix="partcad-scene-")
-    try:
+    # Made, and held through its descriptor from that moment ('records.staging'):
+    # the exporter writes into it by its path, and what is read back of it and
+    # copied into the record is what is in the directory made, never what its
+    # path names by then - a process an earlier run left behind can rename it
+    # away and put a link to anywhere in its place.
+    with records.staging("partcad-scene-") as staging:
         format_name, export_impl, scene_project = _scene_export(ctx, scene, impl, staging)
         name = "scene." + export_impl.extension(format_name)
         staged = os.path.join(staging, name)
@@ -1450,7 +1451,12 @@ async def _export_scene_async(ctx, scene, impl, record) -> str:
             verb=output.data_verb(format_name),
             **options,
         )
-        if not os.path.isfile(staged) or os.path.islink(staged):
+        if not staging.still_there():
+            raise Exception(
+                "The directory PartCAD made for the scene, %s, was replaced while it was written: "
+                "nothing of it is used" % staging
+            )
+        if not records.is_written_file(staged):
             raise Exception("The scene was not written as '%s'" % format_name)
         try:
             records.put_tree(record, staging)
@@ -1460,8 +1466,6 @@ async def _export_scene_async(ctx, scene, impl, record) -> str:
             if getattr(record, "still_there", lambda: True)():
                 raise
             raise RunDirectoryReplaced(impl) from None
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
     if not records.is_kept_file(record, name):
         raise Exception("The scene was not written to %s as '%s'" % (record, format_name))
     return os.path.join(str(record), name)

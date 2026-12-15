@@ -25,10 +25,9 @@ its root element so that whoever shows it gets the size it was drawn for.
 
 import os
 import re
-import tempfile
 
 from . import logging as pc_logging
-from . import output
+from . import output, records
 
 # Bumped whenever what is stored under a thumbnail key changes: a stale entry is
 # then never looked up again rather than read back as if it were current.
@@ -106,7 +105,9 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
         if found.get(key):
             return found[key]
 
-    with tempfile.TemporaryDirectory(prefix="partcad-thumbnail-") as directory:
+    # Held through its descriptor ('records.staging'): what is read back is what
+    # the renderer wrote into the directory made, never what its path names by then.
+    with records.staging("partcad-thumbnail-") as directory:
         path = os.path.join(directory, "thumbnail.svg")
         await shape.render_async(
             ctx,
@@ -121,11 +122,11 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
             # 'export: svg:' tunes its data, not this.
             verb=output.RENDER,
         )
-        if not os.path.exists(path):
+        drawn = records.read_written(path)
+        if drawn is None:
             pc_logging.debug("No thumbnail was drawn for %s:%s" % (shape.project_name, shape.name))
             return None
-        with open(path, encoding="utf-8") as f:
-            data = sized(f.read(), width, height).encode("utf-8")
+        data = sized(drawn.decode("utf-8"), width, height).encode("utf-8")
 
     if cacheable:
         await cache.write_data_async(shape.hash, {key: data})

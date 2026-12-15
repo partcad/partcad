@@ -5,12 +5,12 @@
 #
 
 import shutil
-import tempfile
 from pathlib import Path
 from typing import Optional
 
 from ... import assembly_file
 from ... import logging as pc_logging
+from ... import records
 from ...adhoc.convert import convert_cad_file
 from ...exception import AlreadyDeclared
 from ...part_factory_file import companion_inside
@@ -131,10 +131,14 @@ def import_part_action(
         return import_compound_action(project, kind, str(source_path), config, name=name, replace=replace)
 
     temp_dir = None
+    held_dir = None
     try:
         # If a target format is specified, perform ad-hoc conversion before adding to project
         if target_format and target_format != kind:
-            temp_dir = Path(tempfile.mkdtemp())
+            # Held through its descriptor ('records.staging'): what is copied into
+            # the package is what the converter wrote into the directory made.
+            held_dir = records.make_staging("partcad-import-")
+            temp_dir = Path(str(held_dir))
             converted_path = temp_dir / f"{name}.{target_format}"
 
             pc_logging.info(f"Performing ad-hoc conversion: {kind} -> {target_format}")
@@ -144,7 +148,7 @@ def import_part_action(
             else:
                 convert_cad_file(str(source_path), kind, str(converted_path), target_format)
 
-            if not converted_path.exists():
+            if not records.is_written_file(str(converted_path)):
                 raise RuntimeError(f"Ad-hoc conversion failed: {source_path} -> {converted_path}")
 
             kind, source_path = target_format, converted_path
@@ -170,7 +174,7 @@ def import_part_action(
                 not replace
                 and target_path.exists()
                 and not source_path.samefile(target_path)
-                and source_path.read_bytes() != target_path.read_bytes()
+                and records.read_back(str(source_path)) != target_path.read_bytes()
             ):
                 raise AlreadyDeclared(
                     f"Not importing '{original_source.name}' as the part '{name}': "
@@ -181,12 +185,12 @@ def import_part_action(
                 # Checked before anything is copied, so a refusal leaves nothing behind.
                 companions = _companions_to_copy(source_path, target_path, kind)
                 try:
-                    shutil.copy2(source_path, target_path)
+                    records.copy_back(str(source_path), str(target_path), shutil.copy2)
                 except shutil.Error as e:
                     raise ValueError(f"Failed to copy '{source_path}' -> '{target_path}': {e}")
                 for companion_source, companion_target in companions:
                     companion_target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(companion_source, companion_target)
+                    records.copy_back(str(companion_source), str(companion_target), shutil.copy2)
 
             if not add_part_action(project, kind, str(target_path), config, replace=replace):
                 # Said why already; the copy stays, being the file it would declare.
@@ -196,7 +200,7 @@ def import_part_action(
         # Whether or not the import went through: the conversion is PartCAD's own.
         if temp_dir is not None:
             try:
-                shutil.rmtree(temp_dir)
+                records.remove_staging(held_dir)
                 pc_logging.info(f"Cleaned up temporary conversion directory: {temp_dir}")
             except Exception as e:
                 pc_logging.warning(f"Failed to remove temp directory '{temp_dir}': {e}")

@@ -301,7 +301,17 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         if input_dirs is None:
             input_dirs = input_dirs_for(cmd, cwd)
         output_files, output_dirs = outputs_for(output_files, output_dirs, input_dirs)
-        return input_dirs, output_files, output_dirs or None
+        # A directory PartCAD holds open - a record ('records.opened'), or one it
+        # made for this ('records.staging') - is written back through what it
+        # holds, never by its path ('container_files.write_back').
+        from . import records
+
+        held = []
+        for directory in output_dirs or ():
+            owner, relative = records.holder(directory)
+            held.append(owner if owner is not None and relative == "" else directory)
+        output_files = [records.held_file(name) for name in output_files or ()]
+        return input_dirs, output_files, held or None
 
     def _what_is_wanted(self) -> dict:
         """What the service needs to know besides the command: which container, which environment, holding what."""

@@ -378,6 +378,351 @@ def opened(directory):
             record.close()
 
 
+class Staged(Opened):
+    """A directory PartCAD made for code it runs to write into, held through its descriptor from the moment it was made.
+
+    What 'staging' answers. Like a record ('Opened') it is its path - what the
+    code is handed - and the directory itself: what PartCAD reads back of it,
+    copies into a record or removes, it reaches through the descriptor, never
+    by the path again. Code that leaves a process behind, or one bound into a
+    container with the directory's parent, can rename the directory away and
+    put a link to anywhere in its place between two steps; what was written
+    through that link is then simply not in the directory held, and nothing of
+    where it points is read. 'still_there' says whether the path still names it.
+    """
+
+    def still_there(self) -> bool:
+        """Whether the path still names, itself and no link, the directory this made and holds."""
+        if self.closed:
+            return False
+        try:
+            status = os.lstat(str(self))
+        except OSError:
+            return False
+        return not _is_link(status) and stat.S_ISDIR(status.st_mode) and _identity(status) == self.identity
+
+
+# The directories made with 'staging' that are open now, by their absolute
+# paths: process-wide, because they are named apart and a write-back or a
+# cache entry may be read on another thread than the one that made them.
+_staged = {}
+_staged_guard = threading.Lock()
+
+
+def _hold_made(path) -> Staged:
+    """The directory 'tempfile.mkdtemp' just made at 'path', opened through no link and held; NotARecord where it is no longer that.
+
+    Made private and empty by this process; whatever is there by the time it is
+    opened - a link, a directory of somebody else's, one with anything in it -
+    is not it.
+    """
+    if not _BY_DIRECTORY:
+        status = os.lstat(path)
+        if _is_link(status) or not stat.S_ISDIR(status.st_mode) or os.listdir(path):
+            raise NotARecord(errno.EEXIST, "%s, made a moment ago, was replaced before it was used" % path)
+        return Staged(path, None)
+    try:
+        fd = os.open(path, os.O_RDONLY | _DIRECTORY | _NOFOLLOW)
+    except OSError as e:
+        raise NotARecord(e.errno, "%s, made a moment ago, was replaced before it was used" % path)
+    status = os.fstat(fd)
+    owner = getattr(os, "geteuid", lambda: status.st_uid)()
+    if status.st_uid != owner or stat.S_IMODE(status.st_mode) & 0o077 or os.listdir(fd):
+        os.close(fd)
+        raise NotARecord(errno.EEXIST, "%s, made a moment ago, was replaced before it was used" % path)
+    return Staged(path, fd)
+
+
+def _empty_held(held) -> None:
+    """Remove everything in the held directory 'held' through its descriptor, following no link; never by its path."""
+    if held.fd is None:
+        return
+    at = os.dup(held.fd)
+    try:
+        for entry in os.listdir(at):
+            try:
+                no_follow.remove_at(at, entry)
+            except OSError:
+                pass
+    finally:
+        os.close(at)
+
+
+def make_staging(prefix: str = "partcad-", directory=None) -> Staged:
+    """A new private directory for code PartCAD runs to write into, held through its descriptor ('Staged'); 'remove_staging' ends it.
+
+    The one way PartCAD makes a directory that a sandbox, a container or a tool
+    writes into and PartCAD then reads back: read it with 'open_written' and
+    'read_written', put files into it with 'create_in', copy it into a record
+    with 'put_tree', and the descriptor is what is used, whatever the path
+    names by then. A write-back from a sandbox that is sent files, and a cache
+    entry put back, go through it too ('holder'). 'staging' is the same as a
+    context.
+    """
+    import tempfile
+
+    held = _hold_made(tempfile.mkdtemp(prefix=prefix, dir=directory))
+    with _staged_guard:
+        _staged[os.path.abspath(str(held))] = held
+    return held
+
+
+def move_out(held, directory, last=None) -> None:
+    """Move what is in the directory held 'held' into 'directory' - a directory of PartCAD's own - through both descriptors.
+
+    Each entry under its name, whatever is in its place removed and never
+    followed; a link in 'held' is not moved. 'last', if it is there, goes
+    last: the file that, once it is in place, finds the others beside it.
+    Never by 'held''s path: what is moved is what is in the directory made,
+    wherever its path names by then.
+    """
+    if not (_BY_DIRECTORY and isinstance(held, Opened) and held.fd is not None):
+        if isinstance(held, Opened) and not held.still_there():
+            raise NotARecord(errno.ENOENT, "%s is no longer the directory PartCAD made" % held)
+        names = sorted(os.listdir(str(held)), key=lambda name: name == last)
+        for name in names:
+            source = os.path.join(str(held), name)
+            if _is_link(os.lstat(source)):
+                continue
+            target = os.path.join(directory, name)
+            if os.path.isdir(target) and not os.path.islink(target):
+                shutil.rmtree(target, ignore_errors=True)
+            os.replace(source, target)
+        return
+    source = os.dup(held.fd)
+    target = os.open(str(directory), os.O_RDONLY | _DIRECTORY)
+    try:
+        for name in sorted(os.listdir(source), key=lambda name: name == last):
+            try:
+                status = os.stat(name, dir_fd=source, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if not (stat.S_ISREG(status.st_mode) or stat.S_ISDIR(status.st_mode)):
+                continue
+            try:
+                there = os.stat(name, dir_fd=target, follow_symlinks=False)
+            except FileNotFoundError:
+                there = None
+            if there is not None and (stat.S_ISDIR(there.st_mode) or _is_link(there)):
+                no_follow.remove_at(target, name)
+            os.replace(name, name, src_dir_fd=source, dst_dir_fd=target)
+    finally:
+        os.close(source)
+        os.close(target)
+
+
+def register(held) -> None:
+    """Make 'holder' find 'held' - a directory PartCAD made and holds ('Opened') - until 'unregister': a feed's spool."""
+    with _staged_guard:
+        _staged[os.path.abspath(str(held))] = held
+
+
+def unregister(held) -> None:
+    key = os.path.abspath(str(held))
+    with _staged_guard:
+        if _staged.get(key) is held:
+            del _staged[key]
+
+
+def remove_staging(held) -> None:
+    """End a directory 'make_staging' made: emptied through its descriptor, and removed while its path still names it.
+
+    A directory swapped into its place, or a link, is left where it was found:
+    what it holds is somebody else's.
+    """
+    if not isinstance(held, Opened):
+        shutil.rmtree(str(held), ignore_errors=True)
+        return
+    key = os.path.abspath(str(held))
+    with _staged_guard:
+        if _staged.get(key) is held:
+            del _staged[key]
+    try:
+        if held.fd is not None:
+            _empty_held(held)
+            if held.still_there():
+                try:
+                    os.rmdir(str(held))
+                except OSError:
+                    pass
+        elif held.still_there():
+            shutil.rmtree(str(held), ignore_errors=True)
+    finally:
+        held.close()
+
+
+@contextlib.contextmanager
+def staging(prefix: str = "partcad-", directory=None):
+    """'make_staging' for as long as this lasts, then 'remove_staging'."""
+    held = make_staging(prefix, directory=directory)
+    try:
+        yield held
+    finally:
+        remove_staging(held)
+
+
+def holder(path):
+    """The directory held now that 'path' is in, and its name below it: '(held, "a/b")', or '(None, None)'.
+
+    A record held open ('opened') or a directory made with 'staging', the
+    nearest one: what reads or writes back a file code PartCAD ran wrote goes
+    through it rather than by the path ('open_written').
+    """
+    path = os.path.abspath(str(path))
+    with _staged_guard:
+        candidates = dict(_staged)
+    candidates.update(_open_here.get() or {})
+    for directory in sorted(candidates, key=len, reverse=True):
+        if path == directory:
+            return candidates[directory], ""
+        if path.startswith(directory.rstrip(os.sep) + os.sep):
+            relative = os.path.relpath(path, directory).replace(os.sep, exported_names.SEPARATOR)
+            return candidates[directory], relative
+    return None, None
+
+
+class HeldFile(str):
+    """The path of a file in a directory held now ('holder'), carrying that directory and its name below it.
+
+    What a sandbox that is sent files is told to send back, so that what comes
+    back is written through the directory held ('container_files.write_back'),
+    never by the path.
+    """
+
+    def __new__(cls, path, held, relative):
+        self = super().__new__(cls, path)
+        self.held = held
+        self.relative = relative
+        return self
+
+
+def held_file(path):
+    """'path' as a 'HeldFile' where it is in a directory held now, and as it is anywhere else."""
+    owner, relative = holder(path)
+    if owner is None or not relative or getattr(owner, "fd", None) is None:
+        return path
+    return HeldFile(path, owner, relative)
+
+
+def create_in(directory, name):
+    """A new file 'name' (one part) in the directory held 'directory', opened to write through its descriptor.
+
+    What PartCAD itself puts into a directory it made for code it runs - a
+    model to draw, a picture to finish - written into the directory made,
+    never by its path: whatever is in the place of the file, a link included,
+    is removed and never written through. Where nothing is held ('_BY_DIRECTORY'
+    false, or a plain path), by the path, through no link at its last step.
+    """
+    if exported_names.problem(name, one_part=True) is not None:
+        raise ValueError("%r is no name of a file" % (name,))
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | _BINARY
+    if _BY_DIRECTORY and isinstance(directory, Opened):
+        at = _open_record(directory)
+        try:
+            no_follow.remove_at(at, name)
+            return os.fdopen(os.open(name, flags, 0o644, dir_fd=at), "wb")
+        finally:
+            os.close(at)
+    path = os.path.join(str(directory), name)
+    try:
+        status = os.lstat(path)
+    except FileNotFoundError:
+        status = None
+    if status is not None:
+        if stat.S_ISDIR(status.st_mode) and not _is_link(status):
+            shutil.rmtree(path)
+        else:
+            os.unlink(path)
+    return os.fdopen(os.open(path, flags, 0o644), "wb")
+
+
+def open_written(path):
+    """The file 'path' - one code PartCAD ran was to write - opened to read; None where it is not a regular file reached through no link.
+
+    Through the directory held that it is in ('holder'), each step through no
+    link: what is read is what was written into the directory PartCAD made,
+    wherever its path names by then. Anywhere else, by its path with no link at
+    its last step - which keeps a link left where the file should be from being
+    read, and not a directory above it swapped for one: what 'staging' is for.
+    """
+    held, relative = holder(path)
+    if held is not None:
+        if not relative:
+            return None
+        return open_file(held, relative)
+    flags = os.O_RDONLY | _NOFOLLOW | _NONBLOCK | _BINARY
+    try:
+        handle = os.open(str(path), flags)
+    except OSError:
+        return None
+    if not stat.S_ISREG(os.fstat(handle).st_mode):
+        os.close(handle)
+        return None
+    return os.fdopen(handle, "rb")
+
+
+def read_written(path, limit=None):
+    """The bytes of 'path', read as 'open_written' opens it; None where it cannot be, or is over 'limit' (asked before reading)."""
+    handle = open_written(path)
+    if handle is None:
+        return None
+    with handle:
+        if limit is not None and size_of(handle) > limit:
+            return None
+        data = handle.read() if limit is None else handle.read(limit + 1)
+    if limit is not None and len(data) > limit:
+        return None
+    return data
+
+
+def read_back(path):
+    """The bytes of 'path': through the directory held that it is in ('read_written'), or as it is anywhere else; None where it is not there.
+
+    For a reader handed both what code PartCAD ran drew into a directory
+    PartCAD made, and a package's own file as the user keeps it - which may be
+    a link, and is theirs to make one.
+    """
+    if holder(path)[0] is not None:
+        return read_written(path)
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def is_written_file(path) -> bool:
+    """Whether 'path' is a regular file reached as 'open_written' reaches it."""
+    handle = open_written(path)
+    if handle is None:
+        return False
+    handle.close()
+    return True
+
+
+def copy_back(path, target, elsewhere=None) -> None:
+    """Copy 'path' to 'target': through the directory held that it is in ('copy_written'), or with 'elsewhere' anywhere else.
+
+    'elsewhere' is how the caller copies a file of the user's as it is -
+    'shutil.copyfile' unless it says otherwise.
+    """
+    if holder(path)[0] is not None:
+        if not copy_written(path, target):
+            raise FileNotFoundError("%s is not a regular file reached through no link" % path)
+        return
+    (elsewhere or shutil.copyfile)(path, target)
+
+
+def copy_written(path, target) -> bool:
+    """Copy the file 'path', read as 'open_written' reads it, to 'target' (a path PartCAD chose); False where there is none."""
+    handle = open_written(path)
+    if handle is None:
+        return False
+    with handle, open(target, "wb") as out:
+        shutil.copyfileobj(handle, out)
+    return True
+
+
 def _record_parts(directory):
     """'(trusted directory, [the parts below it])' for the record 'directory'."""
     parts = []
@@ -667,14 +1012,21 @@ def put_tree(directory, source) -> None:
     'source' is a directory PartCAD made for itself to write into, outside every
     record (an exporter's own cache restores by path, and a path into a record
     is a path a process left behind can swap); a link in it is passed over.
+    Made with 'staging', it is read through what that holds, never by its path:
+    what was written through its path after it was swapped is not copied.
     """
     if _BY_DIRECTORY:
         at = _open_record(directory)
         try:
-            _put_tree_at(at, source)
+            if isinstance(source, Opened):
+                _put_held_tree_at(at, _open_record(source))
+            else:
+                _put_tree_at(at, source)
         finally:
             os.close(at)
         return
+    if isinstance(source, Opened) and not source.still_there():
+        raise NotARecord(errno.ENOENT, "%s is no longer the directory PartCAD made" % source)
     # Where there is no 'dir_fd' (Windows): by 'lstat' then by path - the known limit.
     if not _record_is_real(directory):
         raise NotARecord("%s is not a directory reached through no link" % directory)
@@ -710,6 +1062,52 @@ def _put_tree_at(at, source) -> None:
                 os.close(below)
         elif stat.S_ISREG(status.st_mode):
             _put_file_at(at, entry, origin)
+
+
+def _put_held_tree_at(at, source) -> None:
+    """'put_tree' below the directory descriptor 'at' (not closed here) from the directory descriptor 'source' (closed here)."""
+    try:
+        for entry in sorted(os.listdir(source)):
+            try:
+                status = os.stat(entry, dir_fd=source, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISDIR(status.st_mode):
+                try:
+                    below_source = no_follow.open_directory_at(source, entry)
+                except OSError:
+                    continue
+                try:
+                    existing = os.stat(entry, dir_fd=at, follow_symlinks=False)
+                except FileNotFoundError:
+                    existing = None
+                if existing is not None and not stat.S_ISDIR(existing.st_mode):
+                    no_follow.remove_at(at, entry)
+                    existing = None
+                if existing is None:
+                    os.mkdir(entry, 0o755, dir_fd=at)
+                below = no_follow.open_directory_at(at, entry)
+                try:
+                    _put_held_tree_at(below, below_source)
+                finally:
+                    os.close(below)
+            elif stat.S_ISREG(status.st_mode):
+                try:
+                    handle = os.open(entry, os.O_RDONLY | _NOFOLLOW | _NONBLOCK | _BINARY, dir_fd=source)
+                except OSError:
+                    continue
+                if not stat.S_ISREG(os.fstat(handle).st_mode):
+                    os.close(handle)
+                    continue
+                with os.fdopen(handle, "rb") as origin:
+                    no_follow.remove_at(at, entry)
+                    target = os.open(
+                        entry, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | _BINARY, 0o644, dir_fd=at
+                    )
+                    with os.fdopen(target, "wb") as out:
+                        shutil.copyfileobj(origin, out)
+    finally:
+        os.close(source)
 
 
 def regular_files(directory) -> list:

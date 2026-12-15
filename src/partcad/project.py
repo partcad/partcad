@@ -17,7 +17,6 @@ import io
 import os
 import re
 import shutil
-import tempfile
 import threading
 import typing
 import urllib.parse
@@ -71,6 +70,7 @@ from . import (
     plugin_repository,
     privacy,
     project_config,
+    records,
     reference,
     round_trip_yaml,
     scene,
@@ -6110,7 +6110,7 @@ class Project(project_config.Configuration):
 
     async def _document_file_async(self, document, format, name, cacheable=True):
         """A document written down in a format, as bytes a client can save."""
-        with tempfile.TemporaryDirectory(prefix="partcad-guide-") as directory:
+        with records.staging("partcad-guide-") as directory:
             # Named the way 'pc render' names this object's files, and then made
             # safe as a whole: a download has no directory to put the declared
             # half of a name in, and 'name_to_segments' leaves that half alone.
@@ -6118,8 +6118,10 @@ class Project(project_config.Configuration):
             filename = "%s.%s" % (re.sub(r"[^A-Za-z0-9_.-]+", "_", stem) or "assembly", format)
             path = os.path.join(directory, filename)
             await self._write_document_async(document, format, path, cacheable=cacheable)
-            with open(path, "rb") as f:
-                content = f.read()
+            # Read back through the directory held ('records.staging').
+            content = records.read_written(path)
+            if content is None:
+                raise RuntimeError("%s was not written as a regular file" % filename)
         return {"filename": filename, "extension": format, "content": content}
 
     async def part_plan_data_async(self, part_name, choices=None, image_bytes=False):

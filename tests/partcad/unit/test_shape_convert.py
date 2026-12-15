@@ -195,7 +195,8 @@ def test_convert_leaves_no_temporary_file():
     the temporary directory taken before and after it: that directory is shared
     with every other process on the machine, and under pytest-xdist with the
     other workers of the same run, whose conversions make 'partcad-convert-*'
-    directories of their own while this one runs.
+    directories of their own while this one runs. Made by 'records.staging',
+    which holds it through its descriptor, with 'tempfile.mkdtemp'.
     """
     import os
     import tempfile
@@ -203,14 +204,14 @@ def test_convert_leaves_no_temporary_file():
     ctx, cube = _cube()
 
     made = []
-    real = tempfile.TemporaryDirectory
+    real = tempfile.mkdtemp
 
     def recording(*args, **kwargs):
         directory = real(*args, **kwargs)
-        made.append(directory.name)
+        made.append(directory)
         return directory
 
-    with mock.patch.object(tempfile, "TemporaryDirectory", recording):
+    with mock.patch.object(tempfile, "mkdtemp", recording):
         asyncio.run(cube.convert("step", ctx))
 
     made = [path for path in made if os.path.basename(path).startswith("partcad-convert-")]
