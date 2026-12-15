@@ -62,6 +62,7 @@ import numbers as number_kinds
 import os
 import signal
 import struct
+import sys
 import tempfile
 from array import array
 
@@ -1485,29 +1486,47 @@ def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corner
         cells, corners = triangles.cells, triangles.corners
     count = len(points)
     points, triangles, values, colours, low, high = coloured_surface(points, triangles, values, low, high)
-    positions = [(float(x), float(z), -float(y)) for x, y, z in points]
-    indices = [int(k) for triangle in triangles for k in triangle]
+    # Packed as arrays, not as a list of tuples and a list of packed bytes:
+    # what a large result costs to draw is the surface, not three copies of it.
+    positions = array("f")
+    # The bounds as the numbers were before they were packed, as glTF's 'min'
+    # and 'max' have always been written here.
+    lows, highs = [math.inf] * 3, [-math.inf] * 3
+    for x, y, z in points:
+        moved = (float(x), float(z), -float(y))
+        positions.extend(moved)
+        for c in range(3):
+            if moved[c] < lows[c]:
+                lows[c] = moved[c]
+            if moved[c] > highs[c]:
+                highs[c] = moved[c]
+    del points
+    indices = array("I" if array("I").itemsize == 4 else "L")
+    for triangle in triangles:
+        indices.extend(int(k) for k in triangle)
+    del triangles
     if not positions or not indices:
         raise ToolFailed("There is no surface to draw the result on")
-
-    position_bytes = b"".join(struct.pack("<3f", *p) for p in positions)
-    colour_bytes = b"".join(struct.pack("<4B", *c) for c in colours)
-    index_bytes = struct.pack("<%dI" % len(indices), *indices)
-    blobs = [(position_bytes, 34962), (colour_bytes, 34962), (index_bytes, 34963)]
-    lows = [min(p[c] for p in positions) for c in range(3)]
-    highs = [max(p[c] for p in positions) for c in range(3)]
+    colour_bytes = bytes(component for colour in colours for component in colour)
+    count_colours = len(colours)
+    del colours
+    if sys.byteorder != "little":
+        positions.byteswap()
+        indices.byteswap()
+    blobs = [(positions.tobytes(), 34962), (colour_bytes, 34962), (indices.tobytes(), 34963)]
     accessors = [
         {
             "bufferView": 0,
             "componentType": 5126,
-            "count": len(positions),
+            "count": len(positions) // 3,
             "type": "VEC3",
             "min": lows,
             "max": highs,
         },
-        {"bufferView": 1, "componentType": 5121, "normalized": True, "count": len(colours), "type": "VEC4"},
+        {"bufferView": 1, "componentType": 5121, "normalized": True, "count": count_colours, "type": "VEC4"},
         {"bufferView": 2, "componentType": 5125, "count": len(indices), "type": "SCALAR"},
     ]
+    del positions, indices
     extras = {FIELD_KEY: dict(field or {}, low=low, high=high)}
     if section is not None:
         extras[SECTION_KEY] = section

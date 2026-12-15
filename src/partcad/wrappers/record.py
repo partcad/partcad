@@ -119,6 +119,9 @@ NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 
 # The most of each a result holds: past these it was not written by a solver.
 MAX_POINTS = 20_000_000
+# How large a result's file may be: what PartCAD's reader reads ('cae_result.MAX_BYTES', which says what drawing one
+# costs), and so what a writer may write.
+MAX_BYTES = 64 << 20
 MAX_FIELDS = 64
 MAX_STEPS = 10_000
 # The numbers a step or a mode may have: from nought, six figures at most.
@@ -519,6 +522,11 @@ class Result:
         header = json.dumps(document, separators=(",", ":")).encode()
         header += b" " * (-len(header) % 4)
         total = 12 + 8 + len(header) + 8 + len(binary)
+        if total > MAX_BYTES:
+            raise ValueError(
+                "A result is at most %d MB, and this one is %.1f MB: mesh it coarser, or keep fewer steps"
+                % (MAX_BYTES >> 20, total / (1 << 20))
+            )
         return b"".join(
             (
                 struct.pack("<4sII", b"glTF", 2, total),

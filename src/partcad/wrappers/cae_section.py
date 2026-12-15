@@ -58,7 +58,9 @@ import itertools
 import json
 import math
 import struct
+import sys
 import urllib.parse
+from array import array
 
 import cae_support
 import section_box
@@ -78,6 +80,16 @@ _COMPONENTS = {
     5126: ("f", None),
 }
 _WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+# The 'array' type code of each 'struct' one, of the same size: 'I' is not four
+# bytes everywhere, and whichever of 'I' and 'L' is, is read as it.
+_TYPECODES = {
+    "b": "b",
+    "B": "B",
+    "h": "h",
+    "H": "H",
+    "I": "I" if array("I").itemsize == 4 else "L",
+    "f": "f",
+}
 
 
 class CutError(ValueError):
@@ -288,38 +300,68 @@ def read_accessor(document, buffers, index):
     """An accessor's values, flat - every component of every element, in order - and how many make an element.
 
     Whatever it is written as: any component type, interleaved or not, and a
-    normalized integer read as the fraction it stands for. An accessor with no
-    buffer view is zeros, as glTF says.
+    normalized integer read as the fraction it stands for - as an 'array', read
+    from the file's bytes as they are rather than a number at a time.
+
+    What is read is never more than the file holds, and is checked to be so
+    before anything is: an accessor is read from its buffer view and nowhere
+    else - one with none, which glTF reads as zeros, is refused, so that a few
+    bytes saying 'count: 20000000' cannot make the reader allocate gigabytes -
+    and its elements have to lie inside that view, and the view inside its
+    buffer. So the values of every accessor together are at most the file's
+    binary chunk, element for element ('MEMORY' in 'cae_result' says what
+    drawing them costs on top).
     """
     try:
-        accessor = document["accessors"][index]
+        accessor = document["accessors"][_whole(index)]
         code, scale = _COMPONENTS[accessor["componentType"]]
         width = _WIDTHS[accessor["type"]]
-        count = int(accessor["count"])
+        count = _whole(accessor["count"])
     except (KeyError, IndexError, TypeError, ValueError) as e:
-        raise CutError("This result's glTF does not say what its array %s is: %s" % (index, e)) from e
+        raise CutError("This result's glTF does not say what its array %s is: %s" % (index, e)) from None
     if "sparse" in accessor:
         raise CutError("This result's glTF keeps an array sparse, which PartCAD's cut does not read")
     if accessor.get("bufferView") is None:
-        return (0.0,) * (count * width), width
+        raise CutError(
+            "This result's glTF says its array %s is in no buffer view: PartCAD reads an array from the file, "
+            "and this one is not in it" % (index,)
+        )
     try:
-        view = document["bufferViews"][accessor["bufferView"]]
-        data = buffers[int(view.get("buffer", 0))]
-        size = struct.calcsize("<" + code)
-        stride = int(view.get("byteStride") or size * width)
-        offset = int(view.get("byteOffset", 0)) + int(accessor.get("byteOffset", 0))
-        if stride == size * width:
-            values = struct.unpack_from("<%d%s" % (count * width, code), data, offset)
-        else:
-            element = struct.Struct("<%d%s" % (width, code))
-            values = tuple(v for k in range(count) for v in element.unpack_from(data, offset + k * stride))
+        view = document["bufferViews"][_whole(accessor["bufferView"])]
+        data = buffers[_whole(view.get("buffer", 0))]
+        element = struct.calcsize("<" + code) * width
+        stride = _whole(view.get("byteStride") or element)
+        view_offset = _whole(view.get("byteOffset", 0))
+        view_length = _whole(view["byteLength"])
+        offset = _whole(accessor.get("byteOffset", 0))
     except (KeyError, IndexError, TypeError, ValueError) as e:
-        raise CutError("This result's glTF does not say where its array %s is: %s" % (index, e)) from e
-    except struct.error as e:
-        raise CutError("This result's glTF is shorter than it says") from e
+        raise CutError("This result's glTF does not say where its array %s is: %s" % (index, e)) from None
+    if stride < element:
+        raise CutError("This result's glTF steps through its array %s by less than an element" % (index,))
+    if view_offset + view_length > len(data):
+        raise CutError("This result's glTF says its array %s is in more bytes than it holds" % (index,))
+    if count and offset + (count - 1) * stride + element > view_length:
+        raise CutError("This result's glTF is shorter than its array %s says it is" % (index,))
+    start = view_offset + offset
+    window = memoryview(data)
+    if stride == element:
+        raw = window[start : start + count * element]
+    else:
+        raw = b"".join(window[at : at + element] for at in range(start, start + count * stride, stride))
+    values = array(_TYPECODES[code])
+    values.frombytes(raw)
+    if sys.byteorder != "little":
+        values.byteswap()
     if scale is not None and accessor.get("normalized"):
-        values = tuple(max(value / scale, -1.0) for value in values)
+        values = array("f", (max(value / scale, -1.0) for value in values))
     return values, width
+
+
+def _whole(value):
+    """'value' if it is a whole number that is not negative, or ValueError: what an index, a count or an offset is."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("%r is not a whole number" % (value,))
+    return value
 
 
 def _accessor(document, binary, index):

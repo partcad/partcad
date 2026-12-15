@@ -294,11 +294,13 @@ def test_values_that_are_not_finite_are_left_out_not_drawn():
     assert any("not a finite number" in p for p in loaded.problems)
 
 
-def test_an_array_longer_than_its_buffer_is_refused_rather_than_read_past():
+def test_an_array_of_more_numbers_than_a_result_holds_is_refused_by_its_count():
+    """Before its bytes are looked at: the count bound ('test_cae_result_reader.py' has one under it)."""
+
     def edit(document):
         document["accessors"][0]["count"] = 10**9
 
-    with pytest.raises(cae_result.ResultError):
+    with pytest.raises(cae_result.ResultError, match="more than a result holds"):
         cae_result.load(_rewritten(static_result().glb(), edit))
 
 

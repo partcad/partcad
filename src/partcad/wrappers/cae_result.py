@@ -53,8 +53,18 @@ MAX_STEPS = 10_000
 MAX_LIMITS = 64
 MAX_TEXT = 80
 
-# How large a result's file may be read at: past this it was not written by a solver of a part.
-MAX_BYTES = 1 << 31
+# How large a result's file may be read at ('record.MAX_BYTES'): far past what a solver of a part writes - the
+# example cantilever's is 15 KB, a surface of a million points with three fields some 60 MB.
+MAX_BYTES = 64 << 20
+
+# What a result costs the process that reads it, in its file's bytes, and what the tests hold it to
+# ('test_cae_result_reader.py'). Every array is read from the file's own bytes and checked to lie inside it before
+# anything is allocated ('cae_section.read_accessor'), so a few bytes cannot say a large array: reading one holds
+# at most LOAD times the file. Drawing one holds DRAW times it for a field that varies as a solver's does; the
+# triangles are cut at the colour scale's stops, so a field crafted to cross every stop on every edge - no solver's
+# - makes up to eighteen triangles of one and costs up to DRAW_WORST times. With 'MAX_BYTES', that bounds what a
+# result can make the daemon hold.
+MEMORY = {"LOAD": 3, "DRAW": 25, "DRAW_WORST": 120}
 
 # A length unit a displacement may be in, in metres: what a deformation is drawn by.
 LENGTHS = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "µm": 1e-6, "in": 0.0254}
@@ -150,7 +160,13 @@ def load(data) -> Loaded:
             values, _width = cae_section.read_accessor(document, [binary], int(index))
         except cae_section.CutError as e:
             raise ResultError("its %s cannot be read: %s" % (what, e)) from None
-        return array(code, values)
+        # Already an array of the file's bytes; turned into another only where
+        # the file wrote a narrower type than the one it is read as.
+        return (
+            values
+            if values.itemsize == array(code).itemsize and values.typecode in (code, "L")
+            else array(code, values)
+        )
 
     attributes = (primitive or {}).get("attributes") or {}
     if "POSITION" not in attributes or primitive.get("indices") is None:
@@ -493,11 +509,16 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
     # the range and in no colour. A limit's peak beyond them is not on the
     # picture, which the legend says ('shown').
     if found["location"] == "face":
-        drawn = values
+        shown = [min(values, default=0.0), max(values, default=0.0)]
     else:
-        drawn = [values[k] for k in set(loaded.triangles)]
-    shown = [min(drawn, default=0.0), max(drawn, default=0.0)]
-    points = [(loaded.points[k], loaded.points[k + 1], loaded.points[k + 2]) for k in range(0, len(loaded.points), 3)]
+        # The surface's nodes, marked a byte each rather than gathered into a set.
+        on = bytearray(loaded.count)
+        for k in loaded.triangles:
+            on[k] = 1
+        drawn = [values[k] for k in range(loaded.count) if on[k]]
+        shown = [min(drawn, default=0.0), max(drawn, default=0.0)]
+        del on, drawn
+    flat = loaded.points
     factor = None
     if deformation:
         moved = displacement_of(loaded, step)
@@ -510,13 +531,16 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
             factor = float(deformation)
             scaled = factor * metres * swing
             shift = vectors["steps"][step]
-            points = [
-                (p[0] + scaled * shift[3 * k], p[1] + scaled * shift[3 * k + 1], p[2] + scaled * shift[3 * k + 2])
-                for k, p in enumerate(points)
-            ]
-    # Back to the part's frame, which 'glb_bytes' turns into the glTF's again.
-    part = [(x, -z, y) for x, y, z in points]
-    triangles = [tuple(loaded.triangles[k : k + 3]) for k in range(0, len(loaded.triangles), 3)]
+            flat = [flat[k] + scaled * shift[k] for k in range(len(flat))]
+    # Back to the part's frame, which 'glb_bytes' turns into the glTF's again:
+    # one list of points, made once.
+    part = [(flat[k], -flat[k + 2], flat[k + 1]) for k in range(0, len(flat), 3)]
+    del flat
+    corners_of = loaded.triangles
+    triangles = (tuple(corners_of[k : k + 3]) for k in range(0, len(corners_of), 3))
+    if surface or found["location"] == "face":
+        # Read more than once below, or handed back.
+        triangles = list(triangles)
     cells, corners = loaded.cells, loaded.corners
     if found["location"] == "face":
         # A value per face is that face's colour: each face gets points of its own.
