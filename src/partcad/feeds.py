@@ -30,6 +30,7 @@ holds of the feed.
 from __future__ import annotations
 
 import os
+import re
 import secrets
 import stat
 import typing
@@ -66,6 +67,7 @@ class Spool:
     def __init__(self, ctx, label: str = ""):
         root = os.path.join(ctx.user_config.internal_state_dir, SPOOLS)
         os.makedirs(root, exist_ok=True)
+        label = re.sub(r"[^A-Za-z0-9_.-]", "_", str(label or ""))[:40]
         self.path = os.path.join(root, "%s%s" % (secrets.token_hex(8), "-" + label if label else ""))
         self.record = records.open_record(self.path)
         self.manifest = None
@@ -136,6 +138,27 @@ class Spool:
                 return None
             data = handle.read(size + 1)
         return data if len(data) == size else None
+
+    def put(self, name, data) -> None:
+        """Write 'data' as 'name' into the spool through its descriptor, whatever is there removed and never followed.
+
+        What a sandbox that is sent files hands back of the spool lands here,
+        to be taken out as any frame is: held to the same rules.
+        """
+        if not isinstance(name, str) or "/" in name or "\\" in name or name in ("", ".", ".."):
+            self._said("'%s' is no name a spool's file can have: left out" % (name,))
+            return
+        if len(data) > max(pc_feed.MAX_FRAME_BYTES, pc_feed.MAX_MANIFEST_BYTES):
+            self._said("'%s' is %d bytes, more than a frame may be: left out" % (name, len(data)))
+            return
+        self._remove(name)
+        if self.record.fd is not None:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow.NOFOLLOW | no_follow.BINARY
+            with os.fdopen(os.open(name, flags, 0o600, dir_fd=self.record.fd), "wb") as f:
+                f.write(data)
+        else:
+            with open(os.path.join(str(self.record), name), "xb") as f:
+                f.write(data)
 
     def _said(self, problem) -> None:
         if problem not in self.problems:
@@ -244,3 +267,116 @@ class Frames:
             except pc_feed.FeedError:
                 return None
         return frames
+
+
+# How often the spool is taken out of while the producer runs, in seconds: a
+# frame is handed on this late at most, and the spool is listed this often.
+INTERVAL = 0.1
+
+
+class Listener:
+    """What is told of a run's feed as it lands: each batch of frames, and the end - for a live video, a client's events.
+
+    The default tells nothing. 'frames' is called with the manifest (None until
+    one was read) and '[(index, frame)]' in order; 'end' once, with the error
+    the run ended with or None.
+    """
+
+    def frames(self, manifest, frames) -> None:
+        pass
+
+    def end(self, error=None) -> None:
+        pass
+
+
+class Run:
+    """One run's feed as it lands: its spool taken out of while the producer runs, each frame stored and handed on.
+
+    'spool' is where the producer writes ('Spool'), 'frames' where its frames are
+    kept ('Frames'), 'listener' who is told of them ('Listener'). 'watch_async'
+    runs the producer and takes the spool out of every INTERVAL while it does,
+    and once more when it is over - what a sandbox that is sent files hands
+    back with its answer is written into the spool by then. A producer that
+    fails halfway has handed over what ran.
+    """
+
+    def __init__(self, spool: Spool, frames: Frames, rate: float, listener: typing.Optional[Listener] = None):
+        self.spool = spool
+        self.frames = frames
+        self.rate = float(rate)
+        self.listener = listener or Listener()
+        self.count = 0
+        self.stored = 0
+        self.manifest = None
+        self.last_time = None
+        self._manifest_stored = False
+
+    def request(self) -> dict:
+        """What the producer is asked for: the feed and its spool ('partcad_utils.feed.requested')."""
+        return {
+            pc_feed.REQUEST_KEY: {pc_feed.SPOOL: self.spool.path, pc_feed.KIND: pc_feed.POSES, pc_feed.RATE: self.rate},
+            pc_feed.SPOOL_KEY: self.spool.path,
+        }
+
+    async def _take_async(self, runtime=None) -> None:
+        collect = getattr(runtime, "collect_async", None) if getattr(runtime, "EXCHANGES_FILES", False) else None
+        if collect is not None:
+            # In a container sent files, the spool is over there: what appeared
+            # in it is asked for while the command runs, and written into the
+            # spool here as it would have been written by a producer next door.
+            try:
+                for name, data in (await collect(self.spool.path) or {}).items():
+                    self.spool.put(name, data)
+            except Exception as e:  # pylint: disable=broad-except
+                pc_logging.debug("The feed could not be collected from the sandbox: %s" % e)
+        taken = self.spool.drain()
+        if self.spool.manifest is not None and not self._manifest_stored:
+            self.manifest = self.spool.manifest
+            self._manifest_stored = True
+            await self.frames.store_manifest_async(self.manifest)
+        if not taken:
+            return
+        self.stored += await self.frames.store_async(taken)
+        self.count = max(self.count, taken[-1][0] + 1)
+        self.last_time = taken[-1][1]["time"]
+        try:
+            self.listener.frames(self.manifest, [(index, frame) for index, frame, _data in taken])
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("A listener of the feed failed: %s" % e)
+
+    async def watch_async(self, awaitable, runtime=None):
+        """Await 'awaitable' - the producer's run - taking the spool out of as it runs; its answer."""
+        import asyncio
+
+        task = asyncio.ensure_future(awaitable)
+        try:
+            while not task.done():
+                await asyncio.wait({task}, timeout=INTERVAL)
+                await self._take_async(runtime)
+            return task.result()
+        finally:
+            if not task.done():
+                task.cancel()
+            try:
+                await self._take_async(None)
+            except Exception as e:  # pylint: disable=broad-except
+                pc_logging.debug("The feed's last frames could not be taken: %s" % e)
+
+    def finish(self, error=None) -> None:
+        """Tell the listener the run is over - with what it failed of, or None - once its answer is judged."""
+        if getattr(self, "_finished", False):
+            return
+        self._finished = True
+        try:
+            self.listener.end(None if error is None else str(error) or type(error).__name__)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("A listener of the feed failed at its end: %s" % e)
+
+    def summary(self) -> dict:
+        """What the run's answer says of its feed, kept with it in the cache: enough to read its frames back."""
+        found = {"kind": pc_feed.POSES, "rate": self.rate, "frames": self.count}
+        if self.manifest is not None:
+            found["manifest"] = self.manifest
+        if self.last_time is not None:
+            found["duration"] = self.last_time
+        return found

@@ -66,6 +66,10 @@ REQUEST_KEY = "feed"
 SPOOL = "spool"
 KIND = "kind"
 RATE = "rate"
+# The spool's path once more, at the top of the request: what a sandbox that is
+# sent files rewrites to where the spool is over there ('partcad.request_paths'
+# carries top-level keys), and so what the producer writes into.
+SPOOL_KEY = "feed_spool"
 
 # The frames a second of simulated time a feed is sampled at when nothing says:
 # a video's 25, so that a video drawn from it plays the run in real time.
@@ -260,7 +264,7 @@ def decode_manifest(data: bytes) -> dict:
 def requested(request) -> dict:
     """The feed a request asks for, '{"spool", "kind", "rate"}', or None where it asks for none."""
     asked = request.get(REQUEST_KEY) if isinstance(request, dict) else None
-    if not isinstance(asked, dict) or not asked.get(SPOOL):
+    if not isinstance(asked, dict) or not (request.get(SPOOL_KEY) or asked.get(SPOOL)):
         return None
     try:
         rate = float(asked.get(RATE) or DEFAULT_RATE)
@@ -268,7 +272,11 @@ def requested(request) -> dict:
         rate = DEFAULT_RATE
     if not math.isfinite(rate) or rate <= 0:
         rate = DEFAULT_RATE
-    return {SPOOL: str(asked[SPOOL]), KIND: asked.get(KIND) or POSES, RATE: min(rate, MAX_RATE)}
+    return {
+        SPOOL: str(request.get(SPOOL_KEY) or asked[SPOOL]),
+        KIND: asked.get(KIND) or POSES,
+        RATE: min(rate, MAX_RATE),
+    }
 
 
 def event(kind: str, **payload) -> dict:

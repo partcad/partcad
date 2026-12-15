@@ -92,9 +92,12 @@ import os
 import re
 import typing
 
-from partcad_utils import exported_names, timeouts
+from partcad_utils import exported_names
+from partcad_utils import feed as pc_feed
+from partcad_utils import timeouts
 
 from . import cache_artifacts
+from . import feeds as pc_feeds
 from . import logging as pc_logging
 from . import output, records, request_paths, shape_envelope, source_key, wrapper
 from .process_crash import describe_exit_code
@@ -159,6 +162,28 @@ VIDEO_FILE = "video." + VIDEO_FORMAT
 # Frames a second of simulated time, which is what makes the video play the run
 # in real time.
 VIDEO_FPS = 25
+
+# Where a simulation plugin says which feeds it writes ('partcad_utils.feed'):
+# 'feeds: [poses]' on its declaration. A plugin that says so is asked for its
+# poses instead of pictures - PartCAD draws the run itself, from any viewpoint,
+# at any size, afterwards (docs/design/export-and-render.md, 4.2) - and the
+# viewpoint and the size leave the question its run is cached under.
+FEEDS_KEY = "feeds"
+
+# How many frames a simulated second a feed is asked for: a video's, so that a
+# video drawn from it plays the run in real time.
+FEED_RATE = float(VIDEO_FPS)
+
+
+def feeds_of(impl) -> tuple:
+    """The feeds a plugin says it writes, of the kinds there are: '("poses",)', or nothing."""
+    declared = (getattr(impl, "config", None) or {}).get(FEEDS_KEY)
+    if isinstance(declared, str):
+        declared = [declared]
+    if not isinstance(declared, (list, tuple)):
+        return ()
+    return tuple(kind for kind in pc_feed.KINDS if kind in declared)
+
 
 # The sizes 'simulation.videoResolution' may name, and the one it is when it
 # names none: HD.
@@ -930,6 +955,8 @@ async def run_async(
     plugin: typing.Optional[str] = None,
     viewport: typing.Optional[dict] = None,
     impl_params: typing.Optional[dict] = None,
+    listener: typing.Optional[pc_feeds.Listener] = None,
+    fresh: bool = False,
 ) -> SimulationResult:
     """Run one declared simulation of one object and validate what came back.
 
@@ -953,6 +980,13 @@ async def run_async(
 
     ``viewport`` takes the pictures from somewhere else than the scene says
     (see 'snapshot_request'), and is a different question too.
+
+    A plugin that writes a poses feed ('feeds_of') is asked for it instead of
+    pictures: its frames land in the cache as it runs ('partcad.feeds'), and
+    ``listener`` is told of each batch and of the end - a live video, a client's
+    events. Its question leaves the viewpoint and the size out: PartCAD draws
+    the run itself. ``fresh`` runs it whatever the cache holds of the answer:
+    what a render asks for whose frames the cache no longer holds.
     """
     if plugin:
         declaration = copy.copy(declaration)
@@ -1020,6 +1054,13 @@ async def run_async(
             snapshot = snapshot_request(ctx, scene, viewport)
             result.snapshot = snapshot
             video = video_request(ctx, snapshot)
+            # A plugin that writes its poses is asked for them instead: no
+            # picture of its own, and no viewpoint or size in its question.
+            feeding = pc_feed.POSES in feeds_of(impl)
+            feed_question = None
+            if feeding:
+                snapshot, video = None, None
+                feed_question = {"kind": pc_feed.POSES, "rate": FEED_RATE}
 
             # The same question asked again is a read: the directory is put
             # back as the run that answered it left it, scene and all, and the
@@ -1038,9 +1079,10 @@ async def run_async(
                 snapshot,
                 video,
                 **({"impl_params": run_params} if run_params else {}),
+                **({"feed": feed_question} if feed_question else {}),
             )
             result.artifact_key = artifact.get() if artifact is not None else None
-            result.result = await cache_artifacts.restore_async(cache, artifact, directory=record)
+            result.result = None if fresh else await cache_artifacts.restore_async(cache, artifact, directory=record)
             ran = result.result is None
             swapped = False
             if result.result is None:
@@ -1056,19 +1098,40 @@ async def run_async(
                 # run's, and the plugin is not started on it.
                 if not record.still_there():
                     raise RunDirectoryReplaced(impl)
-                result.result = await _run_plugin_async(
-                    ctx,
-                    impl,
-                    record,
-                    scene_file,
-                    declaration,
-                    object_name,
-                    kind,
-                    snapshot=snapshot,
-                    video=video,
-                    # Only when there are any: a run with none is asked as it always was.
-                    **({"impl_params": run_params} if run_params else {}),
-                )
+                feed_run = None
+                if feeding:
+                    # Inside the cache directory, held for the run, removed with it.
+                    spool = holds.enter_context(pc_feeds.Spool(ctx, declaration.name))
+                    feed_run = pc_feeds.Run(spool, pc_feeds.Frames(cache, result.artifact_key), FEED_RATE, listener)
+                try:
+                    result.result = await _run_plugin_async(
+                        ctx,
+                        impl,
+                        record,
+                        scene_file,
+                        declaration,
+                        object_name,
+                        kind,
+                        snapshot=snapshot,
+                        video=video,
+                        # Only when there are any: a run with none is asked as it always was.
+                        **({"impl_params": run_params} if run_params else {}),
+                        **({"feed": feed_run} if feed_run is not None else {}),
+                    )
+                except BaseException as e:
+                    # What ran was handed over; whoever listens is told how it ended.
+                    if feed_run is not None:
+                        feed_run.finish(e)
+                    raise
+                if feed_run is not None:
+                    feed_run.finish(None)
+                    # Kept with the answer: how many frames there are, and what
+                    # the producer added to the scene - enough to read them back.
+                    result.result["feed"] = feed_run.summary()
+                    for problem in feed_run.spool.problems:
+                        pc_logging.warning(
+                            "%s: the simulation '%s': its feed: %s" % (object_name, declaration.name, problem)
+                        )
                 # The plugin may have put a link in the place of its directory:
                 # what the path names then is not what this run opened, and
                 # nothing of it is cached or handed out.
@@ -1268,7 +1331,17 @@ def _scene_export(ctx, scene, impl, directory: str):
 
 
 async def _artifact_hash(
-    ctx, scene, impl, declaration, subject: str, kind: str, world=None, snapshot=None, video=None, impl_params=None
+    ctx,
+    scene,
+    impl,
+    declaration,
+    subject: str,
+    kind: str,
+    world=None,
+    snapshot=None,
+    video=None,
+    impl_params=None,
+    feed=None,
 ):
     """The cache key of one simulation's answer, or None when it has none.
 
@@ -1338,6 +1411,11 @@ async def _artifact_hash(
             # The video asked for, likewise only when there is one: a machine
             # that records none asks what every run asked before videos.
             question["video"] = video
+        if feed:
+            # The feed asked for in their place - its kind and its rate, and
+            # nothing about where it is looked at from or how big: PartCAD
+            # draws the run from it, as often as it is asked to.
+            question["feed"] = feed
         return cache_artifacts.question_hash("%s#%s" % (subject, declaration.name), subject_key, question, files)
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("%s: the simulation '%s' will not be cached: %s" % (subject, declaration.name, e))
@@ -1563,6 +1641,7 @@ async def _run_plugin_async(
     snapshot=None,
     video=None,
     impl_params=None,
+    feed: typing.Optional[pc_feeds.Run] = None,
 ) -> dict:
     """Start the plugin in its sandbox and return the JSON it produced.
 
@@ -1598,6 +1677,9 @@ async def _run_plugin_async(
     if video:
         # The video to record of the whole run; see 'video_request'.
         request["video"] = video
+    if feed is not None:
+        # The feed to write, into the spool PartCAD takes it out of as it runs.
+        request.update(feed.request())
 
     # The image the plugin names, as for an export or a render implementation
     # (see 'Shape._run_implementation_locked'): a simulator that is not a wheel
@@ -1637,8 +1719,14 @@ async def _run_plugin_async(
     # written through its descriptor, never by its path
     # ('container_files.write_back').
     extra = request_paths.written(runtime, directory)
+    if feed is not None:
+        # The spool's path on the command line too, for a sandbox that is sent
+        # files to rewrite; and the spool written into, for one to send back
+        # what was left in it - through its descriptor ('container_files').
+        command = request_paths.carry(command, request, [pc_feed.SPOOL_KEY])
+        extra = request_paths.written(runtime, directory, feed.spool.record)
     try:
-        exitcode, response_serialized, errors = await runtime.run_async(
+        running = runtime.run_async(
             command,
             shape_envelope.serialize(request),
             session=session,
@@ -1648,6 +1736,11 @@ async def _run_plugin_async(
             timeout=budget + TIMEOUT_GRACE,
             **extra,
         )
+        if feed is not None:
+            # Taken out of the spool as it runs: live, and what ran is there
+            # whatever becomes of the run.
+            running = feed.watch_async(running, runtime)
+        exitcode, response_serialized, errors = await running
     except (asyncio.TimeoutError, TimeoutError):
         raise SimulationTimeout(timeout_report(plugin_name, budget, budget_source, killed=True), budget, plugin_name)
 
