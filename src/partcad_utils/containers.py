@@ -59,7 +59,7 @@ import secrets
 import tarfile
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from . import __version__, container_files, container_service, docker_image
@@ -242,12 +242,198 @@ def container_name(spec: ContainerSpec) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def resolve_image(client, image: str):
+# How often a pull that is being watched says how far it has got, at most.
+PULL_REPORT_SECONDS = 0.5
+
+
+@dataclass
+class PullProgress:
+    """How far the pull of ``image`` has got, as `resolve_image` reports it to whoever is watching."""
+
+    image: str
+    # Bytes downloaded so far, and the size of the layers whose size is known yet:
+    # a layer says how big it is only once it starts downloading.
+    downloaded: int = 0
+    total: int = 0
+    # The layers to fetch -- not the ones this daemon already had -- and how many are in.
+    layers: int = 0
+    layers_done: int = 0
+    # From 0 to 1, and never back: what a progress bar shows.
+    fraction: float = 0.0
+    finished: bool = False
+    # The last report of a pull that stopped part of the way -- an error, or a
+    # name the registry does not have -- so that what shows the download ends
+    # it rather than leaving it open, without calling it done.
+    failed: bool = False
+
+    def to_dict(self) -> dict:
+        return {
+            "image": self.image,
+            "downloaded": self.downloaded,
+            "total": self.total,
+            "layers": self.layers,
+            "layersDone": self.layers_done,
+            "fraction": round(self.fraction, 4),
+            "finished": self.finished,
+            "failed": self.failed,
+        }
+
+
+# What the daemon says about one layer, in the order it says it.
+_LAYER_STATUSES = (
+    "Already exists",
+    "Pulling fs layer",
+    "Waiting",
+    "Downloading",
+    "Verifying Checksum",
+    "Download complete",
+    "Extracting",
+    "Pull complete",
+)
+
+
+class _PullTracker:
+    """The events of one pull, folded into a `PullProgress`.
+
+    Every layer counts by its size, and one whose size is not known yet by the
+    average of those that are; downloading is most of a layer's share and
+    extracting the rest, since a large layer takes a while to unpack too. The
+    fraction is kept from going back when a layer that was waiting turns out to
+    be a big one.
+    """
+
+    DOWNLOAD_SHARE = 0.8
+
+    def __init__(self, image: str):
+        self.status = PullProgress(image)
+        self.layers: Dict[str, dict] = {}
+
+    def feed(self, event: dict) -> bool:
+        """Take one event of the pull; whether it was about a layer."""
+        status = str(event.get("status") or "")
+        layer_id = event.get("id")
+        if not layer_id or status not in _LAYER_STATUSES:
+            return False
+        layer = self.layers.setdefault(
+            layer_id, {"existing": False, "size": 0, "current": 0, "downloaded": False, "extracted": 0.0}
+        )
+        detail = event.get("progressDetail") or {}
+        current, size = int(detail.get("current") or 0), int(detail.get("total") or 0)
+        if status == "Already exists":
+            layer["existing"] = True
+        elif status == "Downloading":
+            layer["current"] = current
+            if size > 0:
+                layer["size"] = size
+        elif status in ("Verifying Checksum", "Download complete"):
+            layer["downloaded"] = True
+        elif status == "Extracting":
+            layer["downloaded"] = True
+            if size > 0:
+                layer["extracted"] = min(1.0, current / size)
+        elif status == "Pull complete":
+            layer["downloaded"] = True
+            layer["extracted"] = 1.0
+        self._update()
+        return True
+
+    def _update(self) -> None:
+        fetched = [layer for layer in self.layers.values() if not layer["existing"]]
+        sizes = [layer["size"] for layer in fetched if layer["size"]]
+        typical = (sum(sizes) / len(sizes)) if sizes else 1.0
+        weighted = weights = 0.0
+        downloaded = 0
+        for layer in fetched:
+            if layer["downloaded"]:
+                share = 1.0
+                downloaded += layer["size"] or layer["current"]
+            else:
+                share = min(1.0, layer["current"] / layer["size"]) if layer["size"] else 0.0
+                downloaded += layer["current"]
+            weight = layer["size"] or typical
+            weighted += weight * (self.DOWNLOAD_SHARE * share + (1 - self.DOWNLOAD_SHARE) * layer["extracted"])
+            weights += weight
+        status = self.status
+        status.layers = len(fetched)
+        status.layers_done = sum(1 for layer in fetched if layer["extracted"] >= 1.0)
+        status.downloaded, status.total = downloaded, sum(sizes)
+        if weights:
+            status.fraction = max(status.fraction, min(1.0, weighted / weights))
+
+    def snapshot(self, finished: bool = False, failed: bool = False) -> PullProgress:
+        status = replace(self.status)
+        if finished:
+            status.finished, status.fraction, status.layers_done = True, 1.0, status.layers
+        status.failed = failed
+        return status
+
+
+class _ReporterFailed(Exception):
+    """Whoever was told how far a pull had got raised, rather than the pull failing.
+
+    Kept apart from the pull's own errors: those send `resolve_image` on to the
+    next name to try, which would be a second download for a reporter's fault,
+    and would report it as the registry's. Carries the reporter's own error, as
+    ``__cause__``, which `resolve_image` raises as it was.
+    """
+
+
+def _pull_reporting(
+    client, name: str, progress: Callable[[PullProgress], None], clock: Callable[[], float] = time.monotonic
+) -> None:
+    """Pull ``name``, telling ``progress`` how far it has got; raises with the daemon's own reason.
+
+    The streaming API rather than `images.pull`, which reads the same stream to
+    the end and discards it -- error and all, so that an image the registry
+    refused surfaced as "not found" with the registry's reason gone.
+
+    Said only once there is something to fetch: a pull of an image whose layers
+    the daemon already has, or one refused at once, is not a download anybody
+    should be shown. One that stops after it has been said ends with a report
+    marked ``failed`` before the error goes on -- to the next name to try, which
+    may report nothing at all -- so that nothing is left showing it.
+
+    ``clock`` is what the spacing between reports is measured with.
+    """
+
+    def tell(status: PullProgress) -> None:
+        try:
+            progress(status)
+        except Exception as e:
+            raise _ReporterFailed() from e
+
+    tracker = _PullTracker(name)
+    last = None
+    try:
+        for event in client.api.pull(name, stream=True, decode=True):
+            if event.get("error"):
+                raise RuntimeError(str(event.get("error")).strip())
+            if not tracker.feed(event) or not tracker.status.layers:
+                continue
+            now = clock()
+            if last is None or now - last >= PULL_REPORT_SECONDS:
+                last = now
+                tell(tracker.snapshot())
+    except _ReporterFailed:
+        raise
+    except Exception:
+        if last is not None:
+            tell(tracker.snapshot(failed=True))
+        raise
+    if last is not None:
+        tell(tracker.snapshot(finished=True))
+
+
+def resolve_image(client, image: str, progress: Optional[Callable[[PullProgress], None]] = None):
     """The image to run, pulled if this machine does not have it: (reference, image object).
 
     The architecture-suffixed tag first and the bare one second (see
     `docker_image.candidates`), local before remote, so an image built by hand
     for testing is used the way a pulled one is.
+
+    ``progress``, when given, is told how far a pull has got as it goes -- a
+    first pull can be gigabytes -- and last of all that it has finished. It is
+    never called for an image that is already here.
     """
     import docker
 
@@ -260,10 +446,31 @@ def resolve_image(client, image: str):
     errors = []
     for name in names:
         try:
-            return name, client.images.pull(name)
+            if progress is None:
+                return name, client.images.pull(name)
+            _pull_reporting(client, name, progress)
+            return name, client.images.get(name)
+        except _ReporterFailed as e:
+            # Not this name's failure, and no reason to try another.
+            raise e.__cause__
         except Exception as e:
             errors.append("%s: %s" % (name, e))
     raise ContainerUnavailable("Cannot get an image for '%s': %s" % (image, "; ".join(errors)))
+
+
+def ensure_image(image: str, client=None, progress: Optional[Callable[[PullProgress], None]] = None) -> str:
+    """Have ``image`` on the daemon before anything is started from it; the reference that will run.
+
+    For a caller that wants the download done -- and seen -- as a step of its
+    own, ahead of `acquire`, which then finds the image here. See
+    `resolve_image` for ``progress``.
+    """
+    import docker
+
+    if client is None:
+        client = docker.from_env()
+    reference, _image = resolve_image(client, image, progress)
+    return reference
 
 
 def _env_list_to_dict(entries) -> Dict[str, str]:

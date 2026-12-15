@@ -128,6 +128,13 @@ class FakeDocker:
         self.exit_code = 0
         self.stderr = ""
         self.refuse = None
+        # What a pull of an image this machine lacks reports, in order; empty
+        # for an image that is already here, which reports nothing.
+        self.pull_reports = []
+        # Why the image cannot be had, if it cannot.
+        self.refuse_image = None
+        # What was asked of the daemon, in order: 'image' and 'container'.
+        self.asked = []
         # Where the daemon has this machine's directories (see
         # 'external._mount_sources'): None for an ordinary host.
         self.sources = None
@@ -136,13 +143,26 @@ class FakeDocker:
         from partcad_utils import containers
 
         monkeypatch.setattr(external, "_docker_available", lambda: self.available)
+        monkeypatch.setattr(containers, "ensure_image", self.ensure_image)
         monkeypatch.setattr(containers, "acquire", self.acquire)
         monkeypatch.setattr(external, "_mount_sources", lambda reference, python: self.sources)
         return self
 
+    def ensure_image(self, image, client=None, progress=None):
+        from partcad_utils import containers
+
+        self.asked.append(("image", image))
+        if self.refuse_image:
+            raise containers.ContainerUnavailable(self.refuse_image)
+        for report in self.pull_reports:
+            if progress is not None:
+                progress(report)
+        return image
+
     def acquire(self, spec, client=None, ping=None):
         from partcad_utils import containers
 
+        self.asked.append(("container", spec.image))
         if self.refuse:
             raise containers.ContainerUnavailable(self.refuse)
         self.specs.append(spec)
@@ -370,6 +390,170 @@ def test_an_application_that_exits_unhappily_is_not_a_failure_to_open(part, dock
     docker.exit_code = 1
     result = external.open_file(str(part), use_docker=True)
     assert result.method == "docker"
+
+
+def test_but_how_it_exited_is_said_with_the_end_of_what_it_printed(part, docker):
+    """A window that never appeared has no other account of itself: nothing else kept its output."""
+    docker.exit_code = 1
+    docker.stderr = "".join("line %d\n" % n for n in range(40)) + "cannot open display: :0\n"
+    result = external.open_file(str(part), use_docker=True)
+    assert result.exit_code == 1
+    assert "FreeCAD exited with status 1." in result.detail
+    assert "cannot open display: :0" in result.detail
+    # The end of it, not all of it.
+    assert "line 39" in result.detail and "line 0\n" not in result.detail
+
+
+# ---------------------------------------------------------------------------
+# What was tried, for whoever has to say so when it fails
+# ---------------------------------------------------------------------------
+
+
+def test_the_attempt_names_the_local_installation_it_ran(monkeypatch, spawned, part):
+    _installed(monkeypatch, "freecad")
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), attempt=attempt)
+    assert (attempt.method, attempt.runner) == ("native", "/usr/bin/freecad")
+    assert attempt.command == ["/usr/bin/freecad", str(part)]
+    assert attempt.summary() == "PartCAD tried to run FreeCAD installed on this machine (/usr/bin/freecad)."
+    # And the progress lines say it too, as it happens: the editor shows them.
+    assert any("installed on this machine (/usr/bin/freecad)" in step for step in attempt.steps)
+
+
+def test_the_attempt_names_the_container_and_its_image(part, docker):
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), use_docker=True, image="freecad/freecad:weekly", attempt=attempt)
+    assert (attempt.method, attempt.runner) == ("docker", "freecad/freecad:weekly")
+    assert attempt.container == "partcad-open-freecad-test-000000000000"
+    assert attempt.command[-1] == str(part)
+    assert attempt.summary() == (
+        "FreeCAD is not installed on this machine, so PartCAD tried to run it in the "
+        "'partcad-open-freecad-test-000000000000' container from the image freecad/freecad:weekly."
+    )
+    assert attempt.steps[0] == "FreeCAD is not installed on this machine, so PartCAD runs it in a container."
+
+
+def test_a_container_that_would_not_start_is_still_known_to_have_been_tried(part, docker):
+    """The case the attempt is for: the error alone does not say a container was involved."""
+    docker.refuse = "pull access denied for freecad/freecad"
+    attempt = external.OpenAttempt()
+    with pytest.raises(external.ExternalToolError, match="pull access denied"):
+        external.open_file(str(part), use_docker=True, attempt=attempt)
+    assert attempt.method == "docker"
+    assert attempt.container is None
+    assert attempt.summary().startswith("FreeCAD is not installed on this machine, so PartCAD tried to run it in a ")
+    assert attempt.to_dict()["attempted"] == attempt.summary()
+
+
+def _pulled(image, fraction, finished=False):
+    from partcad_utils import containers
+
+    megabyte = 1024 * 1024
+    return containers.PullProgress(
+        image=image,
+        downloaded=int(fraction * 740) * megabyte,
+        total=740 * megabyte,
+        layers=2,
+        fraction=fraction,
+        finished=finished,
+    )
+
+
+def test_the_image_is_fetched_before_anything_is_started_from_it(part, docker):
+    """A first pull takes minutes; done inside starting the container, it looked like a container that hung."""
+    external.open_file(str(part), use_docker=True, image="freecad/freecad:weekly")
+    assert docker.asked == [("image", "freecad/freecad:weekly"), ("container", "freecad/freecad:weekly")]
+
+
+def test_a_download_is_said_as_steps_and_reported_as_it_goes(part, docker):
+    docker.pull_reports = [_pulled("freecad/freecad:weekly", 0.25), _pulled("freecad/freecad:weekly", 1.0, True)]
+    seen = []
+    attempt = external.OpenAttempt()
+    external.open_file(
+        str(part), use_docker=True, image="freecad/freecad:weekly", attempt=attempt, download=seen.append
+    )
+    assert [status.fraction for status in seen] == [0.25, 1.0]
+    downloading = [step for step in attempt.steps if "image freecad/freecad:weekly" in step]
+    assert downloading[0] == (
+        "Downloading the image freecad/freecad:weekly for FreeCAD; the first time takes a while..."
+    )
+    # With its size: what a plain log has besides a percentage every tenth.
+    assert downloading[1].startswith("Downloaded the image freecad/freecad:weekly (740 MB) in ")
+    # Before the container is started, which is the step that names it.
+    assert attempt.steps.index(downloading[1]) < next(
+        i for i, step in enumerate(attempt.steps) if step.startswith("Starting the container")
+    )
+
+
+def test_an_image_already_here_says_nothing_about_downloading(part, docker):
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), use_docker=True, attempt=attempt)
+    assert not any("Download" in step for step in attempt.steps)
+
+
+def test_an_image_that_cannot_be_had_is_a_reason_and_starts_nothing(part, docker):
+    docker.refuse_image = "Cannot get an image for 'freecad/freecad': pull access denied"
+    attempt = external.OpenAttempt()
+    with pytest.raises(external.ExternalToolError, match="pull access denied"):
+        external.open_file(str(part), use_docker=True, image="freecad/freecad", attempt=attempt)
+    assert docker.specs == []
+    assert attempt.method == "docker"
+
+
+def test_a_refusal_before_either_route_names_none(part):
+    attempt = external.OpenAttempt()
+    with pytest.raises(external.ExternalToolError):
+        external.open_file(str(part), attempt=attempt)
+    assert attempt.method is None
+    assert attempt.summary() is None
+
+
+def test_progress_is_recorded_whether_or_not_anybody_is_listening(monkeypatch, spawned, part):
+    _installed(monkeypatch, "freecad")
+    said = []
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), log=said.append, attempt=attempt)
+    assert said == attempt.steps and said
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX quoting")
+def test_the_command_to_run_by_hand_survives_a_space_in_a_path(monkeypatch, spawned, tmp_path):
+    """Pasted into a shell, an unquoted path with a space is two arguments: a different command."""
+    (tmp_path / "partcad.yaml").write_text("name: test\n")
+    part = tmp_path / "my part.step"
+    part.write_text("ISO-10303-21;\n")
+    _installed(monkeypatch, "freecad")
+    spawned.returncode = 1
+    result = external.open_file(str(part), tool="freecad")
+    assert "'%s'" % part in result.detail
+
+
+def test_each_name_whose_download_starts_is_said(part, docker):
+    """The first name tried can fail part of the way; the next one is a download of its own."""
+    docker.pull_reports = [
+        _pulled("freecad/freecad:weekly-amd64", 0.3),
+        external.containers.PullProgress(image="freecad/freecad:weekly-amd64", fraction=0.3, failed=True),
+        _pulled("freecad/freecad:weekly", 1.0, True),
+    ]
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), use_docker=True, image="freecad/freecad:weekly", attempt=attempt)
+    said = [step for step in attempt.steps if step.startswith("Downloading the image")]
+    assert said == [
+        "Downloading the image freecad/freecad:weekly-amd64 for FreeCAD; the first time takes a while...",
+        "Downloading the image freecad/freecad:weekly for FreeCAD; the first time takes a while...",
+    ]
+
+
+def test_a_local_application_that_fails_as_it_starts_is_not_taken_for_a_hand_off(monkeypatch, spawned, part):
+    """A copy handing the file to another exits cleanly; one exiting unhappily at once most likely crashed."""
+    _installed(monkeypatch, "freecad")
+    spawned.returncode = 127
+    result = external.open_file(str(part), tool="freecad")
+    assert result.exit_code == 127
+    assert "exited with status 127" in result.detail
+    assert "failed to start" in result.detail
+    assert "/usr/bin/freecad " + str(part) in result.detail
+    assert "returned at once" not in result.detail
 
 
 # ---------------------------------------------------------------------------

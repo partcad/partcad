@@ -8,6 +8,7 @@
 # Licensed under Apache License, Version 2.0.
 
 import atexit
+import contextvars
 import logging
 import threading
 import time
@@ -212,6 +213,10 @@ def default_process_end(self_ops, op: str, package: str, item: str = None):
 
 
 def default_action_start(self_ops, op: str, package: str, item: str | None = None):
+    # Counted afresh: a report that came in just after an action of the same
+    # name ended would otherwise leave the tenth it reached, and every report of
+    # this one below it would be taken for one already said.
+    forget_progress(op, package, item)
     if item is None:
         debug("Starting action: %s: %s" % (op, package))
     else:
@@ -219,10 +224,54 @@ def default_action_start(self_ops, op: str, package: str, item: str | None = Non
 
 
 def default_action_end(self_ops, op: str, package: str, item: str = None):
+    forget_progress(op, package, item)
     if item is None:
         debug("Finished action: %s: %s" % (op, package))
     else:
         debug("Finished action: %s: %s: %s" % (op, package, item))
+
+
+# The tenth of the way each running action last said it had reached, in a plain
+# log (see 'default_action_progress'), by (op, package, item).
+_progress_lock = threading.Lock()
+_progress_said: dict = {}
+
+
+def default_action_progress(self_ops, op: str, package: str, item: str | None, fraction: float):
+    """How far an action has got, in a plain log: a line each time it passes another tenth of the way.
+
+    ``PROGRESS: <op>: <package>[: <item>]: <percent>%`` -- the shape of the
+    ``DONE`` line the same action ends with. Every tenth rather than every
+    report: a report can come several times a second, and a plain log is read
+    after the fact, by a person or an agent, for where the time went. The ANSI
+    footer, which redraws in place, shows every one (see
+    'partcad_utils.logging_ansi_terminal').
+    """
+    tenth = int(_clamped(fraction) * 10)
+    key = (op, package, item)
+    with _progress_lock:
+        said = _progress_said.get(key)
+        if said is not None and tenth <= said:
+            return
+        _progress_said[key] = tenth
+    percent = round(_clamped(fraction) * 100)
+    if item is None:
+        info("PROGRESS: %s: %s: %d%%" % (op, package, percent))
+    else:
+        info("PROGRESS: %s: %s: %s: %d%%" % (op, package, item, percent))
+
+
+def forget_progress(op: str, package: str, item: str | None = None) -> None:
+    """Drop what 'default_action_progress' kept about an action, which has ended."""
+    with _progress_lock:
+        _progress_said.pop((op, package, item), None)
+
+
+def _clamped(fraction) -> float:
+    try:
+        return min(1.0, max(0.0, float(fraction)))
+    except (TypeError, ValueError):
+        return 0.0
 
 
 # The window a long, silent stretch of work is open for -- an object's declared
@@ -243,6 +292,7 @@ class Ops:
     process_end = default_process_end
     action_start = default_action_start
     action_end = default_action_end
+    action_progress = default_action_progress
     timeout_start = default_timeout_start
     timeout_end = default_timeout_end
 
@@ -290,7 +340,7 @@ class Process(object):
         self.span_ctx_mgr = None
 
     async def __aenter__(self):
-        self.__enter__()
+        return self.__enter__()
 
     def __enter__(self):
 
@@ -312,6 +362,7 @@ class Process(object):
         else:
             error("Nested process is detected. Status reporting is invalid.")
             self.succeeded = False
+        return self
 
     async def __aexit__(self, *args):
         self.__exit__(*args)
@@ -320,9 +371,31 @@ class Process(object):
 
         if self.succeeded:
             process_lock.release()
+            # Said before the end marker rather than after it: a renderer that
+            # draws a footer waits for that marker to be drawn before the
+            # command goes on (see 'logging_ansi_terminal.ansi_process_end'), and
+            # a line logged after it could come out after the command's result.
+            _done(info, self.op, self.package, self.item, self.start)
             ops.process_end(self.op, self.package, self.item)
             self.span_ctx_mgr.__exit__(*_args)
-            _done(info, self.op, self.package, self.item, self.start)
+
+
+# The innermost action open in this context, which 'progress' reports for.
+_current_action: contextvars.ContextVar = contextvars.ContextVar("partcad_current_action", default=None)
+
+
+def progress(fraction: float) -> None:
+    """Say how far the action open in this context has got, from 0 to 1; nothing when none is.
+
+    For code that does the work but did not open the action -- a download
+    inside a step that is someone else's -- and so has no `Action` to call
+    `Action.progress` on. The ANSI footer shows it as ``[42%]`` on that
+    action's line, and a plain log as a ``PROGRESS`` line every tenth of the
+    way.
+    """
+    action = _current_action.get()
+    if action is not None:
+        action.progress(fraction)
 
 
 class Action(object):
@@ -337,6 +410,8 @@ class Action(object):
         self.package = package
         self.span_ctx_mgr = None
         self.start = 0.0
+        # The action that was current before this one, put back when it ends.
+        self._outer = None
 
         if extra:
             self.item = item + " : " + extra
@@ -344,7 +419,7 @@ class Action(object):
             self.item = item
 
     async def __aenter__(self):
-        self.__enter__()
+        return self.__enter__()
 
     def __enter__(self):
         attributes = {
@@ -360,11 +435,22 @@ class Action(object):
         self.span_ctx_mgr.__enter__()
         self.start = time.time()
         ops.action_start(self.op, self.package, self.item)
+        self._outer = _current_action.get()
+        _current_action.set(self)
+        return self
+
+    def progress(self, fraction: float) -> None:
+        """Say how far this action has got, from 0 to 1: ``[42%]`` on its line of the ANSI footer."""
+        ops.action_progress(self.op, self.package, self.item, _clamped(fraction))
 
     async def __aexit__(self, *args):
         self.__exit__(*args)
 
     def __exit__(self, *args):
+        # Set rather than reset with a token: an action is ended where it was
+        # started, but a token from another context would raise, here, in the
+        # middle of ending it.
+        _current_action.set(self._outer)
         ops.action_end(self.op, self.package, self.item)
         self.span_ctx_mgr.__exit__(*args)
         _done(debug, self.op, self.package, self.item, self.start)

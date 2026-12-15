@@ -41,6 +41,30 @@ def plain_output_requested(args) -> bool:
     return ansi.plain_requested()
 
 
+def stdout_is_a_document(args) -> bool:
+    """Whether this command line writes one document to standard output, which no log line may land in.
+
+    ``pc ide open --json``, and ``pc open --json`` by its old name: standard
+    output is one JSON object. The ANSI renderer draws on standard output, and
+    what the root callback says before the subcommand runs -- the warnings held
+    until there is a renderer -- comes before the subcommand could say
+    otherwise. So it is read off the arguments as given, like
+    'plain_output_requested', and the whole command logs plain lines on stderr.
+
+    A ``--`` ends the options of the command it is given to and no other: one
+    before ``open`` is the root's, and open's own options still follow it
+    (``pc --threads-max 1 -- ide open --json``); only one after ``open`` makes
+    a ``--json`` behind it an argument.
+    """
+    words = list(args)
+    if "open" not in words:
+        return False
+    after = words[words.index("open") + 1 :]
+    if "--" in after:
+        after = after[: after.index("--")]
+    return "--json" in after
+
+
 class Loader(click.RichGroup):
     COMMANDS_FOLDER_PATH = "commands"
     COMMANDS_PACKAGE_NAME = "commands"
@@ -49,6 +73,10 @@ class Loader(click.RichGroup):
     # '_generate_rich_help_config', which rich-click calls for an error raised
     # where no context is current any more -- a usage error, "Aborted.".
     _plain = False
+    # Whether that invocation writes a document to standard output (see
+    # 'stdout_is_a_document'). Read by the root callback, which picks the log
+    # renderer.
+    document_on_stdout = False
 
     def main(self, args=None, prog_name=None, complete_var=None, standalone_mode=True, **extra):
         # Before anything is written, and '--help' is written while click parses:
@@ -66,6 +94,8 @@ class Loader(click.RichGroup):
             extra.setdefault("color", False)
             extra.setdefault("rich_help_config", dict(PLAIN_HELP_CONFIG))
         before, self._plain = self._plain, plain
+        document_before = self.document_on_stdout
+        self.document_on_stdout = stdout_is_a_document(sys.argv[1:] if args is None else args)
         try:
             return super().main(args, prog_name, complete_var, standalone_mode, **extra)
         except SystemExit as e:
@@ -84,6 +114,7 @@ class Loader(click.RichGroup):
             raise SystemExit(1) from None
         finally:
             self._plain = before
+            self.document_on_stdout = document_before
 
     def _generate_rich_help_config(self):
         config = super()._generate_rich_help_config()

@@ -29,6 +29,7 @@ import { Disposable } from 'vscode';
 import { createMessageConnection, MessageConnection } from 'vscode-jsonrpc/node';
 
 import { RequestCancelledError } from './cancellation';
+import { downloadOf, ImageDownload, OpenFailed, OpenOutcome, readOpenAnswer, stepOf } from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
 import { traceError, traceInfo } from './log/logging';
 import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } from './staging';
@@ -499,6 +500,12 @@ class JsonRpcBackend implements PartcadBackend {
      * CAD work. That is its connection, not this one, and it is a conversion
      * rather than an opening: the window still belongs to the machine the
      * command ran on.
+     *
+     * `onStep` is told each thing `pc ide open` says it is doing, as it does it
+     * -- which route it took above all, the application installed here or a
+     * container -- and a failure is thrown as an `OpenFailed` carrying all of
+     * it (see `externalOpen.ts`). `onDownload` is told how far the download of
+     * a container's image has got, while it runs.
      */
     private async openExternal(arg: {
         path?: string;
@@ -506,13 +513,9 @@ class JsonRpcBackend implements PartcadBackend {
         type?: string;
         kind?: string;
         signal?: AbortSignal;
-    }): Promise<{
-        detail: string;
-        method: string;
-        changed?: boolean;
-        writtenBack?: string | null;
-        edited?: string | null;
-    }> {
+        onStep?: (step: string) => void;
+        onDownload?: (download: ImageDownload) => void;
+    }): Promise<OpenOutcome> {
         const config = vscode.workspace.getConfiguration('partcad');
         const image = (config.get<string>('open.dockerImage') ?? '').trim();
         const args = [
@@ -534,33 +537,42 @@ class JsonRpcBackend implements PartcadBackend {
             arg?.path ?? '',
             '--json',
         ];
-        const stdout = await runCli(this.cliPath, args, this.cwd, this.outputChannel, undefined, {
+        const steps: string[] = [];
+        const run = await runCliCapturing(this.cliPath, args, this.cwd, this.outputChannel, undefined, {
             // The reason for a failure is in the JSON -- which X server to
             // install, how to allow a container -- and it is the whole answer.
             // Rejecting on the exit code would throw it away and leave the user
             // with "the command failed".
             allowFailure: true,
             signal: arg?.signal,
+            onStderrLine: (line) => {
+                const step = stepOf(line);
+                if (step !== undefined) {
+                    steps.push(step);
+                    arg?.onStep?.(step);
+                    return;
+                }
+                const download = downloadOf(line);
+                if (download !== undefined) {
+                    arg?.onDownload?.(download);
+                }
+            },
         });
-        let parsed: any;
         try {
-            parsed = JSON.parse(stdout);
-        } catch {
-            // Nothing parseable on stdout: a `pc` too old to know the command
-            // says so on stderr and prints nothing here. Reporting that beats
-            // showing the user a JSON parser error.
-            throw new Error('This PartCAD cannot open files in other applications; update PartCAD and try again.');
+            return readOpenAnswer({ ...run, steps });
+        } catch (e) {
+            if (e instanceof OpenFailed) {
+                // In the log as well as on screen: a notification is gone once
+                // it is dismissed, and this is what somebody asks for afterwards.
+                const failure = e.failure;
+                this.outputChannel.error(
+                    [`pc ide open ${arg?.path ?? ''} failed: ${failure.error}`, failure.attempted ?? '']
+                        .filter((line) => line)
+                        .join('\n'),
+                );
+            }
+            throw e;
         }
-        if (!parsed?.ok) {
-            throw new Error(parsed?.error ?? 'PartCAD could not open the file.');
-        }
-        return {
-            detail: parsed.detail ?? '',
-            method: parsed.method ?? '',
-            changed: parsed.changed,
-            writtenBack: parsed.writtenBack,
-            edited: parsed.edited,
-        };
     }
 
     /**
@@ -1194,6 +1206,36 @@ function runCli(
     env?: NodeJS.ProcessEnv,
     options?: { stdin?: string; allowFailure?: boolean; signal?: AbortSignal },
 ): Promise<string> {
+    return runCliCapturing(cliPath, args, cwd, outputChannel, env, options).then((run) => run.stdout);
+}
+
+/** How a `pc` run ended: what it printed, and its exit status (or why it never ran). */
+interface CliRun {
+    stdout: string;
+    stderr: string;
+    /** The exit status, or an error code such as `ENOENT` when it never ran; null for a clean exit. */
+    status: number | string | null;
+}
+
+/**
+ * `runCli`, keeping standard error and the exit status for a caller that reports them.
+ *
+ * `onStderrLine` is called with each line of standard error as it arrives, for
+ * a command that says what it is doing while it runs (`pc ide open`).
+ */
+function runCliCapturing(
+    cliPath: string | undefined,
+    args: string[],
+    cwd: string,
+    outputChannel: vscode.LogOutputChannel,
+    env?: NodeJS.ProcessEnv,
+    options?: {
+        stdin?: string;
+        allowFailure?: boolean;
+        signal?: AbortSignal;
+        onStderrLine?: (line: string) => void;
+    },
+): Promise<CliRun> {
     return new Promise((resolve, reject) => {
         if (!cliPath) {
             reject(new Error('no `pc` executable beside the PartCAD service'));
@@ -1218,9 +1260,27 @@ function runCli(
                     reject(new CliFailed(`pc ${args.join(' ')} failed: ${err.message}: ${stderr}`, err.code, stderr));
                     return;
                 }
-                resolve(stdout);
+                resolve({ stdout, stderr, status: err ? (err.code ?? err.signal ?? null) : null });
             },
         );
+        const onLine = options?.onStderrLine;
+        if (onLine && proc.stderr) {
+            // Beside execFile's own buffering, which the callback above still gets whole.
+            let partial = '';
+            proc.stderr.setEncoding('utf8');
+            proc.stderr.on('data', (chunk: string) => {
+                const lines = (partial + chunk).split(/\r?\n/);
+                partial = lines.pop() ?? '';
+                for (const line of lines) {
+                    onLine(line);
+                }
+            });
+            proc.stderr.on('end', () => {
+                if (partial) {
+                    onLine(partial);
+                }
+            });
+        }
         // Always closed, with the content when there is any. `pc` never prompts,
         // so a child left holding an open stdin would only ever be one that
         // cannot tell "nothing yet" from "nothing at all".

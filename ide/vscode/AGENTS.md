@@ -1385,10 +1385,43 @@ client has. So the finding of the application, the container and the X forwardin
 and nothing here reimplements them; what stays in TypeScript is the menu, the setting, and showing the failure.
 
 The failure is the interesting half. `pc ide open` prints its reason as JSON *and* exits non-zero, so
-`JsonRpcBackend.openExternal` reads the JSON with `allowFailure` and throws the message as it came --
-`PartcadExplorer.openWith` shows it verbatim in the error dialog's detail. That message is the answer the user
+`JsonRpcBackend.openExternal` reads the JSON with `allowFailure` and throws it as an `OpenFailed`
+(`src/common/externalOpen.ts`) carrying the message as it came and what was being tried when it came: `method`
+(`native`, `docker`, or `null` before either was chosen), `attempted` (the same as a sentence), the command, the
+container, every step, `pc`'s exit status and the end of its standard error. That message is the answer the user
 needs (which X server to install and what to allow, or how to let PartCAD use a container); replacing it with
-"the command failed" would throw away the whole point of the command.
+"the command failed" would throw away the whole point of the command. And the attempt is the other half: the
+reason alone often does not say whether it was the local installation or a container that failed, which is the
+first thing anybody looking into it has to know.
+
+`PartcadExplorer.openWith` puts both **in the notification's text** (`failureReport` in `editingBanner.ts`):
+`Could not open '<object>' in <application>. <attempted> <reason>`, as one paragraph, with **Show Details** (a
+modal dialog, which keeps line breaks) and **Copy Details** for everything else. Not in a dialog's `detail`: VS
+Code renders `detail` only for a *modal* message, so a notification passing it shows the title and nothing else --
+which is how the reason used to vanish and leave a bare "Could not open". A `pc` that printed no JSON at all is
+reported with its exit status and its standard error rather than as "update PartCAD", which is said only when
+that standard error is click's "No such command".
+
+While the application is open, the banner lists **What PartCAD did**. `pc ide open --json` writes each progress
+line to standard error as it happens, as `{"step": "..."}` -- standard error, because standard output has to stay
+the one object an older extension parses, and an older extension appends standard error to its log, where a line
+more is harmless -- and `runCliCapturing` hands each line to `stepOf` as it arrives. The banner is a webview, so
+the steps are posted to it, and posted again when it says `ready`, in case one came before it could listen. A `pc`
+from before this says no steps, and the banner then shows only the first one, which the extension writes itself.
+
+The banner and the commands it pauses are released *before* any message is shown, not after: a message with
+buttons stays until somebody answers it, and "Open in" refuses a second object while the first is open.
+
+**The download of a container's image has a notification of its own** (`showImageDownload` in
+`editingBanner.ts`). `pc ide open` fetches the image as a step before anything is started from it
+(`partcad_client.external._fetch_image`, through `partcad_utils.containers.ensure_image`, which watches the pull
+stream rather than calling `images.pull`), and while it downloads writes `{"download": {...}}` lines to standard
+error beside the steps (`downloadOf`). They are drawn as a *second* notification, not as the "Editing" one's bar,
+because a notification's bar cannot go back to spinning once it has been given a percentage, and that one spins
+for as long as somebody is editing; this one fills and goes when the last report says `finished`. Cancelling it
+aborts `pc ide open` like Stop waiting does, and the message then says the application was never started
+(`stoppedMessage`) rather than that it is still open. Nothing is shown for an image already here: the stream
+reports nothing until it has a layer to fetch.
 
 What is handed over is `config.item_path`, not the item's `itemPath`. The tree sets `itemPath` only for the
 types this editor can *edit* -- the scripts -- so a STEP or BREP part, which is exactly what another CAD

@@ -44,6 +44,12 @@ def opened(monkeypatch):
         def __init__(self):
             self.calls = []
             self.error = None
+            # What the opener says it is doing, and which route it takes, before
+            # it returns or raises -- as the real one does through `attempt`.
+            self.steps = []
+            self.method = None
+            # How far an image's download gets, reported before the opening.
+            self.pulls = []
             self.result = external.OpenResult(
                 tool="freecad",
                 method="native",
@@ -62,6 +68,8 @@ def opened(monkeypatch):
             object_type=None,
             transcode=None,
             object_kind=None,
+            attempt=None,
+            download=None,
         ):
             self.calls.append(
                 {
@@ -73,8 +81,20 @@ def opened(monkeypatch):
                     "object_type": object_type,
                     "object_kind": object_kind,
                     "transcode": transcode,
+                    "attempt": attempt,
+                    "download": download,
                 }
             )
+            for status in self.pulls:
+                download(status)
+            attempt.application = "FreeCAD"
+            for step in self.steps:
+                attempt.steps.append(step)
+                if log is not None:
+                    log(step)
+            if self.method == "docker":
+                attempt.method, attempt.runner, attempt.container = "docker", "freecad/freecad", "partcad-open-x"
+                attempt.command = ["/usr/bin/freecad", "/w/cube.step"]
             if self.error:
                 raise self.error
             return self.result
@@ -103,6 +123,8 @@ def test_the_options_reach_the_opener(click_runner: Iterator[CliRunner], opened)
             "object_type": None,
             "object_kind": "part",
             "transcode": opened.calls[0]["transcode"],
+            "attempt": opened.calls[0]["attempt"],
+            "download": opened.calls[0]["download"],
         }
     ]
 
@@ -121,7 +143,7 @@ def test_what_happened_is_reported(click_runner: Iterator[CliRunner], opened) ->
 def test_json_reports_what_happened_in_full(click_runner: Iterator[CliRunner], opened) -> None:
     result = _invoke(click_runner, "--json", "x.step")
     assert result.exit_code == 0
-    assert json.loads(result.output) == {
+    assert json.loads(result.stdout) == {
         "ok": True,
         "tool": "freecad",
         "method": "native",
@@ -132,6 +154,8 @@ def test_json_reports_what_happened_in_full(click_runner: Iterator[CliRunner], o
         "changed": False,
         "writtenBack": None,
         "edited": None,
+        "exitCode": None,
+        "steps": [],
     }
 
 
@@ -139,7 +163,7 @@ def test_json_says_where_an_edit_went(click_runner: Iterator[CliRunner], opened)
     # What the editor turns into its one sentence when the application closes.
     opened.result.changed = True
     opened.result.written_back = "/w/cube.step"
-    reported = json.loads(_invoke(click_runner, "--json", "x.step").output)
+    reported = json.loads(_invoke(click_runner, "--json", "x.step").stdout)
     assert (reported["changed"], reported["writtenBack"], reported["edited"]) == (True, "/w/cube.step", None)
 
 
@@ -162,11 +186,151 @@ def test_an_edit_that_had_nowhere_to_go_says_where_it_is(click_runner: Iterator[
     assert "cube.py" in output
 
 
-def test_json_stays_silent_about_progress(click_runner: Iterator[CliRunner], opened) -> None:
-    # The caller parses stdout; progress lines would be in the way of the one
-    # thing it is there to read.
+def test_json_keeps_progress_off_stdout(click_runner: Iterator[CliRunner], opened) -> None:
+    """The caller parses stdout as one document; a progress line there would break it.
+
+    An editor from before progress was reported reads stdout that way, so it
+    has to stay one object whatever else is said.
+    """
+    opened.steps = ["Opening /w/cube.step in FreeCAD, installed on this machine (/usr/bin/freecad)."]
+    result = _invoke(click_runner, "--json", "x.step")
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["ok"] is True
+
+
+def test_json_reports_progress_on_stderr_as_it_happens(click_runner: Iterator[CliRunner], opened) -> None:
+    """What the editor shows while the application is open: which route PartCAD took.
+
+    One JSON object per line, among whatever else stderr carries (a conversion
+    logs there), so a reader can pick them out.
+    """
+    opened.steps = [
+        "FreeCAD is not installed on this machine, so PartCAD runs it in a container.",
+        "Starting the container for FreeCAD (freecad/freecad)...",
+    ]
+    result = _invoke(click_runner, "--json", "x.step")
+    said = [json.loads(line) for line in result.stderr.splitlines() if line.startswith("{")]
+    assert said == [{"step": step} for step in opened.steps]
+    # And the whole trail again with the result, for whoever reads only that.
+    assert json.loads(result.stdout)["steps"] == opened.steps
+
+
+def _pull(fraction, finished=False):
+    from partcad_utils import containers
+
+    megabyte = 1024 * 1024
+    return containers.PullProgress(
+        image="linuxserver/freecad:latest",
+        downloaded=int(fraction * 700) * megabyte,
+        total=700 * megabyte,
+        layers=4,
+        layers_done=4 if finished else 1,
+        fraction=fraction,
+        finished=finished,
+    )
+
+
+def test_json_reports_an_image_download_on_stderr_as_it_goes(click_runner: Iterator[CliRunner], opened) -> None:
+    """What the editor draws its progress bar from, while there is no result yet."""
+    opened.pulls = [_pull(0.25), _pull(1.0, finished=True)]
+    result = _invoke(click_runner, "--json", "x.step")
+    reported = [json.loads(line)["download"] for line in result.stderr.splitlines() if line.startswith('{"download"')]
+    assert [(d["fraction"], d["finished"]) for d in reported] == [(0.25, False), (1.0, True)]
+    assert reported[0]["image"] == "linuxserver/freecad:latest"
+    assert reported[0]["total"] == 700 * 1024 * 1024
+    assert json.loads(result.stdout)["ok"] is True
+
+
+@pytest.fixture
+def marked(monkeypatch):
+    """The process and action markers the command opens, in order, as the ANSI footer would be told them."""
+    from partcad_utils import logging as pc_logging
+
+    told = []
+    for name in ("process_start", "process_end", "action_start", "action_end"):
+        monkeypatch.setattr(
+            pc_logging.ops,
+            name,
+            (lambda kind: lambda op, package, item=None: told.append((kind, op, package, item)))(name),
+        )
+    monkeypatch.setattr(
+        pc_logging.ops,
+        "action_progress",
+        lambda op, package, item, fraction: told.append(("action_progress", op, round(fraction, 2))),
+    )
+    return told
+
+
+def test_without_json_it_is_an_open_process_with_a_download_action(
+    click_runner: Iterator[CliRunner], opened, marked
+) -> None:
+    """What a terminal draws as its footer: `[Download] [15%] linuxserver/freecad:latest` under "Open"."""
+    opened.pulls = [_pull(0.01), _pull(0.15), _pull(1.0, finished=True)]
+    result = _invoke(click_runner, "--with", "freecad", "x.step")
+    assert result.exit_code == 0, result.output
+    assert marked == [
+        ("process_start", "Open", "x.step", "freecad"),
+        ("action_start", "Download", "linuxserver/freecad:latest", None),
+        ("action_progress", "Download", 0.01),
+        ("action_progress", "Download", 0.15),
+        ("action_progress", "Download", 1.0),
+        ("action_end", "Download", "linuxserver/freecad:latest", None),
+        ("process_end", "Open", "x.step", "freecad"),
+    ]
+
+
+def test_the_process_lasts_until_the_application_has_closed(
+    click_runner: Iterator[CliRunner], opened, marked, monkeypatch
+) -> None:
+    """Open, and not ended, while the opener -- which waits for the application -- runs."""
+    seen_while_open = []
+
+    def open_file(path, **kwargs):
+        seen_while_open.append([kind for kind, *_ in marked])
+        return opened.result
+
+    monkeypatch.setattr(external, "open_file", open_file)
+    _invoke(click_runner, "x.step")
+    assert seen_while_open == [["process_start"]]
+    assert [kind for kind, *_ in marked] == ["process_start", "process_end"]
+
+
+def test_a_download_that_never_finished_is_ended_with_the_process(
+    click_runner: Iterator[CliRunner], opened, marked
+) -> None:
+    opened.pulls = [_pull(0.4)]
+    opened.error = external.ExternalToolError("pull access denied")
+    result = _invoke(click_runner, "x.step")
+    assert result.exit_code != 0
+    assert [kind for kind, *_ in marked][-2:] == ["action_end", "process_end"]
+
+
+def test_under_json_nothing_is_drawn(click_runner: Iterator[CliRunner], opened, marked) -> None:
+    """The footer is written to stdout, which is the JSON object's."""
+    opened.pulls = [_pull(0.5), _pull(1.0, finished=True)]
     _invoke(click_runner, "--json", "x.step")
-    assert opened.calls[0]["log"] is None
+    assert marked == []
+
+
+def test_without_ansi_a_download_is_a_progress_line_per_tenth(click_runner: Iterator[CliRunner], opened) -> None:
+    opened.pulls = [_pull(0.01), _pull(0.02), _pull(0.15), _pull(0.16), _pull(1.0, finished=True)]
+    result = _invoke(click_runner, "x.step")
+    said = [line.split("INFO:partcad:", 1)[1] for line in result.stderr.splitlines() if "PROGRESS:" in line]
+    assert said == [
+        "PROGRESS: Download: linuxserver/freecad:latest: 1%",
+        "PROGRESS: Download: linuxserver/freecad:latest: 15%",
+        "PROGRESS: Download: linuxserver/freecad:latest: 100%",
+    ]
+    # And the process it was part of ends in its DONE line, as every one does.
+    assert "DONE: Open: x.step: freecad: " in result.stderr
+
+
+def test_without_json_each_step_is_a_log_line(click_runner: Iterator[CliRunner], opened) -> None:
+    """A log line, because nothing else may write to a terminal while its footer is drawn."""
+    opened.steps = ["Opening /w/cube.step in FreeCAD, installed on this machine (/usr/bin/freecad)."]
+    result = _invoke(click_runner, "x.step")
+    assert "INFO:partcad:Opening /w/cube.step in FreeCAD, installed on this machine" in result.stderr
+    assert '{"step"' not in result.output
 
 
 def test_a_failure_is_an_error_with_the_reason(click_runner: Iterator[CliRunner], opened) -> None:
@@ -180,9 +344,59 @@ def test_a_failure_keeps_its_message_under_json(click_runner: Iterator[CliRunner
     opened.error = external.ExternalToolError("Install XQuartz (https://www.xquartz.org/)")
     result = _invoke(click_runner, "--json", "x.step")
     assert result.exit_code == 1
-    reported = json.loads(result.output)
+    reported = json.loads(result.stdout)
     assert reported["ok"] is False
     assert "XQuartz" in reported["error"]
+
+
+def test_a_failure_says_what_was_being_tried(click_runner: Iterator[CliRunner], opened) -> None:
+    """The error says why; the attempt says whether to look at Docker or at the local installation.
+
+    A container that would not start and an application that would not start
+    read alike from the error alone, and a person fixing one needs to know which.
+    """
+    opened.method = "docker"
+    opened.steps = ["Starting the container for FreeCAD (freecad/freecad)..."]
+    opened.error = external.ExternalToolError("Failed to run FreeCAD in the 'partcad-open-x' container: refused")
+    reported = json.loads(_invoke(click_runner, "--json", "x.step").stdout)
+    assert reported["method"] == "docker"
+    assert reported["attempted"] == (
+        "FreeCAD is not installed on this machine, so PartCAD tried to run it in the 'partcad-open-x' container "
+        "from the image freecad/freecad."
+    )
+    assert reported["container"] == "partcad-open-x"
+    assert reported["command"] == ["/usr/bin/freecad", "/w/cube.step"]
+    assert reported["steps"] == opened.steps
+
+
+def test_a_failure_before_any_route_was_chosen_says_none_was(click_runner: Iterator[CliRunner], opened) -> None:
+    opened.error = external.ExternalToolError("No such file: /w/x.step")
+    reported = json.loads(_invoke(click_runner, "--json", "x.step").stdout)
+    assert (reported["method"], reported["attempted"], reported["command"]) == (None, None, None)
+
+
+def test_an_unexpected_error_is_still_a_reason_under_json(click_runner: Iterator[CliRunner], opened) -> None:
+    """A bug must not leave stdout empty: the editor would have nothing to say but "update PartCAD".
+
+    The traceback still goes to stderr, which the editor keeps in its log.
+    """
+    opened.steps = ["Starting the container for FreeCAD (freecad/freecad)..."]
+    opened.error = KeyError("OSType")
+    result = _invoke(click_runner, "--json", "x.step")
+    assert result.exit_code == 1
+    reported = json.loads(result.stdout)
+    assert reported["ok"] is False
+    assert reported["unexpected"] is True
+    assert reported["error"] == "PartCAD failed unexpectedly: KeyError: 'OSType'"
+    assert reported["steps"] == opened.steps
+    assert "Traceback" in result.stderr
+
+
+def test_an_unexpected_error_without_json_is_left_to_the_cli(click_runner: Iterator[CliRunner], opened) -> None:
+    opened.error = KeyError("OSType")
+    result = _invoke(click_runner, "x.step")
+    assert result.exit_code != 0
+    assert not result.stdout.startswith("{")
 
 
 def test_the_declared_type_is_handed_over(click_runner: Iterator[CliRunner], opened) -> None:
@@ -251,7 +465,7 @@ def test_a_failed_conversion_is_reported_like_any_other_reason(
     result = _invoke(click_runner, "--json", "--with", "blender", "/w/cube.step")
 
     assert result.exit_code == 1
-    reported = json.loads(result.output)
+    reported = json.loads(result.stdout)
     assert reported["ok"] is False
     assert "could not read cube.step" in reported["error"]
 
@@ -332,7 +546,7 @@ def test_a_mesh_is_opened_without_a_daemon(click_runner, no_daemon, installed_bl
     result = _invoke(click_runner, "--json", "--with", "blender", str(mesh))
 
     assert result.exit_code == 0, result.output
-    assert json.loads(result.output)["path"] == str(mesh)
+    assert json.loads(result.stdout)["path"] == str(mesh)
     assert installed_blender[0][0] == "/usr/bin/blender"
 
 
@@ -361,7 +575,7 @@ def test_a_failure_with_nothing_to_convert_does_not_connect_either(click_runner,
     result = _invoke(click_runner, "--json", "--with", "blender", str(mesh))
 
     assert result.exit_code == 1
-    assert "--use-docker" in json.loads(result.output)["error"]
+    assert "--use-docker" in json.loads(result.stdout)["error"]
 
 
 def test_a_solid_is_the_one_case_that_connects(click_runner, installed_blender, monkeypatch, tmp_path) -> None:
@@ -390,7 +604,7 @@ def test_a_solid_is_the_one_case_that_connects(click_runner, installed_blender, 
     assert sent[0][1]["input_type"] == "step"
     assert sent[0][1]["output_type"] == "stl"
     assert sent[0][2] == {"needs_context": False}
-    reported = json.loads(result.output)
+    reported = json.loads(result.stdout)
     assert reported["source"] == str(solid)
     assert reported["path"] == sent[0][1]["output_filename"]
 
@@ -461,3 +675,53 @@ def test_the_old_name_still_answers_in_json_with_a_note_on_stderr(click_runner: 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["tool"] == "freecad"
     assert "'pc open' is deprecated: use 'pc ide open'." in result.stderr
+
+
+def test_json_keeps_stdout_to_the_object_even_without_no_ansi(
+    click_runner: Iterator[CliRunner], opened, monkeypatch
+) -> None:
+    """The ANSI renderer draws on stdout, and what is logged meanwhile -- here, or forwarded by the daemon -- with it."""
+    from partcad_utils import logging as pc_logging
+
+    def open_file(path, **kwargs):
+        pc_logging.info("logged while opening")
+        return opened.result
+
+    monkeypatch.setattr(external, "open_file", open_file)
+    result = click_runner.invoke(cli, ["ide", "open", "--json", "x.step"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["ok"] is True
+    assert "logged while opening" in result.stderr
+
+
+def test_a_download_that_failed_part_of_the_way_ends_its_action_without_reaching_100(
+    click_runner: Iterator[CliRunner], opened, marked
+) -> None:
+    from partcad_utils import containers
+
+    failed = containers.PullProgress(image="linuxserver/freecad:latest", fraction=0.4, failed=True)
+    opened.pulls = [_pull(0.4), failed, _pull(1.0, finished=True)]
+    _invoke(click_runner, "x.step")
+    # How far it got, and not a 100% it never reached.
+    assert [entry for entry in marked if entry[0] == "action_progress"] == [("action_progress", "Download", 0.4)]
+    kinds = [kind for kind, *_ in marked]
+    # The failed one ends; the report after it, about a download that finished
+    # with nothing shown, starts nothing.
+    assert kinds == ["process_start", "action_start", "action_progress", "action_end", "process_end"]
+
+
+def test_json_keeps_even_what_is_said_before_the_command_off_stdout(
+    click_runner: Iterator[CliRunner], opened, monkeypatch
+) -> None:
+    """A warning held until there is a renderer -- a 'threadsMax' below the minimum -- is said by the root callback.
+
+    That is before `ide open` runs at all, so the command could not switch the
+    renderer in time: it is decided from the command line, before anything is said.
+    """
+    from partcad_utils import logging as pc_logging
+
+    monkeypatch.setattr(pc_logging, "release_held_warnings", lambda say=True: pc_logging.warning("held until now"))
+    result = click_runner.invoke(cli, ["ide", "open", "--json", "x.step"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["ok"] is True
+    assert "held until now" in result.stderr
