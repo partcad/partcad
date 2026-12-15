@@ -218,6 +218,24 @@ def cli(
     # otherwise is not reused (see 'external._made_by').
     transcode.options = {"origin": origin} if origin else None
 
+    def exporter():
+        """Which exporter the daemon is, which converts: asked only when a conversion is considered.
+
+        Not this client's installation, which may be another release than the
+        daemon's - or another machine's (see 'partcad_utils.exporter_identity').
+        A daemon from before it said so answers with its version alone; one that
+        cannot be asked leaves it to the client's own.
+        """
+        try:
+            answered = run(click_ctx.obj, "version", {"exporter": True}, needs_context=False) or {}
+        except Exception:  # pylint: disable=broad-except
+            return None
+        if answered.get("exporter"):
+            return answered["exporter"]
+        return "partcad %s" % answered["partcad"] if answered.get("partcad") else None
+
+    transcode.exporter = exporter
+
     spec = external.TOOLS.get(tool)
     if spec is not None and spec.deprecated and not as_json:
         click.echo(

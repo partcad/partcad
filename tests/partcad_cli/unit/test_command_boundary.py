@@ -118,10 +118,13 @@ IN_PROCESS = {
 # purpose, in this file, next to the reason.
 IN_PROCESS_DAEMON_CALLS = {
     # 'adhoc.convert' converts a file the application cannot read; 'open.tools'
-    # asks which applications the workspace's packages declare. Both are
-    # questions for the side that has the package graph and the CAD wrappers,
-    # and neither opens anything: the window is still this process's to open.
-    "ide/open.py": ("adhoc.convert", "open.tools"),
+    # asks which applications the workspace's packages declare; 'version', with
+    # 'exporter', which exporter the daemon is, which a converted copy is
+    # stamped with (Q13 (c) of the review of stage 3 part A: the client stamped
+    # it with its own, while a daemon of another release converted it). All
+    # three are questions for the side that has the package graph and the CAD
+    # wrappers, and none opens anything: the window is still this process's.
+    "ide/open.py": ("adhoc.convert", "open.tools", "version"),
 }
 
 # Commands that have not been migrated to the daemon yet. This list is a debt

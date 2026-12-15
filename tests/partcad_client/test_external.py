@@ -1715,3 +1715,45 @@ def test_a_sketch_for_an_application_that_opens_no_drawing_is_refused(monkeypatc
 
     assert "writes a sketch into none of them" in str(error.value)
     assert converter.calls == []
+
+
+# --- Q13 (c): the exporter is whoever converts - the daemon, not this client ---------
+
+
+def test_a_copy_is_stamped_with_the_exporter_the_daemon_says_it_is(monkeypatch, spawned, part, converter):
+    """The client stamped the copy with its own wrappers while a daemon of another release converted it."""
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    converter.exporter = lambda: "the daemon's PartCAD"
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+    assert external._stamp(first.path)["exporter"] == "the daemon's PartCAD"
+
+    external.open_file(str(part), tool="blender", transcode=converter)
+    assert len(converter.calls) == 1
+    # Another daemon - upgraded, or another machine's - converts it again.
+    converter.exporter = lambda: "another daemon's PartCAD"
+    external.open_file(str(part), tool="blender", transcode=converter)
+    assert len(converter.calls) == 2
+
+
+def test_a_daemon_that_says_nothing_leaves_the_exporter_to_the_client(monkeypatch, spawned, part, converter):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    converter.exporter = lambda: None
+
+    first = external.open_file(str(part), tool="blender", transcode=converter)
+
+    assert external._stamp(first.path)["exporter"] == external._exporter()
+
+
+def test_the_daemon_says_which_exporter_it_is_when_asked():
+    import partcad
+    from partcad_service_json_rpc.core import operations
+    from partcad_service_json_rpc.core.session import Session
+    from partcad_utils import exporter_identity
+
+    session = Session()
+    session.partcad = partcad
+
+    assert operations.version(session, {}) == {"partcad": partcad.__version__}
+    answered = operations.version(session, {"exporter": True})
+    assert answered["exporter"] == exporter_identity.identity(partcad.__version__) == external._exporter()

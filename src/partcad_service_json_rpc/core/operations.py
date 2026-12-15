@@ -3256,9 +3256,21 @@ def _viewer_scenario(params, tab):
 
 
 def version(session, params):
-    """Return the PartCAD Python module version."""
+    """Return the PartCAD Python module version - and, asked with ``exporter``, which exporter this daemon is.
+
+    ``exporter`` is what a client stamps a copy the daemon converted for it
+    with (`pc ide open`, see 'partcad_utils.exporter_identity'): the daemon's own
+    version and code, not the client's, which may be another release or
+    another checkout. Worked out when asked, from the files the daemon runs, so
+    a checkout edited under a warm daemon is a different exporter at once.
+    """
     pc = session.ensure_partcad()
-    return {"partcad": pc.__version__}
+    answer = {"partcad": pc.__version__}
+    if params and params.get("exporter"):
+        from partcad_utils import exporter_identity
+
+        answer["exporter"] = exporter_identity.identity(pc.__version__)
+    return answer
 
 
 def healthcheck(session, params):

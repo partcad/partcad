@@ -15,6 +15,7 @@ it rounds the numbers and fixes a DXF's clock (docs/design/export-and-render.md,
 """
 
 import asyncio
+import os
 import re
 
 import pytest
@@ -200,3 +201,71 @@ def test_an_exact_projection_opens_a_window_the_client_waits_in_and_a_fast_one_n
     context, part, tmp_path = washer
     asyncio.run(part.render_async(context, "svg", filepath=str(tmp_path / "picture.svg"), verb=output.RENDER))
     assert len(markers()) == 2
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("format_name", ["svg", "dxf"])
+@pytest.mark.parametrize("origin, up", [((0, 0, 100), [0.0, 1.0, 0.0]), ((0, 0, -100), [0.0, -1.0, 0.0])])
+def test_a_part_seen_from_straight_above_or_below_is_drawn_as_the_top_or_bottom_view(tmp_path, format_name, origin, up):
+    """Q13 (a): the default up (Z) lies along that line of sight, and OpenCASCADE refused it ("gp_Dir::Crossed()")."""
+    import sys
+
+    import build123d as b3d
+
+    sys.path.insert(0, os.path.join(os.path.dirname(pc.__file__), "builtin", "render"))
+    import render_dxf
+    import render_svg
+
+    writer = render_svg if format_name == "svg" else render_dxf
+    result = writer.process(
+        str(tmp_path / ("box." + format_name)),
+        {"wrapped": b3d.Box(10, 20, 5).wrapped, "viewport_origin": list(origin), "scale": 1.0},
+    )
+
+    assert result["success"], result.get("exception")
+    assert result["viewport"]["viewport_up"] == up
+
+
+def test_an_up_across_the_line_of_sight_is_kept():
+    import sys
+
+    sys.path.insert(0, os.path.join(os.path.dirname(pc.__file__), "builtin", "render"))
+    import render_svg
+
+    assert render_svg.upright((100, -100, 100), (0, 0, 1)) == (0, 0, 1)
+    assert render_svg.upright((0, 0, 100), (1, 0, 0)) == (1, 0, 0)
+    assert render_svg.upright((100, 0, 0), (1, 0, 0)) == (0, 0, 1)
+
+
+def _request_for(tmp_path, kwargs, declared="    width: 256\n    height: 192\n"):
+    import shutil
+
+    box = os.path.join(os.path.dirname(__file__), "..", "..", "..", "examples", "produce_part_brep", "box.brep")
+    (tmp_path / "partcad.yaml").write_text(
+        "parts:\n  box:\n    type: brep\n    path: box.brep\nrender:\n  png:\n" + declared
+    )
+    shutil.copy(box, tmp_path / "box.brep")
+    ctx = pc.Context(str(tmp_path))
+    part = ctx.get_part("//:box")
+    impl, _ = part.output_getopts(ctx, "png", project=ctx.get_project("//"), verb=output.RENDER)
+    return asyncio.run(part._output_request(ctx, {"brep": b""}, impl, kwargs))
+
+
+def test_a_size_given_for_the_run_wins_over_the_sides_a_package_states(tmp_path):
+    """Q13 (b): 'pc design render --size 1080p' of examples/feature_render drew its 256 by 192 regardless."""
+    request = _request_for(tmp_path, {"size": "1080p"})
+
+    assert request["size"] == "1080p"
+    assert "width" not in request and "height" not in request
+
+
+def test_a_side_given_for_the_run_as_well_still_says_its_side(tmp_path):
+    request = _request_for(tmp_path, {"size": "1080p", "width": 640})
+
+    assert request["width"] == 640 and "height" not in request
+
+
+def test_without_a_size_for_the_run_the_package_s_sides_are_what_is_drawn(tmp_path):
+    request = _request_for(tmp_path, {"size": None})
+
+    assert request["width"] == 256 and request["height"] == 192

@@ -400,6 +400,9 @@ def test_a_solid_is_the_one_case_that_connects(click_runner, installed_blender, 
 
     def convert(_cli_ctx, method, params, **kwargs):
         sent.append((method, params, kwargs))
+        if method == "version":
+            # Which exporter the daemon is: what the copy is stamped with.
+            return {"partcad": "0", "exporter": "the daemon's exporter"}
         # The daemon's job, done here so that `external` finds the file it
         # asked for and the command carries on to the opening.
         open(params["output_filename"], "w").write("solid converted\nendsolid converted\n")
@@ -409,13 +412,17 @@ def test_a_solid_is_the_one_case_that_connects(click_runner, installed_blender, 
     result = _invoke(click_runner, "--json", "--with", "blender", str(solid))
 
     assert result.exit_code == 0, result.output
-    assert [method for method, _params, _kwargs in sent] == ["adhoc.convert"]
-    assert sent[0][1]["input_type"] == "step"
-    assert sent[0][1]["output_type"] == "stl"
-    assert sent[0][2] == {"needs_context": False}
+    assert [method for method, _params, _kwargs in sent] == ["version", "adhoc.convert"]
+    assert sent[0][1] == {"exporter": True} and sent[0][2] == {"needs_context": False}
+    assert sent[1][1]["input_type"] == "step"
+    assert sent[1][1]["output_type"] == "stl"
+    assert sent[1][2] == {"needs_context": False}
     reported = json.loads(result.output)
     assert reported["source"] == str(solid)
-    assert reported["path"] == sent[0][1]["output_filename"]
+    assert reported["path"] == sent[1][1]["output_filename"]
+    from partcad_client import external
+
+    assert external._stamp(reported["path"])["exporter"] == "the daemon's exporter"
 
 
 def test_the_workspace_p_selected_is_the_one_asked_about(click_runner, installed_blender, monkeypatch, tmp_path):

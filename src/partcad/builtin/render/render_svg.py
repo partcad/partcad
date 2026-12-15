@@ -214,6 +214,31 @@ def viewport_up(request):
     return (0, 0, 1)
 
 
+def upright(origin, up, look_at=LOOK_AT):
+    """'up', unless it lies along the line of sight from 'origin' to 'look_at' and says nothing of which way is up.
+
+    Then the view's own, as the named views have it ('partcad.render.VIEWS'):
+    +Y looking down on the object, -Y looking up at it, so that +X stays on the
+    right; and Z looking along any other line. A part looked at from
+    straight above ('viewport_origin: [0, 0, 100]') had Z for its up - the
+    default - and the projection failed in OpenCASCADE ("gp_Dir::Crossed() -
+    result vector has zero norm") rather than draw the top view.
+    """
+    sight = [float(o) - float(a) for o, a in zip(origin, look_at)]
+    cross = (
+        sight[1] * up[2] - sight[2] * up[1],
+        sight[2] * up[0] - sight[0] * up[2],
+        sight[0] * up[1] - sight[1] * up[0],
+    )
+    length = math.sqrt(sum(c * c for c in sight)) * math.sqrt(sum(float(c) * float(c) for c in up))
+    if length > 0 and math.sqrt(sum(c * c for c in cross)) > 1e-9 * length:
+        return tuple(up)
+    if abs(sight[0]) < 1e-12 and abs(sight[1]) < 1e-12:
+        return (0, 1, 0) if sight[2] >= 0 else (0, -1, 0)
+    # Not vertical, so Z is across it.
+    return (0, 0, 1)
+
+
 def precision(request):
     """How many decimal places the coordinates are written to."""
     value = request.get("precision")
@@ -1466,7 +1491,7 @@ def draw(path, request, writer):
         # 'LOOK_AT' for why it is the direction asked for, as a position. Worked
         # out first, because what a one-sided shape shows depends on it.
         origin = tuple(float(component) for component in viewport_origin(request))
-        up = viewport_up(request)
+        up = upright(origin, viewport_up(request))
         # The object turned in front of that camera, which is drawn by the camera
         # turned the other way about it (see 'viewpoint').
         origin, up = viewpoint.turned(origin, up, viewpoint.turn_of(request))

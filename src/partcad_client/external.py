@@ -64,7 +64,6 @@ import contextlib
 import functools
 import glob
 import hashlib
-import importlib.util
 import json
 import os
 import platform
@@ -74,7 +73,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
-from partcad_utils import containers
+from partcad_utils import containers, exporter_identity
 from partcad_utils.container_image import expand
 from partcad_utils.workspace import (
     EndpointError,
@@ -1024,30 +1023,28 @@ def _made_by(source: str, source_type: str, target_type: str, kind: str, transco
 
     The source's bytes rather than its time, which a checkout or a copy resets;
     the conversion, with any option the caller converts with ('transcode.options',
-    such as a sketch's 'origin'); and the exporter, '_exporter()'.
+    such as a sketch's 'origin'); and the exporter - whoever converts, which is
+    the daemon: 'transcode.exporter', a function asked only when a conversion is
+    considered (the daemon says what it is, see
+    'partcad_utils.exporter_identity'), and this installation, '_exporter()',
+    where it says nothing.
     """
+    asked = getattr(transcode, "exporter", None)
+    exporter = asked() if callable(asked) else asked
     return {
         "source": _digest(source),
         "conversion": [kind, source_type, target_type, getattr(transcode, "options", None)],
-        "exporter": _exporter(),
+        "exporter": exporter or _exporter(),
     }
 
 
 @functools.lru_cache(maxsize=1)
 def _exporter() -> str:
-    """Which PartCAD writes the copies: its version, and a digest of the code that converts.
+    """This installation as an exporter ('partcad_utils.exporter_identity'): for a daemon that does not say what it is.
 
-    The version alone does not change between two commits of a checkout, and a
-    conversion fixed between them is exactly what must not be reused. The code
-    is PartCAD's wrappers and built-in packages, read off disk where the package
-    is installed - found, not imported: a client stays cheap to start.
+    Found, not imported: a client stays cheap to start.
     """
-    digest = hashlib.sha256(__version__.encode("utf-8"))
-    spec = importlib.util.find_spec("partcad")
-    for location in (spec.submodule_search_locations or []) if spec else []:
-        for part in ("wrappers", "builtin"):
-            digest.update((_tree_digest(os.path.join(location, part)) or "").encode("utf-8"))
-    return digest.hexdigest()
+    return exporter_identity.identity(__version__)
 
 
 # ---------------------------------------------------------------------------

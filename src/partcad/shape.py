@@ -2540,7 +2540,17 @@ class Shape(ShapeConfiguration):
         # An explicit argument wins over the configuration, but only when it is
         # one: 'render_async(**kwargs)' is called with a fixed set of keyword
         # arguments defaulting to None by several callers.
-        request.update({key: value for key, value in kwargs.items() if value is not None})
+        given = {key: value for key, value in kwargs.items() if value is not None}
+        # And a picture's 'size' given for this run ('--size', which says both
+        # sides) wins over the 'width' and 'height' a configuration states, which
+        # a renderer reads as overriding each side of 'size' - a package's own
+        # 256 by 192 drew every '--size 1080p' at 256 by 192. A 'width' or a
+        # 'height' given for the run as well still says its side.
+        if "size" in given:
+            for side in ("width", "height"):
+                if side not in given:
+                    request.pop(side, None)
+        request.update(given)
 
         # 'properties: true' is left in the request as it is. What the shapes
         # report about themselves travels on the envelopes, so the index an
