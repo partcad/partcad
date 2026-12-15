@@ -682,3 +682,94 @@ def test_a_link_put_on_the_way_after_the_survey_is_still_not_followed(answered, 
     assert result.exit_code == 1, result.output
     assert "Writing the export failed" in _said(result)
     assert os.listdir(outside) == []
+
+
+# --- R7, R8: an export is staged whole before anything is cleared; what is left is said ---
+
+
+def _one(stem, name, content):
+    return {"stem": stem, "whole": False, "files": [{"name": name, "content": content}]}
+
+
+def _several(stem, files):
+    return {"stem": stem, "whole": True, "files": [{"name": n, "content": c} for n, c in files]}
+
+
+def test_a_name_of_many_bytes_is_staged_within_a_name_s_length(tmp_path):
+    """R7: the staged name was cut at 200 characters; 80 euro signs are 240 bytes, legal, and failed ENAMETOOLONG."""
+    stem = "€" * 80
+    (tmp_path / ("%s.inp" % stem)).write_bytes(b"from the last export")
+
+    written = exported.write_files({"exports": [_one(stem, "job.inp", b"new")]}, "inp", str(tmp_path))
+
+    (path,) = written
+    assert len(os.path.basename(path).encode("utf-8")) == 244
+    assert open(path, "rb").read() == b"new"
+    assert sorted(os.listdir(tmp_path)) == ["%s.inp" % stem]
+
+
+def test_an_export_that_cannot_be_staged_whole_leaves_the_one_before_it(tmp_path, monkeypatch):
+    """R7: the earlier export was cleared before the new one was written, and a failure half way lost both."""
+    import click
+
+    place = tmp_path / "duct.cfd.inlet.case"
+    place.mkdir()
+    (place / "kept").write_text("from the last export")
+    real_write = exported._write
+    calls = []
+
+    def failing(root, destination, data, fresh):
+        calls.append(destination)
+        if len(calls) == 2:
+            raise OSError(28, "No space left on device")
+        return real_write(root, destination, data, fresh)
+
+    monkeypatch.setattr(exported, "_write", failing)
+    answer = {"exports": [_several("duct.cfd.inlet", [("system/controlDict", b"a"), ("boundary", b"b")])]}
+
+    with pytest.raises(click.ClickException) as said:
+        exported.write_files(answer, "case", str(tmp_path))
+
+    assert "No space left on device" in said.value.message
+    assert (place / "kept").read_text() == "from the last export"
+    assert sorted(os.listdir(tmp_path)) == ["duct.cfd.inlet.case"]
+
+
+def test_an_export_staged_whole_replaces_what_the_one_before_it_left(tmp_path):
+    place = tmp_path / "duct.cfd.inlet.case"
+    place.mkdir()
+    (place / "stale").write_text("from the last export")
+
+    exported.write_files(
+        {"exports": [_several("duct.cfd.inlet", [("system/controlDict", b"a"), ("boundary", b"b")])]},
+        "case",
+        str(tmp_path),
+    )
+
+    assert sorted(os.listdir(place)) == ["boundary", "system"]
+    assert (place / "system" / "controlDict").read_bytes() == b"a"
+    assert sorted(os.listdir(tmp_path)) == ["duct.cfd.inlet.case"]
+
+
+def test_a_single_file_an_earlier_export_left_beside_the_new_one_is_said(tmp_path, caplog):
+    """R8: it stays - it may be the user's - but nobody is to take it for this export's."""
+    import logging
+
+    (tmp_path / "s.x.inp").write_bytes(b"an earlier export of x, as one file")
+
+    with caplog.at_level(logging.INFO, logger="partcad"):
+        exported.write_files({"exports": [_several("s", [("a.inp", b"a"), ("b.inp", b"b")])]}, "x", str(tmp_path))
+
+    assert (tmp_path / "s.x.inp").read_bytes() == b"an earlier export of x, as one file"
+    said = [r for r in caplog.records if "was left beside it" in r.getMessage()]
+    assert [r.levelno for r in said] == [logging.INFO]
+    assert said[0].getMessage().startswith(str(tmp_path / "s.x.inp") + " was left beside it")
+
+
+def test_nothing_is_said_when_nothing_was_left_beside(tmp_path, caplog):
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="partcad"):
+        exported.write_files({"exports": [_one("s", "job.inp", b"new")]}, "inp", str(tmp_path))
+
+    assert not [r for r in caplog.records if "was left beside it" in r.getMessage()]

@@ -32,6 +32,21 @@ from partcad.scene import Scene
 from partcad.wrappers import mass_properties, wrapper_export
 from partcad_utils import assy_lint
 
+
+@pytest.fixture(autouse=True)
+def runs_of_its_own(tmp_path, monkeypatch):
+    """Every run's directory under the test's own: '~/.partcad/simulate' is the user's, not a test's to fill.
+
+    The run directory is named as PartCAD names it, under a state directory of
+    the test's own; the sandboxes and the caches stay where they are.
+    """
+    import types as _types
+
+    named = simulation.run_directory
+    own = _types.SimpleNamespace(user_config=_types.SimpleNamespace(internal_state_dir=str(tmp_path / "state")))
+    monkeypatch.setattr(simulation, "run_directory", lambda _ctx, obj, name: named(own, obj, name))
+
+
 WATER = {"full": "Fresh water at 15 C", "density": 999.1, "viscosity": 0.001138}
 
 

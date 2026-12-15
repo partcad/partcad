@@ -22,9 +22,13 @@ anything is written. So is what writing would find in its way below '-O' - a
 link or a file where a directory goes, a directory where a file goes - and
 nothing below '-O' is reached through a link while it is written either
 ('partcad_utils.no_follow'). '<stem>.<type>' is the export's own, as a directory
-or as a file, and is cleared before anything is written, so that what is on
-disk afterwards is what the run kept and nothing an earlier export of that type
-left, in either form. A run that hands out nothing removes nothing.
+or as a file: the new export is staged whole first, and only then is what is
+there cleared and the new one put in its place, so that an export that cannot
+be written leaves the one before it as it was. What an earlier export of the
+type left at '<stem>.<type>' goes, in either form; a '<stem>.<type>.<ext>' it
+left as one file - or a file of the user's by that name - is not removed, since
+it may be the user's, and is said at INFO as left beside the new one. A run
+that hands out nothing removes nothing.
 
 An export judges nothing, so a finding is no failure of it; a run that could not
 be made is, since what was asked for is then missing. The daemon names those
@@ -41,6 +45,7 @@ import unicodedata
 import rich_click as click
 
 from partcad_utils import exported_names, framing, no_follow
+from partcad_utils import logging as pc_logging
 
 # How many runs that could not be made are named in the one line that says so,
 # and how much of each.
@@ -272,6 +277,56 @@ def _clear(root, place):
         os.close(at)
 
 
+# How many bytes of a name its staged name keeps: a file name is at most 255
+# bytes, and the staged one adds a leading '.', a '.', eight hex digits and
+# '.partcad-export' to it. Bytes, not characters: a name of 80 euro signs is 240
+# bytes and legal, and cut by characters its staged name was not.
+_STAGED_SUFFIX = ".partcad-export"
+_STAGED_KEEPS = exported_names.PART_BYTES - len(".") - len(".") - 8 - len(_STAGED_SUFFIX)
+
+
+def _staged_name(name):
+    """The hidden name 'name' is written under before it is put in place, within a name's 255 bytes."""
+    kept = name.encode("utf-8")[:_STAGED_KEEPS].decode("utf-8", "ignore")
+    return ".%s.%s%s" % (kept, secrets.token_hex(4), _STAGED_SUFFIX)
+
+
+def _rename(root, parent, source, target):
+    """Rename 'source' to 'target' within the directory 'parent' below '-O', replacing what is there, through no link."""
+    at = root.directory(parent)
+    if isinstance(at, str):
+        os.replace(os.path.join(at, source), os.path.join(at, target))
+        return
+    try:
+        os.replace(source, target, src_dir_fd=at, dst_dir_fd=at)
+    finally:
+        os.close(at)
+
+
+def _left_beside(root_path, places, files):
+    """What an earlier single-file export of a type left beside this one: '<place>.<ext>' files that are not this export's.
+
+    Not removed - '<stem>.<type>.<ext>' may as well be the user's own file - but
+    said, so that nobody takes it for this export's.
+    """
+    written = {_key(destination) for destination, _data in files}
+    left = []
+    for place in places:
+        parent = os.path.dirname(_path(root_path, place))
+        prefix = os.path.basename(_path(root_path, place)) + "."
+        try:
+            names = sorted(os.listdir(parent))
+        except OSError:
+            continue
+        for name in names:
+            if not name.startswith(prefix) or name.endswith(_STAGED_SUFFIX):
+                continue
+            relative = exported_names.SEPARATOR.join(place.split(exported_names.SEPARATOR)[:-1] + [name])
+            if _key(relative) not in written:
+                left.append(os.path.join(parent, name))
+    return left
+
+
 def _write(root, destination, data, fresh):
     """Write 'data' as 'destination' below '-O': created anew in a directory just made ('fresh'), or put in place of what is there.
 
@@ -281,7 +336,7 @@ def _write(root, destination, data, fresh):
     at = root.directory(parts[:-1])
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow.NOFOLLOW | no_follow.BINARY
     name = parts[-1]
-    staged = name if fresh else ".%s.%s.partcad-export" % (name[:200], secrets.token_hex(4))
+    staged = name if fresh else _staged_name(name)
     if isinstance(at, str):
         target, source = os.path.join(at, name), os.path.join(at, staged)
         try:
@@ -308,19 +363,58 @@ def _write(root, destination, data, fresh):
 
 
 def write_files(result, kind, output_dir=None) -> list:
-    """Write every file 'result' carries for the type 'kind' under 'output_dir' (the current directory): the paths written."""
+    """Write every file 'result' carries for the type 'kind' under 'output_dir' (the current directory): the paths written.
+
+    All of it is staged first - a run's directory as a hidden directory beside
+    where it goes, a single file as a hidden file beside its own - and only
+    then is what an earlier export of the type left cleared and the staged
+    put in its place: an export that cannot be written whole leaves the one
+    before it as it was, rather than cleared and half replaced.
+    """
     root_path = os.path.abspath(output_dir or os.getcwd())
     places, files = _plan(result, kind)
-    in_place = tuple(_key(place) + exported_names.SEPARATOR for place in places)
+    sep = exported_names.SEPARATOR
+    whole = {}
+    staged_files = []
     written = []
     try:
         _survey(root_path, places, files)
         root = _Root(root_path)
         try:
+            try:
+                for destination, data in files:
+                    parts = destination.split(sep)
+                    place = next(
+                        (p for p in places if _key(destination).startswith(_key(p) + sep)),
+                        None,
+                    )
+                    if place is not None:
+                        place_parts = place.split(sep)
+                        if place not in whole:
+                            whole[place] = _staged_name(place_parts[-1])
+                        inside = parts[len(place_parts) :]
+                        _write(root, sep.join(place_parts[:-1] + [whole[place]] + inside), data, fresh=True)
+                    else:
+                        staged = _staged_name(parts[-1])
+                        _write(root, sep.join(parts[:-1] + [staged]), data, fresh=True)
+                        staged_files.append((parts[:-1], staged, parts[-1]))
+            except BaseException:
+                for place, staged in whole.items():
+                    _clear(root, sep.join(place.split(sep)[:-1] + [staged]))
+                for parent, staged, _name in staged_files:
+                    _clear(root, sep.join(parent + [staged]))
+                raise
+            # Everything is staged: now what the earlier export left goes, and
+            # the new one is put where it goes - a link there replaced, never
+            # written through.
             for place in places:
                 _clear(root, place)
-            for destination, data in files:
-                _write(root, destination, data, fresh=_key(destination).startswith(in_place))
+            for place, staged in whole.items():
+                place_parts = place.split(sep)
+                _rename(root, place_parts[:-1], staged, place_parts[-1])
+            for parent, staged, name in staged_files:
+                _rename(root, parent, staged, name)
+            for destination, _data in files:
                 path = _path(root_path, destination)
                 written.append(path)
                 # To stderr, as every other file a command writes is said.
@@ -329,6 +423,11 @@ def write_files(result, kind, output_dir=None) -> list:
             root.close()
     except OSError as e:
         raise click.ClickException("Writing the export failed: %s" % e) from e
+    for path in _left_beside(root_path, places, files):
+        pc_logging.info(
+            "%s was left beside it: an earlier export of '%s' as one file, or a file of yours - not this export's"
+            % (path, kind)
+        )
     # A run that could not be made is no finding, which an export does not judge,
     # but an answer that is missing: the others are written, and the command fails.
     failed = [str(label) for label in result.get("failed") or []] if isinstance(result, dict) else []
