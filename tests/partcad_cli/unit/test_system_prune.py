@@ -271,3 +271,34 @@ def test_a_record_a_run_holds_is_left_and_said(click_runner: Iterator[CliRunner]
     assert sorted(os.listdir(state_dir / "analyze")) == ["0123456789abcdef", "0123456789abcdef.lock"]
     assert "Left 1 record(s) a run is using" in result.output and "0123456789abcdef" in result.output
     assert not (state_dir / "simulate").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links")
+def test_the_spools_no_run_holds_are_swept_and_the_one_a_run_holds_is_left(
+    click_runner: Iterator[CliRunner], monkeypatch, state_dir, tmp_path
+) -> None:
+    """A dead run's spool, a link a plugin left in a spool's place and its '.moved' spool are swept; a live one is not."""
+    import types
+
+    from partcad import feeds
+
+    monkeypatch.setattr(pc.runtime, "docker_available", lambda: False)
+    spools = state_dir / "cache" / "feeds"
+    (spools / "0123456789abcdef-dead").mkdir(parents=True)
+    (spools / "0123456789abcdef-dead" / "frame-00000000.json").write_text("{}")
+    (spools / "fedcba9876543210-swapped.moved").mkdir()
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "precious").write_text("the user's")
+    os.symlink(str(victim), str(spools / "fedcba9876543210-swapped"))
+    ctx = types.SimpleNamespace(user_config=types.SimpleNamespace(internal_state_dir=str(state_dir)))
+
+    with feeds.Spool(ctx, "live") as live:
+        result = _prune(click_runner)
+        assert result.exit_code == 0, result.output
+        left = sorted(os.listdir(spools))
+        assert left == sorted([os.path.basename(live.path), os.path.basename(live.path) + ".lock"])
+        assert "Left 1 spool(s) of runs' feeds a run is using" in result.output
+    assert os.listdir(victim) == ["precious"]
+    # And a spool closed takes its lock file with it.
+    assert os.listdir(spools) == []

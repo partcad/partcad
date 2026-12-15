@@ -200,3 +200,41 @@ def test_frames_are_cache_entries_under_the_run_s_key_and_a_missing_one_is_a_mis
     assert asyncio.run(again.read_async([0, 1, 2, 3])) is None
     # And a cache that is off stores and reads nothing.
     assert not feeds.Frames(None, "run-key").enabled
+
+
+# --------------------------------------------------------------------------- #
+# What a message quotes of a feed: bounded and escaped (W9); the frame name (W10)
+# --------------------------------------------------------------------------- #
+
+
+def test_a_value_a_feed_message_quotes_is_bounded_and_escaped():
+    from partcad_utils import feed as pc_feed
+
+    huge = [float("inf")] + [1.0] * 100000
+    with pytest.raises(pc_feed.FeedError) as said:
+        pc_feed.decode_frame(
+            pc_feed.json.dumps(
+                {"index": 0, "time": 0.0, "bodies": {"b": {"pos": [1.0, 2.0, 3.0], "quat": "x" * 300000}}}
+            )
+            .encode()
+            .replace(b'"x', b'"x'),
+            0,
+        )
+    assert len(str(said.value)) < 300
+    text = pc_feed.quote(huge)
+    assert len(text) < 140 and "characters)" in text
+    escaped = pc_feed.quote("body\x1b[31m\nred")
+    assert "\x1b" not in escaped and "\n" not in escaped and "\\x1b" in escaped
+    with pytest.raises(pc_feed.FeedError) as named:
+        pc_feed.decode_frame(
+            pc_feed.encode({"index": 0, "time": 0.0, "bodies": {"b\x1b[2J": {"pos": [1, 2], "quat": [1, 0, 0, 0]}}}), 0
+        )
+    assert "\x1b" not in str(named.value) and "\\x1b" in str(named.value)
+
+
+@pytest.mark.parametrize("name", ["frame-00000003.json\n", "frame-00000003.json\r", " frame-00000003.json"])
+def test_a_name_with_anything_after_or_before_it_is_no_frame(name):
+    from partcad_utils import feed as pc_feed
+
+    assert pc_feed.frame_index(name) is None
+    assert pc_feed.frame_index("frame-00000003.json") == 3

@@ -83,7 +83,9 @@ MAX_RATE = 1000.0
 # What a spool holds.
 MANIFEST = "manifest.json"
 FRAME_FORMAT = "frame-%08d.json"
-FRAME_PATTERN = re.compile(r"^frame-([0-9]{8})\.json$")
+# Anchored at the very end ('\\Z'): '$' also matches before a final newline,
+# and 'frame-00000003.json\\n' is no frame.
+FRAME_PATTERN = re.compile(r"frame-([0-9]{8})\.json\Z")
 # The most frames one feed numbers: eight digits.
 MAX_FRAMES = 10**8
 
@@ -149,6 +151,21 @@ def is_partial(name: str) -> bool:
     return str(name).startswith(".")
 
 
+# The most of a value a message quotes, in characters: what a feed holds is
+# written by somebody else's program, and one frame can hold a megabyte.
+QUOTE_LIMIT = 80
+
+
+def quote(value, limit: int = QUOTE_LIMIT) -> str:
+    """'value' as a message quotes it: its repr - control characters escaped - cut to 'limit' characters, and said so."""
+    text = repr(value)
+    if not isinstance(value, str):
+        text = text.encode("ascii", "backslashreplace").decode("ascii")
+    if len(text) > limit:
+        text = "%s... (%d characters)" % (text[:limit], len(text))
+    return text
+
+
 def encode(value) -> bytes:
     """A frame or a manifest as it is written: compact JSON, its keys in order."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -160,13 +177,13 @@ def _finite(value, what, count=None):
             raise FeedError("%s is %d numbers" % (what, count))
         return [_finite(each, what) for each in value]
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-        raise FeedError("%s is a finite number, not %r" % (what, value))
+        raise FeedError("%s is a finite number, not %s" % (what, quote(value)))
     return float(value)
 
 
 def _name(value, what):
     if not isinstance(value, str) or not value or len(value) > MAX_NAME:
-        raise FeedError("%s is a name of 1 to %d characters, not %r" % (what, MAX_NAME, value))
+        raise FeedError("%s is a name of 1 to %d characters, not %s" % (what, MAX_NAME, quote(value)))
     return value
 
 
@@ -207,11 +224,11 @@ def decode_frame(data: bytes, index=None) -> dict:
     for name, pose in bodies.items():
         _name(name, "a body")
         if not isinstance(pose, dict):
-            raise FeedError("where the body '%s' is, is its 'pos' and its 'quat'" % name)
-        quat = _finite(pose.get("quat"), "the body '%s''s 'quat'" % name, 4)
+            raise FeedError("where the body %s is, is its 'pos' and its 'quat'" % quote(name))
+        quat = _finite(pose.get("quat"), "the 'quat' of the body %s" % quote(name), 4)
         if not any(quat):
-            raise FeedError("the body '%s''s 'quat' is no rotation" % name)
-        poses[name] = {"pos": _finite(pose.get("pos"), "the body '%s''s 'pos'" % name, 3), "quat": quat}
+            raise FeedError("the 'quat' of the body %s is no rotation" % quote(name))
+        poses[name] = {"pos": _finite(pose.get("pos"), "the 'pos' of the body %s" % quote(name), 3), "quat": quat}
     decoded = {"index": number, "time": time, "bodies": poses}
     joints = found.get("joints")
     if isinstance(joints, dict) and len(joints) <= MAX_BODIES:
@@ -249,14 +266,14 @@ def decode_manifest(data: bytes) -> dict:
     if not isinstance(found, dict):
         raise FeedError("a feed's manifest is a JSON object")
     if found.get("version") != VERSION:
-        raise FeedError("a feed's manifest is of version %d, not %r" % (VERSION, found.get("version")))
+        raise FeedError("a feed's manifest is of version %d, not %s" % (VERSION, quote(found.get("version"))))
     if found.get("kind") not in KINDS:
-        raise FeedError("a feed is one of %s, not %r" % (", ".join(KINDS), found.get("kind")))
+        raise FeedError("a feed is one of %s, not %s" % (", ".join(KINDS), quote(found.get("kind"))))
     rate = _finite(found.get("rate"), "a feed's rate")
     if rate <= 0 or rate > MAX_RATE:
         raise FeedError("a feed's rate is more than nought and at most %g frames a second, not %g" % (MAX_RATE, rate))
     if found.get("unit", UNIT) != UNIT:
-        raise FeedError("a feed's positions are in %s, not %r" % (UNIT, found.get("unit")))
+        raise FeedError("a feed's positions are in %s, not %s" % (UNIT, quote(found.get("unit"))))
     bodies = found.get("bodies") or []
     if not isinstance(bodies, list) or len(bodies) > MAX_BODIES:
         raise FeedError("a feed's manifest names at most %d bodies" % MAX_BODIES)
@@ -304,7 +321,7 @@ def requested(request) -> dict:
 def event(kind: str, **payload) -> dict:
     """An event a client is told of a feed by, as the 'params' of a forwarded 'log' notification."""
     if kind not in EVENT_KINDS:
-        raise FeedError("a feed's event is one of %s, not %r" % (", ".join(EVENT_KINDS), kind))
+        raise FeedError("a feed's event is one of %s, not %s" % (", ".join(EVENT_KINDS), quote(kind)))
     found = {"kind": kind}
     found.update(payload)
     return found

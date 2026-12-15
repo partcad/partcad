@@ -69,6 +69,10 @@ class Spool:
         os.makedirs(root, exist_ok=True)
         label = re.sub(r"[^A-Za-z0-9_.-]", "_", str(label or ""))[:40]
         self.path = os.path.join(root, "%s%s" % (secrets.token_hex(8), "-" + label if label else ""))
+        # In use while this lasts: 'pc system prune' sweeps the spools and the
+        # links in 'cache/feeds' that no run holds - a dead run's, or what a
+        # plugin left there in a spool's place - and leaves this one.
+        records._acquire(self.path)  # pylint: disable=protected-access
         self.record = records.open_record(self.path)
         # What reads it back by a path below it reads through what is held
         # ('records.holder'): a render keyed on its frames, among them.
@@ -95,6 +99,13 @@ class Spool:
             records.remove_staging(self.record)
         except OSError as e:
             pc_logging.debug("The feed's spool %s could not be removed: %s" % (self.path, e))
+        finally:
+            try:
+                records._release(self.path)  # pylint: disable=protected-access
+                # Its lock file goes with it, as a record's does.
+                records.removed_unless_in_use(self.path)
+            except OSError:
+                pass
 
     def _names(self) -> list:
         try:
@@ -123,14 +134,19 @@ class Spool:
         """The bytes of 'name' in the spool, read through no link and no more than 'limit' of them; None where it is not one."""
         handle = records.open_file(self.record, name)
         if handle is None:
-            self._said("'%s' is not a regular file of the spool, reached through no link: removed unread" % name)
+            self._said(
+                "%s is not a regular file of the spool, reached through no link: removed unread" % pc_feed.quote(name)
+            )
             return None
         with handle:
             if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
                 return None
             size = records.size_of(handle)
             if size > limit:
-                self._said("'%s' is %d bytes, more than the %d a frame may be: removed unread" % (name, size, limit))
+                self._said(
+                    "%s is %d bytes, more than the %d a frame may be: removed unread"
+                    % (pc_feed.quote(name), size, limit)
+                )
                 return None
             data = handle.read(size + 1)
         return data if len(data) == size else None
@@ -145,10 +161,10 @@ class Spool:
         spool as it fills ('partcad.run_render').
         """
         if not isinstance(name, str) or "/" in name or "\\" in name or name in ("", ".", ".."):
-            self._said("'%s' is no name a spool's file can have: left out" % (name,))
+            self._said("%s is no name a spool's file can have: left out" % pc_feed.quote(name))
             return
         if len(data) > max(pc_feed.MAX_FRAME_BYTES, pc_feed.MAX_MANIFEST_BYTES):
-            self._said("'%s' is %d bytes, more than a frame may be: left out" % (name, len(data)))
+            self._said("%s is %d bytes, more than a frame may be: left out" % (pc_feed.quote(name), len(data)))
             return
         written = ".%s.partial" % name if atomic else name
         self._remove(written)
@@ -201,7 +217,7 @@ class Spool:
                 self._remove(name)
                 if name not in self._strays:
                     self._strays.add(name)
-                    self._said("'%s' is no frame of the feed: removed unread" % name)
+                    self._said("%s is no frame of the feed: removed unread" % pc_feed.quote(name))
         for index, name in sorted(numbered):
             data = self._read(name, pc_feed.MAX_FRAME_BYTES)
             self._remove(name)

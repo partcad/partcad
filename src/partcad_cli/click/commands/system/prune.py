@@ -106,6 +106,10 @@ def cli(cli_ctx, stale: bool) -> None:
 # analysis's ('records.analysis_directory') and a simulation's
 # ('simulation.run_directory').
 RECORD_DIRECTORIES = ("analyze", "simulate")
+# And where a run's feed is spooled ('partcad.feeds.SPOOLS'): a spool no run
+# holds is a dead run's, and a link or anything else there is what a plugin left
+# in a spool's place.
+SPOOL_DIRECTORY = os.path.join("cache", "feeds")
 
 
 def _remove_records(state_dir) -> None:
@@ -117,10 +121,12 @@ def _remove_records(state_dir) -> None:
     """
     from partcad import records
 
-    for name in RECORD_DIRECTORIES:
+    for name in RECORD_DIRECTORIES + (SPOOL_DIRECTORY,):
         path = os.path.join(state_dir, name)
         if not os.path.isdir(path) or os.path.islink(path):
             continue
+        what = "spool(s) of runs' feeds" if name == SPOOL_DIRECTORY else "record(s) of runs"
+        held = "spool(s) of runs' feeds" if name == SPOOL_DIRECTORY else "record(s)"
         with pc.logging.Action("Records", name):
             removed, in_use, failed = 0, [], []
             try:
@@ -146,8 +152,8 @@ def _remove_records(state_dir) -> None:
                     failed.append("%s (%s)" % (stem, e))
             records.remove_empty_records_directory(path)
             if removed:
-                pc.logging.info("Removed %d record(s) of runs: %s" % (removed, path))
+                pc.logging.info("Removed %d %s: %s" % (removed, what, path))
             if in_use:
-                pc.logging.info("Left %d record(s) a run is using, in %s: %s" % (len(in_use), path, ", ".join(in_use)))
+                pc.logging.info("Left %d %s a run is using, in %s: %s" % (len(in_use), held, path, ", ".join(in_use)))
             if failed:
                 pc.logging.error("Could not remove the records of runs in %s: %s" % (path, "; ".join(failed)))
