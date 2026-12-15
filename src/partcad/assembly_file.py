@@ -59,12 +59,14 @@ _GLB_JSON = 0x4E4F534A
 
 def _step_components(path: Path, enough: int) -> int:
     """How many components the STEP file at 'path' places, counted up to 'enough'."""
-    with open(path, "rb") as raw:
+    from . import records
+
+    with records.open_back(path) as raw:
         gzipped = raw.read(2) == b"\x1f\x8b"
-    opener = gzip.open if gzipped else open
     found = 0
     tail = b""
-    with opener(path, "rb") as f:
+    with records.open_back(path) as raw:
+        f = gzip.GzipFile(fileobj=raw) if gzipped else raw
         while found < enough:
             chunk = f.read(_CHUNK)
             if not chunk:
@@ -79,7 +81,9 @@ def _step_components(path: Path, enough: int) -> int:
 
 def _gltf_document(path: Path) -> typing.Optional[dict]:
     """The JSON of a '.gltf', or of the first chunk of a '.glb'; None if it is neither."""
-    with open(path, "rb") as f:
+    from . import records
+
+    with records.open_back(path) as f:
         head = f.read(12)
         if head[:4] == _GLB_MAGIC:
             chunk = f.read(8)

@@ -45,7 +45,6 @@ the package as a STEP part, which keeps the colours and materials it states.
 import asyncio
 import json
 import os
-import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -777,7 +776,11 @@ def import_assy_action(
     # read writes nothing into the package, and replaces none of its parts.
     staging_root = Path(project.ctx.user_config.internal_state_dir) / "import"
     staging_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="read-", dir=staging_root) as staging:
+    # Held through its descriptor ('records.staging'), as the compound's beside
+    # it is: the sandboxed reader writes the parts into it, and they are copied
+    # into the package through what was made ('records.copy_back'), never by its
+    # path - which a process the reader left behind can swap for a link.
+    with records.staging("read-", directory=staging_root) as staging:
         return _import_tree(project, file_type, file_path, config, Path(staging), replace)
 
 
@@ -856,6 +859,15 @@ def _import_tree(
             )
         )
         part_kind = "step"
+        held, _ = records.holder(str(staging))
+        if held is not None and not held.still_there():
+            # The reader - somebody else's code, in a sandbox - put something
+            # else in the place of the folder it was handed: what is there now
+            # is nothing it wrote, and nothing of it is imported.
+            raise ValueError(
+                "The folder '%s' the parts of '%s' were read into was replaced while they were: nothing of it is "
+                "imported" % (staging, file_path.name)
+            )
 
     def part_name(part_file: str) -> str:
         """The name the part 'part_file' is registered under.

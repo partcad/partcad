@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from . import logging as pc_logging
-from . import shape_envelope, wrapper
+from . import records, shape_envelope, wrapper
 from .exception import PartFactoryError
 from .part_factory_file import PartFactoryFile, companion_inside
 from .process_crash import command_failure
@@ -35,7 +35,7 @@ def _library_names(source_path) -> list:
     """
     names = []
     try:
-        with open(source_path, "rb") as f:
+        with records.open_back(str(source_path)) as f:
             if os.fstat(f.fileno()).st_size == 0:
                 return []
             with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:

@@ -4,6 +4,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import os
 import shutil
 from pathlib import Path
 from typing import Optional
@@ -22,7 +23,7 @@ from .add import add_part_action
 
 def _is_glb(source_path: Path) -> bool:
     try:
-        with open(source_path, "rb") as f:
+        with records.open_back(str(source_path)) as f:
             return f.read(len(GLB_MAGIC)) == GLB_MAGIC
     except OSError:
         return False
@@ -50,7 +51,7 @@ def _companions_to_copy(source_path: Path, target_path: Path, kind: str) -> list
             raise ValueError(f"'{relative}', which '{source_path.name}' names, would be written outside the package")
         if not target.exists():
             pairs.append((source, target))
-        elif not source.samefile(target) and source.read_bytes() != target.read_bytes():
+        elif not source.samefile(target) and records.read_back(str(source)) != target.read_bytes():
             # Not even with '--replace': what '.gltf' files name beside them is
             # theirs to share, and another part of the package may name this one.
             raise ValueError(
@@ -98,12 +99,20 @@ def import_part_action(
     path the part would be copied to -- unless 'replace', which replaces both.
     """
     config = config or {}
-    source_path = Path(source_path).resolve()
+    if records.holder(os.path.abspath(source_path))[0] is not None:
+        # Written by code PartCAD ran into a directory it holds - an assembly's
+        # parts, read by the sandboxed reader: read through what was made, and
+        # never resolved through a link put in its place.
+        source_path = Path(os.path.abspath(source_path))
+        there = records.is_written_file(str(source_path))
+    else:
+        source_path = Path(source_path).resolve()
+        there = source_path.exists()
     original_source = source_path
 
     pc_logging.info(f"Importing '{name}' ({kind}) from '{project.rel_path(source_path)}'")
 
-    if not source_path.exists():
+    if not there:
         raise ValueError(f"Source file '{source_path}' not found.")
 
     # Of the file as it is on disk: what was declared since the package was

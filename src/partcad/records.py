@@ -686,6 +686,23 @@ def read_written(path, limit=None):
     return data
 
 
+def open_back(path):
+    """The file 'path' opened to read: through the directory held that it is in ('open_written'), or as it is anywhere else.
+
+    The 'open' of a reader handed both what code PartCAD ran wrote into a
+    directory PartCAD made and a file of the user's as they keep it ('read_back'):
+    an importer asking what a file is before it copies it, among them. A file in
+    a directory held that is not a regular file reached through no link raises
+    FileNotFoundError, as a file that is not there does.
+    """
+    if holder(path)[0] is not None:
+        handle = open_written(path)
+        if handle is None:
+            raise FileNotFoundError(errno.ENOENT, "%s is not a regular file reached through no link" % path)
+        return handle
+    return open(path, "rb")
+
+
 def read_back(path):
     """The bytes of 'path': through the directory held that it is in ('read_written'), or as it is anywhere else; None where it is not there.
 

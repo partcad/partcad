@@ -1,4 +1,5 @@
 import asyncio
+import os
 from pathlib import Path
 
 import pytest
@@ -371,3 +372,60 @@ def test_an_assy_file_no_declaration_names_is_not_written_over(setup_test_projec
     assert assy.read_text() == "links: [] # mine\n"
     assert sorted(path.name for path in assy.parent.iterdir()) == ["AeroAssembly.assy"]
     assert not (yaml.safe_load((project_dir / "partcad.yaml").read_text()) or {}).get("assemblies")
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="links and descriptors")
+def test_the_folder_the_parts_are_read_into_is_read_back_as_it_was_made(setup_test_project, tmp_path, monkeypatch):
+    """The sandboxed reader writes the parts, then swaps its folder for a link: nothing is copied from the link's target.
+
+    The folder is held through its descriptor ('records.staging'), as the
+    compound's is, and the parts are copied into the package through it.
+    """
+    import partcad.actions.assembly.import_assy as import_assy
+
+    project, project_dir = setup_test_project
+    victim = tmp_path / "victim"
+    real = import_assy.read_assembly_tree
+
+    async def reader_that_swaps(ctx, assembly_file, output_folder, *args, **kwargs):
+        tree = await real(ctx, assembly_file, output_folder, *args, **kwargs)
+        for written in Path(output_folder).rglob("*"):
+            if written.is_file():
+                (victim / written.relative_to(output_folder)).parent.mkdir(parents=True, exist_ok=True)
+                (victim / written.relative_to(output_folder)).write_bytes(b"VICTIM")
+        os.rename(output_folder, str(output_folder) + ".moved")
+        os.symlink(victim, output_folder)
+        return tree
+
+    monkeypatch.setattr(import_assy, "read_assembly_tree", reader_that_swaps)
+    with pytest.raises(ValueError, match="were read into was replaced while they were: nothing of it is imported"):
+        import_assy_action(project, "step", str(ASSEMBLY_FILE), {})
+    assert not [path for path in project_dir.rglob("*") if path.is_file() and path.read_bytes() == b"VICTIM"]
+    assert not (project_dir / "AeroAssembly").exists()
+    # The victim's folder is left as it was.
+    assert victim.is_dir() and all(path.read_bytes() == b"VICTIM" for path in victim.rglob("*") if path.is_file())
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="links and descriptors")
+def test_a_part_in_a_folder_partcad_holds_is_copied_through_it_whatever_its_path_names_by_then(
+    setup_test_project, tmp_path
+):
+    """What the import copies is what was written into the folder made - not what a link in its place leads to."""
+    from partcad import records
+    from partcad.actions.part import import_part_action
+
+    project, project_dir = setup_test_project
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "wheel.step").write_bytes(b"VICTIM")
+    written = (Path(__file__).parent / "data" / "qual_tolerance" / "plain_block.step").read_bytes()
+    with records.staging("read-", directory=str(tmp_path)) as staging:
+        (Path(staging) / "wheel.step").write_bytes(written)
+        os.rename(staging, str(staging) + ".moved")
+        os.symlink(victim, staging)
+        import_part_action(project, "step", "wheel", str(Path(staging) / "wheel.step"), {})
+        os.remove(staging)
+        os.rename(str(staging) + ".moved", staging)
+    (copied,) = [path for path in project_dir.rglob("wheel.step")]
+    assert copied.read_bytes() == written
+    assert (victim / "wheel.step").read_bytes() == b"VICTIM"
