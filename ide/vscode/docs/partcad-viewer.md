@@ -362,7 +362,8 @@ cut to (`KEY_SECTION`); the glTF wrapper cuts and tessellates in one sandbox. Th
   `scene.previewSection`), with the opening drawn as an unlit back face so that a part reads as solid; the daemon
   is asked once it is let go, and the preview lasts until that show is on the stage. A cut is asked with the
   rest of what the stage is to draw - the 3D tab's Extra details, or the CAM tab's settings tried - as one
-  request (`redraw` in `viewer.ts`), and while it is out the cursor and a notification say so.
+  request (`redraw` in `viewer.ts`), and while it is out the cursor and a banner in the middle of the panel say so
+  (`banners.ts`).
 * **Let go again before it is drawn, and the daemon drops the older ask.** A request for a cut is in a *lane* -
   the same request but for its section - and a newer one of the same client in it makes the older stale: still
   queued, it is answered `-32800` at once; running, its cut is killed (`core/lanes.py`,

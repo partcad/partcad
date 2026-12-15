@@ -23,7 +23,7 @@
 //
 
 import { DocumentView } from './document';
-import { el, empty, placeholder } from './dom';
+import { el, empty, Waiting, waitingLine } from './dom';
 import { GuideData } from './messages';
 
 export interface AssemblyCallbacks {
@@ -108,9 +108,9 @@ export class AssemblyView {
         this.banner.hidden = manufacturable !== false;
     }
 
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.clear();
-        this.body.appendChild(placeholder(text));
+        this.body.appendChild(waitingLine(text));
     }
 
     public showError(message: string): void {

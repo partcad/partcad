@@ -113,6 +113,7 @@ import {
 } from './analysis';
 import { AssemblyView } from './assembly';
 import { panelBackground } from './background';
+import { Banners } from './banners';
 import { renderBom } from './bom';
 import { BuildView } from './build';
 import { BvbResult, BvbView, THUMBNAIL_SIZE, visibleRows } from './bvb';
@@ -135,7 +136,7 @@ import {
 } from './comments';
 import type { CmfChoice } from './choice';
 import { CmfView } from './cmf';
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, working } from './dom';
 import { geometryCache } from './geometryCache';
 import { HeldForShow } from './held';
 import { LabelBoxes, Labels, renderOptions } from './labels';
@@ -290,6 +291,11 @@ const panes: Record<TabId, HTMLElement> = {
     usedby: byId('pane-usedby'),
     impact: byId('pane-impact'),
 };
+
+// Work under way, said in one place: a banner in the middle of the panel for
+// every line a pane that waits has put where its answer will go, while that pane
+// is on screen ('banners.ts').
+new Banners(byId('progress-banners'), document.body).watch();
 
 /** The tabs whose panes are rebuilt from scratch on every show. */
 const DATA_TABS: TabId[] = ['bom', 'supply'];
@@ -884,7 +890,7 @@ function askPrices(): void {
         return;
     }
     requested.add('design');
-    labelBoxes3d.setNote('Asking the suppliers what each component costs…');
+    labelBoxes3d.setNote(working('Asking the suppliers what each component costs…'));
     request('design');
 }
 
@@ -965,7 +971,7 @@ function askMaterials(): void {
         return;
     }
     requested.add('3d');
-    labelBoxes3d.setNote('Finding where each material is…', 'materials');
+    labelBoxes3d.setNote(working('Finding where each material is…'), 'materials');
     request('3d', shown.section ? { section: shown.section } : {});
 }
 
@@ -1114,7 +1120,7 @@ function askComments(again = false): void {
     }
     commentsAsked = true;
     if (commentsShown === undefined) {
-        labelBoxes3d.setNote('Reading the comments…', 'comments');
+        labelBoxes3d.setNote(working('Reading the comments…'), 'comments');
     }
     askHostComments({ type: 'fetchComments', token: commentQuestion('comments'), objects: objectNames(root, name) });
 }
@@ -1256,12 +1262,11 @@ function onPicked(picked: { path: number[]; point: [number, number, number]; tol
     // A part or a sketch on its own: which face or edge is the daemon's to say.
     scene?.setPendingMarker(picked.path, picked.point);
     const token = commentQuestion('locate');
-    openDialog(
-        { object, kind, locating: token, path: picked.path },
-        'New comment',
-        `Finding what was clicked on ${short}…`,
-        false,
-    );
+    openDialog({ object, kind, locating: token, path: picked.path }, 'New comment', `On ${short}`, false);
+    // Unless it says why nothing can be written on it, the dialog waits, and a banner says what for.
+    if (readOnlyReason(object) === undefined) {
+        dialog().setStatus(working(`Finding what was clicked on ${short}…`));
+    }
     askHostComments({
         type: 'locateComment',
         token,
@@ -1288,6 +1293,7 @@ function onLocated(token: number, data: CommentLocated | undefined, error: strin
     }
     commentDraft.ref = data.ref;
     dialog().setSubject(`On ${data.about} of ${short}`, true);
+    dialog().setStatus('');
     // On the face or the edge itself, where its callout will be.
     scene?.setPendingMarker(commentDraft.path, data.at);
 }
@@ -1299,8 +1305,9 @@ function postComment(text: string, attachments: string[]): void {
     }
     const token = commentQuestion('add');
     commentDraft.posting = token;
+    // The dialog waits while it is written, and the host's notification says so.
     dialog().setBusy(true);
-    dialog().setStatus('Writing it into partcad.yaml…');
+    dialog().setStatus('');
     askHostComments({
         type: 'addComment',
         token,
@@ -1910,17 +1917,20 @@ function busy(on: boolean): void {
     document.body.classList.toggle('busy', on);
 }
 
-/** What a drawing is, in a few words, for the notification the host shows while it loads. */
+/** What a drawing out with the daemon is, in a few words, for the banner that says it is under way. */
 function describeDrawing(drawing: Drawing): string {
-    const name = shown?.name ?? 'the object';
-    const cut = drawing.section ? `, cut (${describeSection(drawing.section)})` : '';
+    if (drawing.section) {
+        return `Cutting (${describeSection(drawing.section)})… PartCAD cuts the object and draws it again.`;
+    }
     if (drawing.cam !== undefined) {
         const tried = Object.keys(drawing.cam.settings);
-        const settings = tried.length > 0 ? ` with ${tried.join(', ')} tried` : '';
-        return `making ${name} as its machine makes it${settings}${cut}`;
+        return tried.length > 0
+            ? `Making it as its machine makes it, with ${tried.join(', ')} tried…`
+            : 'Making it as its machine makes it…';
     }
-    const how = drawing.extraDetails === true ? ' with extra details' : drawing.extraDetails === false ? '' : '';
-    return `drawing ${name}${how}${cut}`;
+    return drawing.extraDetails === true
+        ? 'Drawing the object again, with extra details…'
+        : 'Drawing the object again…';
 }
 
 /**
@@ -1931,8 +1941,8 @@ function describeDrawing(drawing: Drawing): string {
  * Through the daemon - a cut is a CAD operation, and so is making a part again
  * - which shows the object again, with what it was drawn as on the show; the
  * camera stays, since it is the same object. While the answer is out the cursor
- * says so, and the host says it in a notification; a request superseded by a
- * newer one is simply not waited for.
+ * says so, and a banner over the view says what is being drawn; a request
+ * superseded by a newer one is simply not waited for.
  */
 function redraw(): void {
     if (shown === undefined || !shown.package) {
@@ -1952,20 +1962,13 @@ function redraw(): void {
     asked = { token: lastToken, drawing };
     busy(true);
     const panel = drawnTab() === 'cam' ? viewCam : view3d;
-    panel.setSectionNote(
-        drawing.section
-            ? `Cutting (${describeSection(drawing.section)})… PartCAD cuts the object and draws it again.`
-            : drawing.cam !== undefined
-              ? 'Making it as its machine makes it…'
-              : 'Drawing the object again…',
-    );
+    panel.setSectionNote(working(describeDrawing(drawing)));
     showSection({
         type: 'showSection',
         token: lastToken,
         section: sectionRequest(drawing.section),
         ...(drawing.extraDetails !== undefined ? { extraDetails: drawing.extraDetails } : {}),
         ...(drawing.cam !== undefined ? { cam: drawing.cam } : {}),
-        what: describeDrawing(drawing),
     });
 }
 
@@ -2046,8 +2049,9 @@ function saveCamSettings(settings: CamSettings): void {
     }
     lastToken += 1;
     camSaving = lastToken;
+    // The fields wait while it is written, and the host's notification says what is written.
     camView.setSaving(true);
-    camView.setNote('Saving…');
+    camView.setNote(undefined);
     saveCam({
         type: 'saveCam',
         token: lastToken,
@@ -2497,7 +2501,7 @@ function manufacturingTabsFor(message: ShowMessage | undefined): TabSpec[] {
     const made = known && (kind === 'assembly' || kind === 'part');
     const state = message === undefined ? undefined : manufacturing;
     const pending = made && state === undefined;
-    const working = 'Working out what is built and what is bought…';
+    const workingOut = 'Working out what is built and what is bought…';
     const result = state === undefined || state === 'failed' ? undefined : state.result;
     return [
         {
@@ -2513,7 +2517,7 @@ function manufacturingTabsFor(message: ShowMessage | undefined): TabSpec[] {
             pane: panes.build,
             disabled: !made || result === undefined || !result.anyBuild,
             hint: pending
-                ? working
+                ? workingOut
                 : state === 'failed'
                   ? 'PartCAD could not say how this is made'
                   : 'Nothing is built: everything here is bought (see Build vs Buy)',
@@ -2523,7 +2527,7 @@ function manufacturingTabsFor(message: ShowMessage | undefined): TabSpec[] {
             label: 'Buy',
             pane: panes.supply,
             disabled: !made || pending || (result !== undefined && !result.anyBuy),
-            hint: pending ? working : 'Nothing is bought: everything here is built (see Build vs Buy)',
+            hint: pending ? workingOut : 'Nothing is bought: everything here is built (see Build vs Buy)',
         },
         {
             id: 'bom',
@@ -2731,7 +2735,9 @@ async function show(message: ShowMessage): Promise<void> {
     resetAnalyses(
         isAnalysed(message)
             ? (tab) =>
-                  `Asking PartCAD what this declares under ${ANALYSES_ON[tab].map((analysis) => `${analysis}:`).join(', ')}…`
+                  working(
+                      `Asking PartCAD what this declares under ${ANALYSES_ON[tab].map((analysis) => `${analysis}:`).join(', ')}…`,
+                  )
             : () => 'Waiting for a part to analyse: only a part is analysed.',
     );
     resetRenderTabs('Select this tab to render it.');
@@ -2747,8 +2753,8 @@ async function show(message: ShowMessage): Promise<void> {
                 impact: `Select this tab to see what a change to ${thisObject()} reaches.`,
             })[tab],
     );
-    resetManufacturing('Asking PartCAD what this is made of…');
-    resetSimulations('Asking PartCAD what this declares under qual: sim:…');
+    resetManufacturing(working('Asking PartCAD what this is made of…'));
+    resetSimulations(working('Asking PartCAD what this declares under qual: sim:…'));
     if (!message.keepCamera) {
         // Another object: what the box starts out as is what it was drawn with,
         // and nothing is being tried on its CAM tab.
@@ -2757,7 +2763,7 @@ async function show(message: ShowMessage): Promise<void> {
         camTried = {};
         releaseCamSave();
         camView.setBusy(
-            message.kind === 'part' ? 'Asking PartCAD how this is made…' : 'Only a part is made by a machine.',
+            message.kind === 'part' ? working('Asking PartCAD how this is made…') : 'Only a part is made by a machine.',
         );
         camView.setStats(undefined);
     } else if (extraDetails === undefined) {
@@ -2798,7 +2804,7 @@ async function show(message: ShowMessage): Promise<void> {
     // waits as much as once it is drawn.
     requirementsView.about(message.kind);
     if (requirements === undefined) {
-        requirementsView.setBusy('Asking PartCAD what this is required to be…');
+        requirementsView.setBusy(working('Asking PartCAD what this is required to be…'));
     }
     contentsView.setBusy('Select this tab to see what this package contains.');
     if (message.package && REQUIRED_KINDS.includes(message.kind ?? '')) {
@@ -3074,7 +3080,7 @@ function clear(): void {
 }
 
 /** Take back what the Analysis tabs showed for the previous object, saying 'text' of each in its place. */
-function resetAnalyses(text: (tab: AnalysisTabId) => string): void {
+function resetAnalyses(text: (tab: AnalysisTabId) => Waiting): void {
     analyses = undefined;
     analysisRuns.clear();
     for (const tab of ANALYSIS_TABS) {
@@ -3150,7 +3156,7 @@ function onAnalyses(data: CaeListData | undefined, error: string | undefined): v
 }
 
 /** Take back what the Simulation tab showed for the previous object. */
-function resetSimulations(text: string): void {
+function resetSimulations(text: Waiting): void {
     simulations = undefined;
     simulationRuns.clear();
     simulationView.setBusy(text);
@@ -3205,7 +3211,7 @@ function onSimulations(data: SimulationListData | undefined, error: string | und
 }
 
 /** Take back what the Manufacturing tabs that own their panes showed for the previous object. */
-function resetManufacturing(text: string): void {
+function resetManufacturing(text: Waiting): void {
     manufacturing = undefined;
     detailsQueue = [];
     detailsToken = undefined;
@@ -3303,7 +3309,7 @@ function requestPlan(): void {
     }
     requested.add('build');
     buildPhase = 'plan';
-    buildView.setBusy('Working out the order things are made in…');
+    buildView.setBusy(working('Working out the order things are made in…'));
     request('build', { choices: currentChoices(), recursive: buildView.recursive, document: false });
 }
 
@@ -3313,7 +3319,9 @@ function requestGuide(): void {
         return;
     }
     requested.add('assembly');
-    assemblyView.setBusy('Writing the assembly instructions… The first time takes a while: every step is drawn.');
+    assemblyView.setBusy(
+        working('Writing the assembly instructions… The first time takes a while: every step is drawn.'),
+    );
     request('assembly', {
         choices: currentChoices(),
         recursive: assemblyView.recursive,
@@ -3354,9 +3362,11 @@ function renderTab(tab: TabId): void {
     }
     const overlay = tree?.overlay();
     view.setBusy(
-        tab === 'draft'
-            ? 'Drawing… The first drawing can take a few minutes, while PartCAD installs what makes it.'
-            : 'Rendering…',
+        working(
+            tab === 'draft'
+                ? 'Drawing… The first drawing can take a few minutes, while PartCAD installs what makes it.'
+                : 'Rendering…',
+        ),
     );
     // What the view panel beside it says: where to look from - the 2D tab only,
     // and only once it has been moved, so that a package's own viewpoint is
@@ -3408,7 +3418,7 @@ function startDraft(): void {
         return;
     }
     view.setFormats([]);
-    view.setBusy(`Asking ${plugin} what it can draw…`);
+    view.setBusy(working(`Asking ${plugin} what it can draw…`));
     lastToken += 1;
     awaitingFormats = lastToken;
     fetchFormats({ type: 'fetchFormats', token: lastToken, plugin });
@@ -3521,7 +3531,7 @@ function onLeafSelected(tab: TabId): void {
         // Asked when looked at: an object listed whose picture was never
         // rendered is rendered for it, which takes a while the first time.
         requested.add('contents');
-        contentsView.setBusy('Asking PartCAD for the contents of this package…');
+        contentsView.setBusy(working('Asking PartCAD for the contents of this package…'));
         request('contents');
         return;
     }
@@ -3555,7 +3565,7 @@ function onLeafSelected(tab: TabId): void {
     }
     if (tab === 'bvb') {
         requested.add('bvb');
-        bvbView.setBusy('Asking PartCAD what this is made of…');
+        bvbView.setBusy(working('Asking PartCAD what this is made of…'));
         request('bvb');
         return;
     }
@@ -3565,9 +3575,11 @@ function onLeafSelected(tab: TabId): void {
         // declaration is read and nothing is built.
         requested.add('cmf');
         cmfView.setBusy(
-            isDeclaration(shown?.kind)
-                ? 'Asking PartCAD what this is…'
-                : 'Asking PartCAD what each item is in: its colour, material and finish…',
+            working(
+                isDeclaration(shown?.kind)
+                    ? 'Asking PartCAD what this is…'
+                    : 'Asking PartCAD what each item is in: its colour, material and finish…',
+            ),
         );
         request('cmf');
         return;
@@ -3577,7 +3589,7 @@ function onLeafSelected(tab: TabId): void {
         return;
     }
     requested.add(tab);
-    reset(tab).appendChild(placeholder('Asking PartCAD…'));
+    reset(tab).appendChild(working('Asking PartCAD…'));
     request(tab);
 }
 
@@ -3804,7 +3816,7 @@ function verifyRequirements(): void {
     if (known !== undefined) {
         requirementsView.show({ ...known, verified: false, requirements: pending(known) }, true);
     } else {
-        requirementsView.setBusy('Checking the requirements…');
+        requirementsView.setBusy(working('Checking the requirements…'));
     }
     request('requirements', { verify: true });
 }
@@ -3872,7 +3884,7 @@ function listTests(tab: TabId): void {
         return;
     }
     requested.add(tab);
-    view.setBusy('Asking PartCAD which tests apply…');
+    view.setBusy(working('Asking PartCAD which tests apply…'));
     request(tab, { verify: false });
 }
 

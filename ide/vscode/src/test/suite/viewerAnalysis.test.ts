@@ -37,6 +37,7 @@ import {
     remeshChoices,
     uncutReason,
 } from '../../webview/analysis';
+import { Waiting } from '../../webview/dom';
 import {
     ANALYSIS_TABS,
     AnalysisId,
@@ -133,8 +134,8 @@ class FakeResult implements CaeResultView {
     public last: { kind: 'busy' | 'error' | 'render'; text?: string; data?: CaeData } | undefined;
     public renders = 0;
 
-    public setBusy(text: string): void {
-        this.last = { kind: 'busy', text };
+    public setBusy(text: Waiting): void {
+        this.last = { kind: 'busy', text: typeof text === 'string' ? text : (text.textContent ?? '') };
     }
 
     public showError(message: string): void {
@@ -1094,7 +1095,12 @@ suite('Digital Thread Analysis tabs', () => {
                 onRun: (_analysis, scenario, implementation) => runs.push([scenario, implementation]),
                 onCut: (_analysis, scenario, implementation, section) =>
                     asked.push([scenario, implementation, section]),
-                onSectionNote: (note, error) => notes.push([note, error]),
+                // A cut under way is a 'working' line, said by a banner: what it says is what counts here.
+                onSectionNote: (note, error) =>
+                    notes.push([
+                        typeof note === 'string' || note === undefined ? note : (note.textContent ?? ''),
+                        error,
+                    ]),
             },
             () => result,
         );

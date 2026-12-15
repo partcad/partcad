@@ -23,7 +23,7 @@
 // Explorer - at the commit it is at, too.
 //
 
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import {
     DeclaredDependency,
     DepsData,
@@ -316,14 +316,14 @@ export class DependenciesView {
     }
 
     /** Forget the last object, and say 'text' where the tab goes. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.subject = undefined;
         this.answer = undefined;
         this.note = undefined;
         this.form = undefined;
         this.removing = undefined;
         empty(this.pane);
-        this.pane.appendChild(placeholder(text));
+        this.pane.appendChild(waitingLine(text));
     }
 
     /** Whether a change is in flight for the object on screen: every action waits for it. */
@@ -400,7 +400,7 @@ export class DependenciesView {
         const answer = this.answer;
         const what = thisSubject(this.subject);
         if (answer === undefined || answer === 'pending') {
-            this.pane.appendChild(placeholder(`Asking PartCAD what ${what} depends on…`));
+            this.pane.appendChild(working(`Asking PartCAD what ${what} depends on…`));
             if (this.note) {
                 this.pane.appendChild(this.noteLine());
             }
@@ -489,10 +489,9 @@ export class DependenciesView {
                 () => this.change('ops.deps.update', {}, (done) => updated(done)),
             ),
         );
+        // While a change is made the buttons wait; the host says what is being
+        // changed in a notification, as it does every change asked for here.
         update.disabled = this.busy;
-        if (this.busy) {
-            bar.appendChild(el('span', 'placeholder', 'Changing the declaration…'));
-        }
         return bar;
     }
 

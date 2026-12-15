@@ -38,7 +38,7 @@
 // test' runs; this file only draws the answer, and turns a form into a request.
 //
 
-import { el, empty, placeholder } from './dom';
+import { el, empty, Waiting, waitingLine, working } from './dom';
 import {
     RequirementAddress,
     RequirementCheck,
@@ -734,10 +734,10 @@ export class RequirementsView {
         this.kind = kind ?? undefined;
     }
 
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.reset();
         this.intro(this.kind);
-        this.root.appendChild(placeholder(text));
+        this.root.appendChild(waitingLine(text));
     }
 
     public showError(text: string): void {
@@ -800,8 +800,10 @@ export class RequirementsView {
         if (this.saving || this.callbacks === undefined) {
             return;
         }
+        // While it is written the form waits, and the host's notification says
+        // what is being written.
         this.saving = true;
-        this.note = { text: 'Saving…', error: false };
+        this.note = undefined;
         this.render();
         this.callbacks.onEdit(edit);
     }
@@ -826,7 +828,11 @@ export class RequirementsView {
         // First, and whatever follows it: a package's requirements, or that it
         // declares none, mean nothing to a reader who does not know where they apply.
         this.intro(data.kind);
-        this.root.appendChild(el('p', 'subtitle', summary(data, this.checking)));
+        // The verdicts on their way are work under way, and a banner says so.
+        const said = summary(data, this.checking);
+        this.root.appendChild(
+            this.checking && !data.verified && data.requirements.length > 0 ? working(said) : el('p', 'subtitle', said),
+        );
 
         const editable = canEdit(data) && this.callbacks !== undefined;
         if (editable) {

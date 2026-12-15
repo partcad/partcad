@@ -627,6 +627,87 @@ body {
     text-align: right;
 }
 
+/*
+ * Work under way, said in one place: a banner per thing PartCAD is working on,
+ * stacked in the middle of the panel, each with VS Code's turning progress icon
+ * ('banners.ts'). The line a pane puts where its answer will go is what the
+ * banner says, and is never drawn itself.
+ *
+ * Above everything the panel draws, the comment dialog and a video filling the
+ * panel included, and never in the way: the pointer goes through to what is
+ * under it. A banner fades in a moment after it is put up, so that an answer
+ * that comes straight back does not flash one.
+ */
+.working {
+    display: none !important;
+}
+
+.progress-banners {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: max-content;
+    max-width: min(36rem, calc(100vw - 2rem));
+    pointer-events: none;
+}
+
+.progress-banners:empty {
+    display: none;
+}
+
+.progress-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 6px 12px;
+    color: var(--vscode-notifications-foreground, var(--vscode-foreground));
+    background: var(--vscode-notifications-background, var(--vscode-editorWidget-background));
+    border: 1px solid var(--vscode-notifications-border, var(--vscode-widget-border, transparent));
+    border-radius: 4px;
+    box-shadow: 0 0 8px 2px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+    line-height: 1.4;
+    animation: progress-banner-in 0.15s ease-out 0.2s both;
+}
+
+.progress-banner-text {
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+/* VS Code's own 'codicon-loading codicon-modifier-spin': the same turn, at the same pace. */
+.progress-banner-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    fill: var(--vscode-progressBar-background, currentColor);
+    animation: codicon-spin 1s cubic-bezier(0.53, 0.21, 0.29, 0.67) infinite;
+}
+
+@keyframes codicon-spin {
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes progress-banner-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
 /* The loading readout, centered over the canvas the way drei's <Html center> is. */
 .overlay {
     position: absolute;
@@ -3255,7 +3336,7 @@ input.switch:focus-visible {
 /*
  * While PartCAD is asked to draw the object again - a section let go, the "Extra
  * details" box changed, a setting tried on the CAM tab - the cursor says so over
- * the whole panel, and the host says it in a notification (see 'redraw' in
+ * the whole panel, and a banner says what is being drawn (see 'redraw' in
  * 'viewer.ts'). Everywhere, including over a control that would otherwise show a
  * pointer: the answer is what is awaited, wherever the cursor is.
  */

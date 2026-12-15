@@ -73,7 +73,7 @@
 // no WebGL, exercise everything here.
 //
 
-import { el } from './dom';
+import { el, Waiting, working } from './dom';
 import {
     ANALYSES_ON,
     ANALYSIS_LABELS,
@@ -99,8 +99,8 @@ import { TabSpec } from './tabs';
  * findings. 'cae.ts' is the one that draws them; a test hands in one of its own.
  */
 export interface CaeResultView {
-    /** A sentence where the model would be: something is on its way, or there is nothing to show. */
-    setBusy(text: string): void;
+    /** A sentence where the model would be: something is on its way ('working'), or there is nothing to show. */
+    setBusy(text: Waiting): void;
     /** Why there is no model, where the model would be. */
     showError(message: string): void;
     /** A scenario's model, and what it found. */
@@ -149,8 +149,8 @@ export interface AnalysisCallbacks {
         section: Section,
         remesh?: RemeshAsk,
     ) => void;
-    /** What is said under the section sliders: "Cutting…", why a cut failed, or nothing. */
-    onSectionNote?: (note: string | undefined, error: boolean) => void;
+    /** What is said under the section sliders: a cut under way ('working'), why a cut failed, or nothing. */
+    onSectionNote?: (note: Waiting | undefined, error: boolean) => void;
     /** An answer arrived and could not be drawn: the pane says so, and this is for the log. */
     onFailure?: (message: string) => void;
 }
@@ -427,7 +427,7 @@ export class AnalysisView {
         root.append(this.list.element, main);
         this.result = result(body);
 
-        this.setBusy('Waiting for PartCAD…');
+        this.setBusy(working('Waiting for PartCAD…'));
     }
 
     /** The scenario selected, which is the one on screen. */
@@ -600,7 +600,7 @@ export class AnalysisView {
     }
 
     /** Nothing to list: a different object, or one still being asked about. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.scenarios = [];
         this.unreadable = {};
         this.selected = undefined;
@@ -992,7 +992,7 @@ export class AnalysisView {
         if (state === undefined) {
             this.busy('Select this tab to run the analysis.');
         } else if (state.state === 'running') {
-            this.busy('Running the analysis…');
+            this.busy(working('Running the analysis…'));
         } else if (state.state === 'failed') {
             this.failure(state.error);
         } else if (state.entry === undefined) {
@@ -1008,7 +1008,7 @@ export class AnalysisView {
     }
 
     /** A sentence in the model's place, and nothing to cut. */
-    private busy(text: string): void {
+    private busy(text: Waiting): void {
         this.drawn = undefined;
         this.drawnCut = null;
         this.result.setBusy(text);
@@ -1103,7 +1103,7 @@ export class AnalysisView {
             this.drawCut(null);
         }
         this.callbacks.onSectionNote?.(
-            `Cutting (${describeSection(section)})… PartCAD cuts the result and draws it again.`,
+            working(`Cutting (${describeSection(section)})… PartCAD cuts the result and draws it again.`),
             false,
         );
     }

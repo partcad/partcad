@@ -405,7 +405,11 @@ _VIEWER = "document.getElementById('active-frame')?.contentDocument"
 
 # What the viewer shows, read off its DOM: which pane is on screen, whether the
 # 3D view has drawn, what the FEA pane says, and whether anything was trapped
-# into the overlay ('host.ts' puts every uncaught error there).
+# into the overlay ('host.ts' puts every uncaught error there). What the FEA pane
+# says while it waits is a '.placeholder' line ("Select this tab...") or a
+# '.working' one ("Running the analysis..."), which a banner in the middle of the
+# panel says instead of the pane, and which stays in the pane until the answer is
+# drawn over it ('banners.ts').
 VIEWER_PROBE = """(() => {
     const d = %s;
     if (!d || !d.getElementById('pane-3d')) return null;
@@ -417,7 +421,7 @@ VIEWER_PROBE = """(() => {
         drawn: !!d.querySelector('#pane-3d canvas'),
         fea: fea ? {
             text: fea.innerText,
-            busy: [...fea.querySelectorAll('.placeholder')].map((p) => p.innerText),
+            busy: [...fea.querySelectorAll('.placeholder, .working')].map((p) => p.textContent),
             errors: [...fea.querySelectorAll('.error')].map((p) => p.innerText),
             severities: [...fea.querySelectorAll('.cae-severity')].map((p) => p.innerText),
             model: !!fea.querySelector('.cae-canvas, canvas, img'),

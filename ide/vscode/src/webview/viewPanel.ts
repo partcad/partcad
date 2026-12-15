@@ -46,7 +46,7 @@
 // Everything is built node by node through 'dom.ts', as every pane is.
 //
 
-import { el } from './dom';
+import { el, empty, Waiting } from './dom';
 import { Gizmo } from './gizmo';
 import {
     Bounds,
@@ -211,6 +211,13 @@ export class ViewPanel {
     private readonly sliders = new Map<SectionAxis, SliderRow>();
     private readonly sectionReset = el('button', 'view-reset', 'Reset');
     private readonly sectionNote = el('div', 'view-note');
+    /**
+     * Where a cut under way is put ('working'), said by a banner rather than
+     * under the sliders: beside what the panel folds away, not in it, so that
+     * the banner stays while the panel is folded.
+     */
+    private readonly sectionWorking = el('div', 'view-working');
+    private sectionWorkingLine: HTMLElement | undefined;
     private readonly viewReset = el('button', 'view-reset', 'Reset');
     private readonly viewFit = el('button', 'view-reset view-fit', 'Fit');
     private readonly viewNote = el('div', 'view-note');
@@ -249,7 +256,7 @@ export class ViewPanel {
      * their part of the panel works: kept apart from why it does not work, which
      * replaces them while it does not and gives them back once it does.
      */
-    private readonly notes: Record<'view' | 'section', { text?: string; error: boolean }> = {
+    private readonly notes: Record<'view' | 'section', { text?: Waiting; error: boolean }> = {
         view: { error: false },
         section: { error: false },
     };
@@ -273,6 +280,7 @@ export class ViewPanel {
         this.side = new SidePanel('right', 'the view panel');
         const body = this.side.body;
         body.classList.add('view-panel');
+        this.side.element.appendChild(this.sectionWorking);
 
         // The gizmo, at the top in the middle.
         this.gizmo = new Gizmo({
@@ -476,8 +484,12 @@ export class ViewPanel {
         this.drawSliders();
     }
 
-    /** A line under the section sliders - "Cutting…", or why the last cut failed - or nothing. */
-    public setSectionNote(note: string | undefined, error = false): void {
+    /**
+     * A line under the section sliders - why the last cut failed, or what of the
+     * object was drawn whole - or a cut under way ('working'), which a banner
+     * says, or nothing.
+     */
+    public setSectionNote(note: Waiting | undefined, error = false): void {
         this.notes.section = { text: note, error };
         this.drawNotes();
     }
@@ -882,18 +894,30 @@ export class ViewPanel {
         } else {
             this.say(this.viewNote, this.notes.view.text, this.notes.view.error);
         }
+        // A cut under way is said by a banner whatever the sliders can do: the
+        // daemon is working on it either way.
+        const { text, error } = this.notes.section;
+        const working = typeof text === 'string' ? undefined : text;
+        if (this.sectionWorkingLine !== working) {
+            this.sectionWorkingLine = working;
+            empty(this.sectionWorking);
+            if (working !== undefined) {
+                this.sectionWorking.appendChild(working);
+            }
+        }
         if (section !== true) {
             this.say(this.sectionNote, section);
         } else if (this.bounds === undefined) {
             this.say(this.sectionNote, 'PartCAD did not say how big this is, so there is nothing to slide across');
         } else {
-            this.say(this.sectionNote, this.notes.section.text, this.notes.section.error);
+            this.say(this.sectionNote, typeof text === 'string' ? text : undefined, error);
         }
     }
 
-    private say(note: HTMLElement, text: string | undefined, error = false): void {
-        note.textContent = text ?? '';
-        note.hidden = !text;
+    private say(note: HTMLElement, text: Waiting | undefined, error = false): void {
+        // Only the section's carries work under way, and that goes beside the panel.
+        note.textContent = typeof text === 'string' ? text : '';
+        note.hidden = typeof text !== 'string' || !text;
         note.classList.toggle('error', error);
     }
 }

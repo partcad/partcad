@@ -12,6 +12,8 @@
 // review keeps a template literal from being.
 //
 
+import { WORKING_CLASS } from './banners';
+
 /** A new element, with an optional class and text content. */
 export function el<K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -59,4 +61,25 @@ export function link(text: string, url: string | null | undefined, className?: s
 /** A "nothing here" line, in the muted style the panes share. */
 export function placeholder(text: string): HTMLElement {
     return el('p', 'placeholder', text);
+}
+
+/**
+ * A line saying that work is under way - "Asking PartCAD…" - put where its
+ * answer will go. It is never drawn there: the banners in the middle of the panel
+ * say it, for as long as it is in the document and its pane is on screen, and
+ * drawing the answer over it is what takes the banner away ('banners.ts').
+ */
+export function working(text: string): HTMLElement {
+    return el('p', WORKING_CLASS, text);
+}
+
+/**
+ * What a pane says while it has nothing else to show: a line of its own ("Select
+ * this tab to…"), or work under way, made with 'working' and said by a banner.
+ */
+export type Waiting = string | HTMLElement;
+
+/** The element a pane shows for what it says while it waits: see 'Waiting'. */
+export function waitingLine(waiting: Waiting): HTMLElement {
+    return typeof waiting === 'string' ? placeholder(waiting) : waiting;
 }

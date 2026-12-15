@@ -47,7 +47,7 @@
 //
 
 import { renderDependencies } from './dependencies';
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { renderImpact } from './impact';
 import {
     CompareRow,
@@ -245,7 +245,7 @@ export class RevisionsView {
     }
 
     /** Forget everything about the last object, and say 'text' where the page goes. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.subject = undefined;
         this.history = undefined;
         this.moreError = undefined;
@@ -262,7 +262,7 @@ export class RevisionsView {
         empty(this.details);
         empty(this.content);
         this.comparison = undefined;
-        this.content.appendChild(placeholder(text));
+        this.content.appendChild(waitingLine(text));
     }
 
     public showError(text: string): void {
@@ -273,7 +273,7 @@ export class RevisionsView {
 
     /** The tab has been opened on 'subject': ask for its revisions and for what is not committed. */
     public start(subject: OpsSubject): void {
-        this.setBusy(`Asking PartCAD for the revisions of ${thisSubject(subject)}…`);
+        this.setBusy(working(`Asking PartCAD for the revisions of ${thisSubject(subject)}…`));
         this.subject = subject;
         this.askList();
         this.askStatus();
@@ -829,8 +829,10 @@ export class RevisionsView {
             );
             if (row === WORKTREE) {
                 const stage = this.header.appendChild(
+                    // While it stages the button waits, and the host's
+                    // notification says what is being staged.
                     button(
-                        this.staging ? 'Staging…' : 'Stage all',
+                        'Stage all',
                         'small revisions-stage',
                         `Stage every change of ${thisSubject(this.subject)} that is not staged yet (pc ops rev stage)`,
                         () => this.stage(),
@@ -956,7 +958,7 @@ export class RevisionsView {
         const answer = states === undefined ? undefined : this.compared.get(`${states.from}..${states.to}`);
         if (answer === undefined || answer === 'pending') {
             host.appendChild(
-                placeholder(
+                working(
                     `Comparing ${this.labelOf(row)} with ${this.mode === 'change' ? 'what came before it' : 'the files on disk'}…`,
                 ),
             );
@@ -974,7 +976,7 @@ export class RevisionsView {
         const history = this.history;
         const what = thisSubject(this.subject);
         if (history === undefined || history === 'pending' || this.status === 'pending') {
-            return [placeholder(`Asking PartCAD for the revisions of ${what}…`)];
+            return [working(`Asking PartCAD for the revisions of ${what}…`)];
         }
         if ('error' in history) {
             return [el('p', 'error', history.error)];
@@ -1045,8 +1047,10 @@ export class RevisionsView {
         }
         const buttons = box.appendChild(el('div', 'requirements-buttons'));
         const make = buttons.appendChild(
+            // While it is made the button waits, and the host's notification
+            // says what is being done: the lint and the tests first, unless skipped.
             button(
-                form.sending ? (form.skipChecks ? 'Making it…' : 'Running lint and tests…') : 'Make revision',
+                'Make revision',
                 'revisions-make',
                 form.skipChecks ? 'Commit what is staged' : 'Lint what is staged and test what changed, then commit it',
                 () => this.makeRevision(),
@@ -1189,7 +1193,7 @@ export class RevisionsView {
         const answer = this.folded.get(`${this.detail}:${row}`);
         if (answer === undefined || answer === 'pending') {
             view.appendChild(
-                placeholder(
+                working(
                     this.detail === 'deps'
                         ? `Asking PartCAD what ${what} depended on at ${at}…`
                         : this.detail === 'usedBy'

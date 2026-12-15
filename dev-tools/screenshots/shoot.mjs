@@ -292,8 +292,8 @@ async function tutorialSection(page, pane = '3d') {
     await viewPanel(page, true);
     const frame = await viewer(page);
     await slide(frame, `#pane-${pane} input[aria-label="Z to"]`, THROUGH_THE_TOP);
-    // The panel says it is cutting while the daemon works; the preview is up at
-    // once and the cut geometry replaces it when it comes.
+    // The pane holds a '.working' line while the daemon cuts, which a banner
+    // says; the preview is up at once and the cut geometry replaces it when it comes.
     const deadline = Date.now() + 900000;
     for (;;) {
         await sleep(3000);
@@ -301,7 +301,7 @@ async function tutorialSection(page, pane = '3d') {
             const notes = [...document.querySelectorAll(`#pane-${id} .view-note`)];
             const error = notes.find((note) => note.classList.contains('error') && note.textContent.trim());
             return {
-                busy: notes.some((note) => /cutting|loading/i.test(note.textContent)),
+                busy: document.querySelector(`#pane-${id} .working`) !== null,
                 failed: error ? error.textContent.trim() : undefined,
             };
         }, pane);

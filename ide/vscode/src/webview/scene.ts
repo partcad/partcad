@@ -23,7 +23,8 @@
 //     hemisphere white here rather than green - see below);
 //   * MeshPhongMaterial (double-sided here: a sketch is one face, and Part.js
 //     never has to draw one);
-//   * a loading overlay showing the model size and progress.
+//   * a readout of the model size and progress while it loads - said here by a
+//     banner, as everything the panel waits for is ('banners.ts').
 //
 // Two deliberate departures from Part.js, both forced by the webview: React and
 // react-three-fiber are not used (a lot of bundle for one canvas), and the
@@ -94,7 +95,7 @@ import {
     readViewpoint,
     toStage,
 } from './cameraView';
-import { el, empty } from './dom';
+import { el, empty, working } from './dom';
 import { applyFinish, setFinishShown } from './finish';
 import { FROM_GLTF, MM_TO_M, TO_GLTF, placement, transformed } from './frames';
 import { GeometryCache, geometryCache } from './geometryCache';
@@ -153,6 +154,34 @@ const ROOM_LIGHT = [3.78, 1.73, 1.59, 0.26, 0.19, 1.03, 1.19, -0.34, -0.63].flat
 const AUTO_ROTATE_SPEED = 5.0;
 const container = document.getElementById('viewer') as HTMLDivElement;
 const overlay = document.getElementById('overlay') as HTMLDivElement;
+
+/**
+ * How much of a show's geometry is in, while it loads: a 'working' line in the
+ * stage's container, which moves with the stage between the 3D and CAM panes,
+ * and which a banner says while that pane is on screen ('banners.ts'). The
+ * overlay is left to what is not under way: that nothing is shown yet, or that
+ * the geometry could not be read.
+ */
+const loadingLine = working('');
+
+/** Say how far the geometry has loaded, or (undefined) that it is not loading any more. */
+function sayLoading(text: string | undefined): void {
+    if (text === undefined) {
+        loadingLine.remove();
+        return;
+    }
+    if (loadingLine.textContent !== text) {
+        loadingLine.textContent = text;
+    }
+    if (loadingLine.parentElement !== container) {
+        container.appendChild(loadingLine);
+    }
+}
+
+/** What the banner says of a show's geometry as it loads: how big it is, and how much of it is in. */
+function loadingText(total: number, percent: number): string {
+    return `Loading the model (${(total / 1048576.0).toFixed(2)} MB): ${percent}%…`;
+}
 
 /**
  * What draws the stage: the GPU through WebGL, the GPU through WebGPU, or the
@@ -1635,6 +1664,7 @@ export function clearGeometry(): void {
     // Nothing is drawn now, so whatever the cache let go of can go.
     templates.use([]);
     invalidate();
+    sayLoading(undefined);
     overlay.textContent = 'Nothing to display yet.';
     overlay.style.display = '';
 }
@@ -2232,7 +2262,7 @@ class Geometry {
             }
             bytes += entry.size ?? 0;
             const percent = total > 0 ? Math.round((bytes / total) * 100) : 100;
-            overlay.textContent = `Model size: ${(total / 1048576.0).toFixed(2)}MB\n${percent}% loaded`;
+            sayLoading(loadingText(total, percent));
         }
         if (missing.length > 0) {
             // Named, not sent, and not here: the host thought this renderer held
@@ -2481,6 +2511,19 @@ function namedGeometry(built: Loaded['built']): { names: string[]; drawn: THREE.
 }
 
 export async function showGeometry(message: ShowMessage): Promise<void> {
+    const mine = generation + 1;
+    try {
+        await drawShow(message);
+    } finally {
+        // Done, or failed: no longer loading - unless a newer show is, which
+        // says so itself.
+        if (generation === mine) {
+            sayLoading(undefined);
+        }
+    }
+}
+
+async function drawShow(message: ShowMessage): Promise<void> {
     const mine = (generation += 1);
     const superseded = () => generation !== mine;
 
@@ -2491,8 +2534,8 @@ export async function showGeometry(message: ShowMessage): Promise<void> {
     }
 
     const total = totalSize(object);
-    overlay.style.display = '';
-    overlay.textContent = `Model size: ${(total / 1048576.0).toFixed(2)}MB\n0% loaded`;
+    overlay.style.display = 'none';
+    sayLoading(loadingText(total, 0));
 
     drawnBy.clear();
     flickering = undefined;

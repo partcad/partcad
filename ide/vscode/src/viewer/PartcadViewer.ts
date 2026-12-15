@@ -12,6 +12,7 @@ import { InFlight, isCancellation } from '../common/cancellation';
 import { bytesOf } from '../common/framing';
 import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
+import { notifyBriefly } from '../common/notify';
 import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
@@ -156,8 +157,6 @@ const EDIT_REQUIREMENT = 'partcad.requirementsEdit';
 interface DrawingRequest {
     extraDetails?: boolean;
     cam?: { machine?: string; settings?: Record<string, string | number | null> } | null;
-    /** What is being asked for, in a few words, for the notification that says it is loading. */
-    what?: string;
 }
 
 /** The tabs that render the object to a file, which is then kept and can be saved. */
@@ -773,9 +772,12 @@ export class PartcadViewer implements vscode.Disposable {
      * came to for the CAM tab ('stats').
      *
      * It can take a while - a print made again by its machine, a cut through a
-     * print's infill - so a notification says it is loading until the answer
-     * is in, and an error is said in one too: the panel says it under its
-     * sliders as well, but a notification is what is seen from another tab.
+     * print's infill - and the panel says it is under way, in a banner over the
+     * view it is waiting to draw ('banners.ts'), until the answer is in. What the
+     * panel waits for to draw is said there and nowhere else, so no
+     * notification says it as well. An error is said in one, though: the panel
+     * says it under its sliders too, but a notification is what is seen from
+     * another tab.
      */
     private async showSection(token: number, section: unknown, drawing: DrawingRequest = {}): Promise<void> {
         const post = (payload: { error?: string; stats?: unknown }) =>
@@ -789,25 +791,16 @@ export class PartcadViewer implements vscode.Disposable {
             if (!(await vscode.commands.getCommands(true)).includes(SHOW_SECTION)) {
                 throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
             }
-            const answer = (await vscode.window.withProgress(
-                {
-                    location: vscode.ProgressLocation.Notification,
-                    title: `PartCAD: ${drawing.what || 'loading'}…`,
-                },
-                () =>
-                    Promise.resolve(
-                        vscode.commands.executeCommand(SHOW_SECTION, {
-                            pkg: target.package,
-                            name: target.name,
-                            kind: target.kind ?? undefined,
-                            section: section ?? null,
-                            // Each only when the panel said: a reshow of a
-                            // section alone is the request it always was.
-                            ...(drawing.extraDetails !== undefined ? { extraDetails: drawing.extraDetails } : {}),
-                            ...(drawing.cam ? { cam: drawing.cam } : {}),
-                        }),
-                    ),
-            )) as { stats?: unknown } | null | undefined;
+            const answer = (await vscode.commands.executeCommand(SHOW_SECTION, {
+                pkg: target.package,
+                name: target.name,
+                kind: target.kind ?? undefined,
+                section: section ?? null,
+                // Each only when the panel said: a reshow of a
+                // section alone is the request it always was.
+                ...(drawing.extraDetails !== undefined ? { extraDetails: drawing.extraDetails } : {}),
+                ...(drawing.cam ? { cam: drawing.cam } : {}),
+            })) as { stats?: unknown } | null | undefined;
             // What a product came to, for the CAM tab; nothing for any other drawing.
             post(answer?.stats !== undefined && answer?.stats !== null ? { stats: answer.stats } : {});
         } catch (error: any) {
@@ -898,12 +891,24 @@ export class PartcadViewer implements vscode.Disposable {
             if (!(await vscode.commands.getCommands(true)).includes(EDIT_REQUIREMENT)) {
                 throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
             }
-            const data = (await vscode.commands.executeCommand(EDIT_REQUIREMENT, {
-                pkg: target.package,
-                name: target.name,
-                kind: target.kind,
-                edit,
-            })) as { changed?: string } | null | undefined;
+            // Said in a notification while it is written, as every change asked
+            // for in the panel is: the tab's form only waits meanwhile.
+            const removing = (edit as { op?: unknown } | null | undefined)?.op === 'remove';
+            const data = (await vscode.window.withProgress(
+                {
+                    location: vscode.ProgressLocation.Notification,
+                    title: `PartCAD: ${removing ? 'removing a requirement from' : 'writing a requirement of'} ${target.name}…`,
+                },
+                () =>
+                    Promise.resolve(
+                        vscode.commands.executeCommand(EDIT_REQUIREMENT, {
+                            pkg: target.package,
+                            name: target.name,
+                            kind: target.kind,
+                            edit,
+                        }),
+                    ),
+            )) as { changed?: string } | null | undefined;
             if (!data) {
                 // The daemon answers nothing, having said why in its log, when
                 // the object's package is not loaded: nothing was changed.
@@ -976,7 +981,7 @@ export class PartcadViewer implements vscode.Disposable {
             const data = await vscode.window.withProgress(
                 {
                     location: vscode.ProgressLocation.Notification,
-                    title: `PartCAD: ${opsDoing(ops.method, target.kind === 'package' ? target.package : target.name)}…`,
+                    title: `PartCAD: ${opsDoing(ops.method, target.kind === 'package' ? target.package : target.name, ops.params)}…`,
                 },
                 () => Promise.resolve(vscode.commands.executeCommand(asked.command, args)),
             );
@@ -1076,18 +1081,29 @@ export class PartcadViewer implements vscode.Disposable {
             if (name === undefined) {
                 throw new Error(NO_AUTHOR);
             }
+            // Said in a notification while it is written, as every change asked
+            // for in the panel is: the dialog only waits meanwhile.
             post({
-                data: await vscode.commands.executeCommand(command, {
-                    pkg: target.package,
-                    object: message.object,
-                    kind: message.kind,
-                    thread: message.thread,
-                    answering: message.answering,
-                    ref: message.ref,
-                    text: message.text,
-                    attachments: message.attachments,
-                    name,
-                }),
+                data: await vscode.window.withProgress(
+                    {
+                        location: vscode.ProgressLocation.Notification,
+                        title: `PartCAD: writing the comment into the partcad.yaml of ${target.package}…`,
+                    },
+                    () =>
+                        Promise.resolve(
+                            vscode.commands.executeCommand(command, {
+                                pkg: target.package,
+                                object: message.object,
+                                kind: message.kind,
+                                thread: message.thread,
+                                answering: message.answering,
+                                ref: message.ref,
+                                text: message.text,
+                                attachments: message.attachments,
+                                name,
+                            }),
+                        ),
+                ),
             });
         } catch (error: any) {
             if (isCancellation(error)) {
@@ -1343,7 +1359,7 @@ export class PartcadViewer implements vscode.Disposable {
         }
         try {
             await vscode.workspace.fs.copy(vscode.Uri.file(kept.file), target, { overwrite: true });
-            vscode.window.setStatusBarMessage(`PartCAD: saved ${target.fsPath}`, 5000);
+            void notifyBriefly(`PartCAD: saved ${target.fsPath}`);
         } catch (error: any) {
             traceError(`Digital Thread: failed to save ${target.fsPath}: ${error?.message ?? error}`);
             void vscode.window.showErrorMessage(`Could not save ${target.fsPath}: ${error?.message ?? error}`);
@@ -1467,7 +1483,6 @@ export class PartcadViewer implements vscode.Disposable {
                     on?: boolean;
                     extraDetails?: boolean;
                     cam?: DrawingRequest['cam'];
-                    what?: string;
                     machine?: string;
                     settings?: unknown;
                     edit?: unknown;
@@ -1553,13 +1568,12 @@ export class PartcadViewer implements vscode.Disposable {
                     if (typeof message.text === 'string') {
                         void vscode.env.clipboard
                             .writeText(message.text)
-                            .then(() => vscode.window.setStatusBarMessage('PartCAD: copied for your agent', 3000));
+                            .then(() => notifyBriefly('PartCAD: copied for your agent'));
                     }
                 } else if (message.type === 'showSection') {
                     void this.showSection(message.token ?? 0, message.section, {
                         extraDetails: message.extraDetails,
                         cam: message.cam,
-                        what: message.what,
                     });
                 } else if (message.type === 'saveCam') {
                     void this.saveCam(message.token ?? 0, message.machine, message.settings);
@@ -1826,6 +1840,7 @@ export class PartcadViewer implements vscode.Disposable {
 						</div>
 					</div>
 				</div>
+				<div id="progress-banners" class="progress-banners" role="status" aria-live="polite"></div>
 				<script nonce="${nonce}" src="${scriptUri}"></script>
 			</body>
 			</html>`;

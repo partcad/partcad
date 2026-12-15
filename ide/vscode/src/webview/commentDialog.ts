@@ -27,7 +27,7 @@
 //
 
 import { CommentThread, renderComment } from './comments';
-import { el, empty } from './dom';
+import { el, empty, Waiting } from './dom';
 
 /** How many dialogs have been made: each heading's id, which names its dialog to a screen reader. */
 let made = 0;
@@ -223,9 +223,13 @@ export class CommentDialog {
         this.update();
     }
 
-    /** A line beside the buttons: what is going on, or what went wrong. */
-    public setStatus(text: string, failure = false): void {
-        this.status.textContent = text;
+    /**
+     * A line beside the buttons: what went wrong, or what the dialog is waiting
+     * for - a 'working' line, which a banner says rather than the dialog.
+     */
+    public setStatus(text: Waiting, failure = false): void {
+        empty(this.status);
+        this.status.append(text);
         this.status.classList.toggle('failure', failure);
     }
 

@@ -1050,8 +1050,6 @@ export interface ShowSectionMessage {
     extraDetails?: boolean;
     /** The CAM tab's drawing: what the part's machine makes, with these settings tried. */
     cam?: CamRequest | null;
-    /** What is being asked for, in a few words, for the notification that says it is loading. */
-    what?: string;
 }
 
 /** Renderer to host: change one requirement of the object on screen ('requirements.add', 'requirements.remove'). */

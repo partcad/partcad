@@ -27,6 +27,7 @@ import * as vscode from 'vscode';
 import { AssyReference, assyReferences, referencePattern } from './assyReferences';
 import { configReferences } from './configReferences';
 import { traceError } from './common/log/logging';
+import { notifyBriefly } from './common/notify';
 import { DEPENDENCIES_SECTION, SECTION_OF, Span, findDeclaration, isTemplated, sectionsOf } from './declarations';
 import {
     EDITABLE_SOURCES,
@@ -168,7 +169,7 @@ export async function goToDeclaration(row: RowLike, configOf: (pkg: string) => s
         editor.revealRange(new vscode.Range(at, at), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
     }
     if (found?.how !== 'declaration') {
-        vscode.window.setStatusBarMessage(`$(info) ${notFound(where, found?.how)}`, 8000);
+        void notifyBriefly(`PartCAD: ${notFound(where, found?.how)}`, 8000);
     }
 }
 
