@@ -2897,7 +2897,11 @@ def _drawn_pictures(pc, ctx, result, budget):
 
 
 def _inline_drawn(pc, path: str, what: str, budget=None):
-    """A file PartCAD drew into a directory of its own, as '_inline_file' answers one; held to the budget."""
+    """A file PartCAD drew into a directory of its own, as '_inline_file' answers one; held to the budget.
+
+    Handed out from its file ('_handed_out'): a run's recording is the largest
+    thing a request is answered with, and the daemon holds none of it whole.
+    """
     size = os.path.getsize(path)
     if budget is not None and budget.used + size > budget.limit:
         pc.logging.warning(
@@ -2905,9 +2909,8 @@ def _inline_drawn(pc, path: str, what: str, budget=None):
             % (what, _size_text(size), _size_text(budget.limit - budget.used), budget.whose)
         )
         return None
-    with open(path, "rb") as f:
-        content = f.read(size + 1)
-    if len(content) != size:
+    content = _handed_out(path)
+    if (len(content) if isinstance(content, bytes) else content.size) != size:
         return None
     if budget is not None:
         budget.used += size
@@ -2938,9 +2941,12 @@ def _inline_file(pc, record, path: str, what: str, budget=None):
     record is not held any more has nothing read back.
 
     The bytes go as an attachment to a client that reads them, and as base64 to
-    any other (see 'partcad_utils.framing'), which is what this always sent.
+    any other (see 'partcad_utils.framing'), which is what this always sent -
+    from the descriptor opened here, read as the answer is written
+    ('framing.FileAttachment'), not from a copy in this process's memory.
     """
     from partcad import simulation as pc_simulation
+    from partcad_utils import framing
 
     if record is None or not record.still_there():
         # As an export says it: a run whose directory was swapped hands nothing out.
@@ -2958,20 +2964,17 @@ def _inline_file(pc, record, path: str, what: str, budget=None):
             % (what, path)
         )
         return None
-    with handle:
-        size = pc.records.size_of(handle)
-        if budget is not None and budget.used + size > budget.limit:
-            # The verdict stands without it, as it does without a file that
-            # could not be read; what it would have taken is said.
-            pc.logging.warning(
-                "The %s is not handed out: it is %s, more than the %s left of what this request may hand out (%s): %s"
-                % (what, _size_text(size), _size_text(budget.limit - budget.used), budget.whose, path)
-            )
-            return None
-        content = handle.read(size + 1)
-    if len(content) != size:
-        pc.logging.warning("Failed to read the %s back: it changed while it was read: %s" % (what, path))
+    size = pc.records.size_of(handle)
+    if budget is not None and budget.used + size > budget.limit:
+        handle.close()
+        # The verdict stands without it, as it does without a file that
+        # could not be read; what it would have taken is said.
+        pc.logging.warning(
+            "The %s is not handed out: it is %s, more than the %s left of what this request may hand out (%s): %s"
+            % (what, _size_text(size), _size_text(budget.limit - budget.used), budget.whose, path)
+        )
         return None
+    content = framing.FileAttachment(handle, size)
     if budget is not None:
         budget.used += size
     return {
@@ -6292,13 +6295,13 @@ RECORD_KEY = "record"
 
 
 class _ExportBudget:
-    """What one export may still hand out, in bytes: its 'exportMaxSize', less what it has read.
+    """What one export may still hand out, in bytes: its 'exportMaxSize', less what it has handed out.
 
-    The daemon reads every file it hands out into its memory and keeps it there
-    until the answer is sent (an attachment is sent from that one copy, see
-    'partcad_utils.framing'), so the sum of an export's files is what is
-    bounded, across all its runs, and asked of the file system before any
-    of them is read.
+    A file handed out is sent from its file, read as it is written
+    ('partcad_utils.framing.FileAttachment'), so the daemon holds none of them
+    whole; a client reads a whole frame before it writes it, though, so the sum
+    of an export's files is still what is bounded, across all its runs, and
+    asked of the file system before any of them is handed out.
     """
 
     def __init__(self, limit, whose=None):
@@ -6369,10 +6372,16 @@ def _exported_run(pc, record, layout, where, budget):
     nothing is left.
 
     Every file is opened, and its size asked of the file system, before any is
-    read: a run whose files would take the export over 'budget' is refused, as
-    a USAGE_ERROR naming the size and the setting, with nothing of it read.
+    handed out: a run whose files would take the export over 'budget' is
+    refused, as a USAGE_ERROR naming the size and the setting, with nothing of it
+    read. A file is handed out as the descriptor this opened, read as the answer
+    is written ('framing.FileAttachment'), never into this process's memory: what
+    a client is sent is that file, as many bytes as it held when it was opened.
     """
+    from partcad_utils import framing
+
     opened = []
+    handed = False
     try:
         for name, held in layout["files"]:
             handle = pc.records.open_kept(record, held)
@@ -6397,21 +6406,25 @@ def _exported_run(pc, record, layout, where, budget):
             )
         files = []
         for name, held, handle, length in opened:
-            # One more byte than it held: a file that grew since is not cut short.
-            data = handle.read(length + 1)
-            if len(data) != length:
+            content = framing.FileAttachment(handle)
+            if content.size != length:
+                # Measured as it was opened, and not that size now: one that
+                # changed since is not handed out half old and half new.
                 pc.logging.warning("%s: '%s' is not handed out: it changed while it was read" % (where, held))
+                content.close()
                 continue
-            budget.used += length
-            files.append({"name": name, "content": data})
+            files.append({"name": name, "content": content})
+        if not files or (not layout["whole"] and len(files) != 1):
+            return None
+        budget.used += sum(item["content"].size for item in files)
+        answer = {key: layout[key] for key in ("stem", "whole", "model") if key in layout}
+        answer["files"] = files
+        handed = True
+        return answer
     finally:
-        for _, _, handle, _ in opened:
-            handle.close()
-    if not files or (not layout["whole"] and len(files) != 1):
-        return None
-    answer = {key: layout[key] for key in ("stem", "whole", "model") if key in layout}
-    answer["files"] = files
-    return answer
+        if not handed:
+            for _, _, handle, _ in opened:
+                handle.close()
 
 
 def _export_type_problem(pc, fmt):
@@ -6806,16 +6819,30 @@ def _render_answer(pc, stem, path, budget, where):
     Held to the request's budget as an export is ('_export_budget'): one budget
     for everything a method hands out, its size asked of the file system before
     anything is read - a render answered 160 KB of model past a limit of 1000
-    bytes that refused the export of the same run.
+    bytes that refused the export of the same run. Handed out from its file
+    ('_handed_out'), never read into this process's memory.
     """
-    size = os.path.getsize(path)
-    _over_budget(budget, size, where, "a render")
-    with open(path, "rb") as f:
-        content = f.read(size + 1)
-    if len(content) != size:
-        raise RuntimeError("%s: the render changed while it was read" % where)
-    budget.used += size
+    content = _handed_out(path)
+    _over_budget(budget, content.size, where, "a render")
+    budget.used += content.size
     return {"stem": stem, "whole": False, "files": [{"name": os.path.basename(path), "content": content}]}
+
+
+def _handed_out(path):
+    """The file 'path', drawn into a directory removed once the answer is made, as an answer hands it out.
+
+    Opened now and sent from that descriptor as the answer is written
+    ('partcad_utils.framing.FileAttachment'): the directory can go, and the
+    file with it, while the descriptor still reads it. Not on Windows, where a
+    file that is open cannot be removed, and the directory would be left behind:
+    there it is read into memory now, as every answer was before.
+    """
+    from partcad_utils import framing
+
+    if os.name == "nt":
+        with open(path, "rb") as f:
+            return f.read()
+    return framing.FileAttachment.open(path)
 
 
 def _quantity_text(value, unit) -> str:

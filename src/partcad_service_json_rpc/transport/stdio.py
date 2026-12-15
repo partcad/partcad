@@ -24,7 +24,7 @@ import sys
 import threading
 from typing import BinaryIO, Mapping
 
-from partcad_utils.framing import Peer, encode_message, read_message, write_message
+from partcad_utils.framing import AttachmentError, Peer, encode_message, piece_chunks, read_message, write_message
 from partcad_utils.logging_ansi_render import AnsiEventRenderer
 
 from ..core.cancellation import CANCEL_METHOD
@@ -74,12 +74,23 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
         # and 'Dispatch._answer' answers the request with that instead. Only a
         # write to a client that has gone is nobody's to hear about - and a
         # ValueError is both a closed stream and a circular answer.
-        chunks = encode_message(response, peer.attachments)
+        pieces = encode_message(response, peer.attachments)
         try:
             with lock:
-                for chunk in chunks:
-                    write_stream.write(chunk)
+                # A file in it is read a chunk at a time as it is written
+                # ('framing.FileAttachment').
+                for piece in pieces:
+                    for chunk in piece_chunks(piece):
+                        write_stream.write(chunk)
                 write_stream.flush()
+        except AttachmentError as e:
+            # Found short after its frame had begun: nothing after it could be
+            # read, so the stream is ended, as a socket's connection is dropped.
+            sys.stderr.write("partcad-json-rpc: an answer could not be written whole (%s); closing\n" % e)
+            try:
+                write_stream.close()
+            except (OSError, ValueError):
+                pass
         except (OSError, ValueError):
             # The client has closed its end: nobody is left to answer.
             pass

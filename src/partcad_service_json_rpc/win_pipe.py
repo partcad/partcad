@@ -39,6 +39,7 @@ import sys
 import threading
 from typing import Callable, Optional
 
+from partcad_utils import framing
 from partcad_utils.framing import Peer, encode_message
 from partcad_utils.win_pipe import STOP_METHOD, pipe_name, read_frame
 from partcad_utils.workspace import LIVENESS_METHOD, workspace_dir
@@ -48,7 +49,7 @@ from .core.cancellation import CANCEL_METHOD
 from .rpc.dispatcher import Dispatcher
 from .rpc.methods import build_registry
 from .transport.dispatch import Dispatch, Job, Requests
-from .transport.writer import MAX_BACKLOG, WRITE_TIMEOUT, backlog_behind, frame_size
+from .transport.writer import MAX_BACKLOG, WRITE_TIMEOUT, backlog_behind, frame_size, joinable
 
 # How long a closing connection waits for what it still has to send, and how
 # long `daemon.stop` waits for its answer to leave before the daemon does.
@@ -503,10 +504,12 @@ class PipeWriter:
     def _take(self) -> list:
         frame, size = self._frames.popleft()
         self._backlog -= size
-        if size >= _JOIN_BELOW:
+        if size >= _JOIN_BELOW or not joinable(frame):
             return frame
         pieces, total = list(frame), size
-        while self._frames and total < _JOIN_BELOW and self._frames[0][1] < _JOIN_BELOW:
+        while (
+            self._frames and total < _JOIN_BELOW and self._frames[0][1] < _JOIN_BELOW and joinable(self._frames[0][0])
+        ):
             more, more_size = self._frames.popleft()
             self._backlog -= more_size
             pieces.extend(more)
@@ -524,11 +527,21 @@ class PipeWriter:
             frame = self._take()
             self._writing = True
             try:
-                for chunk in frame:
-                    view = memoryview(chunk).cast("B")
-                    for start in range(0, max(len(view), 1), _PIECE):
-                        self._writer.write(view[start : start + _PIECE])
-                        await asyncio.wait_for(self._writer.drain(), self._timeout or None)
+                for piece in frame:
+                    # A file is read a chunk at a time as it is written (see
+                    # 'framing.FileAttachment'), off the loop: a read of a disk
+                    # is not the loop's to wait for.
+                    chunks = framing.piece_chunks(piece)
+                    while True:
+                        chunk = await self._loop.run_in_executor(None, next, chunks, None)
+                        if chunk is None:
+                            break
+                        view = memoryview(chunk).cast("B")
+                        for start in range(0, max(len(view), 1), _PIECE):
+                            self._writer.write(view[start : start + _PIECE])
+                            await asyncio.wait_for(self._writer.drain(), self._timeout or None)
+            except framing.AttachmentError as e:
+                self._drop("a file it was being sent could not be read whole (%s)" % e)
             except asyncio.TimeoutError:
                 self._drop("it accepted nothing it was sent for %gs" % self._timeout)
             except (ConnectionError, OSError, RuntimeError) as e:

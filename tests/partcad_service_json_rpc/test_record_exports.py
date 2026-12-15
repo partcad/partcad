@@ -11,6 +11,7 @@ and a fixture plugin that keep files - no solver and no simulator.
 """
 
 import asyncio
+import io
 import json
 import logging
 import os
@@ -28,6 +29,7 @@ from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
 from partcad_utils import simulation_state
 
 sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
+import handed_out  # noqa: E402 - a helper of these tests, on their path
 import record  # noqa: E402
 
 from partcad_cli.click import exported  # noqa: E402
@@ -146,7 +148,7 @@ def _written(answer, kind):
 
 
 def _export(session, **params):
-    return operations.cae_export(session, {"object": "bracket", **params})
+    return handed_out.read(operations.cae_export(session, {"object": "bracket", **params}))
 
 
 # --- Specification 7: an export is the producer's own file ------------------
@@ -415,7 +417,7 @@ def simulated(tmp_path, monkeypatch):
 
 
 def _sim_export(session, **params):
-    return operations.qual_sim_export(session, {"object": "block", **params})
+    return handed_out.read(operations.qual_sim_export(session, {"object": "block", **params}))
 
 
 def test_a_type_the_plugin_keeps_is_handed_out_as_it_wrote_it(simulated):
@@ -882,7 +884,7 @@ def test_a_parameter_for_one_run_is_in_the_simulation_s_key(simulated, tmp_path)
 
 def test_a_run_says_what_it_kept(simulated):
     """M3: 'kept' stayed empty, and the IDE's Export menu had nothing to offer."""
-    answer = operations.qual_simulate(simulated, {"object": "block"})
+    answer = handed_out.read(operations.qual_simulate(simulated, {"object": "block"}))
 
     assert '"kept": ["mjcf"]' in json.dumps(answer)
 
@@ -1550,7 +1552,7 @@ def _picturing(simulated, tmp_path):
 def test_a_picture_is_read_back_through_the_run_directory_the_run_opened(simulated, tmp_path):
     _picturing(simulated, tmp_path)
 
-    answer = operations.qual_simulate(simulated, {"object": "block", "inline": True})
+    answer = handed_out.read(operations.qual_simulate(simulated, {"object": "block", "inline": True}))
 
     (entry,) = answer["simulations"]
     assert entry["images"]["before"]["content"] == b"the run's picture"
@@ -1575,7 +1577,7 @@ def test_a_run_directory_swapped_before_its_pictures_are_read_back_hands_out_non
 
     monkeypatch.setattr(operations, "_inline_snapshots", swap_first)
     with caplog.at_level(logging.WARNING):
-        answer = operations.qual_simulate(simulated, {"object": "block", "inline": True})
+        answer = handed_out.read(operations.qual_simulate(simulated, {"object": "block", "inline": True}))
 
     assert swapped
     (entry,) = answer["simulations"]
@@ -1661,3 +1663,22 @@ def test_what_comes_back_of_a_simulation_sent_to_a_sandbox_is_written_through_th
     _untouched(victim)
     assert answer["exports"] == []
     assert "nothing of it is handed out" in caplog.text
+
+
+def test_an_export_hands_its_files_out_from_their_files_not_from_memory(simulated):
+    """The daemon holds no kept file whole: each is the descriptor it opened, read as the answer is written."""
+    from partcad_utils import framing
+
+    answer = operations.qual_sim_export(
+        simulated, {"object": "block", "format": "mjcf", "impl_params": ["timestep=0.01"]}
+    )
+
+    content = answer["exports"][0]["files"][0]["content"]
+    assert isinstance(content, framing.FileAttachment) and content.size == len(b'<mujoco timestep="0.01"/>')
+    # Written to a client of either kind, it is the file.
+    for attachments in (True, False):
+        stream = io.BytesIO()
+        framing.write_message(stream, {"result": answer}, attachments=attachments)
+        stream.seek(0)
+        sent = framing.read_message(stream)["result"]["exports"][0]["files"][0]["content"]
+        assert framing.as_bytes(sent) == b'<mujoco timestep="0.01"/>'

@@ -764,3 +764,73 @@ def test_a_client_that_stops_sending_and_goes_on_reading_is_still_answered(socke
         _close(f, c)
     finally:
         server.stop()
+
+
+# ---- a file sent from its file (framing.FileAttachment) ------------------------
+
+
+def _drain(sock, until_closed=True):
+    sock.settimeout(TIMEOUT)
+    got = bytearray()
+    while True:
+        chunk = sock.recv(1 << 20)
+        if not chunk:
+            return bytes(got)
+        got += chunk
+
+
+def test_a_file_is_queued_as_it_is_and_read_as_it_is_sent_between_small_frames(tmp_path):
+    from partcad_utils import framing
+
+    data = os.urandom(framing.FILE_CHUNK + 3)
+    path = tmp_path / "render.webm"
+    path.write_bytes(data)
+    ours, theirs = _pair()
+    writer = SocketWriter(ours, timeout=TIMEOUT)
+    received = []
+    reader = threading.Thread(target=lambda: received.append(_drain(theirs)), daemon=True)
+    try:
+        # Not read until the client reads: the file is written as it is then.
+        attached = framing.FileAttachment.open(str(path))
+        path.write_bytes(data[::-1])
+        write_message(writer, {"method": "log", "params": "before"})
+        write_message(writer, {"id": 1, "result": {"content": attached}}, attachments=True)
+        write_message(writer, {"method": "log", "params": "after"})
+        reader.start()
+        assert writer.wait_sent(TIMEOUT) and writer.dropped is None
+    finally:
+        writer.close(TIMEOUT)
+        ours.shutdown(socket.SHUT_RDWR)
+        ours.close()
+        reader.join(TIMEOUT)
+    import io
+
+    stream = io.BytesIO(received[0])
+    theirs.close()
+    assert read_message(stream)["params"] == "before"
+    # Read as it was sent: the file as it was then.
+    assert read_message(stream)["result"]["content"] == data[::-1]
+    assert read_message(stream)["params"] == "after"
+
+
+def test_a_file_found_short_as_it_is_sent_drops_the_connection_and_says_why(tmp_path):
+    from partcad_utils import framing
+
+    path = tmp_path / "kept.inp"
+    path.write_bytes(b"x" * 100)
+    attached = framing.FileAttachment.open(str(path))
+    path.write_bytes(b"x" * 10)
+    ours, theirs = _pair()
+    told = []
+    writer = SocketWriter(ours, on_drop=told.append, timeout=TIMEOUT)
+    try:
+        write_message(writer, {"id": 1, "result": {"content": attached}}, attachments=True)
+        assert writer.wait_sent(TIMEOUT)
+        assert writer.dropped is not None and "could not be read whole" in writer.dropped
+        assert "90 bytes short of the 100 announced" in writer.dropped
+        # The client sees its connection end, part way through a frame it cannot read.
+        _drain(theirs)
+    finally:
+        writer.close(TIMEOUT)
+        ours.close()
+        theirs.close()

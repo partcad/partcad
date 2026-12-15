@@ -38,6 +38,7 @@ sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "builtin", "rend
 import video_encode  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "partcad", "unit"))
+import handed_out  # noqa: E402 - a helper of these tests, beside 'test_sim_check'
 import test_sim_check as sim_fixtures  # noqa: E402
 
 sys.path.pop(0)
@@ -127,7 +128,7 @@ def fed(tmp_path, monkeypatch):
 
 
 def _render(session, **params):
-    return operations.qual_sim_render(session, {"object": "block", **params})
+    return handed_out.read(operations.qual_sim_render(session, {"object": "block", **params}))
 
 
 def _runs(runs):
@@ -371,7 +372,7 @@ def test_the_simulation_tab_is_shown_pictures_and_a_recording_partcad_drew(fed, 
 
     session, runs = fed
     monkeypatch.setattr(session.partcad_ctx.user_config, "simulation_video_resolution", "480p", raising=False)
-    answer = operations.qual_simulate(session, {"object": "block", "inline": True})
+    answer = handed_out.read(operations.qual_simulate(session, {"object": "block", "inline": True}))
     (entry,) = answer["simulations"]
     assert entry["error"] is None if "error" in entry else True
     images = entry["images"]

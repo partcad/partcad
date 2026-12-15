@@ -22,6 +22,7 @@ import os
 import sys
 import types
 
+import handed_out  # a helper of these tests, on their path
 import pytest
 
 import partcad.utils as pc_utils
@@ -6037,10 +6038,12 @@ def test_the_snapshots_of_a_run_come_back_as_bytes_when_asked(tmp_path):
     # Read back through the run's directory as it holds it (S1), never by the path.
     with _held_run(tmp_path, session) as record:
         (tmp_path / "state" / "simulate" / "0123" / "snapshot-before.png").write_bytes(b"\x89PNG before")
-        images = operations._inline_snapshots(
-            session.partcad,
-            record,
-            {"before": os.path.join(record, "snapshot-before.png"), "after": os.path.join(record, "gone.png")},
+        images = handed_out.read(
+            operations._inline_snapshots(
+                session.partcad,
+                record,
+                {"before": os.path.join(record, "snapshot-before.png"), "after": os.path.join(record, "gone.png")},
+            )
         )
 
     # The one that is there, named and typed; the one that is not is left out
@@ -6081,8 +6084,10 @@ def test_the_video_of_a_run_comes_back_as_bytes_when_asked_and_its_path_is_said(
     monkeypatch.setattr(operations, "_simulate_async", simulate)
 
     try:
-        plain = operations.qual_simulate(session, {"package": "//", "object": "stack"})
-        inline = operations.qual_simulate(session, {"package": "//", "object": "stack", "inline": True})
+        plain = handed_out.read(operations.qual_simulate(session, {"package": "//", "object": "stack"}))
+        inline = handed_out.read(
+            operations.qual_simulate(session, {"package": "//", "object": "stack", "inline": True})
+        )
     finally:
         held.__exit__(None, None, None)
 
@@ -6098,9 +6103,16 @@ def test_a_video_that_cannot_be_read_back_is_left_out_rather_than_failing_the_ru
     session, _ = make_session()
 
     with _held_run(tmp_path, session) as record:
-        assert operations._inline_file(session.partcad, record, os.path.join(record, "gone.webm"), "video") is None
+        assert (
+            handed_out.read(
+                operations._inline_file(session.partcad, record, os.path.join(record, "gone.webm"), "video")
+            )
+            is None
+        )
     # And a run whose directory is not held any more has nothing read back at all.
-    assert operations._inline_file(session.partcad, None, str(tmp_path / "video.webm"), "video") is None
+    assert (
+        handed_out.read(operations._inline_file(session.partcad, None, str(tmp_path / "video.webm"), "video")) is None
+    )
     warnings = session.partcad.logging.messages("warning")
     assert sum("Failed to read the video back" in m for m in warnings) == 2
 
@@ -6113,14 +6125,16 @@ def test_a_file_of_a_run_past_the_request_s_budget_is_left_out_and_said(tmp_path
     with _held_run(tmp_path, session) as record:
         (tmp_path / "state" / "simulate" / "0123" / "snapshot-before.png").write_bytes(b"12345678")
         (tmp_path / "state" / "simulate" / "0123" / "snapshot-after.png").write_bytes(b"12345678")
-        images = operations._inline_snapshots(
-            session.partcad,
-            record,
-            {
-                "before": os.path.join(record, "snapshot-before.png"),
-                "after": os.path.join(record, "snapshot-after.png"),
-            },
-            budget,
+        images = handed_out.read(
+            operations._inline_snapshots(
+                session.partcad,
+                record,
+                {
+                    "before": os.path.join(record, "snapshot-before.png"),
+                    "after": os.path.join(record, "snapshot-after.png"),
+                },
+                budget,
+            )
         )
 
     assert set(images) == {"before"} and budget.used == 8

@@ -14,8 +14,10 @@ loaded that way here too, and an import the copy cannot satisfy on its own fails
 here rather than in every sandbox.
 """
 
+import base64
 import importlib.util
 import io
+import json
 import os
 import threading
 
@@ -311,3 +313,116 @@ def test_a_message_read_from_a_buffer_ends_where_it_says_and_owns_its_bytes(fram
 def test_there_is_no_message_where_none_is_whole(framing):
     with pytest.raises(ValueError, match="no whole message"):
         framing.message_at(b"Content-Length: 10\r\n\r\n{}")
+
+
+# ---- a file sent from its file ------------------------------------------------
+#
+# An export's kept files and a render's picture or recording are handed out as a
+# 'FileAttachment': read as the frame is written, never held whole by the
+# daemon. To a peer that reads attachments it is a segment; to any other, base64
+# inside the body, streamed too - what each always read.
+
+
+def _file(tmp_path, data, name="kept.bin"):
+    path = tmp_path / name
+    path.write_bytes(data)
+    return str(path)
+
+
+@pytest.mark.parametrize("attachments", [True, False])
+def test_a_file_is_sent_from_its_file_and_read_back_as_the_bytes_it_held(framing, tmp_path, attachments):
+    # Bigger than one read, and not a whole number of base64's groups of three.
+    data = os.urandom(framing.FILE_CHUNK * 2 + 7)
+    attached = framing.FileAttachment.open(_file(tmp_path, data))
+    stream = io.BytesIO()
+
+    framing.write_message(stream, {"files": [{"name": "kept.bin", "content": attached}]}, attachments=attachments)
+
+    stream.seek(0)
+    content = framing.read_message(stream)["files"][0]["content"]
+    if attachments:
+        assert content == data
+    else:
+        # What a peer from before attachments reads: base64 text, as it always was.
+        assert isinstance(content, str) and base64.b64decode(content) == data
+    assert stream.read() == b""
+
+
+def test_a_file_is_read_when_its_frame_is_written_not_when_the_answer_is_made(framing, tmp_path):
+    path = _file(tmp_path, b"the first")
+    attached = framing.FileAttachment.open(path)
+    frame = framing.encode_message({"content": attached}, attachments=True)
+    with open(path, "r+b") as f:
+        f.write(b"the other")
+
+    assert framing.frame_size(frame) == sum(len(chunk) for piece in frame for chunk in framing.piece_chunks(piece))
+    stream = io.BytesIO(b"".join(chunk for piece in frame for chunk in framing.piece_chunks(piece)))
+    assert framing.read_message(stream)["content"] == b"the other"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a file that is open cannot be removed on Windows")
+def test_a_file_removed_after_the_answer_was_made_is_still_sent_whole(framing, tmp_path):
+    path = _file(tmp_path, b"a render, in a directory removed once answered")
+    attached = framing.FileAttachment.open(path)
+    os.remove(path)
+    stream = io.BytesIO()
+
+    framing.write_message(stream, {"content": attached}, attachments=False)
+
+    stream.seek(0)
+    assert (
+        framing.as_bytes(framing.read_message(stream)["content"]) == b"a render, in a directory removed once answered"
+    )
+
+
+@pytest.mark.parametrize("attachments", [True, False])
+def test_a_file_found_short_cannot_be_sent_and_says_so(framing, tmp_path, attachments):
+    path = _file(tmp_path, b"twelve bytes")
+    attached = framing.FileAttachment.open(path)
+    with open(path, "r+b") as f:
+        f.truncate(5)
+
+    with pytest.raises(framing.AttachmentError, match="7 bytes short of the 12 announced"):
+        framing.write_message(io.BytesIO(), {"content": attached}, attachments=attachments)
+
+
+def test_a_file_named_twice_is_one_segment_and_counted_by_its_size_unread(framing, tmp_path):
+    attached = framing.FileAttachment.open(_file(tmp_path, b"x" * 1000))
+
+    frame = framing.encode_message({"a": attached, "b": attached}, attachments=True)
+
+    header = frame[0].decode("ascii")
+    assert "Attachment-Lengths: 1000\r\n" in header
+    assert frame.count(attached) == 1 and framing.streamed(frame)
+    assert framing.frame_size(frame) == len(frame[0]) + len(frame[1]) + 1000
+
+
+def test_a_file_reads_back_whole_in_this_process_and_in_json(framing, tmp_path):
+    attached = framing.FileAttachment.open(_file(tmp_path, b"\x00\x01binary"))
+
+    assert framing.as_bytes(attached) == b"\x00\x01binary"
+    assert json.loads(framing.to_json({"content": attached}))["content"] == base64.b64encode(b"\x00\x01binary").decode()
+
+
+def test_a_stream_that_queues_frames_is_handed_the_file_and_any_other_its_bytes(framing, tmp_path):
+    attached = framing.FileAttachment.open(_file(tmp_path, b"queued as it is"))
+
+    class Queue:
+        takes_pieces = True
+
+        def __init__(self):
+            self.pieces = []
+
+        def write(self, piece):
+            self.pieces.append(piece)
+
+        def flush(self):
+            pass
+
+    queue = Queue()
+    framing.write_message(queue, {"content": attached}, attachments=True)
+    assert attached in queue.pieces
+
+    plain = io.BytesIO()
+    framing.write_message(plain, {"content": attached}, attachments=True)
+    assert plain.getvalue().endswith(b"queued as it is")

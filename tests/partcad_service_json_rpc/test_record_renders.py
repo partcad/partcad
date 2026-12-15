@@ -42,6 +42,8 @@ import test_sim_check as sim_fixtures  # noqa: E402
 
 sys.path.pop(0)
 
+import handed_out  # noqa: E402 - a helper of these tests, on their path
+
 from partcad_cli.click import exported  # noqa: E402
 
 # The six faces of the fixture's cube, each one colour: what every pixel inside
@@ -213,7 +215,7 @@ def solver(tmp_path, monkeypatch):
 
 
 def _render(session, **params):
-    return operations.cae_render(session, {"object": "bracket", "analyses": ["fea"], **params})
+    return handed_out.read(operations.cae_render(session, {"object": "bracket", "analyses": ["fea"], **params}))
 
 
 def _picture(answer, index=0):
@@ -789,7 +791,7 @@ def simulated(tmp_path, monkeypatch):
 
 
 def _sim_render(session, **params):
-    return operations.qual_sim_render(session, {"object": "block", **params})
+    return handed_out.read(operations.qual_sim_render(session, {"object": "block", **params}))
 
 
 def _runs(runs):
@@ -999,7 +1001,9 @@ def test_how_an_assembly_under_simulation_is_drawn_is_in_no_key_of_its_run(simul
         sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
         session.partcad_ctx.cache_artifacts = before.cache_artifacts
         monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
-        return operations.qual_sim_render(session, {"object": "pair", "assembly": True, "format": "png", "at": "after"})
+        return handed_out.read(
+            operations.qual_sim_render(session, {"object": "pair", "assembly": True, "format": "png", "at": "after"})
+        )
 
     assert read(declared)["failed"] == []
     assert _runs(runs) == 1
@@ -1196,7 +1200,7 @@ def test_an_option_the_type_reads_not_is_said_once_and_not_used(simulated, caplo
 def test_params_a_run_s_render_cannot_take_are_invalid_and_say_why(simulated, extra, said):
     session, runs = simulated
     with pytest.raises(JsonRpcError) as refused:
-        operations.qual_sim_render(session, {"object": "block", "format": "png", **extra})
+        handed_out.read(operations.qual_sim_render(session, {"object": "block", "format": "png", **extra}))
     assert refused.value.code == -32602 and said in refused.value.message, refused.value.message
     assert _runs(runs) == 0
 
@@ -1212,7 +1216,9 @@ def test_params_a_run_s_render_cannot_take_are_invalid_and_say_why(simulated, ex
 def test_params_a_result_s_render_cannot_take_are_invalid_and_say_why(solver, extra, said):
     session, fake, _renders = solver
     with pytest.raises(JsonRpcError) as refused:
-        operations.cae_render(session, {"object": "bracket", "analyses": ["fea"], "format": "png", **extra})
+        handed_out.read(
+            operations.cae_render(session, {"object": "bracket", "analyses": ["fea"], "format": "png", **extra})
+        )
     assert refused.value.code == -32602 and said in refused.value.message, refused.value.message
     assert fake.runs == 0
 

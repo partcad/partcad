@@ -50,6 +50,8 @@ import sys
 import threading
 from typing import Callable, Optional
 
+from partcad_utils import framing
+
 # Seconds a client may accept nothing at all of what it is being sent before
 # its connection is dropped. A minute, because a client that has not read a
 # byte for that long has stopped reading rather than slowed down: the editor's
@@ -72,7 +74,13 @@ _JOIN_BELOW = 64 * 1024
 
 
 def frame_size(frame) -> int:
-    return sum(memoryview(chunk).nbytes for chunk in frame)
+    """A frame's bytes, a file in it by its size: it is read only as it is sent (see 'framing.FileAttachment')."""
+    return framing.frame_size(frame)
+
+
+def joinable(frame) -> bool:
+    """Whether a frame is small bytes to join with others: a file in it is read as it is sent, never joined."""
+    return not framing.streamed(frame)
 
 
 class SocketWriter:
@@ -81,7 +89,11 @@ class SocketWriter:
     File-like enough for ``framing.write_message``: :meth:`write` collects the
     pieces of a frame, per thread, and :meth:`flush` queues it. ``on_drop`` is
     told why once, when the connection is dropped (see the module docstring).
+    A file in a frame is queued as it is, and read as it is sent
+    (``takes_pieces``): what waits in the queue for a client is not the file.
     """
+
+    takes_pieces = True
 
     def __init__(
         self,
@@ -180,10 +192,15 @@ class SocketWriter:
             frame, size = self._frames.popleft()
             self._backlog -= size
             taken = size
-            if size < _JOIN_BELOW:
+            if size < _JOIN_BELOW and joinable(frame):
                 pieces = list(frame)
                 total = size
-                while self._frames and total < _JOIN_BELOW and self._frames[0][1] < _JOIN_BELOW:
+                while (
+                    self._frames
+                    and total < _JOIN_BELOW
+                    and self._frames[0][1] < _JOIN_BELOW
+                    and joinable(self._frames[0][0])
+                ):
                     more, more_size = self._frames.popleft()
                     self._backlog -= more_size
                     pieces.extend(more)
@@ -202,8 +219,14 @@ class SocketWriter:
             if frame is None:
                 break
             try:
-                for chunk in frame:
-                    self._sock.sendall(chunk)
+                for piece in frame:
+                    for chunk in framing.piece_chunks(piece):
+                        self._sock.sendall(chunk)
+            except framing.AttachmentError as e:
+                # What the header announced cannot be written: the frame is cut
+                # off, and nothing after it on this connection could be read.
+                self._drop("a file it was being sent could not be read whole (%s)" % e)
+                break
             except OSError as e:
                 # With a send timeout, a client that accepted nothing for that
                 # long comes back as EAGAIN; one that has gone, as EPIPE.

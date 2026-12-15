@@ -14,6 +14,7 @@ review of the stage-2 fixes, F2's audit).
 import os
 import shutil
 
+import handed_out  # a helper of these tests, on their path
 import pytest
 
 import partcad
@@ -37,8 +38,8 @@ def session(tmp_path, monkeypatch):
 
 @pytest.mark.slow
 def test_an_inline_export_is_the_export_and_an_inline_render_the_picture(session):
-    exported = operations.design_export(session, {"object": "box", "format": "svg", "inline": True})
-    rendered = operations.design_render(session, {"object": "box", "format": "svg", "inline": True})
+    exported = handed_out.read(operations.design_export(session, {"object": "box", "format": "svg", "inline": True}))
+    rendered = handed_out.read(operations.design_render(session, {"object": "box", "format": "svg", "inline": True}))
 
     data, picture = exported["content"].decode("utf-8"), rendered["content"].decode("utf-8")
     assert "partcad-object" in data and "partcad-credit" not in data
@@ -47,7 +48,7 @@ def test_an_inline_export_is_the_export_and_an_inline_render_the_picture(session
 
 def test_an_inline_export_of_a_render_type_is_refused_with_the_command_that_writes_it(session):
     with pytest.raises(JsonRpcError) as refused:
-        operations.design_export(session, {"object": "box", "format": "png", "inline": True})
+        handed_out.read(operations.design_export(session, {"object": "box", "format": "png", "inline": True}))
 
     assert "pc design render -t png" in str(refused.value)
 
@@ -80,7 +81,7 @@ def test_an_inline_export_answers_with_every_file_the_type_wrote(session):
     """A glTF is its JSON and the buffer it refers to: the JSON alone is a model with no geometry."""
     import json
 
-    answer = operations.design_export(session, {"object": "box", "format": "gltf", "inline": True})
+    answer = handed_out.read(operations.design_export(session, {"object": "box", "format": "gltf", "inline": True}))
 
     assert answer["filename"] == "box.json"
     document = json.loads(answer["content"])
@@ -90,15 +91,21 @@ def test_an_inline_export_answers_with_every_file_the_type_wrote(session):
 
 
 def test_an_export_written_by_the_daemon_is_the_export(session, tmp_path):
-    operations.design_export(session, {"object": "box", "format": "step", "output_dir": str(tmp_path / "out")})
+    handed_out.read(
+        operations.design_export(session, {"object": "box", "format": "step", "output_dir": str(tmp_path / "out")})
+    )
 
     assert (tmp_path / "out" / "box.step").read_bytes().startswith(b"ISO-10303-21")
 
 
 @pytest.mark.slow
 def test_a_drawing_written_by_the_daemon_is_the_export_or_the_picture_as_the_method_says(session, tmp_path):
-    operations.design_export(session, {"object": "box", "format": "svg", "output_dir": str(tmp_path / "data")})
-    operations.design_render(session, {"object": "box", "format": "svg", "output_dir": str(tmp_path / "picture")})
+    handed_out.read(
+        operations.design_export(session, {"object": "box", "format": "svg", "output_dir": str(tmp_path / "data")})
+    )
+    handed_out.read(
+        operations.design_render(session, {"object": "box", "format": "svg", "output_dir": str(tmp_path / "picture")})
+    )
 
     data = (tmp_path / "data" / "box.svg").read_text()
     picture = (tmp_path / "picture" / "box.svg").read_text()
