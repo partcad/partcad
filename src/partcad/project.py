@@ -5388,7 +5388,12 @@ class Project(project_config.Configuration):
                     # render' writes them. A run of every file type has just
                     # rendered them, and does not render twice what it could not.
                     await self._render_readme_pictures_async(
-                        render, output_dir, output_dir, fast_only=fast_only, render_opts=render_opts
+                        render,
+                        output_dir,
+                        output_dir,
+                        fast_only=fast_only,
+                        render_opts=render_opts,
+                        options_package=options_package,
                     )
                 self.render_readme_async(render, output_dir)
                 if format == "readme":
@@ -6130,7 +6135,14 @@ class Project(project_config.Configuration):
         return {"path": path, "lines": lines, "images": images, "packages": packages}
 
     async def _render_readme_pictures_async(
-        self, render_cfg, output_dir, render_dir, checkpoint=None, fast_only=True, render_opts=None
+        self,
+        render_cfg,
+        output_dir,
+        render_dir,
+        checkpoint=None,
+        fast_only=True,
+        render_opts=None,
+        options_package=None,
     ) -> None:
         """Render the pictures the package document needs and does not have yet, into 'render_dir'.
 
@@ -6151,7 +6163,9 @@ class Project(project_config.Configuration):
         tab, which asks for no command, keeps it, so that opening a tab never
         starts a render its package says is slow. 'render_opts' are the
         command's, the viewport of 'pc render --view' for one, handed to each
-        picture as 'render_async' hands them to every file it writes.
+        picture as 'render_async' hands them to every file it writes; and
+        'options_package' is its '-e', which decides, as it does there, which
+        objects a file type is written for and how.
         'checkpoint' is called before each file type is rendered: where the
         daemon stops a request that is no longer wanted.
         """
@@ -6170,7 +6184,8 @@ class Project(project_config.Configuration):
         # The lines are not used: this pass only finds out what is missing.
         self.readme_lines(render_cfg, output_dir, footer=False, image_found=found_or_missing)
         for fmt, by_kind in missing.items():
-            shapes = await self._readme_shapes_to_render_async(fmt, by_kind, fast_only)
+            options_project = self.ctx.get_project(options_package) if options_package else None
+            shapes = await self._readme_shapes_to_render_async(fmt, by_kind, fast_only, options_project)
             if not shapes:
                 continue
             if checkpoint is not None:
@@ -6180,13 +6195,18 @@ class Project(project_config.Configuration):
             await asyncio.gather(
                 *(
                     shape.render_async(
-                        ctx=self.ctx, format_name=[fmt], project=self, output_dir=render_dir, **(render_opts or {})
+                        ctx=self.ctx,
+                        format_name=[fmt],
+                        project=self,
+                        output_dir=render_dir,
+                        options_package=options_package,
+                        **(render_opts or {}),
                     )
                     for shape in shapes
                 )
             )
 
-    async def _readme_shapes_to_render_async(self, fmt, by_kind, fast_only=True) -> list:
+    async def _readme_shapes_to_render_async(self, fmt, by_kind, fast_only=True, options_project=None) -> list:
         """Of the objects whose picture as 'fmt' is missing, the ones a run of 'pc render' over the package renders."""
         # A part on this loop: one an assembly materializes is built by its
         # asynchronous accessor (see 'get_part').
@@ -6201,7 +6221,7 @@ class Project(project_config.Configuration):
                 shape = await self.get_part_async(name) if kind == "part" else getters[kind](name)
                 if shape is None:
                     continue
-                if not self._should_render_format(fmt, self._output_cfg(shape), None, kind):
+                if not self._should_render_format(fmt, self._output_cfg(shape, options_project), None, kind):
                     continue
                 if _unfinalized_reason(shape) is not None or (fast_only and fast_only_mod.leaves_out(shape)):
                     continue

@@ -274,7 +274,9 @@ def test_pc_render_of_the_readme_renders_the_pictures_it_needs_on_demand(tmp_pat
     out = tmp_path / "out"
     asked = []
 
-    async def render_pictures(render_cfg, output_dir, render_dir, checkpoint=None, fast_only=True, render_opts=None):
+    async def render_pictures(
+        render_cfg, output_dir, render_dir, checkpoint=None, fast_only=True, render_opts=None, options_package=None
+    ):
         # Where 'pc render' writes it, which is where the document looks; and
         # with the command's own '--fast-only', which a plain run does not give.
         asked.append((output_dir, render_dir, fast_only, render_opts))
@@ -337,7 +339,7 @@ def test_the_pictures_a_readme_needs_are_rendered_with_the_command_s_render_opti
     _, project = _package(tmp_path, SKETCHES)
     asked = []
 
-    async def render_async(self, ctx, format_name, project=None, output_dir=None, **options):
+    async def render_async(self, ctx, format_name, project=None, output_dir=None, options_package=None, **options):
         asked.append(options)
 
     monkeypatch.setattr(Shape, "render_async", render_async)
@@ -360,3 +362,29 @@ def test_a_sub_folder_declared_as_a_dependency_too_is_listed_once(tmp_path):
     page = _page(project, tmp_path, render_missing=False)
 
     assert page["lines"].count("### [child](./child/README.md)") == 1
+
+
+def test_the_pictures_a_readme_needs_follow_the_options_package(tmp_path, monkeypatch):
+    """'pc render -t readme -e <package>': which objects a file type is written for, and how, is the options package's."""
+    package, project = _package(tmp_path, SKETCHES)
+    (tmp_path / "options").mkdir()
+    (tmp_path / "options" / "partcad.yaml").write_text("render:\n  svg:\n    exclude: [sketches]\n")
+    asked = []
+
+    async def render_async(self, ctx, format_name, project=None, output_dir=None, options_package=None, **_):
+        asked.append((self.name, options_package))
+
+    monkeypatch.setattr(Shape, "render_async", render_async)
+    render_cfg = project.config_obj.get("render")
+
+    asyncio.run(project._render_readme_pictures_async(render_cfg, None, None))
+    without = list(asked)
+    asked.clear()
+    monkeypatch.setattr(
+        project.ctx, "get_project", lambda name: pc.Context(str(tmp_path / "options")).get_project("//")
+    )
+    asyncio.run(project._render_readme_pictures_async(render_cfg, None, None, options_package="//options"))
+
+    assert without == [("plan", None)]
+    # Its 'exclude' leaves the sketch out, as it does a run of 'pc render -e'.
+    assert asked == []
