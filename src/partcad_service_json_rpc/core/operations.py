@@ -2622,7 +2622,14 @@ def _qual_simulate(session, params):
         budget = _export_budget(ctx)
         for entry, result in zip(simulations, results):
             record = getattr(result, "record", None)
-            entry["images"] = _inline_snapshots(pc, record, entry.get("snapshots") or {}, budget)
+            if _fed(pc, result):
+                # A plugin that writes its poses draws nothing: PartCAD draws
+                # what the tab opens on, as renders ('run_render.pictures_async').
+                entry["images"], recording = _drawn_pictures(pc, ctx, result, budget)
+                if recording is not None:
+                    entry["recording"] = recording
+            else:
+                entry["images"] = _inline_snapshots(pc, record, entry.get("snapshots") or {}, budget)
             if entry.get("video"):
                 recording = _inline_file(pc, record, entry["video"], "video", budget)
                 if recording is not None:
@@ -2848,6 +2855,67 @@ def _plugin_params(params) -> dict:
         return pc_parameters.assignments(params.get(impl_params_mod.REQUEST_KEY))
     except ValueError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
+
+
+def _fed(pc, result) -> bool:
+    """Whether a run was made by a plugin that writes its poses ('run_render.fed')."""
+    from partcad import run_render
+
+    return result.error is None and run_render.fed(result)
+
+
+def _drawn_pictures(pc, ctx, result, budget):
+    """'(images, recording)': what the tab opens on for a run that fed, drawn by PartCAD, as '_inline_file' answers each."""
+    import shutil
+    import tempfile
+
+    from partcad import run_render
+
+    directory = tempfile.mkdtemp(prefix="partcad-show-")
+    try:
+        try:
+            drawn = asyncio.run(run_render.pictures_async(ctx, result, directory))
+        except Exception as e:  # pylint: disable=broad-except
+            # The verdict stands without them, as it does without a file that
+            # could not be read.
+            pc.logging.warning("%s: %s: its pictures could not be drawn: %s" % (result.object_name, result.name, e))
+            return {}, None
+        images = {}
+        recording = None
+        for moment, path in drawn.items():
+            what = "video" if moment == "video" else "'%s' picture" % moment
+            found = _inline_drawn(pc, path, what, budget)
+            if found is None:
+                continue
+            if moment == "video":
+                recording = found
+            else:
+                images[moment] = found
+        return images, recording
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def _inline_drawn(pc, path: str, what: str, budget=None):
+    """A file PartCAD drew into a directory of its own, as '_inline_file' answers one; held to the budget."""
+    size = os.path.getsize(path)
+    if budget is not None and budget.used + size > budget.limit:
+        pc.logging.warning(
+            "The %s is not handed out: it is %s, more than the %s left of what this request may hand out (%s)"
+            % (what, _size_text(size), _size_text(budget.limit - budget.used), budget.whose)
+        )
+        return None
+    with open(path, "rb") as f:
+        content = f.read(size + 1)
+    if len(content) != size:
+        return None
+    if budget is not None:
+        budget.used += size
+    return {
+        "filename": os.path.basename(path),
+        "extension": os.path.splitext(path)[1].lstrip(".").lower(),
+        "content": content,
+    }
 
 
 def _inline_snapshots(pc, record, snapshots: dict, budget=None) -> dict:
@@ -7152,6 +7220,87 @@ def _run_inputs(pc, result, directory, where):
     return inputs
 
 
+def _draw_fed_run(
+    pc, ctx, shape, kind, declaration, impl, impl_plugin, used, stem, plugin, impl_params, live, budget, exports, failed
+):
+    """One run of a plugin that writes its poses, drawn by PartCAD ('partcad.run_render'): its answer added to 'exports'.
+
+    Made, or read back from the cache with its frames; a video asked of a run
+    made now is drawn beside it and grows as it goes, and with 'live' the client
+    is told of each frame and of each piece the video grew by, on this request's
+    notification stream ('partcad_utils.feed'). A run that fails halfway leaves
+    the video of what ran: it is answered, and the run is named under 'failed'.
+    """
+    import asyncio
+    import base64
+    import shutil
+    import tempfile
+
+    from partcad import run_render
+    from partcad_utils import feed as pc_feed
+
+    where = "%s: the simulation '%s'" % (_qualified(shape.project_name, shape.name), declaration.name)
+    out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
+    name = "%s.%s" % (stem, out_ext)
+    label = _implementation_label(pc, impl_plugin.project, impl_plugin.format_name, pc.output.SIMULATE)
+    request = dict(used)
+
+    def events(event):
+        pc.logging.feed_event(dict(event, simulation=declaration.name))
+
+    def on_video(offset, data):
+        pc.logging.feed_event(
+            pc_feed.event(
+                pc_feed.VIDEO_EVENT,
+                simulation=declaration.name,
+                name=name,
+                offset=offset,
+                data=base64.b64encode(data).decode("ascii"),
+            )
+        )
+
+    directory = tempfile.mkdtemp(prefix="partcad-render-")
+    try:
+        out = os.path.join(directory, "render." + out_ext)
+        try:
+            result, drawn = asyncio.run(
+                run_render.render_async(
+                    ctx,
+                    shape,
+                    kind,
+                    declaration,
+                    impl,
+                    request,
+                    out,
+                    plugin=plugin,
+                    impl_params=impl_params,
+                    # The client is told of the feed only where it asked ('live').
+                    events=events if live else None,
+                    on_video=on_video if live else None,
+                    after_run=lambda result: {"sheet": run_legend(pc, result, label)},
+                )
+            )
+        except Exception as e:  # pylint: disable=broad-except
+            pc.logging.error("%s: the %s could not be drawn: %s" % (where, impl.format_name, e))
+            failed.append(where)
+            return
+        if result.error is not None:
+            if drawn is None or not os.path.isfile(out):
+                pc.logging.error("%s failed: %s" % (where, result.error))
+                failed.append(where)
+                return
+            seconds = ((drawn or {}).get("video") or {}).get("seconds")
+            pc.logging.error(
+                "%s failed: %s; the video plays what ran%s"
+                % (where, result.error, " (%.3g s)" % seconds if isinstance(seconds, (int, float)) else "")
+            )
+            failed.append(where)
+        exports.append(_render_answer(pc, stem, out, budget, where))
+        pc.logging.info("%s: %s" % (where, name))
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
 def qual_sim_render(session, params):
     """Draw a simulation's run from what it left: ``pc qual sim render``.
 
@@ -7202,8 +7351,13 @@ def qual_sim_render(session, params):
     plugin = params.get("plugin") or None
     impl_params = _plugin_params(params)
     options = _record_render_options(pc, params)
-    for key in ("viewport_origin", "viewport_up", "turn"):
-        options.pop(key, None)
+    # The camera: a run drawn from its poses is drawn from wherever it is asked
+    # for, and a recording only from where it was recorded (refused below).
+    camera = dict((key, options.pop(key)) for key in ("viewport_origin", "viewport_up", "turn") if key in options)
+    try:
+        live = pc.output.as_flag(params["live"], "live") if params.get("live") is not None else False
+    except ValueError as e:
+        raise JsonRpcError(INVALID_PARAMS, str(e)) from e
 
     project = ctx.get_project(package)
     if project is None:
@@ -7257,11 +7411,14 @@ def qual_sim_render(session, params):
             impl_name=impl_plugin.format_name,
         )
         where = "%s: the simulation '%s'" % (_qualified(package, object_name), declaration.name)
+        # A plugin that writes its poses has its run drawn by PartCAD, from any
+        # viewpoint (specifications 5 and 15).
+        feeding = pc_simulation.feed_of(impl_plugin) == "poses"
         # A recording is from the viewpoint the run was asked for, and pictures
         # of it are picked, not drawn: another is no picture of this run
         # (specification 13). Refused before anything runs.
         asked = record_render.asked_view(params)
-        if asked:
+        if asked and not feeding:
             seen = asyncio.run(pc_simulation.recording_viewpoint_async(ctx, shape, found, declaration))
             raise JsonRpcError(
                 USAGE_ERROR,
@@ -7269,40 +7426,52 @@ def qual_sim_render(session, params):
                 "are picked from what it recorded, not drawn again"
                 % (where, impl.format_name, ", ".join(asked), record_render.recording_viewpoint(seen)),
             )
-        used = _say_unread(pc, impl, options, where)
-        planned[declaration.name] = (impl, impl_plugin, used)
+        used = _say_unread(pc, impl, dict(options, **camera) if feeding else options, where)
+        planned[declaration.name] = (impl, impl_plugin, used, feeding)
 
     with pc.records.holding():
         with pc.logging.Process("Render", package, object_name):
-            results = asyncio.run(
-                _simulate_async(
-                    ctx,
-                    pc,
-                    [package],
-                    object_name,
-                    kind,
-                    params.get("filter"),
-                    plugin=plugin,
-                    impl_params=impl_params,
-                    report=False,
-                )
-            )
             exports, failed = [], []
             budget = _export_budget(ctx)
-            for result in results:
+            for declaration in declarations:
+                # A safe point (see 'cancellation'): between one simulation and the next.
+                cancellation.check()
+                impl, impl_plugin, used, feeding = planned[declaration.name]
+                stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", declaration.name))
+                at = used.get("at")
+                if at is not None:
+                    stem = "%s.%s" % (stem, re.sub(r"[^A-Za-z0-9_.-]", "_", str(at)))
+                if feeding:
+                    _draw_fed_run(
+                        pc,
+                        ctx,
+                        shape,
+                        found,
+                        declaration,
+                        impl,
+                        impl_plugin,
+                        used,
+                        stem,
+                        plugin,
+                        impl_params,
+                        live,
+                        budget,
+                        exports,
+                        failed,
+                    )
+                    continue
+                extra = {"impl_params": impl_params} if impl_params else {}
+                result = asyncio.run(
+                    pc_simulation.run_async(ctx, shape, found, declaration, plugin=plugin, report=False, **extra)
+                )
                 where = "%s: the simulation '%s'" % (result.object_name, result.name)
                 if result.error is not None:
                     pc.logging.error("%s failed: %s" % (where, result.error))
                     failed.append(where)
                     continue
-                impl, impl_plugin, used = planned[result.name]
                 if _record_gone(pc, result.record, where):
                     failed.append(where)
                     continue
-                stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", result.name))
-                at = used.get("at")
-                if at is not None:
-                    stem = "%s.%s" % (stem, re.sub(r"[^A-Za-z0-9_.-]", "_", str(at)))
                 directory = tempfile.mkdtemp(prefix="partcad-render-")
                 try:
                     # What the run left, read out of its record through the

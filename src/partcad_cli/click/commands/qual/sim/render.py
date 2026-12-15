@@ -13,6 +13,12 @@ trimmed to `--from` and `--to` and encoded again (docs/design/export-and-render.
 the cache when nothing it depends on has changed: nothing is simulated again. A
 recording is from one viewpoint at one size, so another viewpoint, a section or
 a look is refused, saying which viewpoint it is from.
+
+A plugin that writes its poses (`feed: poses`) has its run drawn by PartCAD, from
+any viewpoint (`--view`), at any size and over any stretch, afterwards and without
+running it again. A video of such a run made now is drawn as it goes, and grows
+here while it does (`Growing`); a run that fails halfway leaves the video of what
+ran, and the command fails.
 """
 
 import functools
@@ -24,7 +30,7 @@ from .... import object_kind
 from ....canvas import NO_CREDIT, QUALITY, SIZE, credit_params
 from ....cut import cut_options, cut_params
 from ....data import data_options, data_params
-from ....exported import write_renders
+from ....exported import Growing, write_renders
 from ....impl_params import impl_param_option, impl_param_params
 from ....look import BACKGROUND, STYLE
 from ....moment import moment_options, moment_params
@@ -39,7 +45,9 @@ from .export import IMPL_PARAM_HELP
     help=(
         "Draw a simulation's run from what it left: as 'png' or 'jpeg' its sheet - the description, before and "
         "after, whether the validation held - or one frame (--at); as 'webm', 'mp4' or another video type its "
-        "recording, trimmed (--from, --to). Runs the simulation only if nothing of it is cached"
+        "recording, trimmed (--from, --to). A run whose plugin writes its poses is drawn by PartCAD, from any "
+        "viewpoint (--view), at any size, a video of it growing as the run goes. Runs the simulation only if "
+        "nothing of it is cached"
     )
 )
 @click.option("-P", "--package", help="Package to retrieve the object from", type=str, show_envvar=True)
@@ -135,10 +143,18 @@ def cli(cli_ctx, package, assembly, scene, filter_name, plugin, format_name, out
         value = kwargs.pop(key)
         if value is not None:
             request[key] = value
-    result = run(
-        cli_ctx,
-        "qual.sim.render",
-        {key: value for key, value in request.items() if value is not None},
-        needs_context=True,
-    )
+    # Told of the feed as it lands: a video the daemon draws beside its run is
+    # written here as it grows, and an older daemon says nothing of it.
+    request["live"] = True
+    growing = Growing(os.path.abspath(output_dir) if output_dir else None)
+    try:
+        result = run(
+            cli_ctx,
+            "qual.sim.render",
+            {key: value for key, value in request.items() if value is not None},
+            needs_context=True,
+            on_event=growing.event,
+        )
+    finally:
+        growing.close()
     write_renders(result, os.path.abspath(output_dir) if output_dir else None)

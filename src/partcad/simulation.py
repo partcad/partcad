@@ -413,6 +413,10 @@ class SimulationResult:
         # directory is is this machine's, and in no answer to a client.
         self.record: typing.Optional[str] = None
         self.kept: typing.List[str] = []
+        # What was simulated, and as which kind: what a run whose plugin wrote
+        # its poses is drawn of afterwards ('partcad.run_render').
+        self.subject = None
+        self.kind: typing.Optional[str] = None
 
     @property
     def name(self) -> str:
@@ -991,6 +995,7 @@ async def run_async(
         declaration.simulation = plugin
     object_name = "%s:%s" % (shape.project_name, shape.name)
     result = SimulationResult(declaration, object_name)
+    result.subject, result.kind = shape, kind
     say_error = pc_logging.error if report else pc_logging.debug
     say_info = pc_logging.info if report else pc_logging.debug
 

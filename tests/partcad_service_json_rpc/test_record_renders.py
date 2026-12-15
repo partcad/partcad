@@ -1039,17 +1039,19 @@ def test_a_picture_swapped_for_a_link_after_the_run_is_not_followed(simulated, t
     session, _runs_file = simulated
     victim = tmp_path / "victim.png"
     Image.new("RGB", (160, 120), (0, 255, 0)).save(victim)
-    original = operations._simulate_async
+    from partcad import simulation as pc_simulation
+
+    original = pc_simulation.run_async
 
     async def simulate_then_swap(*args, **kwargs):
-        results = await original(*args, **kwargs)
-        for result in results:
-            picture = result.snapshots["after"]
-            os.remove(picture)
-            os.symlink(str(victim), picture)
-        return results
+        result = await original(*args, **kwargs)
+        picture = result.snapshots["after"]
+        os.remove(picture)
+        os.symlink(str(victim), picture)
+        return result
 
-    monkeypatch.setattr(operations, "_simulate_async", simulate_then_swap)
+    # Each run of 'pc qual sim render' is made through it, one after another.
+    monkeypatch.setattr(pc_simulation, "run_async", simulate_then_swap)
     with caplog.at_level(logging.ERROR):
         answer = _sim_render(session, format="png", at="after", credit=False)
     assert answer["exports"] == [] and len(answer["failed"]) == 1

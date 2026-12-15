@@ -63,7 +63,13 @@ class Refusal(click.UsageError):
 
 
 def run(
-    cli_ctx, method: str, params: dict = None, span_name: str = None, needs_context: bool = False, older: str = None
+    cli_ctx,
+    method: str,
+    params: dict = None,
+    span_name: str = None,
+    needs_context: bool = False,
+    older: str = None,
+    on_event=None,
 ):
     """Execute ``method`` on the daemon, wrapped in a client-side telemetry span.
 
@@ -76,8 +82,18 @@ def run(
     request as - ``render.objects`` for ``design.export`` - asked instead when
     the daemon answers that it has no ``method``: a warm daemon outlives an
     upgrade of the client that started it.
+
+    ``on_event`` is told of every notification of the request too, after the
+    log has been: what a command that reads more of them than the log - a
+    video written as it grows - hooks in with.
     """
     conn = _client.connect()
+
+    def observe(event_method, event_params):
+        _on_event(event_method, event_params)
+        if on_event is not None:
+            on_event(event_method, event_params)
+
     try:
         with _telemetry.start_as_current_span(span_name or method, attributes={"action": "cli " + method}):
             call_params = dict(params or {})
@@ -114,11 +130,11 @@ def run(
                 )
                 call_params["context"] = result.get("context")
             try:
-                return conn.call(method, call_params, on_event=_on_event)
+                return conn.call(method, call_params, on_event=observe)
             except _client.DaemonError as e:
                 if older is None or getattr(e, "code", None) != _METHOD_NOT_FOUND:
                     raise
-                return conn.call(older, call_params, on_event=_on_event)
+                return conn.call(older, call_params, on_event=observe)
     except (_client.DaemonStalled, _client.DaemonGone) as e:
         # The command is over either way; this only decides how it reads. A
         # ClickException exits 1 with one line, where the traceback a bare

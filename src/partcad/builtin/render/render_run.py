@@ -55,7 +55,7 @@ import wrapper_common
 # What this implementation reports for what it produces (see 'partcad.code_version').
 CACHE_VERSION = 3
 
-FORMATS = ("png", "jpeg", "video")
+FORMATS = ("png", "jpeg", "video", "glb")
 
 # What a sheet is laid out on: a page's white.
 SHEET_BACKGROUND = (255, 255, 255)
@@ -87,6 +87,8 @@ def _process(path, request):
         raise OptionError("'output_format' is one of %s, not %r" % (", ".join(FORMATS), fmt))
     if fmt == "video":
         return _drawn_video(path, request) if from_poses(request) else _video(path, request)
+    if fmt == "glb":
+        return _drawn_glb(path, request)
     at = request.get("at")
     notes = []
     if at is None:
@@ -629,13 +631,18 @@ def _drawn_moments(request):
 
 
 def _run_length(request, poses):
-    """'(count, rate, seconds)' of a run over: its frames, its rate and how long it is, from what the request says."""
+    """'(count, rate, seconds)' of a run over: its frames, its rate and how long it is, from what the request says.
+
+    As long as a recording of it would be - each frame shown for one frame's
+    time - so that the stretch of the whole run takes its last frame too, and
+    its length is said as a recording's is ('10.04 s' of 251 frames at 25).
+    """
     manifest = poses.manifest() or {}
     rate = float(request.get(RATE_KEY) or manifest.get("rate") or DEFAULT_RECORDING_FPS)
     count = request.get(FRAMES_KEY)
     if not isinstance(count, int) or isinstance(count, bool) or count < 0:
         count = sum(1 for _frame in poses.frames())
-    return count, rate, max(0, count - 1) / rate
+    return count, rate, count / rate
 
 
 def _drawn_at(request, seconds):
@@ -753,6 +760,47 @@ def _drawn_video(path, request):
         notes.append(left_out)
     if notes:
         result["notes"] = notes
+    warnings = request.get(_WARNINGS)
+    if warnings:
+        result["warnings"] = list(dict.fromkeys(warnings))
+    return result
+
+
+def _stretch(request, poses):
+    """'(first, last, rate)': the frames of the run from 'from' to 'to', which it has to have."""
+    count, rate, length = _run_length(request, poses)
+    start = _seconds(request, "from", 0.0)
+    end = _seconds(request, "to", length)
+    if start > length + _EDGE or end > length + _EDGE:
+        raise OptionError(
+            "the run is %s s long, so it has nothing from %g s to %g s" % (seconds_text(length, rate), start, end)
+        )
+    if end <= start and count > 1:
+        raise OptionError("'to' (%g s) is not after 'from' (%g s)" % (end, start))
+    first, last = frame_range(start, end, rate, count)
+    return first, min(max(last, first + 1), count), rate
+
+
+def _drawn_glb(path, request):
+    """The run as an animated glTF (4.5): each body a node, its geometry once, its poses from 'from' to 'to' an animation."""
+    import run_glb
+
+    if not from_poses(request):
+        raise OptionError(
+            "a recording is pictures from one viewpoint, and no 3D video: a 'glb' of a run is made of the poses of "
+            "a plugin that writes them ('feed: poses')"
+        )
+    if request.get("at") is not None:
+        raise OptionError("a 3D video is a stretch of the run, not one moment: say '--from' and '--to', not '--at'")
+    poses = _poses(request)
+    first, last, _rate = _stretch(request, poses)
+    frames = list(poses.frames(first, last))
+    if not frames:
+        raise OptionError("there is no frame of the run to animate")
+    run = _posed(request, 64, 64)
+    added = run._added_groups((poses.manifest() or {}).get("added"), run.box([each["bodies"] for each in frames]))
+    held = run_glb.write(path, run, frames, added)
+    result = {"success": True, "exception": None, "files": [], "glb": held}
     warnings = request.get(_WARNINGS)
     if warnings:
         result["warnings"] = list(dict.fromkeys(warnings))

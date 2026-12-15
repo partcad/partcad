@@ -363,6 +363,76 @@ def _write(root, destination, data, fresh):
         os.close(at)
 
 
+class Growing:
+    """A video the daemon draws beside its run, written here as it grows ('partcad_utils.feed.VIDEO_EVENT').
+
+    Each piece it grew by comes on the request's notification stream, with where
+    it goes in the file; it is written there as it comes, through no link, under
+    the name the answer will carry it under - so the file grows while the run
+    goes on, and the answer then writes it whole over what grew ('write_renders').
+    A piece that does not follow the one before it is a piece lost, and nothing
+    more is written of that file. Where the run fails halfway, what grew is the
+    video of what ran, and the answer carries it whole besides.
+    """
+
+    def __init__(self, output_dir=None):
+        self.root = os.path.abspath(output_dir or os.getcwd())
+        self.files = {}
+
+    def event(self, method, params) -> None:
+        from partcad_utils import feed
+
+        if method != "log" or not isinstance(params, dict) or params.get("kind") != feed.VIDEO_EVENT:
+            return
+        name = params.get("name")
+        offset = params.get("offset")
+        if (
+            not isinstance(name, str)
+            or not name
+            or name != os.path.basename(name)
+            or name.startswith(".")
+            or "\\" in name
+            or len(name.encode("utf-8")) > 255
+            or isinstance(offset, bool)
+            or not isinstance(offset, int)
+        ):
+            return
+        try:
+            data = framing.as_bytes(params.get("data"), strict=True)
+        except (TypeError, ValueError):
+            return
+        if data is None:
+            return
+        found = self.files.get(name)
+        if found is None:
+            if offset != 0:
+                return
+            flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+            try:
+                handle = os.open(os.path.join(self.root, name), flags, 0o666)
+            except OSError:
+                self.files[name] = False
+                return
+            found = self.files[name] = [handle, 0]
+        if found is False or offset != found[1]:
+            if found:
+                os.close(found[0])
+            self.files[name] = False
+            return
+        try:
+            os.write(found[0], data)
+            found[1] += len(data)
+        except OSError:
+            os.close(found[0])
+            self.files[name] = False
+
+    def close(self) -> None:
+        for found in self.files.values():
+            if found:
+                os.close(found[0])
+        self.files = {}
+
+
 def write_renders(result, output_dir=None) -> list:
     """Write every picture or video a render of a record answered with, as '<stem>.<extension>': the paths written.
 

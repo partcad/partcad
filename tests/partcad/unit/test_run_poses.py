@@ -280,7 +280,9 @@ def test_a_frame_at_a_time_is_the_frame_shown_then_and_past_the_end_is_refused(t
     with Image.open(tmp_path / "at.png") as image:
         assert image.size == (320, 240)
     refused = _render(tmp_path / "late.png", dict(request, at=1.0))
-    assert not refused["success"] and "0.4 s long" in refused["exception"]
+    assert not refused["success"] and "0.44 s long" in refused["exception"]
+    # Its end is its last frame.
+    assert _render(tmp_path / "end.png", dict(request, at=0.44))["success"]
 
 
 def test_a_video_of_a_drawn_run_is_every_frame_of_the_stretch(tmp_path):
@@ -351,3 +353,57 @@ def test_a_live_video_grows_while_the_run_goes_on_and_plays_what_ran_when_it_fai
     assert result["run_error"] == "the simulator was stopped"
     assert result["video"]["frames"] == 40
     assert video_encode.discover(str(out))["width"] == 160
+
+
+def _glb_json(path):
+    import gltf_document
+
+    with open(path, "rb") as f:
+        data = f.read()
+    document, binary = gltf_document.split_glb(data)
+    return (json.loads(document) if isinstance(document, (bytes, str)) else document), binary
+
+
+def test_a_run_as_an_animated_glb_is_its_geometry_once_and_its_poses(tmp_path):
+    import struct
+
+    frames = tmp_path / "frames"
+    _write_frames(frames, 26)
+    result = _render(
+        tmp_path / "run.glb",
+        _request(output_format="glb", poses=str(frames), feed_frames=26, feed_rate=25.0),
+    )
+    assert result["success"], result.get("exception")
+    assert result["glb"] == {"bodies": 2, "frames": 26, "channels": 2, "seconds": pytest.approx(1.0)}
+    document, binary = _glb_json(tmp_path / "run.glb")
+    # A root turning PartCAD's millimetres and Z up into glTF's metres and Y up,
+    # holding a node per body - and the ground plane the engine added, which is
+    # a node of its own that does not move.
+    root = document["nodes"][0]
+    assert root["scale"] == [0.001, 0.001, 0.001]
+    names = [document["nodes"][i]["name"] for i in root["children"]]
+    assert sorted(names) == ["block", "floor", "world"]
+    (animation,) = document["animations"]
+    targets = sorted(
+        (document["nodes"][c["target"]["node"]]["name"], c["target"]["path"]) for c in animation["channels"]
+    )
+    assert targets == [("block", "rotation"), ("block", "translation")]
+    # The poses: 26 times from 0 to 1 s, and where the block is at each.
+    sampler = animation["samplers"][animation["channels"][0]["sampler"]]
+    times = document["accessors"][sampler["input"]]
+    assert times["count"] == 26 and times["min"] == [0.0] and times["max"] == [pytest.approx(1.0)]
+    translation = next(c for c in animation["channels"] if c["target"]["path"] == "translation")
+    accessor = document["accessors"][animation["samplers"][translation["sampler"]]["output"]]
+    view = document["bufferViews"][accessor["bufferView"]]
+    last = struct.unpack_from("<3f", binary, view["byteOffset"] + 12 * 25)
+    assert last == pytest.approx((0.0, 0.0, 15.0 - 0.4 * 25))
+    # Geometry once: the block's triangles are in its own frame, about its middle.
+    block = next(n for n in document["nodes"] if n.get("name") == "block")
+    mesh = document["meshes"][block["mesh"]]
+    position = document["accessors"][mesh["primitives"][0]["attributes"]["POSITION"]]
+    assert position["min"] == pytest.approx([-5, -5, -5]) and position["max"] == pytest.approx([5, 5, 5])
+
+
+def test_a_glb_is_refused_of_a_recording(tmp_path):
+    result = _render(tmp_path / "run.glb", {"output_format": "glb", "video": str(tmp_path / "video.webm")})
+    assert not result["success"] and "no 3D video" in result["exception"]

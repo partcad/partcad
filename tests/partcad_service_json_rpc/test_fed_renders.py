@@ -1,0 +1,359 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""'pc qual sim render' of a plugin that writes its poses (docs/design/export-and-render.md, 4.2 to 4.4, 9).
+
+The daemon's method against a real scene - the built-in 'subject' world holding
+a real 10 mm cube, a body named 'subject' - and a fixture plugin that writes a
+poses feed with the producer's side of 'partcad_utils.feed', falling 0.4 mm a
+frame, and counts its runs. The sandbox is this interpreter ('HostRuntime'),
+the wrapper, the plugin and the renderer run for real, and the frames land in a
+files cache of the test's own.
+
+Specifications 5 (a render does not run the producer: another view, size or
+stretch draws from the frames the cache holds), 9 (a moment is a frame, refused
+past the end with the run's length), 15 (one viewpoint, said once) and 17 (a feed
+is live and leaves no files: the client is told of each frame, a video drawn live
+grows on the client, and a run stopped halfway leaves the video of what ran),
+the last through a recording client: the daemon's own logging backend
+forwarding to a hook, as it forwards to a connection.
+"""
+
+import base64
+import glob
+import logging
+import os
+import sys
+
+import pytest
+from PIL import Image
+
+import partcad
+from partcad_service_json_rpc.core import operations
+from partcad_service_json_rpc.core.session import Session
+
+sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "builtin", "render"))
+import video_encode  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "partcad", "unit"))
+import test_sim_check as sim_fixtures  # noqa: E402
+
+sys.path.pop(0)
+
+from partcad_cli.click import exported  # noqa: E402
+
+pytestmark = pytest.mark.cad
+
+PACKAGE = """\
+name: //sim
+simulation:
+  feeding:
+    path: feeding_sim.py
+    format: stubfmt
+    nickname: Feeding simulator
+    feed: poses
+export:
+  stubfmt:
+    path: write_scene.py
+    extension: txt
+parts:
+  block:
+    type: step
+    path: cube.step
+    render:
+      png:
+        viewport_origin: [0, -1, 0.2]
+        viewport_up: [0, 0, 1]
+    qual:
+      sim:
+        falls:
+          desc: The block falls
+          path: :feeding
+          validation: after["bodies"]["subject"]["pos"][2] < 0
+"""
+
+# Falls 0.4 mm a frame for 'steps' frames, at the feed's rate; fails after frame
+# 'fail_after' where asked; counts its runs in PC_TEST_RUNS.
+FEEDING_SIMULATOR = """
+import os
+
+import feed
+
+
+def pose(k):
+    return {"subject": {"pos": [0.0, 0.0, -0.4 * k], "quat": [1.0, 0.0, 0.0, 0.0]}}
+
+
+def process(path, request):
+    with open(os.environ["PC_TEST_RUNS"], "a") as f:
+        f.write("run\\n")
+    producer = feed.Producer(request)
+    producer.manifest(["subject"], [{"kind": "plane", "origin": [0, 0, -20], "normal": [0, 0, 1]}])
+    steps = int(request.get("steps", 25))
+    for k in range(steps + 1):
+        producer.frame(k / producer.rate, pose(k))
+        if request.get("fail_after") is not None and k == int(request["fail_after"]):
+            raise RuntimeError("the stub simulator diverged at frame %d" % k)
+    return {
+        "success": True,
+        "before": {"time": 0.0, "bodies": pose(0)},
+        "after": {"time": steps / producer.rate, "bodies": pose(steps)},
+    }
+"""
+
+
+@pytest.fixture
+def fed(tmp_path, monkeypatch):
+    import build123d as bd
+
+    root = tmp_path / "workspace"
+    root.mkdir()
+    bd.export_step(bd.Box(10, 10, 10), str(root / "cube.step"))
+    (root / "feeding_sim.py").write_text(FEEDING_SIMULATOR, encoding="utf-8")
+    (root / "write_scene.py").write_text("output = {'success': True}\n", encoding="utf-8")
+    (root / "partcad.yaml").write_text(PACKAGE, encoding="utf-8")
+    runs = tmp_path / "runs.txt"
+    runs.write_text("")
+    monkeypatch.setenv("PC_TEST_RUNS", str(runs))
+    monkeypatch.chdir(root)
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.Context(str(root))
+    sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+    return session, runs
+
+
+def _render(session, **params):
+    return operations.qual_sim_render(session, {"object": "block", **params})
+
+
+def _runs(runs):
+    return runs.read_text().count("run")
+
+
+def _file(answer, tmp_path, name):
+    (entry,) = answer["exports"]
+    path = tmp_path / name
+    path.write_bytes(entry["files"][0]["content"])
+    return path
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    """Every request a render script was handed, as it was handed it."""
+    from partcad import record_render
+
+    seen = []
+    original = record_render.render_async
+
+    async def recording(ctx, shape, impl, inputs, request, path, **kwargs):
+        # As the script is handed it: the type as layered, the request over it.
+        seen.append(dict(impl.parameters, **request))
+        return await original(ctx, shape, impl, inputs, request, path, **kwargs)
+
+    monkeypatch.setattr(record_render, "render_async", recording)
+    return seen
+
+
+def test_a_fed_run_is_drawn_from_any_viewpoint_size_and_stretch_without_running_it_again(fed, tmp_path):
+    """Specification 5."""
+    session, runs = fed
+    sheet = _render(session, format="png", credit=False)
+    assert sheet["failed"] == [] and _runs(runs) == 1
+    with Image.open(_file(sheet, tmp_path, "sheet.png")) as image:
+        assert image.size[0] >= 1600
+    front = _render(session, format="png", view="front", at=0.4, size="320x240")
+    video = _render(session, format="webm", size="160x120", **{"from": 0.2, "to": 0.6})
+    assert front["failed"] == [] and video["failed"] == []
+    with Image.open(_file(front, tmp_path, "front.png")) as image:
+        assert image.size == (320, 240)
+    found = video_encode.discover(str(_file(video, tmp_path, "run.webm")))
+    assert (found["width"], found["height"]) == (160, 120)
+    assert abs(found["duration"] - 0.4) < 0.05
+    # Drawn from the frames the cache holds: the simulator ran once.
+    assert _runs(runs) == 1
+
+
+def test_a_moment_past_the_end_is_refused_with_the_run_s_length(fed, caplog):
+    """Specification 9: the run is 26 frames at 25 a second - 1.04 s long, as a recording of it would be."""
+    session, runs = fed
+    with caplog.at_level(logging.ERROR):
+        answer = _render(session, format="png", at=3)
+    assert answer["exports"] == [] and len(answer["failed"]) == 1
+    assert any("the run is 1.04 s long, so there is no frame at 3 s" in r.getMessage() for r in caplog.records)
+
+
+def test_a_frame_the_cache_no_longer_holds_runs_the_simulation_again(fed):
+    """A frame is a cache entry nothing else refers to: one that is gone is a miss, as any other (4.3)."""
+    session, runs = fed
+    assert _render(session, format="png")["failed"] == []
+    assert _runs(runs) == 1
+    cache_dir = os.path.join(session.partcad_ctx.user_config.internal_state_dir, "cache")
+    entries = [path for path in glob.glob(os.path.join(cache_dir, "**", "*"), recursive=True) if "frame-" in path]
+    assert entries, "the frames are cache entries"
+    os.remove(entries[len(entries) // 2])
+    answer = _render(session, format="webm", size="160x120")
+    assert answer["failed"] == [] and _runs(runs) == 2
+
+
+def test_one_viewpoint_aims_the_design_and_both_renders_of_its_run(fed, asked):
+    """Specification 15: the object's 'render: png:' camera aims the sheet and the video alike, unless nearer says otherwise."""
+    session, _runs_file = fed
+    _render(session, format="png", credit=False)
+    _render(session, format="webm", size="160x120")
+    sheet, video = asked
+    assert sheet["viewport_origin"] == [0, -1, 0.2] and video["viewport_origin"] == [0, -1, 0.2]
+    # The simulation's own 'render:' is nearer, and says otherwise for the video.
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["falls"]["render"] = {"webm": {"viewport_origin": [1, 0, 0]}}
+    del asked[:]
+    _render(session, format="webm", size="160x120")
+    _render(session, format="png", credit=False)
+    video, sheet = asked
+    assert video["viewport_origin"] == [1, 0, 0] and sheet["viewport_origin"] == [0, -1, 0.2]
+
+
+@pytest.fixture
+def client(monkeypatch):
+    """A recording client: the daemon's logging backend forwarding to a hook, as it forwards to a connection."""
+    from partcad_utils import logging as pc_logging
+    from partcad_utils import logging_remote_server
+
+    events = []
+    saved = {name: getattr(pc_logging.ops, name) for name in ("feed_event",)}
+    monkeypatch.setattr(pc_logging.ops, "feed_event", logging_remote_server._feed_event)
+    handler = logging_remote_server._ForwardHandler(events.append)
+    logger = logging.getLogger("partcad")
+    logger.addHandler(handler)
+    try:
+        yield events
+    finally:
+        logger.removeHandler(handler)
+        for name, value in saved.items():
+            setattr(pc_logging.ops, name, value)
+
+
+def _feed(events):
+    return [event for event in events if str(event.get("kind", "")).startswith("feed_")]
+
+
+def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed, client, tmp_path):
+    """Specification 17, and 9 of the record: 'live' asks for the feed's events; a poses frame is in the event itself."""
+    from partcad_utils import feed, logging_remote_client
+
+    session, _runs_file = fed
+    answer = _render(session, format="webm", size="160x120", live=True)
+    assert answer["failed"] == []
+    events = _feed(client)
+    kinds = [event["kind"] for event in events]
+    # The start before anything, the end once and after the last frame - and
+    # the video goes on growing past it while what landed is drawn.
+    assert kinds[0] == feed.START_EVENT and kinds.count(feed.END_EVENT) == 1
+    end = kinds.index(feed.END_EVENT)
+    assert feed.FRAME_EVENT not in kinds[end:]
+    frames = [event for event in events if event["kind"] == feed.FRAME_EVENT]
+    assert [event["index"] for event in frames] == list(range(26))
+    assert frames[10]["bodies"]["subject"]["pos"][2] == pytest.approx(-4.0)
+    assert {event["simulation"] for event in events} == {"falls"}
+    assert events[end]["frames"] == 26 and events[end]["error"] is None
+    # The video drawn beside the run grew on the client as it went: piece by
+    # piece, each where the last one ended, under the name the answer carries.
+    pieces = [event for event in events if event["kind"] == feed.VIDEO_EVENT]
+    assert pieces and pieces[0]["offset"] == 0
+    assert all(b["offset"] == a["offset"] + len(base64.b64decode(a["data"])) for a, b in zip(pieces, pieces[1:]))
+    out = tmp_path / "out"
+    out.mkdir()
+    growing = exported.Growing(str(out))
+    for event in events:
+        growing.event("log", event)
+    growing.close()
+    name = answer["exports"][0]["stem"] + ".webm"
+    assert pieces[0]["name"] == name
+    assert (out / name).stat().st_size == pieces[-1]["offset"] + len(base64.b64decode(pieces[-1]["data"]))
+    # And the answer writes it whole over what grew.
+    exported.write_renders(answer, str(out))
+    assert video_encode.discover(str(out / name))["width"] == 160
+    # A client that knows nothing of them passes them over, saying nothing.
+    for event in events:
+        logging_remote_client.handle(event)
+
+
+def test_a_client_that_did_not_ask_is_told_nothing(fed, client):
+    session, _runs_file = fed
+    _render(session, format="webm", size="160x120")
+    assert _feed(client) == []
+
+
+def test_a_run_that_fails_halfway_leaves_the_video_of_what_ran(fed, caplog, tmp_path):
+    """Specification 17: the video plays what ran, and the command fails."""
+    session, runs = fed
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["falls"]["params"] = {"fail_after": 12}
+    with caplog.at_level(logging.ERROR):
+        answer = _render(session, format="webm", size="160x120")
+    assert len(answer["failed"]) == 1 and len(answer["exports"]) == 1
+    found = video_encode.discover(str(_file(answer, tmp_path, "partial.webm")))
+    assert found["width"] == 160 and abs(found["duration"] - 13 / 25.0) < 0.1
+    assert any("the video plays what ran" in r.getMessage() for r in caplog.records)
+
+
+def test_no_frame_is_left_anywhere_but_in_the_cache(fed, tmp_path):
+    """Specification 17: the output is the video, and the spools PartCAD wrote are gone."""
+    session, _runs_file = fed
+    _render(session, format="webm", size="160x120")
+    spools = os.path.join(session.partcad_ctx.user_config.internal_state_dir, "cache", "feeds")
+    assert os.listdir(spools) == []
+    leftovers = [
+        path
+        for path in glob.glob(str(tmp_path / "**" / "frame-*.json"), recursive=True)
+        if os.sep + "cache" + os.sep not in path
+    ]
+    assert leftovers == []
+
+
+def test_a_glb_of_a_fed_run_animates_its_body_and_carries_no_credit(fed, tmp_path):
+    """4.5: 'pc qual sim render -t glb' - node animations from the poses, geometry once, no credit, no legend."""
+    import json
+
+    sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
+    import gltf_document
+
+    session, runs = fed
+    answer = _render(session, format="glb")
+    assert answer["failed"] == [] and answer["extension"] == "glb"
+    document, _binary = gltf_document.split_glb(_file(answer, tmp_path, "run.glb").read_bytes())
+    document = json.loads(document) if isinstance(document, (bytes, str)) else document
+    (animation,) = document["animations"]
+    assert {document["nodes"][c["target"]["node"]]["name"] for c in animation["channels"]} == {"subject"}
+    assert document["accessors"][animation["samplers"][0]["input"]]["count"] == 26
+    assert "credit" not in json.dumps(document).lower()
+    assert _runs(runs) == 1
+
+
+def test_the_simulation_tab_is_shown_pictures_and_a_recording_partcad_drew(fed, monkeypatch):
+    """A plugin that writes its poses draws nothing: what the tab opens on is drawn by PartCAD, as renders (4.3)."""
+    import io
+
+    import numpy as np
+
+    session, runs = fed
+    monkeypatch.setattr(session.partcad_ctx.user_config, "simulation_video_resolution", "480p", raising=False)
+    answer = operations.qual_simulate(session, {"object": "block", "inline": True})
+    (entry,) = answer["simulations"]
+    assert entry["error"] is None if "error" in entry else True
+    images = entry["images"]
+    assert sorted(images) == ["after", "before"]
+    pictures = [
+        np.asarray(Image.open(io.BytesIO(images[moment]["content"])).convert("RGB")) for moment in ("before", "after")
+    ]
+    assert pictures[0].shape == pictures[1].shape and (pictures[0] != pictures[1]).any()
+    assert entry["recording"]["extension"] == "webm"
+    path = os.path.join(os.path.dirname(str(runs)), "tab.webm")
+    with open(path, "wb") as f:
+        f.write(entry["recording"]["content"])
+    found = video_encode.discover(path)
+    assert (found["width"], found["height"]) == (854, 480)
+    assert _runs(runs) == 1

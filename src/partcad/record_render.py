@@ -24,9 +24,11 @@ nested - 'cae: render: png:' and 'simulation: render: webm:' - and layered as
      ('cae: fea: render: png:'), which says how its results are drawn;
   3. the package a '<package>:<type>' names;
   4. the options package ('-e');
-  5. the object's package, then the object: each first its 'render:' entry of
-     the same type for the view alone ('VIEW_FIELDS': the camera, the canvas,
-     the background - "one viewpoint, said once"), then its '<domain>: render:';
+  5. the object's package, then the object: each first the camera of its
+     'render: png:' ('CAMERA_TYPE', specification 15), then its 'render:'
+     entry of the same type for the view alone ('VIEW_FIELDS': the camera, the
+     canvas, the background - "one viewpoint, said once"), then its
+     '<domain>: render:';
      and the package's, for an analysis, then its 'cae: <analysis>: render:' -
      "pictures of the FEA of my parts", said where the parts are;
   6. the declaration: the scenario's, or the 'qual: sim:' entry's, 'render:';
@@ -106,6 +108,20 @@ def view_only(declaration) -> dict:
     return {key: value for key, value in declaration.items() if key in VIEW_FIELDS}
 
 
+# The design type whose camera aims every picture and video of a record of the
+# object - specification 15, "one viewpoint, said once": a scene's
+# 'render: png: viewport_origin' aims 'pc design render -t png', and
+# 'pc qual sim render -t png' and '-t webm' of it alike, unless something
+# nearer says otherwise.
+CAMERA_TYPE = "png"
+CAMERA_FIELDS = output.OPTION_GROUPS["camera"]
+
+
+def camera_only(declaration) -> dict:
+    """What a design's 'render:' entry says of where a picture is looked from: its camera alone."""
+    return {key: value for key, value in view_only(declaration).items() if key in CAMERA_FIELDS}
+
+
 class RecordImplementation(output.Implementation):
     """A render type of a record: 'output.Implementation', read from '<domain>: render:'.
 
@@ -175,14 +191,20 @@ def layers(
             add(project.name, section(project.config_obj, domain).get(format_name), project)
     package = ctx.get_project(shape.project_name) if shape is not None else None
     if package is not None:
-        add(package.name, view_only((package.config_obj.get(RENDER) or {}).get(format_name)), None)
+        drawn = package.config_obj.get(RENDER) or {}
+        if format_name != CAMERA_TYPE:
+            add(package.name, camera_only(drawn.get(CAMERA_TYPE)), None)
+        add(package.name, view_only(drawn.get(format_name)), None)
         add(package.name, section(package.config_obj, domain).get(format_name), package)
         if domain == CAE and analysis:
             add(
                 package.name, own_render((package.config_obj.get(domain) or {}).get(analysis)).get(format_name), package
             )
     if shape is not None:
-        add(shape.project_name, view_only((shape.config.get(RENDER) or {}).get(format_name)), None)
+        drawn = shape.config.get(RENDER) or {}
+        if format_name != CAMERA_TYPE:
+            add(shape.project_name, camera_only(drawn.get(CAMERA_TYPE)), None)
+        add(shape.project_name, view_only(drawn.get(format_name)), None)
         add(shape.project_name, section(shape.config, domain).get(format_name), package)
         add(shape.project_name, own_render(declaration).get(format_name), package)
     return found

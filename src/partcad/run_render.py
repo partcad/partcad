@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import typing
 
 from partcad_utils import feed as pc_feed
@@ -125,8 +126,8 @@ class Fuser(pc_feeds.Listener):
 
 
 def _needs_frames(impl, request) -> bool:
-    """Whether a render reads frames: a video, or a picture at a time - not the sheet, and not 'before' or 'after'."""
-    if str(impl.parameters.get("output_format") or "").lower() == "video":
+    """Whether a render reads frames: a video, a 3D one, or a picture at a time - not the sheet, nor 'before' or 'after'."""
+    if str(impl.parameters.get("output_format") or "").lower() in ("video", "glb"):
         return True
     at = request.get("at")
     return at is not None and at not in ("before", "after")
@@ -174,12 +175,15 @@ async def render_async(
     impl_params: typing.Optional[dict] = None,
     events: typing.Optional[typing.Callable[[dict], None]] = None,
     on_video: typing.Optional[typing.Callable[[int, bytes], None]] = None,
+    after_run: typing.Optional[typing.Callable[[object], dict]] = None,
 ):
     """Make (or read back) one simulation's run and draw it with 'impl' into 'path': '(run result, render result)'.
 
     'request' is the render's, as 'record_render.render_async' takes it, without
     what this adds: the frames, the states and the scene. 'events' is told of the
-    feed as it lands, and 'on_video' of what a video drawn live grows by. The
+    feed as it lands, and 'on_video' of what a video drawn live grows by;
+    'after_run', handed the run's result, answers what the request is drawn
+    with besides once the run is known - the sheet's text. The
     render result is None where nothing could be drawn - the run failed before
     it handed over a frame - and a video drawn live of a run that failed is
     what ran: its result says so ('run_error').
@@ -229,43 +233,19 @@ async def render_async(
             return result, await _finish_live(holder)
         if result.error is not None and not fuser.count:
             return result, None
-        summary = (result.result or {}).get("feed") or {}
-        if _needs_frames(impl, request) and not fuser.count:
-            # Read back from the cache: so are its frames, by number.
-            count = int(summary.get("frames") or 0)
-            frames = await pc_feeds.Frames(getattr(ctx, "cache_artifacts", None), result.artifact_key).read_async(
-                range(count)
+        drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run)
+        if drawn is _MISSED:
+            pc_logging.info(
+                "%s:%s: the simulation '%s': the cache no longer holds the frames of its run; running it again"
+                % (shape.project_name, shape.name, declaration.name)
             )
-            if frames is None:
-                pc_logging.info(
-                    "%s:%s: the simulation '%s': the cache no longer holds the frames of its run; running it again"
-                    % (shape.project_name, shape.name, declaration.name)
-                )
-                result, fuser, spool = await make(True)
-                if "task" in holder:
-                    return result, await _finish_live(holder)
-                if result.error is not None and not fuser.count:
-                    return result, None
-                summary = (result.result or {}).get("feed") or {}
-            else:
-                fuser.put_frames([(frame["index"], frame) for frame in frames])
-        fuser.put_manifest(summary.get("manifest"))
-        found = (result.result or {}) if result.error is None else {}
-        asked = dict(request)
-        asked["states"] = {moment: found.get(moment) for moment in ("before", "after") if found.get(moment)}
-        asked["feed_frames"] = fuser.count or int(summary.get("frames") or 0)
-        asked["feed_rate"] = float(summary.get("rate") or pc_simulation.FEED_RATE)
-        drawn = await record_render.render_async(
-            ctx,
-            scene,
-            impl,
-            {"poses": spool.path},
-            asked,
-            path,
-            wrapped=wrapped,
-            keyed={"run": result.artifact_key},
-        )
-        return result, drawn
+            result, fuser, spool = await make(True)
+            if "task" in holder:
+                return result, await _finish_live(holder)
+            if result.error is not None and not fuser.count:
+                return result, None
+            drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run)
+        return result, (None if drawn is _MISSED else drawn)
     finally:
         task = holder.get("task")
         if task is not None and not task.done():
@@ -280,6 +260,104 @@ async def render_async(
             holder["done"].set()
         for spool in holder.get("spools", []):
             spool.close()
+
+
+# What drawing afterwards answers where the cache no longer holds a frame of the run.
+_MISSED = object()
+
+
+async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run=None):
+    """Draw a run that is over with 'impl' into 'path', its frames read back from the cache where none landed: its result.
+
+    '_MISSED' where a frame it needs is one the cache no longer holds - a miss,
+    as any other, which the caller answers by running it again, or not.
+    """
+    summary = (result.result or {}).get("feed") or {}
+    if _needs_frames(impl, request) and not fuser.count:
+        # Read back from the cache: so are its frames, by number.
+        count = int(summary.get("frames") or 0)
+        frames = await pc_feeds.Frames(getattr(ctx, "cache_artifacts", None), result.artifact_key).read_async(
+            range(count)
+        )
+        if frames is None:
+            return _MISSED
+        fuser.put_frames([(frame["index"], frame) for frame in frames])
+    fuser.put_manifest(summary.get("manifest"))
+    found = (result.result or {}) if result.error is None else {}
+    asked = dict(request)
+    if after_run is not None:
+        asked.update(after_run(result) or {})
+    asked["states"] = {moment: found.get(moment) for moment in ("before", "after") if found.get(moment)}
+    asked["feed_frames"] = fuser.count or int(summary.get("frames") or 0)
+    asked["feed_rate"] = float(summary.get("rate") or pc_simulation.FEED_RATE)
+    return await record_render.render_async(
+        ctx,
+        scene,
+        impl,
+        {"poses": fuser.spool.path},
+        asked,
+        path,
+        wrapped=wrapped,
+        keyed={"run": result.artifact_key},
+    )
+
+
+def fed(result) -> bool:
+    """Whether a run was made by a plugin that writes its poses: its answer says what its feed handed over."""
+    return bool(((getattr(result, "result", None) or {}).get("feed") or {}).get("kind") == pc_feed.POSES)
+
+
+async def pictures_async(ctx, result, directory: str, video: bool = True) -> dict:
+    """The pictures a run that fed is shown with - before, after - and its recording, drawn by PartCAD: '{moment: path}'.
+
+    What the IDE's Simulation tab opens on, which a plugin that writes its poses
+    no longer draws (4.3: "the pictures the Simulation tab opens on ... are
+    outputs: rendered ... and cached as renders"). From where the run's pictures
+    were asked to be taken ('result.snapshot') and at their size, the recording
+    at the size 'simulation.videoResolution' says; read from the record's two
+    states and the frames the cache holds, never by running it again: a
+    recording whose frames are gone is left out, and said. Without the credit
+    line: they are shown inside PartCAD, not handed out as files.
+    """
+    shape, kind, declaration = result.subject, result.kind, result.declaration
+    plugin = result.plugin
+    snapshot = result.snapshot or {}
+    if shape is None or plugin is None:
+        return {}
+    scene = pc_simulation.scene_of(ctx, shape, kind, declaration)
+    wrapped = await scene.get_wrapped(ctx)
+    view = {key: snapshot[key] for key in ("viewport_origin", "viewport_up") if snapshot.get(key)}
+    found = {}
+    with pc_feeds.Spool(ctx, "show-%s" % declaration.name) as spool:
+        fuser = Fuser(spool)
+        asks = [("before", "png", {"at": "before"}), ("after", "png", {"at": "after"})]
+        recording = pc_simulation.video_request(ctx, snapshot) if video and snapshot else None
+        if recording:
+            asks.append(("video", "webm", {}))
+        for moment, fmt, asked in asks:
+            impl = record_render.getopts(
+                ctx,
+                record_render.SIMULATE,
+                fmt,
+                shape,
+                declaration.config,
+                impl_project=plugin.project,
+                impl_name=plugin.format_name,
+            )
+            size = recording if moment == "video" else snapshot
+            request = dict(asked, credit=False, **view)
+            if size.get("width") and size.get("height"):
+                request["size"] = "%dx%d" % (int(size["width"]), int(size["height"]))
+            path = os.path.join(directory, "%s.%s" % (moment, impl.extension(fmt)))
+            drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser)
+            if drawn is _MISSED:
+                pc_logging.warning(
+                    "%s: the simulation '%s': the cache no longer holds the frames of its run, so it is shown "
+                    "without its recording" % (result.object_name, declaration.name)
+                )
+                continue
+            found[moment] = path
+    return found
 
 
 async def _finish_live(holder):
