@@ -176,20 +176,48 @@ def test_a_picture_taller_than_wide_has_its_legend_along_the_bottom(tmp_path):
 
 
 def test_a_legend_too_long_for_its_room_is_drawn_smaller_and_whole(tmp_path):
-    rows = [{"text": "row %d of a legend that goes on " % k * 3, "role": "line"} for k in range(30)]
+    rows = [{"text": "row %d of a legend that goes on " % k * 2, "role": "line"} for k in range(12)]
     answer, _picture = _result(tmp_path, size="640x480", legend_rows=rows)
     said = "".join(item["text"].replace(" ", "") for item in _lines(answer["drawn"], "line"))
     assert said == "".join(row["text"].replace(" ", "") for row in rows)
+    # Smaller than its own size, and above the floor.
+    cap = max(item["box"][3] - item["box"][1] for item in _lines(answer["drawn"], "line"))
+    assert cap < legend.cap_for(640, 480) * 1.5
 
 
-def test_the_credit_is_drawn_and_left_off_alone(tmp_path):
-    _answer, with_credit = _result(tmp_path, size="640x480", credit=True)
-    _answer, without = _result(tmp_path, size="640x480", credit=False)
-    difference = np.any(np.asarray(with_credit) != np.asarray(without), axis=2)
-    rows, columns = np.nonzero(difference)
-    assert len(rows)
-    # Only in the bottom left corner.
-    assert rows.min() > 480 * 0.9 and columns.max() < 640 * 0.5
+def test_a_legend_too_long_even_at_the_smallest_size_leaves_its_last_lines_out_whole(tmp_path):
+    rows = [{"text": "Failed: 30 warnings", "role": "failed"}] + [
+        {"text": "Warning: row %d of a legend that goes on " % k * 3, "role": "line"} for k in range(30)
+    ]
+    answer, _picture = _result(tmp_path, size="640x480", legend_rows=rows)
+    drawn_rows = [item for item in _lines(answer["drawn"]) if item["role"] == "line"]
+    said = "".join(item["text"].replace(" ", "") for item in drawn_rows)
+    kept = [row for row in rows[1:] if row["text"].replace(" ", "") in said]
+    # The first ones, whole; the rest left out and said so - never drawn past the box.
+    assert kept == rows[1 : 1 + len(kept)] and len(kept) < 30
+    assert any("leaves out what it has no room for" in note for note in answer["notes"])
+    legend_box = next(item["box"] for item in answer["drawn"] if item.get("region") == "legend")
+    assert all(item["box"][3] <= legend_box[3] for item in _lines(answer["drawn"]))
+
+
+def test_the_credit_is_drawn_in_a_place_of_its_own(tmp_path):
+    answer, with_credit = _result(tmp_path, size="640x480", credit=True)
+    regions = {item["region"]: item["box"] for item in answer["drawn"] if "region" in item}
+    credit, model, column = regions["credit"], regions["model"], regions["legend"]
+    # In the bottom left corner, under the model and beside the legend's column.
+    assert credit[0] == 0 and credit[3] == 480 and credit[1] > 480 * 0.85 and credit[2] < 640 * 0.5
+    assert model[3] == credit[1] and column[3] == 480
+    assert _ink(with_credit, credit) > 0
+    # Without it, nothing is drawn there, and the model goes down to the edge.
+    answer, without = _result(tmp_path, size="640x480", credit=False)
+    regions = {item["region"]: item["box"] for item in answer["drawn"] if "region" in item}
+    assert "credit" not in regions and regions["model"][3] == 480
+
+
+def test_a_band_along_the_bottom_ends_above_the_credit(tmp_path):
+    answer, _picture = _result(tmp_path, size="400x420", credit=True)
+    regions = {item["region"]: item["box"] for item in answer["drawn"] if "region" in item}
+    assert regions["legend"][3] == regions["credit"][1]
 
 
 def test_a_jpeg_is_a_jpeg_and_a_glb_the_model_itself(tmp_path):
@@ -301,6 +329,71 @@ def test_a_sheet_without_its_legend_keeps_its_title_and_captions(tmp_path):
     texts = [item["text"] for item in _lines(answer["drawn"])]
     assert "Validation held" not in texts and texts[0] == SHEET["title"]
     assert "Before, at 0 s" in texts
+
+
+LONG_SHEET = dict(
+    SHEET,
+    title=(
+        "The block rests on the plate after it is dropped from ten centimetres and does not bounce off or tip "
+        "over in the first five seconds of the run, whatever the friction of the plate it lands on"
+    ),
+)
+
+
+def _snapshots(tmp_path, size=512):
+    before, after = tmp_path / "before.png", tmp_path / "after.png"
+    Image.new("RGB", (size, size), (220, 30, 30)).save(before)
+    Image.new("RGB", (size, size), (30, 30, 220)).save(after)
+    return str(before), str(after)
+
+
+def test_with_no_size_the_sheet_shows_both_pictures_at_the_size_they_were_taken(tmp_path):
+    """The reviewer's real MuJoCo sheet: two 512-pixel snapshots shown at 129 under a four-line title."""
+    before, after = _snapshots(tmp_path)
+    path = str(tmp_path / "sheet.png")
+    answer = render_run.process(path, {"before": before, "after": after, "sheet": LONG_SHEET, "credit": True})
+    regions = {item["region"]: item["box"] for item in answer["drawn"] if "region" in item}
+    for moment in ("before", "after"):
+        box = regions[moment]
+        assert (box[2] - box[0], box[3] - box[1]) == (512, 512), (moment, box)
+    # And everything it says, whole, under or over them - and the credit in a place of its own.
+    said = "".join(item["text"].replace(" ", "") for item in _lines(answer["drawn"]))
+    assert LONG_SHEET["title"].replace(" ", "") in said
+    for row in SHEET["legend_rows"]:
+        assert row["text"].replace(" ", "") in said
+    width, height = Image.open(path).size
+    credit = regions["credit"]
+    assert credit[3] == height
+    assert all(not _boxes_meet(item["box"], credit) for item in _lines(answer["drawn"]))
+    assert not answer.get("notes")
+
+
+@pytest.mark.parametrize("size", ["1249x896", "640x480", "400x300"])
+def test_with_a_size_the_text_has_a_third_of_it_and_the_pictures_the_rest(tmp_path, size):
+    width, height = (int(v) for v in size.split("x"))
+    before, after = _snapshots(tmp_path)
+    answer = render_run.process(
+        str(tmp_path / "sheet.png"),
+        {"before": before, "after": after, "sheet": LONG_SHEET, "credit": True, "size": size},
+    )
+    drawn = answer["drawn"]
+    regions = {item["region"]: item["box"] for item in drawn if "region" in item}
+    # How much of the height has text in it: the rows' spans, the two captions' one.
+    covered = set()
+    for item in _lines(drawn):
+        covered.update(range(item["box"][1], item["box"][3]))
+    assert len(covered) <= height / 3.0, (len(covered), height)
+    picture = regions["before"][3] - regions["before"][1]
+    assert picture >= height * 0.45, (picture, height)
+    for item in _lines(drawn):
+        assert 0 <= item["box"][0] and item["box"][2] <= width and item["box"][3] <= height, item
+    # Whether the validation held is said whatever else is cut short.
+    assert "Validation held" in [item["text"] for item in _lines(drawn)]
+    if size == "400x300":
+        # Cut short with an ellipsis rather than the pictures giving way - and said.
+        title = [item["text"] for item in _lines(drawn, "title")]
+        assert len(title) == 1 and title[0].endswith("...")
+        assert any("cuts short" in note for note in answer["notes"])
 
 
 def test_a_frame_at_before_or_after_is_the_picture_and_carries_the_credit(tmp_path):
@@ -453,11 +546,109 @@ def test_a_trim_past_the_end_is_refused_with_the_recording_s_length(tmp_path):
     assert "'to' (2 s) is not after 'from' (3 s)" in answer["exception"]
 
 
-def test_legend_wrap_keeps_every_character():
-    text = "A verylongwordthatcannotbebrokenbetweenwords and then some words that wrap"
+def test_legend_wrap_keeps_every_character_and_breaks_at_a_space_or_a_separator():
+    text = "A //pub/robotics/parts:verylongname and then some words that wrap"
     lines = legend.wrap(text, 10, 120)
     assert "".join(lines).replace(" ", "") == text.replace(" ", "")
     assert all(legend.text_width(line, 10) <= 120 + 1e-6 for line in lines)
+    # Inside the name only after a separator: never 'verylongna' / 'me'.
+    for line in lines:
+        for word in line.split(" "):
+            assert word in text.split(" ") or word[-1] in legend.SEPARATORS or text.split(" ")[1].endswith(word)
+    # The title the reviewer saw broken mid-word.
+    title = legend.wrap("//:CANTILEVER - FEA 'overload'", 10, 100)
+    assert title and "CANTILEVER" in title and "//:" in title, title
+
+
+def test_a_word_with_nowhere_to_break_does_not_fit_rather_than_being_broken_mid_word():
+    assert legend.wrap("A verylongwordthatcannotbebrokenbetweenwords", 10, 120) is None
+    assert legend.rows_height([{"text": "verylongwordthatcannotbebroken", "role": "line"}], 10, 120) == float("inf")
+    # At a size it fits, it is one line.
+    assert legend.wrap("verylongwordthatcannotbebroken", 4, 120) == ["verylongwordthatcannotbebroken"]
+
+
+def _boxes_meet(one, other):
+    return one[0] < other[2] and other[0] < one[2] and one[1] < other[3] and other[1] < one[3]
+
+
+FAILED_ROWS = [
+    {"text": "//:cantilever - FEA 'overload'", "role": "title"},
+    {"text": "Analysed by CalculiX (//pub/feature/cae/calculix:fea)", "role": "subtitle"},
+    {"text": "Failed: 1 error and 1 warning", "role": "failed"},
+    {"text": "Material failed: steel - von Mises stress peaks at 412 MPa, past its yield strength of 235 MPa", "role": "failed"},
+    {"text": "Warning: The part moves 1.67 mm under this load, past the 1 mm it is allowed.", "role": "line"},
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("size", ["300x300", "200x200", "400x420", "300x320", "240x260", "160x120", "1024x768"])
+def test_a_legend_is_whole_or_absent_never_cut_never_under_the_credit_and_the_verdict_goes_last(tmp_path, size):
+    """The reviewer's sizes: the last row cut by the edge, the bar gone, the verdict not drawn, the credit over it."""
+    width, height = (int(v) for v in size.split("x"))
+    answer, picture = _result(tmp_path, size=size, credit=True, legend_rows=FAILED_ROWS)
+    drawn = answer["drawn"]
+    notes = " ".join(answer.get("notes") or [])
+    regions = {item["region"]: item["box"] for item in drawn if "region" in item}
+    lines = _lines(drawn)
+    if "legend" not in regions:
+        # Absent, and said: the model on the whole picture but the credit's corner.
+        assert "the legend is left out of a picture %d by %d pixels" % (width, height) in notes
+        assert not lines
+        return
+    legend_box = regions["legend"]
+    credit = regions.get("credit")
+    for item in lines:
+        box = item["box"]
+        # Inside the legend and the picture: nothing past the edge.
+        assert legend_box[0] <= box[0] and box[2] <= legend_box[2], item
+        assert legend_box[1] <= box[1] and box[3] <= legend_box[3] and box[3] <= height, item
+        assert credit is None or not _boxes_meet(box, credit), (item, credit)
+        if "colour bar" in regions:
+            assert not _boxes_meet(box, regions["colour bar"]), item
+    if "colour bar" in regions:
+        bar = regions["colour bar"]
+        assert bar[3] <= legend_box[3] and (credit is None or not _boxes_meet(bar, credit))
+    # Every row drawn is drawn whole; every row asked for is drawn or named as left out.
+    said = "".join(item["text"].replace(" ", "") for item in lines)
+    for row in FAILED_ROWS:
+        whole = row["text"].replace(" ", "")
+        assert whole in said or ("'%s" % row["text"][:20]) in notes, (row, said, notes)
+    # The verdict is the last thing to go: drawn whatever else is not.
+    assert "Failed:1errorand1warning" in said
+    if credit is not None:
+        # The credit's own place: under the model, or under the band, and drawn there.
+        assert credit[3] == height and credit[0] == 0
+        assert _ink(picture, credit, background=(255, 255, 255)) > 0
+
+
+def test_where_rows_are_left_out_the_least_go_first_and_it_is_said_once(tmp_path):
+    answer, _picture = _result(tmp_path, size="240x260", credit=True, legend_rows=FAILED_ROWS)
+    said = [item["text"] for item in _lines(answer["drawn"])]
+    notes = answer.get("notes") or []
+    left_out = [note for note in notes if "leaves out what it has no room for" in note]
+    assert len(left_out) == 1, notes
+    # The subtitle went before the verdict and the material row.
+    assert "'Analysed by" in left_out[0]
+    joined = "".join(text.replace(" ", "") for text in said)
+    assert "Failed:" in joined
+
+
+def test_a_legend_with_no_room_even_for_its_verdict_is_left_out_and_the_model_takes_the_picture(tmp_path):
+    answer, _picture = _result(tmp_path, size="64x48", credit=False, legend_rows=FAILED_ROWS)
+    assert answer["drawn"] == [{"region": "model", "box": [0, 0, 64, 48]}]
+    assert any("the legend is left out of a picture 64 by 48 pixels" in note for note in answer["notes"])
+
+
+def test_characters_the_letters_lack_are_drawn_as_a_box_and_named_once(tmp_path):
+    rows = [
+        {"text": "Failed: 1 error", "role": "failed"},
+        {"text": "Spannung \u00fcberschreitet 235 N/mm\u00b2 \u00b1 2 % bei 20 \u00b0C \u4e2d\u4e2d \U0001f600\x07", "role": "line"},
+    ]  # fmt: skip
+    answer, _picture = _result(tmp_path, size="1024x768", credit=False, legend_rows=rows)
+    notes = [note for note in answer.get("notes") or [] if "letters lack" in note]
+    assert len(notes) == 1
+    assert "U+4E2D" in notes[0] and "U+1F600" in notes[0] and notes[0].count("U+4E2D") == 1
+    # What Latin-1 and an engineer write is drawn, and the bell is dropped, not named.
+    assert "U+00FC" not in notes[0] and "U+00B2" not in notes[0] and "U+0007" not in notes[0]
 
 
 def test_the_glb_read_back_is_in_the_part_s_frame_and_its_colours():
@@ -469,3 +660,4 @@ def test_the_glb_read_back_is_in_the_part_s_frame_and_its_colours():
     assert {(0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (0.0, 20.0, 0.0), (0.0, 0.0, 30.0)} <= found
     assert colours.dtype == np.uint8 and len(corners) >= 2
     assert struct.unpack("<4s", content[:4])[0] == b"glTF"
+

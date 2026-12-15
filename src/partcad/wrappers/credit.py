@@ -325,6 +325,26 @@ def raster_cap(width, height):
     return cap if cap >= FLOOR_PIXELS else None
 
 
+def raster_corner(width, height):
+    """'(w, h)': how much of a raster's bottom left corner the line takes, or None where it is left out.
+
+    The line, its strokes and their outline, and the cap height of margin it is
+    inset by on every side: what a picture that lays out something of its own -
+    a legend along its bottom, a sheet - keeps clear, so that the line has a
+    place of its own and is drawn over nothing that was meant to be read.
+    """
+    import math
+
+    cap = raster_cap(width, height)
+    if cap is None:
+        return None
+    pad = raster_stroke(cap) + HALO_PIXELS + 1
+    return (
+        int(math.ceil((2 * INSET + TEXT_WIDTH) * cap + pad)),
+        int(math.ceil((2 * INSET + TEXT_HEIGHT) * cap + pad)),
+    )
+
+
 def left_out(width, height):
     """What a render says of a raster 'width' by 'height' pixels the line does not fit, or None where it does."""
     if raster_cap(width, height) is not None:

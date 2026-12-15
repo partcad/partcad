@@ -1077,6 +1077,13 @@ def credit_left_out(width, height):
     return credit.left_out(width, height)
 
 
+def credit_corner(width, height):
+    """'(w, h)' of a raster's bottom left corner the credit line takes, margin included; None where it is left out."""
+    import credit
+
+    return credit.raster_corner(width, height)
+
+
 def credit_frame_drawer(width, height, background=None):
     """A function that draws the credit line into an RGB numpy frame 'width' by 'height', in place.
 

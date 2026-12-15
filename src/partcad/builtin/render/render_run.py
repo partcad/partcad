@@ -41,7 +41,7 @@ import video_encode
 import wrapper_common
 
 # What this implementation reports for what it produces (see 'partcad.code_version').
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 FORMATS = ("png", "jpeg", "video")
 
@@ -76,8 +76,9 @@ def _process(path, request):
     if fmt == "video":
         return _video(path, request)
     at = request.get("at")
+    notes = []
     if at is None:
-        image, drawn = sheet(request)
+        image, drawn, notes = sheet(request)
     else:
         image = frame_at(request, at)
         drawn = None
@@ -94,7 +95,9 @@ def _process(path, request):
         result["drawn"] = drawn.as_list()
     left_out = wrapper_common.credit_left_out(*image.size) if wrapper_common.credit_wanted(request) else None
     if left_out:
-        result["notes"] = [left_out]
+        notes = [left_out] + notes
+    if notes:
+        result["notes"] = notes
     return result
 
 
@@ -174,24 +177,31 @@ def frame_at(request, at):
     return frame_of(request, index)
 
 
+# How much of a sheet of a size asked for its text may take at the most: the
+# pictures are the sheet, and the title, the captions and the legend give way to
+# them - smaller, then cut short - before they give way to the text.
+TEXT_SHARE = 1.0 / 3.0
+
+
 def sheet(request):
-    """The run on one sheet (5.2): a Pillow image and what it says, where ('legend.Drawn')."""
+    """The run on one sheet (5.2): a Pillow image, what it says and where ('legend.Drawn'), and its notes.
+
+    **The pictures are the sheet.** With no size asked it is as large as it
+    needs to be to show both at the size they were taken, the text around them
+    at the size it is read at. With a size asked the text has a third of its
+    height at the most: smaller to fit, down to the smallest that is read, then
+    each row on one line cut short with '...', then without its least rows (the
+    legend's last first, the title's, and whether the validation held last of
+    all) - said once - and the pictures have the rest.
+    """
     from PIL import Image
 
     said = request.get("sheet") or {}
     before = moment_picture(request, "before")
     after = moment_picture(request, "after")
-    # Both pictures at one height: the taller of the two, each its own shape.
+    picture_w = max(before.size[0], after.size[0])
     picture_h = max(before.size[1], after.size[1])
-    if request.get("size"):
-        width, height = render_raster.size_of(request)
-    else:
-        width = int(round(2 * max(before.size[0], after.size[0]) * 1.22))
-        height = int(round(picture_h * 1.75))
-    cap = legend.cap_for(width, height)
-    margin = int(round(cap * 2.0))
-    gap = int(round(max(cap * 6.0, width * 0.08)))
-    column = (width - 2 * margin - gap) // 2
+    asked = bool(request.get("size"))
     rows_top = [{"text": said.get("title") or "", "role": "title"}] if said.get("title") else []
     if said.get("subtitle"):
         rows_top.append({"text": said["subtitle"], "role": "subtitle"})
@@ -200,28 +210,48 @@ def sheet(request):
     if not _flag(request.get("legend"), True):
         rows_bottom = []
     captions = said.get("captions") or {}
-    caption_h = (
-        legend.LEADING
-        * cap
-        * max(len(legend.wrap(captions.get(moment) or moment, cap, column)) for moment in ("before", "after"))
-    )
-    # What the text takes, and the pictures the rest, at their own shape.
-    text_h = legend.rows_height(rows_top, cap, width - 2 * margin) + legend.rows_height(
-        rows_bottom, cap, width - 2 * margin
-    )
-    credit_h = cap * 3.0
-    room = height - 2 * margin - text_h - caption_h - credit_h - cap * 2.0
-    if room < cap * 4:
-        # More to say than the page holds: the page grows down, and nothing is cut.
-        height = int(math.ceil(height - room + cap * 4 + picture_h * 0.5))
-        room = height - 2 * margin - text_h - caption_h - credit_h - cap * 2.0
+    credit = wrapper_common.credit_wanted(request)
+
+    if asked:
+        width, height = render_raster.size_of(request)
+        cap_max = legend.cap_for(width, height)
+    else:
+        cap_max = legend.cap_for(2 * picture_w, picture_h)
+        width = None
+    text, notes = _fit_sheet_text(rows_top, captions, rows_bottom, width, picture_w, cap_max, height if asked else None)
+    cap, margin, gap = text["cap"], text["margin"], text["gap"]
+    width = text["width"]
+    column = (width - 2 * margin - gap) // 2
+    if asked:
+        corner = wrapper_common.credit_corner(width, height) if credit else None
+        bottom_strip = max(margin, corner[1] if corner else 0)
+        room = int(height - margin - bottom_strip - text["height"] - 2 * cap)
+        room = max(room, 1)
+    else:
+        room = picture_h
+        # Laid out first, then measured: the credit's corner of the sheet it makes.
+        height = int(math.ceil(margin + text["height"] + 2 * cap + room))
+        corner = wrapper_common.credit_corner(width, height + margin) if credit else None
+        height += max(margin, corner[1] if corner else 0)
+        corner = wrapper_common.credit_corner(width, height) if credit else None
     image = Image.new("RGB", (width, height), SHEET_BACKGROUND)
     drawn = legend.Drawn()
-    y = legend.draw_rows(image, rows_top, (margin, margin, width - margin, height), cap, SHEET_BACKGROUND, drawn)
+    y = legend.draw_rows(image, text["top"], (margin, margin, width - margin, height), cap, SHEET_BACKGROUND, drawn)
     y = int(round(y + cap))
     boxes = {}
     for moment, picture, left in (("before", before, margin), ("after", after, margin + column + gap)):
-        fitted, box = legend.fitted(picture, column, int(room), SHEET_BACKGROUND)
+        if asked or picture.size[0] > column or picture.size[1] > room:
+            fitted, box = legend.fitted(picture, column, int(room), SHEET_BACKGROUND)
+        else:
+            # At the size it was taken, centred in its column.
+            fitted, box = legend.fitted(picture, picture.size[0], picture.size[1], SHEET_BACKGROUND)
+            dx, dy = (column - picture.size[0]) // 2, (room - picture.size[1]) // 2
+            box = (box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy)
+            fitted_left, fitted_top = left + dx, y + dy
+            image.paste(fitted, (fitted_left, fitted_top))
+            boxes[moment] = (left + box[0], y + box[1], left + box[2], y + box[3])
+            drawn.region(moment, boxes[moment])
+            continue
         image.paste(fitted, (left, y))
         boxes[moment] = (left + box[0], y + box[1], left + box[2], y + box[3])
         drawn.region(moment, boxes[moment])
@@ -235,21 +265,127 @@ def sheet(request):
     )
     drawn.region("arrow", (boxes["before"][2], int(middle - cap), boxes["after"][0], int(middle + cap)))
     below = y + int(room)
-    for moment in ("before", "after"):
-        # Under its picture, from the picture's left edge.
+    for moment, column_left in (("before", margin), ("after", margin + column + gap)):
+        # Under its picture, from the picture's left edge, on one line that
+        # ends where its column does.
         left = boxes[moment][0]
-        caption = captions.get(moment) or moment
+        room_right = column_left + column - left
+        caption = legend.ellipsized(text["captions"][moment], cap, room_right)
         legend.draw_rows(
             image,
             [{"text": caption, "role": "line"}],
-            (left, below, max(boxes[moment][2], left + column // 2), height),
+            (left, below, left + room_right, height),
             cap,
             SHEET_BACKGROUND,
             drawn,
         )
-    y = below + caption_h + cap
-    legend.draw_rows(image, rows_bottom, (margin, y, width - margin, height), cap, SHEET_BACKGROUND, drawn)
-    return image, drawn
+    y = below + text["caption_height"] + cap
+    legend.draw_rows(image, text["bottom"], (margin, y, width - margin, height), cap, SHEET_BACKGROUND, drawn)
+    if corner:
+        drawn.region("credit", (0, height - corner[1], corner[0], height))
+    return image, drawn, notes
+
+
+def _fit_sheet_text(rows_top, captions, rows_bottom, width, picture_w, cap_max, height):
+    """The sheet's text at the size it fits, and its frame: '({...}, notes)'.
+
+    'width' and 'height' are the sheet's where a size was asked, None where it is
+    laid out around the pictures ('picture_w' wide each), which leaves the text
+    all the height it needs; with them it has TEXT_SHARE of the height at the
+    most. Answers the cap height, the margin, the gap between the pictures, the
+    sheet's width, the rows above and below the pictures as they are drawn, the
+    captions, and how tall all of it is.
+    """
+
+    def frame(cap):
+        margin = int(round(cap * 2.0))
+        if width is None:
+            gap = int(round(max(cap * 6.0, picture_w * 0.16)))
+            sheet_w = 2 * margin + 2 * picture_w + gap
+        else:
+            sheet_w = width
+            gap = int(round(max(cap * 6.0, width * 0.08)))
+        return margin, gap, sheet_w, max(1, (sheet_w - 2 * margin - gap) // 2)
+
+    def height_of(cap, top, bottom, single):
+        margin, _gap, sheet_w, _column = frame(cap)
+        rows = list(top) + list(bottom)
+        if single:
+            text = sum(legend.LEADING * cap * _size(row) for row in rows)
+        else:
+            text = legend.rows_height(rows, cap, sheet_w - 2 * margin)
+        # And the captions, on one line.
+        return text + legend.LEADING * cap
+
+    budget = float("inf") if height is None else height * TEXT_SHARE
+    notes = []
+    top, bottom = list(rows_top), list(rows_bottom)
+    # Smaller, as far as the smallest size that is read ...
+    cap = max(float(cap_max), legend.FLOOR_CAP)
+    while height_of(cap, top, bottom, False) > budget and cap > legend.FLOOR_CAP:
+        cap = max(legend.FLOOR_CAP, cap * 0.92)
+    single = height_of(cap, top, bottom, False) > budget
+    if single and height_of(cap, top, bottom, True) > budget:
+        # ... then each row on one line, cut short, and then without its least
+        # rows: the legend's last first, whether the validation held last of all.
+        _cap, kept, left_out = legend.fit(
+            top + bottom,
+            lambda kept, c: height_of(c, kept, [], True),
+            budget,
+            cap,
+            floor=cap,
+        )
+        top = [row for row in top if any(row is k for k in kept)]
+        bottom = [row for row in bottom if any(row is k for k in kept)]
+        note = legend.left_out_note("sheet", left_out, frame(cap)[2], height or 0)
+        if note:
+            notes.append(note)
+    margin, gap, sheet_w, column = frame(cap)
+    inner = sheet_w - 2 * margin
+    asked_for = top + bottom
+    if single:
+        top = [dict(row, text=legend.ellipsized(row["text"], cap * _size(row), inner)) for row in top]
+        bottom = [dict(row, text=legend.ellipsized(row["text"], cap, inner)) for row in bottom]
+    else:
+        # A row that cannot be wrapped at all at this size is cut short on its own.
+        top = [_wrapped_or_cut(row, cap * _size(row), inner) for row in top]
+        bottom = [_wrapped_or_cut(row, cap, inner) for row in bottom]
+    cut = [row for row, drawn in zip(asked_for, top + bottom) if drawn["text"] != row["text"]]
+    if cut:
+        notes.append(
+            "the sheet of a picture %d by %d pixels cuts short what it has no room for whole beside its pictures: %s"
+            % (sheet_w, height or 0, "; ".join("'%s'" % " ".join(row["text"].split())[:60] for row in cut))
+        )
+    shown = {moment: legend.ellipsized(captions.get(moment) or moment, cap, column) for moment in ("before", "after")}
+    missing = legend.missing_note(top + bottom + [{"text": text} for text in shown.values()])
+    if missing:
+        notes.append(missing)
+    caption_height = legend.LEADING * cap
+    return (
+        {
+            "cap": cap,
+            "margin": margin,
+            "gap": gap,
+            "width": sheet_w,
+            "top": top,
+            "bottom": bottom,
+            "captions": shown,
+            "height": legend.rows_height(top, cap, inner) + legend.rows_height(bottom, cap, inner) + caption_height,
+            "caption_height": caption_height,
+        },
+        notes,
+    )
+
+
+def _size(row):
+    """How much larger than a line a row is drawn: a title TITLE_SCALE of it."""
+    return legend.TITLE_SCALE if row.get("role") == "title" else 1.0
+
+
+def _wrapped_or_cut(row, cap, width):
+    if legend.wrap(row.get("text", ""), cap, width) is None:
+        return dict(row, text=legend.ellipsized(row["text"], cap, width))
+    return row
 
 
 def _video(path, request):

@@ -545,8 +545,19 @@ was coloured over, under `extras.partcad.field` - what it does not hold is what 
 unit. So such a result gets PartCAD's ramp as its bar, with no numbers at its ends and a note saying it names no
 quantity or unit; one that says nothing of its colours gets no bar. The numbers, and the limit marked on the
 bar, are stage 6's, with the fields. The picture is the model drawn unlit, in a column on the right of a picture
-wider than it is tall (a band along the bottom of one that is not), its text in `stroke_text`, shrunk to fit and
-never cut.
+wider than it is tall (a band along the bottom of one that is not), its text in `stroke_text`, and the credit line in
+a corner of its own at the bottom left - under the model beside the column, under the band - over neither
+(`credit.raster_corner`). **A legend is whole or absent, as the credit line is**: drawn as large as it all fits, down
+to the smallest size that is read (`legend.FLOOR_CAP`, six pixels a capital), and below that without its least rows -
+the notes first, then what it is of beyond its name, the findings, the colour bar, the material's row, the title, and
+the verdict last of all - every row kept drawn whole, a line broken at a space or after a separator inside a name
+(`//:` / `cantilever`) and never mid-word, and what was left out said once at INFO; where not even the verdict fits,
+there is no legend, and that is said (`legend.fit`). Text the letters lack is drawn as one box each and named once at
+INFO, with its code points; the letters are Latin-1's, the signs an engineer writes (micro, ohm, plus-minus, degree,
+superscripts, multiplication) and every letter a mark the font has can be put on, and a control character is dropped.
+(As first built it was "shrunk to fit and never cut", and below its floor ran past its box: the last row cut by the
+edge and the bar gone at 300x300, no verdict at 200x200, the credit across the bar or over the red verdict, and the
+title broken `//:CANTILEVE` / `R` - the review of stage 4.)
 
 ### 5.2 The sheet of a run
 
@@ -568,7 +579,12 @@ expression: <error>` - without the object and the simulation a log line names, w
 stated: ...`, `Criteria: <expression>`, `Time
 simulated: <after - before> s`, `Simulated by <nickname> (<package>:<name>)`, `Scene: <scene>`. `--no-legend`
 leaves the rows off and keeps the title and the captions. A plugin that left no picture of a moment has the
-recording's first or last frame there instead.
+recording's first or last frame there instead. **The pictures are the sheet**: with no `--size` it is as large as it needs to be to
+show both at the size they were taken, the text at the size it is read at around them; with one, the text has a
+third of the height at the most - smaller to fit, then each row on one line cut short with `...`, then without its
+least rows (whether the validation held last of all), each said once at INFO - and the pictures have the rest. (As
+first built the text took what it needed and the pictures what was left: the two 512-pixel snapshots of a real
+MuJoCo run were shown at 129 pixels on a sheet of 1249 by 896, under a four-line title - the review of stage 4.)
 
 ### 5.3 "Rendered by PartCAD"
 
@@ -1353,6 +1369,8 @@ Each stage starts when the review of the one before it says so.
 | A run that kept none of the type asked for - one its implementation or plugin keeps, and that this run did not write or none of which can be handed out - was "said, not failed": `pc qual sim export -t video` on a run that recorded none exited 0, having written nothing, with one WARNING (found in the review of stage 3 part B). A command that wrote nothing of what it was asked for has failed: the run is said once, at ERROR, with why, and named under `failed`, and the command exits 1 after writing what the other runs kept - both commands; nothing is said of a type nobody asked for. And a simulation that could not run under `pc qual sim export` was said only at DEBUG (the export asks the run not to report, to keep the validation's verdict out), so "the log above says why" pointed at nothing: the export says it at ERROR itself | `src/partcad_service_json_rpc/core/operations.py` (`cae_export`, `qual_sim_export`), `src/partcad/records.py`, `docs/source/cli.rst`, `docs/source/config_output.rst` | 3 |
 | A record's path swapped for a link while its run had it still reached the link's target: a cache hit emptied the record through no link and then put the cached files back by its path (`cache_artifacts._destination`, `realpath`), so a process the implementation left behind looping `rmdir; symlink(victim, rec)` had the victim's files overwritten - and every other step re-opened the record by path as well, though it was said to be "opened once" (found in the re-check of stage 3). A run now opens its record once, through no link (`records.Opened`, a string that is its path and holds the descriptor), from before it is emptied until whoever asked for the run has read it; emptying, the cache's restore (placed relative to the descriptor, `cache_artifacts._HeldStaging`), the model going in, the store and every read go through that descriptor; and a record whose path no longer names that directory, by device and inode, when it is stored or handed out is neither. Windows has no `dir_fd` and is its path there, a known limit. A link or a directory at `<record>.lock` is removed and the lock made anew, never followed | `src/partcad/records.py`, `cache_artifacts.py`, `shape.py`, `simulation.py`, `src/partcad_service_json_rpc/core/operations.py` | 3 |
 | How an object is drawn and written out reached the key of what it is: the object's own `render:` and `export:` blocks were hashed with its geometry, so editing a picture's size ran its analyses and simulations again, and `cae: {render: ...}` alone left an empty `cae:` in the key (found in the review of stage 4) | `src/partcad/shape.py`, `src/partcad/thumbnail.py`, `src/partcad/qual/plugin.py`; this record, 3.4 | 4 |
+| Below its floor a result's legend was cut or overlapped, silently: the last row cut by the edge and the colour bar gone at 300x300, no verdict drawn at 200x200, the credit line across the bar (400x420) or over the red verdict (300x320, 240x260), the title broken mid-word; and the sheet of a run gave its two pictures what its text left (found in the review of stage 4) | `src/partcad/builtin/render/legend.py`, `render_result.py`, `render_run.py`, `src/partcad/wrappers/credit.py`; this record, 5.1 and 5.2 | 4 |
+| Text the stroke font lacks - an accented letter, the micro sign, plus-minus, the degree, a superscript, CJK, an emoji - was drawn as boxes with nothing said, and so were a tab, a bell, an escape and a NUL (found in the review of stage 4) | `src/partcad/wrappers/stroke_text.py`, `src/partcad/builtin/render/legend.py` | 4 |
 | The MCP server's `render` tool has no `credit` parameter, so an agent cannot ask it for a picture without the line - which is what anything that measures a picture asks for (found in the review of stage 2) | `src/partcad_client/mcp_server` | 8 |
 
 ## 18. Open questions

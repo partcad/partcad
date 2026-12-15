@@ -53,7 +53,7 @@ import wrapper_common
 
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that.
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 # What a picture of a result is drawn on when nothing says: white, as a report's page.
 DEFAULT_BACKGROUND = "#FFFFFF"
@@ -174,15 +174,22 @@ def legend_scale(scale, request):
     return ("%.3g %s" % (low, unit), "%.3g %s" % (high, unit))
 
 
-def layout(width, height, with_legend):
-    """Where the model and the legend go in a picture 'width' by 'height': two boxes (l, t, r, b), the legend's None without one."""
+def layout(width, height, with_legend, credit=0):
+    """Where the model and the legend go in a picture 'width' by 'height': two boxes (l, t, r, b), the legend's None without one.
+
+    'credit' is how tall the credit line's corner is ('credit_corner'): the line
+    has a place of its own at the bottom left, under the model in a picture with
+    the legend in a column, and under the legend's band in one with it along the
+    bottom - drawn over neither.
+    """
+    credit = int(credit or 0)
     if not with_legend:
-        return (0, 0, width, height), None
+        return (0, 0, width, height - credit), None
     if width >= height:
         split = int(round(width * (1.0 - COLUMN_SHARE)))
-        return (0, 0, split, height), (split, 0, width, height)
+        return (0, 0, split, height - credit), (split, 0, width, height)
     split = int(round(height * (1.0 - BAND_SHARE)))
-    return (0, 0, width, split), (0, split, width, height)
+    return (0, 0, width, split), (0, split, width, height - credit)
 
 
 def process(path, request):
@@ -221,7 +228,26 @@ def _process(path, request):
     width, height = render_raster.size_of(request, (1280, 960))
     with_legend = wrapper_common_flag(request.get("legend"), True)
     background = render_raster.rgb_of({"background": request.get("background") or DEFAULT_BACKGROUND})
-    model_box, legend_box = layout(width, height, with_legend)
+    credit = wrapper_common.credit_wanted(request)
+    corner = wrapper_common.credit_corner(width, height) if credit else None
+    corner_h = corner[1] if corner else 0
+    notes = []
+    model_box, legend_box = layout(width, height, with_legend, corner_h)
+    scale = scale_of(content, extension)
+    plan = None
+    if legend_box is not None:
+        plan = plan_legend(legend_box, request, scale, width, height)
+        if plan["cap"] is None:
+            # Not even its verdict fits at a size that is read: no legend, said
+            # once, and the model on the whole picture.
+            notes.append(
+                "the legend is left out of a picture %d by %d pixels: it has no room for even its verdict at a "
+                "readable size" % (width, height)
+            )
+            model_box, legend_box = layout(width, height, False, corner_h)
+            plan = None
+        else:
+            notes += [note for note in (plan["left_out"], plan["missing"]) if note]
     view_w, view_h = model_box[2] - model_box[0], model_box[3] - model_box[1]
 
     picture = dict(request)
@@ -237,11 +263,13 @@ def _process(path, request):
 
     drawn = legend.Drawn()
     drawn.region("model", model_box)
-    if legend_box is not None:
-        _draw_legend(image, legend_box, request, scale_of(content, extension), background, drawn)
+    if plan is not None:
+        _draw_legend(image, legend_box, plan, background, drawn)
 
-    if wrapper_common.credit_wanted(request):
+    if credit:
         wrapper_common.draw_credit_image(image, tuple(background))
+        if corner:
+            drawn.region("credit", (0, height - corner_h, corner[0], height))
     options = {}
     pil_format = "PNG"
     if fmt == "jpeg":
@@ -250,9 +278,11 @@ def _process(path, request):
     image.save(path, format=pil_format, **options)
 
     result = {"success": True, "exception": None, "files": [], "drawn": drawn.as_list()}
-    left_out = wrapper_common.credit_left_out(width, height) if wrapper_common.credit_wanted(request) else None
+    left_out = wrapper_common.credit_left_out(width, height) if credit else None
     if left_out:
-        result["notes"] = [left_out]
+        notes.insert(0, left_out)
+    if notes:
+        result["notes"] = notes
     result["viewport"] = shaded.viewport()
     return result
 
@@ -266,44 +296,73 @@ def wrapper_common_flag(value, default):
     return bool(value)
 
 
-def _draw_legend(image, box, request, scale, background, drawn):
-    """The legend PartCAD composed ('legend_rows'), and the colour bar under it, inside 'box'."""
+# How tall the colour bar is drawn, and the space above it, in cap heights; and
+# with the numbers under its ends.
+BAR_HEIGHT = 1.2 + 1.6 + 0.4
+BAR_WITH_LABELS = BAR_HEIGHT + legend.LEADING + 0.4
+
+
+def plan_legend(box, request, scale, width, height):
+    """What of the legend fits 'box', and at what size: '{"cap", "rows", "bar", "labels", "left_out", "missing"}'.
+
+    The rows PartCAD composed ('legend_rows'), the note on the scale, and the
+    colour bar, each drawn whole or left out: as large as they all fit, down to
+    the smallest size that is read ('legend.FLOOR_CAP'), and below that without
+    the least of them - the note first, the verdict last ('legend.fit'). 'cap'
+    is None where not even the verdict fits; what is left out is said once
+    ('left_out').
+    """
     left, top, right, bottom = box
-    width, height = image.size
-    drawn.region("legend", box)
     rows = [row for row in request.get("legend_rows") or [] if isinstance(row, dict) and row.get("text")]
-    if scale is not None and legend_scale(scale, request) is None:
-        notes = [{"text": UNNAMED_SCALE, "role": "note"}]
-    else:
-        notes = [{"text": NO_SCALE, "role": "note"}] if scale is None else []
-    # Smaller until it all fits - the rows, the bar and its labels - and never
-    # cut short: below the floor it is drawn at the floor, past the box.
-    cap = legend.cap_for(width, height)
-    while True:
-        pad = int(round(cap * 1.5))
-        room = (bottom - top - 2 * pad, right - left - 2 * pad)
-        needed = legend.rows_height(rows + notes, cap, room[1]) + (cap * 5.5 if scale is not None else 0)
-        if needed <= room[0] or cap <= legend.FLOOR_CAP:
-            break
-        cap = max(legend.FLOOR_CAP, cap * 0.92)
-    inner = (left + pad, top + pad, right - pad, bottom - pad)
+    labels = legend_scale(scale, request) if scale is not None else None
     if scale is None:
         # No bar at all: which colour stands for what is the solver's own.
-        rows.append({"text": NO_SCALE, "role": "note"})
-        legend.draw_rows(image, rows, inner, cap, background, drawn)
+        rows = rows + [{"text": NO_SCALE, "role": "note"}]
+    elif labels is None:
+        rows = rows + [{"text": UNNAMED_SCALE, "role": "note"}]
+    items = rows + ([{"role": "bar"}] if scale is not None else [])
+
+    def height_of(kept, cap):
+        pad = round(cap * 1.5)
+        inner = right - left - 2 * pad
+        if inner <= 0:
+            return float("inf")
+        text = [item for item in kept if item.get("role") != "bar"]
+        bar = any(item.get("role") == "bar" for item in kept)
+        extra = cap * (BAR_WITH_LABELS if labels else BAR_HEIGHT) if bar else 0.0
+        return 2 * pad + legend.rows_height(text, cap, inner) + extra
+
+    cap, kept, left_out = legend.fit(items, height_of, bottom - top, legend.cap_for(width, height))
+    text = [item for item in kept if item.get("role") != "bar"]
+    return {
+        "cap": cap,
+        "rows": text,
+        "bar": any(item.get("role") == "bar" for item in kept),
+        "ramp": scale["ramp"] if scale is not None else None,
+        "labels": labels,
+        "left_out": legend.left_out_note("legend", left_out, width, height) if cap is not None else None,
+        "missing": legend.missing_note(text),
+    }
+
+
+def _draw_legend(image, box, plan, background, drawn):
+    """The legend as 'plan_legend' fitted it, and the colour bar under it, inside 'box': every row drawn whole."""
+    left, top, right, bottom = box
+    drawn.region("legend", box)
+    cap = plan["cap"]
+    pad = int(round(cap * 1.5))
+    inner = (left + pad, top + pad, right - pad, bottom - pad)
+    y = legend.draw_rows(image, plan["rows"], inner, cap, background, drawn)
+    if not plan["bar"]:
         return
-    labels = legend_scale(scale, request)
-    if labels is None:
-        rows.append({"text": UNNAMED_SCALE, "role": "note"})
-    y = legend.draw_rows(image, rows, inner, cap, background, drawn)
     bar_top = int(round(y + cap * 1.2))
     bar_bottom = int(round(bar_top + cap * 1.6))
     legend.colour_bar(
         image,
         (inner[0], bar_top, inner[2], bar_bottom),
-        scale["ramp"],
+        plan["ramp"],
         drawn,
-        labels=labels,
+        labels=plan["labels"],
         cap=cap,
         background=background,
     )

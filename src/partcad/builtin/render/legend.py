@@ -14,10 +14,14 @@ docs/design/export-and-render.md, 5.1 and 5.2.
 
 The text is PartCAD's to compose and these scripts' to draw: a request names
 each row and what it is (a title, a line, a verdict that passed or failed),
-and what is drawn is exactly those rows, wrapped to the room there is and never
-cut short. Every row drawn is answered with where it went ('Drawn'), so that
-what a picture says can be held to what it was asked to say without reading
-pixels back as letters.
+and what is drawn is exactly those rows, wrapped to the room there is - at a
+space, or after a separator inside a name too long for a line - and never cut.
+A row is drawn whole or not at all, as the credit line is: where the room
+cannot hold every row at a size that is read rather than deciphered, the least
+of them are left out, the verdict last, and the picture says so once ('fit',
+'left_out_note'). Every row drawn is answered with where it went ('Drawn'), so
+that what a picture says can be held to what it was asked to say without
+reading pixels back as letters.
 
 The letters are 'stroke_text''s line segments, as the credit line's and a
 projection's port names are: no font, the same on every machine. Drawn with
@@ -32,7 +36,8 @@ import stroke_text
 CAP_SHARE = 0.022
 MIN_CAP = 8.0
 # How small a legend is drawn to fit the room it has, at the least: smaller than
-# that it would not be read, and it is drawn at this and runs on past its box.
+# that it would not be read. A legend that does not fit at this leaves rows out
+# rather than drawing them smaller or past its box ('fit').
 FLOOR_CAP = 6.0
 TITLE_SCALE = 1.35
 # From one baseline to the next, in cap heights of the row below.
@@ -85,29 +90,55 @@ def text_width(text, cap) -> float:
     return stroke_text.width(text) * cap
 
 
-def wrap(text, cap, width) -> list:
-    """'text' in lines no wider than 'width' at cap height 'cap': broken between words, and inside a word too long.
+# Where a word too long for a line may be broken: after one of these, which is
+# where a reader expects a name to go on - '//pub/robotics', 'part:face', 'a-b'.
+SEPARATORS = "/\\:-_.,;|=+)]}>"
 
-    Never shortened: every character of 'text' is on one of the lines, so
-    nothing a request asked to be said is lost to the room there is.
+
+def wrap(text, cap, width):
+    """'text' in lines no wider than 'width' at cap height 'cap', or None where it cannot be.
+
+    Broken at a space, and inside a word too long for a line only after a
+    separator ('SEPARATORS'): a word that has none where it would have to be
+    broken does not fit at this size, and the caller draws smaller or leaves the
+    row out - it is never broken mid-word ('//:CANTILEVE' / 'R'). Never shortened:
+    every character of 'text' is on one of the lines.
     """
     per_line = max(1, int(width // (stroke_text.ADVANCE / stroke_text.CAP_HEIGHT * cap)))
     lines = []
-    for paragraph in str(text).split("\n"):
+    for paragraph in stroke_text.clean(str(text).replace("\r\n", "\n")).split("\n"):
         line = ""
         for word in paragraph.split(" "):
             candidate = word if not line else line + " " + word
-            if len(candidate) <= per_line:
+            if stroke_text.length(candidate) <= per_line:
                 line = candidate
                 continue
             if line:
                 lines.append(line)
-            while len(word) > per_line:
-                lines.append(word[:per_line])
-                word = word[per_line:]
+            while stroke_text.length(word) > per_line:
+                cells = stroke_text.clusters(word)
+                cut = max((k + 1 for k in range(per_line) if cells[k] in SEPARATORS), default=0)
+                if not cut:
+                    return None
+                lines.append("".join(cells[:cut]))
+                word = "".join(cells[cut:])
             line = word
         lines.append(line)
     return lines
+
+
+def ellipsized(text, cap, width) -> str:
+    """'text' on one line no wider than 'width', cut short at a space and ended with '...' where it has to be."""
+    per_line = max(1, int(width // (stroke_text.ADVANCE / stroke_text.CAP_HEIGHT * cap)))
+    cells = stroke_text.clusters(" ".join(stroke_text.clean(text).split()))
+    if len(cells) <= per_line:
+        return "".join(cells)
+    room = max(0, per_line - 3)
+    head = "".join(cells[:room])
+    if " " in head.strip():
+        head = head.rstrip()
+        head = head[: head.rfind(" ")] if " " in head else head
+    return head.rstrip(" ,;:-") + "..."
 
 
 def _stroke(cap):
@@ -181,20 +212,101 @@ class Drawn:
 
 
 def rows_height(rows, cap, width) -> float:
-    """How tall 'rows' are, wrapped to 'width' at cap height 'cap', drawn by 'draw_rows'."""
+    """How tall 'rows' are, wrapped to 'width' at cap height 'cap', drawn by 'draw_rows'; infinite where one cannot be."""
     total = 0.0
     for row in rows:
         size = cap * (TITLE_SCALE if row.get("role") == "title" else 1.0)
-        total += LEADING * size * len(wrap(row.get("text", ""), size, width))
+        lines = wrap(row.get("text", ""), size, width)
+        if lines is None:
+            return float("inf")
+        total += LEADING * size * len(lines)
     return total
+
+
+# Which row of a legend goes first where not all of them fit, by what it is:
+# notes first, then what it is of beyond its name, then the findings, then the
+# failure rows - a material's, an error's - then the title; the verdict, the
+# first row that says passed or failed, last of all. Among rows alike, the last.
+_KEEP = {"note": 0, "subtitle": 1, "line": 2, "bar": 2.5, "failed": 3, "passed": 3, "title": 4}
+VERDICT = 5
+
+
+def keep_order(items) -> list:
+    """The indices of 'items' (rows, or '{"role": "bar"}'), the one to leave out first first."""
+    verdict = next((k for k, item in enumerate(items) if item.get("role") in ("passed", "failed")), None)
+
+    def rank(k):
+        return VERDICT if k == verdict else _KEEP.get(items[k].get("role") or "line", 2)
+
+    return sorted(range(len(items)), key=lambda k: (rank(k), -k))
+
+
+def fit(items, height_of, room, cap_max, floor=FLOOR_CAP):
+    """The largest cap height, and the items, that fit 'room': '(cap, kept, left_out)', cap None where nothing does.
+
+    Every item kept is drawn whole: 'height_of(items, cap)' says how tall a set
+    of them is at a cap height (infinite where one cannot be drawn at it), and a
+    set that does not fit at 'floor' - the smallest that is read rather than
+    deciphered - loses an item, the least first ('keep_order'), until what is
+    left fits. Smaller text before fewer rows: the whole set is tried at every
+    size down to the floor before anything is left out.
+    """
+    order = keep_order(items)
+    dropped = set()
+    while len(dropped) < len(items):
+        kept = [item for k, item in enumerate(items) if k not in dropped]
+        cap = max(float(cap_max), floor)
+        while True:
+            if height_of(kept, cap) <= room:
+                return cap, kept, [item for k, item in enumerate(items) if k in dropped]
+            if cap <= floor:
+                break
+            cap = max(floor, cap * 0.92)
+        dropped.add(order[len(dropped)])
+    return None, [], list(items)
+
+
+def left_out_note(what, left_out, width, height) -> str:
+    """What a picture says at INFO of the rows 'left_out' of its 'what' (a legend, a sheet), or None."""
+    if not left_out:
+        return None
+    named = []
+    for item in left_out:
+        if item.get("role") == "bar":
+            named.append("its colour bar")
+        else:
+            text = " ".join(stroke_text.clean(item.get("text", "")).split())
+            named.append("'%s'" % (text if len(text) <= 60 else text[:57] + "..."))
+    return "the %s of a picture %d by %d pixels leaves out what it has no room for at a readable size: %s" % (
+        what,
+        int(width),
+        int(height),
+        "; ".join(named),
+    )
+
+
+def missing_note(rows) -> str:
+    """What a picture says at INFO of the characters its rows hold that its letters lack, or None."""
+    found = []
+    for row in rows:
+        for char in stroke_text.missing(row.get("text", "")):
+            if char not in found:
+                found.append(char)
+    if not found:
+        return None
+    return "the picture's letters lack %s, drawn as a box: %s" % (
+        "a character" if len(found) == 1 else "%d characters" % len(found),
+        ", ".join("'%s' (%s)" % (char, " ".join("U+%04X" % ord(c) for c in char)) for char in found),
+    )
 
 
 def draw_rows(image, rows, box, cap, background, drawn, align="left"):
     """Draw 'rows' (each '{"text", "role"}') top down inside 'box' (l, t, r, b), wrapped to its width.
 
     Returns where the next row would go. A row is drawn whole whatever room is
-    left: the box says where the text goes and how wide it may be, and a caller
-    that wants it to fit makes room for 'rows_height' of it.
+    left: the box says where the text goes and how wide it may be, and the caller
+    has made room for 'rows_height' of it ('fit'). A row that cannot be wrapped
+    to the width at all is drawn on one line, cut short ('ellipsized').
     """
     left, top, right, _bottom = box
     width = max(1.0, right - left)
@@ -203,7 +315,7 @@ def draw_rows(image, rows, box, cap, background, drawn, align="left"):
         role = row.get("role") or "line"
         size = cap * (TITLE_SCALE if role == "title" else 1.0)
         color = ink(role, background)
-        for line in wrap(row.get("text", ""), size, width):
+        for line in wrap(row.get("text", ""), size, width) or [ellipsized(row.get("text", ""), size, width)]:
             y += LEADING * size
             baseline = y - (LEADING - 1.0) * size / 2.0
             x = left
