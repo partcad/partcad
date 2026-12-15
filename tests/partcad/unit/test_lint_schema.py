@@ -406,6 +406,26 @@ def test_schema_a_mating_does_not_take_what_it_cannot_mean(mating):
     failure({"interfaces": {"a": {"mates": {"b": mating}}}})
 
 
+@pytest.mark.parametrize(
+    "freedom",
+    [
+        {"moveX": {"desc": "Along the slot", "min": 0, "max": 10}},
+        {"drive": {"desc": "How far into the material", "type": "move", "dir": [0, 0, -1], "min": 0}},
+    ],
+    ids=["a predefined one", "a custom one"],
+)
+def test_schema_a_freedom_of_movement_may_say_what_it_is(freedom):
+    """A 'desc', as every other parameter declaration takes. It was refused here
+    alone, so the 'fromEdge' and 'drive' of //pub/std/imperial/dimensional-lumber's
+    'cuboid' -- which say in words where on a face a screw goes in -- failed
+    'pc lint', though PartCAD read them as it always had."""
+    validate({"interfaces": {"slot": {"parameters": freedom}}})
+
+
+def test_schema_a_freedom_of_movement_still_takes_nothing_else():
+    failure({"interfaces": {"slot": {"parameters": {"drive": {"dir": [0, 0, -1], "note": "into it"}}}}})
+
+
 def test_schema_a_port_may_say_it_cuts_its_own_way_in():
     """'selfScrew' on a port says what it says on an interface, of that port
     alone: a nail's point makes its own hole whatever the nail goes into. An

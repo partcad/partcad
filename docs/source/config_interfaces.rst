@@ -59,6 +59,7 @@ Interfaces are declared in ``partcad.yaml`` using the following syntax:
         # ... and, in the same section, what a connection made through this
         # interface may still do:
         moveX: # (optional) offset along X
+          desc: <(optional) what it is, in words>
           min: <(optional) min value>
           max: <(optional) max value>
           default: <(optional) default value>
@@ -440,6 +441,7 @@ There is a list of predefined parameters that are easy to use:
     <interface name>:
       parameters:
         moveX: # (optional) offset along X
+          desc: <(optional) what it is, in words>
           min: <(optional) min value>
           max: <(optional) max value>
           default: <(optional) default value>
@@ -453,6 +455,7 @@ and an arbitrary offset or rotation.
     <interface name>:
       parameters:
         <custom parameter name>:
+          desc: <(optional) what it is: which way it moves, and what a connection setting it means>
           min: ...
           max: ...
           default: ...

@@ -16,8 +16,9 @@ point of the feature and a second section would be a second thing to learn. They
 are told apart by their own contents rather than by where they are written, and
 the two vocabularies barely overlap: a freedom-of-movement parameter states a
 range and an axis ('min', 'max', 'dir'), and a construction parameter states a
-value type and a default ('type: float', 'enum', 'desc'). 'default' is the only
-key both use, and 'type' is shared but with disjoint values.
+value type and a default ('type: float', 'enum'). 'default' and 'desc' are the
+keys both use, and 'type' is shared but with disjoint values; none of the three
+decides which kind a declaration is.
 
 So the rule is, in order:
 

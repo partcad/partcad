@@ -2057,6 +2057,7 @@
     "interface-movement-body": {
       "type": "object",
       "properties": {
+        "desc": { "type": "string", "description": "What the freedom is, in words: which way it moves or turns, and what a connection setting it means by it" },
         "min": { "$ref": "#/definitions/number-or-expression" },
         "max": { "$ref": "#/definitions/number-or-expression" },
         "default": { "$ref": "#/definitions/number-or-expression" },
@@ -2074,6 +2075,7 @@
       "description": "One freedom-of-movement parameter under a name PartCAD does not know the axis of. The same as 'interface-movement-body' except that 'dir' is not optional: moveX/moveY/moveZ and turnX/turnY/turnZ carry their axis in the name, and anything else has to state it. It is also why a custom name has no short form - '[min, max, default]' has nowhere to put a direction.",
       "type": "object",
       "properties": {
+        "desc": { "type": "string", "description": "What the freedom is, in words: which way it moves or turns, and what a connection setting it means by it" },
         "min": { "$ref": "#/definitions/number-or-expression" },
         "max": { "$ref": "#/definitions/number-or-expression" },
         "default": { "$ref": "#/definitions/number-or-expression" },
