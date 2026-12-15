@@ -1270,8 +1270,8 @@ selecting a row runs nothing, so a link shows the object itself.
 CadQuery or build123d script, which had neither. A script sketch keeps `sketchScript` as its context value with an
 `itemPath` too, so the menus that tell a drawing from a script still can.
 
-**"Open in Digital Thread" on an editor's title bar goes back from the file to its object**
-(`partcad.openInDigitalThread`, `src/openInDigitalThread.ts`), as "Open Preview" does for Markdown. It is on the bar of a
+**"View in Digital Thread" on an editor's title bar goes back from the file to its object**
+(`partcad.viewInDigitalThread`, `src/viewInDigitalThread.ts`), as "Open Preview" does for Markdown. It is on the bar of a
 `partcad.yaml` and of an ASSY file, and shows what the file is as a click on its row would: a `partcad.yaml` its
 package, an ASSY file the scene or the assembly its package declares with it as its `path:`. Opening such a file has
 usually shown that already; what it is for is the user going from editor to editor while the panel stays on whatever
@@ -1282,6 +1282,10 @@ remembering it as the object on screen, and finds nothing for a `partcad.yaml`. 
 A file several declarations read from -- one ASSY file declared twice, with other parameters -- asks which
 (`chooseObject`), scenes first as `inspect.file` looks; the workspace's own package has no row and is shown in the
 panel alone (`PartcadViewer.showPackage`), as `partcad.openPackageFolder` shows a package the Explorer does not list.
+
+**It is "View", not "Open".** It is the editor's spelling of `pc ide view`, which shows an object in this same panel
+from a terminal; "Open in" is the Explorer's submenu that hands an object's file to another application, FreeCAD and the
+rest (`pc ide open`, "Opening a file in a third-party application" below). One verb for each keeps the two apart.
 
 Its `editor/title` entry is `navigation@-1000`. The `navigation` group is what puts it on the bar as an icon rather
 than under "..."; VS Code sorts that group by order (`order || 0`) and then by title, and the editor's own actions

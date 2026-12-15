@@ -5,7 +5,7 @@
 //
 
 /**
- * "Open in Digital Thread" on the title bar of an editor holding a package's
+ * "View in Digital Thread" on the title bar of an editor holding a package's
  * `partcad.yaml` or an ASSY file: what the file is, shown in the panel, as a
  * click on its row in the PartCAD Explorer shows it.
  *
@@ -13,6 +13,8 @@
  * shows the object and opens its file -- but the panel stays on whatever was
  * shown last while the user goes from one editor to another, and this is the
  * way back to the file in front, as "Open Preview" is for a Markdown file.
+ * "View", as `pc ide view` is: "Open in" is the Explorer's menu that hands a
+ * file to another application (`pc ide open`).
  *
  * A `partcad.yaml` is its package, and an ASSY file is the scene or the
  * assembly its package declares with it as its `path:`. Both are looked up in
@@ -31,7 +33,7 @@ import { ITEM_TYPE_PACKAGE } from './PartcadItem';
 import { LinkHost, refusedWhileEditing, showRow } from './packageConfigNavigation';
 
 /** The command the editor's title bar runs, with the file the editor has open. */
-export const OPEN_IN_DIGITAL_THREAD = 'partcad.openInDigitalThread';
+export const VIEW_IN_DIGITAL_THREAD = 'partcad.viewInDigitalThread';
 
 /** An object a file is read as: its kind, its package as the Explorer lists it, and its name. */
 export interface FileObject {
@@ -64,7 +66,7 @@ function isPackageConfig(file: string): boolean {
  * Digital Thread alone, as `partcad.openPackageFolder` shows a package the
  * Explorer does not list.
  */
-export async function openInDigitalThread(host: ThreadHost, file: string): Promise<void> {
+export async function viewInDigitalThread(host: ThreadHost, file: string): Promise<void> {
     if (refusedWhileEditing(host)) {
         return;
     }

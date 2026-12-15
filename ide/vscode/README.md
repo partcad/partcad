@@ -27,7 +27,7 @@ library of its own. The Python side of that connection is the `partcad_ide_clien
 Anything that can reach that port displays into the same viewer, including a `pc ide view` run in a plain
 terminal. Set `PARTCAD_IDE_PORT` to move both ends off the default port.
 
-The tab stays on the last object shown while you go from one editor to another. **Open in Digital Thread**, the
+The tab stays on the last object shown while you go from one editor to another. **View in Digital Thread**, the
 PartCAD icon at the left of the title bar of an editor holding a `partcad.yaml` or an ASSY file, shows what that file
 is again: the package, or the assembly or scene read from the ASSY file.
 

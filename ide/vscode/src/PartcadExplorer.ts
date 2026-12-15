@@ -710,7 +710,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
 
     /**
      * The scenes and the assemblies PartCAD reads from the ASSY file 'file',
-     * scenes first, as the daemon's 'inspect.file' looks for one: what "Open in
+     * scenes first, as the daemon's 'inspect.file' looks for one: what "View in
      * Digital Thread" shows of an ASSY file in the editor. Empty if the package
      * the file belongs to ('packageOfFile') declares none, or if no package below
      * the workspace's has it.

@@ -61,7 +61,7 @@ import {
     followSourceLink,
     goToDeclaration,
 } from './packageConfigNavigation';
-import { OPEN_IN_DIGITAL_THREAD, ThreadHost, chooseObject, openInDigitalThread } from './openInDigitalThread';
+import { VIEW_IN_DIGITAL_THREAD, ThreadHost, chooseObject, viewInDigitalThread } from './viewInDigitalThread';
 import * as utils from './utils';
 
 let lsClient: PartcadBackend | undefined;
@@ -94,7 +94,7 @@ const linkHost: LinkHost = {
     keepEditor: () => partcadInspector?.keepEditor(),
 };
 
-/** What "Open in Digital Thread" on an editor's title bar needs: the Explorer, and the panel. */
+/** What "View in Digital Thread" on an editor's title bar needs: the Explorer, and the panel. */
 const threadHost: ThreadHost = {
     editing: linkHost.editing,
     packageOfConfig: linkHost.packageOfConfig,
@@ -1188,13 +1188,13 @@ location: [[100, 0, 0], [0, 0, 1], 0]
         }),
         // The editor's title bar, on a 'partcad.yaml' or an ASSY file: what the
         // file is, shown again in the Digital Thread after the user has moved to
-        // it from another editor (see 'openInDigitalThread.ts'). A menu hands
+        // it from another editor (see 'viewInDigitalThread.ts'). A menu hands
         // the command the editor's file; the Command Palette hands it nothing,
         // and it is the editor in front then.
-        registerCommand(OPEN_IN_DIGITAL_THREAD, async (resource?: unknown) => {
+        registerCommand(VIEW_IN_DIGITAL_THREAD, async (resource?: unknown) => {
             const uri = resource instanceof vscode.Uri ? resource : vscode.window.activeTextEditor?.document.uri;
             if (uri?.scheme === 'file') {
-                await openInDigitalThread(threadHost, uri.fsPath);
+                await viewInDigitalThread(threadHost, uri.fsPath);
             }
         }),
         registerCommand(`partcad.inspectPackage`, async (pkg) => {

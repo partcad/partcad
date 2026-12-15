@@ -571,9 +571,9 @@
         "enablement": "!partcad.editingExternally"
       },
       {
-        "title": "Open in Digital Thread",
+        "title": "View in Digital Thread",
         "category": "PartCAD",
-        "command": "partcad.openInDigitalThread",
+        "command": "partcad.viewInDigitalThread",
         "icon": {
           "light": "resources/logo.svg",
           "dark": "resources/logo.svg"
@@ -1005,7 +1005,7 @@
     "menus": {
       "editor/title": [
         {
-          "command": "partcad.openInDigitalThread",
+          "command": "partcad.viewInDigitalThread",
           "when": "partcad.packageLoaded && resourceScheme == file && (resourceFilename == partcad.yaml || resourceExtname == .assy)",
           "group": "navigation@-1000"
         }
@@ -1064,7 +1064,7 @@
       ],
       "commandPalette": [
         {
-          "command": "partcad.openInDigitalThread",
+          "command": "partcad.viewInDigitalThread",
           "when": "partcad.packageLoaded && resourceScheme == file && (resourceFilename == partcad.yaml || resourceExtname == .assy)"
         },
         {

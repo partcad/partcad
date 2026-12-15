@@ -7,9 +7,9 @@
 // listing and expanding the packages above it first (see
 // `PartcadExplorer.reveal`), and what following each kind of link does: one in a
 // `partcad.yaml` to the file an object is made from, and one in an ASSY file to
-// the object it places (see `packageConfigNavigation.ts`). And what "Open in
+// the object it places (see `packageConfigNavigation.ts`). And what "View in
 // Digital Thread" on the title bar of an editor holding either kind of file
-// shows (see `openInDigitalThread.ts`).
+// shows (see `viewInDigitalThread.ts`).
 //
 
 /* eslint-disable @typescript-eslint/naming-convention -- package names, and the daemon's names for fields. */
@@ -25,7 +25,7 @@ import { removeTemporary } from './temporary';
 import { PartcadExplorer } from '../../PartcadExplorer';
 import { ITEM_TYPE_ASSEMBLY, ITEM_TYPE_PACKAGE, ITEM_TYPE_PART, ITEM_TYPE_SCENE } from '../../PartcadItem';
 import { LinkHost, followObjectLink, followReference, followSourceLink } from '../../packageConfigNavigation';
-import { FileObject, OPEN_IN_DIGITAL_THREAD, ThreadHost, openInDigitalThread } from '../../openInDigitalThread';
+import { FileObject, VIEW_IN_DIGITAL_THREAD, ThreadHost, viewInDigitalThread } from '../../viewInDigitalThread';
 
 /** What a row runs when it is shown, in place of the real one: nothing here renders. */
 const SHOW = 'partcad.test.showRow';
@@ -307,7 +307,7 @@ suite('Selecting an object in the Explorer from a link', () => {
 });
 
 /**
- * The host "Open in Digital Thread" is run with, around ``explorer``: what it
+ * The host "View in Digital Thread" is run with, around ``explorer``: what it
  * selects goes to ``revealed`` as ``hostOf`` records it, a package shown with no
  * row to ``packages``, and a choice between objects to ``asked``, answered with
  * the object ``pick`` names (none, if it names nothing).
@@ -378,11 +378,11 @@ suite('Opening what an editor has open in the Digital Thread', () => {
         const asked: string[][] = [];
         const host = threadHostOf(explorer, revealed, packages, asked);
 
-        await openInDigitalThread(host, files.robot);
+        await viewInDigitalThread(host, files.robot);
         assert.deepStrictEqual(revealed, ['assembly //pub/examples/sub:robot']);
         assert.deepStrictEqual(shown, [['robot', false, { keepEditor: true }]]);
 
-        await openInDigitalThread(host, files.stage);
+        await viewInDigitalThread(host, files.stage);
         assert.deepStrictEqual(revealed[1], 'scene //pub/examples/sub:stage');
         assert.deepStrictEqual(shown[1], ['stage', false, { keepEditor: true }]);
 
@@ -396,7 +396,7 @@ suite('Opening what an editor has open in the Digital Thread', () => {
         const revealed: string[] = [];
         const asked: string[][] = [];
 
-        await openInDigitalThread(threadHostOf(explorer, revealed, [], asked), files.arm);
+        await viewInDigitalThread(threadHostOf(explorer, revealed, [], asked), files.arm);
         assert.strictEqual(asked.length, 1);
         assert.deepStrictEqual(asked[0].slice().sort(), [
             'assembly //pub/examples/sub:arm-long',
@@ -405,7 +405,7 @@ suite('Opening what an editor has open in the Digital Thread', () => {
         assert.deepStrictEqual(revealed, []);
         assert.deepStrictEqual(shown, []);
 
-        await openInDigitalThread(threadHostOf(explorer, revealed, [], asked, 'arm-long'), files.arm);
+        await viewInDigitalThread(threadHostOf(explorer, revealed, [], asked, 'arm-long'), files.arm);
         assert.deepStrictEqual(revealed, ['assembly //pub/examples/sub:arm-long']);
         assert.deepStrictEqual(shown, [['arm-long', false, { keepEditor: true }]]);
     });
@@ -416,17 +416,17 @@ suite('Opening what an editor has open in the Digital Thread', () => {
         const packages: string[] = [];
         const host = threadHostOf(explorer, revealed, packages, []);
 
-        await openInDigitalThread(host, files.sub);
+        await viewInDigitalThread(host, files.sub);
         assert.deepStrictEqual(revealed, ['package //pub/examples://pub/examples/sub']);
         assert.deepStrictEqual(shown, [['//pub/examples/sub', false, { keepEditor: true }]]);
 
         // A dependency's, found by going down into the directory that holds it.
-        await openInDigitalThread(host, files.std);
+        await viewInDigitalThread(host, files.std);
         assert.strictEqual(revealed[1], 'package //pub/examples/pub://pub/examples/pub/std');
         assert.deepStrictEqual(shown[1], ['//pub/examples/pub/std', false, { keepEditor: true }]);
 
         // The workspace's own has no row: the tree lists what is in it.
-        await openInDigitalThread(host, files.root);
+        await viewInDigitalThread(host, files.root);
         assert.strictEqual(revealed[2], 'package ://pub/examples (none)');
         assert.strictEqual(shown.length, 2);
         assert.deepStrictEqual(packages, ['//pub/examples']);
@@ -438,8 +438,8 @@ suite('Opening what an editor has open in the Digital Thread', () => {
         const revealed: string[] = [];
         const packages: string[] = [];
         const host = threadHostOf(explorer, revealed, packages, []);
-        await openInDigitalThread(host, files.loose);
-        await openInDigitalThread(host, path.join(directory, 'nowhere', 'partcad.yaml'));
+        await viewInDigitalThread(host, files.loose);
+        await viewInDigitalThread(host, path.join(directory, 'nowhere', 'partcad.yaml'));
         assert.deepStrictEqual(revealed, []);
         assert.deepStrictEqual(shown, []);
         assert.deepStrictEqual(packages, []);
@@ -450,8 +450,8 @@ suite('Opening what an editor has open in the Digital Thread', () => {
         const revealed: string[] = [];
         const packages: string[] = [];
         const host = { ...threadHostOf(explorer, revealed, packages, []), editing: () => 'bracket' };
-        await openInDigitalThread(host, files.robot);
-        await openInDigitalThread(host, files.root);
+        await viewInDigitalThread(host, files.robot);
+        await viewInDigitalThread(host, files.root);
         assert.deepStrictEqual(revealed, []);
         assert.deepStrictEqual(shown, []);
         assert.deepStrictEqual(packages, []);
@@ -461,16 +461,16 @@ suite('Opening what an editor has open in the Digital Thread', () => {
         const root = path.join(__dirname, '..', '..', '..');
         const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
         const command = manifest.contributes.commands.find(
-            (entry: { command: string }) => entry.command === OPEN_IN_DIGITAL_THREAD,
+            (entry: { command: string }) => entry.command === VIEW_IN_DIGITAL_THREAD,
         );
-        assert.strictEqual(command?.title, 'Open in Digital Thread');
+        assert.strictEqual(command?.title, 'View in Digital Thread');
         assert.deepStrictEqual(command?.icon, { light: 'resources/logo.svg', dark: 'resources/logo.svg' });
         assert.ok(fs.existsSync(path.join(root, 'resources', 'logo.svg')));
         // Paused, as every PartCAD command is, while another application has the package.
         assert.strictEqual(command?.enablement, '!partcad.editingExternally');
 
         const menus: Record<string, MenuEntry[]> = manifest.contributes.menus;
-        const entries = menus['editor/title'].filter((entry) => entry.command === OPEN_IN_DIGITAL_THREAD);
+        const entries = menus['editor/title'].filter((entry) => entry.command === VIEW_IN_DIGITAL_THREAD);
         assert.strictEqual(entries.length, 1);
         const [entry] = entries;
         // An icon on the bar rather than an item under "...", and before every
@@ -493,7 +493,7 @@ suite('Opening what an editor has open in the Digital Thread', () => {
             assert.ok(entry.when?.includes(clause), `${clause} in ${entry.when}`);
         }
         // In the Command Palette where it is on the bar, and nowhere else.
-        const palette = menus.commandPalette.find((other) => other.command === OPEN_IN_DIGITAL_THREAD);
+        const palette = menus.commandPalette.find((other) => other.command === VIEW_IN_DIGITAL_THREAD);
         assert.strictEqual(palette?.when, entry.when);
     });
 });

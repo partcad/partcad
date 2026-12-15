@@ -440,8 +440,8 @@ export interface LinkHost {
 /**
  * Whether a link must not be followed now: while another application has the
  * package, every PartCAD command is paused, and the editor's link opener runs
- * a command with no regard to its `enablement`. Asked by "Open in Digital
- * Thread" too (`openInDigitalThread.ts`), which `executeCommand` can run
+ * a command with no regard to its `enablement`. Asked by "View in Digital
+ * Thread" too (`viewInDigitalThread.ts`), which `executeCommand` can run
  * whatever its `enablement` says.
  */
 export function refusedWhileEditing(host: Pick<LinkHost, 'editing'>): boolean {
