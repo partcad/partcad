@@ -5882,15 +5882,22 @@ def _kept_cae_result(session, run):
 def _cae_remesh_asked(pc, scenario, asked):
     """The full name of what a run of 'scenario' is remeshed with, as 'asked' (a run's 'remesh') says; None for none.
 
-    Absent (None), the scenario's own. A run's that cannot be read is spelled
-    as it was written, beside the error its run then reports.
+    Absent (None), the scenario's own; false or an empty name, none. A run's
+    that cannot be read is spelled as it was written -- a mapping as its JSON
+    -- beside the error its run then reports, so that it does not read as none.
     """
     if asked is None:
         return scenario.remesh.name if scenario.remesh is not None else None
+    if asked is False or (isinstance(asked, str) and not asked.strip()):
+        return None
     remesh = pc.cae.cae_remesh.lenient(asked)
     if remesh is not None:
         return remesh.name
-    return asked.strip() if isinstance(asked, str) and asked.strip() else None
+    if isinstance(asked, str):
+        return asked.strip()
+    import json
+
+    return json.dumps(asked, sort_keys=True, default=str)
 
 
 async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params=None) -> dict:

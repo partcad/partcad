@@ -53,6 +53,20 @@ def test_a_string_yaml_would_read_as_something_else_is_another_remesh_and_reads_
     assert cae_remesh.parse(as_string.name).params == {"value": text}
 
 
+@pytest.mark.parametrize("text", ["2025-02-29", "2025-13-01 10:00"])
+def test_a_value_yaml_cannot_make_what_it_looks_like_is_text(text):
+    """An impossible date is read as text, in either form, rather than failing the remesh."""
+    assert cae_remesh.parse(QUADWILD + ";value=" + text).params == {"value": text}
+    mapped = cae_remesh.parse({"plugin": QUADWILD, "with": {"value": text}})
+    assert cae_remesh.parse(mapped.name).params == {"value": text}
+
+
+@pytest.mark.parametrize("text", ['"a\nb', "'tab\there", "2\n"])
+def test_a_quoted_value_with_a_line_break_reads_back_as_itself(text):
+    remesh = cae_remesh.parse({"plugin": QUADWILD, "with": {"value": text}})
+    assert cae_remesh.parse(remesh.name).params == {"value": text}
+
+
 def test_an_ordinary_string_is_spelt_as_it_is():
     assert cae_remesh.parse({"plugin": QUADWILD, "with": {"features": "angle"}}).name == QUADWILD + ";features=angle"
 

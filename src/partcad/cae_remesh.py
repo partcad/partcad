@@ -145,15 +145,25 @@ def _spelt(value) -> str:
     if isinstance(value, (list, tuple)):
         return [_spelt(item) for item in value]
     if isinstance(value, str) and (_scalar(value) is not None or value[:1] in ("'", '"')):
+        if any(not character.isprintable() for character in value):
+            # A line break, or another character a single-quoted scalar
+            # folds or cannot hold: YAML's double-quoted form, escaped.
+            return yaml.safe_dump(value, default_style='"', width=float("inf")).rstrip("\n")
         return "'%s'" % value.replace("'", "''")
     return value
+
+
+# What reading a value as YAML may raise: a scalar YAML resolves as a date it
+# then cannot make ('2025-02-29') raises ValueError, not a YAMLError. Either way
+# the value is text.
+_UNREADABLE = (yaml.YAMLError, ValueError, OverflowError)
 
 
 def _scalar(text: str):
     """What YAML reads 'text' as when that is a boolean or a number; None when it is anything else."""
     try:
         value = yaml.safe_load(text)
-    except yaml.YAMLError:
+    except _UNREADABLE:
         return None
     return value if isinstance(value, (bool, int, float)) else None
 
@@ -168,7 +178,7 @@ def _read_value(text: str):
         # that would otherwise read as a boolean or a number.
         try:
             value = yaml.safe_load(text)
-        except yaml.YAMLError:
+        except _UNREADABLE:
             return text
         if isinstance(value, str):
             return value

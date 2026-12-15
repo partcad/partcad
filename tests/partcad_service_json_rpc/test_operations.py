@@ -6992,6 +6992,8 @@ def test_a_run_that_fails_says_the_remesh_it_was_asked_for_not_the_scenario_s():
         ({"remesh": ""}, None),
         ({"remesh": {"plugin": quadwild, "with": {"quadSize": 1}}}, quadwild + ";quadSize=1"),
         ({"remesh": "quadwild"}, "quadwild"),
+        # A mapping that cannot be read is said as written, not as none.
+        ({"remesh": {"plugin": "", "with": {"quadSize": 1}}}, '{"plugin": "", "with": {"quadSize": 1}}'),
     ):
         part = FakeAnalysablePart("bracket", config=config, error=Exception("the solver died"))
         session, _part = make_cae_session(part)
