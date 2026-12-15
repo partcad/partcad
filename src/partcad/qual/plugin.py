@@ -171,6 +171,20 @@ class PluginQualification(Qualification):
             with open(script, "rb") as stream:
                 content = hashlib.sha256(stream.read()).hexdigest()
             plugin = json.dumps(impl.keyed_config, sort_keys=True, default=str)
+            format_name = impl.config.get("format")
+            if format_name:
+                # The object as the plugin is handed it: written with the
+                # object's own 'export:' block among the layers, which the
+                # shape's key leaves out ('shape._NON_GEOMETRIC_CONFIG_KEYS') -
+                # so another tolerance is another verdict.
+                export_impl, _ = shape.output_getopts(
+                    ctx,
+                    format_name,
+                    project=ctx.get_project(shape.project_name),
+                    options_project=impl.project,
+                    verb=output.data_verb(format_name),
+                )
+                plugin += "|" + json.dumps(export_impl.keyed_config, sort_keys=True, default=str)
         except Exception:  # pylint: disable=broad-except
             # A verdict reached on a plugin that does not resolve is not
             # remembered ('test()'), and a key nothing can match again keeps a

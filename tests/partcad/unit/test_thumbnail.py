@@ -28,6 +28,18 @@ def test_the_size_is_part_of_the_cache_key():
     assert thumbnail.cache_key(64, 48) != thumbnail.cache_key(48, 64)
 
 
+def test_how_the_object_says_it_is_drawn_is_part_of_the_cache_key():
+    # The shape's own key leaves its 'render:' out, so the thumbnail's name has
+    # to carry it: another camera is another thumbnail, and one that says none
+    # keeps the name it had.
+    plain = thumbnail.cache_key(64, 64)
+    assert thumbnail.cache_key(64, 64, None) == plain == thumbnail.cache_key(64, 64, {})
+    front = thumbnail.cache_key(64, 64, {"svg": {"viewport_origin": [0, -1, 0]}})
+    top = thumbnail.cache_key(64, 64, {"svg": {"viewport_origin": [0, 0, 1]}})
+    assert len({plain, front, top}) == 3
+    assert front.startswith(plain)
+
+
 class _Hash:
     def get(self):
         return "abc"

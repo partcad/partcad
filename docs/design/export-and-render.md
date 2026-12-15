@@ -362,6 +362,20 @@ the simulation (`Implementation.keyed_config`). A render is cached on its own, u
 drawn from - which stands for the record's key: the same bytes solved again are the same picture - its file type
 and its resolved fields (`record_render.render_key`).
 
+Corrected in the review of stage 4: the object's own `render:` and `export:` blocks were still in the key of the
+shape - `shape._NON_GEOMETRIC_CONFIG_KEYS` named neither - so adding `render: png: {size: 170x100}` to a part,
+changing it, or giving it a camera ran its analysis again (a real CalculiX behind a counter, each time), and
+`cae: {render: ...}` written alone on the part ran it once, an empty `cae:` taking the section's place in the key.
+Both blocks are in that list now, and a section that said nothing but how its results are drawn is left out of the
+key whole. What PartCAD keeps under the shape's key and draws with them keys on them itself: a thumbnail on the
+object's `render:` (`thumbnail.cache_key`), and a qualification plugin's verdict on the export it is handed
+(`PluginQualification.cache_key_suffix`, the export's resolved options). **Keys that move once** with that change:
+the shape key of every object that declares a `render:` or an `export:` block, or an analysis or `cae:` section with
+only `render:`/`export:` in it - and with it every key built on it: the object's analyses and simulations, every
+assembly and scene holding it and their simulations, and the pictures and exports of all of them; a thumbnail of
+an object that declares a `render:` block; and the verdict of every qualification plugin that declares a `format:`.
+An object that declares none of those keeps every key it had.
+
 ## 4. Frames: how a video is made
 
 A video, in all three domains, is a **frame source** and a **fuser**.
@@ -1338,6 +1352,7 @@ Each stage starts when the review of the one before it says so.
 | In `mount` mode a container bound no `type: local` dependency outside the home directory, the temporary one, the state directory, the installation and the workspace root: the wrapper was handed the package by path and failed with `FileNotFoundError` naming it, where `upload` mode, which sends the files, worked (found in stage 3 part B, running CalculiX from a checkout beside the workspace). Every package the context loaded from this machine's files is in the mount set now, for the `docker` sandbox, KiCad and a plugin's `container:` alike (`container_mounts.package_paths`), read again before every command because a context loads packages as it is asked for them; a set that grew is a container of its own under a name of its own, replacing none, and in a dev container a package on none of its mounts is refused by name | `src/partcad/container_mounts.py`, `src/partcad/runtime_python_docker.py` | 3 |
 | A run that kept none of the type asked for - one its implementation or plugin keeps, and that this run did not write or none of which can be handed out - was "said, not failed": `pc qual sim export -t video` on a run that recorded none exited 0, having written nothing, with one WARNING (found in the review of stage 3 part B). A command that wrote nothing of what it was asked for has failed: the run is said once, at ERROR, with why, and named under `failed`, and the command exits 1 after writing what the other runs kept - both commands; nothing is said of a type nobody asked for. And a simulation that could not run under `pc qual sim export` was said only at DEBUG (the export asks the run not to report, to keep the validation's verdict out), so "the log above says why" pointed at nothing: the export says it at ERROR itself | `src/partcad_service_json_rpc/core/operations.py` (`cae_export`, `qual_sim_export`), `src/partcad/records.py`, `docs/source/cli.rst`, `docs/source/config_output.rst` | 3 |
 | A record's path swapped for a link while its run had it still reached the link's target: a cache hit emptied the record through no link and then put the cached files back by its path (`cache_artifacts._destination`, `realpath`), so a process the implementation left behind looping `rmdir; symlink(victim, rec)` had the victim's files overwritten - and every other step re-opened the record by path as well, though it was said to be "opened once" (found in the re-check of stage 3). A run now opens its record once, through no link (`records.Opened`, a string that is its path and holds the descriptor), from before it is emptied until whoever asked for the run has read it; emptying, the cache's restore (placed relative to the descriptor, `cache_artifacts._HeldStaging`), the model going in, the store and every read go through that descriptor; and a record whose path no longer names that directory, by device and inode, when it is stored or handed out is neither. Windows has no `dir_fd` and is its path there, a known limit. A link or a directory at `<record>.lock` is removed and the lock made anew, never followed | `src/partcad/records.py`, `cache_artifacts.py`, `shape.py`, `simulation.py`, `src/partcad_service_json_rpc/core/operations.py` | 3 |
+| How an object is drawn and written out reached the key of what it is: the object's own `render:` and `export:` blocks were hashed with its geometry, so editing a picture's size ran its analyses and simulations again, and `cae: {render: ...}` alone left an empty `cae:` in the key (found in the review of stage 4) | `src/partcad/shape.py`, `src/partcad/thumbnail.py`, `src/partcad/qual/plugin.py`; this record, 3.4 | 4 |
 | The MCP server's `render` tool has no `credit` parameter, so an agent cannot ask it for a picture without the line - which is what anything that measures a picture asks for (found in the review of stage 2) | `src/partcad_client/mcp_server` | 8 |
 
 ## 18. Open questions

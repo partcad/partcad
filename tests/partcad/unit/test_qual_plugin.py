@@ -381,3 +381,30 @@ def test_a_run_directory_swapped_as_the_subject_goes_in_reaches_nothing_and_the_
     assert swapped
     assert os.listdir(victim) == ["precious"]
     assert count.status != report.PASSED
+
+
+def test_the_object_s_own_export_block_is_in_the_key_of_a_verdict_on_its_export(tmp_path, monkeypatch):
+    """The shape's key leaves its 'export:' out; a check handed that export keys on it instead.
+
+    Another tolerance is another file to judge, and so another verdict - while the
+    part itself, which the block does not change, keeps its key.
+    """
+    import asyncio
+
+    from partcad.qual import registry
+
+    context, _asked = _subject_ctx(tmp_path, monkeypatch)
+    part = context.get_part("//:right")
+    (check,) = [q for q in registry.declared(part, ["other"]) if q.name == "count"]
+    before = asyncio.run(check.cache_key_suffix(context, part))
+    shape_key = part.get_cache_key()
+
+    part.config["export"] = {"stl": {"tolerance": 0.5}}
+    assert asyncio.run(check.cache_key_suffix(context, part)) != before
+    # And the shape's key - copied at creation - is the same for a part read
+    # again with the block written in.
+    (tmp_path / "package" / "partcad.yaml").write_text(
+        SUBJECT_PACKAGE.replace("    type: brep\n", "    type: brep\n    export: {stl: {tolerance: 0.5}}\n")
+    )
+    again = pc.Context(str(tmp_path / "package"), user_config=context.user_config)
+    assert again.get_part("//:right").get_cache_key() == shape_key

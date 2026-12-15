@@ -551,31 +551,83 @@ def test_a_render_is_cached_on_its_own(solver):
     assert first["exports"][0]["files"][0]["content"] == second["exports"][0]["files"][0]["content"]
 
 
-def test_how_a_result_is_looked_at_is_in_no_key_of_the_analysis(solver, monkeypatch):
-    session, fake, _renders = solver
-    _render(session, format="png", scenario="loaded")
-    assert fake.runs == 1
-    # The same package, read again with the scenario saying how it is drawn:
-    # the part, its analysis and their keys are as they were.
+def _reread(session, monkeypatch, edit):
+    """The solver's package read again, its 'partcad.yaml' edited by 'edit', with the same caches."""
     before = session.partcad_ctx
     path = before.get_project("//").config_path
     with open(path, encoding="utf-8") as f:
         declared = f.read()
+    edited = edit(declared)
+    assert edited != declared
     with open(path, "w", encoding="utf-8") as f:
-        f.write(
-            declared.replace(
-                "        load: {hook: 5 kg}\n", "        load: {hook: 5 kg}\n        render: {png: {size: 200x100}}\n"
-            )
-        )
+        f.write(edited)
     session.partcad_ctx = partcad.Context(os.path.dirname(path))
     ctx = session.partcad_ctx
     monkeypatch.setattr(ctx.user_config, "cae_fea_implementation", "//:fea")
     monkeypatch.setattr(ctx.user_config, "internal_state_dir", before.user_config.internal_state_dir)
     monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: sim_fixtures.HostRuntime())
     ctx.cache_artifacts = before.cache_artifacts
+    ctx.cache_shapes = before.cache_shapes
+
+
+def _under_the_part(text):
+    """An edit that adds 'text' (one line, YAML) under the part, beside its 'type:'."""
+    return lambda declared: declared.replace("    type: step\n", "    type: step\n    %s\n" % text, 1)
+
+
+def _under_the_scenario(text):
+    return lambda declared: declared.replace(
+        "        load: {hook: 5 kg}\n", "        load: {hook: 5 kg}\n        %s\n" % text, 1
+    )
+
+
+def test_how_a_result_is_looked_at_is_in_no_key_of_the_analysis(solver, monkeypatch):
+    session, fake, _renders = solver
+    _render(session, format="png", scenario="loaded")
+    assert fake.runs == 1
+    # The same package, read again with the scenario saying how it is drawn:
+    # the part, its analysis and their keys are as they were.
+    _reread(session, monkeypatch, _under_the_scenario("render: {png: {size: 200x100}}"))
     answer = _render(session, format="png", scenario="loaded")
     assert _picture(answer).size == (200, 100)
     assert fake.runs == 1
+
+
+# How an object is drawn and written out, at each of the places it is said: in
+# no key of the shape, nor of its analysis. The reviewer's counter behind a real
+# CalculiX ran the solver again for each of the first three, and once for the
+# fourth (an empty 'cae:' in its place moved the key).
+OBJECT_DRAWN = [
+    ("the object's 'render:'", [_under_the_part("render: {png: {size: 170x100}}")], (170, 100)),
+    (
+        "the object's 'render:', changed and given a camera",
+        [
+            _under_the_part("render: {png: {size: 170x100}}"),
+            lambda declared: declared.replace("{png: {size: 170x100}}", "{png: {size: 180x110}}"),
+            lambda declared: declared.replace(
+                "{png: {size: 180x110}}", "{png: {size: 180x110, viewport_origin: [0, -1, 0]}}"
+            ),
+        ],
+        (180, 110),
+    ),
+    ("the object's 'cae: render:'", [_under_the_part("cae: {render: {png: {size: 150x100}}}")], (150, 100)),
+    ("the object's 'export:'", [_under_the_part("export: {stl: {tolerance: 0.5}}")], None),
+]
+
+
+@pytest.mark.parametrize("edits,size", [case[1:] for case in OBJECT_DRAWN], ids=[case[0] for case in OBJECT_DRAWN])
+def test_how_an_object_is_drawn_or_written_is_in_no_key_of_the_shape_or_its_analysis(solver, monkeypatch, edits, size):
+    session, fake, _renders = solver
+    shape_key = session.partcad_ctx.get_part("//:bracket").get_cache_key()
+    _render(session, format="png", scenario="loaded")
+    assert fake.runs == 1
+    for edit in edits:
+        _reread(session, monkeypatch, edit)
+        assert session.partcad_ctx.get_part("//:bracket").get_cache_key() == shape_key
+        answer = _render(session, format="png", scenario="loaded")
+        assert fake.runs == 1
+    if size:
+        assert _picture(answer).size == size
 
 
 # --- Configuration: nested, and layered as a design's -----------------------
@@ -889,6 +941,69 @@ def test_a_run_is_drawn_again_and_never_simulated_again(simulated):
     _sim_render(session, format="png")
     _sim_render(session, format="png", at="after")
     _sim_render(session, format="webm", **{"from": 0, "to": 1})
+    assert _runs(runs) == 1
+
+
+ASSEMBLY_UNDER_SIMULATION = """
+assemblies:
+  pair:
+    type: assy
+    qual:
+      sim:
+        held:
+          path: :stub
+          validation: after["bodies"]["block"]["pos"][2] > 5.0
+"""
+
+
+def _added(after, line):
+    """An edit that adds 'line' after the last 'after' of a package."""
+
+    def edit(declared):
+        head, found, tail = declared.rpartition(after)
+        assert found, after
+        return head + after + line + tail
+
+    return edit
+
+
+# Each one how something is drawn or written out, said in the package of an
+# assembly under simulation - the assembly's own, its part's, its simulation's:
+# in no key of the assembly, of the scene it is placed in, or of the run.
+ASSEMBLY_DRAWN = [
+    ("the assembly's 'render:'", _added("  pair:\n    type: assy\n", "    render: {png: {size: 99x77}}\n")),
+    ("the assembly's 'export:'", _added("  pair:\n    type: assy\n", "    export: {stl: {tolerance: 0.5}}\n")),
+    ("its part's 'render:'", _added("  block:\n    type: step\n", "    render: {svg: {line_weight: 3}}\n")),
+    (
+        "its simulation's 'render:'",
+        _added("        held:\n          path: :stub\n", "          render: {png: {size: 88x66}}\n"),
+    ),
+]
+
+
+@pytest.mark.parametrize("edit", [case[1] for case in ASSEMBLY_DRAWN], ids=[case[0] for case in ASSEMBLY_DRAWN])
+def test_how_an_assembly_under_simulation_is_drawn_is_in_no_key_of_its_run(simulated, monkeypatch, tmp_path, edit):
+    session, runs = simulated
+    root = os.path.dirname(session.partcad_ctx.get_project("//sim").config_path)
+    path = os.path.join(root, "partcad.yaml")
+    with open(path, encoding="utf-8") as f:
+        declared = f.read() + ASSEMBLY_UNDER_SIMULATION
+    with open(os.path.join(root, "pair.assy"), "w", encoding="utf-8") as f:
+        f.write("links:\n  - part: block\n")
+
+    def read(text):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        before = session.partcad_ctx
+        session.partcad_ctx = partcad.Context(root)
+        sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
+        session.partcad_ctx.cache_artifacts = before.cache_artifacts
+        monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+        return operations.qual_sim_render(session, {"object": "pair", "assembly": True, "format": "png", "at": "after"})
+
+    assert read(declared)["failed"] == []
+    assert _runs(runs) == 1
+    assert read(edit(declared))["failed"] == []
     assert _runs(runs) == 1
 
 

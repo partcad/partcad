@@ -49,8 +49,23 @@ PROJECTION_SIZE = 512.0
 _ROOT = re.compile(r"<svg\b[^>]*>", re.DOTALL)
 
 
-def cache_key(width: int, height: int) -> str:
-    return "thumbnail-svg-%dx%d-v%d" % (width, height, THUMBNAIL_VERSION)
+def cache_key(width: int, height: int, drawn=None) -> str:
+    """The name a thumbnail is kept under, beside the shape's own key.
+
+    'drawn' is the object's own 'render:' block, which the thumbnail is drawn
+    with (its 'svg:' camera, say) and which the shape's key leaves out
+    ('shape._NON_GEOMETRIC_CONFIG_KEYS'): editing how a part is drawn draws its
+    thumbnail again, and builds nothing. An object that says none keeps the name
+    it had.
+    """
+    key = "thumbnail-svg-%dx%d-v%d" % (width, height, THUMBNAIL_VERSION)
+    if drawn:
+        import hashlib
+        import json
+
+        digest = hashlib.sha256(json.dumps(drawn, sort_keys=True, default=str).encode()).hexdigest()[:16]
+        key += "-%s" % digest
+    return key
 
 
 def sized(svg: str, width: int, height: int) -> str:
@@ -81,7 +96,7 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
         return None
 
     cache = getattr(ctx, "cache_renders", None)
-    key = cache_key(width, height)
+    key = cache_key(width, height, (getattr(shape, "config", None) or {}).get("render"))
     # Through the key rather than the hash: building it does not always leave
     # the preparation over (see 'Shape.get_wrapped()'), and a hash read before
     # then keeps what it had.

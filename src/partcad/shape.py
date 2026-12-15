@@ -251,6 +251,17 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
         "orig_name",
         # Who may build on the object, not what it is (see 'partcad.privacy').
         "private",
+        # How the object is drawn and written out - its own 'render:' and
+        # 'export:' blocks - not what it is made of: a picture or a file of it is
+        # keyed on the options it is drawn or written with, which carry these
+        # (the 'options' of '_artifact_hash'). Hashed here, editing the size of
+        # a part's picture rebuilt the part and ran every analysis and every
+        # simulation of it again (docs/design/export-and-render.md, 3.4). What
+        # PartCAD keeps under the shape's own key and draws with these - a
+        # thumbnail ('thumbnail.cache_key'), the export a qualification plugin
+        # judges ('QualPlugin.cache_key_suffix') - keys on them itself.
+        "export",
+        "render",
         # Outputs, not inputs. A part that gains a material has not become a
         # different shape (see test_shape_properties.py).
         "properties",
@@ -317,7 +328,13 @@ def _without_record_renders(config: dict) -> dict:
                 stripped[name] = {field: value for field, value in scenario.items() if field not in nested}
         if stripped != section:
             changed = dict(config) if changed is None else changed
-            changed[key] = stripped
+            if stripped:
+                changed[key] = stripped
+            else:
+                # A section that said nothing but how its results are drawn is
+                # no section: an empty one in its place moved the key once, and
+                # ran the analysis again, when 'cae: {render: ...}' was added.
+                del changed[key]
     return config if changed is None else changed
 
 
