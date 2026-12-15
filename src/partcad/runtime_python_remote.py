@@ -349,19 +349,19 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
             params["live"] = live
         return params
 
-    def _declare(self, live, output_files, output_dirs):
+    def _declare(self, live, output_files, output_dirs, ident=None):
         """What a command is sent as its 'live' declaration, recorded for 'collect', 'deliver' and 'tail' to ask by.
 
         ``live`` is '{"collect": [directories], "deliver": [directories],
-        "tail": [files]}', each the path it will be asked by; what is sent is
-        each spelled as the request spells it (a file of 'output_files', a
-        directory of 'output_dirs', by the same absolute path), under an id
-        drawn here, which nobody else knows: the service answers those three of
-        this command, for that id, and of nothing else
-        ('partcad_utils.container_service'). None where nothing was declared.
+        "tail": [files]}', each the path it will be asked by, or None for
+        nothing; what is sent is each spelled as the request spells it (a file
+        of 'output_files', a directory of 'output_dirs', by the same absolute
+        path), under the id ``ident`` - drawn here unless given - which nobody
+        else knows: the service answers those three of this command, for that
+        id, and of nothing else, and 'stop' stops it by that id
+        ('partcad_utils.container_service').
         """
-        if not live or not any(live.get(kind) for kind in ("collect", "deliver", "tail")):
-            return None
+        live = live or {}
         named = [str(name) for name in output_files or ()] + [str(name) for name in output_dirs or ()]
 
         def spelled(path):
@@ -373,7 +373,7 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
                     return name
             return path
 
-        declared = {"id": secrets.token_urlsafe(24)}
+        declared = {"id": ident or secrets.token_urlsafe(24)}
         entries = []
         for kind in ("collect", "deliver", "tail"):
             declared[kind] = []
@@ -387,8 +387,6 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
 
     def _undeclare(self, declared) -> None:
         """The command 'declared' was sent with is answered: nothing more is asked of it."""
-        if not declared:
-            return
         with self._live_guard:
             for key, value in declared["_entries"]:
                 if self._live.get(key) == value:
@@ -432,7 +430,9 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         stdout, stderr, returncode = self._rpc_result({"result": response["result"]}, output_files or [], output_dirs)
         return self._finished(cmd, stdout, stderr, returncode)
 
-    def _send(self, cmd, stdin, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live=None):
+    def _send(
+        self, cmd, stdin, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live=None, ident=None
+    ):
         """One command, from what it reads to what it wrote: blocking, and the whole of it.
 
         Blocking on purpose: everything here is I/O -- walking and hashing the
@@ -442,8 +442,8 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         which held every other coroutine for as long as a package took to tar.
         """
         input_dirs, output_files, output_dirs = self._exchanged(cmd, cwd, input_dirs, output_files, output_dirs)
-        declared = self._declare(live, output_files, output_dirs)
-        sent = dict((key, value) for key, value in declared.items() if key != "_entries") if declared else None
+        declared = self._declare(live, output_files, output_dirs, ident)
+        sent = dict((key, value) for key, value in declared.items() if key != "_entries")
         try:
             client = self._client()
             if not self._speaks_frames(client):
@@ -462,12 +462,25 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
                 output_dirs=output_dirs or (),
             )
             request.params.update(self._what_is_wanted())
-            if sent:
-                request.params["live"] = sent
+            request.params["live"] = sent
             answer = client.run(list(cmd), request, timeout=timeout, route={"image": self.image})
             return self._answer(cmd, answer, output_files, output_dirs, frames=True)
         finally:
             self._undeclare(declared)
+
+    def stop(self, ident) -> None:
+        """Stop the command running under ``ident`` over there: what a run nobody waits for any more asks.
+
+        Nothing is said of a service that cannot: one from before 'stop'
+        answers that it knows no such method, and the command runs on to its
+        end as it always did.
+        """
+        try:
+            self._client().call("stop", {"live": ident}, timeout=10.0)
+        except Exception as e:  # pylint: disable=broad-except
+            from . import logging as pc_logging
+
+            pc_logging.debug("The command could not be stopped in the remote sandbox: %s" % e)
 
     def collect(self, directory) -> dict:
         """What a command running now wrote into its output directory ``directory`` so far: '{name: bytes}', removed there.
@@ -609,11 +622,21 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         # a request may be the callable that writes it (see 'stdin_bytes'),
         # and what it serializes is not this thread's to hand to another.
         data = runtime.stdin_bytes(stdin)
+        # The id the command is sent under: what stops it over there.
+        ident = secrets.token_urlsafe(24)
         # The bound the caller was given, honoured. Dropped, it meant an
         # unresponsive service held the render open with nothing to wait for.
-        return await asyncio.get_running_loop().run_in_executor(
-            None,
-            functools.partial(
-                self._send, cmd, data, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live
-            ),
-        )
+        try:
+            return await asyncio.get_running_loop().run_in_executor(
+                None,
+                functools.partial(
+                    self._send, cmd, data, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live, ident
+                ),
+            )
+        except asyncio.CancelledError:
+            # Cancelled where it waits - its request stopped, its client gone:
+            # the command over there is stopped too, rather than run on to its
+            # end for nobody. Beside this, which is being cancelled, and waited
+            # for by nothing.
+            threading.Thread(target=self.stop, args=(ident,), name="pc-remote-stop", daemon=True).start()
+            raise

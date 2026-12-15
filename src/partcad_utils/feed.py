@@ -127,6 +127,12 @@ EVENT_KINDS = (START_EVENT, FRAME_EVENT, VIDEO_EVENT, END_EVENT)
 # pieces no larger, as many as it takes.
 MAX_VIDEO_CHUNK = 256 << 10
 
+# How long a video drawn as a run lands is given to close once the request it
+# was drawn for is stopped from outside, in seconds: the run is stopped at
+# once, and told over; the renderer draws what landed and ends the file, so
+# that what the client has is the video of what ran.
+CLOSE_SECONDS = 120.0
+
 
 class FeedError(ValueError):
     """What a spool held is no frame or no manifest of a feed: said, and left out."""

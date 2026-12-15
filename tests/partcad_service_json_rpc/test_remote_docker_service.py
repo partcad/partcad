@@ -311,6 +311,40 @@ def test_deliver_and_tail_ask_the_container_running_the_command_that_names_the_p
     assert not remote_sandbox._RUNNING
 
 
+def test_stop_asks_the_container_running_the_command_with_that_id(pool, environments, monkeypatch, served):
+    """W3: a command its caller stopped waiting for is stopped in its container, by the id it was sent under."""
+    started = threading.Event()
+    release = threading.Event()
+    asked = []
+
+    class _Client:
+        def __init__(self, host, port, token=None):
+            self.endpoint = "%s:%d" % (host, port)
+
+        def call(self, method, params, timeout=None):
+            asked.append((method, self.endpoint, dict(params)))
+            if method == "stop":
+                release.set()
+                return {"jsonrpc": "2.0", "id": 2, "result": {"stopped": True}}
+            started.set()
+            release.wait(30)
+            return {"jsonrpc": "2.0", "id": 1, "result": {"stdout": b"", "exit_code": -9}}
+
+    monkeypatch.setattr(remote_sandbox, "RuntimeJsonRpcClient", _Client)
+    params = {"image": "ghcr.io/x/a:1", "python_version": "3.11", "command": ["x"], "live": {"id": IDENT}}
+    running = threading.Thread(target=service.execute, args=(pool, environments, params), kwargs={"frames": True})
+    running.start()
+    assert started.wait(30)
+    assert remote_sandbox.stop("another-id-0123456789") is False
+    assert remote_sandbox.stop(IDENT) is True
+    assert asked[-1] == ("stop", "127.0.0.1:5999", {"live": IDENT})
+    running.join(timeout=30)
+    assert remote_sandbox.stop(IDENT) is False
+    # Over HTTP, of a command that is not running: refused, not failed, and not logged.
+    status, answer = _post(served, {"jsonrpc": "2.0", "id": 7, "method": "stop", "params": {"live": IDENT}})
+    assert status == 200 and answer["error"]["code"] == -32602
+
+
 def test_a_second_command_under_a_live_id_that_is_running_is_refused(pool, environments, monkeypatch):
     started = threading.Event()
     release = threading.Event()

@@ -929,7 +929,7 @@ def _local_service():
 
 
 class _InProcessService:
-    """`partcad-service-remote-docker`'s ``execute``, ``missing``, ``collect``, ``deliver`` and ``tail``, called here rather than over HTTP.
+    """`partcad-service-remote-docker`'s ``execute``, ``missing``, ``collect``, ``deliver``, ``tail`` and ``stop``, here, not over HTTP.
 
     The same functions, so a sandbox in ``upload`` mode provisions its
     environment, prepends its interpreter and moves its files exactly as a
@@ -966,6 +966,10 @@ class _InProcessService:
                         "error": {"code": -32602, "message": "No command running reads %s" % params.get("directory")}
                     }
                 result = {"written": written}
+            elif method == "stop":
+                if not remote_sandbox.stop(params.get("live"), timeout=timeout):
+                    return {"error": {"code": -32602, "message": "No command running was given that id"}}
+                result = {"stopped": True}
             elif method == "tail":
                 found = remote_sandbox.tail(
                     str(params.get("file") or ""), int(params.get("offset") or 0), params.get("live"), timeout=timeout

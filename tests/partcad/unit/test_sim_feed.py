@@ -45,6 +45,9 @@ def pose(k):
 
 def process(path, request):
     producer = feed.Producer(request)
+    if request.get("pidfile"):
+        with open(request["pidfile"], "w") as f:
+            f.write(str(os.getpid()))
     with open(os.path.join(path, "asked.json"), "w") as f:
         import json
 
@@ -394,7 +397,7 @@ def test_a_sandbox_sent_files_hands_the_frames_over_while_the_plugin_still_runs(
     assert "frame-00000004.json" in uploading.collected
     # The run declared its spool, and only that, for 'collect' - under an id
     # every 'collect' was asked with (V12).
-    (declared,) = [live for live in uploading.declared if live]
+    (declared,) = [live for live in uploading.declared if live and live["collect"]]
     (spool,) = declared["collect"]
     assert os.path.dirname(spool) == os.path.join(ctx.user_config.internal_state_dir, "cache", "feeds")
     assert declared["deliver"] == [] and declared["tail"] == []
@@ -431,3 +434,58 @@ def test_the_schema_takes_the_feed_there_is_and_refuses_another():
     bad = {"simulation": {"mujoco": {"path": "s.py", "feed": "mesh"}}}
     assert not list(validator.iter_errors(good))
     assert list(validator.iter_errors(bad))
+
+
+class _KillingHostRuntime(sim_fixtures.HostRuntime):
+    """This interpreter as the sandbox, killing its process when its run is cancelled - as every real sandbox does."""
+
+    async def run_async(self, command, stdin="", cwd=None, session=None, timeout=None):
+        from partcad import process_output
+        from partcad import runtime as pc_runtime
+
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            *command,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            out, err = await process.communicate(pc_runtime.stdin_bytes(stdin))
+        except asyncio.CancelledError:
+            process.kill()
+            await process.wait()
+            raise
+        return process.returncode, process_output.answer(out), process_output.decode(err)
+
+
+def test_a_run_whose_request_is_stopped_stops_its_plugin_and_its_listener_is_told(ctx, tmp_path, monkeypatch):
+    """W3: cancelled by its client, or its client gone, the plugin is stopped where it waits - not run on for nobody."""
+    import time
+
+    import psutil
+
+    from partcad_utils import interruption
+
+    monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: _KillingHostRuntime())
+    scope = interruption.Scope()
+    pidfile = tmp_path / "plugin.pid"
+
+    class Stopper(Recorder):
+        def frames(self, manifest, frames):
+            super().frames(manifest, frames)
+            if any(index >= 4 for index, _frame in frames):
+                scope.interrupt("the client went away")
+
+    recorder = Stopper()
+    started = time.monotonic()
+    with interruption.serving(scope):
+        with pytest.raises(interruption.Interrupted):
+            # The plugin waits a minute after frame 4 for a gate nobody opens.
+            _run(ctx, recorder, params={"gate": str(tmp_path / "never"), "gate_after": 4, "pidfile": str(pidfile)})
+    assert time.monotonic() - started < 45
+    pid = int(pidfile.read_text())
+    assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    # Told the run is over, with why - so that what draws it closes what it drew.
+    assert len(recorder.ended) == 1 and recorder.ended[0] is not None
+    assert 4 in recorder.indices

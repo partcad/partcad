@@ -7397,6 +7397,10 @@ def _draw_fed_run(
     request = dict(used)
 
     def events(event):
+        if event.get("kind") == pc_feed.END_EVENT and "video_size" in event:
+            # Told last, once the video drawn beside the run was handed on to
+            # its end: which file it is, which the client cuts to that size.
+            event = dict(event, name=name)
         pc.logging.feed_event(dict(event, simulation=declaration.name))
 
     def on_video(offset, data):

@@ -369,33 +369,45 @@ class Growing:
     Each piece it grew by comes on the request's notification stream, with where
     it goes in the file; it is written there as it comes, through no link, under
     the name the answer will carry it under - so the file grows while the run
-    goes on, and the answer then writes it whole over what grew ('write_renders').
-    A piece that does not follow the one before it is a piece lost, and nothing
-    more is written of that file. Where the run fails halfway, what grew is the
-    video of what ran, and the answer carries it whole besides.
+    goes on. A piece may go back over what came before it: the muxer rewrote
+    that part (a cluster's size, the header and the index once the file is
+    closed), and the daemon sends it again where it was. The end of the feed
+    comes last, with how large the file came to ('video_size'), and the file is
+    cut to that: what is here is then the video the daemon closed, byte for
+    byte - whether the run finished, failed, or was stopped halfway. A piece
+    past the end of what came is a piece lost, and nothing more is written of
+    that file. The answer, where there is one, writes it whole over what grew
+    besides ('write_renders').
     """
 
     def __init__(self, output_dir=None):
         self.root = os.path.abspath(output_dir or os.getcwd())
         self.files = {}
 
+    @staticmethod
+    def _name(name) -> bool:
+        return (
+            isinstance(name, str)
+            and bool(name)
+            and name == os.path.basename(name)
+            and not name.startswith(".")
+            and "\\" not in name
+            and len(name.encode("utf-8")) <= 255
+        )
+
     def event(self, method, params) -> None:
         from partcad_utils import feed
 
-        if method != "log" or not isinstance(params, dict) or params.get("kind") != feed.VIDEO_EVENT:
+        if method != "log" or not isinstance(params, dict):
+            return
+        if params.get("kind") == feed.END_EVENT:
+            self._ended(params)
+            return
+        if params.get("kind") != feed.VIDEO_EVENT:
             return
         name = params.get("name")
         offset = params.get("offset")
-        if (
-            not isinstance(name, str)
-            or not name
-            or name != os.path.basename(name)
-            or name.startswith(".")
-            or "\\" in name
-            or len(name.encode("utf-8")) > 255
-            or isinstance(offset, bool)
-            or not isinstance(offset, int)
-        ):
+        if not self._name(name) or isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             return
         try:
             data = framing.as_bytes(params.get("data"), strict=True)
@@ -414,14 +426,30 @@ class Growing:
                 self.files[name] = False
                 return
             found = self.files[name] = [handle, 0]
-        if found is False or offset != found[1]:
+        if found is False or offset > found[1]:
             if found:
                 os.close(found[0])
             self.files[name] = False
             return
         try:
+            os.lseek(found[0], offset, os.SEEK_SET)
             os.write(found[0], data)
-            found[1] += len(data)
+            found[1] = max(found[1], offset + len(data))
+        except OSError:
+            os.close(found[0])
+            self.files[name] = False
+
+    def _ended(self, params) -> None:
+        name, size = params.get("name"), params.get("video_size")
+        if not self._name(name) or isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            return
+        found = self.files.get(name)
+        if not found:
+            return
+        try:
+            if size < found[1]:
+                os.ftruncate(found[0], size)
+                found[1] = size
         except OSError:
             os.close(found[0])
             self.files[name] = False

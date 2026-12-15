@@ -136,13 +136,19 @@ def check() -> None:
         scope.check()
 
 
-async def interruptible(coroutine):
+async def interruptible(coroutine, grace: Optional[float] = None):
     """Await 'coroutine' as a task the work's scope cancels when it is interrupted; that raises :class:`Interrupted`.
 
     What a step that cannot look at anything registers: a sandbox run awaited
     this way is cancelled where it waits, and a sandbox run cancelled kills its
     process tree (see 'partcad.runtime'). Outside any scope it is awaited as
     it is.
+
+    'grace' is how many seconds a step is given to finish once the scope is
+    interrupted, before it is cancelled: what is closing what the stopped work
+    made - the video of a run drawn as it lands, which is told the run is over
+    and closes the file of what ran ('partcad_utils.feed.CLOSE_SECONDS'). A
+    step that finishes within it is answered as it finished.
     """
     import asyncio
 
@@ -152,7 +158,14 @@ async def interruptible(coroutine):
     scope.check()
     loop = asyncio.get_running_loop()
     task = loop.create_task(coroutine)
-    unregister = scope.register(lambda: loop.call_soon_threadsafe(task.cancel))
+
+    def cancel():
+        if grace:
+            loop.call_later(grace, task.cancel)
+        else:
+            task.cancel()
+
+    unregister = scope.register(lambda: loop.call_soon_threadsafe(cancel))
     try:
         return await task
     except asyncio.CancelledError:

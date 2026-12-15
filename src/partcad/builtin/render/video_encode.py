@@ -101,6 +101,14 @@ COMMENT_TITLE = "TITLE"
 AUDIO_RATE = 48000
 AUDIO_CHANNELS = 2
 
+# The longest a cluster of a Matroska or WebM file written live is left open,
+# in milliseconds. FFmpeg writes a cluster only once it is closed (five seconds
+# by default), and a client reading the file as it grows can decode it only as
+# far as the clusters it has: closed at least this often, what a client holds
+# of a video drawn as a run lands plays to within a second of what was drawn,
+# the time to encode a frame included.
+LIVE_CLUSTER_MS = 500
+
 # The containers PartCAD writes, by the name a file type's 'container' gives:
 #
 #   'muxer'      the GStreamer element that writes it, and its properties;
@@ -835,6 +843,8 @@ class Pipeline:
         encode += [muxer, "name=mux"]
         if spec.get("faststart"):
             encode.append("faststart=true")
+        if self.live and muxer in ("matroskamux", "webmmux"):
+            encode.append("max-cluster-duration=%d" % (LIVE_CLUSTER_MS * 1000000))
         encode += ["!", "filesink", prop("location", self.output)]
         if self.live:
             # Written as it comes, not 64 KB at a time.
@@ -1659,6 +1669,8 @@ class FFmpegPipeline(Pipeline):
             tokens += ["-movflags", "+faststart"]
         if self.live:
             tokens += ["-flush_packets", "1"]
+            if FFMPEG_MUXERS[self.container] in ("matroska", "webm"):
+                tokens += ["-cluster_time_limit", str(LIVE_CLUSTER_MS)]
         tokens += ["-f", FFMPEG_MUXERS[self.container], self.output]
         return tokens
 

@@ -528,6 +528,19 @@ def tail(file: str, offset: int, live: Optional[str], timeout: Optional[float] =
     return data, int(result.get("size") or 0)
 
 
+def stop(live: Optional[str], timeout: Optional[float] = 10.0) -> bool:
+    """Stop the command running under the id ``live``: its container's service kills it. Whether one was asked to.
+
+    What a caller asks of a command nobody waits for any more - a request
+    cancelled, its client gone - which would otherwise run on to its end.
+    """
+    lease = _lease_for(live)
+    if lease is None:
+        return False
+    answer = _client(lease).call("stop", {"live": live}, timeout=timeout)
+    return bool(answer) and not answer.get("error")
+
+
 def execute(pool, environments, params: dict, timeout: Optional[float] = None, frames: bool = False) -> dict:
     """Run one command in the environment this service keeps for ``image``.
 

@@ -16,6 +16,7 @@ the service owns the environment, and this says what it wants run.
 
 import base64
 import os
+import threading
 import types
 
 import pytest
@@ -712,8 +713,52 @@ def test_a_command_declares_what_may_be_asked_of_it_under_an_id_nobody_else_know
     assert service.params["live"]["id"] != declared["id"]
 
 
-def test_a_command_that_declares_nothing_sends_no_declaration(tmp_path, monkeypatch):
+def test_a_command_that_declares_nothing_is_sent_its_id_and_nothing_to_reach(tmp_path, monkeypatch):
+    """The id is what stops it over there ('stop'); nothing of it is reachable while it runs."""
     service = _LiveService()
     monkeypatch.setattr(runtime_python_remote, "RuntimeJsonRpcClient", service)
-    _runtime(tmp_path).run(["-c", "pass"], live={"collect": [], "deliver": [], "tail": []})
-    assert "live" not in service.params
+    _runtime(tmp_path).run(["-c", "pass"])
+    declared = service.params["live"]
+    assert declared["collect"] == declared["deliver"] == declared["tail"] == []
+    assert len(declared["id"]) >= 16
+
+
+def test_a_command_cancelled_where_it_waits_is_stopped_over_there_by_its_id(tmp_path, monkeypatch):
+    """W3: a request cancelled, or its client gone, stops the command in the container rather than leaving it to run."""
+    import asyncio
+
+    started = threading.Event()
+    release = threading.Event()
+    stopped = []
+
+    class _Slow(_LiveService):
+        def call(self, method, params, timeout=None):
+            if method == "stop":
+                stopped.append(params["live"])
+                release.set()
+                return {"jsonrpc": "2.0", "id": 3, "result": {"stopped": True}}
+            if method == "execute":
+                self.params = params
+                started.set()
+                release.wait(30)
+                return {"jsonrpc": "2.0", "id": 1, "result": {"stdout": b"", "stderr": b"", "exit_code": -9}}
+            return super().call(method, params, timeout)
+
+    service = _Slow()
+    monkeypatch.setattr(runtime_python_remote, "RuntimeJsonRpcClient", service)
+    sandbox = _runtime(tmp_path)
+    monkeypatch.setattr(sandbox, "once_async", lambda: asyncio.sleep(0))
+
+    async def run():
+        task = asyncio.ensure_future(sandbox.run_async(["-c", "import time; time.sleep(60)"]))
+        while not started.is_set():
+            await asyncio.sleep(0.01)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            return "cancelled"
+
+    assert asyncio.run(run()) == "cancelled"
+    assert release.wait(30)
+    assert stopped == [service.params["live"]["id"]]

@@ -65,7 +65,7 @@ from partcad_utils import stdio_encoding
 
 
 class Handler(BaseHTTPRequestHandler):
-    """`execute`, `missing`, `collect`, `deliver` and `tail`, over POST, at any path; what it speaks on `GET /`.
+    """`execute`, `missing`, `collect`, `deliver`, `tail` and `stop`, over POST, at any path; what it speaks on `GET /`.
 
     ``pool`` and ``environments`` are set on the server rather than reached
     through module globals, so that the handler is testable against a pool that
@@ -164,6 +164,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._not_running(request_id, "No command running here reads %s" % params.get("directory"), frames)
                     return
                 result = {"written": written}
+            elif request.get("method") == "stop":
+                # Beside an `execute` still running here: the command its caller
+                # no longer waits for, stopped rather than left to run to its end.
+                if not remote_sandbox.stop(params.get("live")):
+                    self._not_running(request_id, "No command running here was given that id", frames)
+                    return
+                result = {"stopped": True}
             elif request.get("method") == "tail":
                 # Beside an `execute` still running here: what a file its command
                 # writes holds so far - that video, as it grows.
@@ -177,8 +184,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"data": data if frames else base64.b64encode(data).decode("ascii"), "size": size}
             else:
                 raise ValueError(
-                    "Unknown method: %r. This service serves 'execute', 'missing', 'collect', 'deliver' and 'tail'."
-                    % request.get("method")
+                    "Unknown method: %r. This service serves 'execute', 'missing', 'collect', 'deliver', 'tail' "
+                    "and 'stop'." % request.get("method")
                 )
             self._reply({"jsonrpc": "2.0", "id": request_id, "result": result}, frames=frames)
         except remote_sandbox.ContainerError as e:

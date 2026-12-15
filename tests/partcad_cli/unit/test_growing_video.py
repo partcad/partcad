@@ -1,0 +1,55 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""The client's copy of a video drawn beside a run ('exported.Growing'): written where each piece says, cut at the end (W2)."""
+
+import base64
+
+from partcad_cli.click import exported
+from partcad_utils import feed
+
+
+def _piece(offset, data, name="run.webm"):
+    return feed.event(feed.VIDEO_EVENT, name=name, offset=offset, data=base64.b64encode(data).decode("ascii"))
+
+
+def _end(size, name="run.webm"):
+    return feed.event(feed.END_EVENT, frames=3, error=None, name=name, video_size=size)
+
+
+def test_a_piece_sent_again_goes_back_over_what_came_and_the_end_cuts_the_file(tmp_path):
+    growing = exported.Growing(str(tmp_path))
+    for event in (_piece(0, b"HEADER??"), _piece(8, b"cluster-1"), _piece(17, b"cluster-2+index")):
+        growing.event("log", event)
+    # The muxer went back over its header, and wrote less at the end than it first did.
+    growing.event("log", _piece(6, b"OK"))
+    growing.event("log", _end(24))
+    growing.close()
+    assert (tmp_path / "run.webm").read_bytes() == b"HEADEROKcluster-1cluster"
+
+
+def test_a_piece_past_what_came_is_a_piece_lost_and_nothing_more_is_written(tmp_path):
+    growing = exported.Growing(str(tmp_path))
+    growing.event("log", _piece(0, b"abc"))
+    growing.event("log", _piece(10, b"far"))
+    growing.event("log", _piece(3, b"def"))
+    growing.event("log", _end(2))
+    growing.close()
+    assert (tmp_path / "run.webm").read_bytes() == b"abc"
+
+
+def test_an_end_naming_nothing_written_or_no_size_changes_nothing(tmp_path):
+    growing = exported.Growing(str(tmp_path))
+    growing.event("log", _piece(0, b"abcdef"))
+    for event in (
+        _end(2, name="other.webm"),
+        feed.event(feed.END_EVENT, frames=3, error=None),
+        _end(-1),
+        _end(True),
+        _end(2, name="../run.webm"),
+    ):
+        growing.event("log", event)
+    growing.close()
+    assert (tmp_path / "run.webm").read_bytes() == b"abcdef"

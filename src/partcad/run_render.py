@@ -47,6 +47,7 @@ older one passes the events over.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import os
@@ -77,8 +78,8 @@ SEND_MAX_BYTES = 8 << 20
 
 # How long a video drawn live is given to close once its run was stopped from
 # outside, in seconds: what is left to draw of the frames that landed, and the
-# encoder's end.
-CLOSE_SECONDS = 120.0
+# encoder's end ('partcad_utils.feed').
+CLOSE_SECONDS = pc_feed.CLOSE_SECONDS
 
 
 class Fuser(pc_feeds.Listener):
@@ -102,6 +103,11 @@ class Fuser(pc_feeds.Listener):
         self.started = False
         self.ended = False
         self.error = None
+        # Set while a video drawn beside the run is still being handed on: the
+        # client is then told of the end once the last of it has been
+        # ('tell_end'), so that what it has when it is told is the whole file.
+        self.hold_end = False
+        self._told_end = False
 
     def _tell(self, kind, **payload) -> None:
         if self.events is None:
@@ -150,10 +156,23 @@ class Fuser(pc_feeds.Listener):
         self.ended = True
         self.error = error
         self._put(END, json.dumps({"error": error, "frames": self.count}).encode("utf-8"))
-        if self.started:
-            # A client is told of the end of a feed it was told the start of:
-            # a run read back from the cache hands over nothing, live.
-            self._tell(pc_feed.END_EVENT, frames=self.count, error=error)
+        if not self.hold_end:
+            self.tell_end()
+
+    def tell_end(self, **video) -> None:
+        """Tell the client the feed is over, once: with how large the video drawn beside it came to, where there is one.
+
+        A client is told of the end of a feed it was told the start of: a run
+        read back from the cache hands over nothing, live. Told last of all
+        where a video was drawn beside the run - after every piece of it,
+        rewritten pieces included - so that the client's copy is the file.
+        """
+        if self._told_end or not self.started:
+            return
+        self._told_end = True
+        self._tell(
+            pc_feed.END_EVENT, frames=self.count, error=self.error if self.ended else "the run was stopped", **video
+        )
 
 
 def _needs_frames(impl, request) -> bool:
@@ -208,21 +227,64 @@ def is_video(impl) -> bool:
     return str(impl.parameters.get("output_format") or "").lower() == "video"
 
 
-async def _tail(path, on_video, done: asyncio.Event) -> None:
-    """Hand 'on_video' each piece 'path' grows by, '(offset, bytes)', until 'done' is set - and once more after."""
-    offset = 0
+class _Pieces:
+    """What of a growing video was handed on, piece by piece: each by its offset and digest.
 
-    def grown():
-        nonlocal offset
+    A muxer goes back over what it wrote - a cluster's size once it is closed,
+    the header and the index once the file is - so the pieces a client was
+    handed as the file grew are not all of them the file. Once it is closed,
+    every piece that no longer holds what was sent is sent again at its offset
+    ('settle'), and the client's copy is then the file, byte for byte.
+    """
+
+    def __init__(self, on_video):
+        self.on_video = on_video
+        self.sent = {}
+        self.end = 0
+
+    def put(self, offset, data) -> None:
+        for start in range(0, len(data), pc_feed.MAX_VIDEO_CHUNK):
+            piece = bytes(data[start : start + pc_feed.MAX_VIDEO_CHUNK])
+            self.on_video(offset + start, piece)
+            self.sent[offset + start] = (len(piece), hashlib.sha256(piece).digest())
+        self.end = max(self.end, offset + len(data))
+
+    def settle(self, path) -> typing.Optional[int]:
+        """The file at 'path' as it was closed: what was sent of it and is no longer so, sent again, and what follows. Its size."""
         try:
             with open(path, "rb") as f:
-                f.seek(offset)
+                size = os.fstat(f.fileno()).st_size
+                for offset in sorted(self.sent):
+                    length, digest = self.sent[offset]
+                    if offset >= size:
+                        continue
+                    f.seek(offset)
+                    data = f.read(length)
+                    if hashlib.sha256(data).digest() != digest:
+                        self.put(offset, data)
+                f.seek(self.end)
+                while True:
+                    data = f.read(pc_feed.MAX_VIDEO_CHUNK)
+                    if not data:
+                        break
+                    self.put(self.end, data)
+        except FileNotFoundError:
+            return None
+        return size
+
+
+async def _tail(path, pieces: _Pieces, done: asyncio.Event) -> typing.Optional[int]:
+    """Hand on each piece 'path' grows by until 'done' is set; then the file as it was closed ('_Pieces.settle'): its size."""
+
+    def grown():
+        try:
+            with open(path, "rb") as f:
+                f.seek(pieces.end)
                 while True:
                     data = f.read(pc_feed.MAX_VIDEO_CHUNK)
                     if not data:
                         return
-                    on_video(offset, data)
-                    offset += len(data)
+                    pieces.put(pieces.end, data)
         except FileNotFoundError:
             return
 
@@ -232,45 +294,33 @@ async def _tail(path, on_video, done: asyncio.Event) -> None:
             await asyncio.wait_for(done.wait(), VIDEO_POLL_SECONDS)
         except asyncio.TimeoutError:
             pass
+    return pieces.settle(path)
 
 
-async def _tail_remote(runtime, path, on_video, done: asyncio.Event) -> None:
+async def _tail_remote(runtime, path, pieces: _Pieces, done: asyncio.Event) -> typing.Optional[int]:
     """'_tail' of a video written in a sandbox that is sent its files: read out of there by offset, and here once it is back.
 
     Asked of the container while the render runs ('tail_async'); nothing there
     yet, or no command writing it, is nothing yet. Once 'done' is set the file
-    has come back whole with the render's answer, and what it holds past what
-    was handed on is read here.
+    has come back whole with the render's answer, and is settled here.
     """
-    offset = 0
     while not done.is_set():
         try:
-            found = await runtime.tail_async(path, offset)
+            found = await runtime.tail_async(path, pieces.end)
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("The video could not be read from the sandbox as it grows: %s" % e)
             found = None
         data = found[0] if found else b""
-        for start in range(0, len(data), pc_feed.MAX_VIDEO_CHUNK):
-            on_video(offset, data[start : start + pc_feed.MAX_VIDEO_CHUNK])
-            offset += len(data[start : start + pc_feed.MAX_VIDEO_CHUNK])
-        if data and found[1] > offset:
+        if data:
+            pieces.put(pieces.end, data)
+        if data and found[1] > pieces.end:
             # More than one answer carries: asked for again at once.
             continue
         try:
             await asyncio.wait_for(done.wait(), VIDEO_POLL_SECONDS)
         except asyncio.TimeoutError:
             pass
-    try:
-        with open(path, "rb") as f:
-            f.seek(offset)
-            while True:
-                data = f.read(pc_feed.MAX_VIDEO_CHUNK)
-                if not data:
-                    return
-                on_video(offset, data)
-                offset += len(data)
-    except FileNotFoundError:
-        return
+    return pieces.settle(path)
 
 
 class Sender:
@@ -394,12 +444,16 @@ async def render_async(
                 holder["sender"] = asyncio.ensure_future(sender.run_async(holder["task"]))
             if on_video is not None:
                 holder["done"] = asyncio.Event()
+                pieces = _Pieces(on_video)
                 tail = (
-                    _tail_remote(remote, os.path.abspath(path), on_video, holder["done"])
+                    _tail_remote(remote, os.path.abspath(path), pieces, holder["done"])
                     if remote is not None
-                    else _tail(path, on_video, holder["done"])
+                    else _tail(path, pieces, holder["done"])
                 )
                 holder["tail"] = asyncio.ensure_future(tail)
+                # The client told of the end once the last piece is handed on.
+                fuser.hold_end = True
+                holder["fuser"] = fuser
 
         fuser = Fuser(spool, on_first=start if live else None, events=events)
         result = await pc_simulation.run_async(
@@ -447,8 +501,10 @@ async def render_async(
                 await asyncio.wait_for(asyncio.shield(task), CLOSE_SECONDS)
             except BaseException:  # pylint: disable=broad-except
                 task.cancel()
-        if "done" in holder:
-            holder["done"].set()
+        try:
+            await _hand_on_the_rest(holder)
+        except BaseException as e:  # pylint: disable=broad-except
+            pc_logging.debug("The video could not be handed on to its end: %s" % e)
         sender = holder.get("sender")
         if sender is not None and not sender.done():
             sender.cancel()
@@ -562,6 +618,26 @@ async def _finish_live(holder):
     try:
         return await holder["task"]
     finally:
-        if "done" in holder:
-            holder["done"].set()
-            await holder["tail"]
+        await _hand_on_the_rest(holder)
+
+
+async def _hand_on_the_rest(holder) -> None:
+    """Once the renderer is over: what the video grew by to its end and what was rewritten in it, then the end - told last.
+
+    Once, whichever way the render ends: when the client is told the feed is
+    over, the copy it grew is the file the renderer closed, byte for byte, and
+    as large as the end says ('video_size').
+    """
+    if holder.get("handed"):
+        return
+    holder["handed"] = True
+    size = None
+    if "done" in holder:
+        holder["done"].set()
+        try:
+            size = await holder["tail"]
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("The video could not be handed on to its end: %s" % e)
+    fuser = holder.get("fuser")
+    if fuser is not None:
+        fuser.tell_end(**({"video_size": size} if size is not None else {}))

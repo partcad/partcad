@@ -734,6 +734,43 @@ def test_a_second_command_under_an_id_that_is_running_is_refused(http, tmp_path)
         thread.join(timeout=60)
 
 
+def test_stop_kills_the_command_running_under_its_id_and_it_answers_as_killed(http, tmp_path):
+    """W3: a command its caller no longer waits for is stopped, rather than run on to its end for nobody."""
+    url = http()
+    finished = {}
+    marker = tmp_path / "started"
+    sleeper = "import sys, time; open(sys.argv[1], 'w').close(); time.sleep(120)"
+
+    def execute():
+        finished["body"] = _call(
+            url,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "execute",
+                "params": {"command": ["python", "-c", sleeper, str(marker)], "live": {"id": IDENT}},
+            },
+        ).json()
+
+    running = threading.Thread(target=execute, daemon=True)
+    started = time.monotonic()
+    running.start()
+    deadline = time.monotonic() + 60
+    while not marker.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert marker.exists()
+    for live in (OTHER, None):
+        refused = _call(url, {"jsonrpc": "2.0", "id": 2, "method": "stop", "params": {"live": live}}).json()
+        assert refused["error"]["code"] == -32602
+    stopped = _call(url, {"jsonrpc": "2.0", "id": 3, "method": "stop", "params": {"live": IDENT}}).json()
+    assert stopped["result"] == {"stopped": True}
+    running.join(timeout=60)
+    assert finished["body"]["result"]["exit_code"] != 0
+    # Long before the two minutes it would have slept.
+    assert time.monotonic() - started < 60
+    assert not service._LIVE
+
+
 @pytest.mark.parametrize(
     "live, said",
     [

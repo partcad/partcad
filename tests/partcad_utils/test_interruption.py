@@ -73,3 +73,50 @@ def test_a_scope_is_interrupted_from_any_thread():
     thread.start()
     thread.join(5)
     assert seen.is_set()
+
+
+def _interrupted_while(coroutine, grace, after=0.1):
+    """What 'interruptible(coroutine, grace)' comes to when its scope is interrupted 'after' seconds in."""
+    import asyncio
+    import time
+
+    scope = interruption.Scope()
+
+    async def run():
+        asyncio.get_running_loop().call_later(after, scope.interrupt, "stopped")
+        started = time.monotonic()
+        try:
+            return await interruption.interruptible(coroutine, grace=grace), time.monotonic() - started
+        except interruption.Interrupted as e:
+            return e, time.monotonic() - started
+
+    with interruption.serving(scope):
+        return asyncio.run(run())
+
+
+def test_a_step_given_grace_that_finishes_within_it_is_answered_as_it_finished():
+    """What closes what stopped work made - a video of what ran - is let finish."""
+    import asyncio
+
+    async def closing():
+        await asyncio.sleep(0.5)
+        return "closed"
+
+    answer, took = _interrupted_while(closing(), grace=30)
+    assert answer == "closed" and took >= 0.5
+
+
+def test_a_step_given_grace_that_does_not_finish_is_cancelled_when_it_is_spent():
+    import asyncio
+
+    answer, took = _interrupted_while(asyncio.sleep(60), grace=0.4)
+    assert isinstance(answer, interruption.Interrupted) and answer.reason == "stopped"
+    assert 0.4 <= took < 30
+
+
+def test_a_step_given_no_grace_is_cancelled_at_once():
+    import asyncio
+
+    answer, took = _interrupted_while(asyncio.sleep(60), grace=None)
+    assert isinstance(answer, interruption.Interrupted)
+    assert took < 10

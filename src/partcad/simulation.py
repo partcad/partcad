@@ -94,7 +94,7 @@ import typing
 
 from partcad_utils import exported_names
 from partcad_utils import feed as pc_feed
-from partcad_utils import timeouts
+from partcad_utils import interruption, timeouts
 
 from . import cache_artifacts
 from . import feeds as pc_feeds
@@ -1731,15 +1731,22 @@ async def _run_plugin_async(
         # ('feeds.Run').
         extra.update(request_paths.live(runtime, collect=[feed.spool.path]))
     try:
-        running = runtime.run_async(
-            command,
-            shape_envelope.serialize(request),
-            session=session,
-            # Longer than the budget: the wrapper stops the run when the budget
-            # is spent and says so, which is the better report, and this is for
-            # the run it could not stop. 'communicate' kills the process tree.
-            timeout=budget + TIMEOUT_GRACE,
-            **extra,
+        # Stopped where it waits when the request it runs for is cancelled - by
+        # its client, or because the client went away: the plugin's process
+        # tree is killed (and, in a sandbox sent its files, the command in its
+        # container), and whoever listens to its feed is told the run is over.
+        # A run nobody waits for went on to its budget otherwise.
+        running = interruption.interruptible(
+            runtime.run_async(
+                command,
+                shape_envelope.serialize(request),
+                session=session,
+                # Longer than the budget: the wrapper stops the run when the budget
+                # is spent and says so, which is the better report, and this is for
+                # the run it could not stop. 'communicate' kills the process tree.
+                timeout=budget + TIMEOUT_GRACE,
+                **extra,
+            )
         )
         if feed is not None:
             # Taken out of the spool as it runs: live, and what ran is there

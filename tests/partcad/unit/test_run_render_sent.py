@@ -141,7 +141,7 @@ def test_the_video_is_read_out_as_it_grows_and_the_rest_here_once_it_is_back(tmp
     async def go():
         done = asyncio.Event()
         tail = asyncio.ensure_future(
-            run_render._tail_remote(sandbox, str(path), lambda o, d: pieces.append((o, d)), done)
+            run_render._tail_remote(sandbox, str(path), run_render._Pieces(lambda o, d: pieces.append((o, d))), done)
         )
         sandbox.video += b"0123456789"
         while sum(len(data) for _offset, data in pieces) < 10:
@@ -149,12 +149,15 @@ def test_the_video_is_read_out_as_it_grows_and_the_rest_here_once_it_is_back(tmp
         # Back with the answer: the header written again, and more after it.
         path.write_bytes(b"XX23456789abc")
         done.set()
-        await asyncio.wait_for(tail, 10)
+        return await asyncio.wait_for(tail, 10)
 
-    _run(go())
+    size = _run(go())
     # Asked by offset, in pieces of at most what one answer carries.
     assert pieces[:3] == [(0, b"0123"), (4, b"4567"), (8, b"89")]
-    assert pieces[3:] == [(10, b"abc")]
+    # Then, from the file that came back: the piece the encoder went back over,
+    # again where it was, and what follows (W2) - and how large it came to.
+    assert pieces[3:] == [(0, b"XX23"), (10, b"abc")]
+    assert size == 13
     assert {file for file, _offset in sandbox.tails} == {str(path)}
 
 
@@ -166,7 +169,7 @@ def test_a_video_that_never_grew_there_is_handed_on_whole_once_it_is_back(tmp_pa
     async def go():
         done = asyncio.Event()
         tail = asyncio.ensure_future(
-            run_render._tail_remote(sandbox, str(path), lambda o, d: pieces.append((o, d)), done)
+            run_render._tail_remote(sandbox, str(path), run_render._Pieces(lambda o, d: pieces.append((o, d))), done)
         )
         await asyncio.sleep(0.3)
         path.write_bytes(b"x" * (pc_feed.MAX_VIDEO_CHUNK + 1))

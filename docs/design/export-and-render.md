@@ -462,13 +462,25 @@ reason `timeouts` and `staging` are there.
   and the last state stay in the record. A render that misses a frame runs the simulation again, as any miss does.
 - *Events.* `live: true` on `qual.sim.render` asks for `feed_start` (the manifest), `feed_frame` (its number, its
   time and its poses, in the event), `feed_video` (a piece of the growing file, at most 256 KiB, at its offset) and
-  `feed_end` (how many frames, and the error of a run that failed), as `log` notifications marked the way the
+  `feed_end` (how many frames, the error of a run that failed or was stopped, and - last of all, where a video was
+  drawn beside the run - its name and `video_size`), as `log` notifications marked the way the
   timeout window's markers are, so an older client passes them over. A run served from the cache tells a live
   client nothing: there is no run to watch.
 - *The fuser beside the producer*, where the renderer shares this machine's files (`record_render.fuses_live`): VP8
   and VP9 are encoded with no frames held back and written to an unbuffered file (`video_encode`'s `live`), so the
   file grows as the run goes and is sent to the client as it grows. A run that fails, times out or is cancelled
-  leaves the video of what ran, and its error says how long that is. **Where the renderer is sent its files** - the
+  leaves the video of what ran, and its error says how long that is. A request that is cancelled - by its client, or
+  because the client went away - stops the run where it waits (`interruption.interruptible`: the plugin's process
+  tree is killed, and in a sandbox sent its files the container's service `stop`s the command by its id), and the
+  renderer, told the run is over, is given `feed.CLOSE_SECONDS` to draw what landed and close the file before it is
+  stopped too (review of stage 5, V3). **The client's copy is the file**: the muxer goes back over what it wrote (a
+  cluster's size, the header and the index once the file is closed), so once the renderer is over every piece sent
+  that the closed file no longer holds is sent again at its offset (`run_render._Pieces.settle`), the rest is read
+  to the end, and `feed_end` comes after all of it: when it arrives, what grew on the client is the renderer's file
+  byte for byte, cut to `video_size` - whether the run finished, failed, or was stopped halfway. While it grows, a
+  Matroska or WebM cluster is closed at least every `video_encode.LIVE_CLUSTER_MS` (half a second; FFmpeg writes a
+  cluster only once it is closed, five seconds by default), so what a client holds at any moment plays, with
+  PartCAD's own decoder, to within a second of what was drawn (V2). **Where the renderer is sent its files** - the
   `docker` sandbox in `upload` mode, the `remote` sandbox - it is sent the spool as it stands when it starts, and
   is live all the same (built after stage 5): `container_service` (protocol 7) answers `deliver` (files written
   whole, by plain name, into a directory the running command was sent) and `tail` (a file it writes, from an
@@ -479,9 +491,8 @@ reason `timeouts` and `staging` are there.
   answered: a holder of the service's token reaches neither a running command's other output directories - a
   record's, whose path is known - nor another caller's command (review of stage 5, V12). `run_render.Sender` sends each frame that lands after the renderer
   started, and the end last, into its spool there; `_tail_remote` reads the growing video out by offset and hands
-  it to the client as `feed_video`, then reads what the answer brought back past that. What grows on the client is
-  as long as the video, and the answer writes it whole over it (the encoder writes its header again once it knows
-  the length), as next door. A service older than 7 - `partcad-service-remote-docker` is installed on its own - and
+  it to the client as `feed_video`, then settles what the answer brought back as next door, so the client's copy is
+  the file there too. A service older than 7 - `partcad-service-remote-docker` is installed on its own - and
   a container of the implementation's own still draw it once the run is over, from the same frames.
 - Found on the way: each feed event crossed `logging`, where Sentry's integration took every one as a CRITICAL
   record and serialised it - some 10 ms a frame, 17 s for a minute's run. The events go to the forwarding hook

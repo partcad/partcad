@@ -22,6 +22,7 @@ import time
 import warnings
 from typing import TYPE_CHECKING, Optional
 
+from partcad_utils import feed as pc_feed
 from partcad_utils import interruption
 from partcad_utils import parameters as pc_parameters
 from partcad_utils import timeouts
@@ -3080,9 +3081,13 @@ class Shape(ShapeConfiguration):
             # superseded: the sandbox's process tree is killed, and nothing is
             # written after - an exact projection runs for minutes, and every
             # request behind it waited for a file nobody wanted.
+            # A video drawn as a run lands is the one thing given time to finish:
+            # the run is stopped at once and told over, and this draws what
+            # landed and closes the file, which is the video of what ran.
+            closing = pc_feed.CLOSE_SECONDS if not together and outputs[0].request.get("poses_live") else None
             with window:
                 exitcode, response_serialized, errors = await interruption.interruptible(
-                    runtime.run_async(command, request_serialized, **extra)
+                    runtime.run_async(command, request_serialized, **extra), grace=closing
                 )
             if exitcode != 0 and len(errors) == 0:
                 errors = command_failure(command, exitcode)

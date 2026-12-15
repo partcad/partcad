@@ -94,6 +94,9 @@ def pose(k):
 def process(path, request):
     with open(os.environ["PC_TEST_RUNS"], "a") as f:
         f.write("run\\n")
+    if os.environ.get("PC_TEST_PIDFILE"):
+        with open(os.environ["PC_TEST_PIDFILE"], "w") as f:
+            f.write(str(os.getpid()))
     producer = feed.Producer(request)
     producer.manifest(["subject"], [{"kind": "plane", "origin": [0, 0, -20], "normal": [0, 0, 1]}])
     steps = int(request.get("steps", 25))
@@ -300,21 +303,26 @@ def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed
     assert answer["failed"] == []
     events = _feed(client)
     kinds = [event["kind"] for event in events]
-    # The start before anything, the end once and after the last frame - and
-    # the video goes on growing past it while what landed is drawn.
+    # The start before anything, the end once and last of all: after the last
+    # frame, and after the last piece of the video drawn beside the run.
     assert kinds[0] == feed.START_EVENT and kinds.count(feed.END_EVENT) == 1
     end = kinds.index(feed.END_EVENT)
-    assert feed.FRAME_EVENT not in kinds[end:]
+    assert end == len(kinds) - 1
     frames = [event for event in events if event["kind"] == feed.FRAME_EVENT]
     assert [event["index"] for event in frames] == list(range(26))
     assert frames[10]["bodies"]["subject"]["pos"][2] == pytest.approx(-4.0)
     assert {event["simulation"] for event in events} == {"falls"}
     assert events[end]["frames"] == 26 and events[end]["error"] is None
-    # The video drawn beside the run grew on the client as it went: piece by
-    # piece, each where the last one ended, under the name the answer carries.
+    # The video drawn beside the run grew on the client as it went, under the
+    # name the answer carries: piece by piece, never past where the last one
+    # ended - and some again, where the muxer went back over what it wrote.
     pieces = [event for event in events if event["kind"] == feed.VIDEO_EVENT]
     assert pieces and pieces[0]["offset"] == 0
-    assert all(b["offset"] == a["offset"] + len(base64.b64decode(a["data"])) for a, b in zip(pieces, pieces[1:]))
+    reach = 0
+    for piece in pieces:
+        assert piece["offset"] <= reach
+        reach = max(reach, piece["offset"] + len(base64.b64decode(piece["data"])))
+    assert any(b["offset"] < a["offset"] + len(base64.b64decode(a["data"])) for a, b in zip(pieces, pieces[1:]))
     out = tmp_path / "out"
     out.mkdir()
     growing = exported.Growing(str(out))
@@ -323,9 +331,10 @@ def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed
     growing.close()
     name = answer["exports"][0]["stem"] + ".webm"
     assert pieces[0]["name"] == name
-    assert (out / name).stat().st_size == pieces[-1]["offset"] + len(base64.b64decode(pieces[-1]["data"]))
-    # And the answer writes it whole over what grew.
-    exported.write_renders(answer, str(out))
+    # When the end arrives, what grew is the answer's file, byte for byte (W2).
+    whole = answer["exports"][0]["files"][0]["content"]
+    assert events[end]["name"] == name and events[end]["video_size"] == len(whole)
+    assert (out / name).read_bytes() == whole
     assert video_encode.discover(str(out / name))["width"] == 160
     # A client that knows nothing of them passes them over, saying nothing.
     for event in events:
@@ -537,11 +546,10 @@ def test_in_a_sandbox_sent_its_files_the_video_grows_on_the_client_while_the_run
     assert [event["index"] for event in frames] == list(range(26))
     pieces = [event for event in events if event["kind"] == feed.VIDEO_EVENT]
     assert pieces[0]["offset"] == 0
-    assert all(b["offset"] == a["offset"] + len(base64.b64decode(a["data"])) for a, b in zip(pieces, pieces[1:]))
-    # What grew on the client is as long as the video the answer carries: read
-    # out of the sandbox while it ran, and here once it was back. Not the same
-    # bytes - the encoder writes the header again once it knows the length - so
-    # the answer writes it whole over what grew, as it does next door.
+    assert kinds[-1] == feed.END_EVENT
+    # What grew on the client is the video the answer carries, byte for byte:
+    # read out of the sandbox while it ran, the rest here once it was back, and
+    # what the encoder went back over sent again where it was (W2).
     out = tmp_path / "out"
     out.mkdir()
     growing = exported.Growing(str(out))
@@ -550,9 +558,7 @@ def test_in_a_sandbox_sent_its_files_the_video_grows_on_the_client_while_the_run
     growing.close()
     name = answer["exports"][0]["stem"] + ".webm"
     whole = answer["exports"][0]["files"][0]["content"]
-    assert (out / name).stat().st_size == pieces[-1]["offset"] + len(base64.b64decode(pieces[-1]["data"]))
-    assert (out / name).stat().st_size == len(whole)
-    exported.write_renders(answer, str(out))
+    assert (out / name).read_bytes() == whole
     found = video_encode.discover(str(out / name))
     assert found["width"] == 160 and abs(found["duration"] - 26 / 25.0) < 0.1
     # Sent in and read out while the renderer ran - the end last of all.
@@ -564,7 +570,7 @@ def test_in_a_sandbox_sent_its_files_the_video_grows_on_the_client_while_the_run
     # run its spool for 'collect', the renderer the spool it reads for
     # 'deliver' and its video for 'tail' - each under an id of its own, which
     # every such call carried.
-    run, render = [live for live in uploading.declared if live]
+    run, render = [live for live in uploading.declared if live and (live["collect"] or live["deliver"] or live["tail"])]
     assert len(run["collect"]) == 1 and run["deliver"] == [] and run["tail"] == []
     assert render["collect"] == [] and len(render["deliver"]) == 1 and len(render["tail"]) == 1
     assert render["tail"][0].endswith(".webm") and run["id"] != render["id"]
@@ -628,3 +634,78 @@ def test_a_style_a_render_section_gives_a_picture_of_a_frame_is_said_by_the_pict
         "'style: lines' is not read by a picture of a run drawn from its poses, which is drawn shaded"
     ]
     assert render_run._frame_size({"style": "shaded", "width": 300}) == (300, render_run.FRAME_SIZE[1])
+
+
+def test_a_render_stopped_halfway_stops_the_run_closes_the_video_of_what_ran_and_says_so_last(
+    fed, client, tmp_path, monkeypatch
+):
+    """W3 and W2, with the client stopping halfway: its request cancelled once a piece of the video reached it.
+
+    The run is stopped at once - its plugin killed where it waits - and told
+    over; the renderer is given the time to draw what landed and close the
+    file; and the end comes last, when what grew on the client is that file,
+    byte for byte, and plays for as long as what ran.
+    """
+    import threading
+    import time
+
+    import psutil
+
+    from partcad import records
+    from partcad_utils import feed, interruption
+
+    session, _runs_file = fed
+    monkeypatch.setattr(session.partcad_ctx, "get_python_runtime", lambda *a, **k: feed_fixtures._KillingHostRuntime())
+    # The plugin waits a minute after frame 8 for a gate nobody opens.
+    monkeypatch.setenv("PC_TEST_GATE", str(tmp_path / "never"))
+    pidfile = tmp_path / "plugin.pid"
+    monkeypatch.setenv("PC_TEST_PIDFILE", str(pidfile))
+    closed = {}
+    remove = records.remove_staging
+
+    def keeping(directory):
+        # The file the renderer closed, as it was when the request let go of it.
+        for name in os.listdir(str(directory)):
+            if name.endswith(".webm"):
+                with open(os.path.join(str(directory), name), "rb") as f:
+                    closed["bytes"] = f.read()
+        return remove(directory)
+
+    monkeypatch.setattr(records, "remove_staging", keeping)
+    scope = interruption.Scope()
+
+    def stop_on_the_first_piece():
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if any(event.get("kind") == feed.VIDEO_EVENT for event in list(client)):
+                scope.interrupt("the client stopped")
+                return
+            time.sleep(0.02)
+
+    watcher = threading.Thread(target=stop_on_the_first_piece, daemon=True)
+    watcher.start()
+    started = time.monotonic()
+    with interruption.serving(scope):
+        with pytest.raises(interruption.Interrupted):
+            _render(session, format="webm", size="160x120", live=True)
+    watcher.join(timeout=5)
+    assert time.monotonic() - started < 50
+    pid = int(pidfile.read_text())
+    assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+
+    events = _feed(client)
+    kinds = [event["kind"] for event in events]
+    assert kinds.count(feed.END_EVENT) == 1 and kinds[-1] == feed.END_EVENT
+    end = events[-1]
+    assert end["error"] and end["frames"] == 9
+    out = tmp_path / "out"
+    out.mkdir()
+    growing = exported.Growing(str(out))
+    for event in events:
+        growing.event("log", event)
+    growing.close()
+    grown = (out / end["name"]).read_bytes()
+    assert len(grown) == end["video_size"] and grown == closed["bytes"]
+    # The video of what ran: the nine frames that landed, at 25 a second.
+    found = video_encode.discover(str(out / end["name"]))
+    assert found["width"] == 160 and abs(found["duration"] - 9 / 25.0) < 0.1

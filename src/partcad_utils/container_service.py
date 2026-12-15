@@ -121,6 +121,12 @@ writes as it goes -- a video drawn from a feed's frames as they land
 (`partcad.run_render`): the frames that land after it started reach it, and the
 video it writes leaves the container as it grows rather than once it is over.
 
+And `stop`, ``{"live": <id>}``: the command running under that id is killed --
+its caller no longer waits for it, its request cancelled or its client gone --
+and answers as a killed command does; asked before it has started, it is killed
+as it starts. Every command PartCAD sends here carries an id for this, whether or
+not it declares anything else.
+
 What can be run is the allowlist: ``PC_CONTAINER_ALLOWED_COMMANDS``, a JSON object
 mapping a name to an absolute path -- or to ``null``, meaning "whatever that name
 resolves to on this container's PATH", for an application whose install
@@ -173,8 +179,8 @@ from socketserver import ThreadingMixIn
 # PATH and rewrites `cwd`; 3 holds a `lock` around a command; 4 takes `env` and
 # answers `which`; 5 speaks frames, keeps a store, and answers `missing`; 6
 # answers `collect` while an `execute` is still running; 7 answers `deliver` and
-# `tail` while it runs. All three reach only what the `execute` declared `live`,
-# under the id its caller gave it.
+# `tail` while it runs, and `stop`s it. All of them reach only what the `execute`
+# declared `live`, under the id its caller gave it.
 #
 # A container always runs the release of the PartCAD that started it, so
 # nothing PartCAD starts needs to ask. `partcad-service-remote-docker` reports
@@ -1513,6 +1519,10 @@ class _Live(object):
         self.collect = {}
         self.deliver = {}
         self.tail = {}
+        # The command's process once it is started, and whether `stop` asked
+        # for it before it was: both under the guard.
+        self.process = None
+        self.stopped = False
 
     def close(self):
         held = list(self.collect.values()) + list(self.deliver.values()) + [h for h, _ in self.tail.values()]
@@ -1720,6 +1730,35 @@ def handle_tail(file, offset=0, live=None, frames=False):
     return {"data": base64.b64encode(data).decode("ascii"), "size": size}
 
 
+def handle_stop(live):
+    """Stop the command running under the id ``live``: killed now, and answered as a command that was killed is.
+
+    What a caller asks of a command it no longer waits for - a request
+    cancelled, its client gone - which would otherwise run on to its end for
+    nobody. Asked before it has started, it is killed as it starts. Answers
+    ``{"stopped": true}``.
+    """
+    if not isinstance(live, str) or not live:
+        raise ExecuteError(-32602, "live must be the id a running command was given")
+    with _RUNNING_GUARD:
+        entry = _LIVE.get(live)
+        if entry is None:
+            raise ExecuteError(-32602, "No command running here was given that id")
+        entry.stopped = True
+        process = entry.process
+    if process is not None:
+        _stop(process)
+    return {"stopped": True}
+
+
+def _stop(process):
+    """Kill a command `stop` asked to stop: what it started that still holds its output goes as it is answered (`communicate`)."""
+    try:
+        process.kill()
+    except OSError:
+        pass
+
+
 def handle_collect(directory, live=None, frames=False):
     """What appeared in the directory ``directory`` the running command ``live`` declared for `collect`: handed over and removed.
 
@@ -1885,6 +1924,12 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried, liv
             )
         except OSError as e:
             raise ExecuteError(-32000, "Execution error: %s" % e)
+        if declared is not None:
+            with _RUNNING_GUARD:
+                declared.process = process
+                stopped = declared.stopped
+            if stopped:
+                _stop(process)
         # Over when the command is, rather than when the last process holding
         # its output lets go: a command that died here left the request open
         # for good, and the lock on the environment with it (see `communicate`).
@@ -1985,7 +2030,7 @@ def dispatch(payload, frames=False, store=None):
     request_id = payload.get("id") if isinstance(payload, dict) else None
     if not isinstance(payload, dict) or payload.get("method") is None:
         return {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32600, "message": "Invalid request"}}
-    if payload["method"] not in ("execute", "which", "missing", "collect", "deliver", "tail"):
+    if payload["method"] not in ("execute", "which", "missing", "collect", "deliver", "tail", "stop"):
         return {
             "jsonrpc": "2.0",
             "id": request_id,
@@ -2005,6 +2050,8 @@ def dispatch(payload, frames=False, store=None):
             result = handle_deliver(params.get("directory"), params.get("files"), params.get("live"), frames=frames)
         elif payload["method"] == "tail":
             result = handle_tail(params.get("file"), params.get("offset", 0), params.get("live"), frames=frames)
+        elif payload["method"] == "stop":
+            result = handle_stop(params.get("live"))
         elif frames:
             result = handle_execute_frames(
                 store=store, **dict((key, params[key]) for key in _FRAME_PARAMS if key in params)
