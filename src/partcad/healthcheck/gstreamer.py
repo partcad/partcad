@@ -6,7 +6,9 @@
 """Whether this machine can encode the videos '//builtin/render' writes.
 
 The video file types ('mp4', 'mov', 'webm', ...) draw their frames in the
-sandbox and hand them to GStreamer, which pip cannot install. Where the 'docker'
+sandbox and hand them to GStreamer, which pip cannot install - or, where there is
+none, to FFmpeg, which writes the same videos without text, a logo, filters or
+sound ('video_encode.backend'). Where the 'docker'
 or 'remote' sandbox renders, they run in PartCAD's GStreamer image and nothing
 is needed here; in any other sandbox it is the machine's own 'gst-launch-1.0' -
 even on a machine with Docker running, when its owner chose that sandbox.
@@ -83,7 +85,21 @@ class GStreamerCheck(HealthCheckTest):
         encode = _video_encode()
         launcher = encode.find_tool(encode.LAUNCH)
         if launcher is None:
-            self.findings.append(encode.MISSING % (encode.LAUNCH, encode.ENV_VAR))
+            # Videos are still written - by FFmpeg, the 'imageio-ffmpeg' wheel
+            # the sandbox installs or one this machine has - but without what
+            # only GStreamer adds (see 'video_encode.backend').
+            self.findings.append(
+                "%s Without it a video is encoded by FFmpeg%s, and one asking for text, a logo, filters or a "
+                "soundtrack is refused."
+                % (
+                    encode.MISSING % (encode.LAUNCH, encode.ENV_VAR),
+                    (
+                        " (%s)" % encode.find_ffmpeg()
+                        if encode.find_ffmpeg()
+                        else " (the 'imageio-ffmpeg' wheel the sandbox installs)"
+                    ),
+                )
+            )
             return HealthCheckReport(self.name, self.findings, False)
         # The discoverer reads back where an appended video's turn stopped, and
         # Debian packages it apart from 'gst-launch-1.0' (plugins-base-apps).

@@ -8,8 +8,8 @@
 A video of the object turning, as it turns in the Digital Thread's 3D view with
 Animate ticked: turning about its middle at a speed of its own about each axis -
 about the vertical, at the IDE's thirty degrees a second, unless told otherwise
-- and encoded by GStreamer into whichever container the file type names
-('video_encode.py').
+- and encoded into whichever container the file type names, by GStreamer, or by
+FFmpeg where there is no GStreamer ('video_encode.py').
 
 Every frame is a picture 'render_raster.py' draws in its shaded style - the
 same code, from the same fields, as 'pc render -t png --style shaded' - turned
@@ -505,9 +505,9 @@ def _process(path, request):
     shaded = render_raster.Shaded(picture, width, height)
     start = shaded.turn
 
-    # GStreamer is asked for before anything is drawn: a machine without it
-    # should hear so at once, not after minutes of frames.
-    video_encode.launcher()
+    # The encoder is asked for before anything is drawn: a machine with neither
+    # GStreamer nor FFmpeg should hear so at once, not after minutes of frames.
+    video_encode.backend()
     video_codec = video_encode.codec_for(container, request.get("codec"), "video")
 
     # What is being appended to, if anything, and where its turn stopped.
@@ -583,7 +583,9 @@ def _process(path, request):
             audio_path = os.path.join(work, "sound.wav")
             video_encode.write_wav(audio_path, np.concatenate(parts))
 
-        pipeline = video_encode.Pipeline(
+        # GStreamer's, or FFmpeg's where there is no GStreamer: the same frames
+        # and options, and what only GStreamer adds refused by name there.
+        pipeline = video_encode.pipeline(
             partial,
             container,
             width,

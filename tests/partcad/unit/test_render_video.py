@@ -314,6 +314,7 @@ def test_the_healthcheck_wants_a_local_gstreamer_for_a_host_sandbox(monkeypatch)
         ENV_VAR=video_encode.ENV_VAR,
         MISSING=video_encode.MISSING,
         find_tool=lambda name: None,
+        find_ffmpeg=lambda: None,
     )
     monkeypatch.setattr(gstreamer, "_video_encode", lambda: encode)
     monkeypatch.setattr(gstreamer.pc_runtime, "docker_enabled", lambda: True)
@@ -322,6 +323,9 @@ def test_the_healthcheck_wants_a_local_gstreamer_for_a_host_sandbox(monkeypatch)
     check = gstreamer.GStreamerCheck()
     check.test()
     assert len(check.findings) == 1 and video_encode.LAUNCH in check.findings[0]
+    # And what is written without it: the same videos, by FFmpeg, short of what only GStreamer adds.
+    assert "encoded by FFmpeg (the 'imageio-ffmpeg' wheel the sandbox installs)" in check.findings[0]
+    assert "text, a logo, filters or a soundtrack is refused" in check.findings[0]
 
     # Nothing declared: Docker is what PartCAD picks, and it has the image.
     monkeypatch.setattr(gstreamer.user_config, "_python_sandbox_declared", False)
@@ -1167,12 +1171,29 @@ def test_a_soundtrack_is_cut_to_the_video(tmp_path):
 
 
 def test_without_gstreamer_nothing_is_drawn(monkeypatch, tmp_path):
-    """A machine without GStreamer hears so before any frame is drawn, and how to get it."""
+    """A machine with neither GStreamer nor FFmpeg hears so before any frame is drawn, and how to get either.
+
+    One with FFmpeg alone encodes with it (see 'video_encode.backend'), which
+    'test_record_render_scripts.py' holds the encoders to.
+    """
     monkeypatch.setattr(video_encode, "find_tool", lambda name=None, environ=None: None)
-    monkeypatch.setattr(raster_scene, "Scene", lambda *args, **kwargs: pytest.fail("drew without GStreamer"))
+    monkeypatch.setattr(video_encode, "find_ffmpeg", lambda environ=None: None)
+    monkeypatch.delenv(video_encode.ENCODER_VAR, raising=False)
+    monkeypatch.setattr(raster_scene, "Scene", lambda *args, **kwargs: pytest.fail("drew without an encoder"))
     result = render_video.process(str(tmp_path / "x.mp4"), {"wrapped": None, "container_format": "mp4"})
     assert not result["success"]
-    assert "GStreamer is not installed" in result["exception"] and "gstreamer1.0-plugins-good" in result["exception"]
+    assert "Neither GStreamer nor FFmpeg" in result["exception"]
+    assert "gstreamer1.0-plugins-good" in result["exception"] and "imageio-ffmpeg" in result["exception"]
+
+
+def test_with_ffmpeg_alone_a_video_asking_for_text_is_refused_by_name(monkeypatch, tmp_path):
+    """What only GStreamer adds is refused on a machine that has FFmpeg alone, rather than written without it."""
+    monkeypatch.setattr(video_encode, "find_tool", lambda name=None, environ=None: None)
+    monkeypatch.setattr(video_encode, "find_ffmpeg", lambda environ=None: "/usr/bin/ffmpeg")
+    monkeypatch.delenv(video_encode.ENCODER_VAR, raising=False)
+    with pytest.raises(video_encode.GStreamerError) as e:
+        video_encode.pipeline(str(tmp_path / "x.mp4"), "mp4", 64, 64, 25, video=[["textoverlay"]], sources=[["x"]])
+    assert "text over the picture" in str(e.value) and "install GStreamer" in str(e.value)
 
 
 def test_the_encoder_imports_where_a_frozen_bundle_does():

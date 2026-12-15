@@ -3,7 +3,7 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""Turning frames into a video file, with GStreamer.
+"""Turning frames into a video file, with GStreamer - or FFmpeg, where GStreamer is missing.
 
 'render_video.py' draws the frames; everything after that - the codec, the
 container, the text over the picture, the logo in its corner, the music under it,
@@ -21,6 +21,15 @@ Which elements this machine's GStreamer has is asked of it ('has_element'), and
 each codec names the encoders that can write it in order of preference, so that
 a GStreamer without x264 (a build that leaves out the GPL plugins) still writes
 H.264 with OpenH264.
+
+A machine with no GStreamer - and no Docker to run PartCAD's image in - encodes
+with FFmpeg instead ('backend'): the 'ffmpeg' of the 'imageio-ffmpeg' wheel,
+which a sandbox installs with pip, or one 'PC_FFMPEG' names or the PATH holds.
+It is handed the same frames with the same options and writes the same
+containers ('FFmpegPipeline'); what it does not do is what GStreamer adds on
+the way - text over the picture, a logo, filters and a soundtrack - which a
+video asking for any of them is refused, by name, without GStreamer.
+'PC_VIDEO_ENCODER' ('gstreamer' or 'ffmpeg') picks one where both are there.
 
 Nothing here imports anything but the standard library, and numpy where frames
 and samples are handled: it is tested without the CAD stack, and 'pc
@@ -48,6 +57,15 @@ DISCOVERER = "gst-discoverer-1.0"
 # the directory holding it. For a machine with GStreamer somewhere none of the
 # places below are.
 ENV_VAR = "PC_GSTREAMER"
+
+# Which of the two encoders to use where both are there: 'gstreamer' or 'ffmpeg'.
+# Unset, GStreamer where it is found and FFmpeg where it is not ('backend').
+ENCODER_VAR = "PC_VIDEO_ENCODER"
+BACKENDS = ("gstreamer", "ffmpeg")
+
+# Where to find FFmpeg before the 'imageio-ffmpeg' wheel and the PATH: a path to
+# 'ffmpeg' or to the directory holding it.
+FFMPEG_VAR = "PC_FFMPEG"
 
 # Where the official installers put the tools, for a GStreamer that is installed
 # but not on the PATH - which on macOS and Windows is the usual case.
@@ -483,11 +501,15 @@ def read_state(path, text=""):
 
 
 def discover(path):
-    """What GStreamer finds in the video at 'path': '{duration, video, audio, text}'.
+    """What GStreamer finds in the video at 'path': '{duration, video, audio, text, width, height}'.
 
-    'duration' in seconds, whether it has a video and an audio stream, and the
-    whole of what the discoverer printed - the tags among it - for 'parse_state'.
+    'duration' in seconds, whether it has a video and an audio stream, the
+    whole of what the discoverer printed - the tags among it - for
+    'parse_state', and the size of its frames (None where it says none). Asked
+    of FFmpeg where that is the encoder ('backend'), with the same answer.
     """
+    if backend() == "ffmpeg":
+        return _ffmpeg_discover(path)
     tool = find_tool(DISCOVERER)
     if not tool:
         raise GStreamerError(MISSING % (DISCOVERER, ENV_VAR))
@@ -502,11 +524,15 @@ def discover(path):
     match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", text)
     if match:
         duration = int(match.group(1)) * 3600 + int(match.group(2)) * 60 + float(match.group(3))
+    width = re.search(r"^\s*Width:\s*(\d+)", text, re.MULTILINE)
+    height = re.search(r"^\s*Height:\s*(\d+)", text, re.MULTILINE)
     return {
         "duration": duration,
         "video": bool(re.search(r"^\s*video #\d+", text, re.MULTILINE)),
         "audio": bool(re.search(r"^\s*audio #\d+", text, re.MULTILINE)),
         "text": text,
+        "width": int(width.group(1)) if width else None,
+        "height": int(height.group(1)) if height else None,
     }
 
 
@@ -731,9 +757,16 @@ class Pipeline:
         self.tags = dict(tags or {})
         self.threads = threads
 
+    # Which encoder writes the file: see 'backend'.
+    backend = "gstreamer"
+
     @property
     def frame_bytes(self):
         return self.width * self.height * 3
+
+    def plane_strides(self):
+        """'rawvideoparse''s row length, in bytes: a frame's rows as they are written, packed."""
+        return 'plane-strides="<%d>"' % (self.width * 3)
 
     def framerate(self):
         """The frame rate as GStreamer's fraction."""
@@ -763,6 +796,11 @@ class Pipeline:
             "width=%d" % self.width,
             "height=%d" % self.height,
             "format=rgb",
+            # Rows packed, as the frames are written: 'rawvideoparse' takes a
+            # row of RGB to be padded to four bytes, and every row of a frame
+            # whose width times three is not a multiple of four - 854 pixels,
+            # 480p's - started two bytes later than the one above it.
+            self.plane_strides(),
             "framerate=%s" % self.framerate(),
             "!",
             "videoconvert",
@@ -809,6 +847,7 @@ class Pipeline:
                 "width=%d" % self.width,
                 "height=%d" % self.height,
                 "format=rgb",
+                self.plane_strides(),
                 "framerate=%s" % self.framerate(),
                 "!",
                 "videoconvert",
@@ -1079,6 +1118,11 @@ def frames_in(duration, fps):
     return max(1, int(round(duration * float(fps))))
 
 
+def row_stride(width):
+    """How many bytes a row of 'width' RGB pixels takes in a GStreamer buffer: three a pixel, up to a multiple of four."""
+    return (int(width) * 3 + 3) // 4 * 4
+
+
 def decode_frames(path, width, height, fps, limit=None, duration=None):
     """The frames of the video at 'path', as (height, width, 3) uint8 arrays, one at a time.
 
@@ -1092,6 +1136,10 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
     between two of them.
     """
     import numpy as np
+
+    if backend() == "ffmpeg":
+        yield from _ffmpeg_frames(path, width, height, fps, limit=limit, duration=duration)
+        return
 
     # The frame rate converter ('videorate') also repeats a frame once more at
     # the end of a stream whose end nothing stated - which is how the Matroska
@@ -1130,7 +1178,11 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
         "fdsink",
         "fd=1",
     ]
-    size = width * height * 3
+    # GStreamer pads every row of RGB to four bytes ('Pipeline.plane_strides'
+    # says the same of what it is written), so a row is read whole and its
+    # padding dropped: read packed, an 854-pixel frame came back sheared.
+    stride = row_stride(width)
+    size = stride * height
     with tempfile.TemporaryFile() as errors:
         process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
         count = 0
@@ -1142,7 +1194,8 @@ def decode_frames(path, width, height, fps, limit=None, duration=None):
                     ended = True
                     break
                 count += 1
-                yield np.frombuffer(data, dtype=np.uint8).reshape(height, width, 3)
+                rows = np.frombuffer(data, dtype=np.uint8).reshape(height, stride)
+                yield np.ascontiguousarray(rows[:, : width * 3]).reshape(height, width, 3)
         finally:
             # Stopped when it is still writing once there are as many frames
             # as were wanted - the one past the end above, typically - or once
@@ -1368,3 +1421,329 @@ def write_comments(path, comments):
         os.remove(rewritten)
         raise GStreamerError("'%s' has no Theora comment header to write the video's comments into" % path)
     os.replace(rewritten, path)
+
+
+# ---------------------------------------------------------------------------
+# FFmpeg, where there is no GStreamer
+# ---------------------------------------------------------------------------
+#
+# The plain case - frames to a file, a file back to frames - with the 'ffmpeg'
+# of the 'imageio-ffmpeg' wheel the simulation plugins already use, so that a
+# machine with neither GStreamer nor Docker still gets a video (see
+# docs/design/export-and-render.md, 13). Every container and codec GStreamer
+# writes here, FFmpeg writes too, from the same quality and preset.
+
+# Each codec's encoder in FFmpeg, and the pixel format it is handed.
+FFMPEG_CODECS = {
+    "h264": ("libx264", "yuv420p"),
+    "h265": ("libx265", "yuv420p"),
+    "vp9": ("libvpx-vp9", "yuv420p"),
+    "vp8": ("libvpx", "yuv420p"),
+    "theora": ("libtheora", "yuv420p"),
+    "wmv2": ("wmv2", "yuv420p"),
+    "mjpeg": ("mjpeg", "yuvj420p"),
+    "mpeg4": ("mpeg4", "yuv420p"),
+}
+
+# Each container as FFmpeg names its muxer.
+FFMPEG_MUXERS = {
+    "mp4": "mp4",
+    "mov": "mov",
+    "mkv": "matroska",
+    "webm": "webm",
+    "avi": "avi",
+    "asf": "asf",
+    "ogg": "ogg",
+}
+
+FFMPEG_MISSING = (
+    "Neither GStreamer nor FFmpeg is where this video is rendered: GStreamer's '%s' was not found on the PATH, in "
+    "'%s', or where its installers put it, and FFmpeg was not found where '%s' says, in the 'imageio-ffmpeg' "
+    "package, or on the PATH. Install either - GStreamer with its 'good', 'bad', 'ugly' and 'libav' plugins (on "
+    "Debian and Ubuntu: apt install gstreamer1.0-tools gstreamer1.0-plugins-base-apps gstreamer1.0-plugins-good "
+    "gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x), or 'pip install "
+    "imageio-ffmpeg' - or render in the 'docker' or 'remote' sandbox, where the video file types run in "
+    "PartCAD's GStreamer image."
+)
+
+
+def find_ffmpeg(environ=None):
+    """The path of an 'ffmpeg', or None: where 'PC_FFMPEG' says, the 'imageio-ffmpeg' wheel's, or the PATH's."""
+    environ = os.environ if environ is None else environ
+    configured = (environ.get(FFMPEG_VAR) or "").strip()
+    if configured:
+        found = shutil.which("ffmpeg", path=configured) if os.path.isdir(configured) else shutil.which(configured)
+        if found:
+            return found
+    try:
+        import imageio_ffmpeg
+
+        found = imageio_ffmpeg.get_ffmpeg_exe()
+        if found and os.path.isfile(found):
+            return found
+    except Exception:  # pylint: disable=broad-except
+        # Not installed, or installed without its binary: the PATH is next.
+        pass
+    return shutil.which("ffmpeg", path=environ.get("PATH"))
+
+
+def backend(environ=None):
+    """Which encoder this machine writes videos with: 'gstreamer', or 'ffmpeg' where GStreamer is missing.
+
+    'PC_VIDEO_ENCODER' picks one, and is held to it: a machine told to use one it
+    does not have is told so. GStreamerError, naming both, where there is neither.
+    """
+    environ = os.environ if environ is None else environ
+    chosen = (environ.get(ENCODER_VAR) or "").strip().lower()
+    if chosen and chosen not in BACKENDS:
+        raise GStreamerError("'%s' is one of %s, not %r" % (ENCODER_VAR, ", ".join(BACKENDS), chosen))
+    if chosen == "ffmpeg":
+        if not find_ffmpeg(environ):
+            raise GStreamerError(FFMPEG_MISSING % (LAUNCH, ENV_VAR, FFMPEG_VAR))
+        return "ffmpeg"
+    if chosen == "gstreamer" or find_tool(LAUNCH, environ):
+        if not find_tool(LAUNCH, environ):
+            raise GStreamerError(MISSING % (LAUNCH, ENV_VAR))
+        return "gstreamer"
+    if find_ffmpeg(environ):
+        return "ffmpeg"
+    raise GStreamerError(FFMPEG_MISSING % (LAUNCH, ENV_VAR, FFMPEG_VAR))
+
+
+def ffmpeg():
+    """FFmpeg's path, or GStreamerError saying how to get one."""
+    found = find_ffmpeg()
+    if not found:
+        raise GStreamerError(FFMPEG_MISSING % (LAUNCH, ENV_VAR, FFMPEG_VAR))
+    return found
+
+
+# What only GStreamer adds to a video on the way, by the 'Pipeline' argument it is.
+GSTREAMER_ONLY = (("video", "text over the picture, a logo or a filter"), ("sources", "text over the picture"))
+
+
+def pipeline(output, container, width, height, fps, **options):
+    """What writes a video of 'container' at 'output': a GStreamer 'Pipeline', or an 'FFmpegPipeline' (see 'backend').
+
+    The same arguments either way. FFmpeg refuses what only GStreamer does -
+    text, a logo, a filter or a soundtrack - by name, rather than writing a
+    video without it.
+    """
+    if backend() == "gstreamer":
+        return Pipeline(output, container, width, height, fps, **options)
+    asked = [what for key, what in GSTREAMER_ONLY if options.get(key)]
+    if options.get("audio"):
+        asked.append("a soundtrack")
+    if asked:
+        raise GStreamerError(
+            "This video asks for %s, which only GStreamer adds, and this machine has FFmpeg alone: install GStreamer "
+            "(see '%s'), or ask for the video without %s" % (asked[0], ENV_VAR, "it" if len(asked) == 1 else "them")
+        )
+    for key in ("video", "sources", "audio", "audio_codec", "audio_bitrate"):
+        options.pop(key, None)
+    return FFmpegPipeline(output, container, width, height, fps, **options)
+
+
+class FFmpegPipeline(Pipeline):
+    """'Pipeline' written by FFmpeg: raw frames in on standard input, a video file out.
+
+    The frames, the container, the codec, the preset, the quality and the tags
+    are GStreamer's pipeline's own; the frames to put first ('prefix') are
+    written ahead of the new ones on the same input, since nothing here draws on
+    the new frames alone.
+    """
+
+    backend = "ffmpeg"
+
+    def __init__(
+        self,
+        output,
+        container,
+        width,
+        height,
+        fps,
+        video_codec=None,
+        preset=DEFAULT_PRESET,
+        quality=None,
+        bitrate=None,
+        prefix=False,
+        tags=None,
+        threads=0,
+    ):
+        super().__init__(
+            output,
+            container,
+            width,
+            height,
+            fps,
+            video_codec=video_codec,
+            preset=preset,
+            quality=quality,
+            bitrate=bitrate,
+            prefix=prefix,
+            tags=tags,
+            threads=threads,
+        )
+
+    def argv(self):
+        """The whole command, ready to run."""
+        encoder, pixels = FFMPEG_CODECS[self.video_codec]
+        quality = quality_of(self.quality)
+        speed = preset_index(self.preset)
+        fps = float(self.fps)
+        keyframes = max(1, int(round(fps * KEYFRAME_SECONDS)))
+        tokens = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y"]
+        tokens += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (self.width, self.height)]
+        tokens += ["-r", self.framerate(), "-i", "-"]
+        tokens += ["-an", "-c:v", encoder, "-pix_fmt", pixels, "-g", str(keyframes)]
+        if self.threads:
+            tokens += ["-threads", str(int(self.threads))]
+        kbps = int(self.bitrate) if self.bitrate else None
+        if encoder in ("libx264", "libx265"):
+            tokens += ["-preset", PRESETS[speed]]
+            if kbps:
+                tokens += ["-b:v", "%dk" % kbps]
+            else:
+                tokens += ["-crf", str(int(round(51 * (100 - quality) / 100.0)))]
+            if encoder == "libx264":
+                tokens += ["-profile:v", "high"]
+        elif encoder in ("libvpx", "libvpx-vp9"):
+            tokens += ["-deadline", "good", "-cpu-used", str(max(0, min(5, 8 - speed)))]
+            if encoder == "libvpx-vp9":
+                tokens += ["-row-mt", "1"]
+            if kbps:
+                tokens += ["-b:v", "%dk" % kbps]
+            else:
+                level = int(round(63 * (100 - quality) / 100.0))
+                if encoder == "libvpx-vp9":
+                    # Constant quality: the level alone decides.
+                    tokens += ["-crf", str(level), "-b:v", "0"]
+                else:
+                    # VP8's constrained quality, under a ceiling of what the best is worth.
+                    ceiling = int(0.3 * self.width * self.height * fps / 1000)
+                    tokens += ["-crf", str(max(4, level)), "-b:v", "%dk" % ceiling]
+        elif encoder == "libtheora":
+            tokens += ["-b:v", "%dk" % kbps] if kbps else ["-q:v", "%g" % round(10 * quality / 100.0, 1)]
+        elif encoder == "mjpeg":
+            tokens += ["-q:v", str(max(2, min(31, int(round(31 - 29 * quality / 100.0)))))]
+        else:
+            estimate = int((0.02 + 0.28 * (quality / 100.0) ** 2) * self.width * self.height * fps / 1000.0)
+            tokens += ["-b:v", "%dk" % (kbps or max(1, estimate))]
+        for key, value in self.tags.items():
+            tokens += ["-metadata", "%s=%s" % (key, value)]
+        if CONTAINERS[self.container].get("faststart"):
+            tokens += ["-movflags", "+faststart"]
+        tokens += ["-f", FFMPEG_MUXERS[self.container], self.output]
+        return tokens
+
+    def run(self, frames, log=None, prefix=()):
+        """Encode 'prefix' and then 'frames' into the output file; '(prefix, frames)' written, as 'Pipeline.run'."""
+        argv = self.argv()
+        if log is not None:
+            log(" ".join(argv))
+        written = [0, 0]
+        broken = False
+        with tempfile.TemporaryFile() as errors:
+            process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
+            try:
+                for slot, source in ((0, prefix if self.prefix else ()), (1, frames)):
+                    for frame in source:
+                        try:
+                            process.stdin.write(self._bytes(frame))
+                        except (BrokenPipeError, OSError):
+                            broken = True
+                            break
+                        written[slot] += 1
+                    if broken:
+                        break
+            except BaseException:
+                process.kill()
+                process.wait()
+                raise
+            finally:
+                try:
+                    process.stdin.close()
+                except (BrokenPipeError, OSError):
+                    broken = True
+            status = process.wait()
+            errors.seek(0)
+            said = errors.read().decode("utf-8", "replace")
+        if status != 0 or broken:
+            raise GStreamerError(
+                "FFmpeg failed writing '%s' (exit status %s): %s" % (self.output, status, said.strip()[-2000:])
+            )
+        return tuple(written)
+
+
+def _ffmpeg_discover(path):
+    """'discover', asked of FFmpeg: what 'ffmpeg -i' says of the file, read the way the discoverer's text is."""
+    try:
+        run = subprocess.run([ffmpeg(), "-hide_banner", "-i", path], capture_output=True, timeout=300)
+    except subprocess.SubprocessError as e:
+        raise GStreamerError("Could not read '%s': %s" % (path, e)) from e
+    text = run.stderr.decode("utf-8", "replace")
+    duration = None
+    match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", text)
+    if match:
+        duration = int(match.group(1)) * 3600 + int(match.group(2)) * 60 + float(match.group(3))
+    if duration is None and not re.search(r"Stream #", text):
+        raise GStreamerError("Could not read '%s': %s" % (path, text.strip()[-500:]))
+    size = re.search(r"Stream #[^\n]*Video:[^\n]*?(\d{2,5})x(\d{2,5})", text)
+    # The tags as the discoverer prints them, so that 'parse_state' finds a
+    # state written in a comment either way: 'comment: ...', one a line.
+    tags = "\n".join(
+        "%s: %s" % (key.strip().lower(), value.strip())
+        for key, value in re.findall(r"^\s+(\w+)\s*:\s*(.*)$", text, re.MULTILINE)
+    )
+    return {
+        "duration": duration,
+        "video": bool(re.search(r"Stream #[^\n]*Video:", text)),
+        "audio": bool(re.search(r"Stream #[^\n]*Audio:", text)),
+        "text": tags,
+        "width": int(size.group(1)) if size else None,
+        "height": int(size.group(2)) if size else None,
+    }
+
+
+def _ffmpeg_frames(path, width, height, fps, limit=None, duration=None):
+    """'decode_frames', by FFmpeg: scaled into 'width' by 'height' with bars, at 'fps', as many as the video lasts."""
+    import numpy as np
+
+    if duration is None:
+        duration = _ffmpeg_discover(path)["duration"]
+    if duration is not None:
+        length = frames_in(duration, fps)
+        limit = length if limit is None else min(limit, length)
+    scale = "scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=%s" % (
+        width,
+        height,
+        width,
+        height,
+        Pipeline(path, "mp4", width, height, fps).framerate(),
+    )
+    argv = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-i", path, "-vf", scale, "-f", "rawvideo"]
+    argv += ["-pix_fmt", "rgb24", "-"]
+    size = width * height * 3
+    with tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors)
+        count = 0
+        ended = False
+        try:
+            while limit is None or count < limit:
+                data = process.stdout.read(size)
+                if len(data) < size:
+                    ended = True
+                    break
+                count += 1
+                yield np.frombuffer(data, dtype=np.uint8).reshape(height, width, 3)
+        finally:
+            stopped = not ended and process.poll() is None
+            if stopped:
+                process.kill()
+            process.stdout.close()
+            status = process.wait()
+        if status != 0 and not stopped:
+            errors.seek(0)
+            raise GStreamerError(
+                "Could not decode '%s': %s" % (path, errors.read().decode("utf-8", "replace").strip()[-1000:])
+            )
