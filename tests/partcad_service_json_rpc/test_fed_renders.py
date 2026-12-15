@@ -211,6 +211,47 @@ def test_a_frame_the_cache_no_longer_holds_runs_the_simulation_again(fed):
     assert answer["failed"] == [] and _runs(runs) == 2
 
 
+def test_a_look_reads_and_stages_only_the_frames_it_draws(fed, monkeypatch):
+    """A frame the cache no longer holds is a miss only where it is drawn: '--at 0.2' is frame 5, and 12 is not read."""
+    from partcad import feeds, run_render
+
+    session, runs = fed
+    assert _render(session, format="png")["failed"] == []
+    assert _runs(runs) == 1
+    cache_dir = os.path.join(session.partcad_ctx.user_config.internal_state_dir, "cache")
+    (twelve,) = [
+        path for path in glob.glob(os.path.join(cache_dir, "**", "*"), recursive=True) if feeds.entry_name(12) in path
+    ]
+    os.remove(twelve)
+    staged = []
+    real = run_render.Fuser.put_frames
+
+    def put_frames(self, frames):
+        frames = list(frames)
+        staged.extend(index for index, _frame in frames)
+        return real(self, frames)
+
+    monkeypatch.setattr(run_render.Fuser, "put_frames", put_frames)
+    answer = _render(session, format="png", at=0.2)
+    assert answer["failed"] == [] and _runs(runs) == 1
+    assert staged == [5]
+    # A stretch that holds frame 12 is a miss, and runs it again.
+    staged.clear()
+    answer = _render(session, format="webm", size="160x120", **{"from": 0.4, "to": 0.6})
+    assert answer["failed"] == [] and _runs(runs) == 2
+
+
+def test_a_look_is_drawn_from_the_frames_it_names(fed):
+    from partcad import run_render
+
+    assert list(run_render.wanted({"at": 0.2}, 26, 25.0)) == [5]
+    assert list(run_render.wanted({"at": 0.039}, 26, 25.0)) == [0]
+    assert list(run_render.wanted({"at": 9.0}, 26, 25.0)) == [25]
+    assert list(run_render.wanted({"from": 0.4, "to": 0.6}, 26, 25.0)) == [10, 11, 12, 13, 14]
+    assert list(run_render.wanted({}, 26, 25.0)) == list(range(26))
+    assert list(run_render.wanted({"at": "soon"}, 26, 25.0)) == list(range(26))
+
+
 def test_one_viewpoint_aims_the_design_and_both_renders_of_its_run(fed, asked):
     """Specification 15: the object's 'render: png:' camera aims the sheet and the video alike, unless nearer says otherwise."""
     session, _runs_file = fed

@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import typing
 
@@ -161,6 +162,46 @@ def _needs_frames(impl, request) -> bool:
         return True
     at = request.get("at")
     return at is not None and at not in ("before", "after")
+
+
+# The renderer's own edge: a time within this of a frame's start is in it
+# ('render_run._EDGE', with which 'wanted' agrees).
+_EDGE = 1e-6
+
+
+def wanted(request, count: int, rate: float):
+    """The numbers of the frames a look at a run draws, out of its 'count' at 'rate' - what is read and staged for it.
+
+    The one frame shown at '--at'; the frames a stretch from '--from' to '--to'
+    touches; every one where neither is said. Worked out as the renderer works
+    them out ('render_run.frame_index', 'frame_range'); a time it would refuse
+    leaves every frame to it, which refuses it with its own words.
+    """
+
+    def seconds(key, default):
+        value = request.get(key)
+        if value is None:
+            return default
+        if isinstance(value, bool):
+            return None
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return None
+        return value if math.isfinite(value) and value >= 0 else None
+
+    at = request.get("at")
+    if at is not None and at not in ("before", "after"):
+        moment = seconds("at", None)
+        if moment is None:
+            return range(count)
+        return [min(max(0, int(math.floor(moment * rate + _EDGE))), max(0, count - 1))]
+    start, end = seconds("from", 0.0), seconds("to", count / rate if rate else 0.0)
+    if start is None or end is None:
+        return range(count)
+    first = max(0, int(math.floor(start * rate + _EDGE)))
+    last = min(int(math.ceil(end * rate - _EDGE)), count)
+    return range(first, max(first, last))
 
 
 def is_video(impl) -> bool:
@@ -427,10 +468,13 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
     """
     summary = (result.result or {}).get("feed") or {}
     if _needs_frames(impl, request) and not fuser.count:
-        # Read back from the cache: so are its frames, by number.
+        # Read back from the cache: so are its frames, by number - only those
+        # this look draws ('wanted'), so that one the cache no longer holds is
+        # a miss only where it is drawn.
         count = int(summary.get("frames") or 0)
+        rate = float(summary.get("rate") or pc_simulation.FEED_RATE)
         frames = await pc_feeds.Frames(getattr(ctx, "cache_artifacts", None), result.artifact_key).read_async(
-            range(count)
+            wanted(request, count, rate)
         )
         if frames is None:
             return _MISSED
@@ -441,7 +485,7 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
     if after_run is not None:
         asked.update(after_run(result) or {})
     asked["states"] = {moment: found.get(moment) for moment in ("before", "after") if found.get(moment)}
-    asked["feed_frames"] = fuser.count or int(summary.get("frames") or 0)
+    asked["feed_frames"] = int(summary.get("frames") or 0) or fuser.count
     asked["feed_rate"] = float(summary.get("rate") or pc_simulation.FEED_RATE)
     return await record_render.render_async(
         ctx,
