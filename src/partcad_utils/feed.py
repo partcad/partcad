@@ -102,10 +102,25 @@ ADDED_KINDS = ("plane", "light", "heightfield", "sky")
 # the 'kind' of a forwarded 'log' event - the way the timeout window's markers
 # travel ('partcad_utils.timeouts'), so that a client that knows nothing of them
 # passes them over.
+#
+#   * START_EVENT - '{"simulation", "manifest"}', once, when the first frame lands;
+#   * FRAME_EVENT - '{"simulation", "index", "time", "bodies"[, "joints"]}', a
+#     poses frame in the event itself;
+#   * VIDEO_EVENT - '{"simulation", "name", "offset", "data"}': the bytes a video
+#     drawn live has grown by since the last one, base64, from 'offset' in the
+#     file 'name' the answer will carry whole - what a client that writes it as
+#     it grows appends;
+#   * END_EVENT - '{"simulation", "frames", "error"}', once: how many frames the
+#     run handed over and what it failed of, or null.
 START_EVENT = "feed_start"
 FRAME_EVENT = "feed_frame"
+VIDEO_EVENT = "feed_video"
 END_EVENT = "feed_end"
-EVENT_KINDS = (START_EVENT, FRAME_EVENT, END_EVENT)
+EVENT_KINDS = (START_EVENT, FRAME_EVENT, VIDEO_EVENT, END_EVENT)
+
+# The most bytes of a video one VIDEO_EVENT carries: a growing file is sent in
+# pieces no larger, as many as it takes.
+MAX_VIDEO_CHUNK = 256 << 10
 
 
 class FeedError(ValueError):

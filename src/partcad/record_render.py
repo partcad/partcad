@@ -70,7 +70,11 @@ VIEW_FIELDS = output.OPTION_GROUPS["camera"] + ("size", "background", "antialias
 
 # The fields of a request that name the files it is drawn from, carried for a
 # sandbox that is sent files rather than sharing them (see 'request_paths').
-INPUT_KEYS = ("model", "before", "after", "video")
+INPUT_KEYS = ("model", "before", "after", "video", "poses")
+
+# What a render of a run drawn from its poses is handed besides its inputs, and
+# no part of its key: the scene's geometry, which the run's key stands for.
+UNKEYED_KEYS = ("wrapped",)
 
 
 class RenderError(ValueError):
@@ -283,13 +287,15 @@ def _vector(value) -> str:
         return str(value)
 
 
-def render_key(ctx, impl, script: str, inputs: dict, request: dict):
+def render_key(ctx, impl, script: str, inputs: dict, request: dict, keyed=None):
     """The key a render is cached under, or None: what it is drawn from, by content, and everything it is drawn with.
 
     The digest of every file it reads stands for the record's key: the same
     result, solved again to the same bytes, is the same picture, and another
     result never is. Beside it the file type as layered, without the paths of
-    its inputs (which are this machine's), the sandbox it runs in and the code.
+    its inputs (which are this machine's), the sandbox it runs in and the code;
+    and 'keyed', what else it is drawn from - the run's key, for one drawn
+    from its poses, which stands for the scene it was drawn in.
     """
     from . import cache_artifacts
 
@@ -300,6 +306,16 @@ def render_key(ctx, impl, script: str, inputs: dict, request: dict):
             continue
         digest.update(key.encode("utf-8") + b"\0")
         try:
+            if os.path.isdir(path):
+                # A directory of frames: every file of it, by name and content.
+                for name in sorted(os.listdir(path)):
+                    if name.startswith("."):
+                        continue
+                    digest.update(name.encode("utf-8") + b"\0")
+                    with open(os.path.join(path, name), "rb") as f:
+                        for block in iter(lambda: f.read(1 << 20), b""):
+                            digest.update(block)
+                continue
             with open(path, "rb") as f:
                 for block in iter(lambda: f.read(1 << 20), b""):
                     digest.update(block)
@@ -308,10 +324,12 @@ def render_key(ctx, impl, script: str, inputs: dict, request: dict):
     question = {
         "domain": getattr(impl, "domain", None),
         "format": impl.format_name,
-        "request": {key: value for key, value in request.items() if key not in INPUT_KEYS},
+        "request": {key: value for key, value in request.items() if key not in INPUT_KEYS and key not in UNKEYED_KEYS},
         "environment": impl.environment_cache_key(),
         "source": impl.source_cache_key(),
     }
+    if keyed:
+        question["keyed"] = keyed
     try:
         json.dumps(question, sort_keys=True, default=str)
     except (TypeError, ValueError):
@@ -319,12 +337,18 @@ def render_key(ctx, impl, script: str, inputs: dict, request: dict):
     return cache_artifacts.question_hash("render of a record", digest.hexdigest(), question, [script])
 
 
-async def render_async(ctx, shape, impl, inputs: dict, request: dict, path: str) -> dict:
+async def render_async(
+    ctx, shape, impl, inputs: dict, request: dict, path: str, wrapped=None, keyed=None, cache=True
+) -> dict:
     """Write one render of a record to 'path': 'impl' run on 'inputs' (by request key) with 'request'; its result.
 
     Read back from the cache where the same render was made of the same files,
-    and stored there when it is made. Raises with what the implementation said
-    when it writes nothing.
+    and stored there when it is made - unless 'cache' says not: a video drawn
+    live, beside a run whose frames are still landing, is neither. 'wrapped' is
+    the geometry a run drawn from its poses is drawn in - the scene's, handed
+    to the script as a design's picture is handed its object - and 'keyed' what
+    stands for it in the key ('render_key'). Raises with what the implementation
+    said when it writes nothing.
     """
     from . import cache_artifacts
 
@@ -335,12 +359,18 @@ async def render_async(ctx, shape, impl, inputs: dict, request: dict, path: str)
         if value:
             full[key] = os.path.abspath(value)
     full[output.INPUT_FILES_KEY] = [key for key in INPUT_KEYS if full.get(key)]
-    cache = getattr(ctx, "cache_artifacts", None)
-    key = render_key(ctx, impl, script, inputs, {k: v for k, v in full.items() if k != output.INPUT_FILES_KEY})
-    found = await cache_artifacts.restore_async(cache, key, files={"render": path})
-    if found is not None and os.path.isfile(path):
-        pc_logging.debug("%s: '%s' drawn from the cache" % (shape.name, impl.format_name))
-        return found
+    store = getattr(ctx, "cache_artifacts", None) if cache else None
+    key = None
+    if store is not None:
+        key = render_key(
+            ctx, impl, script, inputs, {k: v for k, v in full.items() if k != output.INPUT_FILES_KEY}, keyed
+        )
+        found = await cache_artifacts.restore_async(store, key, files={"render": path})
+        if found is not None and os.path.isfile(path):
+            pc_logging.debug("%s: '%s' drawn from the cache" % (shape.name, impl.format_name))
+            return found
+    if wrapped is not None:
+        full["wrapped"] = wrapped
     result = await shape._run_implementation_async(ctx, impl, script, full, path)  # pylint: disable=protected-access
     if not isinstance(result, dict) or not result.get("success"):
         said = (result or {}).get("exception") if isinstance(result, dict) else None
@@ -348,5 +378,22 @@ async def render_async(ctx, shape, impl, inputs: dict, request: dict, path: str)
     if not os.path.isfile(path):
         raise RenderError("the '%s' render said it succeeded and wrote no file" % impl.format_name)
     output.report_messages(result, "%s:%s" % (shape.project_name, shape.name))
-    await cache_artifacts.store_async(cache, key, result, files={"render": path})
+    if store is not None and key is not None:
+        await cache_artifacts.store_async(store, key, result, files={"render": path})
     return result
+
+
+def fuses_live(ctx, impl) -> bool:
+    """Whether a video of 'impl' can be drawn beside the run it is of, from frames as they land.
+
+    Only where its renderer shares this machine's files: a sandbox that is sent
+    them, or a container of its own, is sent the frames there are when it starts
+    and hands its video back when it is over, so there it is drawn afterwards.
+    """
+    if getattr(impl, "container", None):
+        return False
+    try:
+        runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image)
+    except Exception:  # pylint: disable=broad-except
+        return False
+    return not getattr(runtime, "EXCHANGES_FILES", False)

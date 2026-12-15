@@ -139,11 +139,14 @@ class Spool:
             data = handle.read(size + 1)
         return data if len(data) == size else None
 
-    def put(self, name, data) -> None:
+    def put(self, name, data, atomic=False) -> None:
         """Write 'data' as 'name' into the spool through its descriptor, whatever is there removed and never followed.
 
         What a sandbox that is sent files hands back of the spool lands here,
-        to be taken out as any frame is: held to the same rules.
+        to be taken out as any frame is: held to the same rules. With 'atomic',
+        written under a name that begins with a dot and then renamed, as a
+        producer writes a frame: what PartCAD writes for a renderer reading the
+        spool as it fills ('partcad.run_render').
         """
         if not isinstance(name, str) or "/" in name or "\\" in name or name in ("", ".", ".."):
             self._said("'%s' is no name a spool's file can have: left out" % (name,))
@@ -151,14 +154,21 @@ class Spool:
         if len(data) > max(pc_feed.MAX_FRAME_BYTES, pc_feed.MAX_MANIFEST_BYTES):
             self._said("'%s' is %d bytes, more than a frame may be: left out" % (name, len(data)))
             return
-        self._remove(name)
+        written = ".%s.partial" % name if atomic else name
+        self._remove(written)
+        if not atomic:
+            self._remove(name)
         if self.record.fd is not None:
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow.NOFOLLOW | no_follow.BINARY
-            with os.fdopen(os.open(name, flags, 0o600, dir_fd=self.record.fd), "wb") as f:
+            with os.fdopen(os.open(written, flags, 0o644, dir_fd=self.record.fd), "wb") as f:
                 f.write(data)
+            if atomic:
+                os.replace(written, name, src_dir_fd=self.record.fd, dst_dir_fd=self.record.fd)
         else:
-            with open(os.path.join(str(self.record), name), "xb") as f:
+            with open(os.path.join(str(self.record), written), "xb") as f:
                 f.write(data)
+            if atomic:
+                os.replace(os.path.join(str(self.record), written), os.path.join(str(self.record), name))
 
     def _said(self, problem) -> None:
         if problem not in self.problems:

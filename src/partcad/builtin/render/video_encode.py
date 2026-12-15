@@ -735,6 +735,7 @@ class Pipeline:
         audio=None,
         tags=None,
         threads=0,
+        live=False,
     ):
         if container not in CONTAINERS:
             raise ValueError("Unknown container '%s'; one of %s" % (container, ", ".join(sorted(CONTAINERS))))
@@ -756,6 +757,12 @@ class Pipeline:
         self.audio = audio
         self.tags = dict(tags or {})
         self.threads = threads
+        # Whether the file is to grow as the frames come - a video drawn beside
+        # a run still going, which somebody may be watching: the encoder holds
+        # no frame back to look ahead, and what it writes is written at once,
+        # rather than once a buffer is full. A video so written is as playable
+        # when it is closed, and a little larger.
+        self.live = bool(live)
 
     # Which encoder writes the file: see 'backend'.
     backend = "gstreamer"
@@ -814,6 +821,9 @@ class Pipeline:
         encode += video_encoder(
             encoder, self.preset, self.quality, self.bitrate, float(self.fps), self.width, self.height, self.threads
         )
+        if self.live and encoder in ("vp8enc", "vp9enc"):
+            # Twenty-five frames held back to look ahead, by default.
+            encode.append("lag-in-frames=0")
         encode += ["!"]
         if codec["caps"] and encoder == "x264enc":
             encode += [codec["caps"], "!"]
@@ -826,6 +836,9 @@ class Pipeline:
         if spec.get("faststart"):
             encode.append("faststart=true")
         encode += ["!", "filesink", prop("location", self.output)]
+        if self.live:
+            # Written as it comes, not 64 KB at a time.
+            encode.append("buffer-mode=unbuffered")
 
         tokens = [launcher(), "-q", "-e"]
         if self.prefix:
@@ -1576,6 +1589,7 @@ class FFmpegPipeline(Pipeline):
         prefix=False,
         tags=None,
         threads=0,
+        live=False,
     ):
         super().__init__(
             output,
@@ -1590,6 +1604,7 @@ class FFmpegPipeline(Pipeline):
             prefix=prefix,
             tags=tags,
             threads=threads,
+            live=live,
         )
 
     def argv(self):
@@ -1616,6 +1631,8 @@ class FFmpegPipeline(Pipeline):
                 tokens += ["-profile:v", "high"]
         elif encoder in ("libvpx", "libvpx-vp9"):
             tokens += ["-deadline", "good", "-cpu-used", str(max(0, min(5, 8 - speed)))]
+            if self.live:
+                tokens += ["-lag-in-frames", "0"]
             if encoder == "libvpx-vp9":
                 tokens += ["-row-mt", "1"]
             if kbps:
@@ -1640,6 +1657,8 @@ class FFmpegPipeline(Pipeline):
             tokens += ["-metadata", "%s=%s" % (key, value)]
         if CONTAINERS[self.container].get("faststart"):
             tokens += ["-movflags", "+faststart"]
+        if self.live:
+            tokens += ["-flush_packets", "1"]
         tokens += ["-f", FFMPEG_MUXERS[self.container], self.output]
         return tokens
 

@@ -23,7 +23,7 @@ import os
 from logging.handlers import RotatingFileHandler
 from typing import Optional
 
-from . import timeouts
+from . import feed, timeouts
 from .logging import ops, release_held_warnings
 
 # The process/action markers PartCAD emits as log records carrying a `pc_event`
@@ -34,7 +34,7 @@ PC_EVENTS = ("process_start", "process_end", "action_start", "action_end")
 # markers travel the same way as the others but are not in 'PC_EVENTS': they
 # are not progress, nothing renders them, and what reads them is the client
 # connection itself (see 'partcad_utils.timeouts').
-_OPS = PC_EVENTS + timeouts.KINDS
+_OPS = PC_EVENTS + timeouts.KINDS + ("feed_event",)
 
 # Rotating file defaults: enough to keep a useful history without unbounded growth.
 FILE_MAX_BYTES = 10 * 1024 * 1024
@@ -93,9 +93,21 @@ def _emit_timeout(kind: str, seconds: float, package: str, item: str = None, rea
     )
 
 
+def _feed_event(event: dict) -> None:
+    """A run's feed event ('partcad_utils.feed'), as a pc_event record like the others, carried whole."""
+    if not isinstance(event, dict) or event.get("kind") not in feed.EVENT_KINDS:
+        return
+    logging.getLogger("partcad").critical(
+        "%s" % event.get("kind"),
+        extra={"pc_event": event["kind"], "op": None, "package": None, "item": None, "feed_event": event},
+    )
+
+
 def record_to_event(record: logging.LogRecord) -> dict:
     """Turn a log record into the structured event dict sent to the client."""
     pc_event = getattr(record, "pc_event", None)
+    if pc_event in feed.EVENT_KINDS and isinstance(getattr(record, "feed_event", None), dict):
+        return dict(record.feed_event)
     if pc_event in timeouts.KINDS:
         return timeouts.event(
             pc_event,
@@ -256,6 +268,7 @@ def init(hook, log_file: str = None, file_level: int = logging.DEBUG) -> None:
     ops.action_end = _action_end
     ops.timeout_start = _timeout_start
     ops.timeout_end = _timeout_end
+    ops.feed_event = _feed_event
 
     # Now that a warning reaches the client, say the ones that were held back
     # because nothing could: the daemon finds those while importing 'partcad',

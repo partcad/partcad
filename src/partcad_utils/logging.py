@@ -237,6 +237,14 @@ def default_timeout_end(self_ops, seconds: float, package: str, item: str | None
     pass
 
 
+# What a client that asked for a run's live feed is told of it, frame by frame
+# ('partcad_utils.feed': its start, each frame, a video's growth, its end). It
+# means something only to a client waiting on a daemon, like the timeout window,
+# so the default - the in-process backends - is to do nothing with it.
+def default_feed_event(self_ops, event: dict):
+    pass
+
+
 # Dependency injection point for logging plugins
 class Ops:
     process_start = default_process_start
@@ -245,9 +253,15 @@ class Ops:
     action_end = default_action_end
     timeout_start = default_timeout_start
     timeout_end = default_timeout_end
+    feed_event = default_feed_event
 
 
 ops = Ops()
+
+
+def feed_event(event: dict) -> None:
+    """Tell the client being served of a run's feed ('partcad_utils.feed.event'): nothing, where none is."""
+    ops.feed_event(event)
 
 
 # Only one 'process' at a time, no recursion

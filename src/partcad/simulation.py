@@ -1217,6 +1217,11 @@ def _resolve_plugin_of(ctx, shape, declaration: SimulationDeclaration):
     return resolve_plugin(ctx, shape.project_name, declaration.simulation)
 
 
+def scene_of(ctx, shape, kind: str, declaration: SimulationDeclaration):
+    """The scene a declaration places the object in, with the object in it, unbuilt: what its run is drawn in."""
+    return _resolve_scene_of(ctx, shape, kind, declaration)
+
+
 def _resolve_scene_of(ctx, shape, kind: str, declaration: SimulationDeclaration):
     """The scene a declaration places the object in, with the object in it, unbuilt."""
     object_name = "%s:%s" % (shape.project_name, shape.name)

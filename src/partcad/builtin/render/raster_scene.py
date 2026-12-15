@@ -1115,7 +1115,7 @@ class Scene:
     from either side, the lines - and 'draw' only has to look at it.
     """
 
-    def __init__(self, groups, pixels, warnings=None, lighting=None):
+    def __init__(self, groups, pixels, warnings=None, lighting=None, frame=None):
         """'groups' is '[(colour, shape)]', a colour being what 'appearance' writes ('#RRGGBB[AA]').
 
         Or '[(colour, one_sided, shape)]', saying of each group whether it is
@@ -1140,6 +1140,11 @@ class Scene:
         which is what decides how finely it is tessellated. 'lighting' is what
         lights it ('Lighting'), its lights where the object is: PartCAD's own
         when not given.
+
+        'frame' is the box '(low, high)' the picture is framed on, when it is
+        not the groups' own: what a run is drawn in, whose bodies move, so that
+        every frame of it is framed alike and the camera stands still ('posed').
+        A group outside it - a ground plane - is drawn, and frames nothing.
         """
         groups = [
             (group[0], False, group[1], None, None) if len(group) == 2 else (tuple(group) + (None, None))[:5]
@@ -1148,8 +1153,12 @@ class Scene:
         boxes = [box for box in (bounding_box(group[2]) for group in groups) if box is not None]
         if not boxes:
             raise ValueError("There is nothing to draw: the object has no geometry")
-        low = np.min([box[0] for box in boxes], axis=0)
-        high = np.max([box[1] for box in boxes], axis=0)
+        if frame is not None:
+            low = np.asarray(frame[0], dtype=np.float64)
+            high = np.asarray(frame[1], dtype=np.float64)
+        else:
+            low = np.min([box[0] for box in boxes], axis=0)
+            high = np.max([box[1] for box in boxes], axis=0)
         size = high - low
         self.center = (low + high) / 2.0
         # Half the largest dimension: what 'frame()' in 'scene.ts' places its
@@ -1160,7 +1169,13 @@ class Scene:
         self.sphere = float(np.linalg.norm(size)) / 2.0 or 1.0
         tolerance = tolerance_for(float(np.linalg.norm(size)), pixels)
         # The lights where the object is drawn: about its middle, as every point is.
-        self.lighting = (DEFAULT_LIGHTING if lighting is None else lighting).moved(self.center)
+        self._lighting = DEFAULT_LIGHTING if lighting is None else lighting
+        self.lighting = self._lighting.moved(self.center)
+        # Where each group's points and lines are, by its place in 'groups':
+        # what 'posed' moves a group by.
+        self.group_points = []
+        self.group_segments = []
+        segment_count = 0
 
         points, normals, corners, colors, opacity, sides, finishes = [], [], [], [], [], [], []
         said, emissions, transmitted, tints = [], [], [], []
@@ -1205,6 +1220,7 @@ class Scene:
                 if len(c):
                     p, n, c = refine(p, n, c, MAX_EDGE * self.radius)
                 uv = np.zeros((len(c), 3, 2))
+            self.group_points.append((offset, offset + (len(p) if len(c) else 0)))
             if len(c):
                 points.append(p - self.center)
                 normals.append(n)
@@ -1241,9 +1257,11 @@ class Scene:
                 map_indices.append(np.full(len(c), map_index, dtype=np.int64))
                 offset += len(p)
             lines = free_edges(shape, tolerance)
+            self.group_segments.append((segment_count, segment_count + len(lines)))
             if len(lines):
                 segments.append(lines - self.center)
                 segment_colors.append(np.repeat([edge_color(rgb)], len(lines), axis=0))
+                segment_count += len(lines)
 
         if points:
             self.points = np.concatenate(points)
@@ -1302,6 +1320,50 @@ class Scene:
         # 'transmitted' how much of what is behind each triangle shows through
         # it, tinted by its colour 'tint' (sRGB, 0 to 1): see 'Painter.draw'.
         self.finished = self.said
+
+    def posed(self, moves, frame=None):
+        """This scene with some of its groups moved: what a frame of a run is drawn as.
+
+        'moves' is '{group index: (rotation, translation)}' - a 3x3 rotation and
+        a translation, in the frame the groups were given in - each taking that
+        group from where it was given to where it is now; a group not named
+        stays. The triangles, the lines and the normals are moved, and lit
+        again where they now are; nothing is tessellated again, so a frame costs
+        what a turn of a video costs plus the lighting. 'frame' frames it anew,
+        as the constructor's does; by default it is framed as this one is, so
+        the camera does not move between frames.
+        """
+        posed = object.__new__(type(self))
+        posed.__dict__.update(self.__dict__)
+        if frame is not None:
+            low = np.asarray(frame[0], dtype=np.float64)
+            high = np.asarray(frame[1], dtype=np.float64)
+            size = high - low
+            posed.center = (low + high) / 2.0
+            posed.radius = float(np.max(size)) / 2.0 or 1.0
+            posed.sphere = float(np.linalg.norm(size)) / 2.0 or 1.0
+        points = self.points + self.center
+        normals = self.normals.copy()
+        segments = self.segments + self.center
+        for index, (rotation, translation) in moves.items():
+            rotation = np.asarray(rotation, dtype=np.float64).reshape(3, 3)
+            translation = np.asarray(translation, dtype=np.float64).reshape(3)
+            start, end = self.group_points[index]
+            if end > start:
+                points[start:end] = points[start:end] @ rotation.T + translation
+                normals[start:end] = normals[start:end] @ rotation.T
+            start, end = self.group_segments[index]
+            if end > start:
+                segments[start:end] = segments[start:end] @ rotation.T + translation
+        posed.points = points - posed.center
+        posed.normals = normals
+        posed.segments = segments - posed.center
+        posed.lighting = self._lighting.moved(posed.center)
+        posed.front = diffuse(posed.points, normals, posed.radius, posed.lighting)
+        posed.back = diffuse(posed.points, -normals, posed.radius, posed.lighting)
+        if self.map_sets:
+            posed.tangent, posed.bitangent = _tangents(posed.points, self.corners, self.uv, self.map_set >= 0)
+        return posed
 
     def lit(self, eye, back=False):
         """'(colour, diffuse, specular, metal)' at each point from one side, for a camera at 'eye'.

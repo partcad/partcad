@@ -28,6 +28,18 @@ viewpoint or a section before this is run, saying so. Every picture and every
 frame this writes carries the credit line, unless 'credit' says not to, and the
 plugin's pictures carry none of their own: what a package hands back is not
 stamped, what PartCAD draws of it is (5.3).
+
+**A run that wrote a poses feed is drawn, not picked** (4.2 to 4.4): the request
+names the directory of its frames ('poses'), carries the scene PartCAD wrote
+('wrapped', 'shape_tree') and the run's first and last state ('states'), and
+every picture is the scene with each body where the feed says it was - from the
+viewpoint, at the size and in the look the request asks for, as a design's
+shaded picture is ('run_poses'). The sheet's two pictures are the two states,
+which the run's record holds, so they never wait on a frame; 'at' a time is the
+frame shown then; a video is every frame from 'from' to 'to', drawn and encoded.
+With 'poses_live' the frames are still landing: the video is encoded as each one
+does, into the file asked for, which grows as the run goes - and a run that
+fails or is stopped halfway leaves the video of what ran.
 """
 
 import math
@@ -41,7 +53,7 @@ import video_encode
 import wrapper_common
 
 # What this implementation reports for what it produces (see 'partcad.code_version').
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 
 FORMATS = ("png", "jpeg", "video")
 
@@ -74,7 +86,7 @@ def _process(path, request):
     if fmt not in FORMATS:
         raise OptionError("'output_format' is one of %s, not %r" % (", ".join(FORMATS), fmt))
     if fmt == "video":
-        return _video(path, request)
+        return _drawn_video(path, request) if from_poses(request) else _video(path, request)
     at = request.get("at")
     notes = []
     if at is None:
@@ -91,6 +103,9 @@ def _process(path, request):
         wrapper_common.draw_credit_image(image, SHEET_BACKGROUND if at is None else None)
     _save(image, path, fmt, request)
     result = {"success": True, "exception": None, "files": []}
+    warnings = request.get(_WARNINGS)
+    if warnings:
+        result["warnings"] = list(dict.fromkeys(warnings))
     if drawn is not None:
         result["drawn"] = drawn.as_list()
     left_out = wrapper_common.credit_left_out(*image.size) if wrapper_common.credit_wanted(request) else None
@@ -117,7 +132,13 @@ def _picture(path):
 
 
 def moment_picture(request, moment):
-    """The picture of the run at 'before' or 'after': the plugin's own, or the first or last frame of its recording."""
+    """The picture of the run at 'before' or 'after': the plugin's own, or the first or last frame of its recording.
+
+    Of a run drawn from its poses, the scene in the state the record holds for
+    that moment, framed with the other one ('_drawn_moments').
+    """
+    if from_poses(request):
+        return _drawn_moments(request)[moment]
     path = request.get(moment)
     if path and os.path.isfile(path):
         return _picture(path)
@@ -203,6 +224,8 @@ def frame_at(request, at):
         seconds = float(at)
     except (TypeError, ValueError):
         raise OptionError("'at' is 'before', 'after' or a time in seconds, not %r" % (at,)) from None
+    if from_poses(request):
+        return _drawn_at(request, seconds)
     found = recording(request)
     if not math.isfinite(seconds) or seconds < 0 or seconds > found["seconds"] + _EDGE:
         raise OptionError(
@@ -518,3 +541,268 @@ def _seconds(request, key, default):
     if not math.isfinite(seconds) or seconds < 0:
         raise OptionError("'%s' is a time of nought seconds or more, not %r" % (key, value))
     return seconds
+
+
+# ---------------------------------------------------------------------------
+# A run drawn from its poses
+# ---------------------------------------------------------------------------
+
+# Where a request names the directory of a run's frames, the run's first and
+# last state, and whether the frames are still landing ('run_poses').
+POSES_KEY = "poses"
+STATES_KEY = "states"
+LIVE_KEY = "poses_live"
+# How many frames the run has and at what rate, where it is over: what the feed's
+# summary says ('partcad.feeds.Run.summary').
+FRAMES_KEY = "feed_frames"
+RATE_KEY = "feed_rate"
+
+# Where the warnings of drawing a run gather on the request, said once each.
+_WARNINGS = "_warnings"
+
+# The size each of a sheet's two pictures is drawn at when no size is asked:
+# the sheet is laid out around them.
+PICTURE_SIZE = (800, 600)
+# A frame's or a video's size when no size is asked: HD.
+FRAME_SIZE = (1280, 720)
+
+
+def from_poses(request):
+    """Whether this run is drawn from its poses: it names its frames and carries its scene."""
+    return bool(request.get(POSES_KEY)) and request.get("wrapped") is not None
+
+
+def _warnings(request):
+    return request.setdefault(_WARNINGS, [])
+
+
+def _posed(request, width, height):
+    import run_poses
+
+    return run_poses.PosedRun(request, width, height, _warnings(request))
+
+
+def _poses(request, live=False):
+    import run_poses
+
+    return run_poses.Poses(request[POSES_KEY], live=live, warnings=_warnings(request))
+
+
+def _image(array):
+    from PIL import Image
+
+    return Image.fromarray(array, "RGB")
+
+
+def _states(request):
+    """'(before, after)': the bodies of the run's first and last state - the record's, or its first and last frame's."""
+    said = request.get(STATES_KEY) or {}
+    found = {}
+    for moment in ("before", "after"):
+        state = said.get(moment) if isinstance(said, dict) else None
+        bodies = state.get("bodies") if isinstance(state, dict) else None
+        if isinstance(bodies, dict) and bodies:
+            found[moment] = bodies
+    if len(found) < 2:
+        frames = list(_poses(request).frames())
+        if not frames:
+            raise OptionError("the run left no state of its bodies and no frame to take one from")
+        found.setdefault("before", frames[0]["bodies"])
+        found.setdefault("after", frames[-1]["bodies"])
+    return found["before"], found["after"]
+
+
+def _drawn_moments(request):
+    """'{"before": image, "after": image}': the run's two states drawn, framed on both, at the size of a sheet's picture."""
+    cached = request.get("_moments")
+    if cached is not None:
+        return cached
+    before, after = _states(request)
+    width, height = PICTURE_SIZE
+    run = _posed(request, width, height)
+    manifest = _poses(request).manifest() or {}
+    run.build(run.box([before, after]), manifest.get("added"))
+    painter = run.painter()
+    found = {"before": _image(run.draw(before, painter)), "after": _image(run.draw(after, painter))}
+    request["_moments"] = found
+    return found
+
+
+def _run_length(request, poses):
+    """'(count, rate, seconds)' of a run over: its frames, its rate and how long it is, from what the request says."""
+    manifest = poses.manifest() or {}
+    rate = float(request.get(RATE_KEY) or manifest.get("rate") or DEFAULT_RECORDING_FPS)
+    count = request.get(FRAMES_KEY)
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        count = sum(1 for _frame in poses.frames())
+    return count, rate, max(0, count - 1) / rate
+
+
+def _drawn_at(request, seconds):
+    """The run drawn as it was at 'seconds': the frame shown then, at the size asked or HD."""
+    poses = _poses(request)
+    count, rate, length = _run_length(request, poses)
+    if not count or not math.isfinite(seconds) or seconds < 0 or seconds > length + _EDGE:
+        raise OptionError("the run is %s s long, so there is no frame at %g s" % (seconds_text(length, rate), seconds))
+    found = poses.frame(frame_index(seconds, rate, count))
+    if not found:
+        raise OptionError("the frame of the run at %g s is not there" % seconds)
+    width, height = render_raster.size_of(request, FRAME_SIZE) if request.get("size") else FRAME_SIZE
+    run = _posed(request, width, height)
+    run.build(run.box([found["bodies"]]), (poses.manifest() or {}).get("added"))
+    return _image(run.draw(found["bodies"]))
+
+
+def _drawn_video(path, request):
+    """Every frame of the run from 'from' to 'to', drawn and encoded - as they land, where the run is still going."""
+    import run_poses
+
+    if request.get("at") is not None:
+        raise OptionError("a video is a stretch of the run, not one moment: say '--from' and '--to', not '--at'")
+    container = request.get("container_format")
+    if container not in video_encode.CONTAINERS:
+        raise OptionError(
+            "'container_format' is one of %s, not %r" % (", ".join(sorted(video_encode.CONTAINERS)), container)
+        )
+    live = _flag(request.get(LIVE_KEY), False)
+    poses = _poses(request, live=live)
+    width, height = render_raster.size_of(request, FRAME_SIZE) if request.get("size") else FRAME_SIZE
+    # A video's frame is two pixels at a time each way: its colour is halved.
+    width, height = width - width % 2, height - height % 2
+    start = _seconds(request, "from", 0.0)
+    end = request.get("to")
+    run = _posed(request, width, height)
+
+    if live:
+        # Its end is not known: the frames are taken as they come, and the
+        # picture is framed on where the bodies start, with room around them.
+        rate = float(request.get(RATE_KEY) or DEFAULT_RECORDING_FPS)
+        first = max(0, int(math.floor(start * rate + _EDGE)))
+        last = None if end is None else int(math.ceil(_seconds(request, "to", 0.0) * rate - _EDGE))
+        source = poses.frames(first, last)
+        opening = next(source, None)
+        if opening is None:
+            raise OptionError("the run handed over no frame %s" % ("from %g s" % start if start else "at all"))
+        manifest = poses.manifest() or {}
+        rate = float(manifest.get("rate") or rate)
+        frame_box = run.roomier(run.box([opening["bodies"]]), run_poses.LIVE_ROOM)
+
+        def taken():
+            yield opening
+            for each in source:
+                yield each
+
+        frames = taken()
+    else:
+        count, rate, length = _run_length(request, poses)
+        end = _seconds(request, "to", length)
+        if start > length + _EDGE or end > length + _EDGE:
+            raise OptionError(
+                "the run is %s s long, so it has nothing from %g s to %g s" % (seconds_text(length, rate), start, end)
+            )
+        if end <= start and count > 1:
+            raise OptionError("'to' (%g s) is not after 'from' (%g s)" % (end, start))
+        first, last = frame_range(start, end, rate, count)
+        last = max(last, first + 1) if count else last
+        frames = list(poses.frames(first, min(last, count)))
+        if not frames:
+            raise OptionError("there is no frame of the run from %g s to %g s" % (start, end))
+        manifest = poses.manifest() or {}
+        frame_box = run.box([each["bodies"] for each in frames])
+    run.build(frame_box, manifest.get("added"))
+    credit = wrapper_common.credit_frame_drawer(width, height, None) if wrapper_common.credit_wanted(request) else None
+    painters = [run.painter() for _ in range(_threads(request))]
+    # Live, into the file asked for, which grows as the run goes; afterwards,
+    # beside it, and put in its place once it is whole.
+    directory = os.path.dirname(os.path.abspath(path))
+    target = path if live else os.path.join(directory, ".%s.partial" % os.path.basename(path))
+    pipeline = video_encode.pipeline(
+        target,
+        container,
+        width,
+        height,
+        rate,
+        preset=request.get("preset") or video_encode.DEFAULT_PRESET,
+        quality=video_encode.quality_of(request.get("quality")),
+        live=live,
+    )
+    try:
+        _before, written = pipeline.run(_drawn_frames(run, frames, painters, credit))
+        if not live:
+            os.replace(target, path)
+    finally:
+        if not live and os.path.exists(target):
+            os.remove(target)
+    result = {"success": True, "exception": None, "files": []}
+    result["video"] = {
+        "width": width,
+        "height": height,
+        "fps": rate,
+        "frames": written,
+        "seconds": written / float(rate),
+        "from": first / float(rate),
+        "encoder": pipeline.backend,
+        "drawn": True,
+    }
+    if live and poses.ended() and poses.error:
+        # The video plays what ran; whoever asked is told how the run ended.
+        result["run_error"] = poses.error
+    notes = []
+    left_out = wrapper_common.credit_left_out(width, height) if wrapper_common.credit_wanted(request) else None
+    if left_out:
+        notes.append(left_out)
+    if notes:
+        result["notes"] = notes
+    warnings = request.get(_WARNINGS)
+    if warnings:
+        result["warnings"] = list(dict.fromkeys(warnings))
+    return result
+
+
+def _threads(request):
+    """How many frames are drawn at once: 'threads', or one per core up to four."""
+    default = max(1, min(4, os.cpu_count() or 1))
+    return int(render_raster.number(request, "threads", default, low=1, high=64, integer=True))
+
+
+def _drawn_frames(run, frames, painters, credit):
+    """Each of 'frames' drawn by 'run', by as many threads as there are 'painters', handed out in order.
+
+    numpy lets go of the interpreter while it works on whole arrays, which is
+    most of what drawing a frame is, so frames drawn side by side take less time
+    than one after the other. Never more than two a painter ahead of the one
+    being encoded: frames that are still landing are drawn as they land.
+    """
+    import concurrent.futures
+    import queue
+
+    pool = queue.SimpleQueue()
+    for painter in painters:
+        pool.put(painter)
+
+    def draw(frame):
+        painter = pool.get()
+        try:
+            image = run.draw(frame["bodies"], painter)
+        finally:
+            pool.put(painter)
+        return credit(image) if credit is not None else image
+
+    if len(painters) == 1:
+        for frame in frames:
+            yield draw(frame)
+        return
+    window = 2 * len(painters)
+    source = iter(frames)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(painters)) as executor:
+        pending = []
+        for frame in source:
+            pending.append(executor.submit(draw, frame))
+            if len(pending) >= window:
+                break
+        while pending:
+            image = pending.pop(0).result()
+            following = next(source, None)
+            if following is not None:
+                pending.append(executor.submit(draw, following))
+            yield image
