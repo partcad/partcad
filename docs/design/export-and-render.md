@@ -510,8 +510,12 @@ reason `timeouts` and `staging` are there.
   byte for byte, cut to `video_size` - whether the run finished, failed, or was stopped halfway. While it grows, a
   Matroska or WebM cluster is closed once it holds `video_encode.LIVE_CLUSTER_MS` of video (half a second: the frame
   that would take it past that starts the next one, so at 25 frames a second a cluster is 13 frames, 520 ms; FFmpeg
-  writes a cluster only once it is closed, five seconds by default), so what a client holds at any moment plays, with
-  PartCAD's own decoder, to within a second of what was drawn (V2). **Where the renderer is sent its files** - the
+  writes a cluster only once it is closed, five seconds by default), and the file is written as a stream - a header
+  that says no length, and nothing gone back over (`streamable` for GStreamer, `-live 1` for FFmpeg) - so what a client
+  holds at any moment, a client killed halfway included, plays with PartCAD's own decoder to within a second of what
+  was drawn (V2; review of the re-check, W4: the header written first said 0.3 s, and GStreamer played that long).
+  PartCAD reads a Matroska or WebM file's length from its clusters where its header says none or less
+  (`video_encode.matroska_length`). **Where the renderer is sent its files** - the
   `docker` sandbox in `upload` mode, the `remote` sandbox - it is sent the spool as it stands when it starts, and
   is live all the same (built after stage 5): `container_service` (protocol 7) answers `deliver` (files written
   whole, by plain name, into a directory the running command was sent) and `tail` (a file it writes, from an

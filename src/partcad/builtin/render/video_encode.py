@@ -517,9 +517,131 @@ def discover(path):
     whole of what the discoverer printed - the tags among it - for
     'parse_state', and the size of its frames (None where it says none). Asked
     of FFmpeg where that is the encoder ('backend'), with the same answer.
+
+    A Matroska or WebM file's length is what its clusters hold where its header
+    says none or less ('matroska_length'): a file written live states no length,
+    and what a client holds of one that was cut off is as long as what came.
     """
-    if backend() == "ffmpeg":
-        return _ffmpeg_discover(path)
+    found = _ffmpeg_discover(path) if backend() == "ffmpeg" else _gst_discover(path)
+    held = matroska_length(path)
+    if held is not None and (found["duration"] is None or held > found["duration"] + 1e-3):
+        found["duration"] = held
+    return found
+
+
+# The EBML IDs 'matroska_length' reads: the file's header, the segment and the
+# elements directly in it, a cluster's timecode and blocks, and where the
+# segment says its timecode scale and a track its frames' length.
+_EBML = 0x1A45DFA3
+_SEGMENT = 0x18538067
+_SEGMENT_CHILDREN = (0x114D9B74, 0x1549A966, 0x1654AE6B, 0x1F43B675, 0x1C53BB6B, 0x1941A469, 0x1043A770, 0x1254C367)
+_INFO, _TRACKS, _CLUSTER = 0x1549A966, 0x1654AE6B, 0x1F43B675
+_TIMECODE_SCALE, _TRACK_ENTRY, _DEFAULT_DURATION = 0x2AD7B1, 0xAE, 0x23E383
+_CLUSTER_TIMECODE, _SIMPLE_BLOCK, _BLOCK_GROUP, _BLOCK = 0xE7, 0xA3, 0xA0, 0xA1
+# A size every bit of which is set is "not known": a segment or a cluster written live.
+_UNKNOWN = object()
+
+
+def _vint(data, at, marker):
+    """The variable-length integer at 'at': '(value, length)', its marker bit kept for an ID and dropped for a size."""
+    if at >= len(data):
+        return None, 0
+    first = data[at]
+    length = 1
+    while length <= 8 and not first & (0x80 >> (length - 1)):
+        length += 1
+    if length > 8 or at + length > len(data):
+        return None, 0
+    value = first if marker else first & (0xFF >> length)
+    for byte in data[at + 1 : at + length]:
+        value = (value << 8) | byte
+    if not marker and value == (1 << (7 * length)) - 1:
+        return _UNKNOWN, length
+    return value, length
+
+
+def _uint(data):
+    value = 0
+    for byte in data:
+        value = (value << 8) | byte
+    return value
+
+
+def matroska_length(path):
+    """How long the Matroska or WebM file at 'path' plays, in seconds, by its clusters; None where it is no such file.
+
+    The latest time a block of it is shown at, plus a frame's length - its
+    track's, or the step between its blocks - read from the element headers
+    alone. A file cut off part of the way through is as long as the blocks it
+    holds; one written live states a size for neither its segment nor its
+    clusters, which then end where the next of the segment's own elements starts.
+    """
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    ident, length = _vint(data, 0, True)
+    if ident != _EBML:
+        return None
+    size, width = _vint(data, length, False)
+    if size is None or size is _UNKNOWN:
+        return None
+    at = length + width + size
+    ident, length = _vint(data, at, True)
+    size, width = _vint(data, at + length, False)
+    if ident != _SEGMENT or size is None:
+        return None
+    at += length + width
+    end = len(data) if size is _UNKNOWN else min(len(data), at + size)
+    scale, frame, times = 1000000, None, []
+    cluster_time, cluster_end = None, None
+    while at < end:
+        ident, length = _vint(data, at, True)
+        size, width = _vint(data, at + length, False)
+        if ident is None or size is None:
+            break
+        body = at + length + width
+        if cluster_end is not None and (at >= cluster_end or ident in _SEGMENT_CHILDREN):
+            cluster_time, cluster_end = None, None
+        if ident == _CLUSTER:
+            cluster_time = 0
+            cluster_end = end if size is _UNKNOWN else body + size
+            at = body
+            continue
+        if size is _UNKNOWN:
+            break
+        if ident in (_INFO, _TRACKS, _TRACK_ENTRY, _BLOCK_GROUP):
+            # Read into: what is wanted is inside.
+            at = body
+            continue
+        if ident == _TIMECODE_SCALE:
+            scale = _uint(data[body : body + size]) or scale
+        elif ident == _DEFAULT_DURATION and frame is None:
+            frame = _uint(data[body : body + size])
+        elif ident == _CLUSTER_TIMECODE and cluster_end is not None:
+            cluster_time = _uint(data[body : body + size])
+        elif ident in (_SIMPLE_BLOCK, _BLOCK) and cluster_time is not None and body + size <= len(data):
+            track, track_width = _vint(data, body, False)
+            if track is not None and track is not _UNKNOWN and body + track_width + 2 <= len(data):
+                relative = int.from_bytes(data[body + track_width : body + track_width + 2], "big", signed=True)
+                times.append(cluster_time + relative)
+        at = body + size
+    if not times:
+        return None
+    times.sort()
+    seconds = times[-1] * scale / 1e9
+    if frame:
+        step = frame / 1e9
+    elif len(times) > 1:
+        step = (times[-1] - times[0]) * scale / 1e9 / (len(times) - 1)
+    else:
+        step = 0.0
+    return seconds + step
+
+
+def _gst_discover(path):
+    """'discover', asked of GStreamer's discoverer."""
     tool = find_tool(DISCOVERER)
     if not tool:
         raise GStreamerError(MISSING % (DISCOVERER, ENV_VAR))
@@ -847,6 +969,11 @@ class Pipeline:
             encode.append("faststart=true")
         if self.live and muxer in ("matroskamux", "webmmux"):
             encode.append("max-cluster-duration=%d" % (LIVE_CLUSTER_MS * 1000000))
+            # Written as a stream: a header that says no length, and nothing
+            # gone back over. Otherwise the header written first says what the
+            # muxer knew then - 0.3 s - until the file is closed, and what a
+            # client holds of it, if it never gets the end, plays that long.
+            encode.append("streamable=true")
         encode += ["!", "filesink", prop("location", self.output)]
         if self.live:
             # Written as it comes, not 64 KB at a time.
@@ -1672,7 +1799,9 @@ class FFmpegPipeline(Pipeline):
         if self.live:
             tokens += ["-flush_packets", "1"]
             if FFMPEG_MUXERS[self.container] in ("matroska", "webm"):
-                tokens += ["-cluster_time_limit", str(LIVE_CLUSTER_MS)]
+                # A cluster closed every half second, and written as a stream
+                # ('streamable=true' above): nothing gone back over.
+                tokens += ["-cluster_time_limit", str(LIVE_CLUSTER_MS), "-live", "1"]
         tokens += ["-f", FFMPEG_MUXERS[self.container], self.output]
         return tokens
 

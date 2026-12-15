@@ -7,12 +7,15 @@
 
 A client is handed a video drawn beside a run piece by piece as the file grows
 ('partcad.run_render'), so what it holds is what the encoder had appended by
-then - before the muxer went back over any of it. That has to play, with
-PartCAD's own decoder, to within a second of what was drawn, whichever encoder
-wrote it: which is what closing a cluster at least once a second
-('video_encode.LIVE_CLUSTER_MS') is for.
+then - before the muxer went back over any of it - and a client killed halfway
+keeps exactly that. It has to play, with PartCAD's own decoder (GStreamer's,
+where it is there) and nothing said of its length, to within a second of what
+was drawn, whichever encoder wrote it: which is what closing a cluster every
+half second ('video_encode.LIVE_CLUSTER_MS') and writing it as a stream - a
+header that says no length, nothing gone back over - are for.
 """
 
+import struct
 import sys
 import threading
 import time
@@ -28,8 +31,10 @@ if RENDER_DIR not in sys.path:
 
 import video_encode  # noqa: E402
 
-# Matroska's Cluster element, by its ID.
+# Matroska's Cluster, Duration and Cues elements, by their IDs.
 CLUSTER = b"\x1f\x43\xb6\x75"
+DURATION = b"\x44\x89"
+CUES = b"\x1c\x53\xbb\x6b"
 
 
 def _frame(k):
@@ -80,10 +85,46 @@ def test_what_a_client_holds_of_a_video_written_live_plays_to_within_a_second_of
     pipeline = video_encode.pipeline(str(out), "webm", 160, 120, 25, live=True)
     pipeline.run(frames())
 
+    # Read back as a client's copy is: by the default decoder, told nothing of how long it is.
+    monkeypatch.delenv(video_encode.ENCODER_VAR)
     for k, data in held:
         path = tmp_path / ("held-%d.webm" % k)
         path.write_bytes(data)
-        decoded = sum(1 for _ in video_encode.decode_frames(str(path), 160, 120, 25, limit=k + 50, duration=k / 25 + 2))
-        assert decoded >= k - 25, "with %d frames drawn, what a client held played %d of them" % (k, decoded)
+        decoded = sum(1 for _ in video_encode.decode_frames(str(path), 160, 120, 25))
+        assert k - 25 <= decoded <= k, "with %d frames drawn, what a client held played %d of them" % (k, decoded)
+    assert sum(1 for _ in video_encode.decode_frames(str(out), 160, 120, 25)) == 150
+    # Written as a stream: its header says no length, and nothing was gone back over to index it.
+    whole = out.read_bytes()
+    assert DURATION not in whole[: whole.index(CLUSTER)] and CUES not in whole
     # No cluster left open longer than 'LIVE_CLUSTER_MS': six seconds, twelve or more.
     assert out.read_bytes().count(CLUSTER) >= 6 * 1000 // video_encode.LIVE_CLUSTER_MS
+
+
+def test_a_matroska_file_is_as_long_as_its_clusters_whatever_its_header_said(tmp_path):
+    """A file cut off before its header was gone back over says a length it is not: its blocks say the one it is."""
+    try:
+        video_encode.backend()
+    except video_encode.GStreamerError:
+        pytest.skip("no encoder here")
+    out = tmp_path / "whole.webm"
+    video_encode.pipeline(str(out), "webm", 160, 120, 25).run(_frame(k) for k in range(100))
+    assert video_encode.matroska_length(str(out)) == pytest.approx(4.0, abs=0.001)
+    data = out.read_bytes()
+    clusters = [k for k in range(len(data)) if data.startswith(CLUSTER, k)]
+    cut = tmp_path / "cut.webm"
+    cut.write_bytes(data[: clusters[len(clusters) // 2]])
+    held = video_encode.matroska_length(str(cut))
+    assert 0.5 < held < 3.5
+    # Never shorter than its blocks, whatever its header says.
+    assert video_encode.discover(str(cut))["duration"] >= held - 0.001
+    # A header that says less than there is - what the muxer wrote first, 0.32 s,
+    # in a copy that never got the end - is not what the file is taken to hold.
+    duration = data.index(b"\x44\x89\x88")
+    stale = bytearray(data)
+    stale[duration + 3 : duration + 11] = struct.pack(">d", 320.0)
+    (tmp_path / "stale.webm").write_bytes(bytes(stale))
+    assert video_encode.discover(str(tmp_path / "stale.webm"))["duration"] == pytest.approx(4.0, abs=0.001)
+    assert sum(1 for _ in video_encode.decode_frames(str(tmp_path / "stale.webm"), 160, 120, 25)) == 100
+    # Anything that is no Matroska file is not asked of.
+    (tmp_path / "not.webm").write_bytes(b"not a video")
+    assert video_encode.matroska_length(str(tmp_path / "not.webm")) is None

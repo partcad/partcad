@@ -332,15 +332,16 @@ def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed
     assert {event["simulation"] for event in events} == {"falls"}
     assert events[end]["frames"] == 26 and events[end]["error"] is None
     # The video drawn beside the run grew on the client as it went, under the
-    # name the answer carries: piece by piece, never past where the last one
-    # ended - and some again, where the muxer went back over what it wrote.
+    # name the answer carries: piece by piece, each where the last one ended -
+    # it is written as a stream, nothing gone back over (review of the
+    # re-check, W4), so what a client holds at any moment plays as far as it
+    # got. A piece sent again over what came is 'test_growing_video''s.
     pieces = [event for event in events if event["kind"] == feed.VIDEO_EVENT]
     assert pieces and pieces[0]["offset"] == 0
     reach = 0
     for piece in pieces:
-        assert piece["offset"] <= reach
-        reach = max(reach, piece["offset"] + len(base64.b64decode(piece["data"])))
-    assert any(b["offset"] < a["offset"] + len(base64.b64decode(a["data"])) for a, b in zip(pieces, pieces[1:]))
+        assert piece["offset"] == reach
+        reach += len(base64.b64decode(piece["data"]))
     out = tmp_path / "out"
     out.mkdir()
     growing = exported.Growing(str(out))
