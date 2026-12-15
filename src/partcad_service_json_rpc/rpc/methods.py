@@ -109,6 +109,8 @@ _OPERATIONS = {
     "cae.analyze": operations.cae_analyze,
     # What a run kept, of one type, byte for byte: 'pc cae export'.
     "cae.export": operations.cae_export,
+    # A picture of a run's result, drawn from its record: 'pc cae render'.
+    "cae.render": operations.cae_render,
     "cae.defaults": operations.cae_defaults,
     # 'pc cae info' and 'pc cae params': everything about the implementation an
     # analysis runs under, and the parameters it declares alone.
@@ -169,6 +171,8 @@ _OPERATIONS = {
     "qual.simulate": operations.qual_simulate,
     # What a simulation's run kept, of one type, or its state: 'pc qual sim export'.
     "qual.sim.export": operations.qual_sim_export,
+    # A simulation's run - its sheet, a frame, its recording - drawn from what it left: 'pc qual sim render'.
+    "qual.sim.render": operations.qual_sim_render,
     # Not a CLI command: what an object declares under 'qual: sim:', read rather
     # than run -- what the IDE's Simulation tab (Qualification) is enabled by
     # and lists.

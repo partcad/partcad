@@ -526,11 +526,13 @@ def resolve_plugin(ctx, package_name: str, spec: str):
         )
 
     section = project.config_obj.get(output.SIMULATE) or {}
-    config = section.get(plugin_name)
+    # 'render:' and 'export:' are the file types of a run, nested here, and no
+    # plugin (see 'partcad.record_render').
+    config = section.get(plugin_name) if plugin_name not in output.NESTED_KEYS else None
     if config is None:
         raise SimulationConfigError(
             "The package '%s' declares no simulation '%s'. It declares: %s"
-            % (plugin_package, plugin_name, ", ".join(sorted(section)) or "none")
+            % (plugin_package, plugin_name, ", ".join(sorted(output.format_names(section))) or "none")
         )
 
     config = output.stamp(output.normalize(config), plugin_package)
@@ -1168,6 +1170,21 @@ async def question_key_async(ctx, shape, kind: str, declaration: SimulationDecla
         return None
     artifact = await _artifact_hash(ctx, scene, impl, declaration, object_name, kind, world, snapshot, video)
     return artifact.get() if artifact is not None else None
+
+
+async def recording_viewpoint_async(ctx, shape, kind: str, declaration: SimulationDeclaration) -> typing.Optional[dict]:
+    """Where a run's pictures and recording are taken from - 'snapshot_request' of its scene - or None, running nothing.
+
+    What 'pc qual sim render' names when it refuses another viewpoint: a run is
+    recorded from one, fixed when it was asked for (specification 13). None for
+    a declaration whose scene does not resolve, which its run reports.
+    """
+    try:
+        scene = _resolve_scene_of(ctx, shape, kind, declaration)
+        return snapshot_request(ctx, scene)
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("%s: the simulation '%s' has no viewpoint to say: %s" % (shape.name, declaration.name, e))
+        return None
 
 
 def _empty(directory) -> bool:

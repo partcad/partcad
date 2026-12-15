@@ -1,0 +1,134 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""`pc cae render`: a picture of an analysis's result, drawn from its record.
+
+A `png` or a `jpeg` is the coloured result with its legend - what it is of,
+whether the test failed, whether the material did, and the scale - and a `glb`
+the coloured model itself (docs/design/export-and-render.md, 5.1). The run is
+the one `pc cae <analysis>` makes, read back from the cache when nothing it
+depends on has changed: drawing it from elsewhere, at another size or cut by a
+section runs nothing again. A render judges nothing, so a finding is what its
+legend says and no failure of this command.
+"""
+
+import os
+
+import rich_click as click
+
+from partcad_utils.impl_params import ANALYSES
+
+from ...canvas import NO_CREDIT, QUALITY, SIZE, credit_params
+from ...cut import cut_options, cut_params
+from ...data import data_options, data_params
+from ...exported import write_renders
+from ...impl_params import impl_param_option, impl_param_params
+from ...look import BACKGROUND
+from ...parameters import param_option, param_params
+from ...service import run
+from ...viewport import camera_options, camera_params
+
+
+@click.command(
+    help=(
+        "Draw an analysis's result from its record: as 'png' or 'jpeg', the coloured result with its legend - "
+        "whether the test and the material failed - and as 'glb' the coloured model itself. Runs the analysis "
+        "only if nothing of it is cached; another viewpoint, size or section draws again and solves nothing"
+    )
+)
+@click.option("--fea", is_flag=True, help="Render the finite element analysis scenarios")
+@click.option("--dynamic", is_flag=True, help="Render the dynamic analysis scenarios")
+@click.option("--thermal", is_flag=True, help="Render the thermal analysis scenarios")
+@click.option("--cfd", is_flag=True, help="Render the CFD scenarios")
+@click.option("-P", "--package", help="Package to retrieve the object from", type=str, show_envvar=True)
+@click.option(
+    "-f",
+    "--filter",
+    "filter_name",
+    help="Only the scenario declared under this name",
+    type=str,
+    default=None,
+    metavar="NAME",
+    show_envvar=True,
+)
+@click.option(
+    "-i",
+    "--implementation",
+    help="Who runs the analysis, as '<package>:<file type>', for this run (as on 'pc cae fea')",
+    type=str,
+    show_envvar=True,
+)
+@click.option(
+    "-t",
+    "--type",
+    "format_name",
+    required=True,
+    help="What to draw: 'png' or 'jpeg' (the result and its legend), 'glb' (the coloured model), or a type a "
+    "package declares under 'cae: render:', as '<package>:<type>' or with '-e'",
+    type=str,
+    show_envvar=True,
+)
+@click.option(
+    "-O",
+    "--output-dir",
+    help="Write into the given directory instead of the current one",
+    type=click.Path(exists=True, file_okay=False, dir_okay=True),
+    show_envvar=True,
+)
+@click.option(
+    "-e",
+    "--options-package",
+    help="Package whose 'cae: render:' section the file type is also read from",
+    type=str,
+    show_envvar=True,
+)
+@camera_options
+@cut_options
+@BACKGROUND
+@SIZE
+@QUALITY
+@NO_CREDIT
+@data_options
+@param_option
+@impl_param_option
+@click.argument("object", type=str, required=True)  # The part whose analysis to render
+@click.pass_obj
+def cli(cli_ctx, fea, dynamic, thermal, cfd, package, filter_name, implementation, format_name, output_dir,
+        options_package, params, impl_params, object, **kwargs):  # fmt: skip
+    """Ask the daemon for the picture of each scenario's result, and write it here.
+
+    With none of `--fea`, `--dynamic`, `--thermal` and `--cfd`, every analysis
+    the part declares. Each is written as `<part>.<analysis>.<scenario>.<extension>`
+    under `-O` or the current directory: the daemon sends the bytes, and no path
+    of its own.
+    """
+    chosen = {"fea": fea, "dynamic": dynamic, "thermal": thermal, "cfd": cfd}
+    analyses = [name for name in ANALYSES if chosen.get(name)]
+    request = {
+        "package": package,
+        "object": object,
+        "analyses": analyses,
+        "scenario": filter_name,
+        "implementation": implementation,
+        "format": format_name,
+        "options_package": options_package,
+        **camera_params(kwargs),
+        **cut_params(kwargs),
+        **data_params(kwargs),
+        **credit_params(kwargs.pop("no_credit")),
+        **param_params(params),
+        **impl_param_params(impl_params),
+    }
+    for key in ("background", "size", "quality"):
+        value = kwargs.pop(key)
+        if value is not None:
+            request[key] = value
+    result = run(
+        cli_ctx,
+        "cae.render",
+        {key: value for key, value in request.items() if value is not None},
+        needs_context=True,
+    )
+    write_renders(result, os.path.abspath(output_dir) if output_dir else None)

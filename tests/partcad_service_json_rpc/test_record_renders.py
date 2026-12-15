@@ -1,0 +1,828 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""`cae.render` and `qual.sim.render`: pictures of what a run left (docs/design/export-and-render.md, 3.4, 4.4, 5).
+
+Specifications 10 (the sheet of a run), 11 as far as the findings carry their
+numbers (the legend says pass or fail), 13 (a recording is trimmed, transcoded
+and sampled, and another viewpoint is refused) and 16 (colours are the answer).
+With a fixture implementation that leaves a coloured GLB of known colours and a
+fixture plugin that leaves two pictures and a WebM - no solver and no simulator
+- and the renderers of '//builtin/render' run for real, through the wrapper, in
+this interpreter. What a picture says is held to what it was asked to say
+('drawn'), and where it is by the regions it was laid out in.
+"""
+
+import io
+import json
+import logging
+import os
+import struct
+import sys
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import partcad
+from partcad.shape import Shape
+from partcad_service_json_rpc.core import operations
+from partcad_service_json_rpc.core.session import Session
+from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
+
+sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "builtin", "render"))
+sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
+import record  # noqa: E402
+import video_encode  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "partcad", "unit"))
+import test_sim_check as sim_fixtures  # noqa: E402
+
+sys.path.pop(0)
+
+from partcad_cli.click import exported  # noqa: E402
+
+# The six faces of the fixture's cube, each one colour: what every pixel inside
+# a face has to be, whatever the viewpoint (specification 16).
+FACE_COLOURS = {
+    "+x": (230, 60, 40),
+    "-x": (40, 120, 220),
+    "+y": (60, 200, 90),
+    "-y": (250, 210, 40),
+    "+z": (150, 70, 200),
+    "-z": (20, 200, 200),
+}
+
+
+def cube_glb(colours=FACE_COLOURS, field=True) -> bytes:
+    """A binary glTF of a 10 mm cube, each face one colour, as a solver writes a result: metres, Y up."""
+    positions, colors, indices = [], [], []
+    faces = {
+        "+x": [(1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1)],
+        "-x": [(0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)],
+        "+y": [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)],
+        "-y": [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)],
+        "+z": [(0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)],
+        "-z": [(0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)],
+    }
+    for name, corners in faces.items():
+        base = len(positions)
+        for x, y, z in corners:
+            # The part's Z-up millimetres, as glTF's Y-up metres.
+            positions.append((x * 0.01, z * 0.01, -y * 0.01))
+            colors.append(colours[name] + (255,))
+        indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+    position_bytes = b"".join(struct.pack("<3f", *p) for p in positions)
+    colour_bytes = b"".join(struct.pack("<4B", *c) for c in colors)
+    index_bytes = struct.pack("<%dI" % len(indices), *indices)
+    blobs = [position_bytes, colour_bytes, index_bytes]
+    views, offset = [], 0
+    for blob in blobs:
+        views.append({"buffer": 0, "byteOffset": offset, "byteLength": len(blob)})
+        offset += len(blob) + (-len(blob) % 4)
+    primitive = {"attributes": {"POSITION": 0, "COLOR_0": 1}, "indices": 2, "mode": 4}
+    if field:
+        primitive["extras"] = {"partcad": {"field": {"low": 0.0, "high": 2.5e8}}}
+    document = {
+        "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [primitive]}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": len(positions), "type": "VEC3",
+             "min": [0, 0, -0.01], "max": [0.01, 0.01, 0]},
+            {"bufferView": 1, "componentType": 5121, "normalized": True, "count": len(colors), "type": "VEC4"},
+            {"bufferView": 2, "componentType": 5125, "count": len(indices), "type": "SCALAR"},
+        ],  # fmt: skip
+        "bufferViews": views,
+        "buffers": [{"byteLength": offset}],
+    }
+    binary = b"".join(blob + b"\0" * (-len(blob) % 4) for blob in blobs)
+    header = json.dumps(document).encode()
+    header += b" " * (-len(header) % 4)
+    total = 12 + 8 + len(header) + 8 + len(binary)
+    return (
+        struct.pack("<4sII", b"glTF", 2, total)
+        + struct.pack("<I4s", len(header), b"JSON")
+        + header
+        + struct.pack("<I4s", len(binary), b"BIN\0")
+        + binary
+    )
+
+
+PACKAGE = """\
+name: //
+parts:
+  bracket:
+    type: step
+    path: bracket.step
+    fea:
+      loaded:
+        desc: The hook loaded with five kilograms
+        fix: [m3-screw]
+        load: {hook: 5 kg}
+      sized:
+        fix: [m3-screw]
+        load: {hook: 1 kg}
+        render: {png: {size: 320x240}}
+cae:
+  fea:
+    path: solve.py
+    extension: glb
+    nickname: Fixture solver
+"""
+
+
+YIELDS = {
+    "severity": "error",
+    "message": "The part yields under this load: peak stress 412 MPa against a yield strength of 250 MPa.",
+    "where": "peak von Mises stress",
+    "limit": "yield",
+    "kind": "yield",
+    "quantity": "von Mises stress",
+    "peak": 412e6,
+    "threshold": 250e6,
+    "unit": "Pa",
+}
+
+
+class Solver:
+    """A CAE implementation that leaves the coloured cube as its result, and counts its runs."""
+
+    def __init__(self):
+        self.runs = 0
+        self.findings = []
+        self.glb = cube_glb()
+
+    async def run(self, _ctx, impl, _script, request, final_filepath):
+        self.runs += 1
+        with open(final_filepath, "wb") as f:
+            f.write(self.glb)
+        kept = record.Record(request)
+        if kept:
+            kept.write()
+        return {"success": True, "findings": list(self.findings)}
+
+
+class Renders:
+    """What ran the renderers: each file type's runs, counted."""
+
+    def __init__(self):
+        self.runs = []
+
+
+@pytest.fixture
+def solver(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "partcad.yaml").write_text(PACKAGE)
+    (root / "solve.py").write_text("def process(path, request):\n    return {'success': True}\n")
+    (root / "bracket.step").write_text("ISO-10303-21; bracket")
+    monkeypatch.chdir(root)
+    fake = Solver()
+    renders = Renders()
+    original = Shape._run_implementation_async
+
+    async def get_wrapped(shape, _ctx):
+        return {"brep": b"geometry"}
+
+    async def boundary(shape, _ctx, _config):
+        return [{"interface": "m3-screw", "role": "fix", "location": [[0, 0, 0], [0, 0, 1], 0]}]
+
+    async def run(shape, ctx, impl, script, request, final_filepath):
+        if impl.section == "cae":
+            return await fake.run(ctx, impl, script, request, final_filepath)
+        renders.runs.append(impl.format_name)
+        return await original(shape, ctx, impl, script, request, final_filepath)
+
+    monkeypatch.setattr(Shape, "get_wrapped", get_wrapped)
+    monkeypatch.setattr(Shape, "_analysis_boundary_async", boundary)
+    monkeypatch.setattr(Shape, "_run_implementation_async", run)
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.Context(str(root))
+    ctx = session.partcad_ctx
+    monkeypatch.setattr(ctx.user_config, "cae_fea_implementation", "//:fea")
+    monkeypatch.setattr(ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+    monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: sim_fixtures.HostRuntime())
+    ctx.cache_artifacts = sim_fixtures._cache(tmp_path, "artifacts")
+    return session, fake, renders
+
+
+def _render(session, **params):
+    return operations.cae_render(session, {"object": "bracket", "analyses": ["fea"], **params})
+
+
+def _picture(answer, index=0):
+    item = answer["exports"][index]["files"][0]
+    return Image.open(io.BytesIO(item["content"])).convert("RGB")
+
+
+@pytest.fixture
+def answers(monkeypatch):
+    """Every render as it was asked for and answered: '{"request", "result"}', in order.
+
+    What a picture says is held to what PartCAD asked it to say - the legend's
+    rows, the sheet's title, captions and rows - and what the renderer draws of
+    those rows, and where, is held in 'tests/partcad/unit/test_record_render_scripts.py'.
+    """
+    from partcad import record_render
+
+    kept = []
+    original = record_render.render_async
+
+    async def render_async(ctx, shape, impl, inputs, request, path):
+        result = await original(ctx, shape, impl, inputs, request, path)
+        kept.append({"request": dict(request), "result": result, "layered": dict(impl.parameters)})
+        return result
+
+    monkeypatch.setattr(record_render, "render_async", render_async)
+    return kept
+
+
+def _rows(entry):
+    """What a render was asked to say: '[(text, role)]', a result's legend or a run's sheet, top to bottom."""
+    request = entry["request"]
+    if "legend_rows" in request:
+        return [(row["text"], row["role"]) for row in request["legend_rows"]]
+    sheet = request["sheet"]
+    rows = [(sheet["title"], "title")]
+    if sheet.get("subtitle"):
+        rows.append((sheet["subtitle"], "subtitle"))
+    rows += [(sheet["captions"][moment], "caption") for moment in ("before", "after")]
+    return rows + [(row["text"], row["role"]) for row in sheet["legend_rows"]]
+
+
+def _joined(entry, role):
+    return " | ".join(text for text, said in _rows(entry) if said == role)
+
+
+def _texts(entry, role=None):
+    return [text for text, said in _rows(entry) if role in (None, said)]
+
+
+def _covered(picture, background=(255, 255, 255)):
+    """Where a picture is not its background: a boolean (height, width) array."""
+    return np.any(np.asarray(picture) != np.array(background, dtype=np.uint8), axis=2)
+
+
+# --- Specification 11: the legend says pass or fail -------------------------
+
+
+def test_the_legend_of_a_part_loaded_past_its_yield_says_the_test_and_the_material_failed(solver, answers, monkeypatch):
+    session, fake, _renders = solver
+    fake.findings = [YIELDS]
+    monkeypatch.setattr(
+        Shape, "get_material", lambda shape, ctx, quiet=True: type("M", (), {"name": "steel", "yield_strength": 250e6})
+    )
+    answer = _render(session, format="png", scenario="loaded")
+    assert answer["failed"] == []
+    (result,) = answers
+    assert _joined(result, "title") == "//:bracket - FEA 'loaded'"
+    assert "The hook loaded with five kilograms" in _joined(result, "subtitle")
+    assert "Analysed by Fixture solver (//:fea)" in _joined(result, "subtitle")
+    failed = _joined(result, "failed")
+    assert failed.startswith("Failed: 1 finding; the worst: ERROR The part yields under this load")
+    assert "Material failed: steel - von Mises stress peaks at 412 MPa, past its yield strength of 250 MPa" in failed
+    assert _joined(result, "passed") == ""
+
+
+def test_the_legend_of_the_same_part_within_its_yield_says_both_held(solver, answers, monkeypatch):
+    session, fake, _renders = solver
+    fake.findings = []
+    monkeypatch.setattr(
+        Shape, "get_material", lambda shape, ctx, quiet=True: type("M", (), {"name": "steel", "yield_strength": 250e6})
+    )
+    _render(session, format="png", scenario="loaded")
+    (result,) = answers
+    passed = _joined(result, "passed")
+    assert "Passed: FEA 'loaded' found nothing to report" in passed
+    assert "Material held: steel, yield strength 250 MPa" in passed
+    assert _joined(result, "failed") == ""
+
+
+def test_a_finding_without_numbers_says_the_verdict_and_nothing_of_a_material(solver, answers, monkeypatch):
+    session, fake, _renders = solver
+    fake.findings = [{"severity": "warning", "message": "the mesh is coarse"}, {"message": "a note"}]
+    monkeypatch.setattr(Shape, "get_material", lambda shape, ctx, quiet=True: None)
+    _render(session, format="png", scenario="loaded")
+    (result,) = answers
+    assert _joined(result, "failed") == "Failed: 2 findings; the worst: WARNING the mesh is coarse"
+    assert not [text for text in _texts(result) if text.startswith("Material")]
+
+
+def _bbox(mask):
+    """The box '(left, top, right, bottom)' of a boolean picture's true pixels, or None."""
+    rows, columns = np.nonzero(mask)
+    if not len(rows):
+        return None
+    return int(columns.min()), int(rows.min()), int(columns.max()) + 1, int(rows.max()) + 1
+
+
+def _faces(picture):
+    """Where a picture is one of the cube's face colours, exactly."""
+    pixels = np.asarray(picture)
+    found = np.zeros(pixels.shape[:2], dtype=bool)
+    for colour in FACE_COLOURS.values():
+        found |= np.all(pixels == np.array(colour, dtype=np.uint8), axis=2)
+    return found
+
+
+def test_no_legend_draws_the_result_across_the_whole_picture(solver):
+    session, _fake, _renders = solver
+    with_legend = _picture(_render(session, format="png", scenario="loaded", credit=False))
+    without = _picture(_render(session, format="png", scenario="loaded", legend=False, credit=False))
+    width, height = without.size
+    # Framed on the whole picture: wider than when the legend took a third of it.
+    assert (
+        _bbox(_faces(without))[2] - _bbox(_faces(without))[0]
+        > _bbox(_faces(with_legend))[2] - _bbox(_faces(with_legend))[0]
+    )
+    # And nothing written: what is not the background is the result.
+    covered = _covered(without)
+    assert (covered & ~_faces(without)).sum() < 0.08 * covered.sum()
+
+
+def test_the_legend_is_laid_out_beside_the_result_inside_the_picture(solver):
+    session, _fake, _renders = solver
+    picture = _picture(_render(session, format="png", scenario="loaded", credit=False))
+    width, height = picture.size
+    split = int(round(width * 0.66))
+    faces = _faces(picture)
+    # The result on the left, and the legend's ink - text and bar - on the right.
+    assert faces[:, :split].sum() > 2000 and faces[:, split:].sum() == 0
+    ink = _covered(picture) & ~faces
+    assert ink[:, split:].sum() > 1500
+    assert _bbox(ink[:, split:])[3] <= height
+
+
+# --- Specification 16: colours are the answer -------------------------------
+
+
+@pytest.mark.parametrize(
+    "viewpoint",
+    [None, {"view": "front"}, {"viewport_origin": [-1, 2, -1.5], "viewport_up": [0, 0, 1]}, {"turn": [20, 35, 70]}],
+)
+def test_a_pixel_inside_a_face_is_the_colour_of_the_value_there_whatever_the_viewpoint(solver, viewpoint):
+    session, _fake, _renders = solver
+    answer = _render(session, format="png", scenario="loaded", legend=False, credit=False, **(viewpoint or {}))
+    pixels = np.asarray(_picture(answer)).reshape(-1, 3)
+    background = np.all(pixels == (255, 255, 255), axis=1)
+    exact = np.zeros(len(pixels), dtype=bool)
+    seen = 0
+    for colour in FACE_COLOURS.values():
+        matches = np.all(pixels == colour, axis=1)
+        exact |= matches
+        seen += int(matches.sum() > 200)
+    covered = ~background
+    # Every face seen is drawn in its colour exactly, and every other pixel the
+    # object covers is an edge, blended with its neighbour by the smoothing.
+    assert seen >= 1
+    assert covered.sum() > 2000
+    assert (covered & ~exact).sum() < 0.08 * covered.sum()
+
+
+def test_the_coloured_model_is_the_solver_s_own_bytes_with_no_legend_and_no_credit(solver):
+    session, fake, _renders = solver
+    answer = _render(session, format="glb", scenario="loaded")
+    assert answer["exports"][0]["files"][0]["content"] == fake.glb
+    assert answer["extension"] == "glb"
+
+
+# --- A render never runs the producer again (3.4) ---------------------------
+
+
+def test_another_viewpoint_size_or_look_draws_again_and_solves_nothing(solver):
+    session, fake, renders = solver
+    _render(session, format="png", scenario="loaded")
+    assert fake.runs == 1
+    _render(session, format="png", scenario="loaded", view="front", size="400x300", background="#000000")
+    _render(session, format="jpeg", scenario="loaded", legend=False)
+    assert fake.runs == 1
+    assert renders.runs == ["png", "png", "jpeg"]
+
+
+def test_a_render_is_cached_on_its_own(solver):
+    session, fake, renders = solver
+    first = _render(session, format="png", scenario="loaded")
+    second = _render(session, format="png", scenario="loaded")
+    assert renders.runs == ["png"]
+    assert fake.runs == 1
+    assert first["exports"][0]["files"][0]["content"] == second["exports"][0]["files"][0]["content"]
+
+
+def test_how_a_result_is_looked_at_is_in_no_key_of_the_analysis(solver, monkeypatch):
+    session, fake, _renders = solver
+    _render(session, format="png", scenario="loaded")
+    assert fake.runs == 1
+    # The same package, read again with the scenario saying how it is drawn:
+    # the part, its analysis and their keys are as they were.
+    before = session.partcad_ctx
+    path = before.get_project("//").config_path
+    with open(path, encoding="utf-8") as f:
+        declared = f.read()
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(
+            declared.replace(
+                "        load: {hook: 5 kg}\n", "        load: {hook: 5 kg}\n        render: {png: {size: 200x100}}\n"
+            )
+        )
+    session.partcad_ctx = partcad.Context(os.path.dirname(path))
+    ctx = session.partcad_ctx
+    monkeypatch.setattr(ctx.user_config, "cae_fea_implementation", "//:fea")
+    monkeypatch.setattr(ctx.user_config, "internal_state_dir", before.user_config.internal_state_dir)
+    monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: sim_fixtures.HostRuntime())
+    ctx.cache_artifacts = before.cache_artifacts
+    answer = _render(session, format="png", scenario="loaded")
+    assert _picture(answer).size == (200, 100)
+    assert fake.runs == 1
+
+
+# --- Configuration: nested, and layered as a design's -----------------------
+
+
+def test_a_scenario_s_own_render_is_a_layer_and_the_command_line_is_over_it(solver):
+    session, _fake, _renders = solver
+    assert _picture(_render(session, format="png", scenario="sized")).size == (320, 240)
+    assert _picture(_render(session, format="png", scenario="sized", size="160x120")).size == (160, 120)
+
+
+def test_a_package_s_cae_render_section_and_an_object_s_render_view_are_layers(solver, answers):
+    session, _fake, _renders = solver
+    project = session.partcad_ctx.get_project("//")
+    project.config_obj["cae"]["render"] = {"png": {"background": "#102030"}}
+    shape = session.partcad_ctx.get_part("//:bracket")
+    shape.config["render"] = {
+        "png": {"viewport_origin": [0, -1, 0], "viewport_up": [0, 0, 1], "legend": False, "size": "640x480"}
+    }
+    answer = _render(session, format="png", scenario="loaded", credit=False)
+    picture = _picture(answer)
+    assert picture.getpixel((0, 0)) == (0x10, 0x20, 0x30)
+    # The view it lends - the camera, the size - and nothing else: its 'legend' is no view.
+    assert picture.size == (640, 480)
+    (result,) = answers
+    assert result["layered"]["legend"] is True and result["layered"]["size"] == "640x480"
+    # The object's own 'render: png:' lends how it is looked at, and nothing else.
+    assert result["result"]["viewport"]["viewport_origin"] == [0.0, -1.0, 0.0]
+
+
+def test_a_type_nothing_declares_is_refused_with_the_ones_there_are(solver):
+    session, fake, _renders = solver
+    with pytest.raises(JsonRpcError) as e:
+        _render(session, format="vtu", scenario="loaded")
+    assert "'vtu' is no render type of an analysis's result: glb, jpeg, png" in str(e.value)
+    assert fake.runs == 0
+
+
+def test_a_moment_is_refused_for_a_result(solver):
+    session, fake, _renders = solver
+    with pytest.raises(JsonRpcError) as e:
+        _render(session, format="png", scenario="loaded", at="after")
+    assert "'--at' is a moment of a simulation's run" in str(e.value)
+    assert fake.runs == 0
+
+
+def test_an_option_the_type_reads_not_is_said(solver, caplog):
+    session, _fake, _renders = solver
+    with caplog.at_level(logging.WARNING):
+        _render(session, format="glb", scenario="loaded", size="100x100", legend=False)
+    said = [r.getMessage() for r in caplog.records if "reads no" in r.getMessage()]
+    assert any("'glb' reads no --size" in line for line in said), said
+    assert any("'glb' reads no --no-legend" in line for line in said), said
+
+
+def test_bytes_cross_and_paths_do_not(solver, tmp_path):
+    session, _fake, _renders = solver
+    answer = _render(session, format="png", scenario="loaded")
+    text = json.dumps(answer, default=lambda value: "<%d bytes>" % len(value))
+    assert str(tmp_path) not in text
+    places, files = exported._plan(answer, answer["extension"])
+    assert [name for name, _data in files] == ["bracket.fea.loaded.png"]
+
+
+def test_a_render_is_written_by_the_client_as_its_run_names_it(solver, tmp_path):
+    session, _fake, _renders = solver
+    answer = _render(session, format="jpeg")
+    out = tmp_path / "out"
+    out.mkdir()
+    written = exported.write_renders(answer, str(out))
+    assert sorted(os.path.basename(path) for path in written) == ["bracket.fea.loaded.jpg", "bracket.fea.sized.jpg"]
+    with Image.open(written[0]) as picture:
+        assert picture.format == "JPEG"
+
+
+# --- The sheet of a run, a frame of it, its recording -----------------------
+
+SIM_PACKAGE = """\
+name: //sim
+simulation:
+  stub:
+    path: stub_sim.py
+    format: stubfmt
+    nickname: Stub simulator
+export:
+  stubfmt:
+    path: write_scene.py
+    extension: txt
+parts:
+  block:
+    type: step
+    path: cube.step
+    qual:
+      sim:
+        stays:
+          desc: The block stays on the plate
+          path: :stub
+          validation: after["bodies"]["block"]["pos"][2] > 5.0
+"""
+
+# A plugin that leaves the two pictures - red before, blue after - and the
+# recording it was handed, as a plugin records them, and counts its runs.
+PICTURING_SIMULATOR = """
+import os
+import shutil
+
+def process(path, request):
+    from PIL import Image
+
+    pictures = not os.environ.get("PC_TEST_VIDEO_ONLY")
+    if pictures:
+        Image.new("RGB", (160, 120), (220, 30, 30)).save(os.path.join(path, "snapshot-before.png"))
+        Image.new("RGB", (160, 120), (30, 30, 220)).save(os.path.join(path, "snapshot-after.png"))
+    shutil.copyfile(os.environ["PC_TEST_RECORDING"], os.path.join(path, "video.webm"))
+    with open(os.environ["PC_TEST_RUNS"], "a") as f:
+        f.write("run\\n")
+    return {
+        "success": True,
+        "before": {"time": 0.0, "bodies": {"block": {"pos": [0.0, 0.0, 10.0]}}},
+        "after": {"time": 4.0, "bodies": {"block": {"pos": [0.0, 0.0, 9.9]}}},
+        "snapshots": {"before": "snapshot-before.png", "after": "snapshot-after.png"} if pictures else {},
+        "video": "video.webm",
+    }
+"""
+
+# The recording: four seconds at 25 frames a second, 160 by 120, green for the
+# first two seconds and yellow for the last two.
+GREEN = (30, 200, 60)
+YELLOW = (230, 220, 40)
+
+
+def _recording(path):
+    frames = [np.full((120, 160, 3), GREEN if k < 50 else YELLOW, dtype=np.uint8) for k in range(100)]
+    pipeline = video_encode.pipeline(str(path), "webm", 160, 120, 25, quality=90)
+    pipeline.run(frames)
+
+
+@pytest.fixture
+def simulated(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "cube.step").write_text("ISO-10303-21; cube", encoding="utf-8")
+    (root / "stub_sim.py").write_text(PICTURING_SIMULATOR, encoding="utf-8")
+    (root / "write_scene.py").write_text("output = {'success': True}\n", encoding="utf-8")
+    (root / "partcad.yaml").write_text(SIM_PACKAGE, encoding="utf-8")
+    recording = tmp_path / "recording.webm"
+    _recording(recording)
+    runs = tmp_path / "runs.txt"
+    runs.write_text("")
+    monkeypatch.setenv("PC_TEST_RECORDING", str(recording))
+    monkeypatch.setenv("PC_TEST_RUNS", str(runs))
+    monkeypatch.chdir(root)
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.Context(str(root))
+    sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+    return session, runs
+
+
+def _sim_render(session, **params):
+    return operations.qual_sim_render(session, {"object": "block", **params})
+
+
+def _runs(runs):
+    return runs.read_text().count("run")
+
+
+def _mostly(picture, box, colour, share=0.9, tolerance=12):
+    region = np.asarray(picture.crop(tuple(box))).reshape(-1, 3).astype(int)
+    close = np.all(np.abs(region - np.array(colour)) <= tolerance, axis=1)
+    return close.mean() >= share
+
+
+def test_the_sheet_of_a_run_has_its_desc_before_and_after_and_whether_it_held(simulated, answers):
+    session, runs = simulated
+    answer = _sim_render(session, format="png")
+    assert answer["failed"] == []
+    picture = _picture(answer)
+    (result,) = answers
+    # What it was asked to say, said.
+    assert _joined(result, "title") == "The block stays on the plate"
+    assert _joined(result, "subtitle") == "//sim:block - simulation 'stays'"
+    assert _texts(result, "caption") == ["Before, at 0 s", "After, at 4 s"]
+    lines = _texts(result, "line")
+    assert _joined(result, "passed") == "Validation held"
+    joined = " ".join(lines)
+    assert 'Criteria: after["bodies"]["block"]["pos"][2] > 5.0' in joined
+    assert "Time simulated: 4 s" in joined
+    assert "Simulated by Stub simulator (//sim:stub)" in joined
+    assert "Scene: //builtin/scene:subject" in joined
+    # Where: the desc across the top, before on the left, after on the right,
+    # the arrow between them, and the legend under them.
+    pixels = np.asarray(picture).astype(int)
+    before = _bbox(np.all(np.abs(pixels - (220, 30, 30)) <= 12, axis=2))
+    after = _bbox(np.all(np.abs(pixels - (30, 30, 220)) <= 12, axis=2))
+    ink = np.all(pixels < 120, axis=2) & ~np.all(np.abs(pixels - (30, 30, 220)) <= 12, axis=2)
+    assert before[2] < after[0], (before, after)
+    middle = (before[1] + before[3]) // 2
+    between = ink[middle - 3 : middle + 4, before[2] : after[0]]
+    assert between.any(axis=0).sum() > 0.5 * (after[0] - before[2])  # the arrow
+    assert ink[: before[1], :].sum() > 200  # the description, across the top
+    assert ink[max(before[3], after[3]) :, :].sum() > 500  # the captions and the legend, under them
+    assert _runs(runs) == 1
+
+
+def test_a_validation_that_did_not_hold_is_what_the_sheet_says_and_no_failure_of_the_render(simulated, answers):
+    session, _runs_file = simulated
+    project = session.partcad_ctx.get_project("//sim")
+    project.config_obj["parts"]["block"]["qual"]["sim"]["stays"][
+        "validation"
+    ] = 'after["bodies"]["block"]["pos"][2] > 50'
+    answer = _sim_render(session, format="png")
+    assert answer["failed"] == []
+    (result,) = answers
+    assert _joined(result, "failed") == "Validation failed"
+
+
+def test_no_legend_leaves_the_sheet_without_its_legend(simulated):
+    session, _runs_file = simulated
+    full = _picture(_sim_render(session, format="png", credit=False))
+    bare = _picture(_sim_render(session, format="png", legend=False, credit=False))
+
+    def ink_under(picture):
+        pixels = np.asarray(picture).astype(int)
+        after = _bbox(np.all(np.abs(pixels - (30, 30, 220)) <= 12, axis=2))
+        return (np.all(pixels < 120, axis=2)[after[3] :, :]).sum()
+
+    # The captions stay under the pictures; the legend's rows go.
+    assert ink_under(bare) < 0.6 * ink_under(full)
+
+
+def test_a_frame_at_before_is_the_picture_on_the_left_of_the_sheet(simulated):
+    session, _runs_file = simulated
+    answer = _sim_render(session, format="png", at="before", credit=False)
+    assert answer["exports"][0]["stem"] == "block.stays.before"
+    picture = _picture(answer)
+    assert picture.size == (160, 120)
+    assert _mostly(picture, (0, 0, 160, 120), (220, 30, 30), share=1.0, tolerance=0)
+
+
+def test_a_frame_at_a_time_is_the_recording_s_frame_then(simulated):
+    session, runs = simulated
+    early = _picture(_sim_render(session, format="png", at=1.0, credit=False))
+    late = _picture(_sim_render(session, format="png", at=3.0, credit=False))
+    assert _mostly(early, (0, 0, 160, 120), GREEN) and _mostly(late, (0, 0, 160, 120), YELLOW)
+    assert _runs(runs) == 1
+
+
+def test_a_time_past_the_end_is_refused_with_the_run_s_length(simulated, caplog):
+    session, _runs_file = simulated
+    with caplog.at_level(logging.ERROR):
+        answer = _sim_render(session, format="png", at=9.0)
+    assert answer["exports"] == [] and len(answer["failed"]) == 1
+    assert any("is 4 s long, so there is no frame at 9 s" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.parametrize("encoder", ["gstreamer", "ffmpeg"])
+def test_a_recording_trimmed_and_transcoded_is_as_long_as_was_asked(simulated, monkeypatch, tmp_path, encoder):
+    if encoder == "gstreamer" and not video_encode.find_tool():
+        pytest.skip("GStreamer is not installed here")
+    if encoder == "ffmpeg" and not video_encode.find_ffmpeg():
+        pytest.skip("FFmpeg is not installed here")
+    monkeypatch.setenv(video_encode.ENCODER_VAR, encoder)
+    session, runs = simulated
+    answer = _sim_render(session, format="mp4", **{"from": 1, "to": 3})
+    content = answer["exports"][0]["files"][0]["content"]
+    path = tmp_path / "trimmed.mp4"
+    path.write_bytes(content)
+    found = video_encode.discover(str(path))
+    assert abs(found["duration"] - 2.0) < 0.05
+    frames = list(video_encode.decode_frames(str(path), 160, 120, 25))
+    assert len(frames) == 50
+    # From 1 s to 3 s: green, then yellow from 2 s on.
+    assert np.abs(frames[5][60, 80].astype(int) - GREEN).max() < 30
+    assert np.abs(frames[45][60, 80].astype(int) - YELLOW).max() < 30
+    assert _runs(runs) == 1
+
+
+def test_another_viewpoint_is_refused_saying_the_recording_is_from_one_and_which(simulated):
+    session, runs = simulated
+    with pytest.raises(JsonRpcError) as e:
+        _sim_render(session, format="mp4", view="front", **{"from": 1, "to": 3})
+    said = str(e.value)
+    assert "asks for --view, and the run is recorded from one viewpoint" in said
+    assert "looking from (" in said
+    assert _runs(runs) == 0
+
+
+def test_a_section_is_refused_for_a_recording(simulated):
+    session, runs = simulated
+    with pytest.raises(JsonRpcError) as e:
+        _sim_render(session, format="png", section={"z": [0, 5]})
+    assert "--section" in str(e.value)
+    assert _runs(runs) == 0
+
+
+def test_a_run_is_drawn_again_and_never_simulated_again(simulated):
+    session, runs = simulated
+    _sim_render(session, format="png")
+    _sim_render(session, format="png", at="after")
+    _sim_render(session, format="webm", **{"from": 0, "to": 1})
+    assert _runs(runs) == 1
+
+
+def test_a_type_nothing_declares_is_refused_with_the_ones_there_are_for_a_run(simulated):
+    session, runs = simulated
+    with pytest.raises(JsonRpcError) as e:
+        _sim_render(session, format="vtu")
+    assert "'vtu' is no render type of a simulation's run:" in str(e.value)
+    assert "webm" in str(e.value) and "png" in str(e.value)
+    assert _runs(runs) == 0
+
+
+def test_the_render_methods_are_registered():
+    from partcad_service_json_rpc.rpc import methods
+
+    registry = methods.build_registry()
+    assert "cae.render" in registry and "qual.sim.render" in registry
+    assert methods._OPERATIONS["cae.render"] is operations.cae_render
+    assert methods._OPERATIONS["qual.sim.render"] is operations.qual_sim_render
+
+
+def test_render_and_export_are_no_implementation_and_no_parameter():
+    from partcad import output
+
+    impl = output.Implementation(output.CAE, "fea", {"path": "x.py", "render": {"png": {}}, "mesh": 2})
+    assert "render" not in impl.parameters and impl.parameters["mesh"] == 2
+    assert "render" not in impl.keyed_config
+    assert output.format_names({"fea": {}, "render": {}, "export": {}}) == ["fea"]
+
+
+def test_a_picture_swapped_for_a_link_after_the_run_is_not_followed(simulated, tmp_path, monkeypatch, caplog):
+    """What a run left is read through the directory the run opened, never by a path a leftover process could swap."""
+    session, _runs_file = simulated
+    victim = tmp_path / "victim.png"
+    Image.new("RGB", (160, 120), (0, 255, 0)).save(victim)
+    original = operations._simulate_async
+
+    async def simulate_then_swap(*args, **kwargs):
+        results = await original(*args, **kwargs)
+        for result in results:
+            picture = result.snapshots["after"]
+            os.remove(picture)
+            os.symlink(str(victim), picture)
+        return results
+
+    monkeypatch.setattr(operations, "_simulate_async", simulate_then_swap)
+    with caplog.at_level(logging.ERROR):
+        answer = _sim_render(session, format="png", at="after", credit=False)
+    assert answer["exports"] == [] and len(answer["failed"]) == 1
+    assert any("is no longer a regular file of its record" in r.getMessage() for r in caplog.records)
+
+
+def test_a_producer_that_leaves_only_its_video_is_served(simulated, monkeypatch, tmp_path):
+    """Specification 13: a plugin from before pictures - its recording alone - is trimmed, transcoded and sampled."""
+    if not video_encode.find_tool() and not video_encode.find_ffmpeg():
+        pytest.skip("Neither GStreamer nor FFmpeg is installed here")
+    monkeypatch.setenv("PC_TEST_VIDEO_ONLY", "1")
+    session, runs = simulated
+    answer = _sim_render(session, format="mp4", **{"from": 1, "to": 3})
+    path = tmp_path / "trimmed.mp4"
+    path.write_bytes(answer["exports"][0]["files"][0]["content"])
+    assert abs(video_encode.discover(str(path))["duration"] - 2.0) < 0.05
+    # The sheet and the frames are its first and last frames, and a frame at a time.
+    first = _picture(_sim_render(session, format="png", at="before", credit=False))
+    last = _picture(_sim_render(session, format="png", at="after", credit=False))
+    assert _mostly(first, (0, 0, 160, 120), GREEN) and _mostly(last, (0, 0, 160, 120), YELLOW)
+    assert _sim_render(session, format="png")["failed"] == []
+    with pytest.raises(JsonRpcError) as e:
+        _sim_render(session, format="mp4", view="front")
+    assert "recorded from one viewpoint" in str(e.value)
+    assert _runs(runs) == 1
+
+
+def test_the_implementation_s_own_render_is_a_layer_under_the_scenario_s(solver, answers):
+    """How a solver's results are drawn is its package's to say first: 'cae: <type>: render:', under the declaration."""
+    session, fake, _renders = solver
+    project = session.partcad_ctx.get_project("//")
+    project.config_obj["cae"]["fea"]["render"] = {"png": {"size": "300x200", "background": "#203040"}}
+    loaded = _picture(_render(session, format="png", scenario="loaded", credit=False))
+    assert loaded.size == (300, 200) and loaded.getpixel((0, 0)) == (0x20, 0x30, 0x40)
+    # The scenario's own 'render:' is over it, and the command line over both.
+    assert _picture(_render(session, format="png", scenario="sized")).size == (320, 240)
+    assert _picture(_render(session, format="png", scenario="loaded", size="200x150")).size == (200, 150)
+    # And it is no parameter of the solver, nor in its key: it ran once for each scenario.
+    assert fake.runs == 2

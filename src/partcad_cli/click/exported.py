@@ -44,8 +44,9 @@ import unicodedata
 
 import rich_click as click
 
-from partcad_utils import exported_names, framing, no_follow
+from partcad_utils import exported_names, framing
 from partcad_utils import logging as pc_logging
+from partcad_utils import no_follow
 
 # How many runs that could not be made are named in the one line that says so,
 # and how much of each.
@@ -362,7 +363,26 @@ def _write(root, destination, data, fresh):
         os.close(at)
 
 
-def write_files(result, kind, output_dir=None) -> list:
+def write_renders(result, output_dir=None) -> list:
+    """Write every picture or video a render of a record answered with, as '<stem>.<extension>': the paths written.
+
+    A render's answer is an export's (one entry per run, its stem and its
+    file's bytes - see 'cae.render' and 'qual.sim.render'), written by the same
+    hands: staged, then put where it goes, through no link.
+    """
+    extension = result.get("extension") if isinstance(result, dict) else None
+    if not extension:
+        failed = [str(label) for label in (result or {}).get("failed") or []] if isinstance(result, dict) else []
+        if failed:
+            raise click.ClickException(
+                "%d run(s) could not be rendered, the log above says why: %s"
+                % (len(failed), "; ".join(_bounded(label) for label in failed[:_SHOWN_FAILED]))
+            )
+        return []
+    return write_files(result, extension, output_dir, what="rendered")
+
+
+def write_files(result, kind, output_dir=None, what="exported") -> list:
     """Write every file 'result' carries for the type 'kind' under 'output_dir' (the current directory): the paths written.
 
     All of it is staged first - a run's directory as a hidden directory beside
@@ -434,9 +454,10 @@ def write_files(result, kind, output_dir=None) -> list:
     if failed:
         shown = failed[:_SHOWN_FAILED]
         raise click.ClickException(
-            "%d run(s) could not be exported, the log above says why: %s%s"
+            "%d run(s) could not be %s, the log above says why: %s%s"
             % (
                 len(failed),
+                what,
                 "; ".join(_bounded(label) for label in shown),
                 " and %d more" % (len(failed) - len(shown)) if len(failed) > len(shown) else "",
             )

@@ -1,0 +1,340 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""Renders of what a run left: an analysis's result and a simulation's run, drawn from its record.
+
+What 'pc cae render' and 'pc qual sim render' write (docs/design/export-and-render.md,
+3.4, 4.4, 5.1, 5.2 and 8). The subject is a run: it is made, or read back from the
+cache, as 'pc cae <analysis>' and 'pc qual test --simulation' make it, and its
+picture is drawn from what it left - the coloured model of an analysis, the
+pictures and the recording a simulation plugin left in its run directory - by a
+file type of '<domain>: render:', never by running the producer again. How it
+is looked at is in no key of the producer: a picture from elsewhere, another
+five seconds of the recording, is drawn and not re-run.
+
+**Where a file type of a record is declared.** Under the domain's own section,
+nested - 'cae: render: png:' and 'simulation: render: webm:' - and layered as
+'output.py' layers a design's, lowest first:
+
+  1. the built-in package ('//builtin/render', which declares all three);
+  2. the package whose implementation ran - a solver's or a plugin's - in its
+     '<domain>: render:' and then in its implementation's own 'render:'
+     ('cae: fea: render: png:'), which says how its results are drawn;
+  3. the package a '<package>:<type>' names;
+  4. the options package ('-e');
+  5. the object's package, then the object: each first its 'render:' entry of
+     the same type for the view alone ('VIEW_FIELDS': the camera, the canvas,
+     the background - "one viewpoint, said once"), then its '<domain>: render:';
+  6. the declaration: the scenario's, or the 'qual: sim:' entry's, 'render:';
+  7. the command line.
+
+The scripts are the built-in package's ('render_result.py', 'render_run.py')
+unless a layer names another 'path', and every field that is not PartCAD's own
+is handed to the one that runs. A render is cached on its own, under the
+digest of what it is drawn from, its file type and its resolved options
+('render_key').
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import typing
+
+from . import logging as pc_logging
+from . import output
+
+# The two domains whose runs are rendered, by the section each declares its
+# implementations in - and its render types, nested under it.
+CAE = output.CAE
+SIMULATE = output.SIMULATE
+DOMAINS = (CAE, SIMULATE)
+
+# The section a domain's render types are nested under, and the one its export
+# types will be. Reserved inside a domain's section, a scenario and a
+# 'qual: sim:' entry: never the name of an implementation, and never a
+# parameter handed to a solver or a plugin.
+RENDER = output.RENDER
+EXPORT = output.EXPORT
+NESTED = (RENDER, EXPORT)
+
+# What the object's own 'render:' entry of a type says to a picture of one of
+# its records: how it is looked at, and nothing about what is drawn - the
+# camera, the canvas and the background ("one viewpoint, said once").
+VIEW_FIELDS = output.OPTION_GROUPS["camera"] + ("size", "background", "antialias", "perspective", "margin", "zoom")
+
+# The fields of a request that name the files it is drawn from, carried for a
+# sandbox that is sent files rather than sharing them (see 'request_paths').
+INPUT_KEYS = ("model", "before", "after", "video")
+
+
+class RenderError(ValueError):
+    """A render of a record cannot be made as asked: its file type, or an option it cannot take."""
+
+
+def section(config_obj, domain) -> dict:
+    """The '<domain>: render:' section of a configuration: '{type: declaration}', empty where it says none."""
+    if not isinstance(config_obj, dict):
+        return {}
+    nested = config_obj.get(domain)
+    if not isinstance(nested, dict):
+        return {}
+    found = nested.get(RENDER)
+    return found if isinstance(found, dict) else {}
+
+
+def own_render(config) -> dict:
+    """A declaration's own 'render:' - a scenario's, a 'qual: sim:' entry's, an implementation's - or empty."""
+    found = config.get(RENDER) if isinstance(config, dict) else None
+    return found if isinstance(found, dict) else {}
+
+
+def view_only(declaration) -> dict:
+    """What a design's 'render:' entry says of how a picture is looked at: its 'VIEW_FIELDS' alone."""
+    declaration = output.normalize(declaration)
+    if not isinstance(declaration, dict):
+        return {}
+    return {key: value for key, value in declaration.items() if key in VIEW_FIELDS}
+
+
+class RecordImplementation(output.Implementation):
+    """A render type of a record: 'output.Implementation', read from '<domain>: render:'.
+
+    Its section is RENDER - it writes a picture or a video, carries the credit
+    line and is handed 'credit' - and what its package says about it (its
+    interpreter, requirements, image, 'reads:') is read from that package's
+    '<domain>: render: <type>' rather than from its top-level 'render:'.
+    """
+
+    def __init__(self, domain: str, format_name: str, config: dict, project=None):
+        super().__init__(RENDER, format_name, config, project)
+        self.domain = domain
+
+    def _declared(self, key):
+        if self.project is None:
+            return None
+        declaration = output.normalize(section(self.project.config_obj, self.domain).get(self.format_name))
+        return declaration.get(key) if isinstance(declaration, dict) else None
+
+    @property
+    def keyed_config(self) -> dict:
+        left_out = {output.NICKNAME_KEY, output.KEEPS_KEY, output.READS_KEY, *INPUT_KEYS}
+        return {key: value for key, value in self.config.items() if key not in left_out}
+
+
+def builtin(ctx):
+    """The built-in package of renders, whose '<domain>: render:' every record's file type is layered over."""
+    return ctx.get_project(output.BUILTIN_PACKAGES[RENDER])
+
+
+def layers(
+    ctx,
+    domain: str,
+    format_name: str,
+    shape,
+    declaration: dict,
+    impl_project=None,
+    impl_name: typing.Optional[str] = None,
+    named_project=None,
+    options_project=None,
+) -> list:
+    """Every layer of a record's file type, lowest first: '[(package name, declaration, project)]'.
+
+    See the module's docstring for the order. 'project' is the package a layer
+    is the declaration of, where a 'path' it names is relative to: None for the
+    view a design's 'render:' lends, which names no script.
+    """
+    found = []
+
+    def add(owner, declaration_, project):
+        declaration_ = output.normalize(declaration_)
+        if isinstance(declaration_, dict) and declaration_:
+            found.append((owner, declaration_, project))
+
+    base = builtin(ctx)
+    if base is not None:
+        add(base.name, section(base.config_obj, domain).get(format_name), base)
+    if impl_project is not None:
+        add(impl_project.name, section(impl_project.config_obj, domain).get(format_name), impl_project)
+        if impl_name:
+            implementation = (impl_project.config_obj.get(domain) or {}).get(impl_name)
+            if isinstance(implementation, dict):
+                add(impl_project.name, own_render(implementation).get(format_name), impl_project)
+    for project in (named_project, options_project):
+        if project is not None:
+            add(project.name, section(project.config_obj, domain).get(format_name), project)
+    package = ctx.get_project(shape.project_name) if shape is not None else None
+    if package is not None:
+        add(package.name, view_only((package.config_obj.get(RENDER) or {}).get(format_name)), None)
+        add(package.name, section(package.config_obj, domain).get(format_name), package)
+    if shape is not None:
+        add(shape.project_name, view_only((shape.config.get(RENDER) or {}).get(format_name)), None)
+        add(shape.project_name, section(shape.config, domain).get(format_name), package)
+        add(shape.project_name, own_render(declaration).get(format_name), package)
+    return found
+
+
+def formats(ctx, domain: str, shape=None, declaration=None, impl_project=None, impl_name=None, extra=()) -> list:
+    """Every render type a record of 'domain' can be written as here, sorted: what a refusal lists."""
+    names = set(section(getattr(builtin(ctx), "config_obj", None), domain))
+    for project in (impl_project, *extra):
+        if project is not None:
+            names.update(section(project.config_obj, domain))
+    if impl_project is not None and impl_name:
+        names.update(own_render((impl_project.config_obj.get(domain) or {}).get(impl_name)))
+    if shape is not None:
+        package = ctx.get_project(shape.project_name)
+        if package is not None:
+            names.update(section(package.config_obj, domain))
+        names.update(section(shape.config, domain))
+    names.update(own_render(declaration))
+    return sorted(str(name) for name in names)
+
+
+def getopts(ctx, domain: str, format_name: str, shape, declaration: dict, **found) -> RecordImplementation:
+    """The file type 'format_name' of a record of 'domain', layered: its implementation and every field it is handed.
+
+    'found' is what 'layers' takes beyond the subject. Raises RenderError where
+    nothing declares the type, or nothing names a script for it.
+    """
+    stack = layers(ctx, domain, format_name, shape, declaration, **found)
+    if not stack:
+        raise RenderError(
+            "'%s' is no render type of %s: %s"
+            % (
+                format_name,
+                "an analysis's result" if domain == CAE else "a simulation's run",
+                ", ".join(
+                    formats(
+                        ctx,
+                        domain,
+                        shape,
+                        declaration,
+                        found.get("impl_project"),
+                        found.get("impl_name"),
+                        [p for p in (found.get("named_project"), found.get("options_project")) if p is not None],
+                    )
+                )
+                or "none is declared",
+            )
+        )
+    opts = {}
+    implementing = None
+    for owner, declaration_, project in stack:
+        opts = output.merge(opts, output.stamp(declaration_, owner))
+        if declaration_.get("path") and project is not None:
+            implementing = project
+    if not opts.get("path") or implementing is None:
+        raise RenderError("Nothing names the script that writes '%s' of %s" % (format_name, domain))
+    return RecordImplementation(domain, format_name, opts, implementing)
+
+
+def asked_view(params: dict) -> list:
+    """The options of the camera, the cut and the look a request asks for by name, as typed: what a recording cannot take."""
+    asked = []
+    for key, typed in (
+        ("view", "--view"),
+        ("viewport_origin", "--viewport-origin"),
+        ("viewport_up", "--viewport-up"),
+        ("turn", "--turn"),
+        ("section", "--section"),
+        ("style", "--style"),
+        ("background", "--background"),
+    ):
+        if params.get(key) not in (None, "", [], {}):
+            asked.append(typed)
+    return asked
+
+
+def recording_viewpoint(snapshot) -> str:
+    """Where a run's pictures and recording were taken from, as a refusal says it."""
+    if not isinstance(snapshot, dict):
+        return "the scene's own viewpoint"
+    origin = snapshot.get("viewport_origin")
+    up = snapshot.get("viewport_up")
+    said = snapshot.get("view")
+    text = "looking from %s" % _vector(origin) if origin else "the scene's own viewpoint"
+    if said:
+        text = "the '%s' view, %s" % (said, text)
+    if up:
+        text += ", %s up" % _vector(up)
+    return text
+
+
+def _vector(value) -> str:
+    try:
+        return "(%s)" % ", ".join("%g" % float(c) for c in value)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def render_key(ctx, impl, script: str, inputs: dict, request: dict):
+    """The key a render is cached under, or None: what it is drawn from, by content, and everything it is drawn with.
+
+    The digest of every file it reads stands for the record's key: the same
+    result, solved again to the same bytes, is the same picture, and another
+    result never is. Beside it the file type as layered, without the paths of
+    its inputs (which are this machine's), the sandbox it runs in and the code.
+    """
+    from . import cache_artifacts
+
+    digest = hashlib.sha256()
+    for key in sorted(inputs):
+        path = inputs[key]
+        if not path:
+            continue
+        digest.update(key.encode("utf-8") + b"\0")
+        try:
+            with open(path, "rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    digest.update(block)
+        except OSError:
+            return None
+    question = {
+        "domain": getattr(impl, "domain", None),
+        "format": impl.format_name,
+        "request": {key: value for key, value in request.items() if key not in INPUT_KEYS},
+        "environment": impl.environment_cache_key(),
+        "source": impl.source_cache_key(),
+    }
+    try:
+        json.dumps(question, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return None
+    return cache_artifacts.question_hash("render of a record", digest.hexdigest(), question, [script])
+
+
+async def render_async(ctx, shape, impl, inputs: dict, request: dict, path: str) -> dict:
+    """Write one render of a record to 'path': 'impl' run on 'inputs' (by request key) with 'request'; its result.
+
+    Read back from the cache where the same render was made of the same files,
+    and stored there when it is made. Raises with what the implementation said
+    when it writes nothing.
+    """
+    from . import cache_artifacts
+
+    script = await output.materialize_script(ctx, impl)
+    full = dict(impl.parameters)
+    full.update(request)
+    for key, value in inputs.items():
+        if value:
+            full[key] = os.path.abspath(value)
+    full[output.INPUT_FILES_KEY] = [key for key in INPUT_KEYS if full.get(key)]
+    cache = getattr(ctx, "cache_artifacts", None)
+    key = render_key(ctx, impl, script, inputs, {k: v for k, v in full.items() if k != output.INPUT_FILES_KEY})
+    found = await cache_artifacts.restore_async(cache, key, files={"render": path})
+    if found is not None and os.path.isfile(path):
+        pc_logging.debug("%s: '%s' drawn from the cache" % (shape.name, impl.format_name))
+        return found
+    result = await shape._run_implementation_async(ctx, impl, script, full, path)  # pylint: disable=protected-access
+    if not isinstance(result, dict) or not result.get("success"):
+        said = (result or {}).get("exception") if isinstance(result, dict) else None
+        raise RenderError(said or "the '%s' render wrote nothing" % impl.format_name)
+    if not os.path.isfile(path):
+        raise RenderError("the '%s' render said it succeeded and wrote no file" % impl.format_name)
+    output.report_messages(result, "%s:%s" % (shape.project_name, shape.name))
+    await cache_artifacts.store_async(cache, key, result, files={"render": path})
+    return result

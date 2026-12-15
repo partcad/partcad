@@ -54,10 +54,20 @@
     },
     "cae-section": {
       "type": ["object", "null"],
-      "description": "The analyses this package implements: an output section whose types may say what a run keeps ('keeps:'), which an export of 'export:', 'render:' or 'cam:' does not",
+      "description": "The analyses this package implements: an output section whose types may say what a run keeps ('keeps:'), which an export of 'export:', 'render:' or 'cam:' does not. 'render:' nested in it is the file types of an analysis's result ('pc cae render'), and 'export:' is reserved for its exports: neither is the name of an implementation",
       "properties": {
-        "output_dir": { "type": "string", "minLength": 1 }
+        "output_dir": { "type": "string", "minLength": 1 },
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "export": { "$ref": "#/definitions/record-output-section" }
       },
+      "patternProperties": {
+        "^(?!render$|export$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/output-type" }
+      },
+      "additionalProperties": false
+    },
+    "record-output-section": {
+      "type": ["object", "null"],
+      "description": "The file types of what a run leaves - an analysis's result, a simulation's run - nested under 'cae:' or 'simulation:', under a scenario or a 'qual: sim:' entry, or under an implementation: 'png: {legend: false}', 'webm: {from: 2, to: 8}'. Layered as a design's file types are, and in no key of the run: drawing a result from elsewhere runs nothing again",
       "patternProperties": {
         "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/output-type" }
       },
@@ -333,6 +343,7 @@
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
+        "render": { "$ref": "#/definitions/record-output-section" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
         "gravity": {
@@ -366,6 +377,7 @@
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
+        "render": { "$ref": "#/definitions/record-output-section" },
         "fix": { "$ref": "#/definitions/cae-set" },
         "load": { "$ref": "#/definitions/cae-load-values" },
         "outlet": { "$ref": "#/definitions/cae-set" }
@@ -393,6 +405,7 @@
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
+        "render": { "$ref": "#/definitions/record-output-section" },
         "fix": { "$ref": "#/definitions/cae-set" }
       },
       "additionalProperties": false,
@@ -418,6 +431,7 @@
         "feature": { "$ref": "#/definitions/cae-scenario-feature" },
         "params": { "$ref": "#/definitions/cae-scenario-params" },
         "implementation": { "$ref": "#/definitions/cae-implementation" },
+        "render": { "$ref": "#/definitions/record-output-section" },
         "temperature": { "$ref": "#/definitions/cae-values" },
         "heat": { "$ref": "#/definitions/cae-values" },
         "convection": { "$ref": "#/definitions/cae-values" }
@@ -682,9 +696,13 @@
     },
     "simulation-section": {
       "type": ["object", "null"],
-      "description": "The simulation plugins this package implements. One is declared exactly as an export or a render implementation is - a script, the sandbox it needs and its parameters - and is named by full path from a 'qual: sim:'",
+      "description": "The simulation plugins this package implements. One is declared exactly as an export or a render implementation is - a script, the sandbox it needs and its parameters - and is named by full path from a 'qual: sim:'. 'render:' nested in it is the file types of a simulation's run ('pc qual sim render'), and 'export:' is reserved for its exports: neither is the name of a plugin",
+      "properties": {
+        "render": { "$ref": "#/definitions/record-output-section" },
+        "export": { "$ref": "#/definitions/record-output-section" }
+      },
       "patternProperties": {
-        "^[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/simulation-type" }
+        "^(?!render$|export$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/simulation-type" }
       },
       "additionalProperties": false
     },
@@ -937,6 +955,7 @@
       "type": "object",
       "properties": {
         "desc": { "type": "string", "maxLength": 1000 },
+        "render": { "$ref": "#/definitions/record-output-section" },
         "path": {
           "type": "string",
           "minLength": 1,
@@ -1405,19 +1424,20 @@
             },
             "extension": { "type": "string", "minLength": 1 },
             "reads": {
-              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:' - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
+              "description": "What the implementation reads. For an analysis ('cae:'): what it reads of a part's analysis section beyond where each condition lands and how big it is - 'force': a load's direction, handed in each port's record beside its magnitude; 'gravity': the section's 'gravity:' - and PartCAD refuses to ask an implementation that does not say it reads what the section states, rather than have it answer as if it had not been said. For an 'export:' or a 'render:' type: which options of one run it reads, as groups of them or one by one - 'camera' (viewport_origin, viewport_up, turn), 'look' (style, background, visuals), 'canvas' (size, quality, reproducible, credit), 'overlays' (the ports, interfaces and callouts drawn on it), 'video' (fps, duration, speed, append, preset, from, to), and for a record's render types 'data' (legend) and 'moment' (at) - and a run that asks it for one it does not read says so. The implementing package's word; unset reads whatever it is handed",
               "type": "array",
               "items": {
                 "type": "string",
                 "enum": [
                   "force", "gravity",
-                  "camera", "look", "canvas", "overlays", "video",
+                  "camera", "look", "canvas", "overlays", "video", "data", "moment",
                   "viewport_origin", "viewport_up", "turn",
                   "style", "background", "visuals",
                   "size", "quality", "reproducible", "credit",
                   "with_ports", "with_interfaces", "ports", "with_internals", "with_component_names",
                   "with_component_prices", "with_materials", "with_port_names", "with_interface_names",
-                  "fps", "duration", "speed", "append", "preset"
+                  "fps", "duration", "speed", "append", "preset", "from", "to",
+                  "legend", "at"
                 ]
               },
               "uniqueItems": true

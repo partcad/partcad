@@ -258,8 +258,11 @@ NON_WRAPPER_FORMATS = frozenset({"readme", "markdown", "pdf", "html"})
 
 # Keys of a section that configure the section itself rather than name a file
 # type. Everything else under 'export:'/'render:' is a file type, so these have
-# to be held out wherever the section is read as a list of them.
-SECTION_KEYS = frozenset({"output_dir"})
+# to be held out wherever the section is read as a list of them. 'render' and
+# 'export' among them for the sections they are nested under - a 'cae:' and a
+# 'simulation:', where they are the file types of what a run leaves and never
+# an implementation (see 'NESTED_KEYS').
+SECTION_KEYS = frozenset({"output_dir", RENDER, EXPORT})
 
 
 def format_names(section_obj) -> list:
@@ -500,6 +503,19 @@ IMPORT_BINARY_KEY = "binary"
 READS_KEY = "reads"
 ANALYSIS_KEYS = frozenset({READS_KEY})
 
+# The sections nested under a 'cae:' or a 'simulation:' section - and under a
+# scenario, a 'qual: sim:' entry and an implementation of either - for the file
+# types of what their runs leave (see 'partcad.record_render'): reserved there,
+# so that neither is ever the name of an implementation or a parameter handed
+# to one, and in no cache key of a run.
+NESTED_KEYS = frozenset({RENDER, EXPORT})
+
+# The fields of a request that name the files a wrapper reads, by the request's
+# own keys: each carried on the command line as well, for a sandbox that is sent
+# files rather than sharing them (see 'partcad.request_paths'). What a render of
+# a record is drawn from - a result's model, a run's pictures and recording.
+INPUT_FILES_KEY = "__inputs__"
+
 # The options of one run a file type of 'export:' or 'render:' can be asked for,
 # in the groups the command line offers them in (each a module of
 # 'partcad_cli.click', and the vocabulary of 'docs/design/export-and-render.md',
@@ -537,7 +553,12 @@ OPTION_GROUPS = {
         "with_port_names",
         "with_interface_names",
     ),
-    "video": ("fps", "duration", "speed", "append", "preset"),
+    "video": ("fps", "duration", "speed", "append", "preset", "from", "to"),
+    # What a picture of a record carries beside what it shows (5.1, 5.2): its
+    # legend. A record's render types read it; a design's have none.
+    "data": ("legend",),
+    # Which moment of a run a picture is of: 'before', 'after' or a time.
+    "moment": ("at",),
 }
 
 # Every field 'OPTION_GROUPS' names, which is what a 'reads:' entry that is not
@@ -1108,13 +1129,13 @@ class Implementation:
     def reserved(self) -> frozenset:
         """The fields of this configuration that are not parameters."""
         if self.section == SIMULATE:
-            return RESERVED_KEYS | SIMULATION_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
+            return RESERVED_KEYS | SIMULATION_KEYS | NESTED_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
         if self.section == QUAL:
             return RESERVED_KEYS | QUAL_KEYS
         if self.section == IMPORT:
             return RESERVED_KEYS | IMPORT_KEYS
         if self.section in ANALYSIS_SECTIONS:
-            return RESERVED_KEYS | ANALYSIS_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
+            return RESERVED_KEYS | ANALYSIS_KEYS | NESTED_KEYS | {IMPLEMENTATION_PARAMETERS_KEY}
         if self.section in SECTIONS:
             return RESERVED_KEYS | SELECTION_KEYS | {READS_KEY}
         return RESERVED_KEYS
@@ -1189,6 +1210,10 @@ class Implementation:
         A 'cae:' type's 'reads' stays: it has always been in the key.
         """
         left_out = {NICKNAME_KEY, KEEPS_KEY} | ({READS_KEY} if self.section in SECTIONS else set())
+        if self.section in ANALYSIS_SECTIONS or self.section == SIMULATE:
+            # How its results are drawn is no part of what it computes: a
+            # render never runs the producer again (see 'partcad.record_render').
+            left_out |= NESTED_KEYS
         return {key: value for key, value in self.config.items() if key not in left_out}
 
     def extension(self, default: str) -> str:

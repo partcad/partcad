@@ -584,7 +584,11 @@ DESC = "desc"
 FEATURE = "feature"
 IMPLEMENTATION = "implementation"
 PARAMS = "params"
-SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS)
+# And how its result is drawn, for that scenario alone: '{<file type>: {...}}',
+# a layer of 'pc cae render' (see 'partcad.record_render'). Read by nothing that
+# runs the analysis, and in no key of it.
+RENDER = "render"
+SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, RENDER)
 
 # The name a section written the way it was before scenarios -- the conditions
 # themselves, with no name over them -- is read under. What '-f' selects it by,
@@ -933,6 +937,7 @@ class Scenario:
             implementation.strip() if isinstance(implementation, str) and implementation.strip() else None
         )
         self.params = dict(raw.get(PARAMS)) if isinstance(raw.get(PARAMS), dict) else {}
+        self.render = dict(raw.get(RENDER)) if isinstance(raw.get(RENDER), dict) else {}
 
     @property
     def label(self) -> str:

@@ -118,6 +118,10 @@ def keeps_problem(config):
 
 def declaration(project, format_name: str, section: str) -> dict:
     """The implementing package 'project''s own declaration of 'format_name' in 'section': '{}' where it has none."""
+    if format_name in output.NESTED_KEYS:
+        # The file types of what its runs leave, nested under the section: never
+        # an implementation (see 'partcad.record_render').
+        return {}
     config_obj = getattr(project, "config_obj", None)
     declarations = config_obj.get(section) if isinstance(config_obj, dict) else None
     declared = declarations.get(format_name) if isinstance(declarations, dict) else None

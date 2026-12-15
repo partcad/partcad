@@ -6072,7 +6072,9 @@ def _kept_cae_result(session, run):
     return dict(entry), content
 
 
-async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, impl_params=None, record=False) -> dict:
+async def _cae_scenario_async(
+    ctx, pc, shape, path, analysis, scenario, params, impl_params=None, record=False, kept_files=None
+) -> dict:
     """One scenario's run, as its entry of 'cae.analyze': what it produced, or why it produced nothing.
 
     Every failure is said in the log as it is caught, by the report the command,
@@ -6104,8 +6106,9 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
             scenario=scenario.name,
             # Only when there are any, so that a shape that predates them is asked as it always was.
             **({"impl_params": impl_params} if impl_params else {}),
-            # An export reads the files the run kept, which a cached answer may not hold.
-            **({"kept_files": True} if record else {}),
+            # An export reads the files the run kept, which a cached answer may
+            # not hold; a render reads the model alone, which it always holds.
+            **({"kept_files": True} if (record if kept_files is None else kept_files) else {}),
         )
     except pc.cae.CaeConfigError as e:
         # The scenario is wrong: the sentence names it, and is what the tab
@@ -6284,8 +6287,8 @@ def _export_type_problem(pc, fmt):
     return None
 
 
-def _requested_analyses(pc, shape, path, params) -> list:
-    """The analyses a 'cae.export' asks for: the ones it names, each declared by the part, or every one it declares."""
+def _requested_analyses(pc, shape, path, params, doing="export") -> list:
+    """The analyses a 'cae.export' or a 'cae.render' asks for: the ones it names, each declared, or every one declared."""
     declared = []
     for analysis in pc.cae.ANALYSES:
         try:
@@ -6301,13 +6304,13 @@ def _requested_analyses(pc, shape, path, params) -> list:
         )
     if not asked:
         if not declared:
-            raise JsonRpcError(USAGE_ERROR, "%s declares no analysis, so there is nothing to export" % path)
+            raise JsonRpcError(USAGE_ERROR, "%s declares no analysis, so there is nothing to %s" % (path, doing))
         return declared
     missing = [analysis for analysis in asked if analysis not in declared]
     if missing:
         raise JsonRpcError(
             USAGE_ERROR,
-            "%s declares no '%s:' section, so there is nothing to export" % (path, missing[0]),
+            "%s declares no '%s:' section, so there is nothing to %s" % (path, missing[0], doing),
         )
     return asked
 
@@ -6346,8 +6349,6 @@ def cae_export(session, params):
     machine is taken or returned (specification 20).
     """
 
-    from partcad import implementation_parameters
-
     ctx = _ctx(session, params)
     if ctx is None:
         return None
@@ -6358,67 +6359,16 @@ def cae_export(session, params):
     if refused:
         raise JsonRpcError(USAGE_ERROR, refused)
 
-    resolved = _resolve_object(ctx, pc, params)
+    resolved = _cae_runs(ctx, pc, params)
     if resolved is None:
         return None
-    package, object_name = resolved
-    path = _qualified(package, object_name)
-    shape = ctx.get_part(path)
-    if shape is None:
-        raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
+    package, object_name, path, shape, named_analyses, runs = resolved
 
-    named_analyses = [analysis for analysis in params.get("analyses") or () if analysis]
-    analyses = _requested_analyses(pc, shape, path, params)
-    runs = []
-    for analysis in analyses:
-        try:
-            scenarios = pc.cae.of_shape(shape, analysis)
-            if params.get("scenario"):
-                named = [scenario for scenario in scenarios if scenario.name == params["scenario"]]
-                if not named and len(analyses) == 1:
-                    # One analysis asked for: what it says of the name it does not know.
-                    pc.cae.choose(scenarios, params["scenario"], path, analysis)
-                scenarios = named
-        except pc.cae.CaeConfigError as e:
-            raise JsonRpcError(USAGE_ERROR, str(e)) from e
-        try:
-            impl_params = impl_params_mod.for_analysis(
-                params.get(impl_params_mod.REQUEST_KEY), analysis, strict=len(analyses) == 1
-            )
-        except ValueError as e:
-            raise JsonRpcError(USAGE_ERROR, str(e)) from e
-        runs.extend((analysis, scenario, impl_params) for scenario in scenarios)
-    if not runs:
-        raise JsonRpcError(
-            USAGE_ERROR,
-            "%s declares no scenario '%s' in %s" % (path, params.get("scenario"), ", ".join(analyses)),
-        )
-
-    # Before anything runs: who answers each run, the parameters '-I' gives it,
-    # and whether it keeps the type at all (specification 8).
+    # Before anything runs: whether each run's implementation keeps the type at
+    # all (specification 8).
     keeping, not_keeping = [], []
-    for analysis, scenario, impl_params in runs:
-        named = pc.cae.titled(analysis, None if scenario.legacy else scenario.name)
-        try:
-            project, format_name = shape._analysis_implementation(
-                ctx, analysis, params.get("implementation") or None, declared=scenario.implementation
-            )
-            # As 'pc cae <analysis>' resolves it, so that a missing
-            # implementation is refused with the sentence that command says.
-            shape.analysis_getopts(ctx, analysis, format_name, ctx.get_project(package), None, project, None, scenario)
-        except Exception as e:  # pylint: disable=broad-except
-            raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, named, e))
+    for analysis, scenario, impl_params, named, project, format_name in runs:
         who = "'%s:%s'" % (project.name, format_name)
-        if impl_params:
-            try:
-                implementation_parameters.check(
-                    implementation_parameters.declarations(project, format_name),
-                    impl_params,
-                    who.strip("'"),
-                    error=ValueError,
-                )
-            except ValueError as e:
-                raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, named, e)) from e
         declared = pc.records.declaration(project, format_name, pc.output.CAE)
         kept = pc.records.kept_declared(declared)
         if fmt in kept:
@@ -6452,6 +6402,82 @@ def cae_export(session, params):
             else:
                 exports.append(answer)
     return {"object": path, "format": fmt, "exports": exports, "failed": failed}
+
+
+def _cae_runs(ctx, pc, params, doing="export"):
+    """The runs a 'cae.export' or a 'cae.render' is about, each resolved before anything runs; None without a context.
+
+    '(package, object name, path, shape, analyses named, runs)', a run being
+    '(analysis, scenario, impl_params, named, project, format name)': every
+    scenario the part declares of every analysis 'analyses' names (or of all of
+    them), narrowed to 'scenario', with who answers it - resolved as 'pc cae
+    <analysis>' resolves it, and refused with the same sentence - and the
+    parameters '-I' gives it, checked against its declaration.
+    """
+    from partcad import implementation_parameters
+
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, object_name = resolved
+    path = _qualified(package, object_name)
+    shape = ctx.get_part(path)
+    if shape is None:
+        raise JsonRpcError(USAGE_ERROR, "Part %s is not found" % path)
+
+    named_analyses = [analysis for analysis in params.get("analyses") or () if analysis]
+    analyses = _requested_analyses(pc, shape, path, params, doing)
+    runs = []
+    for analysis in analyses:
+        try:
+            scenarios = pc.cae.of_shape(shape, analysis)
+            if params.get("scenario"):
+                named = [scenario for scenario in scenarios if scenario.name == params["scenario"]]
+                if not named and len(analyses) == 1:
+                    # One analysis asked for: what it says of the name it does not know.
+                    pc.cae.choose(scenarios, params["scenario"], path, analysis)
+                scenarios = named
+        except pc.cae.CaeConfigError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+        try:
+            impl_params = impl_params_mod.for_analysis(
+                params.get(impl_params_mod.REQUEST_KEY), analysis, strict=len(analyses) == 1
+            )
+        except ValueError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+        runs.extend((analysis, scenario, impl_params) for scenario in scenarios)
+    if not runs:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "%s declares no scenario '%s' in %s" % (path, params.get("scenario"), ", ".join(analyses)),
+        )
+
+    # Before anything runs: who answers each run, and the parameters '-I' gives it.
+    found = []
+    for analysis, scenario, impl_params in runs:
+        named = pc.cae.titled(analysis, None if scenario.legacy else scenario.name)
+        try:
+            project, format_name = shape._analysis_implementation(
+                ctx, analysis, params.get("implementation") or None, declared=scenario.implementation
+            )
+            # As 'pc cae <analysis>' resolves it, so that a missing
+            # implementation is refused with the sentence that command says.
+            shape.analysis_getopts(ctx, analysis, format_name, ctx.get_project(package), None, project, None, scenario)
+        except Exception as e:  # pylint: disable=broad-except
+            raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, named, e))
+        who = "'%s:%s'" % (project.name, format_name)
+        if impl_params:
+            try:
+                implementation_parameters.check(
+                    implementation_parameters.declarations(project, format_name),
+                    impl_params,
+                    who.strip("'"),
+                    error=ValueError,
+                )
+            except ValueError as e:
+                raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, named, e)) from e
+        found.append((analysis, scenario, impl_params, named, project, format_name))
+    return package, object_name, path, shape, named_analyses, found
 
 
 # A run that could not be made, as '_cae_export_run' answers it.
@@ -6491,6 +6517,566 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
     for item in answer["files"]:
         pc.logging.info("%s: %s: %s" % (path, named, item["name"]))
     return answer
+
+
+# ---------------------------------------------------------------------------
+# Renders of a record: 'cae.render' and 'qual.sim.render'
+# ---------------------------------------------------------------------------
+#
+# A picture of what a run left, drawn by a file type of '<domain>: render:'
+# from the run's record (see 'partcad.record_render'): the run is made as 'pc
+# cae <analysis>' and 'pc qual test --simulation' make it, or read back from
+# the cache, and never made again for another viewpoint, size or style. The
+# answer is the export's - one entry per run, '{stem, whole, files}' with each
+# file's bytes - so that a client writes a render as it writes an export, and
+# no path on the daemon's machine is taken or returned (specification 20).
+
+
+def _record_render_options(pc, params) -> dict:
+    """The command line's layer of a record's render: only what the request says."""
+    options = _render_options(pc, params)
+    options.update(_video(params))
+    if params.get("legend") is not None:
+        try:
+            if not pc.output.as_flag(params["legend"], "legend"):
+                options["legend"] = False
+        except ValueError as e:
+            raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    for key in ("at", "from", "to"):
+        if params.get(key) is not None:
+            options[key] = params[key]
+    return options
+
+
+def _record_impl(pc, ctx, domain, fmt, shape, declaration, params, impl_project=None, impl_name=None):
+    """The render type 'fmt' of a record, layered; refused as a USAGE_ERROR that lists the types there are."""
+    from partcad import record_render
+
+    name, named_package = pc.output.split_format(shape.project_name, fmt)
+    named_project = None
+    if named_package is not None:
+        named_project = ctx.get_project(named_package)
+        if named_project is None:
+            raise JsonRpcError(USAGE_ERROR, "The package implementing '%s' is not found: %s" % (name, named_package))
+    options_project = None
+    if params.get("options_package"):
+        options_project = ctx.get_project(ctx.resolve_package_path(params["options_package"]))
+        if options_project is None:
+            raise JsonRpcError(USAGE_ERROR, "The package %s is not found" % params["options_package"])
+    try:
+        impl = record_render.getopts(
+            ctx,
+            domain,
+            name,
+            shape,
+            declaration,
+            impl_project=impl_project,
+            impl_name=impl_name,
+            named_project=named_project,
+            options_project=options_project,
+        )
+    except record_render.RenderError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    return impl
+
+
+def _say_unread(pc, impl, options, where):
+    """Say, once, each option asked for that the render type 'impl' reads not, as it is typed."""
+    reads = pc.output.option_reads(impl._declared(pc.output.READS_KEY))
+    for field in pc.output.unread_options(reads, options):
+        typed = "--no-legend" if field == "legend" else "--" + field.replace("_", "-")
+        pc.logging.warning("%s: '%s' reads no %s; it is not used" % (where, impl.format_name, typed))
+
+
+def _render_answer(pc, stem, path):
+    """One run's render, as an export's entry is: '{stem, whole, files: [{name, content}]}'."""
+    with open(path, "rb") as f:
+        content = f.read()
+    return {"stem": stem, "whole": False, "files": [{"name": os.path.basename(path), "content": content}]}
+
+
+def _quantity_text(value, unit) -> str:
+    """A number of a finding as a reader reads it: a stress in MPa, everything else in its own unit."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if unit == "Pa":
+        return "%.3g MPa" % (value / 1e6)
+    return "%.3g %s" % (value, unit) if unit else "%.3g" % value
+
+
+def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementation) -> list:
+    """The rows of the legend of a picture of one scenario's result (5.1), as PartCAD says them.
+
+    What it is of, the verdict 'pc cae <analysis>' gives - passed, or failed with
+    how many findings and the worst - and where a finding carries the numbers,
+    whether the material failed, naming it, its limit and the peak; and that it
+    held, where a material is named and nothing passed its limit. Nothing is said
+    that the run did not say.
+    """
+    rows = [{"text": "%s - %s" % (path, scenario.title), "role": "title"}]
+    if scenario.desc:
+        rows.append({"text": scenario.desc, "role": "subtitle"})
+    rows.append({"text": "Analysed by %s" % implementation, "role": "subtitle"})
+    findings = entry.get("findings") or []
+    if not findings:
+        rows.append({"text": "Passed: %s found nothing to report" % scenario.title, "role": "passed"})
+    else:
+        order = {"error": 0, "critical": 0, "warning": 1, "info": 2}
+        worst = sorted(findings, key=lambda f: order.get(str(f.get("severity", "")).lower(), 1))[0]
+        rows.append(
+            {
+                "text": "Failed: %d finding%s; the worst: %s %s"
+                % (
+                    len(findings),
+                    "" if len(findings) == 1 else "s",
+                    str(worst.get("severity") or "warning").upper(),
+                    worst.get("message", ""),
+                ),
+                "role": "failed",
+            }
+        )
+    material = shape.get_material(ctx)
+    named = getattr(material, "name", None) if material is not None else None
+    yielded = [
+        f for f in findings if f.get("kind") == "yield" and f.get("peak") is not None and f.get("threshold") is not None
+    ]
+    if yielded:
+        found = yielded[0]
+        rows.append(
+            {
+                "text": "Material failed: %s - %s peaks at %s, past its yield strength of %s"
+                % (
+                    named or "the part's material",
+                    found.get("quantity") or "the stress",
+                    _quantity_text(found["peak"], found.get("unit")),
+                    _quantity_text(found["threshold"], found.get("unit")),
+                ),
+                "role": "failed",
+            }
+        )
+    elif analysis == "fea" and named and getattr(material, "yield_strength", None) is not None:
+        peaks = [f for f in findings if f.get("kind") == "safety_factor" and f.get("peak") is not None]
+        peak = (
+            (" - the peak, %s, is under it" % _quantity_text(peaks[0]["peak"], peaks[0].get("unit"))) if peaks else ""
+        )
+        rows.append(
+            {
+                "text": "Material held: %s, yield strength %s%s"
+                % (named, _quantity_text(material.yield_strength, "Pa"), peak),
+                "role": "passed",
+            }
+        )
+    return rows
+
+
+def _implementation_label(pc, project, format_name, section) -> str:
+    """'<nickname> (<package>:<type>)', or the path alone where the declaration has no nickname."""
+    declared = pc.records.declaration(project, format_name, section) or {}
+    nickname = declared.get(pc.output.NICKNAME_KEY) if isinstance(declared, dict) else None
+    who = "%s:%s" % (project.name, format_name)
+    return "%s (%s)" % (nickname, who) if nickname else who
+
+
+def cae_render(session, params):
+    """Draw an analysis's result from its record: ``pc cae render``.
+
+    The subject is the scenarios 'cae.export' names (see '_cae_runs'), each run
+    as ``pc cae <analysis>`` runs it or read back from the cache - and then drawn,
+    from the model the run left in its record, by the file type ``format`` of
+    ``cae: render:`` (see 'partcad.record_render'): ``png`` and ``jpeg`` a picture
+    with the legend of 5.1 unless ``legend`` is false, ``glb`` the coloured model
+    itself. ``section`` cuts the result first, from the record, as the IDE's
+    section sliders do. The camera, the size, the background and the credit are
+    the command line's for this picture alone, and in no key of the run.
+
+    Answered as an export is: under ``exports`` one entry per run, its stem and
+    its file's bytes; a run that could not be made or drawn is said once and
+    named under ``failed``. A render judges nothing: a finding is what its legend
+    says, and no failure of this.
+    """
+    import asyncio
+    import shutil
+    import tempfile
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    from partcad import record_render
+
+    fmt = params.get("format")
+    if not fmt:
+        raise JsonRpcError(USAGE_ERROR, "Name the type of file to render with '-t'")
+    resolved = _cae_runs(ctx, pc, params, doing="render")
+    if resolved is None:
+        return None
+    package, object_name, path, shape, _named_analyses, runs = resolved
+    options = _record_render_options(pc, params)
+    section = _section(params)
+    for key in ("at", "from", "to"):
+        if key in options:
+            raise JsonRpcError(
+                USAGE_ERROR, "'--%s' is a moment of a simulation's run; an analysis's result has none" % key
+            )
+
+    # Before anything runs: the render type of every run, and what it reads.
+    planned = []
+    for analysis, scenario, impl_params, named, project, format_name in runs:
+        impl = _record_impl(
+            pc,
+            ctx,
+            record_render.CAE,
+            fmt,
+            shape,
+            {record_render.RENDER: scenario.render},
+            params,
+            impl_project=project,
+            impl_name=format_name,
+        )
+        _say_unread(pc, impl, options, "%s: %s" % (path, named))
+        planned.append((analysis, scenario, impl_params, named, project, format_name, impl))
+
+    exports, failed = [], []
+    with pc.logging.Process("Render", package, object_name):
+        for analysis, scenario, impl_params, named, project, format_name, impl in planned:
+            cancellation.check()
+            where = "%s: %s" % (path, named)
+            directory = tempfile.mkdtemp(prefix="partcad-render-")
+            try:
+                with pc.records.holding():
+                    entry = asyncio.run(
+                        _cae_scenario_async(
+                            ctx, pc, shape, path, analysis, scenario, params, impl_params, record=True, kept_files=False
+                        )
+                    )
+                    if entry["error"] is not None:
+                        failed.append(where)
+                        continue
+                    record = entry.get(RECORD_KEY)
+                    if _record_gone(pc, record, where):
+                        failed.append(where)
+                        continue
+                    extension = entry.get("extension") or "glb"
+                    held = os.path.basename(pc.records.model_in(record, "." + extension))
+                    handle = pc.records.open_kept(record, held)
+                    if handle is None:
+                        pc.logging.error("%s: the run's model is not in its record to draw" % where)
+                        failed.append(where)
+                        continue
+                    with handle:
+                        content = handle.read()
+                    if _record_gone(pc, record, where):
+                        failed.append(where)
+                        continue
+                if section is not None:
+                    model = asyncio.run(pc.cae.client_model_async(ctx, content, extension, section, part=path))
+                    if model.get("section_error"):
+                        pc.logging.error("%s: %s" % (where, model["section_error"]))
+                        failed.append(where)
+                        continue
+                    content, extension = model["content"], "glb"
+                model_path = os.path.join(directory, "model." + extension)
+                with open(model_path, "wb") as f:
+                    f.write(content)
+                stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
+                out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
+                out = os.path.join(directory, "render." + out_ext)
+                request = dict(options)
+                request["legend_rows"] = result_legend(
+                    pc,
+                    ctx,
+                    shape,
+                    path,
+                    analysis,
+                    scenario,
+                    entry,
+                    _implementation_label(pc, project, format_name, pc.output.CAE),
+                )
+                request["model_extension"] = extension
+                try:
+                    asyncio.run(record_render.render_async(ctx, shape, impl, {"model": model_path}, request, out))
+                except Exception as e:  # pylint: disable=broad-except
+                    pc.logging.error("%s: the %s could not be drawn: %s" % (where, impl.format_name, e))
+                    failed.append(where)
+                    continue
+                answer = _render_answer(pc, stem, out)
+                answer["files"][0]["name"] = "render.%s" % out_ext
+                exports.append(answer)
+                pc.logging.info("%s: %s.%s" % (where, stem, out_ext))
+            finally:
+                shutil.rmtree(directory, ignore_errors=True)
+    return {
+        "object": path,
+        "format": fmt,
+        "extension": _answer_extension(exports),
+        "exports": exports,
+        "failed": failed,
+    }
+
+
+def _answer_extension(exports):
+    """The extension every file of a render's answer has: what a client writes them as ('<stem>.<extension>')."""
+    for export in exports:
+        for item in export.get("files") or ():
+            name = item.get("name") or ""
+            if "." in name:
+                return name.rsplit(".", 1)[1]
+    return None
+
+
+def run_legend(pc, result, plugin_label) -> dict:
+    """What the sheet of a run says (5.2): its title, the two captions and the legend's rows."""
+    declaration = result.declaration
+    named = "%s - simulation '%s'" % (result.object_name, declaration.name)
+    sheet = {"title": declaration.desc or named}
+    if declaration.desc:
+        sheet["subtitle"] = named
+    answer = result.result if isinstance(result.result, dict) else {}
+    times = {}
+    for moment in ("before", "after"):
+        reading = answer.get(moment)
+        if isinstance(reading, dict) and isinstance(reading.get("time"), (int, float)):
+            times[moment] = float(reading["time"])
+    sheet["captions"] = {
+        moment: ("%s, at %g s" % (moment.capitalize(), times[moment])) if moment in times else moment.capitalize()
+        for moment in ("before", "after")
+    }
+    rows = []
+    if not declaration.validation:
+        rows.append({"text": "No criteria stated: the run is shown, and nothing is judged of it", "role": "line"})
+    elif result.passed:
+        rows.append({"text": "Validation held", "role": "passed"})
+    else:
+        rows.append(
+            {"text": "Validation failed%s" % (": " + result.problem if result.problem else ""), "role": "failed"}
+        )
+    if declaration.validation:
+        rows.append({"text": "Criteria: %s" % " ".join(str(declaration.validation).split()), "role": "line"})
+    simulated = None
+    if "before" in times and "after" in times:
+        simulated = times["after"] - times["before"]
+    elif isinstance(answer.get("duration"), (int, float)):
+        simulated = float(answer["duration"])
+    if simulated is not None:
+        rows.append({"text": "Time simulated: %g s" % simulated, "role": "line"})
+    rows.append({"text": "Simulated by %s" % plugin_label, "role": "line"})
+    rows.append({"text": "Scene: %s" % declaration.scene, "role": "line"})
+    sheet["legend_rows"] = rows
+    return sheet
+
+
+def _run_inputs(pc, result, directory, where):
+    """The pictures and the recording a run left, copied out of its record into 'directory': '{key: path}', or None.
+
+    Each read through the run's record as it was opened ('records.open_kept'),
+    so that a path swapped for a link reaches nothing; what the run did not
+    leave is left out, and the renderer says what it needed.
+    """
+    record = result.record
+    left = {"before": result.snapshots.get("before"), "after": result.snapshots.get("after"), "video": result.video}
+    inputs = {}
+    for key, path in left.items():
+        if not path:
+            continue
+        name = os.path.basename(path)
+        handle = pc.records.open_kept(record, name)
+        if handle is None:
+            pc.logging.error(
+                "%s: '%s' is no longer a regular file of its record, reached through no link" % (where, name)
+            )
+            return None
+        copy = os.path.join(directory, "%s-%s" % (key, name))
+        import shutil
+
+        with handle, open(copy, "wb") as f:
+            shutil.copyfileobj(handle, f)
+        inputs[key] = copy
+    return inputs
+
+
+def qual_sim_render(session, params):
+    """Draw a simulation's run from what it left: ``pc qual sim render``.
+
+    The subject is the simulations 'qual.sim.export' names, each run or read back
+    from the cache, and drawn by the file type ``format`` of ``simulation:
+    render:`` (see 'partcad.record_render') from the pictures and the recording
+    its plugin left in its run directory - never by running it again. A ``png``
+    or a ``jpeg`` is the sheet of 5.2, or with ``at`` one frame: ``before``,
+    ``after`` (the two the sheet is made of), or a time, picked from the
+    recording; a video type is the recording, trimmed to ``from`` and ``to`` and
+    encoded again. A recording is from one viewpoint, fixed when the run was asked
+    for, so another viewpoint, a section or a look is refused, naming the one it
+    is from; a time past its end is refused with its length.
+
+    Answered as 'cae.render' is. A render judges nothing: whether the validation
+    held is what the sheet says, and no failure of this.
+    """
+    import asyncio
+    import shutil
+    import tempfile
+
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    from partcad import record_render
+    from partcad import simulation as pc_simulation
+
+    fmt = params.get("format")
+    if not fmt:
+        raise JsonRpcError(USAGE_ERROR, "Name the type of file to render with '-t'")
+    _, named, _ = _request(params)
+    if not named:
+        raise JsonRpcError(USAGE_ERROR, "Name the object whose simulation to render")
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, object_name = resolved
+    kind = "scene" if params.get("scene") else ("assembly" if params.get("assembly") else None)
+    plugin = params.get("plugin") or None
+    impl_params = _plugin_params(params)
+    options = _record_render_options(pc, params)
+    for key in ("viewport_origin", "viewport_up", "turn"):
+        options.pop(key, None)
+
+    project = ctx.get_project(package)
+    if project is None:
+        raise JsonRpcError(USAGE_ERROR, "Package %s is not found" % package)
+    found = _kind_of(ctx, package, object_name, kind, _SIMULATED) or "part"
+    shape = {"assembly": project.get_assembly, "scene": project.get_scene}.get(found, project.get_part)(object_name)
+    if shape is None:
+        raise JsonRpcError(USAGE_ERROR, "%s is not found" % _qualified(package, object_name))
+    declarations = [
+        declaration
+        for declaration in pc_simulation.of_shape(shape)
+        if not params.get("filter") or declaration.name.startswith(params["filter"])
+    ]
+    if not declarations:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "%s declares no simulation ('qual: sim:')%s"
+            % (_qualified(package, object_name), " matching '%s'" % params["filter"] if params.get("filter") else ""),
+        )
+    planned = {}
+    for declaration in declarations:
+        try:
+            impl_plugin = pc_simulation.plugin_of(ctx, shape, declaration, plugin)
+        except Exception as e:  # pylint: disable=broad-except
+            raise JsonRpcError(USAGE_ERROR, "%s: %s" % (declaration.name, e))
+        if impl_params:
+            from partcad import implementation_parameters
+
+            who = "%s:%s" % (impl_plugin.project.name, impl_plugin.format_name)
+            try:
+                implementation_parameters.check(
+                    implementation_parameters.declarations(
+                        impl_plugin.project, impl_plugin.format_name, pc.output.SIMULATE
+                    ),
+                    impl_params,
+                    who,
+                    error=ValueError,
+                    listed_by="pc sim params",
+                )
+            except ValueError as e:
+                raise JsonRpcError(USAGE_ERROR, str(e)) from e
+        impl = _record_impl(
+            pc,
+            ctx,
+            record_render.SIMULATE,
+            fmt,
+            shape,
+            declaration.config,
+            params,
+            impl_project=impl_plugin.project,
+            impl_name=impl_plugin.format_name,
+        )
+        where = "%s: the simulation '%s'" % (_qualified(package, object_name), declaration.name)
+        # A recording is from the viewpoint the run was asked for, and pictures
+        # of it are picked, not drawn: another is no picture of this run
+        # (specification 13). Refused before anything runs.
+        asked = record_render.asked_view(params)
+        if asked:
+            seen = asyncio.run(pc_simulation.recording_viewpoint_async(ctx, shape, found, declaration))
+            raise JsonRpcError(
+                USAGE_ERROR,
+                "%s: '%s' asks for %s, and the run is recorded from one viewpoint - %s - at one size: its pictures "
+                "are picked from what it recorded, not drawn again"
+                % (where, impl.format_name, ", ".join(asked), record_render.recording_viewpoint(seen)),
+            )
+        _say_unread(pc, impl, options, where)
+        planned[declaration.name] = (impl, impl_plugin)
+
+    with pc.records.holding():
+        with pc.logging.Process("Render", package, object_name):
+            results = asyncio.run(
+                _simulate_async(
+                    ctx,
+                    pc,
+                    [package],
+                    object_name,
+                    kind,
+                    params.get("filter"),
+                    plugin=plugin,
+                    impl_params=impl_params,
+                    report=False,
+                )
+            )
+            exports, failed = [], []
+            for result in results:
+                where = "%s: the simulation '%s'" % (result.object_name, result.name)
+                if result.error is not None:
+                    pc.logging.error("%s failed: %s" % (where, result.error))
+                    failed.append(where)
+                    continue
+                impl, impl_plugin = planned[result.name]
+                if _record_gone(pc, result.record, where):
+                    failed.append(where)
+                    continue
+                stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", result.name))
+                at = options.get("at")
+                if at is not None:
+                    stem = "%s.%s" % (stem, re.sub(r"[^A-Za-z0-9_.-]", "_", str(at)))
+                directory = tempfile.mkdtemp(prefix="partcad-render-")
+                try:
+                    # What the run left, read out of its record through the
+                    # directory the run opened - never by its path, which a
+                    # process the plugin left behind could have swapped - and
+                    # drawn from the copies.
+                    inputs = _run_inputs(pc, result, directory, where)
+                    if inputs is None or _record_gone(pc, result.record, where):
+                        failed.append(where)
+                        continue
+                    out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
+                    out = os.path.join(directory, "render." + out_ext)
+                    request = dict(options)
+                    request["sheet"] = run_legend(
+                        pc,
+                        result,
+                        _implementation_label(pc, impl_plugin.project, impl_plugin.format_name, pc.output.SIMULATE),
+                    )
+                    request["recording_fps"] = pc_simulation.VIDEO_FPS
+                    try:
+                        asyncio.run(record_render.render_async(ctx, shape, impl, inputs, request, out))
+                    except Exception as e:  # pylint: disable=broad-except
+                        pc.logging.error("%s: the %s could not be drawn: %s" % (where, impl.format_name, e))
+                        failed.append(where)
+                        continue
+                    if _record_gone(pc, result.record, where):
+                        failed.append(where)
+                        continue
+                    exports.append(_render_answer(pc, stem, out))
+                    pc.logging.info("%s: %s.%s" % (where, stem, out_ext))
+                finally:
+                    shutil.rmtree(directory, ignore_errors=True)
+    return {
+        "object": _qualified(package, object_name),
+        "format": fmt,
+        "extension": _answer_extension(exports),
+        "exports": exports,
+        "failed": failed,
+    }
 
 
 def cae_list(session, params):

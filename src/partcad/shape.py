@@ -295,6 +295,32 @@ _NON_GEOMETRIC_CONFIG_KEYS = frozenset(
 )
 
 
+def _without_record_renders(config: dict) -> dict:
+    """'config' without how what its runs leave is drawn: no part of what the shape is, and in no key.
+
+    The 'render:' and 'export:' of a scenario, of an analysis section written
+    unnamed, and of a 'cae:' section of the object (see 'partcad.record_render'):
+    a picture of a result from elsewhere is drawn again, and neither the part
+    nor its analysis is made again for it (docs/design/export-and-render.md,
+    3.4). A configuration that says none of them is answered as it is, so that
+    no key that was moves.
+    """
+    nested = output.NESTED_KEYS
+    changed = None
+    for key in (*pc_cae.ANALYSES, output.CAE):
+        section = config.get(key)
+        if not isinstance(section, dict):
+            continue
+        stripped = {name: value for name, value in section.items() if name not in nested}
+        for name, scenario in stripped.items():
+            if isinstance(scenario, dict) and any(each in scenario for each in nested):
+                stripped[name] = {field: value for field, value in scenario.items() if field not in nested}
+        if stripped != section:
+            changed = dict(config) if changed is None else changed
+            changed[key] = stripped
+    return config if changed is None else changed
+
+
 def sandbox_note(ctx, impl) -> str:
     """Why ``impl`` did not run in the image it named, as a line to append; or nothing.
 
@@ -811,6 +837,7 @@ class Shape(ShapeConfiguration):
 
         if self.cacheable:
             cad_config = {key: value for key, value in self.config.items() if key not in _NON_GEOMETRIC_CONFIG_KEYS}
+            cad_config = _without_record_renders(cad_config)
             if isinstance(cad_config.get("parameters"), dict):
                 # What it is built with, not what it declares it defaults to.
                 cad_config["parameters"] = pc_parameters.as_built(cad_config["parameters"])
@@ -2842,10 +2869,17 @@ class Shape(ShapeConfiguration):
             # to the runtime as written, so that what is kept in it comes back.
             # One file at a time: an analysis is never written with others.
             recorded = [output_.request[records.KEY] for output_ in outputs if output_.request.get(records.KEY)]
-            if recorded and not together:
-                command = request_paths.carry(command, outputs[0].request, [records.KEY])
+            # And the files a render of a record is drawn from, by the keys the
+            # request names them under ('output.INPUT_FILES_KEY'): read, never
+            # written, so carried and nothing more.
+            inputs = [str(key) for key in outputs[0].request.get(output.INPUT_FILES_KEY) or ()] if not together else []
+            if (recorded or inputs) and not together:
+                command = request_paths.carry(command, outputs[0].request, [records.KEY] + inputs)
                 if container:
                     input_dirs.extend(recorded)
+                    input_dirs.extend(
+                        os.path.dirname(outputs[0].request[key]) for key in inputs if outputs[0].request.get(key)
+                    )
             if container:
                 # The interpreter is named rather than pathed: the container's
                 # allowlist maps the name to the executable, which is what keeps
