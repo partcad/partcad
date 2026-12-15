@@ -618,10 +618,12 @@ def write_element(model, element, path):
             rehome(source, port)
         else:
             port.ObjectPlacement = origin
-    # The openings cut into it, which an asset does not bring along.
+    # The openings cut into it, placed relative to it where they were: brought
+    # along with it by the asset where IfcOpenShell does, and here otherwise.
     for relation in getattr(element, "HasOpenings", None) or []:
         opening = relation.RelatedOpeningElement
         if _has_guid(target, opening.GlobalId):
+            rehome(opening, target.by_guid(opening.GlobalId))
             continue
         new_opening = target.createIfcOpeningElement(
             opening.GlobalId,

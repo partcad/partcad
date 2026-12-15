@@ -232,8 +232,12 @@ def _ifc_elements(path: Path, enough: int) -> int:
         if name in _IFC_NOT_ELEMENTS or name.startswith(_IFC_NOT_ELEMENT_PREFIXES):
             continue
         # Only what has a GlobalId - an 'IfcRoot' - can be a product: one
-        # quick look before the arguments are read.
-        if text[match.end() : match.end() + 1] != b"'":
+        # quick look before the arguments are read, past the spaces and line
+        # breaks Part 21 allows between tokens.
+        first = match.end()
+        while text[first : first + 1] in (b" ", b"\t", b"\r", b"\n"):
+            first += 1
+        if text[first : first + 1] != b"'":
             continue
         arguments = _ifc_arguments(text, match.end(), 7)
         if len(arguments) == 7 and arguments[6].startswith(b"#"):

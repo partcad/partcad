@@ -125,6 +125,14 @@ def file_part(project: Project, kind: str, source_path, element: Optional[str] =
     return root if isinstance(root, dict) else {}
 
 
+def element_of(config: dict) -> Optional[str]:
+    """The element of its file a declaration says the part is ('parameters: element:'), or None for all of it."""
+    element = (config.get("parameters") or {}).get("element") if isinstance(config, dict) else None
+    if isinstance(element, dict):
+        element = element.get("default")
+    return element if isinstance(element, str) and element.strip() else None
+
+
 def declared_ports(ports: dict):
     """'ports' ('{name: [[x, y, z], [ax, ay, az], angle]}') as a 'ports:' section is written: a location a line."""
     from ruamel.yaml.comments import CommentedMap
@@ -217,7 +225,7 @@ def import_part_action(
     # which moves no geometry: they are where the part is connected whatever
     # file it is read from. A caller that says which ports it has is not second-guessed.
     if discover_ports and "ports" not in config:
-        node = file_part(project, kind, source_path)
+        node = file_part(project, kind, source_path, element_of(config))
         ports = node_ports_of(node)
         if ports:
             pc_logging.info(f"Declaring the {len(ports)} port(s) '{source_path.name}' defines: {', '.join(ports)}")

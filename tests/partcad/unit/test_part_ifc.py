@@ -197,6 +197,16 @@ def test_an_opening_a_port_and_the_spatial_structure_are_not_elements(tmp_path):
     assert assembly_file.assembly_in(path, "ifc") is None
 
 
+def test_a_globalid_after_spaces_is_still_one(tmp_path):
+    """Part 21 allows spaces and line breaks between tokens: 'IFCWALL( 'guid',...)' is a record like any other."""
+    text = open(os.path.join(DATA, "piping.ifc"), encoding="utf-8").read()
+    spaced = text.replace("=IFCPIPESEGMENT('", "=IFCPIPESEGMENT(\n  '").replace("=IFCVALVE('", "=IFCVALVE( '")
+    assert spaced != text
+    path = tmp_path / "spaced.ifc"
+    path.write_text(spaced, encoding="utf-8")
+    assert assembly_file.assembly_in(path, "ifc") == "its model holds several elements"
+
+
 # ---------------------------------------------------------------------------
 # An assembly whose file connects its parts through ports
 # ---------------------------------------------------------------------------
@@ -420,12 +430,86 @@ def test_a_connection_by_ports_is_turned_and_moved_apart_by_its_to_params(tmp_pa
     assert _same(valve, expected)
 
 
+# The same, between parts whose ports are all an interface's: the connection
+# is taken to be by that interface, which declares no parameter of its own.
+BY_AN_INTERFACE = {
+    "partcad.yaml": """
+interfaces:
+  flange:
+    ports:
+      face: [[0, 0, 0], [0, 0, 1], 0]
+parts:
+  pipe:
+    type: basic
+    cylinder: {radius: 10, height: 100}
+    implements:
+      flange: [[0, 0, 100], [0, 0, 1], 0]
+  valve:
+    type: basic
+    box: {length: 30, width: 30, height: 40}
+    implements:
+      flange: [[0, 0, 0], [1, 0, 0], 180]
+assemblies:
+  run:
+    type: assy
+""",
+    "run.assy": """
+links:
+  - part: pipe
+  - part: valve
+    connectPorts:
+      with: face
+      name: pipe
+      to: face
+      toParams: {moveZ: -3}
+""",
+}
+
+
+def test_a_connection_by_ports_of_an_interface_is_moved_apart_by_its_to_params_too(tmp_path):
+    for name, text in BY_AN_INTERFACE.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    ctx = pc.Context(str(tmp_path))
+    assembly = ctx.get_assembly(":run")
+    asyncio.run(assembly.do_instantiate())
+    valve = {child.name: child for child in assembly.children}["valve"].location
+    # 3 mm short of the pipe's end, facing it.
+    port = valve * Location([[0, 0, 0], [1, 0, 0], 180])
+    assert port.translation == pytest.approx((0, 0, 103))
+    assert port.rotate_vector((0, 0, 1)) == pytest.approx((0, 0, -1))
+
+
+def test_a_side_s_own_parameters_keep_their_names_and_win_over_the_predefined_ones():
+    from partcad.interface import InterfaceParameter
+
+    class Declaring:
+        params = {"turnZ": InterfaceParameter({"name": "turnZ", "type": "turn", "dir": [0, 0, 1], "min": -5, "max": 5})}
+
+    side = pc_joint.Side(pc_joint.TO, Declaring(), {"turnZ": 1, "moveZ": 2}, True, by_ports=True)
+    assert side.parameter("turnZ") is Declaring.params["turnZ"]
+    assert side.parameter("moveZ").dir == [0.0, 0.0, 1.0] and side.parameter("moveZ").unbounded
+    # What a connection brings along is named as it always was: a predefined
+    # name nothing declared is free to be taken.
+    assert side.known("moveZ") is None and side.unique_name("moveZ") == "moveZ"
+    # A connection by interfaces sets nothing its interfaces do not declare.
+    assert pc_joint.Side(pc_joint.TO, Declaring(), {"moveZ": 2}, True).parameter("moveZ") is None
+
+
 def test_a_connection_by_ports_says_what_it_cannot_set(tmp_path, caplog):
     for name, text in TURNED_AND_APART.items():
         (tmp_path / name).write_text(text, encoding="utf-8")
     ctx = pc.Context(str(tmp_path))
     asyncio.run(ctx.get_assembly(":run").do_instantiate())
     assert "sets 'turnQ', which a connection by ports does not have" in caplog.text
+
+
+def test_a_part_of_one_element_is_asked_for_that_element_s_ports():
+    from partcad.actions.part.import_part import element_of
+
+    assert element_of({"parameters": {"element": {"type": "string", "default": "Elbow"}}}) == "Elbow"
+    assert element_of({"parameters": {"element": "2TXMHo5wP3Iwo55PK8L$Xi"}}) == "2TXMHo5wP3Iwo55PK8L$Xi"
+    assert element_of({"parameters": {"element": {"type": "string", "default": " "}}}) is None
+    assert element_of({"desc": "x"}) is None
 
 
 def test_a_reader_s_node_says_the_ports_of_the_part_it_becomes():
@@ -613,6 +697,34 @@ def test_a_building_s_openings_are_cut_out_and_its_metres_are_millimetres(ctx):
     measured = metadata[shape_envelope.METADATA_MEASUREMENTS]
     # A wall of 4 x 3 x 0.3 m less a 1 x 1.2 m window, and two 0.3 x 0.3 x 3 m columns.
     assert measured[shape_envelope.METADATA_VOLUME] == pytest.approx((3.6 - 0.36 + 2 * 0.27) * 1e9, rel=1e-6)
+
+
+@pytest.mark.slow
+def test_an_element_away_from_the_origin_keeps_what_is_cut_into_it(ctx):
+    """The wall is read on its own, at its own origin, with its window still cut where it is in the wall."""
+    asyncio.run(ctx.get_assembly(":buildings").do_instantiate())
+    measured = _metadata(ctx, ":buildings/Wall_1")[shape_envelope.METADATA_MEASUREMENTS]
+    assert measured[shape_envelope.METADATA_VOLUME] == pytest.approx((3.6 - 0.36) * 1e9, rel=1e-6)
+    assert [round(value, 3) for value in measured[shape_envelope.METADATA_BBOX]] == [
+        0.0,
+        0.0,
+        0.0,
+        4000.0,
+        300.0,
+        3000.0,
+    ]
+
+
+@pytest.mark.slow
+def test_the_ports_of_one_element_of_a_file_are_in_that_element_s_frame(package):
+    from partcad.actions.part.import_part import file_ports
+
+    project = pc.Context(str(package)).get_project("//")
+    ports = file_ports(project, "ifc", os.path.join(DATA, "piping.ifc"), "Elbow")
+    assert ports == {
+        "Inlet": [[0.0, 0.0, 0.0], [0.707107, 0.707107, 0.0], 180.0],
+        "Outlet": [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0],
+    }
 
 
 @pytest.mark.slow

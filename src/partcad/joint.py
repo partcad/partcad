@@ -531,16 +531,23 @@ class Side:
         params = getattr(self.interface, "params", None)
         return dict(params) if isinstance(params, dict) else {}
 
-    def parameter(self, name):
+    def known(self, name):
+        """The parameter 'name' this side's interface declares or this connection brought along, or None."""
         declared = self.declared().get(name)
-        if declared is not None:
-            return declared
-        synthesized = self.synthesized.get(name)
-        if synthesized is not None:
-            return synthesized
-        if self.by_ports and self.interface is None and name in pc_motion.PREDEFINED:
+        return declared if declared is not None else self.synthesized.get(name)
+
+    def parameter(self, name):
+        """The parameter 'name' sets on this side: 'known()', or for a connection by ports a predefined one.
+
+        A connection by ports may still have an interface on a side - the one
+        a part whose ports are all an interface's is taken to connect by - and
+        what that interface declares wins; a predefined name it does not
+        declare is still the connection's to set.
+        """
+        found = self.known(name)
+        if found is None and self.by_ports and name in pc_motion.PREDEFINED:
             return self.predefined(name)
-        return None
+        return found
 
     def predefined(self, name):
         """The predefined parameter 'name' ('moveX' to 'turnZ'), unbounded, as a connection by ports sets it."""
@@ -555,7 +562,7 @@ class Side:
 
     def unique_name(self, base: str) -> str:
         name, suffix = base, 2
-        while self.parameter(name) is not None:
+        while self.known(name) is not None:
             name = "%s-%d" % (base, suffix)
             suffix += 1
         return name
@@ -570,7 +577,7 @@ class Side:
         which are the names the URDF converter writes.
         """
         name, sign = pc_motion.principal_name(kind, direction)
-        if name is not None and self.parameter(name) is None:
+        if name is not None and self.known(name) is None:
             axis = pc_motion.PREDEFINED[name][1]
         else:
             name = self.unique_name("angle" if kind == PARAM_TURN else "offset")
@@ -940,7 +947,7 @@ class Resolution:
         """
         if motion.dof is not None:
             for name in motion.dof:
-                if name in pc_motion.PREDEFINED and all(side.parameter(name) is None for side in sides):
+                if name in pc_motion.PREDEFINED and all(side.known(name) is None for side in sides):
                     kind, axis = pc_motion.PREDEFINED[name]
                     parameter = InterfaceParameter(
                         {"name": name, "type": kind, "dir": list(axis), "min": None, "max": None, "default": 0.0}

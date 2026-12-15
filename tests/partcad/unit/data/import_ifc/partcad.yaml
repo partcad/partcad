@@ -5,8 +5,9 @@ desc: |
   'piping.ifc' is a pipe, a 90 degree bend, a second pipe and a gate valve,
   each with two ports, connected outlet to inlet three times; 'piping-ifc2x3.ifc'
   is the same in IFC2X3. 'valve.ifc' is the valve alone, at the origin.
-  'building.ifc' is a wall of two layers with a window opening cut into it and
-  two columns of one type, in metres. All are written by 'generate.py'.
+  'building.ifc' is a wall of two layers with a window opening cut into it,
+  away from the origin and turned, and two columns of one type, in metres.
+  All are written by 'generate.py'.
 
 parts:
   # The valve, with no ports declared: 'pc info' lists the file's.
@@ -47,3 +48,7 @@ assemblies:
   plant:
     type: ifc
     path: piping.ifc
+  # Its wall is away from the origin, and each part is an element at its own.
+  buildings:
+    type: ifc
+    path: building.ifc

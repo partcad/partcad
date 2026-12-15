@@ -26,10 +26,11 @@ and say in the tests what changed. GlobalIds are made afresh each time.
     connected to their element rather than nested in it.
   * 'valve.ifc': the valve alone, at the origin: what a manufacturer publishes.
   * 'building.ifc' (IFC4, in metres): a wall of two layers with a window
-    opening cut into it, and two columns of one type, whose geometry and
-    material the type gives them.
+    opening cut into it, placed away from the origin and turned, and two
+    columns of one type, whose geometry and material the type gives them.
 """
 
+import math
 import os
 import sys
 
@@ -85,7 +86,10 @@ def new_file(schema, name, unit):
         f.createIfcPersonAndOrganization(person, organisation)
         f.createIfcApplication(organisation, "0.1", "PartCAD fixture", "partcad-fixture")
     project = api.root.create_entity(f, ifc_class="IfcProject", name=name)
-    api.unit.assign_unit(f, length={"is_metric": True, "raw": unit})
+    assignment = api.unit.assign_unit(f, length={"is_metric": True, "raw": unit})
+    # Angles in radians, said: a file that has shapes states its plane angle
+    # unit, and a reader that has none to go by may read an angle as anything.
+    assignment.Units = list(assignment.Units) + [api.unit.add_si_unit(f, unit_type="PLANEANGLEUNIT")]
     model = api.context.add_context(f, context_type="Model")
     body = api.context.add_context(
         f, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=model
@@ -174,8 +178,8 @@ def piping(schema="IFC4", only=None):
     bend = f.createIfcRevolvedAreaSolid(
         f.createIfcCircleHollowProfileDef("AREA", None, centred(f), RADIUS, WALL),
         axis2(f, (0, 0, 0)),
-        f.createIfcAxis1Placement(f.createIfcCartesianPoint([100.0, 0.0, 0.0]), f.createIfcDirection([0.0, -1.0, 0.0])),
-        90.0,
+        f.createIfcAxis1Placement(f.createIfcCartesianPoint([100.0, 0.0, 0.0]), f.createIfcDirection([0.0, 1.0, 0.0])),
+        math.pi / 2,  # a quarter turn, in the radians the file says it measures angles in
     )
     _, (bend_in, bend_out) = element(
         "IfcPipeFitting",
@@ -248,7 +252,10 @@ def building():
     wall = api.root.create_entity(f, ifc_class="IfcWall", name="Wall 1")
     shape = api.geometry.add_wall_representation(f, context=body, length=4.0, height=3.0, thickness=0.3)
     api.geometry.assign_representation(f, product=wall, representation=shape)
-    api.geometry.edit_object_placement(f, product=wall, matrix=np.eye(4))
+    # Away from the origin and turned, so that what is cut into it is cut where
+    # the wall is wherever the wall is read.
+    wall_matrix = matrix((2.0, 3.0, 0.0), (0, 0, 1), (0, 1, 0))
+    api.geometry.edit_object_placement(f, product=wall, matrix=wall_matrix)
     api.spatial.assign_container(f, products=[wall], relating_structure=storey)
     api.material.assign_material(f, products=[wall], type="IfcMaterialLayerSetUsage", material=layers)
     pset = api.pset.add_pset(f, product=wall, name="Pset_WallCommon")
@@ -257,7 +264,9 @@ def building():
     opening = api.root.create_entity(f, ifc_class="IfcOpeningElement", name="Window opening")
     shape = api.geometry.add_wall_representation(f, context=body, length=1.0, height=1.2, thickness=0.5)
     api.geometry.assign_representation(f, product=opening, representation=shape)
-    api.geometry.edit_object_placement(f, product=opening, matrix=matrix((1.5, -0.1, 0.9), (0, 0, 1), (1, 0, 0)))
+    api.geometry.edit_object_placement(
+        f, product=opening, matrix=wall_matrix @ matrix((1.5, -0.1, 0.9), (0, 0, 1), (1, 0, 0))
+    )
     api.feature.add_feature(f, feature=opening, element=wall)
 
     column_type = api.root.create_entity(f, ifc_class="IfcColumnType", name="C30x30")

@@ -39,11 +39,18 @@ docs:
 
   usage: |
     ```shell
-    pc import part valve.ifc           # declares 'valve' with the ports the file defines
-    pc add part ifc valve.ifc          # declares it where it is, without them
     pc info valve_added                # 'UndeclaredPorts': the ports the file defines
+    pc info valve                      # 'Ports': the ones the declaration declares
     pc info wall                       # the element, its property sets and its layers
     pc ide view valve
+    ```
+
+    In a package of your own that declares neither yet, these are the two
+    commands that declare a valve the two ways this package does:
+
+    ```shell
+    pc import part valve.ifc           # 'valve', with the ports the file defines
+    pc add part ifc valve.ifc          # 'valve' again, where it is, without them
     ```
 
 # What the files call their materials and colours, claimed by this package's own.

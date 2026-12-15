@@ -121,9 +121,10 @@ def read(source, output_folder, precision=None):
         connections.append(connection)
 
     model_name = ifc_model.name_of(os.path.splitext(os.path.basename(source))[0], "model")
+    # Of the elements written out, which are the assembly's parts.
     classes = {}
-    for element in elements:
-        classes[element.is_a()] = classes.get(element.is_a(), 0) + 1
+    for link in links:
+        classes[link["element"]["Class"]] = classes.get(link["element"]["Class"], 0) + 1
     info = {
         "IFC": ifc_model.file_facts(model),
         "IfcElements": {"Count": len(links), "Classes": dict(sorted(classes.items()))},
