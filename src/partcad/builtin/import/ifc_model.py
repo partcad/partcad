@@ -142,10 +142,12 @@ def inverse(matrix):
 def orthonormal(matrix):
     """'matrix' with its rotation made exactly orthonormal: a file's directions are only as exact as it writes them."""
     z = _unit([matrix[row][2] for row in range(3)])
+    if z is None:
+        return matrix
     x = [matrix[row][0] for row in range(3)]
     dot = sum(x[k] * z[k] for k in range(3))
     x = _unit([x[k] - dot * z[k] for k in range(3)])
-    if x is None or z is None:
+    if x is None:
         return matrix
     y = _cross(z, x)
     return [[x[row], y[row], z[row], matrix[row][3]] for row in range(3)] + [[0.0, 0.0, 0.0, 1.0]]

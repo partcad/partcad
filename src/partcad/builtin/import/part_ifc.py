@@ -133,12 +133,12 @@ def read(path, element=None):
     import ifcopenshell.geom
     import ocp_serialize
 
-    name = os.path.basename(path)
     model = ifc_model.open_model(path)
     scale = ifc_model.length_scale(model)
     elements, frame, names = ifc_model.part_of(model, element)
     if not elements:
-        raise RuntimeError("%s holds no element with a shape" % name)
+        # 'run' says which file: the file name is not repeated here.
+        raise RuntimeError("the file holds no element with a shape")
 
     settings = _settings(world=not element)
     shapes, looks, failed = [], [], []
@@ -162,7 +162,7 @@ def read(path, element=None):
     if failed:
         print("ifc: %d element(s) could not be built: %s" % (len(failed), "; ".join(failed)), file=sys.stderr)
     if not shapes:
-        raise RuntimeError("%s: no element could be built" % name)
+        raise RuntimeError("no element could be built")
 
     part = shapes[0] if len(shapes) == 1 else ocp_serialize.compound_of(shapes)
     faces = _faces(part)
