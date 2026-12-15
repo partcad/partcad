@@ -667,6 +667,182 @@ def test_an_image_this_machine_lacks_is_pulled_arch_suffix_first(daemon):
 
 
 # --------------------------------------------------------------------------- #
+# Watching a pull                                                              #
+# --------------------------------------------------------------------------- #
+
+
+def _layer(layer_id, status, current=None, total=None):
+    event = {"status": status, "id": layer_id, "progressDetail": {}}
+    if total is not None:
+        event["progressDetail"] = {"current": current, "total": total}
+    return event
+
+
+# A pull as the daemon streams it: one layer already here, one small and one
+# large to fetch -- the large one waiting, so its size is not known at first.
+PULL = [
+    {"status": "Pulling from partcad/partcad-container-kicad", "id": "0.8.160"},
+    _layer("base", "Already exists"),
+    _layer("small", "Pulling fs layer"),
+    _layer("large", "Pulling fs layer"),
+    _layer("large", "Waiting"),
+    _layer("small", "Downloading", 50, 100),
+    _layer("small", "Download complete"),
+    _layer("large", "Downloading", 100, 900),
+    _layer("large", "Downloading", 900, 900),
+    _layer("large", "Download complete"),
+    _layer("small", "Extracting", 100, 100),
+    _layer("small", "Pull complete"),
+    _layer("large", "Extracting", 450, 900),
+    _layer("large", "Pull complete"),
+    {"status": "Digest: sha256:0123"},
+    {"status": "Status: Downloaded newer image for %s" % IMAGE},
+]
+
+
+def test_a_pull_is_folded_into_how_far_it_has_got():
+    tracker = containers._PullTracker(IMAGE)
+    fractions = []
+    for event in PULL:
+        tracker.feed(event)
+        fractions.append(tracker.status.fraction)
+    status = tracker.status
+    # The layer the daemon already had is nothing to wait for.
+    assert (status.layers, status.layers_done) == (2, 2)
+    assert (status.downloaded, status.total) == (1000, 1000)
+    assert fractions[-1] == pytest.approx(1.0)
+    # Never back, though the large layer turned out large only once it started.
+    assert fractions == sorted(fractions)
+    # And extracting is part of the way: downloaded is not done.
+    assert tracker.status.fraction > 0
+    downloaded = containers._PullTracker(IMAGE)
+    for event in PULL[: PULL.index(_layer("large", "Download complete")) + 1]:
+        downloaded.feed(event)
+    assert 0.5 < downloaded.status.fraction < 1.0
+
+
+def test_only_layer_events_are_counted():
+    tracker = containers._PullTracker(IMAGE)
+    assert tracker.feed(PULL[0]) is False
+    assert tracker.feed({"status": "Digest: sha256:0123"}) is False
+    assert tracker.feed(_layer("small", "Pulling fs layer")) is True
+
+
+def _streaming(daemon, events):
+    pulled = []
+
+    def pull(name, stream=False, decode=False):
+        assert stream and decode
+        pulled.append(name)
+        daemon.local_images.add(name)
+        return iter(events)
+
+    daemon.api.pull = pull
+    return pulled
+
+
+def test_a_watched_pull_says_how_far_it_has_got_and_then_that_it_is_done(daemon, monkeypatch):
+    daemon.local_images = set()
+    pulled = _streaming(daemon, PULL)
+    monkeypatch.setattr(containers, "PULL_REPORT_SECONDS", 0.0)
+    seen = []
+    from partcad_utils import docker_image
+
+    reference = containers.ensure_image(IMAGE, client=daemon, progress=seen.append)
+
+    assert reference == docker_image.candidates(IMAGE)[0] == pulled[0]
+    assert seen[-1].finished and seen[-1].fraction == 1.0
+    assert not any(status.finished for status in seen[:-1])
+    assert all(status.image == reference for status in seen)
+    assert [status.fraction for status in seen] == sorted(status.fraction for status in seen)
+
+
+def test_reports_are_spaced_out_but_the_end_is_always_said(daemon):
+    """A pull streams an event per chunk; an editor wants a bar, not a flood.
+
+    On a clock of the test's own, so that a worker paused between two events
+    cannot make it report one more time than the spacing says.
+    """
+    daemon.local_images = set()
+    _streaming(daemon, PULL)
+    # One reading per event about a layer to fetch, of which PULL has twelve.
+    readings = iter([0.0, 0.1, 0.2, 0.49, 0.5, 0.6, 0.99, 1.0, 1.2, 1.4, 1.5, 1.6])
+    now = [None]
+
+    def clock():
+        now[0] = next(readings)
+        return now[0]
+
+    reported_at = []
+    containers._pull_reporting(
+        daemon, IMAGE, lambda status: reported_at.append("end" if status.finished else now[0]), clock=clock
+    )
+    # The first, then each reading at or past half a second since the last one
+    # reported -- 0.49 is not, 0.5 is -- and the end. Which readings, and not
+    # only how many: a spacing of 0.49 would give as many reports, at others.
+    assert reported_at == [0.0, 0.5, 1.0, 1.5, "end"]
+
+
+def test_a_pull_that_stops_part_of_the_way_ends_its_reports_without_calling_them_done(daemon, monkeypatch):
+    """The next name tried may report nothing at all, which would leave the first one's download showing."""
+    daemon.local_images = set()
+    # Two names to try whatever this machine is: the one with an architecture first.
+    monkeypatch.setattr(containers.docker_image, "candidates", lambda image, machine=None: [image + "-amd64", image])
+
+    def pull(name, stream=False, decode=False):
+        if name != IMAGE:
+            yield _layer("small", "Pulling fs layer")
+            yield _layer("small", "Downloading", 10, 100)
+            raise RuntimeError("connection reset by peer")
+        daemon.local_images.add(name)
+        yield _layer("small", "Already exists")
+
+    daemon.api.pull = pull
+    seen = []
+
+    reference = containers.ensure_image(IMAGE, client=daemon, progress=seen.append)
+
+    assert reference == IMAGE
+    assert seen[-1].failed and not seen[-1].finished
+    assert seen[-1].image == IMAGE + "-amd64"
+    assert not any(status.finished for status in seen)
+
+
+def test_an_image_already_here_is_not_reported_as_a_download(daemon):
+    seen = []
+    assert containers.ensure_image(IMAGE, client=daemon, progress=seen.append) == IMAGE
+    assert seen == []
+
+
+def test_a_pull_with_nothing_to_fetch_is_not_reported_either(daemon):
+    daemon.local_images = set()
+    _streaming(daemon, [_layer("base", "Already exists"), {"status": "Status: Image is up to date"}])
+    seen = []
+    containers.ensure_image(IMAGE, client=daemon, progress=seen.append)
+    assert seen == []
+
+
+def test_the_registry_s_own_reason_survives_a_watched_pull(daemon):
+    """`images.pull` read the stream to the end and dropped its error; the reason is the useful part."""
+    daemon.local_images = set()
+
+    def pull(name, stream=False, decode=False):
+        return iter([{"error": "pull access denied for %s, repository does not exist" % name}])
+
+    daemon.api.pull = pull
+    with pytest.raises(containers.ContainerUnavailable, match="pull access denied"):
+        containers.ensure_image(IMAGE, client=daemon, progress=lambda status: None)
+
+
+def test_an_unwatched_pull_is_the_one_it_always_was(daemon):
+    daemon.local_images = set()
+    containers.resolve_image(daemon, IMAGE)
+    from partcad_utils import docker_image
+
+    assert daemon.pulled == [docker_image.candidates(IMAGE)[0]]
+
+
+# --------------------------------------------------------------------------- #
 # What a request carries                                                       #
 # --------------------------------------------------------------------------- #
 
@@ -842,3 +1018,17 @@ def test_extra_hosts_reach_the_container(daemon):
 def test_display_plumbing_and_hosts_are_identity():
     assert containers.identity(spec()) != containers.identity(spec(extra_hosts={"h": "a"}))
     assert containers.identity(spec()) != containers.identity(spec(local_binds={"/x": {"bind": "/x", "mode": "rw"}}))
+
+
+def test_a_reporter_that_fails_is_its_own_error_and_not_the_pulls(daemon, monkeypatch):
+    """Taken for the pull's, it sent PartCAD on to the next name -- a second download -- and blamed the registry."""
+    daemon.local_images = set()
+    monkeypatch.setattr(containers.docker_image, "candidates", lambda image, machine=None: [image + "-amd64", image])
+    pulled = _streaming(daemon, PULL)
+
+    def broken(status):
+        raise BrokenPipeError("the reader went away")
+
+    with pytest.raises(BrokenPipeError, match="the reader went away"):
+        containers.ensure_image(IMAGE, client=daemon, progress=broken)
+    assert pulled == [IMAGE + "-amd64"]

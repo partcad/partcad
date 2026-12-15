@@ -12,7 +12,19 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { traceError } from './common/log/logging';
-import { OpenOutcome, outcomeMessage, showEditingBanner } from './editingBanner';
+import {
+    EditingBanner,
+    failureReport,
+    ImageDownload,
+    OpenFailure,
+    OpenOutcome,
+    outcomeDetails,
+    outcomeIsWarning,
+    outcomeMessage,
+    showEditingBanner,
+    showImageDownload,
+    stoppedMessage,
+} from './editingBanner';
 import { pathKey } from './common/paths';
 import {
     PartcadItem,
@@ -80,6 +92,28 @@ const APPLICATION_NAMES: { [tool: string]: string } = {
     solidcraft: 'SolidCraft',
     cadcraft: 'CADCraft',
 };
+
+/**
+ * A notification with the whole story one click away: "Show Details" opens it in
+ * a dialog, which keeps its line breaks (a notification does not), and either
+ * can copy it, for a bug report or a colleague.
+ */
+async function showWithDetails(
+    severity: 'error' | 'warning',
+    message: string,
+    title: string,
+    details: string,
+): Promise<void> {
+    const show = severity === 'error' ? vscode.window.showErrorMessage : vscode.window.showWarningMessage;
+    const choice = await show(message, 'Show Details', 'Copy Details');
+    let copy = choice === 'Copy Details';
+    if (choice === 'Show Details') {
+        copy = (await show(title, { modal: true, detail: details }, 'Copy Details')) === 'Copy Details';
+    }
+    if (copy) {
+        await vscode.env.clipboard.writeText(details);
+    }
+}
 
 export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
     public static readonly viewType = 'partcadExplorer';
@@ -195,7 +229,8 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
      * `pc ide open` runs on the machine the user is sitting at, finds a locally
      * installed application or (when the setting allows it) a container, and
      * says what to install when it can find neither -- which is why the failure
-     * is shown as it comes back rather than summarised.
+     * is shown as it comes back rather than summarised, beside what PartCAD was
+     * trying when it came: the application installed here or a container.
      */
     public async openWith(tool: string, item: PartcadItem) {
         // `config.item_path` rather than `itemPath`: the latter is set only for
@@ -219,14 +254,21 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         }
         const application = APPLICATION_NAMES[tool] ?? tool;
         const stop = new AbortController();
-        let banner: vscode.Disposable | undefined;
+        let banner: EditingBanner | undefined;
+        let outcome: OpenOutcome | undefined;
+        let failed = false;
+        let error: unknown;
+        let stoppedDownloading = false;
+        // The first open of a containerised application downloads its image,
+        // which takes minutes: a bar of its own while it does.
+        const imageDownload = showImageDownload(application, () => stop.abort());
         this.editing = item.name;
         try {
             // `pc ide open` waits for the application to close, so that what was
             // done in it can be brought back -- and until it does, the banner
             // says so and every PartCAD command is paused (see editingBanner).
             banner = await showEditingBanner(item.name, application, () => stop.abort());
-            const outcome = await vscode.window.withProgress(
+            outcome = await vscode.window.withProgress(
                 {
                     location: vscode.ProgressLocation.Notification,
                     title: `Editing ${item.name} in ${application}`,
@@ -234,9 +276,6 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
                 },
                 async (progress, token) => {
                     token.onCancellationRequested(() => stop.abort());
-                    // The first open of a containerised application downloads
-                    // its image, which takes minutes and would otherwise look
-                    // like nothing happening.
                     progress.report({ message: `close ${application} to continue` });
                     // The declared type travels with the path, because the path
                     // does not always say: a '.py' is a CadQuery script, a
@@ -252,25 +291,56 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
                         // part or a sketch depending on where it is declared.
                         kind: item?.itemType === ITEM_TYPE_SKETCH ? 'sketch' : undefined,
                         signal: stop.signal,
+                        // What PartCAD does on the way -- which route it took
+                        // above all -- said in the banner as it happens.
+                        onStep: (step: string) => banner?.step(step),
+                        onDownload: (download: ImageDownload) => {
+                            const starting = !imageDownload.active && !download.finished;
+                            imageDownload.update(download);
+                            if (starting) {
+                                progress.report({ message: `downloading the ${application} image first` });
+                            } else if (download.finished || download.failed) {
+                                progress.report({ message: `close ${application} to continue` });
+                            }
+                        },
                     })) as OpenOutcome;
                 },
             );
-            if (outcome) {
-                await vscode.window.showInformationMessage(outcomeMessage(item.name, application, outcome));
-            }
         } catch (e) {
-            if (stop.signal.aborted) {
-                await vscode.window.showWarningMessage(
-                    `Stopped waiting for ${application}. It is still open, and what you save there now is not ` +
-                        `brought back into '${item.name}'.`,
-                );
-            } else {
-                const reason = e instanceof Error ? e.message : `${e}`;
-                await vscode.window.showErrorMessage(`Could not open '${item.name}'`, { modal: false, detail: reason });
-            }
+            failed = true;
+            error = e;
+            stoppedDownloading = imageDownload.active;
         } finally {
+            imageDownload.dispose();
+            // Before any message rather than after it: a message with buttons
+            // stays until somebody answers it, and until this runs the banner
+            // is up, every PartCAD command is paused and no other object can be
+            // opened.
             banner?.dispose();
             this.editing = undefined;
+        }
+
+        if (failed && stop.signal.aborted) {
+            await vscode.window.showWarningMessage(stoppedMessage(item.name, application, stoppedDownloading));
+        } else if (failed) {
+            // `OpenFailed` carries everything known; anything else -- no `pc` to
+            // run at all -- has only its message.
+            const failure: OpenFailure = (error as { failure?: OpenFailure })?.failure ?? {
+                error: error instanceof Error ? error.message : `${error}`,
+                steps: [],
+            };
+            const report = failureReport(item.name, application, failure);
+            // Not the dialog's `detail`: a notification does not show it, which
+            // is how the reason used to vanish and leave only "Could not open".
+            // The reason is in the text, and the rest is one click away.
+            await showWithDetails('error', report.summary, `Could not open '${item.name}'`, report.details);
+        } else if (outcome) {
+            const message = outcomeMessage(item.name, application, outcome);
+            if (outcomeIsWarning(outcome)) {
+                await showWithDetails('warning', message, message, outcomeDetails(outcome));
+            } else {
+                await vscode.window.showInformationMessage(message);
+            }
         }
     }
 

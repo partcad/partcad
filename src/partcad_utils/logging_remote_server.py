@@ -27,8 +27,13 @@ from . import timeouts
 from .logging import ops, release_held_warnings
 
 # The process/action markers PartCAD emits as log records carrying a `pc_event`
-# extra (identical to what the ANSI terminal backend consumes).
-PC_EVENTS = ("process_start", "process_end", "action_start", "action_end")
+# extra (identical to what the ANSI terminal backend consumes). 'action_progress'
+# also carries how far the action has got, as 'progress' (0 to 1); a client from
+# before it ignores a kind it does not know.
+PC_EVENTS = ("process_start", "process_end", "action_start", "action_end", "action_progress")
+
+# What an 'action_progress' marker carries besides the action it is about.
+PROGRESS = "progress"
 
 # The ops this backend takes over, and gives back in 'fini'. The timeout window
 # markers travel the same way as the others but are not in 'PC_EVENTS': they
@@ -70,6 +75,13 @@ def _action_end(op: str, package: str, item: str = None) -> None:
     _emit_event("action_end", op, package, item)
 
 
+def _action_progress(op: str, package: str, item: str = None, fraction: float = 0.0) -> None:
+    logging.getLogger("partcad").critical(
+        "action_progress: %s: %s: %s: %s" % (op, package, item, fraction),
+        extra={"pc_event": "action_progress", "op": op, "package": package, "item": item, PROGRESS: fraction},
+    )
+
+
 def _timeout_start(seconds: float, package: str, item: str = None, reason: str = None) -> None:
     _emit_timeout(timeouts.START, seconds, package, item, reason)
 
@@ -105,12 +117,15 @@ def record_to_event(record: logging.LogRecord) -> dict:
             getattr(record, timeouts.REASON, None),
         )
     if pc_event is not None:
-        return {
+        event = {
             "kind": pc_event,
             "op": getattr(record, "op", None),
             "package": getattr(record, "package", None),
             "item": getattr(record, "item", None),
         }
+        if pc_event == "action_progress":
+            event[PROGRESS] = getattr(record, PROGRESS, None)
+        return event
     return {
         "kind": "log",
         "levelno": record.levelno,
@@ -254,6 +269,7 @@ def init(hook, log_file: str = None, file_level: int = logging.DEBUG) -> None:
     ops.process_end = _process_end
     ops.action_start = _action_start
     ops.action_end = _action_end
+    ops.action_progress = _action_progress
     ops.timeout_start = _timeout_start
     ops.timeout_end = _timeout_end
 
