@@ -223,17 +223,15 @@ def client(monkeypatch):
     from partcad_utils import logging_remote_server
 
     events = []
-    saved = {name: getattr(pc_logging.ops, name) for name in ("feed_event",)}
     monkeypatch.setattr(pc_logging.ops, "feed_event", logging_remote_server._feed_event)
     handler = logging_remote_server._ForwardHandler(events.append)
+    monkeypatch.setattr(logging_remote_server, "_forward_handler", handler)
     logger = logging.getLogger("partcad")
     logger.addHandler(handler)
     try:
         yield events
     finally:
         logger.removeHandler(handler)
-        for name, value in saved.items():
-            setattr(pc_logging.ops, name, value)
 
 
 def _feed(events):
@@ -281,6 +279,37 @@ def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed
         logging_remote_client.handle(event)
 
 
+def test_a_feed_event_is_never_a_log_record(fed, client):
+    """Thousands a run: every handler of the logger - an error tracker's among them - would see each."""
+
+    class Records(logging.Handler):
+        def __init__(self):
+            super().__init__(logging.DEBUG)
+            self.kinds = []
+
+        def emit(self, record):
+            self.kinds.append(getattr(record, "pc_event", None))
+
+    records = Records()
+    logging.getLogger("partcad").addHandler(records)
+    try:
+        session, _runs_file = fed
+        _render(session, format="webm", size="160x120", live=True)
+    finally:
+        logging.getLogger("partcad").removeHandler(records)
+    assert _feed(client), "the client was told of the feed"
+    assert not [kind for kind in records.kinds if str(kind).startswith("feed_")]
+
+
+def test_a_run_read_back_from_the_cache_tells_a_client_nothing_live(fed, client):
+    session, runs = fed
+    _render(session, format="png")
+    del client[:]
+    _render(session, format="webm", size="160x120", live=True)
+    assert _runs(runs) == 1
+    assert [event for event in _feed(client) if event["kind"] != "feed_video"] == []
+
+
 def test_a_client_that_did_not_ask_is_told_nothing(fed, client):
     session, _runs_file = fed
     _render(session, format="webm", size="160x120")
@@ -297,7 +326,8 @@ def test_a_run_that_fails_halfway_leaves_the_video_of_what_ran(fed, caplog, tmp_
     assert len(answer["failed"]) == 1 and len(answer["exports"]) == 1
     found = video_encode.discover(str(_file(answer, tmp_path, "partial.webm")))
     assert found["width"] == 160 and abs(found["duration"] - 13 / 25.0) < 0.1
-    assert any("the video plays what ran" in r.getMessage() for r in caplog.records)
+    said = [r.getMessage() for r in caplog.records if "the video plays what ran" in r.getMessage()]
+    assert said and "(0.52 s)" in said[0], said
 
 
 def test_no_frame_is_left_anywhere_but_in_the_cache(fed, tmp_path):

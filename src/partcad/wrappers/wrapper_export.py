@@ -483,6 +483,12 @@ def process(script, path, request):
     # problem nor a finding -- a summary of the numbers an analysis that found
     # nothing worth reporting arrived at -- and is logged as INFO where
     # 'warnings' is logged as WARNING (see 'output.report_messages').
+    #
+    # 'video', 'glb', 'drawn' and 'run_error' are a record's render's
+    # ('render_run.py'): what a video or a 3D video of a run came to - how many
+    # frames, how long - where the sheet put each thing it says, and how the run
+    # a video was drawn beside ended, which the daemon reports a video of a
+    # failed run with.
     for key in (
         "warnings",
         "notes",
@@ -493,6 +499,10 @@ def process(script, path, request):
         "product",
         "product_step",
         "sdf_script",
+        "video",
+        "glb",
+        "drawn",
+        "run_error",
     ):
         if output.get(key):
             result[key] = output[key]

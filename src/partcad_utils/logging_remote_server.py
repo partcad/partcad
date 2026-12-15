@@ -94,20 +94,30 @@ def _emit_timeout(kind: str, seconds: float, package: str, item: str = None, rea
 
 
 def _feed_event(event: dict) -> None:
-    """A run's feed event ('partcad_utils.feed'), as a pc_event record like the others, carried whole."""
+    """A run's feed event ('partcad_utils.feed'), handed to the client's hook as it is - never logged.
+
+    Not a log record, as the other markers are: a run hands over thousands of
+    frames, and every handler of the logger - Sentry's among them, which made
+    each CRITICAL record an event of its own, ten milliseconds apiece - would
+    see each. Through the same hook, in the same thread, so it reaches the
+    client in order with the log lines around it.
+    """
     if not isinstance(event, dict) or event.get("kind") not in feed.EVENT_KINDS:
         return
-    logging.getLogger("partcad").critical(
-        "%s" % event.get("kind"),
-        extra={"pc_event": event["kind"], "op": None, "package": None, "item": None, "feed_event": event},
-    )
+    handler = _forward_handler
+    hook = getattr(handler, "_hook", None) if handler is not None else None
+    if hook is None:
+        return
+    try:
+        hook(dict(event))
+    except Exception:  # pylint: disable=broad-except
+        # As a log record whose hook failed is: the client is told nothing more.
+        pass
 
 
 def record_to_event(record: logging.LogRecord) -> dict:
     """Turn a log record into the structured event dict sent to the client."""
     pc_event = getattr(record, "pc_event", None)
-    if pc_event in feed.EVENT_KINDS and isinstance(getattr(record, "feed_event", None), dict):
-        return dict(record.feed_event)
     if pc_event in timeouts.KINDS:
         return timeouts.event(
             pc_event,

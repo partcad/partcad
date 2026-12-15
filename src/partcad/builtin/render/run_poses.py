@@ -31,8 +31,9 @@ drawn afterwards is framed on all of it.
 
 **What the engine added.** The manifest says what the producer added to the
 scene PartCAD wrote, so that what is drawn is what the engine saw: a ground
-plane is drawn, as a square under the run; a light, a height field or a sky is
-said and not drawn.
+plane is drawn, as a square under the run; a light is PartCAD's own lighting's,
+and a height field is drawn as the shape it was made of; a sky is said and not
+drawn.
 
 The frames are read from a directory ('Poses') holding the feed's manifest and
 its frames under their numbers, as a spool does - written there by PartCAD out of
@@ -67,6 +68,11 @@ IDLE_SECONDS = 600.0
 
 # How often a directory of frames is looked at while it is live.
 POLL_SECONDS = 0.05
+
+# What the engine added that is drawn otherwise, and need not be said: a light
+# (PartCAD lights the scene as its 3D view does), and a height field (made of a
+# shape PartCAD has, which is drawn as that shape).
+QUIET_KINDS = ("light", "heightfield")
 
 # What a ground plane the engine added is drawn as: a square this many times
 # the run's size across, in this colour.
@@ -295,6 +301,8 @@ class PosedRun:
         groups = []
         for each in added or []:
             kind = each.get("kind")
+            if kind in QUIET_KINDS:
+                continue
             if kind != "plane":
                 self.warnings.append("the %s the engine added to the scene is not drawn" % (kind or "thing"))
                 continue

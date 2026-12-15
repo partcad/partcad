@@ -122,7 +122,10 @@ class Fuser(pc_feeds.Listener):
         self.ended = True
         self.error = error
         self.spool.put(END, json.dumps({"error": error, "frames": self.count}).encode("utf-8"), atomic=True)
-        self._tell(pc_feed.END_EVENT, frames=self.count, error=error)
+        if self.started:
+            # A client is told of the end of a feed it was told the start of:
+            # a run read back from the cache hands over nothing, live.
+            self._tell(pc_feed.END_EVENT, frames=self.count, error=error)
 
 
 def _needs_frames(impl, request) -> bool:

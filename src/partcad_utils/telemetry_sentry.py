@@ -73,6 +73,10 @@ def init_sentry(version: str) -> None:
         "action_end: ",
         "process_start: ",
         "process_end: ",
+        # The timeout window's markers travel the same way (see
+        # 'partcad_utils.timeouts'), and are no more an error than those.
+        "timeout_start: ",
+        "timeout_end: ",
     )
     debug_to_ignore = (
         "Starting action",
