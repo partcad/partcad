@@ -392,6 +392,38 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         answer = client.run(list(cmd), request, timeout=timeout, route={"image": self.image})
         return self._answer(cmd, answer, output_files, output_dirs, frames=True)
 
+    def collect(self, directory) -> dict:
+        """What a command running now wrote into its output directory ``directory`` so far: '{name: bytes}', removed there.
+
+        The service's `collect`, asked beside the `execute` still running (see
+        `partcad_utils.container_service`). Nothing - an empty answer - from a
+        service too old to answer it: what the command wrote then comes back
+        with its answer, all together.
+        """
+        from partcad_utils import container_service, framing
+
+        client = self._client()
+        protocol = getattr(client, "protocol", None)
+        found = protocol() if callable(protocol) else None
+        if not found or found < container_service.COLLECT_PROTOCOL:
+            return {}
+        answer = client.call("collect", {"directory": str(directory)}, timeout=30.0)
+        if not answer or answer.get("error"):
+            return {}
+        collected = {}
+        for name, data in ((answer.get("result") or {}).get("files") or {}).items():
+            data = framing.as_bytes(data)
+            if isinstance(name, str) and data is not None:
+                collected[name] = data
+        return collected
+
+    async def collect_async(self, directory) -> dict:
+        """`collect`, off the event loop: it is a request to the service."""
+        import asyncio
+        import functools
+
+        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.collect, directory))
+
     def run(
         self,
         cmd,

@@ -35,6 +35,7 @@ service that came up and appeared to work.
 """
 
 import argparse
+import base64
 import hmac
 import ipaddress
 import json
@@ -55,7 +56,7 @@ from partcad_utils import stdio_encoding
 # container (`partcad_utils.container_service`): this one ships in the wheel,
 # and a wheel dependency is also a thing the frozen bundles have to carry and
 # PyInstaller has to be told about (see `dev-tools/pyinstaller/README.md`).
-# What is needed here is two JSON-RPC methods over HTTP POST, which is smaller
+# What is needed here is three JSON-RPC methods over HTTP POST, which is smaller
 # than the paperwork of adding a framework to a CAD tool.
 #
 # They come in either of the container service's dialects, and are forwarded
@@ -64,7 +65,7 @@ from partcad_utils import stdio_encoding
 
 
 class Handler(BaseHTTPRequestHandler):
-    """`execute` and `missing`, over POST, at any path; what it speaks on `GET /`.
+    """`execute`, `missing` and `collect`, over POST, at any path; what it speaks on `GET /`.
 
     ``pool`` and ``environments`` are set on the server rather than reached
     through module globals, so that the handler is testable against a pool that
@@ -142,9 +143,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not params.get("image"):
                     raise ValueError("'image' is required: it is what decides which container is asked")
                 result = {"missing": remote_sandbox.missing(self.server.pool, params["image"], params.get("digests"))}
+            elif request.get("method") == "collect":
+                # Asked beside an `execute` still running here (the server is
+                # threaded): what its command wrote into one of its output
+                # directories so far -- a feed's frames (`partcad_utils.feed`).
+                files = remote_sandbox.collect(str(params.get("directory") or ""))
+                if not frames:
+                    files = dict((name, base64.b64encode(data).decode("ascii")) for name, data in files.items())
+                result = {"files": files}
             else:
                 raise ValueError(
-                    "Unknown method: %r. This service serves 'execute' and 'missing'." % request.get("method")
+                    "Unknown method: %r. This service serves 'execute', 'missing' and 'collect'."
+                    % request.get("method")
                 )
             self._reply({"jsonrpc": "2.0", "id": request_id, "result": result}, frames=frames)
         except remote_sandbox.ContainerError as e:

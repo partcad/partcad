@@ -929,7 +929,7 @@ def _local_service():
 
 
 class _InProcessService:
-    """`partcad-service-remote-docker`'s ``execute`` and ``missing``, called here rather than over HTTP.
+    """`partcad-service-remote-docker`'s ``execute``, ``missing`` and ``collect``, called here rather than over HTTP.
 
     The same functions, so a sandbox in ``upload`` mode provisions its
     environment, prepends its interpreter and moves its files exactly as a
@@ -951,6 +951,8 @@ class _InProcessService:
         try:
             if method == "missing":
                 result = {"missing": remote_sandbox.missing(pool, params["image"], params["digests"], timeout=timeout)}
+            elif method == "collect":
+                result = {"files": remote_sandbox.collect(str(params.get("directory") or ""), timeout=timeout)}
             else:
                 result = remote_sandbox.execute(pool, environments, params, timeout=timeout, frames=True)
         except remote_sandbox.ContainerError as e:

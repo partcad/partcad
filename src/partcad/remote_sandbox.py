@@ -30,7 +30,7 @@ import json
 import threading
 from typing import Callable, Optional
 
-from partcad_utils import container_files, containers
+from partcad_utils import container_files, containers, framing
 from partcad_utils.json_rpc_client import RuntimeJsonRpcClient
 
 from . import sandbox_versions
@@ -450,6 +450,36 @@ def missing(pool, image: str, digests: list, timeout: Optional[float] = None) ->
 # files, passed through untouched.
 _FRAME_FORWARDED = ("stdin", "cwd", "input_files", "output_files", "input_trees", "blobs", "output_dirs")
 
+# The container running each command now, by the output directories the command
+# named: what 'collect' asks, while 'execute' still runs (a feed's frames, as the
+# command writes them - see 'partcad_utils.feed').
+_RUNNING = {}
+_RUNNING_GUARD = threading.Lock()
+
+
+def collect(directory: str, timeout: Optional[float] = 30.0) -> dict:
+    """What appeared in the output directory ``directory`` of a command running now: '{name: bytes}', removed there.
+
+    Asked of the container running it (its service's `collect`); nothing - an
+    empty answer - where no command running here names it, or the container
+    does not answer: what was not collected comes back with the command's own
+    answer, as everything else it wrote does.
+    """
+    with _RUNNING_GUARD:
+        lease = _RUNNING.get(directory)
+    if lease is None:
+        return {}
+    answer = _client(lease).call("collect", {"directory": directory}, timeout=timeout)
+    if not answer or answer.get("error"):
+        return {}
+    files = (answer.get("result") or {}).get("files") or {}
+    collected = {}
+    for name, data in files.items():
+        data = framing.as_bytes(data)
+        if isinstance(name, str) and data is not None:
+            collected[name] = data
+    return collected
+
 
 def execute(pool, environments, params: dict, timeout: Optional[float] = None, frames: bool = False) -> dict:
     """Run one command in the environment this service keeps for ``image``.
@@ -483,6 +513,10 @@ def execute(pool, environments, params: dict, timeout: Optional[float] = None, f
     interpreter = environments.ensure(image, version, params.get("requirements") or [])
 
     lease = pool.acquire(image)
+    running = [str(directory) for directory in params.get("output_dirs") or []]
+    with _RUNNING_GUARD:
+        for directory in running:
+            _RUNNING[directory] = lease
     try:
         rpc = _client(lease)
         if frames:
@@ -521,4 +555,8 @@ def execute(pool, environments, params: dict, timeout: Optional[float] = None, f
         # it reads the same way it reads a local container's.
         return answer.get("result", answer)
     finally:
+        with _RUNNING_GUARD:
+            for directory in running:
+                if _RUNNING.get(directory) is lease:
+                    del _RUNNING[directory]
         pool.release(lease)

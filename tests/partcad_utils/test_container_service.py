@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 import pytest
 import requests
@@ -520,6 +521,120 @@ def test_the_copy_images_carry_is_this_file_byte_for_byte():
     assert baked.read_bytes() == pathlib.Path(service.__file__).read_bytes(), (
         "copy src/partcad_utils/container_service.py over %s" % baked
     )
+
+
+# --------------------------------------------------------------------------- #
+# What a running command wrote so far                                          #
+# --------------------------------------------------------------------------- #
+
+# Writes two frames, a third still being written and a marker, then waits for
+# the gate before writing the last frame - so what is collected meanwhile is
+# what the command wrote while it ran.
+WRITER = """
+import os, sys, time
+out, gate = sys.argv[1], sys.argv[2]
+def put(name, data):
+    with open(os.path.join(out, name), "wb") as f:
+        f.write(data)
+put("frame-0.json", b"zero")
+put("frame-1.json", b"one")
+put(".frame-2.json.partial", b"half")
+put("ready", b"")
+deadline = time.monotonic() + 60
+while not os.path.exists(gate) and time.monotonic() < deadline:
+    time.sleep(0.02)
+put("frame-3.json", b"three")
+"""
+
+
+def test_collect_hands_over_what_a_running_command_wrote_and_removes_it(http, tmp_path):
+    url = http()
+    caller = "/callers/feed"
+    gate = str(tmp_path / "gate")
+    finished = {}
+
+    def execute():
+        finished["body"] = _call(
+            url,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "execute",
+                "params": {"command": ["python", "-c", WRITER, caller, gate], "output_dirs": [caller]},
+            },
+        ).json()
+
+    running = threading.Thread(target=execute, daemon=True)
+    running.start()
+    collected = {}
+    deadline = time.monotonic() + 60
+    while "ready" not in collected and time.monotonic() < deadline:
+        body = _call(url, {"jsonrpc": "2.0", "id": 2, "method": "collect", "params": {"directory": caller}}).json()
+        if "error" in body:
+            # Not yet running: its directories are not made yet.
+            assert body["error"]["code"] == -32602
+            continue
+        collected.update((name, unb64(data)) for name, data in body["result"]["files"].items())
+    assert collected == {"frame-0.json": b"zero", "frame-1.json": b"one", "ready": b""}
+    # Handed over once: asked again, there is nothing new.
+    again = _call(url, {"jsonrpc": "2.0", "id": 3, "method": "collect", "params": {"directory": caller}}).json()
+    assert again["result"]["files"] == {}
+
+    open(gate, "w").close()
+    running.join(timeout=60)
+    back = tmp_path / "back"
+    back.mkdir()
+    service.unpack_directory(finished["body"]["result"]["output_dirs"][caller], str(back))
+    # The rest comes back with the answer, and what was collected does not.
+    assert sorted(os.listdir(back)) == [".frame-2.json.partial", "frame-3.json"]
+    # Once answered, the directory is nobody's to collect from.
+    over = _call(url, {"jsonrpc": "2.0", "id": 4, "method": "collect", "params": {"directory": caller}}).json()
+    assert over["error"]["code"] == -32602
+
+
+@pytest.mark.parametrize("directory", [None, "", 3, "/nobody/runs/this"])
+def test_collect_from_a_directory_no_command_is_writing_into_is_refused(directory):
+    with pytest.raises(service.ExecuteError) as refused:
+        service.handle_collect(directory)
+    assert refused.value.code == -32602
+
+
+def test_collect_hands_over_regular_files_only_and_follows_nothing(tmp_path, monkeypatch):
+    """A link, a pipe, a directory or a file too large stays where it is, unread."""
+    out = tmp_path / "out"
+    out.mkdir()
+    secret = tmp_path / "secret.json"
+    secret.write_bytes(b"not yours")
+    (out / "frame-0.json").write_bytes(b"0")
+    os.symlink(str(secret), str(out / "frame-1.json"))
+    os.mkfifo(str(out / "frame-2.json"))
+    (out / "frame-3.json").mkdir()
+    (out / "frame-4.json").write_bytes(b"x" * 65)
+    monkeypatch.setattr(service, "COLLECT_MAX_FILE", 64)
+    monkeypatch.setattr(service, "_RUNNING", {"/callers/out": str(out)})
+
+    answer = service.handle_collect("/callers/out", frames=True)
+
+    assert answer == {"files": {"frame-0.json": b"0"}}
+    assert sorted(os.listdir(out)) == ["frame-1.json", "frame-2.json", "frame-3.json", "frame-4.json"]
+    assert secret.read_bytes() == b"not yours"
+
+
+def test_collect_hands_over_no_more_than_its_bound_at_once(tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    out.mkdir()
+    for index in range(5):
+        (out / ("frame-%d.json" % index)).write_bytes(b"x" * 10)
+    monkeypatch.setattr(service, "COLLECT_MAX_BYTES", 25)
+    monkeypatch.setattr(service, "_RUNNING", {"/callers/out": str(out)})
+
+    first = service.handle_collect("/callers/out", frames=True)["files"]
+    second = service.handle_collect("/callers/out", frames=True)["files"]
+    third = service.handle_collect("/callers/out", frames=True)["files"]
+
+    assert sorted(first) == ["frame-0.json", "frame-1.json"]
+    assert sorted(second) == ["frame-2.json", "frame-3.json"]
+    assert sorted(third) == ["frame-4.json"]
 
 
 # --------------------------------------------------------------------------- #

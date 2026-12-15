@@ -186,6 +186,54 @@ def test_what_the_container_lacks_is_asked_of_the_container_for_the_image(pool, 
     assert [lease.in_flight for lease in pool.leases()] == [0]
 
 
+def test_collect_asks_the_container_running_the_command_writing_there(pool, environments, monkeypatch):
+    """Beside an `execute` still running: the container whose command named that output directory is asked."""
+    import base64
+
+    started = threading.Event()
+    release = threading.Event()
+    asked = []
+
+    class _Client:
+        def __init__(self, host, port, token=None):
+            self.endpoint = "%s:%d" % (host, port)
+
+        def call(self, method, params, timeout=None):
+            asked.append((method, self.endpoint, dict(params)))
+            if method == "collect":
+                return {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "result": {"files": {"frame-0.json": base64.b64encode(b"0").decode()}},
+                }
+            started.set()
+            release.wait(30)
+            return {"jsonrpc": "2.0", "id": 1, "result": {"stdout": b"", "exit_code": 0}}
+
+    monkeypatch.setattr(remote_sandbox, "RuntimeJsonRpcClient", _Client)
+    params = {"image": "ghcr.io/x/a:1", "python_version": "3.11", "command": ["x"], "output_dirs": ["/here/feed"]}
+    running = threading.Thread(target=service.execute, args=(pool, environments, params), kwargs={"frames": True})
+    running.start()
+    assert started.wait(30)
+
+    assert remote_sandbox.collect("/here/feed") == {"frame-0.json": b"0"}
+    assert asked[-1] == ("collect", "127.0.0.1:5999", {"directory": "/here/feed"})
+    # A directory no command running here writes into asks nobody.
+    assert remote_sandbox.collect("/elsewhere") == {}
+
+    release.set()
+    running.join(timeout=30)
+    count = len(asked)
+    assert remote_sandbox.collect("/here/feed") == {}
+    assert len(asked) == count
+
+
+def test_collect_over_http_answers_with_no_files_when_nothing_runs(served):
+    status, answer = _post(served, {"jsonrpc": "2.0", "id": 5, "method": "collect", "params": {"directory": "/x"}})
+    assert status == 200
+    assert answer == {"jsonrpc": "2.0", "id": 5, "result": {"files": {}}}
+
+
 def test_the_image_decides_which_container(pool, environments, upstream):
     service.execute(pool, environments, {"image": "ghcr.io/x/a:1", "python_version": "3.11", "command": ["python"]})
     service.execute(pool, environments, {"image": "ghcr.io/x/b:1", "python_version": "3.11", "command": ["python"]})

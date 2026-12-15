@@ -92,6 +92,14 @@ with where each allowed name resolves in this container, or null -- so a caller
 looking for an application under one of several names can find out which this
 image has, on a daemon it cannot ``docker exec`` into.
 
+And `collect`, asked while an `execute` is still running -- the server is
+threaded, so a second request is answered beside the first:
+``{"directory": <a path an output_dirs of the running command named>}`` answers
+with the regular files that appeared directly in it since it was last asked,
+and removes them there (`handle_collect`). It is how a feed's frames leave a
+container as the command writes them (`partcad_utils.feed`), rather than all
+together when it is over.
+
 What can be run is the allowlist: ``PC_CONTAINER_ALLOWED_COMMANDS``, a JSON object
 mapping a name to an absolute path -- or to ``null``, meaning "whatever that name
 resolves to on this container's PATH", for an application whose install
@@ -142,13 +150,23 @@ from socketserver import ThreadingMixIn
 # one of the additions below. 1 is the service as it was before them; 2 sends
 # in-place edits back, sends `output_dirs`, resolves a null allowlist entry on
 # PATH and rewrites `cwd`; 3 holds a `lock` around a command; 4 takes `env` and
-# answers `which`; 5 speaks frames, keeps a store, and answers `missing`.
+# answers `which`; 5 speaks frames, keeps a store, and answers `missing`; 6
+# answers `collect` while an `execute` is still running.
 #
 # A container always runs the release of the PartCAD that started it, so
 # nothing PartCAD starts needs to ask. `partcad-service-remote-docker` reports
 # the same number on its own `GET /`, and it is a service on another machine,
 # installed on its own -- so that is where a client does ask.
-PROTOCOL = 5
+PROTOCOL = 6
+
+# The protocol `collect` arrived in.
+COLLECT_PROTOCOL = 6
+
+# The most one `collect` answers with, in bytes, all its files together, and the
+# most one file it hands over may be: what is left is asked for next time, or
+# comes back with the command's answer as everything else it wrote does.
+COLLECT_MAX_BYTES = 16 << 20
+COLLECT_MAX_FILE = 1 << 20
 
 # The protocol frames arrived in: what a client asks a service for before it
 # sends one, whatever the protocol has grown to since.
@@ -1311,6 +1329,67 @@ def handle_missing(digests, store=None):
     return {"missing": (store or default_store()).missing(digests)}
 
 
+# The directories the commands running now write into, by the caller's path
+# for each: what `collect` reads, while `execute` still runs. A command is in
+# here from when its directories are made until it is answered.
+_RUNNING = {}
+_RUNNING_GUARD = threading.Lock()
+
+
+def handle_collect(directory, frames=False):
+    """What appeared in a running command's output directory ``directory`` since the last time: handed over and removed.
+
+    ``directory`` is the path the caller named it by in `execute`'s
+    ``output_dirs``. Only regular files directly in it are handed over, each
+    through no link, no larger than COLLECT_MAX_FILE, and no more than
+    COLLECT_MAX_BYTES of them at once; a name that begins with a dot is a file
+    still being written and is left. What is not handed over stays where it is,
+    and comes back with the command's answer as everything else it wrote does.
+    Answers ``{"files": {name: bytes}}``, base64 in the JSON dialect.
+    """
+    if not isinstance(directory, str) or not directory:
+        raise ExecuteError(-32602, "directory must be the path an output directory of a running command was named by")
+    with _RUNNING_GUARD:
+        target = _RUNNING.get(directory)
+    if target is None:
+        raise ExecuteError(-32602, "No command running here writes into %s" % directory)
+    files = {}
+    total = 0
+    try:
+        names = sorted(os.listdir(target))
+    except OSError:
+        names = []
+    for name in names:
+        if name.startswith("."):
+            continue
+        path = os.path.join(target, name)
+        try:
+            status = os.lstat(path)
+        except OSError:
+            continue
+        if not stat.S_ISREG(status.st_mode) or status.st_size > COLLECT_MAX_FILE:
+            continue
+        if total + status.st_size > COLLECT_MAX_BYTES:
+            break
+        try:
+            handle = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+        except OSError:
+            continue
+        with os.fdopen(handle, "rb") as f:
+            data = f.read(COLLECT_MAX_FILE + 1)
+        if len(data) > COLLECT_MAX_FILE:
+            continue
+        try:
+            os.remove(path)
+        except OSError:
+            continue
+        files[name] = data
+        total += len(data)
+    if frames:
+        return {"files": files}
+    return {"files": dict((name, base64.b64encode(data).decode("ascii")) for name, data in files.items())}
+
+
 def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
     output_files = list(output_files or [])
     output_dirs = list(output_dirs or [])
@@ -1347,6 +1426,7 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
     # sends it -- so a directory per call that is never removed is a disk that
     # fills up.
     scratch = []
+    running = {}
     try:
         directories = carried.directories(scratch)
         for host_path in output_dirs:
@@ -1357,6 +1437,10 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
 
         exchange = tempfile.mkdtemp(prefix="pc-x-")
         scratch.append(exchange)
+        # What `collect` may read while the command runs.
+        running = dict((host_path, directories[host_path]) for host_path in output_dirs)
+        with _RUNNING_GUARD:
+            _RUNNING.update(running)
 
         def exchanged(index, name):
             """A path in the exchange directory, keeping the extension a tool may read the type from."""
@@ -1446,6 +1530,10 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
             "output_dirs": dirs,
         }
     finally:
+        with _RUNNING_GUARD:
+            for host_path, target in running.items():
+                if _RUNNING.get(host_path) == target:
+                    del _RUNNING[host_path]
         for directory in scratch:
             shutil.rmtree(directory, ignore_errors=True)
 
@@ -1495,7 +1583,7 @@ def dispatch(payload, frames=False, store=None):
     request_id = payload.get("id") if isinstance(payload, dict) else None
     if not isinstance(payload, dict) or payload.get("method") is None:
         return {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32600, "message": "Invalid request"}}
-    if payload["method"] not in ("execute", "which", "missing"):
+    if payload["method"] not in ("execute", "which", "missing", "collect"):
         return {
             "jsonrpc": "2.0",
             "id": request_id,
@@ -1509,6 +1597,8 @@ def dispatch(payload, frames=False, store=None):
             result = handle_which(params.get("names"))
         elif payload["method"] == "missing":
             result = handle_missing(params.get("digests"), store)
+        elif payload["method"] == "collect":
+            result = handle_collect(params.get("directory"), frames=frames)
         elif frames:
             result = handle_execute_frames(
                 store=store, **dict((key, params[key]) for key in _FRAME_PARAMS if key in params)

@@ -61,9 +61,12 @@ def process(path, request):
         if request.get("fail_after") is not None and k == int(request["fail_after"]):
             raise RuntimeError("the stub simulator diverged at frame %d" % k)
         if request.get("gate") and k == int(request.get("gate_after", 4)):
-            deadline = time.monotonic() + 120
+            deadline = time.monotonic() + 60
             while not os.path.exists(request["gate"]) and time.monotonic() < deadline:
                 time.sleep(0.05)
+            # Whether it went on because it was let, or because it gave up.
+            with open(os.path.join(path, "gate.json"), "w") as f:
+                f.write("true" if os.path.exists(request["gate"]) else "false")
     return {
         "success": True,
         "before": {"time": 0.0, "bodies": pose(0)},
@@ -151,6 +154,7 @@ def test_frames_are_handed_over_while_the_plugin_still_runs(ctx, tmp_path):
     assert recorder.indices == list(range(11))
     assert recorder.ended == [None]
     assert recorder.batches[0][0]["bodies"] == ["block"]
+    assert open(os.path.join(str(result.record), "gate.json")).read() == "true"
 
 
 def test_the_viewpoint_and_the_size_leave_the_question_of_a_run_that_feeds(ctx, monkeypatch):
@@ -191,3 +195,95 @@ def test_a_run_read_back_from_the_cache_says_its_feed_and_runs_nothing(ctx):
     recorder = Recorder()
     _run(ctx, recorder, fresh=True)
     assert recorder.indices == list(range(11))
+
+
+# --------------------------------------------------------------------------- #
+# A sandbox that is sent files                                                 #
+# --------------------------------------------------------------------------- #
+
+
+class _ContainerService:
+    """The container's own service, loaded from its file and called in process, in frames.
+
+    What a 'docker' sandbox in upload mode talks to, minus the container: the
+    real 'execute' unpacking what it is sent, running the wrapper with this
+    interpreter as "python" (prepended, as 'remote_sandbox' prepends the
+    environment's) and sending back what it wrote - and the real 'collect',
+    answered beside it.
+    """
+
+    def __init__(self, module, key):
+        self.module = module
+        self.key = key
+        self.collected = []
+
+    def protocol(self):
+        return self.module.PROTOCOL
+
+    def call(self, method, params, timeout=None):
+        params = dict(params)
+        if method == "execute":
+            params["command"] = ["python"] + list(params["command"])
+        answer = self.module.dispatch({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, frames=True)
+        if method == "collect":
+            self.collected.extend(sorted(((answer.get("result") or {}).get("files") or {}).keys()))
+        return answer
+
+    def run(self, command, request, timeout=None, route=None):
+        from partcad_utils import container_files
+
+        return container_files.execute(self.call, self.key, command, request, timeout=timeout, route=route)
+
+
+@pytest.fixture
+def uploading(ctx, tmp_path, monkeypatch):
+    """The context's sandbox made one that is sent files, through the real container service."""
+    import importlib.util
+
+    from partcad import runtime_python_remote
+    from partcad_utils import container_service
+
+    monkeypatch.setenv("PC_CONTAINER_ALLOWED_COMMANDS", json.dumps({"python": sys.executable}))
+    monkeypatch.setenv("PC_CONTAINER_SANDBOX_ROOT", str(tmp_path / "pc-sandbox"))
+    monkeypatch.setenv("PC_CONTAINER_STORE", str(tmp_path / "pc-store"))
+    spec = importlib.util.spec_from_file_location("pc_container_json_rpc", container_service.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    service = _ContainerService(module, ("test_sim_feed", str(tmp_path)))
+
+    class Uploading(runtime_python_remote.RemotePythonRuntime):
+        def _client(self):
+            return service
+
+        def once(self):
+            self.provisioned = True
+
+        async def prepare_for_package(self, project, session=None):
+            return None
+
+        async def ensure_async(self, requirement, session=None, path=None, force=False):
+            return None
+
+    runtime = Uploading(ctx, image="partcad-test-image", endpoint="in-process")
+    monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: runtime)
+    return service
+
+
+def test_a_sandbox_sent_files_hands_the_frames_over_while_the_plugin_still_runs(ctx, uploading, tmp_path):
+    """Upload mode: the spool is in the container, and 'collect' takes it out of there as the plugin writes."""
+    gate = str(tmp_path / "gate")
+    recorder = Recorder(gate=gate, after=4)
+    result = _run(ctx, recorder, params={"gate": gate, "gate_after": 4})
+    assert result.error is None, result.error
+    # Let go because it had been told of frame 4 - which it could only have
+    # been through 'collect', the command's answer being still to come.
+    assert open(os.path.join(str(result.record), "gate.json")).read() == "true"
+    assert recorder.indices == list(range(11))
+    assert recorder.ended == [None]
+    assert "frame-00000004.json" in uploading.collected
+    frames = asyncio.run(feeds.Frames(ctx.cache_artifacts, result.artifact_key).read_async(range(11)))
+    assert [frame["index"] for frame in frames] == list(range(11))
+    assert result.result["feed"]["manifest"]["bodies"] == ["block"]
+    # Nothing of the feed is left on either side.
+    assert os.listdir(os.path.join(ctx.user_config.internal_state_dir, "cache", "feeds")) == []
+    assert not uploading.module._RUNNING
