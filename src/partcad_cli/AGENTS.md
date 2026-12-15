@@ -105,7 +105,10 @@ offered before.
 the index's READMEs. `pc cam` is an alias of `pc design cam`. `pc render` and `pc export` are modules of their
 own, made of the same groups, with exactly the options they had and the request they always sent -- no `verb`,
 so they write any type of either section; `tests/partcad_cli/unit/test_design_commands.py` pins both requests,
-written out. `src/partcad/launch_config.py` writes `pc design render` into a new `launch.json` and recognises
+written out. `pc export` sends one thing more, `as_export` (decided by the owner on 2026-12-15: "'pc export' (for
+DXF and SVG included) must not add any 'rendered by'"): every type is written as the object's data -- an `svg` or a
+`dxf` as `pc design export` writes it, hidden edges and all -- and none with the credit line, while where each file
+goes stays what the package said under either section. `pc render` is unchanged. `src/partcad/launch_config.py` writes `pc design render` into a new `launch.json` and recognises
 both spellings as the package's "Render", so re-running `pc init` adds no second one.
 
 **`pc design cam` is a daemon command too, and it is the one that is package-level.** A route reads the package graph

@@ -2304,6 +2304,7 @@ class Context:
         verb=None,
         section=None,
         tally=None,
+        as_export=False,
     ):
         if project_path is None:
             project_path = self.get_current_project_path()
@@ -2321,6 +2322,7 @@ class Context:
             verb=verb,
             section=section,
             tally=tally,
+            **({"as_export": True} if as_export else {}),
         )
 
     def render(

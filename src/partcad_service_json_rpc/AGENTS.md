@@ -351,7 +351,11 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   `reads:` does not list is said, by the name it was typed as, reading `reads:` from the declaration that chose
   that object's script (`output.declared_reads`). Additive, like the rest of the protocol: a request without a
   verb -- `pc render`, `pc export`, an older client -- is answered as it always was, any type of either section
-  and no warning, and a client that sends one to a daemon from before it is answered that way too. `section`
+  and no warning, and a client that sends one to a daemon from before it is answered that way too. `as_export`
+  (`_as_export`), which `pc export` sends, asks every object for its exports and nothing with the credit line --
+  an `svg` or a `dxf` as `design.export` writes it, placed where the package's `export:` or `render:` puts it
+  (decided by the owner on 2026-12-15); beside `verb: render` it is refused. `export.part|assembly|scene`, the IDE
+  Explorer's "Export", ask the same of `Shape.render`. `section`
   is the cut `render.inline` already takes, now taken here too (`pc design render --section`).
 * `render.inline` and `render.formats`, behind the Digital Thread's 2D and Draft tabs. The first renders one object
   to one file type -- `pc design render -t <format> [-e <package>]` for a single object -- in a temporary directory,

@@ -165,10 +165,12 @@ SAID_WITHOUT_A_VERB = [
 ]
 
 
+@pytest.mark.parametrize("as_export", [False, True], ids=["pc render", "pc export"])
 @pytest.mark.parametrize("root, other, params, said", SAID_WITHOUT_A_VERB)
 def test_without_a_verb_a_run_says_what_it_said_before_there_were_verbs(
-    tmp_path, monkeypatch, root, other, params, said
+    tmp_path, monkeypatch, root, other, params, said, as_export
 ):
+    """'pc export' asks for exports ('as_export') and says nothing more for it."""
     if other is None:
         package = _package(tmp_path, monkeypatch, root)
     else:
@@ -182,7 +184,7 @@ def test_without_a_verb_a_run_says_what_it_said_before_there_were_verbs(
             lambda message, *args, level=level: logged.append((level, message % args if args else message)),
         )
 
-    render(package, **params)
+    render(package, **params, **({"as_export": True} if as_export else {}))
 
     assert [line for line in logged if not line[1].startswith("DONE: ")] == said
     # The run's own, beside the one of loading the context the helper above makes.
@@ -690,6 +692,45 @@ def test_no_credit_on_an_export_is_said_by_its_name(package, monkeypatch):
     render(package, verb="export", format="step", object="cube", credit=False)
 
     assert recorded.warnings == ["'step' reads no '--no-credit': it is written without it"]
+
+
+# --- 'pc export': exports, and no credit line (the owner, 2026-12-15) ---------------
+
+
+def test_pc_export_asks_every_object_for_its_exports_of_every_type_the_shim_writes(package, monkeypatch):
+    """The types of both sections, as 'pc export' always wrote, each asked for as the object's data."""
+    recorded = Recorded(monkeypatch)
+
+    render(package, as_export=True)
+
+    assert recorded.types == ["png", "step"]
+    assert [options.get("as_export") for options in recorded.options] == [True]
+    assert recorded.readmes == 1
+
+
+def test_pc_render_asks_for_nothing_of_the_kind(package, monkeypatch):
+    recorded = Recorded(monkeypatch)
+
+    render(package, format="png", object="cube")
+
+    assert "as_export" not in recorded.options[0]
+
+
+@pytest.mark.parametrize(
+    "params, said",
+    [
+        ({"verb": "render"}, "'as_export' asks for exports, and 'verb' for renders: ask for one"),
+        ({"as_export": "perhaps"}, "as_export"),
+    ],
+)
+def test_as_export_beside_the_render_verb_or_that_is_no_flag_is_refused(package, monkeypatch, params, said):
+    recorded = Recorded(monkeypatch)
+
+    with pytest.raises(JsonRpcError) as refused:
+        render(package, format="png", object="cube", **{"as_export": True, **params})
+
+    assert refused.value.code == operations.USAGE_ERROR and said in str(refused.value)
+    assert recorded.files == []
 
 
 # --- '--section' --------------------------------------------------------------

@@ -21,6 +21,26 @@ Feature: `pc design export` and `pc design render`, and the names they had befor
     Then STDOUT should not contain "│ export "
     Then STDOUT should not contain "│ cam "
 
+  @success
+  Scenario: The old name of export writes a drawing as data, and nothing it writes has the credit line
+    # Decided by the owner on 2026-12-15: "'pc export' (for DXF and SVG
+    # included) must not add any 'rendered by'. Only 'pc render' can if not
+    # forbidden explicitly." Its svg and dxf are what 'pc design export' writes.
+    Given a directory named "exported" exists
+    And a directory named "rendered" exists
+    When I run "pc --no-ansi -p $PARTCAD_ROOT/examples export --package //feature_export -t svg -O ./exported :bolt"
+    Then the command should exit with a status code of "0"
+    Then a file named "exported/bolt.svg" should contain "partcad-object"
+    And a file named "exported/bolt.svg" should not contain "partcad-credit"
+    When I run "pc --no-ansi -p $PARTCAD_ROOT/examples export --package //feature_export -t dxf -O ./exported :bolt"
+    Then the command should exit with a status code of "0"
+    Then a file named "exported/bolt.dxf" should contain "PARTCAD_NAME"
+    And a file named "exported/bolt.dxf" should contain "Hidden"
+    When I run "pc --no-ansi -p $PARTCAD_ROOT/examples render --package //feature_export -t svg -O ./rendered :bolt"
+    Then the command should exit with a status code of "0"
+    Then a file named "rendered/bolt.svg" should contain "partcad-credit"
+    And a file named "rendered/bolt.svg" should not contain "partcad-object"
+
   Scenario: A verb accepts its own file types and names the other command for the rest
     # Specification 1. Refused before anything is built.
     When I run "pc --no-ansi -p $PARTCAD_ROOT/examples design export --package //feature_export -t png -O ./ :bolt"

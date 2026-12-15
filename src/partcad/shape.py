@@ -2456,6 +2456,7 @@ class Shape(ShapeConfiguration):
         output_dir=None,
         defaults_only=False,
         verb=None,
+        placed_as_before=False,
     ):
         """Resolve one output file type: its implementation, options and path.
 
@@ -2470,6 +2471,21 @@ class Shape(ShapeConfiguration):
         opts, configured_output_dir = self._output_getopts(
             ctx, format_name, section, project, options_project, impl_project, defaults_only=defaults_only, verb=verb
         )
+        if placed_as_before and verb is not None:
+            # 'pc export' of a type that is both: what it writes is the export,
+            # and where it goes is what the package said before there were two
+            # verbs - its 'prefix' and 'output_dir' under 'export:' or
+            # 'render:', layered as they always were (see 'render_async').
+            # Nothing else of a 'render:' section crosses: not 'flatten', not
+            # 'credit', not the fit to a page.
+            place_section = self._output_section(ctx, format_name, project, options_project, impl_project, None)
+            placed, configured_output_dir = self._output_getopts(
+                ctx, format_name, place_section, project, options_project, impl_project, defaults_only=defaults_only
+            )
+            opts = dict(opts)
+            opts.pop("prefix", None)
+            if placed.get("prefix"):
+                opts["prefix"] = placed["prefix"]
         # An explicitly requested output directory (e.g. 'pc design export -O') beats
         # whatever the configuration asked for.
         output_dir = output_dir or configured_output_dir
@@ -3380,6 +3396,7 @@ class Shape(ShapeConfiguration):
         outsides=False,
         compound=False,
         verb=None,
+        placed_as_before=False,
     ):
         """Produce one output file, whatever its type.
 
@@ -3401,7 +3418,15 @@ class Shape(ShapeConfiguration):
         'compound: true' is written of the compound either way.
         """
         impl, final_filepath = self.output_getopts(
-            ctx, format_name, project, filepath, options_project, output_dir, defaults_only=defaults_only, verb=verb
+            ctx,
+            format_name,
+            project,
+            filepath,
+            options_project,
+            output_dir,
+            defaults_only=defaults_only,
+            verb=verb,
+            placed_as_before=placed_as_before,
         )
         # What the file type is called from here on. The caller may have named
         # it by its full path ('sim-mujoco:mjcf'), which said where to resolve it
@@ -3565,6 +3590,7 @@ class Shape(ShapeConfiguration):
         outsides: bool = False,
         compound: bool = False,
         verb: Optional[str] = None,
+        as_export: bool = False,
         **kwargs,
     ) -> dict:
         """Write this shape out as one output file type, several, or all of them.
@@ -3611,6 +3637,14 @@ class Shape(ShapeConfiguration):
                 Nothing for a part or a sketch, which are one shape already. A
                 file type that declares 'compound: true' is written that way
                 whether or not this asks.
+            as_export: what 'pc export' and the legacy 'export.part|assembly|scene'
+                ask (decided by the owner on 2026-12-15): every file type as the
+                object's data where it has such a reading - a type that is both
+                is the export ('output.data_verb') - and no file with the credit
+                line, whatever a 'render:' section says. Where each file goes and
+                which objects are written stay as they were before there were
+                two verbs: a package's 'prefix' under either section, and its
+                'exclude'.
             verb: 'export' or 'render': which of the two a type that is both
                 ('output.BOTH') is written as - 'pc design export -t svg' or
                 'pc design render -t svg'. None is the render.
@@ -3657,6 +3691,11 @@ class Shape(ShapeConfiguration):
         views = {}
 
         def render_one(obj, fmt, batch=None):
+            fmt_verb, fmt_kwargs = verb, kwargs
+            if as_export:
+                # The data reading of the type, and never the credit line.
+                fmt_verb = output.data_verb(output.split_format(self.project_name, fmt)[0])
+                fmt_kwargs = {**kwargs, output.CREDIT_KEY: False}
             return self._render_one_async(
                 ctx,
                 obj,
@@ -3665,7 +3704,7 @@ class Shape(ShapeConfiguration):
                 filepath,
                 options_project,
                 output_dir,
-                kwargs,
+                fmt_kwargs,
                 overlay=overlay,
                 ports_cache=ports_cache,
                 link_filter=link_filter,
@@ -3676,7 +3715,8 @@ class Shape(ShapeConfiguration):
                 visuals=visuals,
                 outsides=outsides,
                 compound=compound,
-                verb=verb,
+                verb=fmt_verb,
+                placed_as_before=as_export,
             )
 
         if isinstance(format_name, (list, tuple)):

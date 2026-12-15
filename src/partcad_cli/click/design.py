@@ -33,7 +33,9 @@ analyses of `pc cae`.
 `pc render` and `pc export` are what these were called before there were two
 verbs, and stay as they were, hidden and silent (`commands/render.py`,
 `commands/export.py`): the same groups, the request they always sent, and no
-verb - so either writes any file type, of either section.
+verb - so either writes any file type, of either section. `pc export` sends
+`as_export` besides: every type as the object's data, and none with the credit
+line (decided by the owner on 2026-12-15).
 """
 
 import rich_click as click

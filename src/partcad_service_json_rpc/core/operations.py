@@ -918,7 +918,10 @@ def export_part(session, params):
     with session.partcad.logging.Process("Export", package, name):
         part = ctx.get_part(_qualified(package, name), _assigned(params))
         if part:
-            part.render(ctx, params["type"], filepath=params["path"])
+            # An export, as its name says (decided by the owner on
+            # 2026-12-15): a type that is both is the export, and no file
+            # carries the credit line - the IDE Explorer's "Export to SVG".
+            part.render(ctx, params["type"], filepath=params["path"], as_export=True)
     session.emitter.signal(events.EXPORT_PART_DONE)
     return None
 
@@ -933,7 +936,10 @@ def export_assembly(session, params):
         assembly = ctx.get_assembly(_qualified(package, name), _assigned(params))
         if assembly:
             _stage_subassemblies(session, ctx, assembly)
-            assembly.render(ctx, params["type"], filepath=params["path"])
+            # An export, as its name says (decided by the owner on
+            # 2026-12-15): a type that is both is the export, and no file
+            # carries the credit line - the IDE Explorer's "Export to SVG".
+            assembly.render(ctx, params["type"], filepath=params["path"], as_export=True)
     session.emitter.signal(events.EXPORT_PART_DONE)
     return None
 
@@ -948,7 +954,10 @@ def export_scene(session, params):
         scene = ctx.get_scene(_qualified(package, name), _assigned(params))
         if scene:
             _stage_subassemblies(session, ctx, scene)
-            scene.render(ctx, params["type"], filepath=params["path"])
+            # An export, as its name says (decided by the owner on
+            # 2026-12-15): a type that is both is the export, and no file
+            # carries the credit line - the IDE Explorer's "Export to SVG".
+            scene.render(ctx, params["type"], filepath=params["path"], as_export=True)
     session.emitter.signal(events.EXPORT_PART_DONE)
     return None
 
@@ -9014,7 +9023,9 @@ def render_objects(session, params):
     of its verb, and for ``render`` the documents too;
     and an option a file type does not read is said rather than ignored (see
     `_say_tally`). Without it a request is what it always was: ``pc render`` and
-    ``pc export`` send none, and write any file type, of either section.
+    ``pc export`` send none, and write any file type, of either section --
+    ``pc export`` with ``as_export``, which asks for each as the object's data
+    and none with the credit line (see `_as_export`).
 
     ``section`` cuts every shape by a box before it is written, as it does for
     ``render.inline`` (``pc design render --section``; see `partcad.shape_section`).
@@ -9433,6 +9444,25 @@ def _render_options(pc, params):
     return options
 
 
+def _as_export(pc, params) -> bool:
+    """Whether a request is 'pc export''s: every file type as the object's data, and none with the credit line.
+
+    What a request with no 'verb' may ask (the shims are lax about '-t'); with a
+    verb it says nothing the verb does not, and is refused as a contradiction
+    where it is set beside 'render'.
+    """
+    value = params.get("as_export")
+    if value is None:
+        return False
+    try:
+        flag = pc.output.as_flag(value, "as_export")
+    except ValueError as e:
+        raise JsonRpcError(USAGE_ERROR, str(e)) from e
+    if flag and params.get("verb") == pc.output.RENDER:
+        raise JsonRpcError(USAGE_ERROR, "'as_export' asks for exports, and 'verb' for renders: ask for one")
+    return flag
+
+
 def _viewport(params):
     """The viewport overrides a request asks for ('view', 'viewport_origin', 'viewport_up', 'turn'), as export parameters."""
     from partcad.render import resolve_viewport
@@ -9578,6 +9608,10 @@ async def _render_packages_async(
 
     fast_only = bool(params.get("fast_only"))
     at_once = asyncio.Semaphore(max(1, process_slots.count))
+    # 'pc export' (and only it, of the CLI): each file type as the object's
+    # data, and no credit line - decided by the owner on 2026-12-15 (see
+    # 'Shape.render_async').
+    as_export = _as_export(pc, params)
 
     async def render_package(package):
         object_in_package = object_name
@@ -9602,6 +9636,7 @@ async def _render_packages_async(
                     verb=verb,
                     section=section,
                     tally=tally,
+                    **({"as_export": True} if as_export else {}),
                 )
             else:
                 sketches, interfaces, parts, assemblies, scenes = [], [], [], [], []
@@ -9639,6 +9674,7 @@ async def _render_packages_async(
                     link_filter=link_filter,
                     compound=compound,
                     verb=verb,
+                    **({"as_export": True} if as_export else {}),
                     section=section,
                     tally=tally,
                 )

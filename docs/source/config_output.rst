@@ -58,14 +58,19 @@ object is: its name, kind, package, the parameters it was built with, its units
 and scale, in an SVG's ``<metadata>`` and in a DXF's header. Rendered (``pc design
 render -t svg``), it is a *picture*: one layer of what is seen, each line still in
 its colour, weight and dashes, no metadata, and the credit line. The command
-says which; one that says neither -- ``pc render``, ``pc export``, the IDE --
-gets the picture, as it always did. A sketch exported as a DXF and read back as a
+says which. Of those that say neither, ``pc render`` and the IDE's 2D tab get the
+picture, as they always did, and ``pc export`` and the IDE Explorer's "Export"
+get the data: ``pc export -t dxf`` of a part carries its hidden edges on their
+own layer, where it once had the visible ones alone, and nothing ``pc export``
+writes carries the credit line. A sketch exported as a DXF and read back as a
 sketch has the layers it had. Under a verb neither falls back to the other: for
 ``pc design render`` a package's ``render: svg:`` tunes the picture and nothing
 else, and for ``pc design export`` its ``export: svg:`` the data. A command that
 says neither reads both, as it always did, ``render:`` last: a package that
 wrote ``export: svg: {line_weight: 7.0}`` before ``svg`` was both still has
-``pc render`` draw its lines that heavy.
+``pc render`` draw its lines that heavy. ``pc export`` reads where to put the
+file from both in the same way, and everything else from ``export:`` alone, as
+``pc design export`` does.
 
 For every other type, whichever section owns it, the other one is read first and
 acts as a fallback, so the owning section always wins where both set the same
@@ -93,10 +98,14 @@ documents (a README, an instruction book) besides. A package that still lists
 export`` writes it.
 
 ``pc export`` and ``pc render``, the names the two had before, still run and
-are not held to anything: they differ from each other only in which options
-they offer and in what the log line calls the run, and each writes whatever file
-type it is asked for, from either section -- with no ``-t``, everything an
-object declares in both, and the documents. See :doc:`/cli`.
+are held to no verb: each writes whatever file type it is asked for, from either
+section -- with no ``-t``, everything an object declares in both, and the
+documents. Besides which options they offer and what the log line calls the
+run, they differ in what they write: ``pc export`` writes every type as the
+object's data -- an ``svg`` or a ``dxf`` as ``pc design export`` writes it --
+and nothing with the credit line, and ``pc render`` writes the render, and its
+line. Where each file goes, and which objects each writes, are as they always
+were. See :doc:`/cli`.
 
 What the two sections say, then, is what a file type *is*, and that is worth
 getting right when publishing a package. Declare a type under ``export:`` and
@@ -155,8 +164,10 @@ is line segments, the same on every machine; on a raster it is drawn into the
 pixels, and into each frame of a video before the frame is encoded, so a picture
 with it and one without differ only in the pixels of the line. It is ``true`` for
 a render type unless the type says ``credit: false``
-or the command ``--no-credit``, and every export, every 3D file, the pictures an
-instruction book is illustrated with and the IDE's thumbnails carry none.
+or the command ``--no-credit``, and every export, every 3D file, everything
+``pc export`` writes (a PNG included, whatever a package's ``render:`` says),
+the pictures an instruction book is illustrated with and the IDE's thumbnails
+carry none.
 Anything that *measures* a picture asks for ``--no-credit``. A package's own
 render type is handed ``credit`` like ``reproducible``, and ``wrapper_common``
 gives its script the function that draws the line (see

@@ -2149,8 +2149,13 @@ Object commands
   every run would be a note nobody asked for. ``pc cam`` is ``pc design cam`` under its old name. ``pc render``
   and ``pc export`` keep the options they had and are held to no verb: each writes whatever file type it is
   asked for, of either section -- ``pc export -t png`` writes a PNG -- and with no ``-t``, everything an object
-  declares under ``render:`` and ``export:`` alike, and the documents. The two differ from each other only in
-  which options they offer and in what the log line calls the run. ``pc init`` writes ``pc design render`` into
+  declares under ``render:`` and ``export:`` alike, and the documents. Besides which options they offer and what
+  the log line calls the run, the two differ in one thing: ``pc export`` writes exports. An ``svg`` or a ``dxf`` it
+  writes is what ``pc design export`` writes -- every layer, the edges a picture hides on a ``Hidden`` layer of their
+  own, what the object is -- so ``pc export -t dxf`` of a part carries its hidden edges, where it once had the
+  visible ones alone; and nothing it writes says "Rendered by PartCAD", a PNG included. ``pc render`` draws the
+  picture, and the line, as it always did. Where each file goes -- a package's ``prefix`` and ``output_dir`` under
+  ``export:`` or ``render:`` -- and which objects each writes are as they always were. ``pc init`` writes ``pc design render`` into
   a new ``launch.json``, and finds a ``pc render`` it wrote before rather than adding a second "Render".
 
 ``pc instructions``

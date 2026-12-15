@@ -9,8 +9,9 @@ Two types under one name each: '//builtin/render' declares the picture - one
 layer of what is seen, the credit line - and, under an 'export:' section of its
 own, the data another tool reads back - every layer, the hidden edges, a
 sketch's own layers, what the object is. Neither falls back to the other, the
-command says which, and one that says none ('pc render', 'pc export', the IDE)
-gets the render, as it always did. Specification 4 is the round trip: a sketch
+command says which, and one that says none ('pc render', the IDE's 2D tab)
+gets the render, as it always did; 'pc export', which says none either, gets
+the export and no credit line (decided by the owner on 2026-12-15). Specification 4 is the round trip: a sketch
 read from a DXF, exported as DXF, read back as a sketch, has the layers it had.
 """
 
@@ -408,3 +409,282 @@ def test_a_run_of_the_export_verb_writes_a_dxf_sketch_on_its_layers_moved_or_not
         entities = collections.Counter(entity.dxf.layer for entity in document.modelspace())
         assert set(entities) == {"OUTLINE", "BEND"}, (name, entities)
         assert entities["BEND"] == 1
+
+
+# --------------------------------------------------------------------------- #
+# What 'pc export' writes: decided by the owner on 2026-12-15                  #
+# --------------------------------------------------------------------------- #
+#
+# "'pc export' (for DXF and SVG included) must not add any 'rendered by'. Only
+# 'pc render' can if not forbidden explicitly." So 'pc export' - and the
+# daemon's 'export.part|assembly|scene', the IDE Explorer's "Export to SVG" -
+# asks every object with 'as_export': an svg or a dxf is the export, what
+# 'pc design export' writes, and no file carries the credit line, a png
+# included. Where each file goes and which objects are written stay what the
+# shim did at f77899a: a package's 'prefix' and 'exclude' under either section.
+
+CREDITED = """\
+name: //credited
+render:
+  dxf:
+    credit: true
+    flatten: true
+    prefix: drawings/
+    precision: 3
+  svg:
+    credit: true
+"""
+
+
+def test_pc_export_puts_a_type_that_is_both_where_the_shim_always_did_and_writes_the_export(layered):
+    """Defect 4's package: './data/outline.dxf' and './pictures/plate.svg', each the export, not the picture."""
+    context, project = layered
+    outline = project.get_sketch("outline")
+    plate = project.get_part("plate")
+
+    dxf, dxf_path = outline.output_getopts(context, "dxf", project=project, verb=output.EXPORT, placed_as_before=True)
+    svg, svg_path = plate.output_getopts(context, "svg", project=project, verb=output.EXPORT, placed_as_before=True)
+
+    assert os.path.relpath(dxf_path, project.config_dir) == os.path.join("data", "outline.dxf")
+    assert os.path.relpath(svg_path, project.config_dir) == os.path.join("pictures", "plate.svg")
+    for impl in (dxf, svg):
+        assert impl.section == output.EXPORT and impl.config[output.FLATTEN_KEY] is False and not impl.credit
+    # The object's own 'export: svg:' is the export's, as it is for 'pc design export'.
+    assert svg.config["line_weight"] == 7.0
+
+
+def test_nothing_of_a_render_section_but_where_it_puts_the_file_reaches_what_pc_export_writes(tmp_path):
+    """'render: dxf: {credit: true, flatten: true, precision: 3}' is the picture's; its 'prefix' is still honoured."""
+    (tmp_path / "partcad.yaml").write_text(CREDITED + "parts:\n  plate:\n    type: basic\n    cuboid: 10\n")
+    context = pc.Context(str(tmp_path))
+    project = context.get_project("//")
+    plate = project.get_part("plate")
+
+    impl, path = plate.output_getopts(context, "dxf", project=project, verb=output.EXPORT, placed_as_before=True)
+    exported, _ = plate.output_getopts(context, "dxf", project=project, verb=output.EXPORT)
+
+    assert os.path.relpath(path, project.config_dir) == os.path.join("drawings", "plate.dxf")
+    assert impl.config == {**exported.config, "prefix": "drawings/"}
+    assert impl.config[output.FLATTEN_KEY] is False and not impl.credit
+    assert impl.config.get("precision") != 3
+
+
+LAST_SAID = """\
+name: //
+export:
+  output_dir: data
+  dxf:
+    prefix: exported/
+render:
+  output_dir: drawings
+  dxf:
+    prefix: ""
+parts:
+  plate:
+    type: basic
+    cuboid: 10
+"""
+
+
+def test_where_pc_export_puts_a_file_is_what_the_package_said_last_as_the_shim_always_read_it(tmp_path, monkeypatch):
+    """'render:' read over 'export:', each section's 'output_dir' and each type's 'prefix', an empty one included."""
+    (tmp_path / "partcad.yaml").write_text(LAST_SAID)
+    monkeypatch.chdir(tmp_path)
+    context = pc.Context(str(tmp_path))
+    project = context.get_project("//")
+    plate = project.get_part("plate")
+
+    _, shim = plate.output_getopts(context, "dxf", project=project)
+    _, exported = plate.output_getopts(context, "dxf", project=project, verb=output.EXPORT, placed_as_before=True)
+    _, designed = plate.output_getopts(context, "dxf", project=project, verb=output.EXPORT)
+
+    assert os.path.relpath(shim, tmp_path) == os.path.join("drawings", "plate.dxf")
+    assert exported == shim
+    assert os.path.relpath(designed, tmp_path) == os.path.join("data", "exported", "plate.dxf")
+
+
+def _asked(shape, context, monkeypatch, format_name, **kwargs):
+    """What 'Shape.render_async' asks of each file type: '{type: (verb, credit, placed as before)}', nothing drawn."""
+    asked = {}
+
+    async def wrapped(self, ctx):
+        return object()
+
+    async def record(self, ctx, obj, fmt, project, filepath, options_project, output_dir, options, **named):
+        asked[fmt] = (named.get("verb"), options.get(output.CREDIT_KEY, "unsaid"), named.get("placed_as_before"))
+        return {}
+
+    monkeypatch.setattr(pc.shape.Shape, "get_wrapped", wrapped)
+    monkeypatch.setattr(pc.shape.Shape, "_render_one_async", record)
+    asyncio.run(shape.render_async(context, format_name, **kwargs))
+    return asked
+
+
+def test_pc_export_asks_for_each_type_as_the_objects_data_and_none_with_the_credit_line(tmp_path, monkeypatch):
+    (tmp_path / "partcad.yaml").write_text(CREDITED + "parts:\n  plate:\n    type: basic\n    cuboid: 10\n")
+    context = pc.Context(str(tmp_path))
+    plate = context.get_project("//").get_part("plate")
+    types = ["svg", "dxf", "png", "step"]
+
+    exported = _asked(plate, context, monkeypatch, types, as_export=True)
+    rendered = _asked(plate, context, monkeypatch, types)
+
+    assert exported == {
+        "svg": (output.EXPORT, False, True),
+        "dxf": (output.EXPORT, False, True),
+        "png": (None, False, True),
+        "step": (None, False, True),
+    }
+    # 'pc render' asks as it always did: the render of each, the credit as configured.
+    assert rendered == {name: (None, "unsaid", False) for name in types}
+
+
+def test_pc_export_says_no_credit_whatever_its_caller_asked(tmp_path, monkeypatch):
+    (tmp_path / "partcad.yaml").write_text("name: //\nparts:\n  plate:\n    type: basic\n    cuboid: 10\n")
+    context = pc.Context(str(tmp_path))
+    plate = context.get_project("//").get_part("plate")
+
+    asked = _asked(plate, context, monkeypatch, "png", as_export=True, **{output.CREDIT_KEY: True})
+
+    assert asked == {"png": (None, False, True)}
+
+
+def test_pc_export_writes_the_objects_the_shim_always_wrote(layered, monkeypatch):
+    """'export: dxf: {exclude: [parts]}' keeps 'pc export -t dxf' off the plate, as it keeps 'pc render' off it."""
+    _, project = layered
+    asked = []
+
+    async def record(self, ctx=None, format_name=None, **kwargs):
+        asked.append((self.name, list(format_name), kwargs.get("as_export")))
+
+    monkeypatch.setattr(pc.shape.Shape, "render_async", record)
+    asyncio.run(project.render_async(format="dxf", as_export=True))
+
+    assert asked == [("outline", ["dxf"], True)]
+
+
+def _modelspace(path):
+    """A DXF's drawing, entity for entity: type, layer and every point, in the order written."""
+    import ezdxf
+
+    entities = []
+    for entity in ezdxf.readfile(path).modelspace():
+        points = []
+        if entity.dxftype() == "LINE":
+            points = [entity.dxf.start, entity.dxf.end]
+        elif entity.dxftype() == "LWPOLYLINE":
+            points = list(entity.get_points("xy"))
+        elif entity.dxftype() in ("CIRCLE", "ARC"):
+            points = [entity.dxf.center, (entity.dxf.radius,)]
+        elif entity.dxftype() == "SPLINE":
+            points = list(entity.control_points)
+        entities.append((entity.dxftype(), entity.dxf.layer, [tuple(round(v, 6) for v in p) for p in points]))
+    return entities
+
+
+def _custom(path):
+    import ezdxf
+
+    return dict(ezdxf.readfile(path).header.custom_vars)
+
+
+@pytest.mark.slow
+def test_pc_export_of_svg_and_dxf_is_what_pc_design_export_writes_and_pc_render_draws_the_credit(tmp_path):
+    """A part and a layered sketch, in a package whose 'render:' asks for the credit line by name.
+
+    'pc export' writes each entity for entity as 'pc design export' does - every
+    layer, the part's hidden edges on a 'Hidden' layer of their own, what the
+    object is - with no credit; 'pc render' of the same draws the line.
+    """
+    _two_layer_sketch(str(tmp_path / "outline.dxf"))
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //\nrender:\n  dxf:\n    credit: true\n  svg:\n    credit: true\n"
+        "sketches:\n  outline:\n    type: dxf\n"
+        "parts:\n  plate:\n    type: basic\n    cuboid: 10\n"
+    )
+    ctx = pc.Context(str(tmp_path))
+    project = ctx.get_project("//")
+    runs = {"export": {"as_export": True}, "design": {"verb": output.EXPORT}, "render": {}}
+    for run, how in runs.items():
+        (tmp_path / run).mkdir()
+        for format_name in ("dxf", "svg"):
+            asyncio.run(
+                project.render_async(
+                    sketches=["outline"], parts=["plate"], format=format_name, output_dir=str(tmp_path / run), **how
+                )
+            )
+
+    for name in ("outline", "plate"):
+        exported, designed, rendered = (str(tmp_path / run / ("%s.dxf" % name)) for run in runs)
+        assert _modelspace(exported) == _modelspace(designed)
+        assert _custom(exported) == _custom(designed) and _custom(exported)["PARTCAD_NAME"] == name
+        assert not any(kind == "LWPOLYLINE" for kind, _, _ in _modelspace(exported))
+        assert any(kind == "LWPOLYLINE" for kind, _, _ in _modelspace(rendered))
+
+        exported, designed, rendered = (
+            (tmp_path / run / ("%s.svg" % name)).read_text(encoding="utf-8") for run in runs
+        )
+        assert exported == designed
+        assert "partcad-object" in exported and "partcad-credit" not in exported
+        assert 'id="partcad-credit"' in rendered
+
+    plate_layers = {layer for _, layer, _ in _modelspace(str(tmp_path / "export" / "plate.dxf"))}
+    assert plate_layers == {"Visible", "Hidden"}
+    sketch_layers = {layer for _, layer, _ in _modelspace(str(tmp_path / "export" / "outline.dxf"))}
+    assert sketch_layers == {"OUTLINE", "BEND"}
+
+
+@pytest.mark.slow
+def test_pc_export_of_a_png_has_no_pixel_of_the_credit_line_and_pc_render_s_has_it(tmp_path):
+    from PIL import Image
+
+    (tmp_path / "partcad.yaml").write_text(
+        "name: //\nrender:\n  png:\n    credit: true\nparts:\n  plate:\n    type: basic\n    cuboid: 10\n"
+    )
+    ctx = pc.Context(str(tmp_path))
+    project = ctx.get_project("//")
+    plate = project.get_part("plate")
+    exported, plain, rendered = (str(tmp_path / ("%s.png" % name)) for name in ("exported", "plain", "rendered"))
+
+    asyncio.run(plate.render_async(ctx, "png", project=project, filepath=exported, as_export=True))
+    asyncio.run(plate.render_async(ctx, "png", project=project, filepath=plain, **{output.CREDIT_KEY: False}))
+    asyncio.run(plate.render_async(ctx, "png", project=project, filepath=rendered))
+
+    def pixels(path):
+        with Image.open(path) as image:
+            return list(image.convert("RGBA").getdata())
+
+    assert pixels(exported) == pixels(plain)
+    assert pixels(exported) != pixels(rendered)
+
+
+@pytest.mark.slow
+def test_defect_4_s_names_and_places_hold_for_both_shims(tmp_path):
+    """'pc render -t dxf' and 'pc export -t dxf' of the defect-4 package both write './data/outline.dxf'.
+
+    The one the picture, the other the export; and neither writes the plate,
+    which 'export: dxf: {exclude: [parts]}' keeps off it.
+    """
+    import ezdxf
+
+    (tmp_path / "render").mkdir()
+    (tmp_path / "export").mkdir()
+    for run, how in (("render", {}), ("export", {"as_export": True})):
+        (tmp_path / run / "partcad.yaml").write_text(LAYERED)
+        project = pc.Context(str(tmp_path / run)).get_project("//")
+        asyncio.run(project.render_async(format="dxf", **how))
+        written = sorted(
+            os.path.relpath(os.path.join(where, name), tmp_path / run)
+            for where, _, names in os.walk(tmp_path / run)
+            for name in names
+            if name.endswith(".dxf")
+        )
+        assert written == [os.path.join("data", "outline.dxf")], (run, written)
+
+    def layers(run):
+        return {
+            entity.dxf.layer for entity in ezdxf.readfile(str(tmp_path / run / "data" / "outline.dxf")).modelspace()
+        }
+
+    assert layers("render") == {"0"}
+    assert "0" not in layers("export") and layers("export")

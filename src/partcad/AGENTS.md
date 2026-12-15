@@ -716,6 +716,14 @@ at all).
   It also has no built-in package -- PartCAD ships no solver -- so `output.builtin_project()` answers `None`
   for it and everything downstream has to cope with a missing bottom layer.
 
+  `Shape.render_async(as_export=True)` (and `Project`'s and `Context`'s, which pass it on) is what `pc export` and
+  the daemon's `export.part|assembly|scene` ask: each type in `output.data_verb`'s verb -- the export of `svg` and
+  `dxf`, the one section of any other type -- with `credit: false` over whatever was asked, and
+  `output_getopts(placed_as_before=True)` putting the file where the no-verb reading of both sections puts it
+  (`prefix`, `output_dir`). Nothing else of a `render:` section crosses. Decided by the owner on 2026-12-15:
+  "'pc export' (for DXF and SVG included) must not add any 'rendered by'. Only 'pc render' can if not forbidden
+  explicitly."
+
   What is genuinely new is the two halves either side of the script. Going in, the *part* declares the
   boundary conditions in a section named after the analysis, because they belong to the part and not to
   whoever analyses it -- as a map of named **scenarios**, the way `qual: sim:` is a map of simulations, since a

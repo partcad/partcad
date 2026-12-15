@@ -279,7 +279,7 @@ price asks the suppliers for a quote, so it is the one of them that goes out to 
 ``visuals``, true unless set false, which is ``pc design render --no-visuals`` when it is false: every part drawn as it
 is, rather than as the ``visual:`` it declares -- what an export, a test and a simulation see.
 
-``export`` takes ``compound`` as well, which is ``pc export --compound``: an assembly or a scene written as one part,
+``export`` takes ``compound`` as well, which is ``pc design export --compound``: an assembly or a scene written as one part,
 its compound, rather than as the tree of what it places (see :ref:`part-compound`).
 
 .. list-table::
@@ -299,9 +299,11 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
      - ``pc design render``
      - Renders one object and returns the picture: PNG (the default) or JPEG as an image, SVG as text.
    * - ``export``
-     - ``pc export``
-     - Writes one object to a file in the workspace: STEP, STL, 3MF, OBJ, glTF, BREP, PNG, SVG, ... -- any file
-       type of either section, as ``pc export``, the name ``pc design export`` had before, does.
+     - ``pc design export``
+     - Writes one object to a file in the workspace: STEP, STL, 3MF, OBJ, glTF, BREP, SVG, DXF, ... -- what
+       ``pc design export`` writes, or with ``render`` what ``pc design render`` writes (PNG, JPEG, a picture's SVG
+       or DXF, ...); a type of the other kind is refused, naming it. An SVG or a DXF is the drawing as data, with no
+       credit line, unless ``render`` asks for the picture.
    * - ``qual_test``
      - ``pc qual test``
      - Runs the qualification tests objects are held to and the ones they declare, all four subtypes or the

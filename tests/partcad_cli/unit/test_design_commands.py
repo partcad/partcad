@@ -191,6 +191,9 @@ EXPORT_ARGS = [
 ]
 EXPORT_REQUEST = {
     "label": "Export",
+    # The one thing it sends that it did not at f77899a (decided by the owner on
+    # 2026-12-15): every type as the object's data, and none with the credit line.
+    "as_export": True,
     "output_dir": os.path.abspath("."),
     "format": "step",
     "package": "//pkg",
@@ -234,6 +237,19 @@ def test_the_old_name_sends_nothing_it_did_not_send_when_nothing_is_given(monkey
     ((_, params),) = recorder.calls
     for absent in ("verb", "section", "compound", "reproducible", "visuals", "with_port_names", "with_interface_names"):
         assert absent not in params
+
+
+def test_pc_export_asks_for_exports_and_pc_render_for_what_it_always_asked(monkeypatch):
+    """The owner, 2026-12-15: "'pc export' (for DXF and SVG included) must not add any 'rendered by'."."""
+    exported = _record(monkeypatch, "commands.export")
+    assert _invoke("export", "-t", "png", "bolt").exit_code == 0
+    rendered = _record(monkeypatch, "commands.render")
+    assert _invoke("render", "-t", "png", "bolt").exit_code == 0
+
+    ((_, export_params),) = exported.calls
+    ((_, render_params),) = rendered.calls
+    assert export_params["as_export"] is True and "verb" not in export_params
+    assert "as_export" not in render_params and "verb" not in render_params
 
 
 def test_pc_cam_is_pc_design_cam_and_says_nothing_about_it(monkeypatch):
@@ -387,12 +403,14 @@ def test_a_design_command_says_its_verb(monkeypatch, verb, label):
 
 
 def test_pc_design_export_sends_what_pc_export_sends_and_its_verb(monkeypatch):
+    """Its verb in place of 'as_export', which says nothing the verb does not."""
     recorder = _record(monkeypatch, "design")
 
     assert _invoke("design", "export", *EXPORT_ARGS).exit_code == 0
 
     ((_, params),) = recorder.calls
-    assert params == {**EXPORT_REQUEST, "verb": "export"}
+    shim = {key: value for key, value in EXPORT_REQUEST.items() if key != "as_export"}
+    assert params == {**shim, "verb": "export"}
 
 
 def test_pc_design_render_sends_what_pc_render_sends_and_its_verb(monkeypatch):

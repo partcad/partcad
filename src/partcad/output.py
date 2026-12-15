@@ -1521,7 +1521,9 @@ def stamp(config: dict, package_name: str) -> dict:
 # what is seen, with the credit line. Neither falls back to the other, and which
 # is meant is the command's to say ('section_of'): 'pc design export -t svg' is
 # the one, 'pc design render -t svg' the other, and a command that names no verb
-# - 'pc render', 'pc export', the IDE - the render, as it always was.
+# - 'pc render', the IDE's 2D tab - the render, as it always was. 'pc export'
+# names none either and asks for the export ('Shape.render_async(as_export=)',
+# decided by the owner on 2026-12-15).
 #
 # A literal, because 'config_sections' is asked without a context; a test holds
 # it to the two built-in packages.
@@ -1548,7 +1550,8 @@ def config_sections(section: str, format_name=None, verb=None, package=None) -> 
     ('pc design export -t svg') is read from that verb's section and no other,
     since its export and its render are two types that happen to share a name:
     neither falls back to the other. Asked for with no verb - 'pc render',
-    'pc export', every caller from before there were two verbs - it is the
+    every caller from before there were two verbs, and 'pc export' for where it
+    puts a file (see 'Shape.output_getopts(placed_as_before=)') - it is the
     render, and a package's two sections are layered as they always were,
     'export:' under 'render:', so that what a package wrote under
     'export: svg:' before 'svg' was an export means what it meant then. The
@@ -1670,7 +1673,8 @@ def section_of(ctx, format_name: str, verb=None) -> Optional[str]:
     Decided by the built-in packages rather than by a hard-coded list, so a
     format is wherever its implementation is declared. A type they implement in
     both (BOTH) is the one 'verb' asks for, and with none the render: what
-    'pc render' and 'pc export -t svg' have always written.
+    'pc render -t svg' has always written ('pc export -t svg' asks for the
+    export, see 'Shape.render_async(as_export=)').
     """
     found = [section for section in SECTIONS if format_name in builtin_formats(ctx, section)]
     if len(found) > 1:

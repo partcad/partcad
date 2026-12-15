@@ -212,8 +212,9 @@ class FakeShape:
         # that go unnoticed.
         self.shown_in = ctx
 
-    def render(self, ctx, export_type, filepath=None):
+    def render(self, ctx, export_type, filepath=None, **kwargs):
         self.rendered = (export_type, filepath)
+        self.render_options = kwargs
 
 
 class FakeObject:
@@ -865,6 +866,17 @@ def test_export_part_renders_to_filepath_and_signals_export_done():
     )
     assert part.rendered == ("stl", "/tmp/out.stl")
     assert seen[-1] == (events.EXPORT_PART_DONE, None)
+
+
+@pytest.mark.parametrize("kind, method", [("part", "export_part"), ("assembly", "export_assembly")])
+def test_the_legacy_export_methods_ask_for_the_export_and_no_credit_line(kind, method):
+    """The IDE Explorer's "Export to SVG": an export, as its name says (decided by the owner on 2026-12-15)."""
+    session, _ = make_session()
+    shape = FakeShape(kind=kind)
+    session.partcad_ctx.shapes[(kind, "//:foo")] = shape
+    getattr(operations, method)(session, {"type": "svg", "path": "/tmp/out.svg", "package": "//", "name": "foo"})
+    assert shape.rendered == ("svg", "/tmp/out.svg")
+    assert shape.render_options == {"as_export": True}
 
 
 # ---- inspect by path -------------------------------------------------------

@@ -5100,6 +5100,7 @@ class Project(project_config.Configuration):
         verb: Optional[str] = None,
         section=None,
         tally: Optional[output.VerbTally] = None,
+        as_export: bool = False,
     ):
         """Write out the files this package's objects are configured to produce.
 
@@ -5140,6 +5141,11 @@ class Project(project_config.Configuration):
         render --section``; see 'partcad.shape_section'), as the IDE's 2D tab
         asks of one. It reaches the files the shapes are written to and not the
         documents, for the reason 'compound' does not.
+
+        'as_export' is what 'pc export' asks (decided by the owner on
+        2026-12-15): with no verb, so the same objects and file types as
+        'pc render', but each written as the object's data and none with the
+        credit line (see 'Shape.render_async').
 
         Naming objects asks for those objects, and every one of them that ends
         up with no file at all is reported, with the reason: asked for by name,
@@ -5330,6 +5336,10 @@ class Project(project_config.Configuration):
                             # Which of the two a type that is both is written
                             # as ('output.BOTH'): the command's.
                             verb=verb,
+                            # 'pc export' and the legacy export methods: each
+                            # type as the object's data, with no credit line
+                            # (see 'Shape.render_async').
+                            **({"as_export": True} if as_export else {}),
                             # One run's worth of export parameters (the
                             # viewport of 'pc render --view'), on top of
                             # everything the configuration resolved to.

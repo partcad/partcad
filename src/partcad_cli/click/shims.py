@@ -19,7 +19,8 @@ read past.
 `pc cam` is the same command under another name, so it is an alias
 (`silent_alias`). `pc render` and `pc export` are not aliases of their
 successors: each keeps the options it had and the request it sent - no verb,
-so either writes any file type of either section, as it always did - and is a
+so either writes any file type of either section, as it always did, but that
+`pc export` asks for exports and no credit line (`as_export`) - and is a
 module of its own, made of the same option groups (see
 `partcad_cli.click.design`).
 """

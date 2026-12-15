@@ -239,10 +239,29 @@ commands hold to it, and that it is said of analyses and simulations too.
 - as a **render** they are flattened and stripped to what is seen: one layer, nothing hidden, nothing that is not
   visual, and the credit line ([5.3](#53-rendered-by-partcad)).
 
-Under a verb neither falls back to the other, and the command says which is meant. The shims keep today's answer
-for both commands: the render, configured as it was - a package's `export:` and `render:` entries for the type layered
-together, `render:` last - so that what a package wrote under `export: svg:` before the type was both still tunes
-what `pc render` and `pc export` write.
+Under a verb neither falls back to the other, and the command says which is meant. With no verb the two shims part
+(decided by the owner on 2026-12-15, [decision 26](#16-decisions-taken-in-review), which replaces "the shims keep
+today's answer for both commands"). `pc render` keeps today's answer: the render, configured as it was - a package's
+`export:` and `render:` entries for the type layered together, `render:` last - so that what a package wrote under
+`export: svg:` before the type was both still tunes what it draws. `pc export` writes the **export**, whatever the
+type: an `svg` or a `dxf` is what `pc design export` writes - every layer, the hidden edges, what the object is, the
+exact projection - and nothing it writes carries the credit line, a picture included (it still writes
+`pc export -t png`, being lax about `-t`, and writes it without the line). What crosses from the old reading is where
+each file goes and which objects are written: a package's `prefix` and `output_dir` under `export:` or `render:`,
+layered as they were, and its `exclude`. Nothing else of a `render:` section does - not `flatten`, not `credit`, not
+the fit to a page. The daemon's `export.part`, `export.assembly` and `export.scene` (the IDE Explorer's "Export to
+SVG") answer the same way.
+
+So **`pc export -t dxf` of a 3D part now carries its hidden edges on a `Hidden` layer of their own** - at f77899a only
+the visible ones were written - and says what the object is in its `PARTCAD_*` header properties; `pc export -t svg`
+is the drawing as data in the same way, at the object's size, with its `<metadata>`.
+
+Built with stage 4: `as_export` on `Shape.render_async`, `Project.render_async` and `Context.render_async`, and on
+`render.objects`, which `pc export` sends and the three legacy methods pass. Each type is asked for in
+`output.data_verb`'s verb - the export for a type that is both, the one section it is in for any other - with
+`credit: false` on top of whatever the configuration or the caller said; `Shape.output_getopts(placed_as_before=)`
+then puts the file where the layered reading puts it. A request with `as_export` and `verb: render` is refused as
+asking for both.
 
 Built in stage 2: `output.BOTH` names the two; `//builtin/render` declares the renders (`flatten: true`) and,
 under an `export:` section of its own, the exports (`flatten: false`) - the same scripts, whose package's
@@ -800,7 +819,7 @@ reasons hard-coded in the webview.
 | Today | Becomes |
 |---|---|
 | `pc render` | a **hidden shim** (decided): not in `--help`, every option it has, the request it sends today - both sections, lax about `-t`. **Silent** (decided): it is in CI logs, in every `launch.json` `pc init` wrote, and in the index's READMEs. |
-| `pc export` | the same (decided) |
+| `pc export` | the same (decided), but for what it writes: every type as the object's data, an `svg` or a `dxf` as `pc design export` writes it, and none with the credit line ([decision 26](#16-decisions-taken-in-review), [3.1](#31-the-verbs)) |
 | `pc cam` | a hidden, silent shim of `pc design cam` |
 | `pc cae fea\|dynamic\|thermal\|cfd` | unchanged: run, report, exit code. The model it writes is the scenario's default render. |
 | `pc qual test --simulation` | unchanged. `--video` is `pc qual sim render -t webm`; `--before`/`--after` are `pc qual sim export -t yaml --at before\|after`. |
@@ -940,8 +959,10 @@ Method names mirror the commands, as the registry says they do:
   writes an export, and no daemon path goes in or out; every file a type wrote is in `files`. The MCP `execute`
   reaches both; their curated tools are stage 8's.
 - `render.objects`, `render.inline`, `render.formats` and `export.part|assembly|scene` stay, answering as they do
-  today; `cae.analyze` and `qual.simulate` keep `inline`, so an older extension still gets its model, its pictures and
-  its recording. The protocol stays additive: a parameter is sent only when it says something.
+  today - but that `export.part|assembly|scene` write the export of an `svg` or a `dxf` and nothing with the credit
+  line, as `pc export` does, and `render.objects` takes `as_export` for it
+  ([decision 26](#16-decisions-taken-in-review)); `cae.analyze` and `qual.simulate` keep `inline`, so an older
+  extension still gets its model, its pictures and its recording. The protocol stays additive: a parameter is sent only when it says something.
 - The **MCP server** gets one tool per command (`design_export`, `design_render`, `design_cam`, `cae_export`,
   `cae_render`, `qual_sim_export`, `qual_sim_render`), a picture coming back inline where no path is given. Today's
   `render` and `export` tools stay as they are for a release, described as what they now are. A tool must not come to
@@ -1104,7 +1125,11 @@ Decided: in scope, and moved with the stage that changes what it describes ([sec
   [section 8](#8-configuration) needs none of the staged migration "Branches, releases and breaking changes"
   describes. A package's own `render:` type is handed two fields it has not seen, `credit` and `legend`, and ignores
   what it does not read.
-- **Commands**: `pc render`, `pc export` and `pc cam` keep every option and behaviour. `.github/workflows`,
+- **Commands**: `pc render`, `pc export` and `pc cam` keep every option and behaviour, but for one change to what
+  `pc export` writes ([decision 26](#16-decisions-taken-in-review)): every type as the object's data and none with
+  the credit line. A `pc export -t dxf` of a 3D part now carries its hidden edges on a `Hidden` layer of their own,
+  where at f77899a only the visible ones were written, and `PARTCAD_*` header properties saying what the object is;
+  a `pc export -t svg` is the drawing as data likewise. Where each file goes is as it was. `.github/workflows`,
   `features/`, the examples' READMEs and the agent skills go on working unedited, and are moved to the new spellings
   in their own commits.
 - **Pictures change, once**: the credit line is on every picture, and a rendered `svg` or `dxf` is flattened. So
@@ -1176,7 +1201,8 @@ need the solver to hand over **the field**. Most have it in hand at that point;
 Each is a requirement and the scenario that pins it.
 
 1. **A verb accepts its own types.** `pc design export -t png :cube` exits non-zero and names
-   `pc design render -t png`. `pc export -t png :cube` writes `cube.png`, as today.
+   `pc design render -t png`. `pc export -t png :cube` writes `cube.png`, as today - without the credit line
+   ([decision 26](#16-decisions-taken-in-review)).
 2. **No `-t` writes the verb's declared types.** In a package declaring `export: step:` and `render: png:`,
    `pc design export` writes the STEP files only, `pc design render` the PNGs and documents only, `pc render` both.
 3. **The shims are invisible and identical.** `pc --help` lists none of `render`, `export` and `cam`; each sends the
@@ -1252,6 +1278,7 @@ Each is a requirement and the scenario that pins it.
 | 23 | Every example is rendered again with the credit line, once, in stage 2, rather than `credit: false` in `examples/partcad.yaml`. | [5.3](#53-rendered-by-partcad) |
 | 24 | A package's render type is handed `credit` and the function that draws it; PartCAD does not stamp the pictures it is handed back. | [5.3](#53-rendered-by-partcad) |
 | 25 | "Every plugin, in full" stops where 11.4 says: no transient analysis is added, and CalculiX's `cfd` is not made to work, by this project. | [11.4](#114-what-all-of-it-does-not-reach) |
+| 26 | 2026-12-15, by the owner: "'pc export' (for DXF and SVG included) must not add any 'rendered by'. Only 'pc render' can if not forbidden explicitly." `pc export` and the daemon's `export.part\|assembly\|scene` write every type as the object's data and none with the credit line; an `svg` or a `dxf` is what `pc design export` writes; where each file goes and which objects are written stay as they were. It replaces 3.1's "the shims keep today's answer for both commands: the render". | [3.1](#31-the-verbs), [7.3](#73-the-commands-there-are), [13](#13-compatibility) |
 
 ## 17. Roadmap
 
@@ -1263,7 +1290,7 @@ Each stage ships on its own and leaves everything before it working. The documen
 | 1 | **The commands.** `pc design export\|render\|cam`; `pc render`, `pc export`, `pc cam` hidden; verbs held to; the option groups as modules; `--section`; `verb` on the daemon; `nickname` in the schema; `launch_config` reads both spellings; the corrections below | `partcad_cli`, `operations.py`, `launch_config.py`, `schema/partcad.json` | specifications 1-3, 14, 21; `test_command_help`, `test_command_boundary`, `test_param_option` |
 | 2 | **What a design's picture carries.** The credit line; `svg` and `dxf` as exports with their layers and metadata, and flattened as renders; everything under `examples/` rendered again | `builtin/render`, `builtin/export`, `wrappers`, `examples/` | 4, 12 |
 | 3 | **Records and exports.** An analysis caches a directory with a manifest; `keeps:`; `-I`/`--impl-param` on the new commands; `pc cae export`, `pc qual sim export`; four of the six method names of section 9 (the two renders with stage 4); the record writer and the verdicts in `cae_support` | `shape.py`, `simulation.py`, `cache_artifacts.py`, `cae_support.py`; `keeps` in the eight plugins | 7, 8 |
-| 4 | **Renders of what there is.** The sheet of a run from its two pictures; a recorded WebM trimmed, transcoded and sampled; the coloured GLB as a picture with the verdict in its legend; the FFmpeg backend | `builtin/render`, `raster_scene.py`, `video_encode.py` | 10, 13, 16; no plugin changes |
+| 4 | **Renders of what there is.** The sheet of a run from its two pictures; a recorded WebM trimmed, transcoded and sampled; the coloured GLB as a picture with the verdict in its legend; the FFmpeg backend. With it, [decision 26](#16-decisions-taken-in-review): `pc export` and `export.part\|assembly\|scene` write exports and no credit line | `builtin/render`, `raster_scene.py`, `video_encode.py`; for decision 26 `shape.py`, `operations.py`, `commands/export.py` | 10, 13, 16; no plugin changes; decision 26 in `test_drawing_verbs`, `test_export_methods`, `test_design_verbs` and `design.feature` |
 | 5 | **Feeds.** `partcad_utils.feed`; frames live out of a sandbox and out of a container (`collect`); frames as cache entries; posing; pictures and video out of a run's key; animated `glb` | `simulation.py`, `wrapper_simulate.py`, `runtime_python.py`, `containers`, `container_service.py`, `builtin/render`; the two simulation plugins | 5, 6, 9, 15, 17 |
 | 6 | **Fields, not colours.** The result record; fields, limits and modes; the legend with the material; `vtu` and `csv` | `cae_support.py`, `builtin/render`; the six solver packages | 11, 16 |
 | 7 | **The drawing.** `//builtin/draft` | `builtin/draft`, `pyproject.toml` | 18 |
