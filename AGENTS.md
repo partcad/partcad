@@ -69,6 +69,15 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   (`runtime_python.INSTALL_WINDOW_SECONDS`): `pip` is silent while it downloads, and without it a slow network
   ended in "the service stopped responding" before `pip` could say what was wrong.
 
+  `feed` is the fourth: what a simulation plugin hands over frame by frame so that PartCAD draws the run itself
+  -- a *poses* feed, a time and where each body PartCAD named is -- and how it crosses: a spool directory inside the
+  cache directory, each frame written under its number and atomically, taken out of while the plugin is still
+  running (`partcad.feeds`), and in a container that is sent files the service's `collect` asked the same while
+  `execute` runs. The plugin's end runs in a sandbox, so `src/partcad/wrappers/feed.py` is a byte-identical copy
+  that a test holds to this one: edit the one here and copy it over. The events a client is told of each frame by
+  travel as the timeout window's markers do, so an older client passes them over. A copy of the spool's layout on
+  each side is a feed one side writes and the other never finds.
+
   `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
   request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
   supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
