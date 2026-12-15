@@ -39,7 +39,7 @@ import shutil
 import stat
 import sys
 
-from partcad_utils import exported_names
+from partcad_utils import exported_names, no_follow
 
 from . import output
 
@@ -237,19 +237,15 @@ def _manifest_problem(manifest):
 # case - and, for one, the names of its files within it.
 Kept = collections.namedtuple("Kept", ["name", "directory", "files"])
 
-_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
-_DIRECTORY = getattr(os, "O_DIRECTORY", 0)
-_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
-_BINARY = getattr(os, "O_BINARY", 0)
+_NOFOLLOW = no_follow.NOFOLLOW
+_DIRECTORY = no_follow.DIRECTORY
+_NONBLOCK = no_follow.NONBLOCK
+_BINARY = no_follow.BINARY
 # Whether a name can be opened one part at a time, each relative to the
 # directory before it, refusing a link at every step: everywhere but Windows.
-_BY_DIRECTORY = bool(_NOFOLLOW and _DIRECTORY and os.open in os.supports_dir_fd)
-# FILE_ATTRIBUTE_REPARSE_POINT: a link or a junction, on Windows.
-_REPARSE_POINT = 0x400
-
-
-def _is_link(status) -> bool:
-    return stat.S_ISLNK(status.st_mode) or bool(getattr(status, "st_file_attributes", 0) & _REPARSE_POINT)
+_BY_DIRECTORY = no_follow.BY_DIRECTORY
+_is_link = no_follow.is_link
+_remove_tree_at = no_follow.remove_tree_at
 
 
 # How far above a record the directory PartCAD trusts is: the state directory,
@@ -539,37 +535,6 @@ def put(directory, name, source) -> None:
         handle = os.open(path, flags, 0o644)
     with os.fdopen(handle, "wb") as target, open(source, "rb") as origin:
         shutil.copyfileobj(origin, target)
-
-
-def _remove_tree_at(at, name) -> None:
-    """Remove 'name' - a directory and all it holds - below the directory descriptor 'at', following no link.
-
-    A link inside it is removed as the link it is. What cannot be removed is
-    an error; what went away meanwhile is not.
-    """
-    try:
-        below = os.open(name, os.O_RDONLY | _DIRECTORY | _NOFOLLOW, dir_fd=at)
-    except FileNotFoundError:
-        return
-    try:
-        for entry in os.listdir(below):
-            try:
-                status = os.stat(entry, dir_fd=below, follow_symlinks=False)
-            except FileNotFoundError:
-                continue
-            if stat.S_ISDIR(status.st_mode):
-                _remove_tree_at(below, entry)
-            else:
-                try:
-                    os.unlink(entry, dir_fd=below)
-                except FileNotFoundError:
-                    pass
-    finally:
-        os.close(below)
-    try:
-        os.rmdir(name, dir_fd=at)
-    except FileNotFoundError:
-        pass
 
 
 def regular_files(directory) -> list:

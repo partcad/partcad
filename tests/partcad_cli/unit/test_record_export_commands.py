@@ -446,3 +446,236 @@ def test_what_is_written_is_said_on_standard_error(answered, tmp_path):
     assert result.exit_code == 0, result.output
     assert "Wrote %s" % (tmp_path / "bracket.fea.loaded.inp") in result.stderr
     assert "Wrote" not in result.stdout
+
+
+# --- Q5 of the review of stage 3 part A: the writer, once more ----------------------
+
+needs_links = pytest.mark.skipif(not hasattr(os, "symlink") or os.name == "nt", reason="symbolic links")
+
+
+@pytest.fixture(params=["by-directory", "by-path"])
+def either_walk(request, monkeypatch):
+    """Both ways the writer reaches a file: by descriptors (POSIX) and by 'lstat' then the path (Windows)."""
+    if request.param == "by-path":
+        monkeypatch.setattr(exported.no_follow, "BY_DIRECTORY", False)
+    return request.param
+
+
+@needs_links
+def test_no_link_is_followed_from_o_to_where_a_file_goes(answered, tmp_path, either_walk):
+    """(a): a stem 'asm/link.fea' wrote through 'out/asm', a link to a directory elsewhere."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "victim.fea.inp").write_text("keep me")
+    out = tmp_path / "out"
+    out.mkdir()
+    os.symlink(outside, out / "asm")
+    answered.exports = [
+        {"stem": "first", "whole": False, "files": [{"name": "job.inp", "content": b"fine"}]},
+        {"stem": "asm/victim.fea", "whole": False, "files": [{"name": "job.inp", "content": b"overwritten"}]},
+    ]
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(out), ":asm")
+
+    assert result.exit_code == 1, result.output
+    assert "is a link, and an export writes through no link" in _said(result)
+    assert (outside / "victim.fea.inp").read_text() == "keep me"
+    assert sorted(os.listdir(out)) == ["asm"]
+
+
+def test_a_file_on_the_way_is_said_before_anything_is_written(answered, tmp_path, either_walk):
+    (tmp_path / "asm").write_text("a file")
+    answered.exports = [
+        {"stem": "first", "whole": False, "files": [{"name": "job.inp", "content": b"fine"}]},
+        {"stem": "asm/link.fea", "whole": False, "files": [{"name": "job.inp", "content": b"deck"}]},
+    ]
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":asm")
+
+    assert result.exit_code == 1, result.output
+    assert "is a file, and the export writes a directory there" in _said(result)
+    assert sorted(os.listdir(tmp_path)) == ["asm"]
+
+
+def test_a_sub_assembly_s_runs_are_written_below_o(answered, tmp_path, either_walk):
+    answered.exports = [{"stem": "asm/link.fea", "whole": False, "files": [{"name": "job.inp", "content": b"deck"}]}]
+
+    assert _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":asm").exit_code == 0
+    assert (tmp_path / "asm" / "link.fea.inp").read_bytes() == b"deck"
+
+
+@needs_links
+def test_o_itself_may_be_a_link(answered, tmp_path, either_walk):
+    """'-O' is the user's to name: a link there is where they asked for the files to go."""
+    real = tmp_path / "real"
+    real.mkdir()
+    os.symlink(real, tmp_path / "out")
+
+    assert _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path / "out"), ":b").exit_code == 0
+    assert (real / "bracket.fea.loaded.inp").read_bytes() == b"*NODE\n"
+
+
+def test_a_run_that_hands_out_nothing_removes_nothing(answered, tmp_path):
+    """(b): '{"whole": true, "files": []}' removed the export's directory and wrote nothing."""
+    place = tmp_path / "duct.cfd.inlet.case"
+    place.mkdir()
+    (place / "kept").write_text("from the last export")
+    answered.exports = [{"stem": "duct.cfd.inlet", "whole": True, "files": []}]
+
+    assert _invoke("cae", "export", "-t", "case", "-O", str(tmp_path), ":duct").exit_code == 0
+    assert (place / "kept").read_text() == "from the last export"
+
+
+@pytest.mark.parametrize("answer", [[], ["x"], "text", 3])
+def test_an_answer_that_is_no_mapping_is_refused_in_one_line(tmp_path, answer):
+    """(c): a list answer raised AttributeError."""
+    import click
+
+    with pytest.raises(click.ClickException) as refused:
+        exported.write_files(answer, "inp", str(tmp_path))
+    assert "The daemon's answer was not written: it is %s, not a mapping" % type(answer).__name__ in str(
+        refused.value.message
+    )
+    assert os.listdir(tmp_path) == []
+
+
+def test_a_directory_where_a_file_goes_is_found_before_anything_is_removed(answered, tmp_path):
+    """(d): found mid-way, after the export's own directory had been cleared."""
+    place = tmp_path / "duct.cfd.inlet.case"
+    place.mkdir()
+    (place / "kept").write_text("from the last export")
+    (tmp_path / "bracket.fea.loaded.case.dat").mkdir()
+    answered.exports = [
+        {"stem": "duct.cfd.inlet", "whole": True, "files": [{"name": "kept", "content": b"new"}]},
+        {"stem": "bracket.fea.loaded", "whole": False, "files": [{"name": "job.dat", "content": b"deck"}]},
+    ]
+
+    result = _invoke("cae", "export", "-t", "case", "-O", str(tmp_path), ":b")
+
+    assert result.exit_code == 1, result.output
+    assert "is a directory, and the export writes a file there" in _said(result)
+    assert (place / "kept").read_text() == "from the last export"
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [("Job.inp", "job.inp"), ("JOB.INP", "job.inp"), ("café", "café"), ("STRASSE", "straße")],
+)
+def test_two_names_one_file_system_takes_for_one_file_are_one_name_everywhere(answered, tmp_path, first, second):
+    """(e): only Windows folded case, and nothing folded the Unicode form macOS does."""
+    answered.exports = [
+        {
+            "stem": "b",
+            "whole": True,
+            "files": [{"name": first, "content": b"1"}, {"name": second, "content": b"2"}],
+        }
+    ]
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":b")
+
+    assert result.exit_code == 1, result.output
+    assert "twice" in _said(result)
+    assert os.listdir(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "stem, name",
+    [("b", "x" * 300), ("x" * 252, "job.inp"), ("x" * 250, "job.dat")],
+)
+def test_a_name_longer_than_a_file_may_have_is_refused_before_anything_is_written(answered, tmp_path, stem, name):
+    """(f): a 5000-character name failed with ENAMETOOLONG once the export's directory had been made."""
+    answered.exports = [
+        {"stem": "first", "whole": True, "files": [{"name": "kept", "content": b"fine"}]},
+        {"stem": stem, "whole": stem == "b", "files": [{"name": name, "content": b"1"}]},
+    ]
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":b")
+
+    assert result.exit_code == 1, result.output
+    assert "longer than the 255 bytes" in _said(result) and "Traceback" not in result.output
+    assert os.listdir(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "name, written", [("job.inp", "bracket.fea.loaded.inp"), ("job.dat", "bracket.fea.loaded.inp.dat")]
+)
+def test_one_file_replaces_what_an_export_of_the_type_as_a_directory_left(answered, tmp_path, name, written):
+    """(g): '<stem>.<type>/' stayed beside the single file, and was refused where the extension is the type."""
+    stale = tmp_path / "bracket.fea.loaded.inp"
+    stale.mkdir()
+    (stale / "a.inp").write_text("from an export of several")
+    (tmp_path / "bracket.fea.loaded.inp.bak").write_text("the user's own")
+    answered.exports[0]["files"][0]["name"] = name
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":b")
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / written).read_bytes() == b"*NODE\n"
+    assert not (tmp_path / "bracket.fea.loaded.inp").is_dir()
+    # A name of that shape can be the user's, and is not the export's to remove.
+    assert (tmp_path / "bracket.fea.loaded.inp.bak").read_text() == "the user's own"
+
+
+def test_a_directory_replaces_what_an_export_of_the_type_as_one_file_left(answered, tmp_path):
+    (tmp_path / "bracket.fea.loaded.inp").write_text("one file")
+    answered.exports = [
+        {
+            "stem": "bracket.fea.loaded",
+            "whole": True,
+            "files": [{"name": "a.inp", "content": b"a"}, {"name": "b.inp", "content": b"b"}],
+        }
+    ]
+
+    assert _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":b").exit_code == 0
+    assert _tree(tmp_path / "bracket.fea.loaded.inp") == {"a.inp": b"a", "b.inp": b"b"}
+
+
+def test_a_file_inside_another_file_is_refused(answered, tmp_path):
+    """C4: 's.inp/t.inp' of one run inside 's.inp', the file of another."""
+    answered.exports = [
+        {"stem": "s", "whole": False, "files": [{"name": "f.inp", "content": b"1"}]},
+        {"stem": "s.inp/t", "whole": False, "files": [{"name": "g.inp", "content": b"2"}]},
+    ]
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(tmp_path), ":s")
+
+    assert result.exit_code == 1, result.output
+    assert "named 's.inp/t.inp' inside the file 's.inp'" in _said(result)
+    assert os.listdir(tmp_path) == []
+
+
+@needs_links
+def test_a_link_to_a_directory_where_one_file_goes_is_replaced_and_the_directory_left(answered, tmp_path, either_walk):
+    """C11: the link is the file's place, not a directory the file is refused over."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "precious").write_text("keep me")
+    out = tmp_path / "out"
+    out.mkdir()
+    os.symlink(outside, out / "bracket.fea.loaded.inp.dat")
+    answered.exports[0]["files"][0]["name"] = "job.dat"
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(out), ":b")
+
+    assert result.exit_code == 0, result.output
+    assert not os.path.islink(out / "bracket.fea.loaded.inp.dat")
+    assert (out / "bracket.fea.loaded.inp.dat").read_bytes() == b"*NODE\n"
+    assert os.listdir(outside) == ["precious"]
+
+
+@needs_links
+def test_a_link_put_on_the_way_after_the_survey_is_still_not_followed(answered, tmp_path, monkeypatch, either_walk):
+    """The survey says what is in the way; writing does not rely on it: a link made since is not entered either."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    out = tmp_path / "out"
+    out.mkdir()
+    os.symlink(outside, out / "asm")
+    monkeypatch.setattr(exported, "_survey", lambda *args: None)
+    answered.exports = [{"stem": "asm/link.fea", "whole": False, "files": [{"name": "job.inp", "content": b"deck"}]}]
+
+    result = _invoke("cae", "export", "-t", "inp", "-O", str(out), ":asm")
+
+    assert result.exit_code == 1, result.output
+    assert "Writing the export failed" in _said(result)
+    assert os.listdir(outside) == []

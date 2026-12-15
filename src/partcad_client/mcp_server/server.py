@@ -30,7 +30,7 @@ from mcp_types import TextContent, ToolAnnotations
 from pydantic import Field
 
 from partcad_client import __version__, issues
-from partcad_utils import agent_skills, app_image, comments, framing, garage, git_identity
+from partcad_utils import agent_skills, app_image, comments, exported_names, framing, garage, git_identity
 from partcad_utils import impl_params as impl_params_mod
 from partcad_utils import parameters, part_kinds
 
@@ -114,6 +114,8 @@ _TRACEBACK_TAIL = 12
 _INLINE_LIMIT = 4096
 # And an SVG longer than this is better written to a file and looked at there.
 _SVG_LIMIT = 200_000
+# What a daemon answers a method it does not serve - one from before it - with.
+_METHOD_NOT_FOUND = -32601
 
 ObjectKind = Literal["part", "assembly", "scene", "sketch"]
 # Every kind of declaration a comment may be written on (see 'partcad_utils.comments').
@@ -373,6 +375,22 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 
         return await anyio.to_thread.run_sync(lambda: bridge.call(method, params, needs_context, on_progress))
 
+    async def design_inline(ctx: Context, verb: str, request: dict) -> Outcome:
+        """`design.<verb>` with the file sent back (`inline`), or `render.inline` from a daemon from before it.
+
+        What `pc design <verb>` asks, held to its verb - a type of the other one is
+        refused, naming it - and what it falls back to the same way: a daemon
+        that answers 'method not found' is asked the older method, with the
+        same request.
+        """
+        asked = {**request, "verb": verb, "inline": True}
+        try:
+            return await call(ctx, "design.%s" % verb, asked)
+        except CallFailed as e:
+            if e.code != _METHOD_NOT_FOUND:
+                raise
+        return await call(ctx, "render.inline", asked)
+
     async def run(ctx: Context, method: str, params: dict, needs_context: bool = True) -> CallToolResult:
         try:
             return report(await call(ctx, method, params, needs_context))
@@ -487,7 +505,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             )
         )
         try:
-            outcome = _produced_a_file(await call(ctx, "render.inline", request), object, format)
+            outcome = _produced_a_file(await design_inline(ctx, "render", request), object, format)
         except CallFailed as e:
             return report(e.outcome, failure=e)
         return report(outcome, content=_file_content(outcome))
@@ -497,13 +515,18 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         ctx: Context,
         object: ObjectName,
         format: Annotated[
-            str, Field(description="The file type: step, stl, 3mf, obj, gltf, brep, png, svg, mp4, webm, ...")
+            str,
+            Field(
+                description="The file type: step, stl, 3mf, obj, gltf, brep, svg, dxf, ... - or, with render, a "
+                "picture, a video or a document: png, jpg, svg, mp4, webm, pdf, ..."
+            ),
         ],
         path: Annotated[
             str,
             Field(
                 description="Where to write it, relative to the workspace: a file, or an existing directory to "
-                "write it into under the name PartCAD chooses. Overwrites what is there."
+                "write it into under the name PartCAD chooses. Overwrites what is there, and the files the type "
+                "writes beside it (a glTF's .bin) are written beside it."
             ),
         ],
         kind: Annotated[Optional[ObjectKind], Field(description=_KIND)] = None,
@@ -528,12 +551,20 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
                 "than the tree of what it places. Nothing for a part or a sketch."
             ),
         ] = False,
+        render: Annotated[
+            bool,
+            Field(
+                description="Write a render - a picture, a video, a document - rather than an export of the object's "
+                "data: 'pc design render' rather than 'pc design export'. svg and dxf are both, and are the drawing "
+                "of the object as data without it, the picture with it. A type of the other kind is refused, naming it."
+            ),
+        ] = False,
     ) -> CallToolResult:
         """Export or render one object to a file in the workspace.
 
-        `pc design export` / `pc design render` for one object, written where the agent says. The ports, interfaces and
-        callouts are drawn on a picture (png, svg, ...) and mean nothing to a model format such as step.
-        `compound` is `pc design export --compound`.
+        `pc design export` for one object, written where the agent says - or `pc design render` with `render`. The
+        ports, interfaces and callouts are drawn on a picture (png, svg, ...) and mean nothing to a model format such as
+        step. `compound` is `pc design export --compound`.
         """
         try:
             target = scope.check(path)
@@ -559,17 +590,37 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             )
         )
         try:
-            outcome = _produced_a_file(await call(ctx, "render.inline", request), object, format)
+            outcome = _produced_a_file(
+                await design_inline(ctx, "render" if render else "export", request), object, format
+            )
         except CallFailed as e:
             return report(e.outcome, failure=e)
         produced = outcome.result
         if target.is_dir() or path.endswith(("/", "\\")):
             target = scope.check(str(target / produced.get("filename", "export." + format)))
-        data = framing.as_bytes(produced.get("content")) or b""
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-        outcome.result = {"object": produced.get("object"), "format": format, "path": scope.relative(target)}
-        outcome.result["bytes"] = len(data)
+        # The files the type wrote beside it, each by the name the file refers
+        # to it by: checked as every name a daemon sends is, and kept in scope,
+        # before anything is written.
+        beside = []
+        for item in produced.get("beside") or []:
+            name = item.get("name") if isinstance(item, dict) else None
+            reason = exported_names.problem(name)
+            if reason is not None:
+                return _refusal("The daemon named a file beside %s %r: %s" % (target.name, name, reason))
+            try:
+                beside.append((scope.check(str(target.parent.joinpath(*name.split("/")))), item.get("content")))
+            except OutsideScope as e:
+                return _refusal(str(e))
+        written = []
+        for where, content in [(target, produced.get("content"))] + beside:
+            data = framing.as_bytes(content) or b""
+            where.parent.mkdir(parents=True, exist_ok=True)
+            where.write_bytes(data)
+            written.append({"path": scope.relative(where), "bytes": len(data)})
+        outcome.result = {"object": produced.get("object"), "format": format, "path": written[0]["path"]}
+        outcome.result["bytes"] = written[0]["bytes"]
+        if beside:
+            outcome.result["beside"] = written[1:]
         return report(outcome)
 
     @server.tool(title="Qualify objects", annotations=_READS)

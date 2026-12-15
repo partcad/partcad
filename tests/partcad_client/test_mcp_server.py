@@ -451,7 +451,7 @@ DAEMONS = pytest.mark.parametrize("attached", [True, False], ids=["bytes", "base
 
 @DAEMONS
 def test_render_returns_the_picture_and_not_its_base64(tmp_path, attached):
-    daemon, server = serve(tmp_path, {"render.inline": rendered("png", PNG, attached)})
+    daemon, server = serve(tmp_path, {"design.render": rendered("png", PNG, attached)})
     result = call(server, "render", {"object": "box"})
     assert not result.is_error
     assert isinstance(result.content[1], ImageContent)
@@ -459,17 +459,25 @@ def test_render_returns_the_picture_and_not_its_base64(tmp_path, attached):
     assert base64.b64decode(result.content[1].data) == PNG
     assert base64.b64encode(PNG).decode() not in result.content[0].text
     # No 'kind': the daemon looks it up from the name (see 'operations._kind_of').
-    assert requests(daemon, "render.inline") == [
-        {"package": None, "object": "box", "format": "png", "context": "ctx-1"}
+    assert requests(daemon, "design.render") == [
+        {"package": None, "object": "box", "format": "png", "verb": "render", "inline": True, "context": "ctx-1"}
     ]
 
 
 def test_render_sends_the_kind_it_is_told(tmp_path):
     """Saying the kind skips the daemon's lookup, so it travels as it was said."""
-    daemon, server = serve(tmp_path, {"render.inline": rendered("png", PNG)})
+    daemon, server = serve(tmp_path, {"design.render": rendered("png", PNG)})
     call(server, "render", {"object": "box", "kind": "assembly"})
-    assert requests(daemon, "render.inline") == [
-        {"package": None, "object": "box", "format": "png", "kind": "assembly", "context": "ctx-1"}
+    assert requests(daemon, "design.render") == [
+        {
+            "package": None,
+            "object": "box",
+            "format": "png",
+            "kind": "assembly",
+            "verb": "render",
+            "inline": True,
+            "context": "ctx-1",
+        }
     ]
 
 
@@ -1693,3 +1701,91 @@ def test_an_array_of_arrays_reaches_the_daemon_whole(tmp_path):
     call(server, "cae", {"analysis": "fea", "object": "b", "impl_params": {"tensor": [[2, 0], [0, 2]]}})
     (request,) = requests(daemon, "cae.analyze")
     assert request["impl_params"] == {"tensor": [[2, 0], [0, 2]]}
+
+
+# --- Q3 of the review of stage 3 part A: the verbs, and the files beside --------------
+
+
+@pytest.mark.parametrize(
+    "tool, arguments, method, verb",
+    [
+        ("render", {}, "design.render", "render"),
+        ("export", {"format": "step", "path": "out/box.step"}, "design.export", "export"),
+        ("export", {"format": "png", "path": "out/box.png", "render": True}, "design.render", "render"),
+    ],
+)
+def test_a_file_is_asked_for_as_pc_design_asks_held_to_its_verb(tmp_path, tool, arguments, method, verb):
+    """'render.inline' with no verb answered 'export -t png' with the picture, and an export of svg with it too."""
+    daemon, server = serve(tmp_path, {method: rendered("png", PNG)})
+
+    result = call(server, tool, {"object": "box", **arguments})
+
+    assert not result.is_error, result.content[0].text
+    (request,) = requests(daemon, method)
+    assert request["verb"] == verb and request["inline"] is True
+    assert requests(daemon, "render.inline") == []
+
+
+@pytest.mark.parametrize("tool, arguments", [("render", {}), ("export", {"format": "step", "path": "out/box.step"})])
+def test_a_daemon_from_before_the_design_methods_is_asked_the_older_one_with_the_same_request(
+    tmp_path, tool, arguments
+):
+    daemon, server = serve(tmp_path, {"render.inline": rendered("step", b"ISO-10303-21;")})
+
+    result = call(server, tool, {"object": "box", **arguments})
+
+    assert not result.is_error, result.content[0].text
+    (request,) = requests(daemon, "render.inline")
+    assert request["inline"] is True and request["verb"] in ("render", "export")
+
+
+def test_a_refusal_of_the_design_method_is_not_retried_as_the_older_one(tmp_path):
+    from partcad_client.client import DaemonError
+
+    def refuse(params, emit):
+        raise DaemonError(
+            {"code": -32002, "message": "'png' is a render type, not an export one: pc design render -t png"}
+        )
+
+    daemon, server = serve(tmp_path, {"design.export": refuse, "render.inline": rendered("png", PNG)})
+
+    reply = body(call(server, "export", {"object": "box", "format": "png", "path": "out/box.png"}))
+
+    assert reply["ok"] is False and "pc design render -t png" in json.dumps(reply)
+    assert requests(daemon, "render.inline") == []
+    assert not (tmp_path / "out" / "box.png").exists()
+
+
+def _with_beside(beside):
+    def answer(params, emit):
+        produced = rendered("gltf", b'{"buffers": [{"uri": "box.bin"}]}')(params, emit)
+        produced["filename"] = "box.gltf"
+        produced["beside"] = beside
+        return produced
+
+    return answer
+
+
+def test_an_export_writes_the_files_its_type_writes_beside_it(tmp_path):
+    """Only the '.gltf' was written, naming a '.bin' that was not there."""
+    beside = [{"name": "box.bin", "content": b"\x00\x01"}, {"name": "textures/a.png", "content": PNG}]
+    _, server = serve(tmp_path, {"design.export": _with_beside(beside)})
+
+    reply = body(call(server, "export", {"object": "box", "format": "gltf", "path": "out/model.gltf"}))
+
+    assert reply["ok"] is True, reply
+    assert (tmp_path / "out" / "model.gltf").read_bytes() == b'{"buffers": [{"uri": "box.bin"}]}'
+    assert (tmp_path / "out" / "box.bin").read_bytes() == b"\x00\x01"
+    assert (tmp_path / "out" / "textures" / "a.png").read_bytes() == PNG
+    assert [item["path"] for item in reply["result"]["beside"]] == ["out/box.bin", "out/textures/a.png"]
+
+
+@pytest.mark.parametrize("name", ["../escaped.bin", "/etc/passwd", "a//b", "nul.bin", "x\nWrote y", 3])
+def test_a_name_beside_that_could_lead_anywhere_else_is_refused_and_nothing_is_written(tmp_path, name):
+    beside = [{"name": "box.bin", "content": b"ok"}, {"name": name, "content": b"escaped"}]
+    _, server = serve(tmp_path, {"design.export": _with_beside(beside)})
+
+    reply = body(call(server, "export", {"object": "box", "format": "gltf", "path": "out/model.gltf"}))
+
+    assert reply["ok"] is False
+    assert not (tmp_path / "out").exists() and not (tmp_path / "escaped.bin").exists()

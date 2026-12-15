@@ -881,7 +881,11 @@ Method names mirror the commands, as the registry says they do:
 - The **MCP server** gets one tool per command (`design_export`, `design_render`, `design_cam`, `cae_export`,
   `cae_render`, `qual_sim_export`, `qual_sim_render`), a picture coming back inline where no path is given. Today's
   `render` and `export` tools stay as they are for a release, described as what they now are. A tool must not come to
-  mean something its command does not, and today's `export` already does.
+  mean something its command does not, and today's `export` already does. Built in the review of stage 3 part A (Q3):
+  the two send `design.render` and `design.export` with `inline`, falling back to `render.inline` on `-32601` as
+  `pc design` falls back to `render.objects`, so each is held to its verb; `export` takes `render` for a picture, a
+  video or a document written to a file, and writes the files a type writes beside its own (`beside`), each name held
+  to `partcad_utils.exported_names` and to the workspace.
 
 ## 10. The Digital Thread
 

@@ -347,6 +347,21 @@ def test_one_file_is_named_by_its_type_and_its_own_extension(kind, name, avoid, 
         "nul",
         "CON.txt",
         "com1.inp",
+        # Q12: what 'ntpath.isreserved' refuses, and Windows besides.
+        "nul .txt",
+        "CONIN$",
+        "conout$.log",
+        "COM\u00b9",
+        "lpt\u00b3.x",
+        "a<b",
+        "a>b",
+        'a"b',
+        "a|b",
+        "a?b",
+        "a*b",
+        # Q5 (f): a part longer than a file's name may be.
+        "x" * 256,
+        "\u0436" * 128,
         None,
         3,
     ],
@@ -355,7 +370,9 @@ def test_a_name_that_could_be_written_anywhere_else_or_forge_a_line_is_refused(n
     assert exported_names.problem(name) is not None
 
 
-@pytest.mark.parametrize("name", ["job.inp", "case/system/controlDict", ".hidden", "a b.inp", "конструкция.step"])
+@pytest.mark.parametrize(
+    "name", ["job.inp", "case/system/controlDict", ".hidden", "a b.inp", "конструкция.step", "x" * 255, "com0", "nul_x"]
+)
 def test_an_ordinary_name_is_a_name(name):
     assert exported_names.problem(name) is None
 

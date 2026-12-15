@@ -22,21 +22,48 @@ copies disagree about which file is safe to write.
 A name is '/'-separated, on every platform, and relative. Each of its parts is a
 name a file may have on every file system PartCAD runs on: not empty, not '.'
 or '..', with no '\\' or ':' (a separator and a drive, or an alternate stream,
-on Windows), no control character and no line or format separator (a newline
-in a name would forge a "Wrote" line), not ending in '.' or ' ' (Windows drops
-both, so two names would be one file), and none of the device names Windows
-reserves ('nul.inp' is the null device there).
+on Windows) and none of the other characters Windows refuses in a name
+('< > " | ? *'), no control character and no line or format separator (a
+newline in a name would forge a "Wrote" line), not ending in '.' or ' '
+(Windows drops both, so two names would be one file), none of the device names
+Windows reserves ('nul.inp' is the null device there, and so are 'nul .inp',
+'CONIN$' and 'COM\u00b9' - the list 'ntpath.isreserved' holds), and no longer
+than 255 bytes of UTF-8 (what Linux and macOS allow, and no more than the 255
+UTF-16 units of Windows).
+
+The type of a kept file is a part like that, and more: letters, digits, '_', '-'
+and '.' alone, as the schema of 'keeps:' says it ('KIND_PATTERN', which a test
+holds to 'kind_problem'), so that what the schema refuses and what PartCAD
+refuses are one answer.
 """
 
 import os
+import re
 import unicodedata
 from typing import Optional
 
 SEPARATOR = "/"
 
-# What Windows takes as a device whatever the extension: 'con.txt' is the console.
+# What Windows takes as a device whatever the extension - 'con.txt' is the
+# console - and whatever spaces end it before the extension: 'ntpath.isreserved'
+# (Python 3.13), whose list this is, upper-cased.
 _RESERVED = frozenset(
-    ["con", "prn", "aux", "nul"] + ["com%d" % n for n in range(1, 10)] + ["lpt%d" % n for n in range(1, 10)]
+    ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
+    + ["COM%s" % c for c in "123456789\u00b9\u00b2\u00b3"]
+    + ["LPT%s" % c for c in "123456789\u00b9\u00b2\u00b3"]
+)
+# What Windows refuses in a name besides a control character.
+_REFUSED_CHARACTERS = '\\:<>"|?*'
+# The longest a part may be, in bytes of UTF-8.
+PART_BYTES = 255
+# What a type of a kept file is, as the schema of 'keeps:' writes it: one part,
+# of letters, digits, '_', '-' and '.', not '.' or '..', not ending in '.', at
+# most 255 of them, and no device of Windows. Copied into 'schema/partcad.json' ('keeps' and
+# 'simulation-keeps'); a test holds the copies to this one.
+KIND_PATTERN = (
+    r"^(?!\.\.?$)(?!.*\.$)(?!.{256})"
+    r"(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\.|$))"
+    r"[a-zA-Z0-9_.-]+$"
 )
 # Control characters, invisible format characters (a right-to-left override
 # reorders what a terminal shows), and the line and paragraph separators.
@@ -52,14 +79,16 @@ def part_problem(part) -> Optional[str]:
     if part in (".", ".."):
         return "it has a '%s' part" % part
     for character in part:
-        if character in "\\:":
+        if character in _REFUSED_CHARACTERS:
             return "it holds a '%s'" % character
         if unicodedata.category(character) in _REFUSED_CATEGORIES:
             return "it holds the control character U+%04X" % ord(character)
     if part[-1] in ". ":
         return "a part of it ends in %r" % part[-1]
-    if part.split(".", 1)[0].lower() in _RESERVED:
+    if part.split(".", 1)[0].rstrip(" ").upper() in _RESERVED:
         return "'%s' is a device on Windows" % part
+    if len(part.encode("utf-8", "surrogatepass")) > PART_BYTES:
+        return "a part of it is longer than the %d bytes a file's name may be" % PART_BYTES
     return None
 
 
@@ -82,8 +111,11 @@ def problem(name, one_part: bool = False) -> Optional[str]:
 
 
 def kind_problem(kind) -> Optional[str]:
-    """What is wrong with 'kind' as the type of a kept file ('inp', 'case'), or None for nothing."""
-    return problem(kind, one_part=True)
+    """What is wrong with 'kind' as the type of a kept file ('inp', 'case'), or None for nothing: 'KIND_PATTERN'."""
+    reason = problem(kind, one_part=True)
+    if reason is None and not re.match(KIND_PATTERN, kind):
+        return "a type is letters, digits, '_', '-' and '.' alone"
+    return reason
 
 
 def single(stem: str, kind: str, name: str, avoid: Optional[str] = None) -> str:

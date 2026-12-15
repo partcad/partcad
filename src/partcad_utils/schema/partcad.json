@@ -1444,11 +1444,11 @@
     "keeps": {
       "description": "The files of its own a run leaves for 'pc cae export' or 'pc qual sim export', by type: a list of type names ('inp', 'frd', 'case'), or a mapping of each to what it is and whether it is a directory. Never handed to the script, and in no cache key. A type is a name a file can be called by: not '.' or '..'",
       "oneOf": [
-        { "type": "array", "items": { "type": "string", "pattern": "^(?!\\.\\.?$)[a-zA-Z0-9_.-]+$" }, "uniqueItems": true },
+        { "type": "array", "items": { "type": "string", "pattern": "^(?!\\.\\.?$)(?!.*\\.$)(?!.{256})(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|$))[a-zA-Z0-9_.-]+$" }, "uniqueItems": true },
         {
           "type": "object",
           "patternProperties": {
-            "^(?!\\.\\.?$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/kept-type" }
+            "^(?!\\.\\.?$)(?!.*\\.$)(?!.{256})(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|$))[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/kept-type" }
           },
           "additionalProperties": false
         }
@@ -1459,13 +1459,13 @@
       "oneOf": [
         {
           "type": "array",
-          "items": { "type": "string", "pattern": "^(?!(?:\\.\\.?|yaml|json)$)[a-zA-Z0-9_.-]+$" },
+          "items": { "type": "string", "pattern": "^(?!(?:\\.\\.?|yaml|json)$)(?!.*\\.$)(?!.{256})(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|$))[a-zA-Z0-9_.-]+$" },
           "uniqueItems": true
         },
         {
           "type": "object",
           "patternProperties": {
-            "^(?!(?:\\.\\.?|yaml|json)$)[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/kept-type" }
+            "^(?!(?:\\.\\.?|yaml|json)$)(?!.*\\.$)(?!.{256})(?!(?:[cC][oO][nN]|[pP][rR][nN]|[aA][uU][xX]|[nN][uU][lL]|[cC][oO][mM][1-9]|[lL][pP][tT][1-9])(?:\\.|$))[a-zA-Z0-9_.-]+$": { "$ref": "#/definitions/kept-type" }
           },
           "additionalProperties": false
         }
