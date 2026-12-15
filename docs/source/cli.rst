@@ -839,7 +839,7 @@ Object commands
 
       pc qual sim export -t yaml --at before -f sinks :block   # block.sinks.before.yaml
       pc qual sim export -t json :block                        # block.<simulation>.after.json, for each one
-      pc qual sim export -t mjcf :block      # block.<simulation>.xml, from a plugin that keeps 'mjcf'
+      pc qual sim export -t mjcf :block      # block.<simulation>.mjcf/: MuJoCo's scene, its meshes, its names
 
   A kept file is written as ``<object>.<simulation>.<extension>``, several or a directory under
   ``<object>.<simulation>.<type>/``, and a state as ``<object>.<simulation>.<at>.<yaml|json>``, under ``-O`` or
