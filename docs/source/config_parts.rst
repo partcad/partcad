@@ -818,7 +818,9 @@ sandbox that builds the part and nowhere else. What is read:
   - stated under the ``ifc`` convention (see :ref:`cmf-sources`), by which a
   package's colour or material claims an IFC name: ``ids: {ifc: Steel}``. An
   element of several materials - a wall of concrete and insulation - leaves the
-  material unset on its faces, and ``pc info`` says what its layers are.
+  material unset on its faces, and ``pc info`` says what its layers are (parts
+  made of layers are `partcad/partcad#1059
+  <https://github.com/partcad/partcad/issues/1059>`_).
 - **What it is.** What the file says of itself - its schema, the application that
   wrote it, the project, its unit - and of the element: its class, type, name,
   description, predefined type, the storey it is in, its material, and its

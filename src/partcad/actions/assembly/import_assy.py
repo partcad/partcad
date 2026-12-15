@@ -22,9 +22,11 @@ is what ``pc add assembly`` is for.) Every supported format works that way:
     element, an IFC file each holding that element - its geometry, material,
     property sets, styles and ports, at its own origin - by the reader the
     ``ifc`` assembly type uses (``builtin/import/import_ifc.py``). Each part
-    declares the ports its element has, and the ``.assy`` connects the parts
-    the file connects by them (``connectPorts:``; see 'import_ports'), placing
-    by its location only the first part of each connected group.
+    declares the ports its element has, as the file states them, and the
+    ``.assy`` connects the parts the file connects by them (``connectPorts:``,
+    turned and moved apart as the file has them with ``turnZ`` and ``moveZ``;
+    see 'import_ports'), placing by its location only the first part of each
+    connected group and any part a connection cannot place.
   * **URDF** - each link becomes an ``stl`` part carrying the physical
     properties the URDF stated, each joint becomes a pair of interfaces, and
     the ``.assy`` connects the parts through them.
@@ -897,6 +899,8 @@ def _import_tree(
         ports_plan = plan_ports(nodes, connections)
         for warning in ports_plan.warnings:
             pc_logging.warning("%s: %s" % (assembly_name, warning))
+        for note in ports_plan.notes:
+            pc_logging.info("%s: %s" % (assembly_name, note))
         # In the order the '.assy' lists them: each connected part after the
         # one it is connected to.
         by_name = {node["name"]: node for node in nodes}
@@ -979,8 +983,8 @@ def _import_tree(
             written.append((target, target.read_bytes() if target.exists() else None))
         declaration = dict(part_config, desc=literal(description)) if description else part_config
         if ports_plan is not None:
-            # The ports the part is connected by, as the connections need them
-            # (see 'import_ports'), and its others as the file states them.
+            # Its ports, as the file states them: how two the file connects
+            # differ is the connection's (see 'import_ports').
             ports = ports_plan.ports.get(Path(part_file).stem)
             if ports:
                 declaration = dict(declaration, ports=declared_ports(ports))
@@ -1016,10 +1020,14 @@ def _import_tree(
         placement = ports_plan.placements.get(node["name"]) if ports_plan is not None else None
         if placement is not None and "connectPorts" in placement:
             # Connected to a part listed before it, by the ports the file
-            # connects, rather than placed by coordinates.
+            # connects, rather than placed by coordinates: turned about them
+            # and moved along them as the file has them ('toParams').
             from .convert import _flow_map
 
-            link["connectPorts"] = _flow_map(placement["connectPorts"])
+            connect = dict(placement["connectPorts"])
+            if connect.get("toParams"):
+                connect["toParams"] = _flow_map(connect["toParams"])
+            link["connectPorts"] = _flow_map(connect)
         else:
             link["location"] = location
         also = ports_plan.also.get(node["name"]) if ports_plan is not None else None

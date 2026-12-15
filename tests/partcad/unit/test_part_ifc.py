@@ -23,11 +23,12 @@ import pytest
 import yaml
 
 import partcad as pc
-from partcad import assembly_file, code_version, output, sandbox_versions, shape_envelope
-from partcad.actions.assembly.import_ports import GAP, plan
+from partcad import assembly_file, code_version
+from partcad import joint as pc_joint
+from partcad import output, sandbox_versions, shape_envelope
+from partcad.actions.assembly.import_ports import ACROSS, plan
 from partcad.assembly_factory_imported import node_ports
 from partcad.geom import Location
-from partcad.joint import FACING
 
 BUILTIN_IMPORT = output.BUILTIN_PATHS[output.BUILTIN_PACKAGES[output.IMPORT]]
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "import_ifc")
@@ -218,21 +219,23 @@ def _connection(a, a_port, b, b_port):
     return {"from": {"link": a, "port": a_port}, "to": {"link": b, "port": b_port}}
 
 
-def _placed(result, links):
-    """Where each part ends up once the '.assy' places it as 'result' says."""
+def _placed(result):
+    """Where each part ends up once the '.assy' places it as 'result' says, composed as the ASSY factory composes it."""
     placed = {}
     for name in result.order:
         placement = result.placements[name]
         if "location" in placement:
             placed[name] = Location(placement["location"])
-        else:
-            connect = placement["connectPorts"]
-            placed[name] = (
-                placed[connect["name"]]
-                * Location(result.ports[connect["name"]][connect["to"]])
-                * FACING
-                * Location(result.ports[name][connect["with"]]).inverse()
-            )
+            continue
+        connect = placement["connectPorts"]
+        composition = pc_joint.compose(
+            placed[connect["name"]],
+            Location(result.ports[connect["name"]][connect["to"]]),
+            Location(result.ports[name][connect["with"]]),
+            pc_joint.Side(pc_joint.TO, None, connect.get("toParams"), True, by_ports=True),
+            pc_joint.Side(pc_joint.WITH, None, connect.get("withParams"), True, by_ports=True),
+        )
+        placed[name] = composition.location()
     return placed
 
 
@@ -249,65 +252,85 @@ def _same(one: Location, other: Location, tol=1e-6):
     )
 
 
-def test_a_part_is_connected_where_the_file_places_it_however_the_file_turns_its_port():
-    """The two ports meet face to face; nothing in the file makes them agree about their turn about the pipe."""
+def test_a_turn_the_file_has_between_two_ports_is_the_connection_s_turn_z():
+    """The two ports face each other; nothing in the file makes them agree about their turn about the pipe."""
     joint = Location((50, 0, 0), (0, 1, 0), 90)
     pipe = Location((0, 0, 0), (0, 0, 1), 0)
+    turned = Location((0, 0, 0), (0, 0, 1), 37)
     bend = Location((50, 0, 0), (1, 1, 1), 120)
     links = [
         _link("pipe", pipe, {"out": joint}),
-        # Facing the pipe's port, and turned 37 degrees about it.
-        _link("bend", bend, {"in": joint * _flip() * Location((0, 0, 0), (0, 0, 1), 37)}),
+        # Facing the pipe's port as PartCAD meets two ports, and turned 37 degrees about it.
+        _link("bend", bend, {"in": joint * pc_joint.FACING * turned}),
     ]
     result = plan(links, [_connection("pipe", "out", "bend", "in")])
     assert result.order == ["pipe", "bend"]
     assert result.placements["pipe"] == {"location": pipe.as_packed()}
-    assert result.placements["bend"] == {"connectPorts": {"with": "in", "name": "pipe", "to": "out"}}
+    connect = result.placements["bend"]["connectPorts"]
+    assert (connect["with"], connect["name"], connect["to"]) == ("in", "pipe", "out")
+    assert set(connect["toParams"]) == {"turnZ"}
+    assert abs(connect["toParams"]["turnZ"]) == pytest.approx(37.0)
+    assert result.warnings == [] and result.notes == []
+    # Every port is declared as the file states it.
+    for link in links:
+        for port, location in link["ports"].items():
+            assert _same_packed(result.ports[link["name"]][port], location)
+    assert _same(_placed(result)["bend"], bend)
+
+
+def test_a_gap_the_file_has_between_two_ports_is_the_connection_s_move_z():
+    joint = Location((10, 0, 0), (0, 1, 0), 90)
+    valve = Location((13, 0, 0), (0, 0, 1), 0)
+    # The valve's port 3 mm on along the pipe's axis - a gasket - facing the
+    # pipe's, and turned about it as well.
+    gasket = Location((3, 0, 0), (0, 0, 1), 0)
+    links = [_link("pipe", Location(), {"out": joint}), _link("valve", valve, {"in": gasket * joint * _flip()})]
+    result = plan(links, [_connection("pipe", "out", "valve", "in")])
+    params = result.placements["valve"]["connectPorts"]["toParams"]
+    # Away from the pipe: along the valve port's own axis, the other way.
+    assert params["moveZ"] == pytest.approx(-3.0)
+    assert abs(params["turnZ"]) == pytest.approx(90.0)
     assert result.warnings == []
-    placed = _placed(result, links)
-    assert _same(placed["bend"], bend)
-    # The port it is connected by is where the file puts it, facing the same way.
-    declared, stated = Location(result.ports["bend"]["in"]), Location(links[1]["ports"]["in"])
-    assert math.dist(declared.translation, stated.translation) < 1e-6
-    assert declared.rotate_vector((0, 0, 1)) == pytest.approx(stated.rotate_vector((0, 0, 1)), abs=1e-6)
-    # The port connected to is declared as the file states it.
-    assert _same_packed(result.ports["pipe"]["out"], links[0]["ports"]["out"])
+    assert "3.000 mm away from" in result.notes[0] and "moveZ" in result.notes[0]
+    assert _same(_placed(result)["valve"], valve)
 
 
 def test_a_connected_part_comes_after_the_part_it_is_connected_to():
     joint = Location((10, 0, 0), (0, 0, 1), 0)
     links = [
-        _link("valve", Location((10, 0, 0), (0, 0, 1), 0), {"a": joint * _flip()}),
+        _link("valve", Location((10, 0, 0), (0, 0, 1), 0), {"a": joint * pc_joint.FACING}),
         _link("pipe", Location(), {"out": joint}),
     ]
     result = plan(links, [_connection("valve", "a", "pipe", "out")])
     assert result.order == ["valve", "pipe"]
     assert "location" in result.placements["valve"]
     assert result.placements["pipe"]["connectPorts"] == {"with": "out", "name": "valve", "to": "a"}
-    assert _same(_placed(result, links)["pipe"], Location())
+    assert _same(_placed(result)["pipe"], Location())
 
 
-def test_ports_the_file_connects_that_do_not_meet_leave_the_part_where_the_file_places_it():
+def test_ports_apart_across_their_axis_leave_the_part_where_the_file_places_it_and_say_so():
     links = [
         _link("pipe", Location(), {"out": Location((10, 0, 0), (0, 1, 0), 90)}),
-        _link("valve", Location((20, 0, 0), (0, 0, 1), 0), {"in": Location((10 + 2 * GAP, 0, 0), (0, 1, 0), -90)}),
+        _link(
+            "valve",
+            Location((20, 0, 0), (0, 0, 1), 0),
+            {"in": Location((10, 2 * ACROSS + 0.5, 0), (0, 1, 0), -90)},
+        ),
     ]
     result = plan(links, [_connection("pipe", "out", "valve", "in")])
     assert result.placements["valve"] == {"location": links[1]["location"]}
     # Said once, and not again as a further joint that does not meet.
-    assert len(result.warnings) == 1 and "is 0.200 mm from" in result.warnings[0]
+    assert len(result.warnings) == 1 and "0.520 mm apart across their axis" in result.warnings[0]
     assert result.also == {}
-    # Declared as the file states it.
     assert _same_packed(result.ports["valve"]["in"], links[1]["ports"]["in"])
 
 
-def test_ports_that_point_the_same_way_are_connected_with_one_turned_round_and_said_so():
+def test_ports_that_do_not_face_each_other_leave_the_part_where_the_file_places_it_and_say_so():
     joint = Location((10, 0, 0), (0, 1, 0), 90)
     links = [_link("a", Location(), {"p": joint}), _link("b", Location((5, 5, 5), (0, 0, 1), 0), {"q": joint})]
     result = plan(links, [_connection("a", "p", "b", "q")])
-    assert "connectPorts" in result.placements["b"]
-    assert "point the same way" in result.warnings[0]
-    assert _same(_placed(result, links)["b"], Location((5, 5, 5), (0, 0, 1), 0))
+    assert result.placements["b"] == {"location": links[1]["location"]}
+    assert "do not face each other: one is 180.000 degrees off" in result.warnings[0]
 
 
 def test_a_connection_that_closes_a_loop_is_a_further_joint_of_the_later_part():
@@ -332,9 +355,9 @@ def test_a_connection_that_closes_a_loop_is_a_further_joint_of_the_later_part():
     # to it, and what closes the loop is the joint between the two of them.
     assert result.order == ["a", "b", "c"]
     assert result.connected() == 2
-    assert result.placements["c"] == {"connectPorts": {"with": "ca", "name": "a", "to": "ca"}}
+    assert result.placements["c"]["connectPorts"]["name"] == "a"
     assert result.also == {"c": [{"with": "bc", "name": "b", "to": "bc"}]}
-    placed = _placed(result, links)
+    placed = _placed(result)
     assert _same(placed["b"], b) and _same(placed["c"], c)
 
 
@@ -343,6 +366,66 @@ def test_a_connection_naming_no_port_of_its_part_is_left_out():
     result = plan(links, [_connection("a", "p", "b", "nope")])
     assert result.placements["b"] == {"location": links[1]["location"]}
     assert "not a port of its part" in result.warnings[0]
+
+
+# A connection by ports, turned and moved apart, as the ASSY factory builds it.
+TURNED_AND_APART = {
+    "partcad.yaml": """
+parts:
+  pipe:
+    type: basic
+    cylinder: {radius: 10, height: 100}
+    ports:
+      out: [[0, 0, 100], [0, 0, 1], 0]
+  valve:
+    type: basic
+    box: {length: 30, width: 30, height: 40}
+    ports:
+      in: [[0, 0, 0], [1, 0, 0], 180]
+assemblies:
+  run:
+    type: assy
+""",
+    "run.assy": """
+links:
+  - part: pipe
+  - part: valve
+    connectPorts:
+      with: in
+      name: pipe
+      to: out
+      toParams: {turnZ: 30, moveZ: -3, turnQ: 1}
+""",
+}
+
+
+def test_a_connection_by_ports_is_turned_and_moved_apart_by_its_to_params(tmp_path):
+    for name, text in TURNED_AND_APART.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    ctx = pc.Context(str(tmp_path))
+    assembly = ctx.get_assembly(":run")
+    asyncio.run(assembly.do_instantiate())
+    valve = {child.name: child for child in assembly.children}["valve"].location
+    # Its port faces the pipe's, 3 mm short of it, turned 30 degrees about the pipe.
+    port = valve * Location([[0, 0, 0], [1, 0, 0], 180])
+    assert port.translation == pytest.approx((0, 0, 103))
+    assert port.rotate_vector((0, 0, 1)) == pytest.approx((0, 0, -1))
+    expected = (
+        Location([[0, 0, 100], [0, 0, 1], 0])
+        * pc_joint.FACING
+        * Location((0, 0, 0), (0, 0, 1), 30)
+        * Location((0, 0, -3), (0, 0, 1), 0)
+        * Location([[0, 0, 0], [1, 0, 0], 180]).inverse()
+    )
+    assert _same(valve, expected)
+
+
+def test_a_connection_by_ports_says_what_it_cannot_set(tmp_path, caplog):
+    for name, text in TURNED_AND_APART.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    ctx = pc.Context(str(tmp_path))
+    asyncio.run(ctx.get_assembly(":run").do_instantiate())
+    assert "sets 'turnQ', which a connection by ports does not have" in caplog.text
 
 
 def test_a_reader_s_node_says_the_ports_of_the_part_it_becomes():
@@ -506,7 +589,8 @@ def test_one_element_of_a_file_is_a_part_at_its_own_origin(ctx):
 def test_a_whole_file_is_where_the_file_places_it_in_ifc4_and_in_ifc2x3(ctx):
     ifc4, ifc2x3 = _metadata(ctx, ":piping"), _metadata(ctx, ":piping_ifc2x3")
     assert _box(ifc4) == pytest.approx(_box(ifc2x3), abs=1e-3)
-    assert _box(ifc4)[3:5] == pytest.approx([1140.711, 750.0], abs=1e-3)
+    # Up to the far end of the valve, 3 mm on from the second pipe.
+    assert _box(ifc4)[3:5] == pytest.approx([1140.711, 753.0], abs=1e-3)
     ports = ifc4[shape_envelope.METADATA_PORTS]
     assert (
         set(ports)
@@ -537,7 +621,7 @@ def test_an_ifc_assembly_is_a_part_per_element_placed_where_the_file_places_it(c
     asyncio.run(assembly.do_instantiate())
     children = {child.name: child for child in assembly.children}
     assert set(children) == {"Pipe_A", "Elbow", "Pipe_B", "Gate_valve"}
-    assert children["Gate_valve"].location.translation == pytest.approx((1100, 600, 0), abs=1e-6)
+    assert children["Gate_valve"].location.translation == pytest.approx((1100, 603, 0), abs=1e-6)
     # Each part declares the ports its element has, as the file states them.
     valve = children["Gate_valve"].item
     assert valve.config["ports"]["B"] == [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]
@@ -599,9 +683,21 @@ def test_pc_import_assembly_connects_the_parts_by_the_ports_the_file_connects(pa
     links = {link["name"]: link for link in assy["links"]}
     assert [link["name"] for link in assy["links"]] == ["Pipe_A", "Elbow", "Pipe_B", "Gate_valve"]
     assert "location" in links["Pipe_A"] and "connectPorts" not in links["Pipe_A"]
+    # The bend's ports agree with the pipe's; the second pipe's are turned a
+    # quarter turn about the bend's; the valve is 3 mm on, past a gasket.
     assert links["Elbow"]["connectPorts"] == {"with": "Inlet", "name": "Pipe_A", "to": "Outlet"}
-    assert links["Pipe_B"]["connectPorts"] == {"with": "Inlet", "name": "Elbow", "to": "Outlet"}
-    assert links["Gate_valve"]["connectPorts"] == {"with": "A", "name": "Pipe_B", "to": "Outlet"}
+    assert links["Pipe_B"]["connectPorts"] == {
+        "with": "Inlet",
+        "name": "Elbow",
+        "to": "Outlet",
+        "toParams": {"turnZ": 90.0},
+    }
+    assert links["Gate_valve"]["connectPorts"] == {
+        "with": "A",
+        "name": "Pipe_B",
+        "to": "Outlet",
+        "toParams": {"moveZ": -3.0},
+    }
     parts = _declared_in(package)["parts"]
     assert set(parts["%s/Gate_valve" % stem]["ports"]) == {"A", "B"}
     assert all(parts["%s/%s" % (stem, link)]["type"] == "ifc" for link in links)
@@ -615,7 +711,7 @@ def test_pc_import_assembly_connects_the_parts_by_the_ports_the_file_connects(pa
         "Pipe_A": Location((0, 0, 0), (1, 1, 1), 120),
         "Elbow": Location((1000, 0, 0), (1, 1, 1), 120),
         "Pipe_B": Location((1100, 100, 0), (-1, -1, -1), 120),
-        "Gate_valve": Location((1100, 600, 0), (-1, 0, 0), 90),
+        "Gate_valve": Location((1100, 603, 0), (-1, 0, 0), 90),
     }
     for link, location in expected.items():
         assert _same(placed[link], location, tol=1e-5), link

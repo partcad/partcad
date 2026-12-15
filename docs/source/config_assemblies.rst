@@ -751,22 +751,36 @@ before it (``connectPorts:``):
     - part: plant-room/Elbow
       name: Elbow
       connectPorts: {with: Inlet, name: Pipe_A, to: Outlet}
+    - part: plant-room/Pipe_B
+      name: Pipe_B
+      connectPorts: {with: Inlet, name: Elbow, to: Outlet, toParams: {turnZ: 90.0}}
     - part: plant-room/Gate_valve
       name: Gate_valve
-      connectPorts: {with: A, name: Elbow, to: Outlet}
+      connectPorts: {with: A, name: Pipe_B, to: Outlet, toParams: {moveZ: -3.0}}
 
-Each part ends up exactly where the file puts it. PartCAD meets two ports face
-to face, the one being connected turned about their common axis so that its X
-axis lies along the other's Y; a file states where each port is and which way it
-faces, but nothing in IFC makes two connected ports agree about that turn - and
-an elbow turned about the pipe it is on goes another way. So the port a part is
-connected *by* is declared turned about its own axis to meet its partner as the
-file places the two (and turned round, said in a warning, where the file has the
-two point the same way); every other port is declared as the file states it. A
-connection whose ports are further apart than 0.1 mm places that part by its
-location instead, and says by how much they missed. A connection that closes a
-loop - two parts both placed by then - is stated as a further joint
-(``alsoConnectPorts:``, see :doc:`assy`), which ``pc qual test`` checks.
+Each part is declared with its ports exactly as the file states them, and ends
+up exactly where the file puts it. PartCAD meets two ports face to face, along
+one axis; a file states where each port is and which way it faces, and two that
+it connects can still differ in two ways, which the connection says in its
+``toParams`` (see :doc:`assy`):
+
+- **turned about their axis** -- nothing in IFC makes two connected ports agree
+  about which way is up, and an elbow turned about the pipe it is on goes another
+  way. The turn the file has between them is ``turnZ``, in degrees;
+- **apart along it** -- a gasket, a weld gap, a model drawn a millimetre short.
+  That is ``moveZ``, in millimetres, negative for a gap.
+
+Anything else - two ports apart across their axis, or not facing each other -
+is not a connection a part can be placed by as the file draws it: that part is
+placed by its location instead, and a warning says how far off the two were. A
+connection that closes a loop - two parts both placed by then - is stated as a
+further joint (``alsoConnectPorts:``, see :doc:`assy`), which ``pc qual test``
+checks.
+
+An element made of layers of several materials - a wall of concrete and
+insulation, an ``IfcMaterialLayerSet`` - is one part whose faces name no
+material; ``pc info`` lists its layers. Parts made of layers are
+`partcad/partcad#1059 <https://github.com/partcad/partcad/issues/1059>`_.
 
 .. _assembly-f3d-pvz:
 

@@ -1645,9 +1645,12 @@ at all).
   declaration's. So `pc info` lists the file's others under `UndeclaredPorts` (`Shape.undeclared_file_ports`),
   `pc import part` declares them by asking the reader for a part (`partPorts` on its `import:` declaration,
   `actions.part.import_part.file_ports`), and `pc import assembly` connects the parts with `connectPorts:`
-  (`actions.assembly.import_ports`), solving the turn of each connected-by port about its axis so that the
-  connection puts the part exactly where the file does -- IFC does not make two connected ports agree about it,
-  and `joint.FACING` does.
+  (`actions.assembly.import_ports`), every port declared as the file states it and what two connected ports
+  differ by written as the connection's `toParams` -- `turnZ` about their axis, which IFC does not make two
+  connected ports agree about and `joint.FACING` does, and `moveZ` along it, a gap -- so that the part lands
+  exactly where the file puts it; anything else falls back to `location:`, with a warning. `connectPorts:`
+  takes `toParams`/`withParams` of the six predefined parameters for that (`joint.Side.by_ports`). An element
+  made of layers (`IfcMaterialLayerSet`) names no material on its faces yet: partcad/partcad#1059.
 
   **A type named by its full path is resolved from the package that declared the object, not from the root.**
   `Context.get_project_from()`, not `get_project()`: a package's objects are created as part of loading it,

@@ -590,7 +590,8 @@ Object commands
   convert its format), ``assembly`` (import an assembly from a STEP, glTF, IFC or URDF file, creating the
   parts and an Assembly YAML file: a glTF file becomes a ``gltf`` part per mesh, in its materials' colours, an
   IFC file an ``ifc`` part per element, each declaring the ports the file gives it, connected by them where
-  the file connects them (``connectPorts:``, see :ref:`assembly-ifc`), and an AP242 file that states its
+  the file connects them (``connectPorts:``, turned and moved apart as the file has them with ``turnZ`` and
+  ``moveZ``, see :ref:`assembly-ifc`), and an AP242 file that states its
   mechanism becomes an assembly per link and a joint per pair, see :ref:`assembly_step_kinematics`), and
   ``scene`` (import an arrangement file -- a Gazebo world, an MJCF model -- creating the
   parts and an Assembly YAML scene). ``pc import scene -t`` names the format where the file's extension does

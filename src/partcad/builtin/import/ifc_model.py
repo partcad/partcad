@@ -391,7 +391,9 @@ def materials_of(element, scale):
 
     The names are distinct and in the order stated; the description is a name
     for one material, and for a set of them - layers, profiles, constituents, a
-    list - what each is, with a layer's thickness in millimetres.
+    list - what each is, with a layer's thickness in millimetres. A part has
+    one material, so a set of several is only described for now: parts made of
+    layers are partcad/partcad#1059, with IFC's layer sets as its reference case.
     """
     import ifcopenshell.util.element
 

@@ -19,6 +19,7 @@ from partcad_utils import assy_filter
 from . import cmf
 from . import joint as pc_joint
 from . import logging as pc_logging
+from . import motion as pc_motion
 from . import telemetry
 from .assembly import AssemblyChild
 from .assembly_connect import ConnectHow, _mating_between, check_stage_sequence
@@ -982,6 +983,12 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
             connect_with_port = connect.get("with", None)
             connect_to_name = connect.get("name", None)
             connect_to_port = connect.get("to", None)
+            # Where the two ports do not quite meet as they are: turned about
+            # their common axis ('turnZ'), apart along it ('moveZ'), or any of
+            # the six predefined parameters, read in the contact frame as a
+            # 'connect:''s are (see 'joint.Side.by_ports').
+            connect_to_params = self.port_params(connect, "toParams", name)
+            connect_with_params = self.port_params(connect, "withParams", name)
             location = None
         else:
             location = Location((0, 0, 0), (0, 0, 1), 0)
@@ -1607,6 +1614,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
                         source_iface_obj,
                         connect_to_params,
                         connect_with_params,
+                        by_ports="connectPorts" in node,
                     )
                     location = composition.location()
                     joint_problems = naming_problems + joint_problems
@@ -1714,6 +1722,40 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
     # an assembly is attached to it.
     IS_SCENE = False
 
+    # What a connection by ports alone may set in its 'toParams'/'withParams'.
+    PORT_PARAMS = tuple(pc_motion.PREDEFINED)
+
+    def port_params(self, connect, key, name):
+        """'connectPorts:''s 'toParams' or 'withParams': the predefined parameters it sets, each a number.
+
+        Anything else is said and left out: a connection by ports has no
+        interface to declare a parameter of another name, and a value that is
+        not a number positions nothing.
+        """
+        values = connect.get(key) if isinstance(connect, dict) else None
+        if values is None:
+            return None
+        if not isinstance(values, dict):
+            pc_logging.error(
+                "%s: %s: 'connectPorts: %s' is a mapping of parameters, ignoring: %r" % (self.name, name, key, values)
+            )
+            return None
+        kept = {}
+        for parameter, value in values.items():
+            if parameter not in self.PORT_PARAMS:
+                pc_logging.error(
+                    "%s: %s: 'connectPorts: %s' sets '%s', which a connection by ports does not have (it has %s); "
+                    "ignoring it" % (self.name, name, key, parameter, ", ".join(self.PORT_PARAMS))
+                )
+            elif isinstance(value, bool) or not isinstance(value, (int, float)):
+                pc_logging.error(
+                    "%s: %s: 'connectPorts: %s: %s' is a number, ignoring: %r"
+                    % (self.name, name, key, parameter, value)
+                )
+            else:
+                kept[parameter] = float(value)
+        return kept
+
     def compose_connection(
         self,
         connect,
@@ -1726,6 +1768,7 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         source_iface_obj,
         connect_to_params,
         connect_with_params,
+        by_ports=False,
     ):
         """One connection as '(composition, joint or None, problems)'.
 
@@ -1735,8 +1778,12 @@ class AssemblyFactoryAssy(AssemblyFactoryFile):
         declared and how the two interfaces' declarations combine.
         """
         connect = connect if isinstance(connect, dict) else {}
-        to_side = pc_joint.Side(pc_joint.TO, target_iface_obj, connect_to_params, target_port is not None)
-        with_side = pc_joint.Side(pc_joint.WITH, source_iface_obj, connect_with_params, source_port is not None)
+        to_side = pc_joint.Side(
+            pc_joint.TO, target_iface_obj, connect_to_params, target_port is not None, by_ports=by_ports
+        )
+        with_side = pc_joint.Side(
+            pc_joint.WITH, source_iface_obj, connect_with_params, source_port is not None, by_ports=by_ports
+        )
         mating = None
         if source_iface_obj is not None and target_iface_obj is not None:
             mating = _mating_between(source_iface_obj, target_iface_obj)

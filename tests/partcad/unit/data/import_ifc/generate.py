@@ -17,9 +17,10 @@ and say in the tests what changed. GlobalIds are made afresh each time.
     Y, a second pipe and a gate valve, each with two ports - the pipes and the
     bend in galvanised steel, the valve in polished brass - connected outlet to
     inlet three times. The valve's second port is connected to nothing. The
-    ports each meet face to face where the file connects them, and are turned
-    about the pipe differently on either side of a connection, as nothing in
-    IFC stops them being.
+    ports face each other where the file connects them, and are turned about
+    the pipe differently on either side of a connection, as nothing in IFC
+    stops them being; the valve is 3 mm on from the end of the pipe it is
+    connected to, a gasket's gap.
   * 'piping-ifc2x3.ifc': the same, in IFC2X3, whose pipe, bend and valve are a
     flow segment, a flow fitting and a flow controller, and whose ports are
     connected to their element rather than nested in it.
@@ -201,7 +202,9 @@ def piping(schema="IFC4", only=None):
         {"Inlet": ((0, 0, 0), (0, 0, -1), (0, 1, 0), "SINK"), "Outlet": ((0, 0, 500), (0, 0, 1), (1, 0, 0), "SOURCE")},
         predefined="RIGIDSEGMENT",
     )
-    # A valve: a body 150 long along its axis, with a box on top of it.
+    # A valve: a body 150 long along its axis, with a box on top of it, 3 mm
+    # on from where the pipe ends - the gasket between them, which nothing
+    # draws - and connected to it all the same.
     body_solid = f.createIfcExtrudedAreaSolid(
         f.createIfcCircleProfileDef("AREA", None, centred(f), 40.0),
         axis2(f, (0, 0, 0)),
@@ -218,7 +221,7 @@ def piping(schema="IFC4", only=None):
         "IfcValve",
         "Gate valve",
         [body_solid, bonnet],
-        matrix((1100, 600, 0), (0, 1, 0), (1, 0, 0)),
+        matrix((1100, 603, 0), (0, 1, 0), (1, 0, 0)),
         brass,
         gold,
         {"A": ((0, 0, 0), (0, 0, -1), (1, 0, 0), "SINK"), "B": ((0, 0, 150), (0, 0, 1), (0, 1, 0), "SOURCE")},

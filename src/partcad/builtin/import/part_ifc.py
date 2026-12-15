@@ -21,8 +21,8 @@ A part of this type is what the file shows:
     out of it - in millimetres, whatever the file measures in.
   * **In what.** Each face in the colour its style gives it, and made of the
     material the element is made of (an 'IfcMaterial', or a set of layers,
-    profiles or constituents of one material), stated under the 'ifc'
-    convention, by which a package's colour or material claims an IFC name
+    profiles or constituents of one material; an element of several is
+    partcad/partcad#1059), stated under the 'ifc' convention, by which a package's colour or material claims an IFC name
     ('ids: {ifc: Steel}').
   * **What it is, and where it connects.** What the file says of itself and of
     the element - its class and type, its description, the storey it is on,
@@ -149,6 +149,9 @@ def read(path, element=None):
             failed.append("%s (%s)" % (names[each], e))
             continue
         shape = _in_millimetres(ocp_serialize.shape_from_brep(built.geometry.brep_data.encode()))
+        # One material is each face's; an element of several - a wall's layers,
+        # an 'IfcMaterialLayerSet' - names none on its faces, and 'pc info'
+        # lists its layers: parts made of layers are partcad/partcad#1059.
         material_names, _ = ifc_model.materials_of(each, scale)
         pieces = _children(shape)
         piece_looks = _looks(model, built.geometry, material_names[0] if len(material_names) == 1 else None)

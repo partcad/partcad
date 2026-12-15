@@ -1,0 +1,19 @@
+name: piping
+description: The IFC project 'Piping demo'
+links:
+  - type: part
+    name: Pipe_A
+    part: piping/Pipe_A
+    location: [[0.0, 0.0, 0.0], [0.57735, 0.57735, 0.57735], 120.0]
+  - type: part
+    name: Elbow
+    part: piping/Elbow
+    connectPorts: {with: Inlet, name: Pipe_A, to: Outlet}
+  - type: part
+    name: Pipe_B
+    part: piping/Pipe_B
+    connectPorts: {with: Inlet, name: Elbow, to: Outlet, toParams: {turnZ: 90.0}}
+  - type: part
+    name: Gate_valve
+    part: piping/Gate_valve
+    connectPorts: {with: A, name: Pipe_B, to: Outlet, toParams: {moveZ: -3.0}}

@@ -499,11 +499,18 @@ class Side:
     could not be found, which is how it has always been.
     """
 
-    def __init__(self, name, interface, values, active):
+    def __init__(self, name, interface, values, active, by_ports=False):
         self.name = name
         self.interface = interface
         self.values = dict(values or {})
         self.active = active
+        # A connection by ports alone ('connectPorts:') has no interface on
+        # either side to declare the parameters its 'toParams'/'withParams'
+        # set, so the six predefined ones are its: 'turnZ' turns about the
+        # ports' common axis and 'moveZ' moves along it, in the contact frame,
+        # with no bounds - they position, and keep no freedom.
+        self.by_ports = by_ports
+        self._predefined = {}
         # Parameters this connection brought in because a 'motion:' implied a
         # degree of freedom no declared parameter is along. Addressable from
         # 'values' like a declared one, which is the point of having them.
@@ -526,7 +533,25 @@ class Side:
 
     def parameter(self, name):
         declared = self.declared().get(name)
-        return declared if declared is not None else self.synthesized.get(name)
+        if declared is not None:
+            return declared
+        synthesized = self.synthesized.get(name)
+        if synthesized is not None:
+            return synthesized
+        if self.by_ports and self.interface is None and name in pc_motion.PREDEFINED:
+            return self.predefined(name)
+        return None
+
+    def predefined(self, name):
+        """The predefined parameter 'name' ('moveX' to 'turnZ'), unbounded, as a connection by ports sets it."""
+        if name not in self._predefined:
+            kind, axis = pc_motion.PREDEFINED[name]
+            parameter = InterfaceParameter(
+                {"name": name, "type": kind, "dir": list(axis), "min": None, "max": None, "default": 0.0}
+            )
+            parameter.unbounded = True
+            self._predefined[name] = parameter
+        return self._predefined[name]
 
     def unique_name(self, base: str) -> str:
         name, suffix = base, 2
