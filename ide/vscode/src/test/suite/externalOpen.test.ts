@@ -58,8 +58,10 @@ suite('What `pc ide open` says', () => {
             layersDone: 1,
             fraction: 0.4,
             finished: false,
+            failed: false,
         });
         assert.strictEqual(stepOf(line), undefined);
+        assert.strictEqual(downloadOf(line.replace('"finished":false', '"failed":true'))?.failed, true);
         assert.strictEqual(downloadOf('{"step": "one"}'), undefined);
     });
 

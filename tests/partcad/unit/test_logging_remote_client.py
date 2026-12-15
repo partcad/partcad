@@ -23,6 +23,9 @@ import partcad_utils.logging_remote_client as remote_client
 
 def teardown_function():
     remote_client.fini()
+    # What plain mode counted for the actions these tests report on, which would
+    # otherwise mute the first report of the next test to use the same name.
+    pc_logging.forget_progress("Download", "img")
 
 
 def test_plain_log_event_written_to_stream():
@@ -218,3 +221,21 @@ def test_plain_mode_says_progress_every_tenth_of_the_way():
 
     said = re.findall(r"PROGRESS: Download: img: (\d+)%", buf.getvalue())
     assert said == ["2", "31", "100", "1"]
+
+
+def test_a_late_report_does_not_mute_the_next_action_of_the_same_name():
+    """A report can arrive just after its action ended; the next one starts from nothing all the same."""
+    buf = io.StringIO()
+    remote_client.init(want_ansi=False, stream=buf)
+
+    def event(kind, **extra):
+        remote_client.handle({"kind": kind, "op": "Download", "package": "img", "item": None, **extra})
+
+    event("action_start")
+    event("action_end")
+    event("action_progress", progress=1.0)  # late, for the action that ended
+    event("action_start")
+    event("action_progress", progress=0.2)
+    event("action_end")
+
+    assert re.findall(r"PROGRESS: Download: img: (\d+)%", buf.getvalue()) == ["100", "20"]

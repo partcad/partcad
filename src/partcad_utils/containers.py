@@ -261,6 +261,10 @@ class PullProgress:
     # From 0 to 1, and never back: what a progress bar shows.
     fraction: float = 0.0
     finished: bool = False
+    # The last report of a pull that stopped part of the way -- an error, or a
+    # name the registry does not have -- so that what shows the download ends
+    # it rather than leaving it open, without calling it done.
+    failed: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -271,6 +275,7 @@ class PullProgress:
             "layersDone": self.layers_done,
             "fraction": round(self.fraction, 4),
             "finished": self.finished,
+            "failed": self.failed,
         }
 
 
@@ -355,14 +360,17 @@ class _PullTracker:
         if weights:
             status.fraction = max(status.fraction, min(1.0, weighted / weights))
 
-    def snapshot(self, finished: bool = False) -> PullProgress:
+    def snapshot(self, finished: bool = False, failed: bool = False) -> PullProgress:
         status = replace(self.status)
         if finished:
             status.finished, status.fraction, status.layers_done = True, 1.0, status.layers
+        status.failed = failed
         return status
 
 
-def _pull_reporting(client, name: str, progress: Callable[[PullProgress], None]) -> None:
+def _pull_reporting(
+    client, name: str, progress: Callable[[PullProgress], None], clock: Callable[[], float] = time.monotonic
+) -> None:
     """Pull ``name``, telling ``progress`` how far it has got; raises with the daemon's own reason.
 
     The streaming API rather than `images.pull`, which reads the same stream to
@@ -371,19 +379,28 @@ def _pull_reporting(client, name: str, progress: Callable[[PullProgress], None])
 
     Said only once there is something to fetch: a pull of an image whose layers
     the daemon already has, or one refused at once, is not a download anybody
-    should be shown.
+    should be shown. One that stops after it has been said ends with a report
+    marked ``failed`` before the error goes on -- to the next name to try, which
+    may report nothing at all -- so that nothing is left showing it.
+
+    ``clock`` is what the spacing between reports is measured with.
     """
     tracker = _PullTracker(name)
     last = None
-    for event in client.api.pull(name, stream=True, decode=True):
-        if event.get("error"):
-            raise RuntimeError(str(event.get("error")).strip())
-        if not tracker.feed(event) or not tracker.status.layers:
-            continue
-        now = time.monotonic()
-        if last is None or now - last >= PULL_REPORT_SECONDS:
-            last = now
-            progress(tracker.snapshot())
+    try:
+        for event in client.api.pull(name, stream=True, decode=True):
+            if event.get("error"):
+                raise RuntimeError(str(event.get("error")).strip())
+            if not tracker.feed(event) or not tracker.status.layers:
+                continue
+            now = clock()
+            if last is None or now - last >= PULL_REPORT_SECONDS:
+                last = now
+                progress(tracker.snapshot())
+    except Exception:
+        if last is not None:
+            progress(tracker.snapshot(failed=True))
+        raise
     if last is not None:
         progress(tracker.snapshot(finished=True))
 

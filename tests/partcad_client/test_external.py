@@ -516,6 +516,34 @@ def test_progress_is_recorded_whether_or_not_anybody_is_listening(monkeypatch, s
     assert said == attempt.steps and said
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX quoting")
+def test_the_command_to_run_by_hand_survives_a_space_in_a_path(monkeypatch, spawned, tmp_path):
+    """Pasted into a shell, an unquoted path with a space is two arguments: a different command."""
+    (tmp_path / "partcad.yaml").write_text("name: test\n")
+    part = tmp_path / "my part.step"
+    part.write_text("ISO-10303-21;\n")
+    _installed(monkeypatch, "freecad")
+    spawned.returncode = 1
+    result = external.open_file(str(part), tool="freecad")
+    assert "'%s'" % part in result.detail
+
+
+def test_each_name_whose_download_starts_is_said(part, docker):
+    """The first name tried can fail part of the way; the next one is a download of its own."""
+    docker.pull_reports = [
+        _pulled("freecad/freecad:weekly-amd64", 0.3),
+        external.containers.PullProgress(image="freecad/freecad:weekly-amd64", fraction=0.3, failed=True),
+        _pulled("freecad/freecad:weekly", 1.0, True),
+    ]
+    attempt = external.OpenAttempt()
+    external.open_file(str(part), use_docker=True, image="freecad/freecad:weekly", attempt=attempt)
+    said = [step for step in attempt.steps if step.startswith("Downloading the image")]
+    assert said == [
+        "Downloading the image freecad/freecad:weekly-amd64 for FreeCAD; the first time takes a while...",
+        "Downloading the image freecad/freecad:weekly for FreeCAD; the first time takes a while...",
+    ]
+
+
 def test_a_local_application_that_fails_as_it_starts_is_not_taken_for_a_hand_off(monkeypatch, spawned, part):
     """A copy handing the file to another exits cleanly; one exiting unhappily at once most likely crashed."""
     _installed(monkeypatch, "freecad")

@@ -675,3 +675,36 @@ def test_the_old_name_still_answers_in_json_with_a_note_on_stderr(click_runner: 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["tool"] == "freecad"
     assert "'pc open' is deprecated: use 'pc ide open'." in result.stderr
+
+
+def test_json_keeps_stdout_to_the_object_even_without_no_ansi(
+    click_runner: Iterator[CliRunner], opened, monkeypatch
+) -> None:
+    """The ANSI renderer draws on stdout, and what is logged meanwhile -- here, or forwarded by the daemon -- with it."""
+    from partcad_utils import logging as pc_logging
+
+    def open_file(path, **kwargs):
+        pc_logging.info("logged while opening")
+        return opened.result
+
+    monkeypatch.setattr(external, "open_file", open_file)
+    result = click_runner.invoke(cli, ["ide", "open", "--json", "x.step"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["ok"] is True
+    assert "logged while opening" in result.stderr
+
+
+def test_a_download_that_failed_part_of_the_way_ends_its_action_without_reaching_100(
+    click_runner: Iterator[CliRunner], opened, marked
+) -> None:
+    from partcad_utils import containers
+
+    failed = containers.PullProgress(image="linuxserver/freecad:latest", fraction=0.4, failed=True)
+    opened.pulls = [_pull(0.4), failed, _pull(1.0, finished=True)]
+    _invoke(click_runner, "x.step")
+    # How far it got, and not a 100% it never reached.
+    assert [entry for entry in marked if entry[0] == "action_progress"] == [("action_progress", "Download", 0.4)]
+    kinds = [kind for kind, *_ in marked]
+    # The failed one ends; the report after it, about a download that finished
+    # with nothing shown, starts nothing.
+    assert kinds == ["process_start", "action_start", "action_progress", "action_end", "process_end"]

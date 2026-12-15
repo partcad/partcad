@@ -266,7 +266,12 @@ export function stoppedMessage(name: string, application: string, duringDownload
 
 /** The download of an application's image, on screen while it runs. */
 export interface ImageDownloadNotice extends vscode.Disposable {
-    /** Say how far it has got; the first report shows the notification, and the last one closes it. */
+    /**
+     * Say how far it has got; the first report shows the notification, and the
+     * last one -- finished, or failed -- closes it. A report about another image
+     * after that is another download, with a notification of its own: the name
+     * tried first can fail part of the way, and the next one start from nothing.
+     */
     update(download: ImageDownload): void;
     /** Whether a download is under way: begun, and not finished. */
     readonly active: boolean;
@@ -284,7 +289,7 @@ export interface ImageDownloadNotice extends vscode.Disposable {
  * whose download is over before it is first reported.
  */
 export function showImageDownload(application: string, onCancel: () => void): ImageDownloadNotice {
-    let state: 'idle' | 'active' | 'done' = 'idle';
+    let state: 'idle' | 'active' | 'done' | 'disposed' = 'idle';
     let latest: ImageDownload | undefined;
     let progress: vscode.Progress<{ message?: string; increment?: number }> | undefined;
     let close: (() => void) | undefined;
@@ -297,8 +302,8 @@ export function showImageDownload(application: string, onCancel: () => void): Im
         progress.report({ message: downloadMessage(latest), increment: percent > shown ? percent - shown : undefined });
         shown = Math.max(shown, percent);
     };
-    const finish = () => {
-        state = 'done';
+    const finish = (next: 'done' | 'disposed' = 'done') => {
+        state = next;
         close?.();
         close = undefined;
     };
@@ -307,11 +312,21 @@ export function showImageDownload(application: string, onCancel: () => void): Im
             return state === 'active';
         },
         update(download: ImageDownload) {
-            if (state === 'done') {
+            if (state === 'disposed' || (state === 'done' && download.image === latest?.image)) {
                 return;
             }
+            if (state === 'active' && download.image !== latest?.image) {
+                // A report about another image while this one shows: the one
+                // shown stopped without saying so.
+                finish();
+            }
+            if (state === 'done') {
+                state = 'idle';
+                progress = undefined;
+                shown = 0;
+            }
             latest = download;
-            if (download.finished) {
+            if (download.finished || download.failed) {
                 finish();
                 return;
             }
@@ -339,7 +354,7 @@ export function showImageDownload(application: string, onCancel: () => void): Im
                 },
             );
         },
-        dispose: finish,
+        dispose: () => finish('disposed'),
     };
 }
 

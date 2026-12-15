@@ -88,6 +88,8 @@ export interface ImageDownload {
     /** From 0 to 1, never going back. */
     fraction: number;
     finished: boolean;
+    /** The last report of a download that stopped part of the way: it is over, and not done. */
+    failed: boolean;
 }
 
 /** How much of standard error a failure keeps: its end, where the reason is. */
@@ -128,6 +130,7 @@ export function downloadOf(line: string): ImageDownload | undefined {
         layersDone: number(download.layersDone),
         fraction: Math.min(1, Math.max(0, number(download.fraction))),
         finished: download.finished === true,
+        failed: download.failed === true,
     };
 }
 

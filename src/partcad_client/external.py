@@ -66,6 +66,7 @@ import glob
 import hashlib
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 import time
@@ -806,6 +807,13 @@ def open_file(
     return result
 
 
+def shell_command(args: List[str]) -> str:
+    """``args`` as one line a person can paste into this machine's shell: quoted where a path has a space."""
+    if os.name == "nt":  # pragma: no cover - exercised only on Windows
+        return subprocess.list2cmdline(args)
+    return shlex.join(args)
+
+
 def _explain_exit(result: OpenResult, spec: Tool, elapsed: float) -> None:
     """Add to ``result.detail`` what the way a local application exited says.
 
@@ -820,7 +828,7 @@ def _explain_exit(result: OpenResult, spec: Tool, elapsed: float) -> None:
             result.detail += (
                 "\n%s exited with status %s after %.1f seconds, having changed nothing: it most likely failed "
                 "to start. Run it in a terminal to see what it says: %s"
-                % (spec.display_name, result.exit_code, elapsed, " ".join(result.command))
+                % (spec.display_name, result.exit_code, elapsed, shell_command(result.command))
             )
         else:
             result.detail += (
@@ -1352,11 +1360,16 @@ def _fetch_image(
     """
     began = []
     size = [0]
+    announced = []
 
     def report(status: containers.PullProgress) -> None:
         size[0] = status.total
         if not began:
             began.append(time.monotonic())
+        if status.image not in announced:
+            # Each name tried: when the first one's download fails part of the
+            # way, the next is a download of its own.
+            announced.append(status.image)
             say("Downloading the image %s for %s; the first time takes a while..." % (status.image, spec.display_name))
         if download is not None:
             download(status)

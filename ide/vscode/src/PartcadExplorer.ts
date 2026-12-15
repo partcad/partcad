@@ -299,7 +299,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
                             imageDownload.update(download);
                             if (starting) {
                                 progress.report({ message: `downloading the ${application} image first` });
-                            } else if (download.finished) {
+                            } else if (download.finished || download.failed) {
                                 progress.report({ message: `close ${application} to continue` });
                             }
                         },

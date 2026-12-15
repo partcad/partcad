@@ -91,6 +91,7 @@ import traceback
 import rich_click as click
 
 from partcad_utils import logging as pc_logging
+from partcad_utils import logging_remote_client
 from partcad_utils.workspace import determine_root_path
 
 from ...service import run
@@ -224,13 +225,26 @@ def cli(
         if as_json:
             click.echo(json.dumps({"download": status.to_dict()}), err=True)
             return
+        if downloading and downloading[0].package != status.image:
+            # The name tried before failed part of the way; this one is another download.
+            end_download()
         if not downloading:
+            if status.finished or status.failed:
+                return
             action = pc_logging.Action("Download", status.image)
             action.__enter__()
             downloading.append(action)
-        downloading[0].progress(1.0 if status.finished else status.fraction)
-        if status.finished:
+        if not status.failed:
+            downloading[0].progress(1.0 if status.finished else status.fraction)
+        if status.finished or status.failed:
             end_download()
+
+    if as_json:
+        # Standard output is the one JSON object. Run without --no-ansi, the
+        # renderer draws there, and what the daemon forwards for this command's
+        # own requests -- the context `open.tools` makes, a conversion -- would
+        # be drawn into the middle of it. So plain lines on stderr instead.
+        logging_remote_client.plain_from_here()
 
     attempt = external.OpenAttempt()
     # How it shows itself while it runs. Under --json, as JSON lines on stderr,
@@ -243,8 +257,8 @@ def cli(
     # lines, and a PROGRESS line every tenth of the download. A process the
     # daemon opens for this command's own requests -- a conversion, a context
     # -- is a line of the footer like an action (see
-    # `partcad_utils.logging_ansi_terminal`). Under --json nothing is drawn: the
-    # footer is written to stdout, which is the one JSON object's.
+    # `partcad_utils.logging_ansi_terminal`). Under --json there is no process
+    # and no footer: the log is plain lines on stderr (see above).
     with contextlib.ExitStack() as running:
         if not as_json:
             running.enter_context(pc_logging.Process("Open", path, tool))

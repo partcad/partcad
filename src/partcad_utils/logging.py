@@ -213,6 +213,10 @@ def default_process_end(self_ops, op: str, package: str, item: str = None):
 
 
 def default_action_start(self_ops, op: str, package: str, item: str | None = None):
+    # Counted afresh: a report that came in just after an action of the same
+    # name ended would otherwise leave the tenth it reached, and every report of
+    # this one below it would be taken for one already said.
+    forget_progress(op, package, item)
     if item is None:
         debug("Starting action: %s: %s" % (op, package))
     else:

@@ -196,6 +196,7 @@ suite('Editing an object in another application', () => {
             layersDone: 3,
             fraction: 0.4234,
             finished: false,
+            failed: false,
         };
         assert.strictEqual(downloadMessage(download), '42%, 312 of 740 MB, 3 of 9 layers');
         // Before any layer has said how big it is.
@@ -221,6 +222,7 @@ suite('Editing an object in another application', () => {
             layersDone: 0,
             fraction: 0.5,
             finished: false,
+            failed: false,
         };
         const notice = showImageDownload('FreeCAD', () => undefined);
         assert.strictEqual(notice.active, false);
@@ -234,6 +236,34 @@ suite('Editing an object in another application', () => {
         notice.dispose();
     });
 
+    test('a download that failed part of the way ends its notice, and the next name starts its own', () => {
+        const first = {
+            image: 'linuxserver/freecad:latest-amd64',
+            downloaded: 1,
+            total: 2,
+            layers: 1,
+            layersDone: 0,
+            fraction: 0.5,
+            finished: false,
+            failed: false,
+        };
+        const notice = showImageDownload('FreeCAD', () => undefined);
+        notice.update(first);
+        notice.update({ ...first, failed: true });
+        assert.strictEqual(notice.active, false);
+        // The same image again is the one that ended: nothing to show.
+        notice.update(first);
+        assert.strictEqual(notice.active, false);
+        // Another image is another download.
+        notice.update({ ...first, image: 'linuxserver/freecad:latest', fraction: 0.1 });
+        assert.strictEqual(notice.active, true);
+        notice.dispose();
+        assert.strictEqual(notice.active, false);
+        // And nothing after the end of the open brings one back.
+        notice.update({ ...first, image: 'yet/another:1' });
+        assert.strictEqual(notice.active, false);
+    });
+
     test('a download over before it was first reported shows nothing', () => {
         const notice = showImageDownload('FreeCAD', () => undefined);
         notice.update({
@@ -244,6 +274,7 @@ suite('Editing an object in another application', () => {
             layersDone: 0,
             fraction: 1,
             finished: true,
+            failed: false,
         });
         assert.strictEqual(notice.active, false);
         notice.dispose();

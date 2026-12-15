@@ -758,13 +758,46 @@ def test_a_watched_pull_says_how_far_it_has_got_and_then_that_it_is_done(daemon,
 
 
 def test_reports_are_spaced_out_but_the_end_is_always_said(daemon):
-    """A pull streams an event per chunk; an editor wants a bar, not a flood."""
+    """A pull streams an event per chunk; an editor wants a bar, not a flood.
+
+    On a clock of the test's own, so that a worker paused between two events
+    cannot make it report one more time than the spacing says.
+    """
     daemon.local_images = set()
     _streaming(daemon, PULL)
+    # One reading per event about a layer to fetch, of which PULL has twelve.
+    readings = iter([0.0, 0.1, 0.2, 0.49, 0.5, 0.6, 0.99, 1.0, 1.2, 1.4, 1.5, 1.6])
     seen = []
-    containers.ensure_image(IMAGE, client=daemon, progress=seen.append)
-    assert len(seen) == 2
-    assert seen[-1].finished
+    containers._pull_reporting(daemon, IMAGE, seen.append, clock=lambda: next(readings))
+    # The first, then each at or past half a second since the last one said --
+    # 0.49 is not, 0.5 is -- and the end.
+    assert len(seen) == 5
+    assert [status.finished for status in seen] == [False, False, False, False, True]
+
+
+def test_a_pull_that_stops_part_of_the_way_ends_its_reports_without_calling_them_done(daemon, monkeypatch):
+    """The next name tried may report nothing at all, which would leave the first one's download showing."""
+    daemon.local_images = set()
+    # Two names to try whatever this machine is: the one with an architecture first.
+    monkeypatch.setattr(containers.docker_image, "candidates", lambda image, machine=None: [image + "-amd64", image])
+
+    def pull(name, stream=False, decode=False):
+        if name != IMAGE:
+            yield _layer("small", "Pulling fs layer")
+            yield _layer("small", "Downloading", 10, 100)
+            raise RuntimeError("connection reset by peer")
+        daemon.local_images.add(name)
+        yield _layer("small", "Already exists")
+
+    daemon.api.pull = pull
+    seen = []
+
+    reference = containers.ensure_image(IMAGE, client=daemon, progress=seen.append)
+
+    assert reference == IMAGE
+    assert seen[-1].failed and not seen[-1].finished
+    assert seen[-1].image == IMAGE + "-amd64"
+    assert not any(status.finished for status in seen)
 
 
 def test_an_image_already_here_is_not_reported_as_a_download(daemon):

@@ -144,3 +144,12 @@ def test_waiting_for_a_renderer_that_has_stopped_drawing_gives_up():
         mock.patch.object(logging_ansi_terminal, "listener", object()),
     ):
         logging_ansi_terminal.drain(seconds=0.1)
+
+
+def test_a_late_report_does_not_mute_the_next_action_of_the_same_name(said):
+    with pc_logging.Action("Download", "img"):
+        pass
+    pc_logging.default_action_progress(pc_logging.ops, "Download", "img", None, 1.0)  # late
+    with pc_logging.Action("Download", "img") as action:
+        action.progress(0.2)
+    assert said() == ["PROGRESS: Download: img: 100%", "PROGRESS: Download: img: 20%"]
