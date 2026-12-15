@@ -93,12 +93,15 @@ def test_the_type_is_required():
 
 @pytest.mark.parametrize("command", [["cae", "export"], ["qual", "sim", "export"]])
 @pytest.mark.parametrize("kind", ["../x", "a/b", ".", "..", "x\ny", "c:x"])
-def test_a_type_that_is_no_name_is_refused_before_the_daemon_is_asked(answered, command, kind):
+def test_a_type_that_is_no_name_is_refused_before_the_daemon_is_asked(answered, command, kind, tmp_path, monkeypatch):
+    # In a directory of the test's own: were the refusal to regress, the answer would be written here (Q11).
+    monkeypatch.chdir(tmp_path)
     result = _invoke(*command, "-t", kind, ":b")
 
     assert result.exit_code == 2, result.output
     assert "is no type of a kept file" in _said(result)
     assert answered.calls == []
+    assert os.listdir(tmp_path) == []
 
 
 def test_a_directory_kept_whole_and_base64_from_a_daemon_with_no_attachments_are_written_as_bytes(answered, tmp_path):

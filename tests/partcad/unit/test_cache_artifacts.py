@@ -516,6 +516,8 @@ def analysed(tmp_path, monkeypatch):
     (root / "bracket.step").write_text("ISO-10303-21; bracket")
     ctx = pc.Context(str(root))
     monkeypatch.setattr(ctx.user_config, "cae_fea_implementation", "//cae-cache:fea")
+    # The records under a state directory of the test's own: '~/.partcad/analyze' gained a dozen a run (Q11).
+    monkeypatch.setattr(ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
     ctx.cache_artifacts = _cache(tmp_path)
 
     part = ctx.get_part("//cae-cache:bracket")

@@ -90,6 +90,8 @@ def ctx(tmp_path):
     shutil.copy(BOX, tmp_path / "box.brep")
     config = pc.UserConfig()
     config.cache_bypass = True
+    # A state directory of the test's own, never the user's '~/.partcad'.
+    config.internal_state_dir = str(tmp_path / "state")
     return pc.Context(str(tmp_path), user_config=config)
 
 
@@ -159,6 +161,10 @@ qual:
     path: keep.py
     subtype: other
     format: dxf
+  reads_png:
+    path: keep.py
+    subtype: other
+    format: png
 parts:
   box:
     type: brep
@@ -169,6 +175,8 @@ parts:
           path: :reads_svg
         dxf:
           path: :reads_dxf
+        png:
+          path: :reads_png
 """
 
 
@@ -187,6 +195,7 @@ def test_a_plugin_that_reads_a_drawing_is_handed_the_export_and_no_credit_line(t
     shutil.copy(BOX, tmp_path / "box.brep")
     config = pc.UserConfig()
     config.cache_bypass = True
+    config.internal_state_dir = str(tmp_path / "state")
     context = pc.Context(str(tmp_path), user_config=config)
 
     results = _other(context, "box")
@@ -238,3 +247,39 @@ def test_a_link_left_in_place_of_a_run_directory_is_removed_and_not_written_thro
     assert os.listdir(victim) == ["precious"]
     assert not os.path.islink(where) and os.path.isfile(os.path.join(where, "seen.txt"))
     assert "its run directory had been replaced by a link or a file, which was removed and not followed" in caplog.text
+
+
+@pytest.mark.slow
+@pytest.mark.cad
+def test_d2_a_plugin_that_reads_a_picture_is_handed_it_without_the_credit_line(tmp_path):
+    """A picture is a render, which carries the line unless it is told not to: the plugin's export tells it.
+
+    The survivor D2 of the review of stage 3 part A: an SVG or a DXF is handed as the export, which carries no
+    line whatever the request says, so only a picture shows whether the plugin's request says no.
+    """
+    from PIL import Image
+
+    from partcad import output
+    from partcad.qual import plugin
+
+    (tmp_path / "partcad.yaml").write_text(DRAWING_PACKAGE)
+    (tmp_path / "keep.py").write_text(KEEPING)
+    shutil.copy(BOX, tmp_path / "box.brep")
+    config = pc.UserConfig()
+    config.cache_bypass = True
+    config.internal_state_dir = str(tmp_path / "state")
+    context = pc.Context(str(tmp_path), user_config=config)
+
+    results = _other(context, "box")
+    assert results["png"].status == report.PASSED, results["png"].doc
+    handed = os.path.join(plugin.run_directory(context, context.get_part("//:box"), "png"), "handed.png")
+    plain, credited = str(tmp_path / "plain.png"), str(tmp_path / "credited.png")
+    part = context.get_part("//:box")
+    asyncio.run(part.render_async(context, "png", filepath=plain, verb=output.RENDER, **{output.CREDIT_KEY: False}))
+    asyncio.run(part.render_async(context, "png", filepath=credited, verb=output.RENDER))
+
+    def pixels(path):
+        return list(Image.open(path).convert("RGBA").getdata())
+
+    assert pixels(handed) == pixels(plain)
+    assert pixels(handed) != pixels(credited)

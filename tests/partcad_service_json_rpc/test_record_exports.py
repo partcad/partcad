@@ -650,6 +650,8 @@ def test_a_record_too_large_for_the_cache_keeps_the_analysis_cached_and_says_so(
     # The analysis itself is the cache's answer from now on ...
     again = operations.cae_analyze(session, analyse)
     assert fake.runs == ["fea"] and again["analyses"][0]["findings"]
+    # With what it kept said: the manifest is essential, cached with the model (the survivor A4).
+    assert again["analyses"][0]["kept"] == ["case", "inp"]
     # ... and an export of what it kept, which the cache does not hold, runs it.
     answer = _export(session, format="inp", scenario="loaded")
     assert fake.runs == ["fea", "fea"]
