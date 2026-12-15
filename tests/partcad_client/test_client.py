@@ -978,14 +978,15 @@ def test_pc_ended_by_a_signal_tells_the_service_first_and_ends_by_it(socket_dir,
             conn.close()
 
     threading.Thread(target=serve, daemon=True).start()
-    script = (
+    script = _CHILD_CHECK + (
         "import socket, sys\n"
         "from partcad_client.client import DaemonClient\n"
         "s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.connect(sys.argv[1])\n"
         "f = s.makefile('rwb')\n"
         "DaemonClient(f, f, timeout=0).call('slow', {})\n"
     )
-    child = subprocess.Popen([sys.executable, "-c", script, path])
+    environment, source = _under_test()
+    child = subprocess.Popen([sys.executable, "-c", script, path, source], env=environment)
     try:
         assert asked.wait(30)
         child.send_signal(getattr(signal, name))
@@ -1000,7 +1001,29 @@ def test_pc_ended_by_a_signal_tells_the_service_first_and_ends_by_it(socket_dir,
     assert cancel["params"] == {"id": slow["id"]}
 
 
-_SIGNALLED_IN_A_WRITE = r"""
+def _under_test():
+    """'(environment, directory)' for a child that has to run the 'partcad_client' this test imported, and no other.
+
+    A child started with '-c' finds 'partcad_client' wherever the interpreter's
+    path does - an installation of another checkout, as often as not - and a
+    test of that proves nothing about this one. So it is handed the directory
+    this one was imported from, first on its path, and checks it got it.
+    """
+    source = os.path.dirname(os.path.dirname(os.path.abspath(client_module.__file__)))
+    environment = dict(os.environ)
+    environment["PYTHONPATH"] = os.pathsep.join([source] + [p for p in [environment.get("PYTHONPATH")] if p])
+    return environment, source
+
+
+# The first lines of every child: the 'partcad_client' under test, or exit 3.
+_CHILD_CHECK = (
+    "import os, sys\n"
+    "import partcad_client\n"
+    "if os.path.dirname(os.path.dirname(os.path.abspath(partcad_client.__file__))) != sys.argv[-1]:\n"
+    "    sys.exit(3)\n"
+)
+
+_SIGNALLED_IN_A_WRITE = _CHILD_CHECK + r"""
 import io, os, signal, socket, sys
 from partcad_client.client import DaemonClient
 
@@ -1063,7 +1086,10 @@ def test_a_signal_in_the_middle_of_writing_a_request_has_it_sent_once_and_then_c
             done.set()
 
     threading.Thread(target=serve, daemon=True).start()
-    child = subprocess.Popen([sys.executable, "-c", _SIGNALLED_IN_A_WRITE, path, name], stderr=subprocess.PIPE)
+    environment, source = _under_test()
+    child = subprocess.Popen(
+        [sys.executable, "-c", _SIGNALLED_IN_A_WRITE, path, name, source], stderr=subprocess.PIPE, env=environment
+    )
     try:
         _, err = child.communicate(timeout=60)
         assert done.wait(30)
