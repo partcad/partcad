@@ -34,10 +34,18 @@ Nothing here builds geometry: that is the part type's, in 'part_ifc.py'.
 """
 
 import math
+import os
 import re
+import tempfile
 
 # Millimetres in a metre: IfcOpenShell builds geometry in metres.
 MM_PER_M = 1000.0
+
+# What a file's header may name its schema as, and what IfcOpenShell reads that schema as.
+SCHEMA_ALIASES = {"IFC4X3": "IFC4X3_ADD2"}
+
+# Where a file's header names its schema: the first of 'FILE_SCHEMA((...))'.
+_FILE_SCHEMA = re.compile(rb"FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'")
 
 # How many digits a placement is rounded to: a micrometre at millimetre scale.
 PRECISION = 6
@@ -74,10 +82,31 @@ def unique(names):
 
 
 def open_model(path):
-    """The IFC file at 'path', read."""
+    """The IFC file at 'path', read: in the schema its header names, or in the one IfcOpenShell knows that one as.
+
+    IFC 4.3 was published as 'IFC4X3_ADD2', which is the identifier
+    IfcOpenShell reads it under, and some exporters write a header that says
+    plain 'IFC4X3' ('SCHEMA_ALIASES'). Such a file is read from a copy whose
+    header says 'IFC4X3_ADD2' - as IfcOpenShell opens a zipped model, from a
+    copy in a temporary directory, which it reads whole before the copy goes.
+    """
     import ifcopenshell
 
-    return ifcopenshell.open(path)
+    try:
+        return ifcopenshell.open(path)
+    except ifcopenshell.SchemaError:
+        with open(path, "rb") as f:
+            data = f.read()
+        header_end = data.find(b"DATA;")
+        found = _FILE_SCHEMA.search(data, 0, header_end if header_end >= 0 else len(data))
+        alias = SCHEMA_ALIASES.get(found.group(1).decode("ascii", "replace").upper()) if found else None
+        if alias is None:
+            raise
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        copy = os.path.join(folder, "model.ifc")
+        with open(copy, "wb") as f:
+            f.write(data[: found.start(1)] + alias.encode("ascii") + data[found.end(1) :])
+        return ifcopenshell.open(copy)
 
 
 def length_scale(model):

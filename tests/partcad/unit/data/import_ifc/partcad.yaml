@@ -4,7 +4,8 @@ desc: |
 
   'piping.ifc' is a pipe, a 90 degree bend, a second pipe and a gate valve,
   each with two ports, connected outlet to inlet three times; 'piping-ifc2x3.ifc'
-  is the same in IFC2X3. 'valve.ifc' is the valve alone, at the origin.
+  is the same in IFC2X3, and 'piping-ifc4x3.ifc' in IFC 4.3, with a header that
+  says plain 'IFC4X3'. 'valve.ifc' is the valve alone, at the origin.
   'building.ifc' is a wall of two layers with a window opening cut into it,
   away from the origin and turned, and two columns of one type, in metres.
   All are written by 'generate.py'.
@@ -32,6 +33,9 @@ parts:
   piping_ifc2x3:
     type: ifc
     path: piping-ifc2x3.ifc
+  piping_ifc4x3:
+    type: ifc
+    path: piping-ifc4x3.ifc
   # One element of it, at its own origin.
   elbow:
     type: ifc

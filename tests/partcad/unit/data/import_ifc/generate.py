@@ -24,6 +24,9 @@ and say in the tests what changed. GlobalIds are made afresh each time.
   * 'piping-ifc2x3.ifc': the same, in IFC2X3, whose pipe, bend and valve are a
     flow segment, a flow fitting and a flow controller, and whose ports are
     connected to their element rather than nested in it.
+  * 'piping-ifc4x3.ifc': the same, in IFC 4.3, with a header that says plain
+    'IFC4X3', as some exporters write it, rather than 'IFC4X3_ADD2', the
+    schema IFC 4.3 was published as and the one IfcOpenShell knows.
   * 'valve.ifc': the valve alone, at the origin: what a manufacturer publishes.
   * 'building.ifc' (IFC4, in metres): a wall of two layers with a window
     opening cut into it, placed away from the origin and turned, and two
@@ -282,17 +285,36 @@ def building():
     return f
 
 
+# The schema a file's header names where that is not the one it was written in.
+SAYS_SCHEMA = {"piping-ifc4x3.ifc": "IFC4X3"}
+
+
+def write(folder, name, model):
+    """Write 'model' to 'folder' as 'name', its header naming the schema 'SAYS_SCHEMA' gives it, if any."""
+    model.header.file_name.name = name
+    path = os.path.join(folder, name)
+    model.write(path)
+    says = SAYS_SCHEMA.get(name)
+    if says:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        written = "FILE_SCHEMA(('%s'))" % model.schema_identifier
+        assert text.count(written) == 1, written
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(text.replace(written, "FILE_SCHEMA(('%s'))" % says))
+    print("written", name)
+
+
 def main(folder=HERE):
     written = {
         "piping.ifc": piping(),
         "piping-ifc2x3.ifc": piping("IFC2X3"),
+        "piping-ifc4x3.ifc": piping("IFC4X3_ADD2"),
         "valve.ifc": piping(only="Gate valve"),
         "building.ifc": building(),
     }
     for name, model in written.items():
-        model.header.file_name.name = name
-        model.write(os.path.join(folder, name))
-        print("written", name)
+        write(folder, name, model)
 
 
 if __name__ == "__main__":

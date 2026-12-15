@@ -786,7 +786,9 @@ file (ISO 16739, the Industry Foundation Classes) - how buildings and plants are
 exchanged, as the elements they are made of: a wall, a slab, a beam, a pipe
 segment, a fitting, a valve, a duct. IFC2X3, IFC4 and IFC4X3 are read, with
 `IfcOpenShell <https://ifcopenshell.org>`_, which the type installs into the
-sandbox that builds the part and nowhere else. What is read:
+sandbox that builds the part and nowhere else. IFC 4.3 is read whether a file's
+header names it ``IFC4X3_ADD2``, as it was published, or plain ``IFC4X3``, as
+some exporters write it. What is read:
 
 - **What.** Every element of the file that is a thing of its own, where the file
   places it. An opening or a projection is part of the element it is cut into or

@@ -179,6 +179,7 @@ def test_names_are_ones_an_object_and_a_port_can_have_and_are_told_apart():
     [
         ("piping.ifc", "its model holds several elements"),
         ("piping-ifc2x3.ifc", "its model holds several elements"),
+        ("piping-ifc4x3.ifc", "its model holds several elements"),
         ("building.ifc", "its model holds several elements"),
         # One element: what a manufacturer publishes is a part.
         ("valve.ifc", None),
@@ -812,6 +813,32 @@ def test_a_file_that_cannot_say_more_of_itself_says_its_schema(openshell, monkey
     assert ifc_model.file_facts(Unsaid()) == {"Schema": "IFC4"}
 
 
+def test_a_file_that_says_plain_ifc4x3_is_read_in_the_schema_ifc_4_3_was_published_as(openshell, import_ifc, tmp_path):
+    source = os.path.join(DATA, "piping-ifc4x3.ifc")
+    with open(source, encoding="utf-8") as f:
+        text = f.read()
+    assert "FILE_SCHEMA(('IFC4X3'));" in text
+    with pytest.raises(openshell.SchemaError):
+        openshell.open(source)
+    model = ifc_model.open_model(source)
+    assert (model.schema, model.schema_identifier) == ("IFC4X3", "IFC4X3_ADD2")
+    assert [element.Name for element in ifc_model.physical_elements(model)] == [
+        "Pipe A",
+        "Elbow",
+        "Pipe B",
+        "Gate valve",
+    ]
+    read = import_ifc.read(source, str(tmp_path / "parts"))
+    assert read["info"]["IFC"]["Schema"] == "IFC4X3" and len(read["connections"]) == 3
+    # Each element's own file is in the schema it was read in, under the name IfcOpenShell knows.
+    assert ifc_model.open_model(read["root"]["links"][0]["part_file"]).schema_identifier == "IFC4X3_ADD2"
+    # A schema it knows by no other name is refused, as IfcOpenShell refuses it.
+    unknown = tmp_path / "ifc5.ifc"
+    unknown.write_text(text.replace("FILE_SCHEMA(('IFC4X3'));", "FILE_SCHEMA(('IFC5'));"), encoding="utf-8")
+    with pytest.raises(openshell.SchemaError):
+        ifc_model.open_model(str(unknown))
+
+
 def test_the_elements_of_a_model_are_the_things_of_their_own_with_a_shape(openshell):
     piping = _open("piping.ifc")
     names = [element.Name for element in ifc_model.physical_elements(piping)]
@@ -1295,10 +1322,14 @@ def test_an_element_that_cannot_be_built_is_left_out_and_said(part_ifc, monkeypa
             raise RuntimeError("no geometry")
         return create_shape(settings, element)
 
+    whole = _volume(part_ifc.read(os.path.join(DATA, "piping.ifc"))[0])
+    pipe_b = _volume(part_ifc.read(os.path.join(DATA, "piping.ifc"), element="Pipe B")[0])
     monkeypatch.setattr(ifcopenshell.geom, "create_shape", but_pipe_b)
     shape, _, sections, ports = part_ifc.read(os.path.join(DATA, "piping.ifc"))
     assert "ifc: 1 element(s) could not be built: Pipe_B (no geometry)" in capsys.readouterr().err
-    # Left out of the shape, and still described: it is in the file.
+    # Left out of the shape - it alone, and what is built after it is kept -
+    # and still described: it is in the file.
+    assert _volume(shape) == pytest.approx(whole - pipe_b, rel=1e-9)
     assert sections["IfcElements"]["Count"] == 4 and "Pipe_B/Inlet" in ports
 
     def nothing(*_args):
@@ -1377,9 +1408,14 @@ def test_one_element_of_a_file_is_a_part_at_its_own_origin(ctx):
 
 
 @pytest.mark.slow
-def test_a_whole_file_is_where_the_file_places_it_in_ifc4_and_in_ifc2x3(ctx):
+def test_a_whole_file_is_where_the_file_places_it_in_ifc4_ifc2x3_and_ifc4x3(ctx):
     ifc4, ifc2x3 = _metadata(ctx, ":piping"), _metadata(ctx, ":piping_ifc2x3")
     assert _box(ifc4) == pytest.approx(_box(ifc2x3), abs=1e-3)
+    # A header that says plain 'IFC4X3' is read as IFC 4.3 was published.
+    ifc4x3 = _metadata(ctx, ":piping_ifc4x3")
+    assert _box(ifc4x3) == pytest.approx(_box(ifc4), abs=1e-3)
+    assert ifc4x3[shape_envelope.METADATA_SECTIONS]["IFC"]["Schema"] == "IFC4X3"
+    assert set(ifc4x3[shape_envelope.METADATA_PORTS]) == set(ifc4[shape_envelope.METADATA_PORTS])
     # Up to the far end of the valve, 3 mm on from the second pipe.
     assert _box(ifc4)[3:5] == pytest.approx([1140.711, 753.0], abs=1e-3)
     ports = ifc4[shape_envelope.METADATA_PORTS]
@@ -1591,14 +1627,14 @@ def test_a_reader_that_does_not_say_plainly_that_it_states_ports_is_not_asked_fo
     from partcad import output
     from partcad.actions.part.import_part import file_ports
 
-    def asked(_request):
-        raise AssertionError("a reader that does not say it states ports is not asked for them")
-
-    _reader(monkeypatch, asked)
+    # Recorded rather than refused: 'file_ports' says, and carries on past, what a reader raises.
+    asked = []
+    _reader(monkeypatch, lambda request: asked.append(request) or {"root": {"ports": {"A": [[0, 0, 0], [0, 0, 1], 0]}}})
     unsure = types.SimpleNamespace(config={output.PART_PORTS_KEY: "sometimes"})
     monkeypatch.setattr(output, "import_declaration", lambda *_args: unsure)
     project = pc.Context(str(package)).get_project("//")
     assert file_ports(project, "ifc", os.path.join(DATA, "valve.ifc")) == {}
+    assert asked == []
 
 
 def test_a_reader_that_dies_is_said_to_have_failed(package, monkeypatch, caplog):
@@ -1675,7 +1711,7 @@ def test_pc_import_part_refuses_a_file_of_several_elements_without_compound(pack
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", ["piping.ifc", "piping-ifc2x3.ifc"])
+@pytest.mark.parametrize("name", ["piping.ifc", "piping-ifc2x3.ifc", "piping-ifc4x3.ifc"])
 def test_pc_import_assembly_connects_the_parts_by_the_ports_the_file_connects(package, name):
     from partcad.actions.assembly import import_assy_action
 
