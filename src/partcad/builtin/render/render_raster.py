@@ -397,22 +397,30 @@ class Shaded:
         self.scene = raster_scene.Scene(
             groups, max(self.width, self.height), warnings, raster_scene.Lighting.of(self.lighting)
         )
+        self.camera = self.camera_for(self.scene.sphere)
+        return self
+
+    def camera_for(self, sphere):
+        """The camera these fields stand for, framed on a sphere of radius 'sphere' about the middle of what is drawn.
+
+        What 'build' aims at the object's scene, and 'render_result.py' at a
+        result's mesh, which is no 'Scene' but is framed and looked at alike.
+        """
+        raster_scene = self.raster_scene
         aspect = self.width / float(self.height)
-        sphere = self.scene.sphere
         # The light is seen from where a perspective camera would stand, and a
         # camera with perspective comes nearer to zoom in; one without makes the
         # object larger on the picture instead, from where it stands.
         distance = raster_scene.frame_distance(sphere, aspect, self.perspective or raster_scene.FOV, self.margin)
         if self.perspective:
             distance /= self.zoom
-        self.camera = raster_scene.Camera(
+        return raster_scene.Camera(
             direction=self.origin,
             up=self.up,
             distance=distance,
             fov=self.perspective,
             height=raster_scene.frame_height(sphere, aspect, self.margin) / self.zoom,
         )
-        return self
 
     @property
     def line_width(self):

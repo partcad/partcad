@@ -1832,3 +1832,70 @@ def _draw_lines(image, zbuffer, scene, basis, eye, width, height, camera, near, 
             if zbuffer is not None:
                 visible = z[inside] <= zbuffer[pixel] * (1.0 + LINE_BIAS)
             image[pixel[visible]] = color[inside][visible]
+
+
+# --------------------------------------------------------------------------- #
+# Unlit: a mesh whose colours are the answer                                  #
+# --------------------------------------------------------------------------- #
+
+
+class ColouredMesh:
+    """A triangle mesh with a colour at every point, drawn as it is coloured: what a result of an analysis is.
+
+    'points' (n, 3), 'corners' (m, 3) indices into them, three per triangle,
+    and 'colours' (n, 3) the sRGB bytes of each point. Centred on the middle of
+    its box, as a 'Scene' is, and with the sphere around that box that the
+    camera is framed on ('frame_distance').
+    """
+
+    def __init__(self, points, corners, colours):
+        points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+        if not len(points):
+            raise ValueError("There is nothing to draw: the mesh has no points")
+        low, high = points.min(axis=0), points.max(axis=0)
+        size = high - low
+        self.center = (low + high) / 2.0
+        self.points = points - self.center
+        self.corners = np.asarray(corners, dtype=np.int64).reshape(-1, 3)
+        self.colours = np.asarray(colours, dtype=np.float32).reshape(-1, 3)
+        self.radius = float(np.max(size)) / 2.0 or 1.0
+        self.sphere = float(np.linalg.norm(size)) / 2.0 or 1.0
+
+
+def draw_unlit(mesh, camera, turn, width, height, background=(0xFF, 0xFF, 0xFF), supersample=1):
+    """A picture of 'mesh', turned by 'turn', in its own colours: (height, width, 3) sRGB bytes.
+
+    Nothing lights it, and nothing is tone mapped: every pixel of a triangle is
+    its corners' colours blended across it as it is seen in depth (see
+    'Planes.weights'), as the bytes the colours are given in - so a pixel
+    inside a face is the colour the mesh gives the point under it, from
+    whichever side and whatever the viewpoint. Both sides of every triangle are
+    drawn. 'supersample' draws it that many times larger each way and averages
+    down, which smooths the edges and leaves a pixel wholly inside a face of one
+    colour that colour exactly.
+    """
+    ss = max(1, int(supersample))
+    big_w, big_h = int(width) * ss, int(height) * ss
+    basis, eye = camera.turned(turn)
+    near = mesh.radius / 100.0
+    image = np.empty((big_w * big_h, 3), dtype=np.uint8)
+    image[:] = np.asarray(background, dtype=np.uint8)
+    zbuffer = np.empty(big_w * big_h, dtype=np.float32)
+    owner = np.empty(big_w * big_h, dtype=np.int32)
+    if len(mesh.corners):
+        sx, sy, depth = _project(mesh.points, basis, eye, big_w, big_h, camera)
+        corners = mesh.corners
+        planes = Planes(sx[corners], sy[corners], depth[corners], camera.perspective)
+        rasterize(sx[corners], sy[corners], planes, big_w, big_h, near, zbuffer, owner)
+        covered, colors = _shade(owner, planes, big_w, mesh.colours[corners])
+        image[covered] = np.clip(np.rint(colors), 0, 255).astype(np.uint8)
+    frame = image.reshape(big_h, big_w, 3)
+    if ss == 1:
+        return frame.copy()
+    total = np.zeros((int(height), int(width), 3), dtype=np.uint32)
+    for row in range(ss):
+        for column in range(ss):
+            total += frame[row::ss, column::ss]
+    total += (ss * ss) // 2
+    total //= ss * ss
+    return total.astype(np.uint8)

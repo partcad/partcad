@@ -637,6 +637,245 @@ render:
 # No credit line: an export carries none. And no 'reads': an export is written
 # from the object, not from where somebody stood to look at it - the viewpoint
 # is the type's own, or the one the kind of object has.
+# The file types of what a run leaves (docs/design/export-and-render.md, 8):
+# nested under the domain's own section, and layered as a design's are - this
+# package, the package whose solver or plugin ran (its 'cae: render:', then its
+# implementation's own 'render:'), a '<package>:<type>', the options package,
+# the object's package and the object (each lending the view its own 'render:'
+# entry of the type says, then its 'cae: render:'), the scenario's or the
+# simulation's 'render:', and the command line (see 'partcad.record_render').
+# Drawn from the record, never by running the solver or the simulator again.
+cae:
+  render:
+    # A picture of the result, its colours the solver's and unlit - a pixel
+    # inside a face is the colour of the value there, whatever the viewpoint -
+    # with the legend beside it: what it is of, whether the test failed and
+    # whether the material did, and the scale ('render_result.py').
+    png:
+      desc: A picture of an analysis's result, in its own colours, with its legend.
+      nickname: PNG
+      reads: [camera, size, background, credit, legend]
+      path: render_result.py
+      extension: png
+      pythonRequirements:
+        - pillow==12.2.0
+      output_format: png
+      size: 1280x960
+      background: "#FFFFFF"
+      antialias: 2
+      legend: true
+      credit: true
+    jpeg:
+      desc: A picture of an analysis's result, as 'png' draws it, JPEG-compressed.
+      nickname: JPEG
+      reads: [camera, size, background, quality, credit, legend]
+      path: render_result.py
+      extension: jpg
+      pythonRequirements:
+        - pillow==12.2.0
+      output_format: jpeg
+      size: 1280x960
+      background: "#FFFFFF"
+      antialias: 2
+      quality: 90
+      legend: true
+      credit: true
+    # The coloured geometry itself, as the solver wrote it: a 3D file, which
+    # carries neither a legend nor the credit line.
+    glb:
+      desc: The coloured model of an analysis's result, as the solver wrote it.
+      nickname: glTF (binary)
+      reads: []
+      path: render_result.py
+      extension: glb
+      output_format: glb
+      credit: false
+
+simulation:
+  render:
+    # The run on one sheet (5.2), or with '--at' one frame of it: the plugin's
+    # picture before or after, or the frame of its recording at a time
+    # ('render_run.py'). A frame is picked, not drawn: a recording is from one
+    # viewpoint at one size.
+    png:
+      desc: The run on one sheet - its description, before and after, and whether its validation held - or one frame of it.
+      nickname: PNG
+      reads: [size, credit, legend, at]
+      path: render_run.py
+      extension: png
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      output_format: png
+      legend: true
+      credit: true
+    jpeg:
+      desc: The run's sheet or one frame of it, as 'png' draws it, JPEG-compressed.
+      nickname: JPEG
+      reads: [size, quality, credit, legend, at]
+      path: render_run.py
+      extension: jpg
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      output_format: jpeg
+      quality: 90
+      legend: true
+      credit: true
+    # The recording the plugin made, trimmed to '--from' and '--to' and encoded
+    # again: by GStreamer where there is one, and by the FFmpeg of the
+    # 'imageio-ffmpeg' wheel where there is not ('video_encode.backend').
+    mp4:
+      desc: The run's recording, trimmed and encoded again, as a MP4 video.
+      nickname: MP4 video
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: mp4
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mp4
+      preset: medium
+      quality: 65
+      credit: true
+    m4v:
+      desc: The run's recording, trimmed and encoded again, as a M4V video.
+      nickname: M4V video
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: m4v
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mp4
+      preset: medium
+      quality: 65
+      credit: true
+    mov:
+      desc: The run's recording, trimmed and encoded again, as a QuickTime video.
+      nickname: QuickTime video
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: mov
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mov
+      preset: medium
+      quality: 65
+      credit: true
+    qt:
+      desc: The run's recording, trimmed and encoded again, as a QuickTime video, .qt.
+      nickname: QuickTime video, .qt
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: qt
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mov
+      preset: medium
+      quality: 65
+      credit: true
+    mkv:
+      desc: The run's recording, trimmed and encoded again, as a Matroska video.
+      nickname: Matroska video
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: mkv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mkv
+      preset: medium
+      quality: 65
+      credit: true
+    webm:
+      desc: The run's recording, trimmed and encoded again, as a WebM video.
+      nickname: WebM video
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: webm
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: webm
+      preset: medium
+      quality: 65
+      credit: true
+    avi:
+      desc: The run's recording, trimmed and encoded again, as a AVI video.
+      nickname: AVI video
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: avi
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: avi
+      preset: medium
+      quality: 65
+      credit: true
+    wmv:
+      desc: The run's recording, trimmed and encoded again, as a Windows Media video.
+      nickname: Windows Media video
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: wmv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: asf
+      preset: medium
+      quality: 65
+      credit: true
+    asf:
+      desc: The run's recording, trimmed and encoded again, as a ASF video.
+      nickname: ASF video
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: asf
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: asf
+      preset: medium
+      quality: 65
+      credit: true
+    ogv:
+      desc: The run's recording, trimmed and encoded again, as a Ogg video.
+      nickname: Ogg video
+      reads: [size, quality, preset, credit, from, to]
+      path: render_run.py
+      extension: ogv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: ogg
+      preset: medium
+      quality: 65
+      credit: true
+
 export:
   svg:
     desc: The 2D projection of the shape as SVG data, at its size - every layer, the hidden edges, and what the object is.
