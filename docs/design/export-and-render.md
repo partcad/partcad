@@ -1203,9 +1203,10 @@ And for every one of them:
 
 PartCAD first: the record writer, the verdicts and the feed are released, and nothing that exists changes. Then each
 plugin, with its `partcad:` floor raised to that release (they say `>=0.8.220` today). A plugin branch's floor names
-the release the change it relies on ships in - `>=0.10.86` on the `partcad-cae-calculix` and `partcad-sim-mujoco`
-branches of stage 3, the release after 0.10.85 - and is checked again when the pull request merges: a release cut
-before then moves it. Then the index pins the new
+the release the change it relies on ships in - `>=0.10.96` on the `partcad-cae-calculix`, `partcad-sim-mujoco` and
+`partcad-sim-gazebo` branches, the release after the 0.10.95 this branch last merged (stage 3 named 0.10.86, the
+release after 0.10.85; 0.10.86 to 0.10.95 were then published without any of this) - and is checked again when the
+pull request merges: a release cut before then moves it. Then the index pins the new
 revisions - on its `devel` first, and on its `main` only after that PartCAD is on PyPI, as "Releasing the two
 repositories, in order" in `docs/source/contributing.rst` has it. A plugin from before and a PartCAD from after work
 together throughout ([section 13](#13-compatibility)).
