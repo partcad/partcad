@@ -43,6 +43,34 @@ def test_a_boolean_is_spelt_as_yaml_spells_it():
     assert cae_remesh.parse({"plugin": QUADWILD, "with": {"smooth": False}}).name == QUADWILD + ";smooth=false"
 
 
+@pytest.mark.parametrize("text", ["false", "2", "1.5", "true", "'quoted'"])
+def test_a_string_yaml_would_read_as_something_else_is_another_remesh_and_reads_back_as_itself(text):
+    """'with: {smooth: "false"}' is not 'smooth: false': two names, so two parts, never one reused for the other."""
+    as_string = cae_remesh.parse({"plugin": QUADWILD, "with": {"value": text}})
+    assert as_string != cae_remesh.parse({"plugin": QUADWILD, "with": {"value": cae_remesh._read_value(text)}}) or (
+        text.startswith("'")
+    )
+    assert cae_remesh.parse(as_string.name).params == {"value": text}
+
+
+@pytest.mark.parametrize("text", ["2025-02-29", "2025-13-01 10:00"])
+def test_a_value_yaml_cannot_make_what_it_looks_like_is_text(text):
+    """An impossible date is read as text, in either form, rather than failing the remesh."""
+    assert cae_remesh.parse(QUADWILD + ";value=" + text).params == {"value": text}
+    mapped = cae_remesh.parse({"plugin": QUADWILD, "with": {"value": text}})
+    assert cae_remesh.parse(mapped.name).params == {"value": text}
+
+
+@pytest.mark.parametrize("text", ['"a\nb', "'tab\there", "2\n"])
+def test_a_quoted_value_with_a_line_break_reads_back_as_itself(text):
+    remesh = cae_remesh.parse({"plugin": QUADWILD, "with": {"value": text}})
+    assert cae_remesh.parse(remesh.name).params == {"value": text}
+
+
+def test_an_ordinary_string_is_spelt_as_it_is():
+    assert cae_remesh.parse({"plugin": QUADWILD, "with": {"features": "angle"}}).name == QUADWILD + ";features=angle"
+
+
 def test_with_is_over_the_parameters_the_plugin_s_name_carries():
     remesh = cae_remesh.parse({"plugin": QUADWILD + ";quadSize=2,alpha=0.01", "with": {"quadSize": 3}})
     assert remesh.params == {"quadSize": 3, "alpha": 0.01}
@@ -232,20 +260,27 @@ def test_a_run_s_remesh_that_cannot_be_read_is_refused_before_anything_runs(pack
 class _Source:
     """What an analysis would mesh: a part, as far as remeshing it goes."""
 
-    def __init__(self, name="bracket", project_name="//pkg", brep=b"brep of the bracket"):
+    def __init__(self, name="bracket", project_name="//pkg", brep=b"brep of the bracket", failing=None):
         self.name = name
         self.project_name = project_name
         self.brep = brep
         self.written = []
+        self.failing = failing
 
     async def get_wrapped(self, ctx):
         return shape_envelope.make_shape(shape_envelope.brep_compressed(self.brep), name=self.name)
 
     async def render_async(self, ctx, format_name, project=None, filepath=None, **kwargs):
+        """What 'Shape.render_async' answers: each file type's result, by its name; a failure logged, not raised."""
         self.written.append((format_name, filepath))
         with open(filepath, "w") as f:
             f.write("ISO-10303-21; the bracket")
-        return {"filepath": filepath}
+        # What an exporter may write beside the file, named after it: an OBJ's library.
+        with open(os.path.splitext(filepath)[0] + ".mtl", "w") as f:
+            f.write("newmtl steel")
+        if self.failing:
+            return {format_name: {"success": False, "exception": self.failing}}
+        return {format_name: {"success": True}}
 
 
 class _Project:
@@ -301,6 +336,13 @@ def test_the_part_is_written_as_the_plugin_reads_it_and_remade_by_it(tmp_path):
     assert config["path"].startswith(os.path.join(str(tmp_path), cae_remesh.FOLDER))
     assert config["path"].endswith(".step") and os.path.isfile(config["path"])
     assert not os.path.exists(written)
+    # Written in a directory of its own, so that two exports of it at once do
+    # not move each other's away, under the name it has once it is in place;
+    # what was written beside it is beside it there too, named after it.
+    assert os.path.basename(os.path.dirname(written)).startswith("writing-")
+    assert os.path.basename(written) == os.path.basename(config["path"])
+    assert os.path.isfile(os.path.splitext(config["path"])[0] + ".mtl")
+    assert not os.path.exists(os.path.dirname(written))
     assert re.match(r"^bracket/remeshed-[0-9a-f]{16}$", config["name"])
     # Left out of what lists the package's declarations.
     assert subject.shape.artifact is True
@@ -326,6 +368,39 @@ def test_another_remesh_or_another_shape_is_another_part(tmp_path):
     edited = _Source(brep=b"brep of the bracket, edited")
     later = asyncio.run(cae_remesh.subject_async(ctx, edited, _subject(edited), cae_remesh.parse(QUADWILD)))
     assert len({first.shape.name, finer.shape.name, later.shape.name}) == 3
+
+
+def test_an_export_that_said_it_failed_is_not_kept_and_is_tried_again(tmp_path):
+    plugin = _Project("//pub/feature/remesh/quadwild-bimdf", {"quadmesh": {"extension": "step"}})
+    own = _Project("//pkg")
+    ctx = _ctx(tmp_path, {plugin.name: plugin, own.name: own})
+    source = _Source(failing="the kernel ran out of memory")
+    with pytest.raises(Exception, match="could not be written as STEP: the kernel ran out of memory"):
+        asyncio.run(cae_remesh.subject_async(ctx, source, _subject(source), cae_remesh.parse(QUADWILD)))
+    # Nothing it left behind is kept, partial or not, and nothing was made of it.
+    assert [name for _dirs, _subdirs, files in os.walk(str(tmp_path)) for name in files] == []
+    assert own.materialized == []
+    source.failing = None
+    subject = asyncio.run(cae_remesh.subject_async(ctx, source, _subject(source), cae_remesh.parse(QUADWILD)))
+    assert len(source.written) == 2 and os.path.isfile(subject.shape.config["path"])
+
+
+def test_one_name_two_packages_resolve_to_is_two_plugins_and_two_parts(tmp_path):
+    """Two parts printed from one design, each naming ':quads' of its own package: neither is handed the other's."""
+    design = _Project("//designs")
+    first, second = _Project("//a", {"quads": {"extension": "step"}}), _Project("//b", {"quads": {"extension": "step"}})
+    ctx = _ctx(tmp_path, {project.name: project for project in (design, first, second)})
+    source = _Source(project_name="//designs")
+    made = [
+        asyncio.run(
+            cae_remesh.subject_async(
+                ctx, types.SimpleNamespace(project_name=analysed), _subject(source), cae_remesh.parse(":quads")
+            )
+        )
+        for analysed in ("//a", "//b")
+    ]
+    assert made[0].shape is not made[1].shape
+    assert [subject.shape.config["type"] for subject in made] == ["//a:quads", "//b:quads"]
 
 
 def test_no_remesh_meshes_what_it_would_have_meshed(tmp_path):

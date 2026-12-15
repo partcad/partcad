@@ -4338,6 +4338,7 @@ class FakeCae:
     judge = staticmethod(_real.judge)
     validation_finding = staticmethod(_real.validation_finding)
     validation_report = staticmethod(_real.validation_report)
+    cae_remesh = _real.cae_remesh
 
     @staticmethod
     def findings_report(path, analysis, findings, scenario=None, validated=False):
@@ -6978,6 +6979,28 @@ def test_cae_analyze_says_what_each_scenario_is_remeshed_with_by_its_own_say():
     session, _part = make_cae_session(FakeAnalysablePart("bracket", config=config))
     result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "json": True})
     assert result["analyses"][0]["remesh"] == quadwild + ";quadSize=2"
+
+
+def test_a_run_that_fails_says_the_remesh_it_was_asked_for_not_the_scenario_s():
+    """'false' over a scenario that remeshes is none, and a run's own name is that one, whatever then failed."""
+    quadwild = "//pub/feature/remesh/quadwild-bimdf:quadmesh"
+    config = {"fea": {"loaded": {"fix": ["m3"], "remesh": quadwild + ";quadSize=2"}}}
+    asked = {"package": "//", "object": "bracket", "analysis": "fea", "json": True}
+    for given, said in (
+        ({}, quadwild + ";quadSize=2"),
+        ({"remesh": False}, None),
+        ({"remesh": ""}, None),
+        ({"remesh": {"plugin": quadwild, "with": {"quadSize": 1}}}, quadwild + ";quadSize=1"),
+        ({"remesh": "quadwild"}, "quadwild"),
+        # A mapping that cannot be read is said as written, not as none.
+        ({"remesh": {"plugin": "", "with": {"quadSize": 1}}}, '{"plugin": "", "with": {"quadSize": 1}}'),
+    ):
+        part = FakeAnalysablePart("bracket", config=config, error=Exception("the solver died"))
+        session, _part = make_cae_session(part)
+        result = operations.cae_analyze(session, dict(asked, **given))
+        (entry,) = result["analyses"]
+        assert entry["error"], given
+        assert entry["remesh"] == said, given
 
 
 def test_cae_analyze_keeps_a_result_per_remesh():
