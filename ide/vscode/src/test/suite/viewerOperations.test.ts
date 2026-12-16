@@ -34,6 +34,7 @@ import {
     UsedByData,
     WORKTREE,
 } from '../../webview/messages';
+import { Notice, setNoticeSink } from '../../webview/banners';
 import { OpsAnswer, OpsCallbacks, OpsSubject, OpsWritten } from '../../webview/operations';
 import { UsedByView, behind, renderUsedBy } from '../../webview/usedBy';
 
@@ -194,15 +195,23 @@ function rowOf(root: FakeElement, name: string): FakeElement {
     return found;
 }
 
+/** What the modal banners were asked to say: a change that failed or was refused is said there, not in the tab. */
+const notices: Notice[] = [];
+
 suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
+        setNoticeSink((notice) => {
+            notices.push(notice);
+            return Promise.resolve();
+        });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
+        setNoticeSink(undefined);
     });
 
     test("a package's dependencies are listed with what each declaration says, and where each is", () => {
@@ -285,10 +294,15 @@ suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
         };
         assert.strictEqual(field('name').value, 'metric');
 
-        // A name alone is not enough.
+        // A name alone is not enough, which a modal banner says over the form.
         only(root, 'deps-add-confirm').fire('click');
         assert.strictEqual(written.length, 0);
-        assert.ok(root.text().includes('needs a name and a location'));
+        assert.deepStrictEqual(notices[notices.length - 1], {
+            title: 'Nothing was declared',
+            text: 'A dependency needs a name and a location.',
+            tone: 'refusal',
+        });
+        assert.strictEqual(root.find('deps-form').length, 1);
 
         field('location').value = 'https://example.com/metric.git';
         field('location').fire('input');
@@ -327,7 +341,7 @@ suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
         assert.strictEqual(only(root, 'deps-declare').disabled, false);
     });
 
-    test('a change that failed reads the declaration again, which it may have changed, and keeps saying why', () => {
+    test('a change that failed reads the declaration again, which it may have changed, and says why modally', () => {
         const root = new FakeElement('div');
         const { ops, asked, written } = callbacks();
         const view = new DependenciesView(root as unknown as HTMLElement, ops);
@@ -339,7 +353,11 @@ suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
 
         assert.deepStrictEqual(asked[1].query, { method: 'ops.deps.list' });
         asked[1].answer(DEPS);
-        assert.ok(root.text().includes('Could not fetch //std'));
+        assert.deepStrictEqual(notices[notices.length - 1], {
+            title: 'The dependencies were not changed',
+            text: 'Could not fetch //std',
+        });
+        assert.ok(!root.text().includes('Could not fetch //std'));
         assert.strictEqual(root.find('deps-declared').length, 1);
     });
 

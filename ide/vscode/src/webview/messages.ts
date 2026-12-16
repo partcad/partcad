@@ -13,6 +13,7 @@
 // anyway. So the renderer asks ('fetchTab') and the host answers ('tabData').
 //
 
+import type { Notice } from './banners';
 import type { LookSettings } from './look';
 import type { SpaceMouseSettings } from './spacemouse';
 
@@ -763,8 +764,20 @@ export interface CommentsAnswerMessage {
     error?: string;
 }
 
+/**
+ * Host to renderer: an action taken in the panel - a rendered file saved, a
+ * link followed, another object shown, a Build vs Buy choice kept - failed, or
+ * was refused, on the host's side. Said as the panel's own failures are, in a
+ * modal banner that blocks the panel until OK ('ModalBanners' in 'banners.ts').
+ */
+export interface NoticeMessage {
+    type: 'notice';
+    notice: Notice;
+}
+
 export type HostMessage =
     | StateRequestMessage
+    | NoticeMessage
     | SectionShownMessage
     | CamSavedMessage
     | RequirementEditedMessage

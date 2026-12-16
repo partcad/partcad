@@ -1204,11 +1204,19 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             }
             // Not while an object is open in another application: every
             // PartCAD command waits for it, and a click on a row would too.
+            // Said where the click was, in a modal banner over the panel.
             const editing = partcadExplorer?.editing;
             if (editing !== undefined) {
-                void vscode.window.showWarningMessage(
-                    `'${editing}' is still open in another application. Close it there first.`,
-                );
+                const notice = {
+                    title: `${name} cannot be opened now`,
+                    text: `'${editing}' is still open in another application. Close it there first.`,
+                    tone: 'refusal' as const,
+                };
+                if (partcadViewer !== undefined) {
+                    partcadViewer.tell(notice);
+                } else {
+                    void vscode.window.showWarningMessage(notice.text);
+                }
                 return;
             }
             const row = await partcadExplorer?.reveal(PartcadItem.ITEM_TYPE_PACKAGE, '', name);

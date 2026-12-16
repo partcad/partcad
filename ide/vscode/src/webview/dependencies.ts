@@ -23,6 +23,7 @@
 // Explorer - at the commit it is at, too.
 //
 
+import { modalBanner } from './banners';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import {
     DeclaredDependency,
@@ -382,9 +383,10 @@ export class DependenciesView {
             }
             this.removing = undefined;
             if (error !== undefined) {
-                // Said over the list asked again, which keeps it.
-                this.note = { text: error, error: true };
+                // Said in a modal banner over the list asked again, which keeps it.
+                this.note = undefined;
                 this.ask();
+                void modalBanner({ title: 'The dependencies were not changed', text: error });
                 return;
             }
             this.note = { text: done(data), error: false };
@@ -538,8 +540,13 @@ export class DependenciesView {
                 const name = form.name.trim();
                 const location = form.location.trim();
                 if (!name || !location) {
-                    this.note = { text: 'A dependency needs a name and a location.', error: true };
+                    this.note = undefined;
                     this.draw();
+                    void modalBanner({
+                        title: 'Nothing was declared',
+                        text: 'A dependency needs a name and a location.',
+                        tone: 'refusal',
+                    });
                     return;
                 }
                 const track = form.track.trim();

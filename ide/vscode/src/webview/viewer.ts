@@ -113,7 +113,7 @@ import {
 } from './analysis';
 import { AssemblyView } from './assembly';
 import { panelBackground } from './background';
-import { Banners } from './banners';
+import { Banners, ModalBanners, modalBanner, setNoticeSink } from './banners';
 import { renderBom } from './bom';
 import { BuildView } from './build';
 import { BvbResult, BvbView, THUMBNAIL_SIZE, visibleRows } from './bvb';
@@ -296,6 +296,13 @@ const panes: Record<TabId, HTMLElement> = {
 // every line a pane that waits has put where its answer will go, while that pane
 // is on screen ('banners.ts').
 new Banners(byId('progress-banners'), document.body).watch();
+
+// And what came of an action taken here that failed or was refused: a modal
+// banner above those, blocking the rest of the panel until OK is pressed.
+const modalBanners = new ModalBanners(byId('modal-banners'), byId('banner-backdrop'), document.body, [
+    byId('banner-stack'),
+]);
+setNoticeSink((notice) => modalBanners.show(notice));
 
 /** The tabs whose panes are rebuilt from scratch on every show. */
 const DATA_TABS: TabId[] = ['bom', 'supply'];
@@ -1285,10 +1292,14 @@ function onLocated(token: number, data: CommentLocated | undefined, error: strin
     commentDraft.locating = undefined;
     const short = commentDraft.object.split(':').pop() || commentDraft.object;
     if (error !== undefined || data === undefined || data === null) {
-        // Still worth writing, on the part as a whole.
+        // Still worth writing, on the part as a whole - and said so, over the dialog.
         commentDraft.ref = undefined;
         dialog().setSubject(`On ${short}`, true);
-        dialog().setStatus(`Which face or edge that is could not be found: ${error ?? 'nothing was said'}`, true);
+        dialog().setStatus('');
+        void modalBanner({
+            title: 'Which face or edge was clicked could not be found',
+            text: `${error ?? 'PartCAD said nothing about it.'}\nThe comment is about ${short} as a whole.`,
+        });
         return;
     }
     commentDraft.ref = data.ref;
@@ -1329,7 +1340,8 @@ function onAdded(token: number, data: CommentAdded | undefined, error: string | 
     commentDraft.posting = undefined;
     dialog().setBusy(false);
     if (error !== undefined || data === undefined || data === null) {
-        dialog().setStatus(`Not written: ${error ?? 'PartCAD said nothing about why.'}`, true);
+        // The dialog stays, with everything still typed, behind the banner.
+        void modalBanner({ title: 'The comment was not written', text: error ?? 'PartCAD said nothing about why.' });
         return;
     }
     dialog().close();
@@ -1346,7 +1358,7 @@ function onAttached(token: number, data: { files?: string[] } | undefined, error
         return;
     }
     if (error !== undefined) {
-        dialog().setStatus(error, true);
+        void modalBanner({ title: 'No files were attached', text: error });
         return;
     }
     dialog().setStatus('');
@@ -1982,12 +1994,19 @@ function onSectionShown(message: SectionShownMessage): void {
     busy(false);
     const panel = drawing.cam !== undefined ? viewCam : view3d;
     if (message.error !== undefined) {
-        // What was previewed was not made: the stage shows what it holds.
+        // What was previewed was not made: the stage shows what it holds. A
+        // slider let go, the box ticked or a setting tried is an action, and
+        // what came of it is said in a modal banner.
         scene?.previewSection(null);
-        panel.setSectionNote(`PartCAD could not draw this: ${message.error}`, true);
-        if (drawing.cam !== undefined) {
-            camView.setNote(message.error, true);
-        }
+        panel.setSectionNote(undefined);
+        void modalBanner({
+            title: drawing.section
+                ? `The object was not cut (${describeSection(drawing.section)})`
+                : drawing.cam !== undefined
+                  ? 'It was not made with those settings'
+                  : 'The object was not drawn again',
+            text: message.error,
+        });
         return;
     }
     // What of it PartCAD drew whole, as the show it brought said; nothing when it cut it all.
@@ -2080,7 +2099,7 @@ function onCamSaved(message: CamSavedMessage): void {
     camSaving = undefined;
     if (message.error !== undefined) {
         camView.setSaving(false);
-        camView.setNote(`Not saved: ${message.error}`, true);
+        void modalBanner({ title: 'The settings were not saved', text: message.error });
         return;
     }
     camView.saved(message.data ?? undefined);
@@ -4168,6 +4187,8 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         onSectionShown(message);
     } else if (message.type === 'camSaved') {
         onCamSaved(message);
+    } else if (message.type === 'notice') {
+        void modalBanner(message.notice);
     } else if (message.type === 'requirementEdited') {
         onRequirementEdited(message);
     } else if (message.type === 'opsWritten') {

@@ -153,6 +153,17 @@ const SAVE_CAM = 'partcad.camSave';
 /** The Requirements tab's forms: add a requirement, or remove one ('requirements.add', 'requirements.remove'). */
 const EDIT_REQUIREMENT = 'partcad.requirementsEdit';
 
+/**
+ * What an action taken in the panel came to when it failed or was refused, as a
+ * modal banner over the panel says it ('Notice' in 'src/webview/banners.ts').
+ */
+export interface PanelNotice {
+    text: string;
+    title?: string;
+    details?: string[];
+    tone?: 'error' | 'refusal';
+}
+
 /** What the host is told of a reshow besides its section: how it is drawn, and what of it. */
 interface DrawingRequest {
     extraDetails?: boolean;
@@ -775,9 +786,8 @@ export class PartcadViewer implements vscode.Disposable {
      * print's infill - and the panel says it is under way, in a banner over the
      * view it is waiting to draw ('banners.ts'), until the answer is in. What the
      * panel waits for to draw is said there and nowhere else, so no
-     * notification says it as well. An error is said in one, though: the panel
-     * says it under its sliders too, but a notification is what is seen from
-     * another tab.
+     * notification says it as well; nor does one say that it failed, which the
+     * panel says in a modal banner, as it does every action taken in it.
      */
     private async showSection(token: number, section: unknown, drawing: DrawingRequest = {}): Promise<void> {
         const post = (payload: { error?: string; stats?: unknown }) =>
@@ -811,8 +821,8 @@ export class PartcadViewer implements vscode.Disposable {
                 post({});
                 return;
             }
+            // Said by the panel, in a modal banner: the drawing was asked for there.
             traceError(`Digital Thread: failed to draw the object again: ${error?.message ?? error}`);
-            void vscode.window.showErrorMessage(`PartCAD could not draw ${target.name}: ${error?.message ?? error}`);
             post({ error: `${error?.message ?? error}` });
         }
     }
@@ -851,8 +861,8 @@ export class PartcadViewer implements vscode.Disposable {
             );
             post({ data });
         } catch (error: any) {
+            // Said by the panel, in a modal banner: the Save was pressed there.
             traceError(`Digital Thread: failed to save the CAM settings: ${error?.message ?? error}`);
-            void vscode.window.showErrorMessage(`PartCAD could not save the settings: ${error?.message ?? error}`);
             post({ error: `${error?.message ?? error}` });
         }
     }
@@ -860,9 +870,9 @@ export class PartcadViewer implements vscode.Disposable {
     /**
      * The Requirements tab's Save or Remove: one requirement written into the
      * object's declaration, or taken out ('pc req add', 'pc req remove'). The
-     * daemon says what it changed, or why it changed nothing, and the tab says
-     * it: a refusal is an answer about the requirement, not a failure of the
-     * extension, so it is not raised as an error notification too.
+     * daemon says what it changed, which the tab says, or why it changed
+     * nothing, which the panel says in a modal banner over the tab, as it does
+     * every action taken in it that failed: not as an error notification too.
      */
     private async editRequirement(
         token: number,
@@ -1213,9 +1223,11 @@ export class PartcadViewer implements vscode.Disposable {
      */
     private async openSource(file: string): Promise<void> {
         if (!fs.existsSync(file)) {
-            void vscode.window.showWarningMessage(
-                `PartCAD: ${file} is not on this machine (it is where the PartCAD daemon runs), so it cannot be opened here.`,
-            );
+            this.tell({
+                title: 'The file cannot be opened here',
+                text: `${file} is not on this machine (it is where the PartCAD daemon runs).`,
+                tone: 'refusal',
+            });
             return;
         }
         try {
@@ -1244,20 +1256,43 @@ export class PartcadViewer implements vscode.Disposable {
     private async openLinkedFile(directory: string, link: string): Promise<void> {
         const file = linkedFile(directory, link);
         if (file === undefined) {
-            void vscode.window.showWarningMessage(`PartCAD: '${link}' is not a file of this package.`);
+            this.tell({
+                title: 'The link cannot be followed',
+                text: `'${link}' is not a file of this package.`,
+                tone: 'refusal',
+            });
             return;
         }
         if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
-            void vscode.window.showWarningMessage(
-                `PartCAD: ${file} is not on this machine (it is where the PartCAD daemon runs), so it cannot be opened here.`,
-            );
+            this.tell({
+                title: 'The file cannot be opened here',
+                text: `${file} is not on this machine (it is where the PartCAD daemon runs).`,
+                tone: 'refusal',
+            });
             return;
         }
         try {
             await vscode.commands.executeCommand('partcad.inspectSource', { itemPath: file });
         } catch (error: any) {
-            void vscode.window.showErrorMessage(`PartCAD could not open ${file}: ${error?.message ?? error}`);
+            this.tell({ title: `PartCAD could not open ${file}`, text: `${error?.message ?? error}` });
         }
+    }
+
+    /**
+     * Say that an action taken in the panel failed or was refused, where the
+     * panel says its own: in a modal banner over it, which blocks it until OK is
+     * pressed ('ModalBanners' in 'src/webview/banners.ts'). With no panel to say
+     * it in - closed meanwhile - a notification says it instead.
+     */
+    public tell(notice: PanelNotice): void {
+        if (this.panel !== undefined) {
+            void this.panel.webview.postMessage({ type: 'notice', notice });
+            return;
+        }
+        const words = `PartCAD: ${notice.title ? `${notice.title}: ` : ''}${notice.text}`;
+        void (notice.tone === 'refusal'
+            ? vscode.window.showWarningMessage(words)
+            : vscode.window.showErrorMessage(words));
     }
 
     /**
@@ -1296,7 +1331,7 @@ export class PartcadViewer implements vscode.Disposable {
             // finish, whose name is no object's (see 'showDeclaration').
             await vscode.commands.executeCommand(command, { name, pkg, kind }, {}, true);
         } catch (error: any) {
-            void vscode.window.showErrorMessage(`PartCAD could not show ${pkg}:${name}: ${error?.message ?? error}`);
+            this.tell({ title: `PartCAD could not show ${pkg}:${name}`, text: `${error?.message ?? error}` });
         }
     }
 
@@ -1306,7 +1341,7 @@ export class PartcadViewer implements vscode.Disposable {
             writeChoices(object, choices, (await resolvedStateDir()).path);
         } catch (error: any) {
             traceError(`Digital Thread: failed to save the Build vs Buy choices: ${error?.message ?? error}`);
-            void vscode.window.showErrorMessage(`Could not save the Build vs Buy choices: ${error?.message ?? error}`);
+            this.tell({ title: 'The Build vs Buy choices were not kept', text: `${error?.message ?? error}` });
         }
     }
 
@@ -1344,7 +1379,10 @@ export class PartcadViewer implements vscode.Disposable {
     private async saveRendered(tab: string): Promise<void> {
         const kept = this.rendered.get(tab);
         if (kept === undefined || !fs.existsSync(kept.file)) {
-            void vscode.window.showErrorMessage('There is no rendered file to save. Render it again, then save.');
+            this.tell({
+                title: 'Nothing was saved',
+                text: 'There is no rendered file to save. Render it again, then save.',
+            });
             return;
         }
         const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
@@ -1362,7 +1400,7 @@ export class PartcadViewer implements vscode.Disposable {
             void notifyBriefly(`PartCAD: saved ${target.fsPath}`);
         } catch (error: any) {
             traceError(`Digital Thread: failed to save ${target.fsPath}: ${error?.message ?? error}`);
-            void vscode.window.showErrorMessage(`Could not save ${target.fsPath}: ${error?.message ?? error}`);
+            this.tell({ title: `${target.fsPath} was not saved`, text: `${error?.message ?? error}` });
         }
     }
 
@@ -1840,7 +1878,11 @@ export class PartcadViewer implements vscode.Disposable {
 						</div>
 					</div>
 				</div>
-				<div id="progress-banners" class="progress-banners" role="status" aria-live="polite"></div>
+				<div id="banner-backdrop" class="banner-backdrop" hidden></div>
+				<div id="banner-stack" class="banner-stack">
+					<div id="modal-banners" class="modal-banners"></div>
+					<div id="progress-banners" class="progress-banners" role="status" aria-live="polite"></div>
+				</div>
 				<script nonce="${nonce}" src="${scriptUri}"></script>
 			</body>
 			</html>`;

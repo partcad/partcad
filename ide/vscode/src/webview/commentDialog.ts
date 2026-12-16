@@ -16,8 +16,8 @@
 // are files of the package, which only the host can pick ('onAttach' asks it,
 // and 'addAttachments' is its answer). Posting hands the text and the files to
 // 'onPost' and waits ('setBusy') for the host to say it was written - the
-// dialog then closes - or why not, which it shows and stays open with
-// everything still typed.
+// dialog then closes - or why not, which a modal banner says over it while it
+// stays open with everything still typed ('banners.ts').
 //
 // Escape cancels, as does the backdrop; Ctrl+Enter (Cmd+Enter) posts. None of
 // the three cancels while a comment is being written: what the host answers is
@@ -26,6 +26,7 @@
 // what is in it, and closing it gives the focus back to what had it.
 //
 
+import { modalBanner } from './banners';
 import { CommentThread, renderComment } from './comments';
 import { el, empty, Waiting } from './dom';
 
@@ -285,10 +286,17 @@ export class CommentDialog {
         options?.onClose();
     }
 
-    /** Escape, Cancel or the backdrop: close it, unless what is posted is still being written. */
+    /**
+     * Escape, Cancel or the backdrop: close it, unless what is posted is still
+     * being written - which is a refusal, said in a modal banner over it.
+     */
     private dismiss(): void {
         if (this.busy) {
-            this.setStatus('Still writing it into partcad.yaml - it closes once that is done, or says why not.');
+            void modalBanner({
+                title: 'The dialog stays open',
+                text: 'The comment is still being written into partcad.yaml. The dialog closes once that is done, or says why not.',
+                tone: 'refusal',
+            });
             return;
         }
         this.close();

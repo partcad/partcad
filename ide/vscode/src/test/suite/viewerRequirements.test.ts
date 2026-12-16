@@ -17,6 +17,7 @@
 
 import * as assert from 'assert';
 
+import { Notice, setNoticeSink } from '../../webview/banners';
 import { RequirementCheck, RequirementEdit, RequirementsData } from '../../webview/messages';
 import {
     LLM_HINT,
@@ -659,9 +660,22 @@ suite('The Requirements tab', () => {
             { op: 'add', requirement: 'physics', name: 'mass', text: true, replace: true, value: '>1' },
         ]);
 
-        view.editFailed("The requirements would not read: mass: '>heavy'");
+        // Said in a modal banner over the form, which keeps what was typed.
+        const notices: Notice[] = [];
+        const before = setNoticeSink((notice) => {
+            notices.push(notice);
+            return Promise.resolve();
+        });
+        try {
+            view.editFailed("The requirements would not read: mass: '>heavy'");
+        } finally {
+            setNoticeSink(before);
+        }
         assert.strictEqual(find(root, 'requirements-form').length, 1);
-        assert.match(find(root, 'error')[0].textContent, /would not read/);
+        assert.deepStrictEqual(notices, [
+            { title: 'The requirement was not changed', text: "The requirements would not read: mass: '>heavy'" },
+        ]);
+        assert.deepStrictEqual(find(root, 'error'), []);
     });
 
     test('an object whose requirements are not its own to change says why, and offers nothing', () => {

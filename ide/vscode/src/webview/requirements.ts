@@ -38,6 +38,7 @@
 // test' runs; this file only draws the answer, and turns a form into a request.
 //
 
+import { modalBanner } from './banners';
 import { el, empty, Waiting, waitingLine, working } from './dom';
 import {
     RequirementAddress,
@@ -775,11 +776,12 @@ export class RequirementsView {
         this.render();
     }
 
-    /** The change sent was refused: keep the form as it was typed, and say why. */
+    /** The change sent was refused: keep the form as it was typed, and say why, in a modal banner over it. */
     public editFailed(error: string): void {
         this.saving = false;
-        this.note = { text: error, error: true };
+        this.note = undefined;
         this.render();
+        void modalBanner({ title: 'The requirement was not changed', text: error });
     }
 
     private reset(): void {
@@ -910,8 +912,10 @@ export class RequirementsView {
             this.button('Save', 'requirements-button', "Write it into the object's partcad.yaml", () => {
                 const edit = editFrom(form.kind, form.values, data, form.editing);
                 if (typeof edit === 'string') {
-                    this.note = { text: edit, error: true };
+                    // Not sent: what is missing, over the form, which keeps what was typed.
+                    this.note = undefined;
                     this.render();
+                    void modalBanner({ title: 'Nothing was written', text: edit, tone: 'refusal' });
                     return;
                 }
                 this.send(edit);

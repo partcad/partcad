@@ -37,6 +37,7 @@ import {
     remeshChoices,
     uncutReason,
 } from '../../webview/analysis';
+import { Notice, setNoticeSink } from '../../webview/banners';
 import { Waiting } from '../../webview/dom';
 import {
     ANALYSIS_TABS,
@@ -330,15 +331,23 @@ function panes(): Record<AnalysisTabId, HTMLElement> {
 
 const PART = { package: '//examples/feature_cae', kind: 'part' };
 
+/** What the modal banners were asked to say: a cut that could not be made is a slider let go that failed. */
+const notices: Notice[] = [];
+
 suite('Digital Thread Analysis tabs', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
+        setNoticeSink((notice) => {
+            notices.push(notice);
+            return Promise.resolve();
+        });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
+        setNoticeSink(undefined);
     });
 
     test('a tab is enabled only where the part declares a scenario it lists', () => {
@@ -1236,7 +1245,7 @@ suite('Digital Thread Analysis tabs', () => {
         ]);
     });
 
-    test('a cut that could not be made says why, and the whole result is drawn, as the 3D view draws it', () => {
+    test('a cut that could not be made says why, once, and the whole result is drawn, as the 3D view draws it', () => {
         const { view, result, notes } = cutPane();
         view.setScenarios(listed());
         view.start();
@@ -1245,8 +1254,17 @@ suite('Digital Thread Analysis tabs', () => {
 
         const refused = meshed('loaded', true);
         refused.analyses[0].section_error = 'Nothing of the result lies inside this section';
+        const said = notices.length;
         view.showCut('fea', 'loaded', undefined, HALF, refused);
-        assert.deepStrictEqual(notes[notes.length - 1], ['Nothing of the result lies inside this section', true]);
+        // In a modal banner, as a refusal, and nothing under the sliders.
+        assert.deepStrictEqual(notices.slice(said), [
+            {
+                title: 'The result was not cut (x 0 to 5 mm)',
+                text: 'Nothing of the result lies inside this section',
+                tone: 'refusal',
+            },
+        ]);
+        assert.deepStrictEqual(notes[notes.length - 1], [undefined, false]);
         // Not clipped to a box that holds none of it: the whole result.
         assert.strictEqual(result.clips[result.clips.length - 1], null);
         assert.strictEqual(result.cuts.length, 0);
@@ -1256,10 +1274,20 @@ suite('Digital Thread Analysis tabs', () => {
         assert.deepStrictEqual(result.cuts[result.cuts.length - 1]?.section, { x: [1, 5] });
         view.setSection({ x: [2, 5] });
         view.showCutError('fea', 'loaded', undefined, { x: [2, 5] }, 'PartCAD is not connected.');
-        assert.deepStrictEqual(notes[notes.length - 1], ['PartCAD is not connected.', true]);
+        assert.deepStrictEqual(notices[notices.length - 1], {
+            title: 'The result was not cut (x 2 to 5 mm)',
+            text: 'PartCAD is not connected.',
+            tone: 'error',
+        });
         // Nor the cut of the section the sliders have left.
         assert.strictEqual(result.cuts[result.cuts.length - 1], null);
         assert.strictEqual(result.clips[result.clips.length - 1], null);
+
+        // Drawn again - the whole result, then that section again - it is not said again.
+        const told = notices.length;
+        view.setSection(null);
+        view.setSection({ x: [2, 5] });
+        assert.strictEqual(notices.length, told);
     });
 
     test('a slider moved clips the result as it will be cut, and let go where it was draws what the tab holds', () => {
@@ -1347,7 +1375,8 @@ suite('Digital Thread Analysis tabs', () => {
         view.showCut('fea', 'loaded', undefined, HALF, meshed('loaded', true, HALF));
         const cuts = result.cuts.length;
         result.cutFailed?.(new Error('no mesh in it'));
-        assert.deepStrictEqual(notes[notes.length - 1], ['The cut could not be drawn: Error: no mesh in it', true]);
+        assert.strictEqual(notices[notices.length - 1].text, 'The cut could not be drawn: Error: no mesh in it');
+        assert.deepStrictEqual(notes[notes.length - 1], [undefined, false]);
         assert.strictEqual(result.clips[result.clips.length - 1], null);
         assert.strictEqual(result.cuts.length, cuts);
         view.preview(null);

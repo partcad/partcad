@@ -637,12 +637,16 @@ body {
  * panel included, and never in the way: the pointer goes through to what is
  * under it. A banner fades in a moment after it is put up, so that an answer
  * that comes straight back does not flash one.
+ *
+ * Above those, in the same stack: what came of an action taken in the panel that
+ * failed or was refused, a modal banner with OK. While one is up the backdrop
+ * takes the pointer over the whole panel, and the rest of it is inert.
  */
 .working {
     display: none !important;
 }
 
-.progress-banners {
+.banner-stack {
     position: fixed;
     top: 50%;
     left: 50%;
@@ -654,14 +658,39 @@ body {
     gap: 6px;
     width: max-content;
     max-width: min(36rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
     pointer-events: none;
 }
 
-.progress-banners:empty {
+.progress-banners,
+.modal-banners {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+}
+
+.progress-banners:empty,
+.modal-banners:empty {
     display: none;
 }
 
-.progress-banner {
+.modal-banners {
+    min-height: 0;
+    overflow-y: auto;
+    pointer-events: auto;
+}
+
+.banner-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1095;
+    background: rgba(0, 0, 0, 0.35);
+}
+
+.progress-banner,
+.modal-banner {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -676,6 +705,9 @@ body {
     font-family: var(--vscode-font-family);
     font-size: var(--vscode-font-size);
     line-height: 1.4;
+}
+
+.progress-banner {
     animation: progress-banner-in 0.15s ease-out 0.2s both;
 }
 
@@ -706,6 +738,74 @@ body {
     to {
         opacity: 1;
     }
+}
+
+/* An error or a refusal: its icon, what it says, and OK - wider, and at once. */
+.modal-banner {
+    align-items: flex-start;
+    gap: 10px;
+    width: min(32rem, calc(100vw - 2rem));
+    padding: 10px 12px;
+    animation: progress-banner-in 0.1s ease-out both;
+}
+
+.modal-banner-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    fill: var(--vscode-notificationsErrorIcon-foreground, var(--vscode-errorForeground, #f14c4c));
+}
+
+.modal-banner.refusal .modal-banner-icon {
+    fill: var(--vscode-notificationsWarningIcon-foreground, var(--vscode-editorWarning-foreground, #cca700));
+}
+
+.modal-banner-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.modal-banner-title {
+    font-weight: 600;
+}
+
+.modal-banner-text {
+    white-space: pre-line;
+    user-select: text;
+}
+
+/* No bullets: a line says what it is itself ('✗ lint: bad'). */
+.modal-banner-details {
+    margin: 4px 0 0;
+    padding-left: 0.4em;
+    list-style: none;
+    white-space: pre-line;
+    user-select: text;
+}
+
+.modal-banner-ok {
+    flex: none;
+    align-self: flex-end;
+    min-width: 4em;
+    padding: 4px 12px;
+    color: var(--vscode-button-foreground);
+    background: var(--vscode-button-background);
+    border: 1px solid var(--vscode-button-border, transparent);
+    border-radius: 2px;
+    font-family: inherit;
+    font-size: inherit;
+    cursor: pointer;
+}
+
+.modal-banner-ok:hover {
+    background: var(--vscode-button-hoverBackground);
+}
+
+.modal-banner-ok:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 2px;
 }
 
 /* The loading readout, centered over the canvas the way drei's <Html center> is. */
@@ -3606,20 +3706,6 @@ body.busy * {
 
 .revisions-refusal {
     margin: 0.4rem 0;
-}
-
-.revisions-checks {
-    margin: 0.2rem 0 0.4rem;
-    padding-left: 1.2rem;
-    list-style: none;
-}
-
-.revisions-checks .passed .revisions-check-mark {
-    color: var(--vscode-testing-iconPassed, var(--vscode-charts-green, currentColor));
-}
-
-.revisions-checks .failed .revisions-check-mark {
-    color: var(--vscode-testing-iconFailed, var(--vscode-errorForeground, currentColor));
 }
 
 /* A package's comparison: the objects and the files that changed, over its

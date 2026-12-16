@@ -30,7 +30,9 @@
 //
 // What the user started, as opposed to what the panel is waiting for in order to
 // draw - saving, staging, a new revision, a dependency declared - the host says
-// in a progress notification instead, which outlasts the panel being hidden.
+// in a progress notification instead, which outlasts the panel being hidden. If
+// it fails, or PartCAD refuses it, that is said here again, in a modal banner
+// that blocks the panel until OK is pressed ('ModalBanners', below).
 //
 // Free of three.js, and driven through the few DOM members it uses, so that the
 // logic is tested outside a browser.
@@ -203,6 +205,261 @@ export class Banners {
         icon.appendChild(path);
         banner.append(icon, document.createElement('span'));
         (banner.lastElementChild as HTMLElement).className = 'progress-banner-text';
+        return banner;
+    }
+}
+
+/*
+ * Errors and refusals: a modal banner, which blocks the panel until OK is pressed.
+ *
+ * What the user did in the panel - a Save, a Post, Stage, a new revision, a
+ * dependency declared, a slider let go, a file opened from a link - and what
+ * came back as a failure or a refusal is said in the same middle of the panel,
+ * in a banner of its own kind: VS Code's error icon, or its warning icon for
+ * what PartCAD would not do as asked, the words, and OK. Until OK is pressed
+ * nothing else in the panel can be clicked, typed into or focused - a backdrop
+ * takes the pointer and everything else is 'inert' - since what the user did
+ * next would be done on the assumption that the last thing worked. What a tab
+ * shows of an object - a list that could not be had, an analysis that failed -
+ * is not an action's, and stays the tab's to say.
+ */
+
+/** What a modal banner says. */
+export interface Notice {
+    /** What went wrong, or why it was refused, as the user is told it. */
+    text: string;
+    /** A few words above it: what was being done ("The settings were not saved"). */
+    title?: string;
+    /** Lines under it: the checks that failed, say. */
+    details?: string[];
+    /** 'refusal' for what PartCAD would not do as asked, with a warning icon; 'error' (the default) for what failed. */
+    tone?: 'error' | 'refusal';
+}
+
+/** Where 'modalBanner' sends a notice: the panel's modal banners, or a test's recorder. */
+export type NoticeSink = (notice: Notice) => Promise<void>;
+
+let noticeSink: NoticeSink | undefined;
+
+/**
+ * Say that an action taken in the panel failed or was refused, in a modal
+ * banner; resolved once OK has been pressed. Where nothing has said where
+ * notices go - a test that does not ask - it is dropped.
+ */
+export function modalBanner(notice: Notice): Promise<void> {
+    return noticeSink !== undefined ? noticeSink(notice) : Promise.resolve();
+}
+
+/** Send notices to 'sink' from now on (undefined drops them); the sink that was in place is returned. */
+export function setNoticeSink(sink: NoticeSink | undefined): NoticeSink | undefined {
+    const before = noticeSink;
+    noticeSink = sink;
+    return before;
+}
+
+/** The codicons a modal banner is drawn with, from '@vscode/codicons' ('src/icons/', CC BY 4.0), as 'LOADING_ICON' is. */
+export const ERROR_ICON =
+    'M8 1C4.14 1 1 4.14 1 8C1 11.86 4.14 15 8 15C11.86 15 15 11.86 15 8C15 4.14 11.86 1 8 1ZM8 14C4.691 14 2 11.309 ' +
+    '2 8C2 4.691 4.691 2 8 2C11.309 2 14 4.691 14 8C14 11.309 11.309 14 8 14ZM10.854 5.854L8.708 8L10.854 10.146C11.049 ' +
+    '10.341 11.049 10.658 10.854 10.853C10.756 10.951 10.628 10.999 10.5 10.999C10.372 10.999 10.244 10.95 10.146 ' +
+    '10.853L8 8.707L5.854 10.853C5.756 10.951 5.628 10.999 5.5 10.999C5.372 10.999 5.244 10.95 5.146 10.853C4.951 ' +
+    '10.658 4.951 10.341 5.146 10.146L7.292 8L5.146 5.854C4.951 5.659 4.951 5.342 5.146 5.147C5.341 4.952 5.658 4.952 ' +
+    '5.853 5.147L7.999 7.293L10.145 5.147C10.34 4.952 10.657 4.952 10.852 5.147C11.047 5.342 11.047 5.659 10.852 ' +
+    '5.854H10.854Z';
+export const WARNING_ICON =
+    'M14.831 11.965L9.206 1.714C8.965 1.274 8.503 1 8 1C7.497 1 7.035 1.274 6.794 1.714L1.169 11.965C1.059 12.167 1 ' +
+    '12.395 1 12.625C1 13.383 1.617 14 2.375 14H13.625C14.383 14 15 13.383 15 12.625C15 12.395 14.941 12.167 14.831 ' +
+    '11.965ZM13.625 13H2.375C2.168 13 2 12.832 2 12.625C2 12.561 2.016 12.5 2.046 12.445L7.671 2.195C7.736 2.075 ' +
+    '7.863 2 8 2C8.137 2 8.264 2.075 8.329 2.195L13.954 12.445C13.984 12.501 14 12.561 14 12.625C14 12.832 13.832 13 ' +
+    '13.625 13ZM8.75 11.25C8.75 11.664 8.414 12 8 12C7.586 12 7.25 11.664 7.25 11.25C7.25 10.836 7.586 10.5 8 ' +
+    '10.5C8.414 10.5 8.75 10.836 8.75 11.25ZM7.5 9V5.5C7.5 5.224 7.724 5 8 5C8.276 5 8.5 5.224 8.5 5.5V9C8.5 9.276 ' +
+    '8.276 9.5 8 9.5C7.724 9.5 7.5 9.276 7.5 9Z';
+
+/** One notice as it is compared with those already up: the same words twice are said once. */
+export function noticeKey(notice: Notice): string {
+    return JSON.stringify([notice.tone ?? 'error', notice.title ?? '', notice.text, notice.details ?? []]);
+}
+
+/** One modal banner that is up, and how to tell whoever waits on it that OK was pressed. */
+interface OpenNotice {
+    key: string;
+    element: HTMLElement;
+    ok: HTMLButtonElement;
+    closed: Promise<void>;
+    resolve: () => void;
+}
+
+/**
+ * The modal banners: stacked in the middle of the panel above the banners of
+ * work under way, each with its own OK, and the panel blocked for as long as
+ * any is up. The focus goes to the first one's OK and goes round their OKs
+ * alone; no key reaches the panel's own handlers meanwhile; and when the last
+ * is dismissed the focus goes back to where it was.
+ */
+export class ModalBanners {
+    private readonly open: OpenNotice[] = [];
+    /** What was made inert when the first banner went up, to be given back when the last goes. */
+    private blocked: HTMLElement[] = [];
+    private focusBefore: HTMLElement | null = null;
+
+    /**
+     * 'layer' holds the banners; 'backdrop' takes the pointer while one is up;
+     * every other child of 'root' but those in 'keep' is made inert meanwhile.
+     */
+    constructor(
+        private readonly layer: HTMLElement,
+        private readonly backdrop: HTMLElement,
+        private readonly root: HTMLElement,
+        private readonly keep: HTMLElement[],
+    ) {
+        layer.addEventListener('keydown', (event: KeyboardEvent) => this.onKey(event));
+        // A click on the backdrop takes nothing - not the focus from OK either -
+        // and the focus that leaves the banners otherwise, a click on their
+        // words, say, is put back on OK. Only while this page has the focus:
+        // a click elsewhere in VS Code is not called back here.
+        backdrop.addEventListener('mousedown', (event: MouseEvent) => event.preventDefault());
+        layer.addEventListener('focusout', (event: FocusEvent) => {
+            const to = event.relatedTarget as Node | null;
+            if (to !== null && this.layer.contains(to)) {
+                return;
+            }
+            setTimeout(() => {
+                const at = document.activeElement;
+                if (this.open.length > 0 && document.hasFocus() && (at === null || !this.layer.contains(at))) {
+                    this.open[0].ok.focus();
+                }
+            }, 0);
+        });
+    }
+
+    /** Whether a modal banner is up. */
+    public get blocking(): boolean {
+        return this.open.length > 0;
+    }
+
+    /** Put a notice up, unless the same one is up already; resolved once its OK is pressed. */
+    public show(notice: Notice): Promise<void> {
+        const key = noticeKey(notice);
+        const same = this.open.find((entry) => entry.key === key);
+        if (same !== undefined) {
+            return same.closed;
+        }
+        let resolve: () => void = () => undefined;
+        const closed = new Promise<void>((done) => (resolve = done));
+        const element = this.banner(notice);
+        const ok = element.lastElementChild as HTMLButtonElement;
+        const entry: OpenNotice = { key, element, ok, closed, resolve };
+        ok.addEventListener('click', () => this.dismiss(entry));
+        if (this.open.length === 0) {
+            this.block();
+        }
+        this.open.push(entry);
+        this.layer.appendChild(element);
+        // The first one up is the one to answer first; one added under it waits its turn.
+        this.open[0].ok.focus();
+        return closed;
+    }
+
+    /** OK: take the banner down, and the block with the last of them. */
+    private dismiss(entry: OpenNotice): void {
+        const at = this.open.indexOf(entry);
+        if (at < 0) {
+            return;
+        }
+        this.open.splice(at, 1);
+        entry.element.remove();
+        if (this.open.length > 0) {
+            this.open[0].ok.focus();
+        } else {
+            this.unblock();
+        }
+        entry.resolve();
+    }
+
+    private block(): void {
+        this.focusBefore = (document.activeElement as HTMLElement | null) ?? null;
+        this.backdrop.hidden = false;
+        this.blocked = [];
+        for (const child of Array.from(this.root.children) as HTMLElement[]) {
+            if (!this.keep.includes(child) && child !== this.backdrop && !child.inert) {
+                child.inert = true;
+                this.blocked.push(child);
+            }
+        }
+    }
+
+    private unblock(): void {
+        this.backdrop.hidden = true;
+        for (const child of this.blocked) {
+            child.inert = false;
+        }
+        this.blocked = [];
+        const before = this.focusBefore;
+        this.focusBefore = null;
+        if (before !== null && before.isConnected && typeof before.focus === 'function') {
+            before.focus();
+        }
+    }
+
+    /**
+     * Tab goes round the OKs, and nothing pressed here reaches the panel's own
+     * key handlers, which would act on what the banner is in front of. Escape
+     * does nothing: the banner goes when OK is pressed.
+     */
+    private onKey(event: KeyboardEvent): void {
+        event.stopPropagation();
+        if (event.key !== 'Tab' || this.open.length === 0) {
+            return;
+        }
+        event.preventDefault();
+        const oks = this.open.map((entry) => entry.ok);
+        const at = oks.indexOf(document.activeElement as HTMLButtonElement);
+        const next = at < 0 ? 0 : (at + (event.shiftKey ? oks.length - 1 : 1)) % oks.length;
+        oks[next].focus();
+    }
+
+    /** A modal banner: the icon of its tone, what it says, and OK. */
+    private banner(notice: Notice): HTMLElement {
+        const tone = notice.tone ?? 'error';
+        const banner = document.createElement('div');
+        banner.className = `modal-banner ${tone}`;
+        banner.setAttribute('role', 'alertdialog');
+        banner.setAttribute('aria-modal', 'true');
+        const icon = document.createElementNS(SVG, 'svg');
+        icon.setAttribute('class', 'modal-banner-icon');
+        icon.setAttribute('viewBox', '0 0 16 16');
+        icon.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS(SVG, 'path');
+        path.setAttribute('d', tone === 'refusal' ? WARNING_ICON : ERROR_ICON);
+        icon.appendChild(path);
+        const body = document.createElement('div');
+        body.className = 'modal-banner-body';
+        if (notice.title) {
+            const title = document.createElement('div');
+            title.className = 'modal-banner-title';
+            title.textContent = notice.title;
+            body.appendChild(title);
+        }
+        const text = document.createElement('div');
+        text.className = 'modal-banner-text';
+        text.textContent = notice.text;
+        body.appendChild(text);
+        if (notice.details !== undefined && notice.details.length > 0) {
+            const list = document.createElement('ul');
+            list.className = 'modal-banner-details';
+            for (const detail of notice.details) {
+                const item = document.createElement('li');
+                item.textContent = detail;
+                list.appendChild(item);
+            }
+            body.appendChild(list);
+        }
+        const ok = document.createElement('button');
+        ok.className = 'modal-banner-ok';
+        ok.type = 'button';
+        ok.textContent = 'OK';
+        banner.append(icon, body, ok);
+        banner.setAttribute('aria-label', notice.title ? `${notice.title}: ${notice.text}` : notice.text);
         return banner;
     }
 }

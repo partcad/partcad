@@ -457,7 +457,7 @@ makes is drawn as what it makes (its hidden faces left out) -- at the box's leve
 the preview's for a print, every face of which is flat -- is `partcad.cam_view.representation`'s to decide: nothing
 here knows what a print is. While a drawing is out the body
 carries `busy` (a progress cursor everywhere) and a banner over the view says what is being drawn (see "Work under
-way" below) -- not a notification as well -- and an error is said in one and under the sliders. The box starts as the first show of an object says, so a PartCAD that does
+way" below) -- not a notification as well -- and an error is said in a modal banner, which blocks the panel until OK. The box starts as the first show of an object says, so a PartCAD that does
 not send `extraDetails` leaves it disabled; it is kept, like the section, across shows of the same object.
 
 **The CAM tab is the 3D view of what a part's machine makes** (`cam.ts`, `CamView`; `docs/source/digital_thread/lifecycle/design_cam.rst`).
@@ -771,7 +771,7 @@ Geometry reaches the viewer already tessellated: `partcad` renders to binary glT
 as it is, so the extension never needs a CAD library. It used to hand live OCP objects to the third-party
 `OCP CAD Viewer` extension, which is why that dependency is gone.
 
-## Work under way: a notification, or a banner in the Digital Thread
+## Work under way, and what came of it: a notification, or a banner in the Digital Thread
 
 **What the extension shows of work under way is said in two places and no others**, besides the optional `PartCAD`
 terminal view: a notification, and the banners in the middle of the Digital Thread. A muted line in the middle of a
@@ -806,9 +806,30 @@ missed it. Which of the two is a question of who is waiting:
   goes by itself after a few seconds: VS Code has no information message with a timeout, so it is a progress
   notification whose task is a wait, with its bar full.
 
-Nothing is said in both: a drawing the panel waits for has its banner and no notification. What came of the work
--- an error, a refusal to agree to, what a Save wrote -- is not progress, and stays where it was said. The tooltip
-of a tab disabled until an answer comes ("Asking PartCAD how this is made…") explains the tab, and stays too.
+- **What an action taken in the panel came to, when it failed or was refused, is a modal banner** (`ModalBanners` in
+  `src/webview/banners.ts`): above the banners of work under way, VS Code's `error` codicon for a failure or its
+  `warning` one for what PartCAD would not do as asked (`tone: 'refusal'`), a title saying what was not done, the
+  reason, optional detail lines, and **OK**. While one is up a backdrop takes the pointer, every other child of the
+  body is `inert`, no key gets past the banners to the panel's own handlers, Tab goes round the OKs, the focus is put
+  back on OK if a click takes it away (while the page has the focus), and Escape does nothing: the panel is blocked
+  until OK is pressed, and the focus then goes back where it was. The same notice twice is said once. A tab says one
+  with `modalBanner({...})`, a sink `viewer.ts` points at the panel's `ModalBanners` (`setNoticeSink`, which a test
+  points at a recorder); the host says one with `PartcadViewer.tell`, which posts `{type: 'notice'}` and falls back
+  to a notification when there is no panel. The actions are every change listed above -- the CAM Save, a requirement
+  written or removed, a comment written, staging, a new revision (`revisionNotice`: the reason, what to tick, and the
+  checks when they failed; the form keeps only the box to tick), a dependency declared, removed or updated, a form
+  sent with something missing -- and a section let go, the Extra details box or a CAM setting tried (the object not
+  drawn again, or an analysis's result not cut, said once per cut: `toldCuts`), a click that found no face or edge, files
+  that could not be attached, the comment dialog refusing to close while it posts, a rendered file not saved, a link
+  or a file that cannot be opened here, another object that could not be shown, a Build vs Buy choice not kept. None
+  of them is said in the tab, under the sliders or in an error notification as well. What a *tab* shows of an object
+  is not an action's: a list that could not be had, or an analysis, a simulation or a check that failed, is the tab's
+  answer and stays in the tab.
+
+Nothing is said in two places: a drawing the panel waits for has its banner and no notification, and an action's
+failure has its modal banner and nothing else. What came of an action that worked -- what a Save wrote, the revision
+made -- is not progress, and stays where it was said. The tooltip of a tab disabled until an answer comes ("Asking
+PartCAD how this is made…") explains the tab, and stays too.
 
 ## Opening a workspace from the command line
 

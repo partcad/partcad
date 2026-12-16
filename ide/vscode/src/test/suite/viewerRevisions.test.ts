@@ -29,6 +29,7 @@ import {
     WORKTREE,
     groupOf,
 } from '../../webview/messages';
+import { Notice, setNoticeSink } from '../../webview/banners';
 import { OpsAnswer, OpsSubject, OpsWritten } from '../../webview/operations';
 import {
     NOT_PUBLISHED,
@@ -249,15 +250,23 @@ function only(root: FakeElement, className: string): FakeElement {
     return found[0];
 }
 
+/** What the modal banners were asked to say, in order: a failed or refused change is said there, not in the tab. */
+const notices: Notice[] = [];
+
 suite('Digital Thread Operations: Revisions', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
+        setNoticeSink((notice) => {
+            notices.push(notice);
+            return Promise.resolve();
+        });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
+        setNoticeSink(undefined);
     });
 
     test('Revisions, Dependencies, Used By and Impact are the tabs of the Operations group, in that order', () => {
@@ -757,7 +766,10 @@ suite('Digital Thread Operations: Revisions', () => {
             error: 'Also staged, and would be in this revision: //sub',
             refusal: { code: 'others-staged', status: CHANGED },
         });
-        assert.ok(root.text().includes('Also staged, and would be in this revision: //sub'));
+        // Why, in a modal banner, as a refusal - and in the form, what can be agreed to.
+        assert.strictEqual(notices[notices.length - 1].tone, 'refusal');
+        assert.match(notices[notices.length - 1].text, /^Also staged, and would be in this revision: \/\/sub\n/);
+        assert.ok(!root.text().includes('Also staged'));
         const include = only(root, 'revisions-include-others').children[0];
         include.checked = true;
         include.fire('change');
@@ -788,10 +800,8 @@ suite('Digital Thread Operations: Revisions', () => {
                 },
             },
         });
-        assert.deepStrictEqual(
-            only(root, 'revisions-checks').children.map((item) => item.className),
-            ['failed', 'passed'],
-        );
+        assert.deepStrictEqual(notices[notices.length - 1].details, ['✗ lint: bad', '✓ //:bracket: passed']);
+        assert.match(notices[notices.length - 1].text, /tick 'Skip lint and tests'/);
         const skip = only(root, 'revisions-skip-checks').children[0];
         skip.checked = true;
         skip.fire('change');
@@ -895,12 +905,13 @@ suite('Digital Thread Operations: Revisions', () => {
         reply('ops.rev.list', HISTORY);
         reply('ops.rev.status', CHANGED);
 
-        // On the row the form is for, saying why, and ready to be agreed to.
+        // On the row the form is for, said, and ready to be agreed to.
         assert.strictEqual(view.current, STAGED);
-        assert.ok(root.text().includes('Changes of // are not staged'));
+        assert.match(notices[notices.length - 1].text, /^Changes of \/\/ are not staged/);
         assert.strictEqual(root.find('revisions-yes').length, 1);
 
         // And for another object, nothing.
+        const said = notices.length;
         only(root, 'revisions-make').fire('click');
         view.setBusy('');
         view.start(PART);
@@ -909,6 +920,37 @@ suite('Digital Thread Operations: Revisions', () => {
         reply('ops.rev.status', { ...CHANGED, object: '//:bracket' });
         assert.strictEqual(view.current, WORKTREE);
         assert.strictEqual(root.find('revisions-form').length, 0);
+        assert.strictEqual(notices.length, said);
+    });
+
+    test('a revision with no message, or one that failed, is said in a modal banner and the form is kept', () => {
+        const { root, view, written, reply } = pane();
+        reply('ops.rev.list', HISTORY);
+        reply('ops.rev.status', CHANGED);
+        view.select(STAGED);
+        only(root, 'revisions-new').fire('click');
+        const message = only(root, 'revisions-message');
+        message.value = '   ';
+        message.fire('input');
+
+        only(root, 'revisions-make').fire('click');
+        assert.strictEqual(written.length, 0);
+        assert.deepStrictEqual(notices[notices.length - 1], {
+            title: 'No revision was made',
+            text: 'A new revision needs a message.',
+            tone: 'refusal',
+        });
+
+        message.value = 'Longer bracket';
+        message.fire('input');
+        only(root, 'revisions-make').fire('click');
+        written[0].answer({ error: 'git: index.lock exists' });
+        assert.deepStrictEqual(notices[notices.length - 1], {
+            title: 'No revision was made',
+            text: 'git: index.lock exists',
+        });
+        assert.strictEqual(root.find('revisions-form').length, 1);
+        assert.ok(!root.text().includes('index.lock'));
     });
 
     test('a revision made is said, with who made it, and the list and the status are read again', () => {
