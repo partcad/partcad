@@ -116,6 +116,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             self._generated_dir(),
             precision=self.config.get("precision", 5),
             mechanism=True,
+            bodies=self.config.get("bodies"),
         )
 
     async def handle_tree(self, assembly, root):
@@ -221,7 +222,13 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         should not drop files into the user's source tree. 'pc import assembly'
         is the command that deliberately materializes them into the package.
         """
-        digest = hashlib.sha256(os.path.abspath(self.path).encode()).hexdigest()[:16]
+        identity = os.path.abspath(self.path)
+        # A read that takes a product apart into its bodies names files a whole
+        # read of the same file may name otherwise ('<product>_solid1' can be
+        # a product of its own), so it writes them somewhere of its own.
+        if self.config.get("bodies") == "parts":
+            identity += "\0bodies=parts"
+        digest = hashlib.sha256(identity.encode()).hexdigest()[:16]
         return os.path.join(self.ctx.user_config.internal_state_dir, "step", digest)
 
     async def handle_node_list(self, assembly, nodes):
