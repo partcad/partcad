@@ -52,7 +52,7 @@ def _begun():
         return
     wrapper_common.projecting = None
     try:
-        with open(marker, "w"):
+        with open(marker, "wb"):
             pass
     except OSError:
         pass
