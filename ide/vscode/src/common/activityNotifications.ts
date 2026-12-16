@@ -81,7 +81,7 @@ export function messageText(message: MessageView): string {
 export type NotificationsSetting = 'off' | 'onError' | 'onWarning' | 'always';
 
 /** The levels each setting lets through as messages; work has none, and only 'always' lets it through. */
-const LEVELS_SHOWN: Record<NotificationsSetting, MessageView['level'][]> = {
+export const LEVELS_SHOWN: Record<NotificationsSetting, MessageView['level'][]> = {
     off: [],
     onError: ['error'],
     onWarning: ['error', 'warning'],
@@ -210,8 +210,11 @@ export class ActivityNotifications implements vscode.Disposable {
 
     /** Bring the notifications in step with the model and with whether the Digital Thread is on screen. */
     public refresh(): void {
-        const snapshot = this.activity.snapshot();
-        const lines = this.threadVisible() ? [] : noticeLines(snapshot, this.now(), this.setting());
+        const setting = this.setting();
+        // The messages the setting lets through, chosen before the places are:
+        // three infos must not keep an error out of an `onError` window.
+        const snapshot = this.activity.snapshot(LEVELS_SHOWN[setting]);
+        const lines = this.threadVisible() ? [] : noticeLines(snapshot, this.now(), setting);
         const wanted = new Set(lines.map((line) => line.id));
         for (const [id, toast] of this.open) {
             if (!wanted.has(id)) {
@@ -230,7 +233,7 @@ export class ActivityNotifications implements vscode.Disposable {
         // Ticking while there is work the Digital Thread does not show: the
         // seconds move, and work crosses NOTIFY_AFTER_MS without any event.
         const working = snapshot.process !== undefined || snapshot.actions.length > 0;
-        if (working && !this.threadVisible() && this.setting() === 'always') {
+        if (working && !this.threadVisible() && setting === 'always') {
             this.ticker ??= setInterval(() => this.refresh(), TICK_MS);
         } else if (this.ticker !== undefined) {
             clearInterval(this.ticker);

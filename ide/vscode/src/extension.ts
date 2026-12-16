@@ -588,6 +588,9 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
 
     /** Forget everything shown from the backend that is about to be replaced. */
     const resetView = async () => {
+        // What the daemon was doing - its process and actions - is not known any
+        // more either; the extension's own work and messages stand.
+        activity.resetDaemon();
         await vscode.commands.executeCommand('setContext', 'partcad.activated', false);
         await vscode.commands.executeCommand('setContext', 'partcad.installed', false);
         await vscode.commands.executeCommand('setContext', 'partcad.beingInstalled', false);

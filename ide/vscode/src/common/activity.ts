@@ -398,8 +398,13 @@ export class Activity {
         }
     }
 
-    /** What the presenters show now. */
-    public snapshot(): ActivitySnapshot {
+    /**
+     * What the presenters show now. `levels` keeps only the messages of those
+     * levels before the `MAX_MESSAGES` are chosen: what notifications let
+     * through (`partcad.showNotifications`) is chosen among those, so that
+     * messages it does not show cannot keep one it does out of the places.
+     */
+    public snapshot(levels?: readonly Level[]): ActivitySnapshot {
         this.prune();
         const [top, ...others] = this.processes;
         const process: ProcessView | undefined =
@@ -421,7 +426,8 @@ export class Activity {
         const actions = work
             .slice(0, MAX_ACTIONS)
             .map(({ id, op, target, start, percent }) => ({ id, op, target, start, percent }));
-        const messages = this.messages.slice(0, MAX_MESSAGES).map((message) => ({
+        const eligible = levels === undefined ? this.messages : this.messages.filter((m) => levels.includes(m.level));
+        const messages = eligible.slice(0, MAX_MESSAGES).map((message) => ({
             ...message,
             expires: message.received + MESSAGE_TTL_MS,
         }));

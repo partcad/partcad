@@ -803,6 +803,10 @@ export class PartcadViewer implements vscode.Disposable {
     private async showSection(token: number, section: unknown, drawing: DrawingRequest = {}): Promise<void> {
         const post = (payload: { error?: string; stats?: unknown }) =>
             void this.panel?.webview.postMessage({ type: 'sectionShown', token, ...payload });
+        // The panel that asked: the answer is for it, and if it is gone by the
+        // time the answer comes - closed, or another opened in its place - no
+        // panel holds the request, and this host says what came of it instead.
+        const asking = this.panel;
         const target = this.lastShow;
         if (!target?.package || !target.name) {
             post({ error: 'PartCAD did not say which package this object belongs to.' });
@@ -833,10 +837,10 @@ export class PartcadViewer implements vscode.Disposable {
                 return;
             }
             // Said by the panel, as an error of the model's: the drawing was
-            // asked for there. Closed meanwhile, nobody is left to say it but
-            // this host.
+            // asked for there. Gone meanwhile, nobody is left to say it but this
+            // host.
             traceError(`Digital Thread: failed to draw the object again: ${error?.message ?? error}`);
-            if (this.panel === undefined) {
+            if (this.panel === undefined || this.panel !== asking) {
                 activity.error(`${error?.message ?? error}`, { title: `${target.name} was not drawn again` });
             }
             post({ error: `${error?.message ?? error}` });
@@ -852,6 +856,10 @@ export class PartcadViewer implements vscode.Disposable {
     private async saveCam(token: number, machine: string | undefined, settings: unknown): Promise<void> {
         const post = (payload: { data?: unknown; error?: string }) =>
             void this.panel?.webview.postMessage({ type: 'camSaved', token, ...payload });
+        // The panel that asked: the answer is for it, and if it is gone by the
+        // time the answer comes - closed, or another opened in its place - no
+        // panel holds the request, and this host says what came of it instead.
+        const asking = this.panel;
         const target = this.lastShow;
         if (!target?.package || !target.name) {
             post({ error: 'PartCAD did not say which package this object belongs to.' });
@@ -872,10 +880,10 @@ export class PartcadViewer implements vscode.Disposable {
             post({ data });
         } catch (error: any) {
             // Said by the panel, as an error of the model's: the Save was
-            // pressed there. Closed meanwhile, nobody is left to say it but
-            // this host.
+            // pressed there. Gone meanwhile, nobody is left to say it but this
+            // host.
             traceError(`Digital Thread: failed to save the CAM settings: ${error?.message ?? error}`);
-            if (this.panel === undefined) {
+            if (this.panel === undefined || this.panel !== asking) {
                 activity.error(`${error?.message ?? error}`, { title: 'The settings were not saved' });
             }
             post({ error: `${error?.message ?? error}` });

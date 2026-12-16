@@ -248,6 +248,35 @@ suite('What PartCAD is doing: the notifications, while the Digital Thread is off
         assert.strictEqual(notificationsSetting('onWarning'), 'onWarning');
     });
 
+    test('what the setting lets through is chosen before the places: infos cannot keep an error out', () => {
+        const activity = new Activity(new HandClock());
+        for (const text of ['saved', 'copied', 'declared']) {
+            activity.info(text);
+        }
+        activity.error('failed to render');
+        const { opened, open } = toasts();
+        const notifications = new ActivityNotifications(
+            activity,
+            () => false,
+            open,
+            () => 0,
+            () => 'onError',
+        );
+        try {
+            assert.deepStrictEqual(
+                opened.map((toast) => toast.lines[0].text),
+                ['Error: failed to render'],
+            );
+            // The banners choose among all of them, as ever.
+            assert.deepStrictEqual(
+                activity.snapshot().messages.map((message) => message.text),
+                ['saved', 'copied', 'declared'],
+            );
+        } finally {
+            notifications.dispose();
+        }
+    });
+
     test('notifications follow the model while the Digital Thread is off screen, and close when it is on', () => {
         const clock = new HandClock();
         const activity = new Activity(clock);
