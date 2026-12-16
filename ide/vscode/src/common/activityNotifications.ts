@@ -28,6 +28,7 @@
 import * as vscode from 'vscode';
 
 import { Activity, ActivitySnapshot, ActionView, MessageView, ProcessView, workLabel } from './activity';
+import { stripAnsi } from './ansi';
 
 /** How long a process or an action runs before it is notified, in milliseconds. */
 export const NOTIFY_AFTER_MS = 1000;
@@ -71,7 +72,9 @@ const LEVEL_WORDS: Record<MessageView['level'], string> = { error: 'Error', warn
 export function messageText(message: MessageView): string {
     const title = message.title ? `${message.title}: ` : '';
     const details = message.details && message.details.length > 0 ? ` (${message.details.join('; ')})` : '';
-    return `${LEVEL_WORDS[message.level]}: ${title}${message.text}${details}`.replace(/\s*\n\s*/g, ' ');
+    // A notification is plain text: the colours and the weight a message's ANSI
+    // codes give it are the banners' to draw, and here they would be noise.
+    return stripAnsi(`${LEVEL_WORDS[message.level]}: ${title}${message.text}${details}`).replace(/\s*\n\s*/g, ' ');
 }
 
 /**

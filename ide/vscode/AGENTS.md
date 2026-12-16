@@ -796,13 +796,23 @@ the rest of the editor, and it has three sources:
 **Two presenters read it, and only one at a time, by whether the Digital Thread is on screen**
 (`PartcadViewer.threadVisible`, which `onDidChangeViewState` keeps current):
 
-- **On screen: banners in the middle of the panel** (`src/webview/banners.ts`, `ActivityBanners`), drawn from the
-  snapshot the host posts (`{type: 'activity'}`, at most every 100 ms; the seconds tick in the webview). The process
-  on top, with how far through the actions it started it is -- `75% (9 of 12)`, the footer's `[ running / total ]`
-  -- and how long it has run; under it the up to four longest-running actions (`MAX_ACTIONS`), each with how long,
-  and how far where that is known; under those the messages. Every banner of work turns VS Code's `loading`
-  codicon (inlined as an SVG path: the panel loads nothing it does not carry) and fades in after a fifth of a
-  second, so that work over at once flashes nothing; a banner already up is kept, so its icon goes on turning.
+- **On screen: one card in the middle of the panel** (`src/webview/banners.ts`, `ActivityBanners`), drawn from the
+  snapshot the host posts (`{type: 'activity'}`, at most every 100 ms; the seconds tick in the webview). It is one
+  notification, not a stack of them: a box per item, each with its own border, shadow and turning icon, was too
+  busy to sit over the drawing it is about. While there is work, a heading -- "Processing…" with VS Code's
+  `loading` codicon, the one thing in the card that turns (inlined as an SVG path: the panel loads nothing it does
+  not carry) -- and under it a thin progress bar: as far as the process is, or a stretch that crosses it where that
+  is not known. Then the process, with how far through the actions it started it is -- `75% (9 of 12)`, the
+  footer's `[ running / total ]` -- and how long it has run; indented under it on a guide, the up to four
+  longest-running actions (`MAX_ACTIONS`), each with how long, and how far where that is known; under a rule, the
+  messages. A card of messages alone has no heading and no bar. A card of work alone fades in after a fifth of a
+  second, so that work over at once flashes nothing; a row already up is kept. Nothing turns or crosses under
+  `prefers-reduced-motion`.
+- **What a message says is drawn with its ANSI codes' colours and weight** (`src/common/ansi.ts`): a solver's or a
+  tool's own output passed on as it was written reads as the terminal view draws it -- bold, dim, italic,
+  underline, strike-through, inverse, the terminal's 16 colours (the theme's `--vscode-terminal-ansi*`), xterm's
+  256, and red, green and blue. Every other escape sequence is dropped, and a notification, which is plain text,
+  shows the words without the codes (`stripAnsi`).
 - **Off screen, or no panel: notifications** (`src/common/activityNotifications.ts`): a progress notification for
   the process and one for each of the four actions, with the percentage in the bar where it is known and in the
   words, each opened once the work has run `NOTIFY_AFTER_MS` (a run starts and ends hundreds of actions a second),

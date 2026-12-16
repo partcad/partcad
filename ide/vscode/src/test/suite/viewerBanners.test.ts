@@ -3,14 +3,16 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The banners in the middle of the Digital Thread: what PartCAD is doing, and
-// what went wrong, as the extension's one model holds it.
+// The card in the middle of the Digital Thread: what PartCAD is doing, and what
+// went wrong, as the extension's one model holds it.
 //
-// The host sends the model ('src/common/activity.ts'); this draws it: the
-// process on top, the longest-running actions under it, then the messages,
-// which are not modal - each has a '×', and goes when it expires. These are the
-// rules that keep it readable: the order, what each banner says, a banner kept
-// while its item is (so its icon goes on turning), and taken away with it. The
+// The host sends the model ('src/common/activity.ts'); this draws it as one
+// notification: a heading and a progress bar while there is work, the process
+// and the longest-running actions under it, then the messages, which are not
+// modal - each has a '×', and goes when it expires - and which are drawn in the
+// colours their ANSI codes give them. These are the rules that keep it
+// readable: the order, what each row says, a row kept while its item is, and
+// taken away with it, and the card gone when there is nothing to say. The
 // renderer runs in the webview and this suite in the extension host, so it is
 // given the handful of DOM things it uses.
 //
@@ -23,12 +25,14 @@ import {
     ERROR_ICON,
     LOADING_ICON,
     LogMessage,
+    PROCESSING_TITLE,
     WARNING_ICON,
     WORKING_CLASS,
     actionMeta,
     processMeta,
     reportMessage,
     setMessageSink,
+    styled,
     workLabel,
 } from '../../webview/banners';
 import { placeholder, waitingLine, working } from '../../webview/dom';
@@ -104,6 +108,12 @@ class FakeElement {
         this.attributes[name] = value;
     }
 
+    public removeAttribute(name: string): void {
+        delete this.attributes[name];
+    }
+
+    public readonly style: Record<string, string> = {};
+
     public inert = false;
     public type = '';
     private readonly listeners: Record<string, ((event: unknown) => void)[]> = {};
@@ -141,9 +151,26 @@ const fakeDocument = {
     createElementNS: (_namespace: string, tagName: string) => new FakeElement(tagName),
 };
 
-/** What each banner says, in order: its words, and after them what moves. */
-function said(layer: FakeElement): string[] {
-    return layer.children.map((banner) => banner.textContent);
+/** The card's parts, in order: the heading, the progress bar, the work, the messages. */
+function partsOf(layer: FakeElement): {
+    heading: FakeElement;
+    progress: FakeElement;
+    work: FakeElement;
+    messages: FakeElement;
+} {
+    const [heading, progress, work, messages] = layer.children;
+    return { heading, progress, work, messages };
+}
+
+/** How many icons under 'element' turn: an icon's class is an attribute, as an SVG element's is. */
+function turning(element: FakeElement): number {
+    const here = (element.attributes.class ?? '').split(' ').includes('spinning') ? 1 : 0;
+    return here + element.children.reduce((sum, child) => sum + turning(child), 0);
+}
+
+/** What each row of a section says, in order: its words, and after them what moves. */
+function said(section: FakeElement): string[] {
+    return section.children.map((row) => row.textContent);
 }
 
 /** A model with a process, two actions and one message, at a moment ten seconds into the process. */
@@ -212,40 +239,79 @@ suite('The banners in the middle of the Digital Thread', () => {
         );
     });
 
-    test('the process on top, the actions under it, the messages last; each with its icon', () => {
+    test('one card: a heading that turns and a bar, the process, the actions under it, then the messages', () => {
         const layer = new FakeElement('div');
         const banners = new ActivityBanners(
             layer as unknown as HTMLElement,
             () => undefined,
             () => START + 10_500,
         );
+        // Nothing to say, nothing drawn.
+        assert.strictEqual(layer.hidden, true);
         banners.show(snapshot());
 
-        assert.deepStrictEqual(said(layer), [
+        assert.strictEqual(layer.hidden, false);
+        const { heading, progress, work, messages } = partsOf(layer);
+        assert.strictEqual(heading.textContent, PROCESSING_TITLE);
+        assert.strictEqual(heading.hidden, false);
+        // The heading's is the one icon that turns.
+        assert.strictEqual(heading.firstElementChild?.attributes.class, 'activity-heading-icon spinning');
+        assert.strictEqual(heading.firstElementChild?.firstElementChild?.attributes.d, LOADING_ICON);
+        assert.strictEqual(turning(layer), 1);
+        // The process is 75% through its actions, and the bar says so.
+        assert.strictEqual(progress.dataset.mode, 'determinate');
+        assert.strictEqual(progress.firstElementChild?.style.width, '75%');
+        assert.strictEqual(progress.attributes['aria-valuenow'], '75');
+
+        assert.deepStrictEqual(said(work), [
             'Inspect //pkg:bracket75% (3 of 4) · 10s',
             '[Render] //pkg:bracket8s',
             '[Load] //pkg:bracket (2.30 MB)45% · 5s',
-            'The result was not cut (x 0 to 5 mm)Nothing of the result lies inside this section×',
         ]);
         assert.deepStrictEqual(
-            layer.children.map((banner) => banner.className),
-            [
-                'activity-banner process',
-                'activity-banner action',
-                'activity-banner action',
-                'activity-banner message warning',
-            ],
+            work.children.map((row) => row.className),
+            ['activity-banner process', 'activity-banner action', 'activity-banner action'],
         );
-        const iconOf = (banner: FakeElement) => banner.firstElementChild?.firstElementChild?.attributes.d;
-        assert.strictEqual(iconOf(layer.children[0]), LOADING_ICON);
-        assert.strictEqual(layer.children[0].firstElementChild?.attributes.class, 'activity-banner-icon spinning');
-        assert.strictEqual(iconOf(layer.children[3]), WARNING_ICON);
+        assert.deepStrictEqual(said(messages), [
+            'The result was not cut (x 0 to 5 mm)Nothing of the result lies inside this section×',
+        ]);
+        assert.strictEqual(messages.children[0].className, 'activity-banner message warning');
+        assert.strictEqual(messages.children[0].firstElementChild?.firstElementChild?.attributes.d, WARNING_ICON);
+        assert.strictEqual(layer.dataset.state, 'messages');
 
         banners.show({ actions: [], messages: [] });
-        assert.deepStrictEqual(said(layer), []);
+        assert.strictEqual(layer.hidden, true);
+        assert.deepStrictEqual(said(work), []);
+        assert.deepStrictEqual(said(messages), []);
     });
 
-    test('a banner stays itself while its item does - its icon goes on turning - and goes with it', () => {
+    test('work of no known extent moves the bar; messages alone need neither heading nor bar', () => {
+        const layer = new FakeElement('div');
+        const banners = new ActivityBanners(
+            layer as unknown as HTMLElement,
+            () => undefined,
+            () => START + 10_500,
+        );
+        const model = snapshot();
+        banners.show({ actions: model.actions, messages: [] });
+        const { heading, progress, work, messages } = partsOf(layer);
+        assert.strictEqual(progress.dataset.mode, 'indeterminate');
+        assert.strictEqual(progress.attributes['aria-valuenow'], undefined);
+        assert.strictEqual(messages.hidden, true);
+        // A card of work alone fades in a moment late, so that work over at once flashes nothing.
+        assert.strictEqual(layer.dataset.state, 'working');
+
+        banners.show({ actions: [], messages: model.messages });
+        assert.strictEqual(layer.hidden, false);
+        assert.strictEqual(heading.hidden, true);
+        assert.strictEqual(progress.hidden, true);
+        assert.strictEqual(work.hidden, true);
+        assert.strictEqual(messages.hidden, false);
+        assert.strictEqual(layer.dataset.state, 'messages');
+        banners.show({ actions: [], messages: [] });
+    });
+
+    test('a row stays itself while its item does, and goes with it', () => {
         const layer = new FakeElement('div');
         let now = START + 10_500;
         const banners = new ActivityBanners(
@@ -254,7 +320,8 @@ suite('The banners in the middle of the Digital Thread', () => {
             () => now,
         );
         banners.show(snapshot());
-        const [process, render, load] = layer.children;
+        const { work, messages } = partsOf(layer);
+        const [process, render, load] = work.children;
 
         // Further on: the load is at 60%, the render is done, an error has arrived.
         now = START + 12_500;
@@ -266,16 +333,16 @@ suite('The banners in the middle of the Digital Thread', () => {
         ];
         banners.show(later);
 
-        assert.strictEqual(layer.children[0], process);
-        assert.strictEqual(layer.children[1], load);
-        assert.ok(!layer.children.includes(render));
-        assert.deepStrictEqual(said(layer).slice(0, 2), [
+        assert.strictEqual(work.children[0], process);
+        assert.strictEqual(work.children[1], load);
+        assert.ok(!work.children.includes(render));
+        assert.deepStrictEqual(said(work), [
             'Inspect //pkg:bracket75% (3 of 4) · 12s',
             '[Load] //pkg:bracket (2.30 MB)60% · 7s',
         ]);
-        assert.strictEqual(layer.children[3].className, 'activity-banner message error');
-        assert.strictEqual(layer.children[3].firstElementChild?.firstElementChild?.attributes.d, ERROR_ICON);
-        assert.strictEqual(layer.children[3].attributes.role, 'alert');
+        assert.strictEqual(messages.children[1].className, 'activity-banner message error');
+        assert.strictEqual(messages.children[1].firstElementChild?.firstElementChild?.attributes.d, ERROR_ICON);
+        assert.strictEqual(messages.children[1].attributes.role, 'alert');
         banners.show({ actions: [], messages: [] });
     });
 
@@ -296,13 +363,58 @@ suite('The banners in the middle of the Digital Thread', () => {
                 },
             ],
         });
-        const banner = layer.children[0];
+        const banner = partsOf(layer).messages.children[0];
         assert.strictEqual(
             banner.textContent,
             'The revision was not madeChecks failed✗ lint: bad✓ //:bracket: passed×',
         );
         banner.lastElementChild!.dispatch('click');
         assert.deepStrictEqual(dismissed, ['message:9']);
+    });
+
+    test('a message is drawn in the weight and the colours its ANSI codes give it, and without the codes', () => {
+        const plain = styled(
+            new FakeElement('div') as unknown as HTMLElement,
+            'Nothing to colour',
+        ) as unknown as FakeElement;
+        assert.strictEqual(plain.textContent, 'Nothing to colour');
+        assert.strictEqual(plain.children.length, 0);
+
+        const line = styled(
+            new FakeElement('div') as unknown as HTMLElement,
+            'Solver: \x1b[1;31mdiverged\x1b[0m after \x1b[38;5;208m12\x1b[39m steps',
+        ) as unknown as FakeElement;
+        assert.strictEqual(line.textContent, 'Solver: diverged after 12 steps');
+        const [before, diverged, after, twelve, rest] = line.children;
+        assert.strictEqual(before.className, '');
+        assert.strictEqual(diverged.textContent, 'diverged');
+        assert.strictEqual(diverged.className, 'ansi-bold');
+        assert.strictEqual(diverged.style.color, 'var(--vscode-terminal-ansiRed, #cd3131)');
+        assert.strictEqual(after.style.color, undefined);
+        assert.strictEqual(twelve.style.color, 'rgb(255, 135, 0)');
+        assert.strictEqual(rest.textContent, ' steps');
+
+        // In the card, a message's title, text and details alike.
+        const layer = new FakeElement('div');
+        const banners = new ActivityBanners(layer as unknown as HTMLElement, () => undefined);
+        banners.show({
+            actions: [],
+            messages: [
+                {
+                    id: 'message:1',
+                    level: 'error',
+                    title: '\x1b[1mElmer\x1b[22m failed',
+                    text: '\x1b[33mwarning\x1b[0m: mesh too coarse',
+                    details: ['\x1b[2mstep 3\x1b[0m'],
+                    expires: START,
+                },
+            ],
+        });
+        const message = partsOf(layer).messages.children[0];
+        assert.strictEqual(message.textContent, 'Elmer failedwarning: mesh too coarsestep 3×');
+        assert.strictEqual(message.querySelectorAll('.ansi-bold')[0].textContent, 'Elmer');
+        assert.strictEqual(message.querySelectorAll('.ansi-dim')[0].textContent, 'step 3');
+        banners.show({ actions: [], messages: [] });
     });
 
     test('a message a tab reports goes where it is sent, and nowhere before anything says where', () => {

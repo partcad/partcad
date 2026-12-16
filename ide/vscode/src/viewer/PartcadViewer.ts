@@ -1964,7 +1964,7 @@ export class PartcadViewer implements vscode.Disposable {
 						</div>
 					</div>
 				</div>
-				<div id="activity-banners" class="activity-banners" aria-live="polite"></div>
+				<div id="activity-banners" class="activity-banners" hidden></div>
 				<script nonce="${nonce}" src="${scriptUri}"></script>
 			</body>
 			</html>`;
