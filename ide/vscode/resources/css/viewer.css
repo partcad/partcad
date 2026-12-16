@@ -628,15 +628,17 @@ body {
 }
 
 /*
- * What PartCAD is doing, and what went wrong ('banners.ts'): stacked in the
- * middle of the panel, the process on top, then the up to four longest-running
- * actions, each with VS Code's turning 'loading' codicon, then the messages -
- * errors, warnings and what is said on purpose - each with its level's codicon
- * and a '×'. Above everything the panel draws, the comment dialog and a video
- * filling the panel included, and never in the way: the pointer goes through
- * the stack, but for a message's '×' and words, which can be selected. A banner
- * of work fades in a moment after it is put up, so that work that is over at
- * once flashes nothing.
+ * What PartCAD is doing, and what went wrong ('banners.ts'): one card in the
+ * middle of the panel, drawn as one notification rather than a stack of them.
+ * A heading, "Processing…", with VS Code's turning 'loading' codicon - the one
+ * thing in it that turns - and a thin progress bar under it; the process and,
+ * indented under it, the up to four longest-running actions; and under a rule
+ * the messages - errors, warnings and what is said on purpose - each with its
+ * level's codicon and a '×'. Above everything the panel draws, the comment
+ * dialog and a video filling the panel included, and never in the way: the
+ * pointer goes through the card, but for a message's '×' and words, which can be
+ * selected. A card of work alone fades in a moment after it is put up, so that
+ * work that is over at once flashes nothing.
  *
  * What a pane waits for is kept in it as a 'working' line, which is never drawn.
  */
@@ -652,55 +654,98 @@ body {
     z-index: 1100;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    width: max-content;
-    max-width: min(36rem, calc(100vw - 2rem));
+    gap: 12px;
+    box-sizing: border-box;
+    /* A width of its own, rather than its text's: a card that grew and shrank
+       with every action's name would move under the eye as it is read. */
+    width: min(30rem, calc(100vw - 2rem));
     max-height: calc(100vh - 2rem);
-    /* Scrolled by a wheel over a message, which takes the pointer: a stack
+    padding: 16px 20px;
+    /* Scrolled by a wheel over a message, which takes the pointer: a card
        taller than the panel loses nothing off its ends. */
     overflow-y: auto;
     overscroll-behavior: contain;
-    pointer-events: none;
-}
-
-.activity-banners:empty {
-    display: none;
-}
-
-.activity-banner {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    max-width: 100%;
-    box-sizing: border-box;
-    padding: 6px 12px;
     color: var(--vscode-notifications-foreground, var(--vscode-foreground));
     background: var(--vscode-notifications-background, var(--vscode-editorWidget-background));
     border: 1px solid var(--vscode-notifications-border, var(--vscode-widget-border, transparent));
-    border-radius: 4px;
+    border-radius: 6px;
     box-shadow: 0 0 8px 2px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
     font-family: var(--vscode-font-family);
     font-size: var(--vscode-font-size);
     line-height: 1.4;
+    pointer-events: none;
+    animation: activity-banner-in 0.15s ease-out both;
 }
 
-.activity-banner.process,
-.activity-banner.action {
-    animation: activity-banner-in 0.15s ease-out 0.2s both;
+.activity-banners[data-state='working'] {
+    animation-delay: 0.2s;
 }
 
-/* The process is the run; its actions are steps of it, said a little quieter. */
-.activity-banner.process {
+/* 'hidden' on the card and on each part of it: a 'display' of their own
+   would otherwise win over it. */
+.activity-banners[hidden],
+.activity-banners [hidden] {
+    display: none !important;
+}
+
+.activity-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-weight: 600;
 }
 
-.activity-banner.action {
-    font-size: calc(var(--vscode-font-size) * 0.92);
-    padding: 4px 10px;
+.activity-heading-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+
+/* VS Code's own 'codicon-loading codicon-modifier-spin': the same turn, at the same pace. */
+.activity-heading-icon.spinning {
+    fill: var(--vscode-progressBar-background, currentColor);
+    animation: codicon-spin 1s cubic-bezier(0.53, 0.21, 0.29, 0.67) infinite;
+}
+
+/* How far the process is: VS Code's progress bar, two pixels on a faint track. */
+.activity-progress {
+    position: relative;
+    height: 2px;
+    margin-top: -6px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--vscode-progressBar-background, #0e70c0) 18%, transparent);
+}
+
+.activity-progress-bar {
+    height: 100%;
+    background: var(--vscode-progressBar-background, #0e70c0);
+    transition: width 0.3s ease-out;
+}
+
+/* Not known how far: a stretch of the bar crosses it, as VS Code's does. */
+.activity-progress[data-mode='indeterminate'] .activity-progress-bar {
+    width: 30%;
+    transition: none;
+    animation: activity-progress-cross 1.6s ease-in-out infinite;
+}
+
+.activity-work {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.activity-banner {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
 }
 
 .activity-banner-text {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow-wrap: anywhere;
     white-space: pre-line;
 }
@@ -708,32 +753,47 @@ body {
 .activity-banner-meta {
     flex: none;
     color: var(--vscode-descriptionForeground);
-    font-weight: normal;
     font-variant-numeric: tabular-nums;
+}
+
+/* The actions are steps of the process: indented under it on a guide, and said a little quieter. */
+.activity-banner.action {
+    margin-left: 4px;
+    padding-left: 12px;
+    border-left: 1px solid var(--vscode-tree-indentGuidesStroke, rgba(128, 128, 128, 0.4));
+    color: var(--vscode-descriptionForeground);
+    font-size: calc(var(--vscode-font-size) * 0.92);
+}
+
+.activity-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+}
+
+/* Under the work, when there is any, a rule between the two. */
+.activity-work:not([hidden]) ~ .activity-messages {
+    padding-top: 12px;
+    border-top: 1px solid var(--vscode-notifications-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
+}
+
+.activity-banner.message {
+    align-items: flex-start;
+    /* A message's level is a class of its row ('error', 'warning'), and the
+       panel's own '.error' - a pane's refusal - pads and colours whatever has
+       it: here the icon says the level, and the words are the card's colour. */
+    padding: 0;
+    color: inherit;
+    white-space: normal;
 }
 
 .activity-banner-icon {
     flex: none;
     width: 16px;
     height: 16px;
-    fill: currentColor;
-}
-
-/* VS Code's own 'codicon-loading codicon-modifier-spin': the same turn, at the same pace. */
-.activity-banner-icon.spinning {
-    fill: var(--vscode-progressBar-background, currentColor);
-    animation: codicon-spin 1s cubic-bezier(0.53, 0.21, 0.29, 0.67) infinite;
-}
-
-.activity-banner.message {
-    align-items: flex-start;
-    width: min(32rem, calc(100vw - 2rem));
-    pointer-events: auto;
-    animation: activity-banner-in 0.1s ease-out both;
-}
-
-.activity-banner.message .activity-banner-icon {
     margin-top: 2px;
+    fill: currentColor;
 }
 
 .activity-banner.error .activity-banner-icon {
@@ -751,7 +811,7 @@ body {
 .activity-banner-body {
     flex: 1 1 auto;
     min-width: 0;
-    /* A failure with many lines of detail scrolls inside its banner, its '×' in reach. */
+    /* A failure with many lines of detail scrolls inside its row, its '×' in reach. */
     max-height: 30vh;
     overflow-y: auto;
     overflow-wrap: anywhere;
@@ -793,9 +853,43 @@ body {
     outline: 1px solid var(--vscode-focusBorder);
 }
 
+/* What a message's ANSI codes ask for ('src/common/ansi.ts'); its colours are set on the span itself. */
+.ansi-bold {
+    font-weight: bold;
+}
+
+.ansi-dim {
+    opacity: 0.7;
+}
+
+.ansi-italic {
+    font-style: italic;
+}
+
+.ansi-underline {
+    text-decoration: underline;
+}
+
+.ansi-strike {
+    text-decoration: line-through;
+}
+
+.ansi-underline.ansi-strike {
+    text-decoration: underline line-through;
+}
+
 @keyframes codicon-spin {
     100% {
         transform: rotate(360deg);
+    }
+}
+
+@keyframes activity-progress-cross {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(340%);
     }
 }
 
@@ -805,6 +899,15 @@ body {
     }
     to {
         opacity: 1;
+    }
+}
+
+/* Nothing turns or crosses for whoever asked for less motion: the bar still says how far, and the words what. */
+@media (prefers-reduced-motion: reduce) {
+    .activity-heading-icon.spinning,
+    .activity-progress[data-mode='indeterminate'] .activity-progress-bar,
+    .activity-banners {
+        animation: none;
     }
 }
 
@@ -2199,9 +2302,10 @@ a {
  * tab's list (see below, where the Simulation tab's is too), and the selected
  * one beside it under the Simulation tab's toolbar - the Draft tab's
  * '.render-header', with nothing of its own - and what the scenario says it is.
- * Under those, the model takes what is left, and the findings the bottom fifth;
- * they are not there at all when the analysis found nothing - a pass should
- * hand the model the whole pane rather than a strip of white space saying
+ * Under those, what the run worked out ('Key: value unit', 'caeResults.ts') in
+ * a band of its own height, the model in what is left, and the findings in the
+ * bottom fifth; neither band is there at all when it has nothing to say - a pass
+ * should hand the model the whole pane rather than a strip of white space saying
  * "none".
  */
 .cae-main {
@@ -2214,18 +2318,58 @@ a {
 
 .cae-body {
     position: relative;
+    display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     min-height: 0;
 }
 
 .cae-model {
     position: relative;
+    flex: 1 1 auto;
     width: 100%;
-    /* Height is set by the pane itself: the whole of it, or all but the findings
-       band. A percentage rather than a flex ratio because the 20% is a promise
-       about the pane and not about whatever the findings happen to fill. */
-    height: 100%;
+    /* What the results band and the findings band leave: the findings' basis is
+       a fifth of the pane, a promise about the pane and not about whatever the
+       findings happen to fill (see 'showFindings'). */
+    min-height: 0;
     overflow: hidden;
+}
+
+/* What the run worked out: 'Key: value unit', a row per number, wrapped into as
+   few lines as the pane's width allows, above the model they explain. */
+.cae-results {
+    flex: none;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.cae-results[hidden] {
+    display: none;
+}
+
+.cae-results-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.75rem;
+    margin: 0;
+}
+
+.cae-result {
+    display: flex;
+    gap: 0.4em;
+    align-items: baseline;
+    min-width: 0;
+}
+
+.cae-result-label {
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-result-value {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
 }
 
 /* The two model viewers both fill the band and never scroll: the picture is
@@ -2277,6 +2421,7 @@ a {
 }
 
 .cae-findings {
+    min-height: 0;
     overflow: auto;
     border-top: 1px solid var(--vscode-panel-border, transparent);
     padding: 0.4rem 1rem 0.6rem 1rem;
@@ -2881,7 +3026,7 @@ input.switch:focus-visible {
 }
 
 .simulation-video-rate::after {
-    content: attr(data-rate) "\00D7";
+    content: attr(data-rate) '\00D7';
 }
 
 .simulation-video-fullscreen .show-fullscreen,

@@ -4519,6 +4519,25 @@ def test_cae_analyze_passes_a_validation_that_holds_over_the_implementation_s_fi
     assert result["measurements"] == {"peak_von_mises": 180.0}
 
 
+def test_cae_analyze_answers_with_the_rows_the_numbers_are_shown_in():
+    """What the IDE draws above the model as 'Key: value unit': every entry's, and the one it ran at the top."""
+    from partcad import cae
+
+    held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})
+    held["results"] = cae.results("fea", held["measurements"])
+    session, part = make_cae_session(FakeAnalysablePart("bracket", config=TWO, results={"dropped": held}))
+
+    result = operations.cae_analyze(
+        session, {"package": "//", "object": "bracket", "analysis": "fea", "scenario": "dropped"}
+    )
+
+    (entry,) = result["analyses"]
+    assert [(row["label"], row["value"], row["unit"]) for row in entry["results"]] == [
+        ("Peak von Mises stress", 180.0, "MPa")
+    ]
+    assert result["results"] == entry["results"]
+
+
 def test_cae_analyze_fails_a_validation_that_holds_over_a_finding_that_is_not_a_threshold_s():
     """A port that reached nothing, or a flow that did not settle: numbers no limit can be held against."""
     held = _validated("peak_von_mises <= 200", {"peak_von_mises": 180.0})

@@ -4282,13 +4282,20 @@ class Shape(ShapeConfiguration):
             ) from e
         result["scenario"] = chosen.name
         result["desc"] = chosen.desc
+        measurements = pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY))
         result[pc_cae.VALIDATION] = pc_cae.validate(
             analysis,
             config.validation,
-            pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY)),
+            measurements,
             what,
             "%s:%s" % (options_project.name, format_name),
             scenario=None if chosen.legacy else chosen.name,
+        )
+        # The numbers as every client shows them -- 'Key: value unit', a range
+        # where a pair is one -- worked out here, as the validation is, from
+        # what was measured, so that no client has to know what each name means.
+        result[pc_cae.RESULTS_KEY] = pc_cae.results(
+            analysis, measurements, pc_cae.normalize_units(result.get(pc_cae.UNITS_KEY))
         )
         return result
 
@@ -4478,6 +4485,10 @@ class Shape(ShapeConfiguration):
             # The numbers it worked out, by name: what a scenario's
             # 'validation:' reads (see 'partcad.cae.MEASUREMENTS').
             pc_cae.MEASUREMENTS_KEY: pc_cae.normalize_measurements(result.get(pc_cae.MEASUREMENTS_KEY)),
+            # The unit of each of its own measurements, where it said one: what
+            # the rows the numbers are shown in say beside them (see
+            # 'partcad.cae.results').
+            pc_cae.UNITS_KEY: pc_cae.normalize_units(result.get(pc_cae.UNITS_KEY)),
             # What it said beside them, already logged: the summary of the
             # numbers, for a client that shows the run rather than the log.
             "notes": output.messages(result, output.NOTES_KEY),

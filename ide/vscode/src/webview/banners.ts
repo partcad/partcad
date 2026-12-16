@@ -3,26 +3,37 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// What PartCAD is doing, and what went wrong: banners in the middle of the panel.
+// What PartCAD is doing, and what went wrong: one block in the middle of the panel.
 //
 // The extension keeps one model of it, in the terms of PartCAD's logging layer
 // ('src/common/activity.ts'): the process - one at a time, never nested - and
 // the actions running inside it, from the daemon and from the extension itself,
 // and every warning and error. While this panel is on screen it shows that model
 // here, and nothing else in the editor says it; while it is not, notifications
-// do instead. So this is a renderer of what the host sends, and nothing more:
+// do instead. So this is a renderer of what the host sends, and nothing more.
 //
-//   * the process on top, with how far it is through the actions it started
-//     and how long it has run - the first line of the terminal view's footer;
-//   * under it the up to four longest-running actions, each with how long it has
-//     run, and how far through where that is known (a model read into the 3D view);
-//   * under those the messages, at most three at once: errors and warnings, and
+// It is drawn as one notification, not as a stack of them: a stack of boxes,
+// each with its own border, shadow and turning icon, was everything the model
+// said and too busy to sit over the drawing it is about. So, in one card:
+//
+//   * a heading, "Processing…", with the one icon that turns, and under it a
+//     thin bar of how far the process is - or, where that is not known, a bar
+//     that moves, as VS Code's own progress bars do. Both only while there is
+//     work: a card of messages alone needs neither;
+//   * the process - its name, how far it is through the actions it started and
+//     how long it has run: the first line of the terminal view's footer - and
+//     under it, indented, the up to four longest-running actions, each with how
+//     long it has run, and how far through where that is known (a model read
+//     into the 3D view);
+//   * under a rule, the messages, at most three at once: errors and warnings, and
 //     what is said to the user on purpose. They are not modal: each ages from the
 //     moment it was received and goes when it expires, and '×' takes it away at
-//     once; the host shows the next one waiting in its place.
+//     once; the host shows the next one waiting in its place. What a message says
+//     is drawn with the colours and the weight its ANSI codes give it
+//     ('src/common/ansi.ts'), as the terminal view draws it.
 //
-// The banners are drawn again as the host sends the model, and the seconds tick
-// here in between. A banner already up is kept, so its icon goes on turning.
+// The card is drawn again as the host sends the model, and the seconds tick here
+// in between. A row already up is kept.
 //
 // A pane that waits for its answer still puts a 'working' line where the answer
 // will go ('working' in 'dom.ts'): never drawn, it is there for what reads the
@@ -32,6 +43,8 @@
 // Free of three.js, and driven through the few DOM members it uses, so that it is
 // tested outside a browser.
 //
+
+import { AnsiSpan, cssColor, hasAnsi, parseAnsi } from '../common/ansi';
 
 /** The id of the element the banners are drawn into (see 'PartcadViewer.html'). */
 export const BANNER_LAYER_ID = 'activity-banners';
@@ -158,49 +171,71 @@ export function actionMeta(action: BannerSnapshot['actions'][number], now: numbe
     return `${action.percent !== undefined ? `${action.percent}% · ` : ''}${elapsed(action.start, now)}`;
 }
 
-/** One banner up, and how to bring what it says up to date. */
+/** What the card's heading says while there is work. */
+export const PROCESSING_TITLE = 'Processing…';
+
+/** One row up, and how to bring what it says up to date. */
 interface Drawn {
     element: HTMLElement;
     refresh(now: number): void;
 }
 
 /**
- * The banners: drawn again from each snapshot the host sends, in its order -
- * the process, the actions, the messages - keeping each banner already up.
+ * The card: drawn again from each snapshot the host sends - the heading and its
+ * bar, the process and its actions, the messages - keeping each row already up.
  */
 export class ActivityBanners {
     private readonly drawn = new Map<string, Drawn>();
     private snapshot: BannerSnapshot = { actions: [], messages: [] };
     private ticker: ReturnType<typeof setInterval> | undefined;
+    private readonly heading: HTMLElement;
+    private readonly progress: HTMLElement;
+    private readonly bar: HTMLElement;
+    private readonly work: HTMLElement;
+    private readonly messages: HTMLElement;
 
     /** 'onDismiss' is told the id of a message whose '×' was pressed. */
     constructor(
         private readonly layer: HTMLElement,
         private readonly onDismiss: (id: string) => void,
         private readonly now: () => number = () => Date.now(),
-    ) {}
+    ) {
+        this.heading = part('div', 'activity-heading');
+        // Said once as it appears, not again on every tick of the rows below it.
+        this.heading.setAttribute('role', 'status');
+        const title = part('span', 'activity-title');
+        title.textContent = PROCESSING_TITLE;
+        this.heading.append(icon(LOADING_ICON, 'activity-heading-icon spinning'), title);
+        this.progress = part('div', 'activity-progress');
+        this.progress.setAttribute('role', 'progressbar');
+        this.progress.setAttribute('aria-label', 'Progress');
+        this.bar = part('div', 'activity-progress-bar');
+        this.progress.appendChild(this.bar);
+        this.work = part('div', 'activity-work');
+        this.messages = part('div', 'activity-messages');
+        layer.append(this.heading, this.progress, this.work, this.messages);
+        this.layout(false, false);
+    }
 
     /** Show what the host sent. */
     public show(snapshot: BannerSnapshot): void {
         this.snapshot = snapshot;
-        const items: { id: string; make: () => Drawn }[] = [];
+        const work: { id: string; make: () => Drawn }[] = [];
         if (snapshot.process !== undefined) {
             const process = snapshot.process;
-            items.push({
+            work.push({
                 id: process.id,
-                make: () => this.work('process', workLabel(process, false), () => this.processOf(process.id)),
+                make: () => this.row('process', workLabel(process, false), () => this.processOf(process.id)),
             });
         }
         for (const action of snapshot.actions) {
-            items.push({
+            work.push({
                 id: action.id,
-                make: () => this.work('action', workLabel(action, true), () => this.actionOf(action.id)),
+                make: () => this.row('action', workLabel(action, true), () => this.actionOf(action.id)),
             });
         }
-        for (const message of snapshot.messages) {
-            items.push({ id: message.id, make: () => this.message(message) });
-        }
-        const wanted = new Set(items.map((item) => item.id));
+        const messages = snapshot.messages.map((message) => ({ id: message.id, make: () => this.message(message) }));
+        const wanted = new Set([...work, ...messages].map((item) => item.id));
         for (const [id, drawn] of this.drawn) {
             if (!wanted.has(id)) {
                 drawn.element.remove();
@@ -208,7 +243,23 @@ export class ActivityBanners {
             }
         }
         const now = this.now();
-        let next = this.layer.firstElementChild;
+        this.place(this.work, work, now);
+        this.place(this.messages, messages, now);
+
+        const working = work.length > 0;
+        this.layout(working, messages.length > 0);
+        this.showProgress(snapshot.process?.percent);
+        if (working) {
+            this.ticker ??= setInterval(() => this.tick(), 1000);
+        } else if (this.ticker !== undefined) {
+            clearInterval(this.ticker);
+            this.ticker = undefined;
+        }
+    }
+
+    /** Put 'items' into 'section' in their order, keeping the rows already up. */
+    private place(section: HTMLElement, items: { id: string; make: () => Drawn }[], now: number): void {
+        let next = section.firstElementChild;
         for (const item of items) {
             let drawn = this.drawn.get(item.id);
             if (drawn === undefined) {
@@ -220,15 +271,37 @@ export class ActivityBanners {
                 next = next.nextElementSibling;
                 continue;
             }
-            this.layer.insertBefore(drawn.element, next);
+            section.insertBefore(drawn.element, next);
         }
-        const working = snapshot.process !== undefined || snapshot.actions.length > 0;
-        if (working) {
-            this.ticker ??= setInterval(() => this.tick(), 1000);
-        } else if (this.ticker !== undefined) {
-            clearInterval(this.ticker);
-            this.ticker = undefined;
+    }
+
+    /**
+     * Which parts of the card are up: the card when there is anything to say, its
+     * heading and bar while there is work, and each section when it has rows.
+     * 'state' tells the style sheet which: a card of work alone fades in a moment
+     * after it is put up, so that work over at once flashes nothing.
+     */
+    private layout(working: boolean, said: boolean): void {
+        this.layer.hidden = !working && !said;
+        this.heading.hidden = !working;
+        this.progress.hidden = !working;
+        this.work.hidden = !working;
+        this.messages.hidden = !said;
+        this.layer.dataset.state = said ? 'messages' : 'working';
+    }
+
+    /** The bar: as far as the process is, or moving where that is not known. */
+    private showProgress(percent: number | undefined): void {
+        if (percent === undefined) {
+            this.progress.dataset.mode = 'indeterminate';
+            this.progress.removeAttribute('aria-valuenow');
+            this.bar.style.width = '';
+            return;
         }
+        const clamped = Math.max(0, Math.min(100, percent));
+        this.progress.dataset.mode = 'determinate';
+        this.progress.setAttribute('aria-valuenow', String(clamped));
+        this.bar.style.width = `${clamped}%`;
     }
 
     /** The seconds move between snapshots. */
@@ -247,16 +320,13 @@ export class ActivityBanners {
         return this.snapshot.actions.find((action) => action.id === id);
     }
 
-    /** A banner for the process or an action: the turning icon, what it is, and how far and how long. */
-    private work(kind: 'process' | 'action', label: string, current: () => unknown): Drawn {
-        const element = document.createElement('div');
-        element.className = `activity-banner ${kind}`;
-        const text = document.createElement('span');
-        text.className = 'activity-banner-text';
+    /** A row for the process or an action: what it is, and how far and how long. */
+    private row(kind: 'process' | 'action', label: string, current: () => unknown): Drawn {
+        const element = part('div', `activity-banner ${kind}`);
+        const text = part('span', 'activity-banner-text');
         text.textContent = label;
-        const meta = document.createElement('span');
-        meta.className = 'activity-banner-meta';
-        element.append(icon(LOADING_ICON, 'activity-banner-icon spinning'), text, meta);
+        const meta = part('span', 'activity-banner-meta');
+        element.append(text, meta);
         return {
             element,
             refresh: (now) => {
@@ -275,35 +345,23 @@ export class ActivityBanners {
         };
     }
 
-    /** A banner for a message: the icon of its level, what it says, and '×'. */
+    /** A row for a message: the icon of its level, what it says - in the colours its codes give it - and '×'. */
     private message(message: BannerSnapshot['messages'][number]): Drawn {
-        const element = document.createElement('div');
-        element.className = `activity-banner message ${message.level}`;
+        const element = part('div', `activity-banner message ${message.level}`);
         element.setAttribute('role', message.level === 'error' ? 'alert' : 'status');
-        const body = document.createElement('div');
-        body.className = 'activity-banner-body';
+        const body = part('div', 'activity-banner-body');
         if (message.title) {
-            const title = document.createElement('div');
-            title.className = 'activity-banner-title';
-            title.textContent = message.title;
-            body.appendChild(title);
+            body.appendChild(styled(part('div', 'activity-banner-title'), message.title));
         }
-        const text = document.createElement('div');
-        text.className = 'activity-banner-text';
-        text.textContent = message.text;
-        body.appendChild(text);
+        body.appendChild(styled(part('div', 'activity-banner-text'), message.text));
         if (message.details !== undefined && message.details.length > 0) {
-            const list = document.createElement('ul');
-            list.className = 'activity-banner-details';
+            const list = part('ul', 'activity-banner-details');
             for (const detail of message.details) {
-                const item = document.createElement('li');
-                item.textContent = detail;
-                list.appendChild(item);
+                list.appendChild(styled(part('li', ''), detail));
             }
             body.appendChild(list);
         }
-        const close = document.createElement('button');
-        close.className = 'activity-banner-close';
+        const close = part('button', 'activity-banner-close') as HTMLButtonElement;
         close.type = 'button';
         close.title = 'Dismiss';
         close.setAttribute('aria-label', 'Dismiss');
@@ -312,6 +370,53 @@ export class ActivityBanners {
         element.append(icon(LEVEL_ICONS[message.level], 'activity-banner-icon'), body, close);
         return { element, refresh: () => undefined };
     }
+}
+
+/** An element of the card, of a class. */
+function part(tagName: string, className: string): HTMLElement {
+    const element = document.createElement(tagName);
+    element.className = className;
+    return element;
+}
+
+/**
+ * 'element' saying 'text': as it is, or - where it carries ANSI codes - as a span
+ * per run, each with the weight and the colours the codes give it.
+ */
+export function styled(element: HTMLElement, text: string): HTMLElement {
+    if (!hasAnsi(text)) {
+        element.textContent = text;
+        return element;
+    }
+    element.textContent = '';
+    for (const span of parseAnsi(text)) {
+        element.appendChild(ansiSpan(span));
+    }
+    return element;
+}
+
+/** One run of a styled text: the attributes as classes ('ansi-bold', ...), the colours as what they are. */
+function ansiSpan(span: AnsiSpan): HTMLElement {
+    const { style } = span;
+    const classes = (['bold', 'dim', 'italic', 'underline', 'strike'] as const)
+        .filter((attribute) => style[attribute])
+        .map((attribute) => `ansi-${attribute}`);
+    const element = part('span', classes.join(' '));
+    element.textContent = span.text;
+    // Inverse swaps the two, a missing one being the card's own.
+    const fg = style.inverse ? style.bg : style.fg;
+    const bg = style.inverse ? style.fg : style.bg;
+    if (fg !== undefined) {
+        element.style.color = cssColor(fg);
+    } else if (style.inverse) {
+        element.style.color = 'var(--vscode-notifications-background, var(--vscode-editorWidget-background))';
+    }
+    if (bg !== undefined) {
+        element.style.backgroundColor = cssColor(bg);
+    } else if (style.inverse) {
+        element.style.backgroundColor = 'var(--vscode-notifications-foreground, var(--vscode-foreground))';
+    }
+    return element;
 }
 
 /** A codicon, drawn from its path. */

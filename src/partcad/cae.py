@@ -161,6 +161,18 @@ validation is not part of the question the implementation is asked -- it is
 never sent, and changes no cached answer -- so editing one judges the last solve
 afresh without solving again.
 
+**What a client shows of them.** The same numbers are the answer a reader came
+for -- the peak stress, the natural frequencies, the temperature from coldest to
+hottest -- so every client shows them as data, not as the sentence the
+implementation logs about them (its `notes`, at INFO). `results` turns a run's
+measurements into the rows they are shown in, a label and a value, a range or a
+list of values, in a unit: `RESULT_RANGES` says which pairs read as one range,
+`RESULT_COVERED_BY` which one another row already says, and `MEASUREMENT_LABELS`
+what each of PartCAD's names is called. A measurement of the implementation's
+own is shown too, under its name in words and in the unit it gives it in
+`units` (`UNITS_KEY`). `Shape.analyze_async` answers with the rows, the IDE's
+Analysis tabs draw them above the model, and `pc cae --json` prints them.
+
 A direction and a gravity are two things an implementation has to *read*, and
 one that does not would apply the load straight down and weigh the part under
 its own gravity, and answer as if it had been asked. So an implementation says
@@ -692,6 +704,53 @@ MEASUREMENTS = {
         "reynolds": ("", "the Reynolds number at the outlets: laminar below about 2300"),
     },
 }
+
+# What an implementation answers with beside 'measurements': the unit of each of
+# its *own* measurements, by name ({"heat_input": "W"}). PartCAD's names are in
+# PartCAD's units whatever this says -- that is the protocol, and what makes a
+# 'validation:' read the same number from every solver -- so this is only ever
+# read for a name 'MEASUREMENTS' does not give.
+UNITS_KEY = "units"
+
+# What a run's measurements are shown as, by every client: a list of rows, each a
+# label and a value, a range or a list of values, in a unit (see 'results').
+RESULTS_KEY = "results"
+
+# What each measurement PartCAD names is called where it is shown: a few words a
+# reader of the analysis says, where the name is what a validation writes.
+MEASUREMENT_LABELS = {
+    "peak_von_mises": "Peak von Mises stress",
+    "peak_displacement": "Peak displacement",
+    "reaction": "Reaction force",
+    "first_frequency": "First natural frequency",
+    "frequencies": "Natural frequencies",
+    "peak_temperature": "Peak temperature",
+    "min_temperature": "Lowest temperature",
+    "flow_rate": "Flow rate",
+    "peak_speed": "Peak speed",
+    "mean_speed": "Mean speed",
+    "pressure_drop": "Pressure drop",
+    "reynolds": "Reynolds number",
+}
+
+# The pairs of measurements shown as one range, by analysis: (the row's name, its
+# label, the low end, the high end, what it is). A part from 21 C to 85 C is one
+# thing to read, not two numbers on two lines.
+RESULT_RANGES = {
+    THERMAL: (
+        (
+            "temperature",
+            "Temperature",
+            "min_temperature",
+            "peak_temperature",
+            "the lowest and the highest temperature anywhere in the part",
+        ),
+    ),
+}
+
+# A measurement left out of the rows when another is shown, because that one says
+# it too: the first natural frequency is the first of the natural frequencies.
+RESULT_COVERED_BY = {"first_frequency": "frequencies"}
 
 # The name a section written the way it was before scenarios -- the conditions
 # themselves, with no name over them -- is read under. What '-f' selects it by,
@@ -1497,6 +1556,89 @@ def normalize_measurements(measurements) -> dict:
     if not isinstance(measurements, dict):
         return {}
     return {str(name): value for name, value in measurements.items()}
+
+
+def normalize_units(units) -> dict:
+    """The units an implementation gave its own measurements, as names to unit names; anything else is none given."""
+    if not isinstance(units, dict):
+        return {}
+    return {str(name): str(unit) for name, unit in units.items() if unit is not None}
+
+
+def _label(name: str) -> str:
+    """What a measurement of the implementation's own is called where it is shown: its name, in words."""
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name).replace("_", " ").replace("-", " ").split()
+    if not words:
+        return name
+    text = " ".join(word if word.isupper() else word.lower() for word in words)
+    return text[0].upper() + text[1:]
+
+
+def _numbers(value) -> bool:
+    """Whether a measured value is a list of numbers, and not an empty one."""
+    return isinstance(value, (list, tuple)) and bool(value) and all(_number(each) for each in value)
+
+
+def results(analysis: str, measurements: dict, units: Optional[dict] = None) -> list:
+    """What a run measured, as the rows every client shows it in: the answer, read at a glance.
+
+    One row per thing worth reading, in the order `MEASUREMENTS` names them and
+    then the implementation's own: a dict carrying `name`, `label` (the words it
+    is shown under), `unit` (PartCAD's for its names, the implementation's
+    `units` for its own, '' for a number without one), `desc` where PartCAD says
+    what it is, `of` (the measurements the row shows) and exactly one of
+    `value` (a number, or whatever the implementation gave), `range` ([low,
+    high], for a pair `RESULT_RANGES` names) or `values` (a list of numbers,
+    such as the natural frequencies). A measurement another row says already
+    (`RESULT_COVERED_BY`) has none of its own.
+
+    So the numbers are data all the way to the screen -- the IDE draws 'Key:
+    value unit' from these, and `pc cae --json` prints them -- rather than a
+    sentence an implementation wrote for the log, which a client could only
+    show as it is.
+    """
+    measurements = measurements or {}
+    units = units or {}
+    named = MEASUREMENTS.get(analysis, {})
+    ranges = {}
+    for row in RESULT_RANGES.get(analysis, ()):
+        _name, _label_text, low, high, _desc = row
+        if _number(measurements.get(low)) and _number(measurements.get(high)):
+            ranges[low] = ranges[high] = row
+
+    rows = []
+    shown = set()
+    for name in _in_order(analysis, measurements):
+        if name in shown:
+            continue
+        cover = RESULT_COVERED_BY.get(name)
+        if cover is not None and cover in measurements:
+            continue
+        if name in ranges:
+            row_name, label, low, high, desc = ranges[name]
+            ends = sorted([measurements[low], measurements[high]])
+            row = {"name": row_name, "label": label, "unit": named[low][0], "desc": desc, "of": [low, high]}
+            if ends[0] == ends[1]:
+                row["value"] = ends[0]
+            else:
+                row["range"] = ends
+            rows.append(row)
+            shown.update((low, high))
+            continue
+        value = measurements[name]
+        if name in named:
+            unit, desc = named[name]
+            row = {"name": name, "label": MEASUREMENT_LABELS.get(name, _label(name)), "unit": unit, "desc": desc}
+        else:
+            row = {"name": name, "label": _label(name), "unit": units.get(name, "")}
+        row["of"] = [name]
+        if _numbers(value):
+            row["values"] = list(value)
+        else:
+            row["value"] = value
+        rows.append(row)
+        shown.add(name)
+    return rows
 
 
 def _named(analysis: str) -> str:
