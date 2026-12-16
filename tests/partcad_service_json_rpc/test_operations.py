@@ -2977,8 +2977,11 @@ def test_a_render_asks_for_the_prices_of_the_shape_it_draws(monkeypatch):
 
 CLUSTER = {"material": "//:abs", "name": "abs", "at": [5.0, 0.0, 0.0], "nodes": [[0], [1]], "faces": 12}
 
+# What 'render_overlay.NO_MATERIALS' says, as the stand-in for it has it.
+NO_MATERIALS = "Nothing drawn here states what it is made of"
 
-def _clustered(monkeypatch, ctx, kind="assembly", name="top", configured=10.0, uncached=()):
+
+def _clustered(monkeypatch, ctx, kind="assembly", name="top", configured=10.0, uncached=(), found=(CLUSTER,)):
     """'cmf.clusters' over a session holding one object, with the sandbox stood in for.
 
     The rule is 'material_clusters' among the wrappers, which has tests of its
@@ -2989,7 +2992,7 @@ def _clustered(monkeypatch, ctx, kind="assembly", name="top", configured=10.0, u
 
     async def material_clusters(ctx, tree, distance, cacheable=True):
         asked.append((tree, distance, cacheable))
-        return [CLUSTER]
+        return list(found)
 
     async def section_async(ctx, tree, section, cacheable=True, owner=None):
         # Cut as a cut of the object's own: its cuts take turns, whoever asks.
@@ -3000,7 +3003,7 @@ def _clustered(monkeypatch, ctx, kind="assembly", name="top", configured=10.0, u
         monkeypatch,
         {
             "partcad.measure": {"material_clusters": material_clusters},
-            "partcad.render_overlay": {"material_distance": lambda ctx: configured},
+            "partcad.render_overlay": {"material_distance": lambda ctx: configured, "NO_MATERIALS": NO_MATERIALS},
             "partcad.shape_section": {"normalize": lambda section: section or None, "section_async": section_async},
         },
     )
@@ -3032,6 +3035,26 @@ def test_the_clusters_of_each_material_are_found_in_the_objects_tree(monkeypatch
     # The tree the 3D view is drawn from, as close as the user configured.
     assert asked == [({"name": "//:top", "assembly": []}, 7.5, True)]
     assert ("Materials", "//") in session.partcad.logging.processes
+
+
+def test_an_object_nothing_of_which_states_a_material_is_a_warning_the_daemon_says(monkeypatch):
+    """Said in the log, where every client hears it, rather than written by the IDE's pane: as 'pc render' says it."""
+    session, _ = make_session()
+    _clustered(monkeypatch, session.partcad_ctx, found=())
+
+    result = operations.cmf_clusters(session, {"package": "//", "object": "top", "kind": "assembly"})
+
+    assert result["clusters"] == []
+    assert session.partcad.logging.messages("warning") == ["//:top: %s" % NO_MATERIALS]
+    # Nothing to count, so no count.
+    assert not [message for message in session.partcad.logging.messages("info") if "cluster(s)" in message]
+
+    # One that does is counted, and warns of nothing.
+    session, _ = make_session()
+    _clustered(monkeypatch, session.partcad_ctx)
+    operations.cmf_clusters(session, {"package": "//", "object": "top", "kind": "assembly"})
+    assert session.partcad.logging.messages("warning") == []
+    assert "//:top: 1 cluster(s) of 1 material(s), 10 mm apart at most" in session.partcad.logging.messages("info")
 
 
 def test_a_request_can_say_how_close_is_one_cluster(monkeypatch):

@@ -207,6 +207,26 @@ def test_a_material_is_called_out_once_per_cluster_of_it(real_svg, made_of):
     assert near[1][1][0] == pytest.approx(100, abs=5 + 1e-6)
 
 
+def test_a_picture_with_no_material_says_what_the_3d_view_says():
+    """'render_svg.py' keeps a copy of the sentence, since the sandbox cannot import PartCAD; this holds the two together.
+
+    Read from the source rather than imported, so that it is checked where there
+    is no CAD kernel to import the renderer with.
+    """
+    import ast
+
+    with open(os.path.join(RENDER_DIR, "render_svg.py"), encoding="utf-8") as f:
+        module = ast.parse(f.read())
+    copies = [
+        node.value.value
+        for node in module.body
+        if isinstance(node, ast.Assign)
+        and [getattr(target, "id", None) for target in node.targets] == ["NO_MATERIALS"]
+        and isinstance(node.value, ast.Constant)
+    ]
+    assert copies == [render_overlay.NO_MATERIALS]
+
+
 def test_materials_are_called_out_only_when_asked(real_svg, made_of):
     assert real_svg._materials({"shape_tree": made_of}) == []
 

@@ -998,12 +998,12 @@ function onMaterials(data: MaterialClustersData | undefined, error: string | und
         labelBoxes3d.setNote(`No materials: ${error ?? 'PartCAD said nothing about them.'}`, 'materials');
         return;
     }
-    const clusters = data.clusters ?? [];
-    heldClusters.arrive(clusters);
-    labelBoxes3d.setNote(
-        clusters.length === 0 ? 'Nothing here states what it is made of. Give a part a material to see it.' : undefined,
-        'materials',
-    );
+    heldClusters.arrive(data.clusters ?? []);
+    // An object nothing of which states what it is made of is not this pane's to
+    // say: PartCAD says it, as a WARNING, in the words 'pc render
+    // --with-materials' says it in, and the panel shows it in front of the user as
+    // it shows every warning of the daemon's (see 'banners.ts').
+    labelBoxes3d.setNote(undefined, 'materials');
 }
 
 /*
