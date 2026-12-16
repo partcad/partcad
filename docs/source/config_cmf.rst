@@ -91,6 +91,53 @@ looks, and how strong its specular reflection is (see :ref:`cmf-light`):
 
 A part that states no finish is **as produced**; nothing has to be declared for it.
 
+.. _cmf-friction:
+
+How a surface grips
+===================
+
+Friction belongs to a surface, and a surface is a material with a finish. Planed timber slides at 0.17 and sawn timber
+grips at 0.23. Both slide more easily along the grain than across it. So the figures belong to the pair. **The
+package that introduces a material lists them**, under the material's ``friction:``, for every finish it can be given.
+Each entry has two coefficients: ``along`` the surface's lay (the grain of timber, the tool marks of a machined
+surface) and ``across`` it:
+
+.. code-block:: yaml
+
+  materials:
+    douglas-fir-larch:
+      mu: 0.17                                    # a surface in any finish not listed below
+      friction:
+        ":planed": {along: 0.17, across: 0.20}    # EN 1995-2, dry
+        ":sawn": {along: 0.23, across: 0.30}
+        ":sanded;grit=220": {along: 0.15, across: 0.18}   # this instance alone
+        ":sanded": {along: 0.17, across: 0.20}    # every other grit
+  finishes:
+    planed:
+      display: {roughness: 0.55, metallic: 0}
+      parameters:
+        direction: {type: float, default: 0}      # where the lay runs on a face
+    sanded:
+      parameters:
+        grit: {type: int, default: 120}
+        direction: {type: float, default: 0}
+
+A finish names its own package's or another's (``<package>:<name>``), and may name parameter values: of the entries
+for a face's finish, the one naming the most of the face's own values wins. An unstated value counts as its default.
+A part as a whole grips with the lower of the two figures for the finish it is given; a simulation that can do
+better gives each face its own figures (see :ref:`sim-engines`).
+
+A finish says where its lay runs on a face with a ``direction`` parameter, an angle in degrees measured on the face:
+
+* **Zero** is the part's +Z laid on the face, or its +X where +Z is the face's normal.
+* **The angle turns counter-clockwise**, looking at the face from outside.
+* **A lay is a line, not an arrow**, so 0 and 180 are the same lay.
+
+So the grain of a board running along +Y is at 90 on every face along the board. A script giving its faces finishes
+works the angle out with the ``lay`` module PartCAD puts beside it in the sandbox (``lay.angle(normal, along)``). A
+surface with no lay -- end grain, a glaze -- takes a finish with no ``direction`` and grips with its lower figure
+every way.
+
 .. _cmf-textures:
 
 Textures

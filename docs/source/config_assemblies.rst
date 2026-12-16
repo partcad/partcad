@@ -191,6 +191,12 @@ the same port names (``mount-3mm-thru-opening-m3``), the same freedom of
 movement, and the same ancestors, so an assembly that externalizes an
 ``m4-thru-3`` can be connected as an ``m4-thru`` like anything else.
 
+An interface built from parameters -- ``//pub/std/imperial/dimensional-lumber:cuboid``,
+which a board implements under the size it was built with -- may be named without them, and then stands for the one
+parametrization of it the node implements, as it does in a connection (see :doc:`/assy`): a map of a node whose size
+the assembly's own parameters decide cannot spell the size. The long form, ``{node: apron, interface:
+//pub/std/imperial/dimensional-lumber:cuboid}``, names the node's unnamed instance of it.
+
 What the map does **not** do is rename an interface. The interface is read off
 the node and kept: it is a contract, and an assembly is in no position to
 restate one. The *instance* name is the assembly's to choose, because an

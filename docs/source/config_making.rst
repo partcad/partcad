@@ -1327,8 +1327,9 @@ simulation formats a plugin writes. See :ref:`properties` for the order, and
 
 ``mu`` is the coefficient of sliding friction, the same dimensionless number in
 every format a part is written into. A part made of the material has it as its
-``friction`` unless it states one of its own; how an engine combines the two
-coefficients of a contact is in :ref:`sim-engines`.
+``friction`` unless it states one of its own or is given a finish the material
+lists a ``friction:`` for (see :ref:`cmf-friction`); how an engine combines the
+two coefficients of a contact is in :ref:`sim-engines`.
 
 .. warning::
 

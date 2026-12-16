@@ -3671,7 +3671,15 @@ class Project(project_config.Configuration):
             # As the package declares it, not as making the object without
             # these parameters left it (see '_remember_declared_properties').
             self._restore_declared_properties(factory_name, base_object_name, config)
-            declare_object_type_parameters(factory_name, config, params)
+            # A reference declares no parameters to apply the values to: it hands
+            # them on in 'with' (below), and the object at the end of the chain
+            # declares the object-type ones it is given when it is parametrized
+            # in turn. Declared here instead, a 'material' an enrich of a part is
+            # asked for became a 'parameters:' of the enrich, which it ignores
+            # ('enrich.ENRICH_IGNORED_PROPERTIES'), and never reached the part
+            # that records what it is made of.
+            if config.get("type") not in PARAMETER_PASSING_TYPES:
+                declare_object_type_parameters(factory_name, config, params)
             if ("parameters" not in config or config["parameters"] is None) and (
                 config["type"] not in PARAMETER_PASSING_TYPES
             ):
@@ -3688,8 +3696,13 @@ class Project(project_config.Configuration):
             config = config_class.normalize(result_name, config, full_object_name, self.ctx.user_config)
             config["orig_name"] = base_object_name
 
-            # Fill in the parameter values
-            if "parameters" in config and config["parameters"] is not None:
+            # Fill in the parameter values: a reference's into its 'with', whatever
+            # else it declares, and an object's own into its 'parameters'.
+            if (
+                config["type"] not in PARAMETER_PASSING_TYPES
+                and "parameters" in config
+                and config["parameters"] is not None
+            ):
                 # Filling "parameters"
                 try:
                     pc_config.apply_parameter_values(config["parameters"], params, result_name, package_name=self.name)

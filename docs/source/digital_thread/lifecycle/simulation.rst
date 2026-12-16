@@ -1052,6 +1052,38 @@ dimensionless number in all of them. A part that states no friction and names no
 material with a ``mu`` gets the engine's default, which is a number nobody
 chose.
 
+Friction is a fact about a surface, and a surface is a material with a
+**finish**: timber planed slides at 0.17 where the same timber sawn grips at
+0.23, and more easily along its grain than across it (EN 1995-2). So a material
+lists, for each finish it can be given, a coefficient along the surface's lay
+and one across it (see :ref:`cmf-friction`), and the finish says where its lay
+runs on each face, as its ``direction``. A part's one friction is, in order:
+what the part states; the lower of the two figures its material lists for the
+finish the part as a whole is given; its material's ``mu``.
+
+A part whose faces are finished one by one -- a board, planed along its length
+and crosscut at its ends -- gets each face's own figures where the engine can
+take them. Which engines can is the plugin's to say. Before a run that the
+cache can't answer, PartCAD asks the plugin what it can do (its ``caps``, as a
+provider is asked for its own), and reads what it lists under ``friction``:
+
+* **face**: the part comes with a friction per face, which the exporter writes
+  as one collision element per friction.
+* **direction**: each face comes with both figures and the angle of its lay,
+  which the exporter writes as a first and a second coefficient and the
+  direction the first applies along.
+
+Gazebo's plugin lists both: DART gives every ``<collision>`` its own ``<mu>``,
+``<mu2>`` and ``<fdir1>``. A plugin that lists ``face`` alone gets each face's
+lower figure both ways. One that lists neither, or does not answer (every
+plugin written before the question), gets one friction per part, as plugins
+always did.
+
+Each run says what was lost in a warning. The warning names the parts given
+less than their faces' figures, and is kept with the run's answer beside the
+plugin's own warnings. A part that states its friction keeps it on every face
+either way.
+
 A contact has two sides, and how their coefficients combine is the engine's
 model rather than the part's. The two engines do not agree:
 

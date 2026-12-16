@@ -16,8 +16,10 @@ point of the feature and a second section would be a second thing to learn. They
 are told apart by their own contents rather than by where they are written, and
 the two vocabularies barely overlap: a freedom-of-movement parameter states a
 range and an axis ('min', 'max', 'dir'), and a construction parameter states a
-value type and a default ('type: float', 'enum', 'desc'). 'default' is the only
-key both use, and 'type' is shared but with disjoint values.
+value type and a default ('type: float', 'enum'). 'default' and 'desc' are the
+keys both use, and neither decides which kind a declaration is. 'type' is shared
+but with disjoint values, and a value type is what makes a declaration a
+construction parameter whatever else it states.
 
 So the rule is, in order:
 
@@ -27,13 +29,15 @@ So the rule is, in order:
 2. The short list form '[min, max, default]' is freedom of movement. A
    construction parameter has no list form on an interface: 'array' is not one
    of the types a parameter may declare.
-3. A declaration stating 'min', 'max' or 'dir', or 'type: move'/'type: turn',
-   is freedom of movement. None of those four keys means anything to a part's
-   parameter.
-4. Anything else is a construction parameter, read exactly as a part's.
+3. A declaration whose 'type' is a value type ('float', 'int', 'string', ...)
+   is a construction parameter, bounded by its 'min' and 'max' as any numeric
+   one may be.
+4. A declaration stating 'min', 'max' or 'dir', or 'type: move'/'type: turn',
+   is freedom of movement.
+5. Anything else is a construction parameter, read exactly as a part's.
 
 Every freedom-of-movement parameter that PartCAD's schema has ever accepted is
-caught by 1 or 3: a custom name is *required* to state its 'dir'. So a
+caught by 1 or 4: a custom name is *required* to state its 'dir'. So a
 declaration written before this existed keeps the meaning it had, and there is
 no shape that could be read as either.
 """

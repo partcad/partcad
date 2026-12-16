@@ -535,6 +535,31 @@ PROPERTIES_KEY = "properties"
 # the one built-in file type that asks: a STEP file states a material's density.
 CMF_KEY = "cmf"
 
+# The request key an export is asked under to hand every part a friction per
+# face as well as one for the whole of it: 'true' adds 'faceFriction' to the
+# resolved physics of each part some of whose faces grip with something other
+# than the part's own 'friction', by their material and finish (see
+# 'partcad.face_friction'): an entry per face in 'TopExp::MapShapes' order, each
+# '[along, across, direction]', for an exporter that writes a collision element
+# per friction. The core reads it and takes it out of the
+# request, so an exporter learns what it was asked only from what the parts
+# carry: one that has never heard of it writes one friction per part, as every
+# exporter always has.
+#
+# Set by a simulation whose plugin says it applies friction face by face ('face'
+# under 'friction' in its capabilities; see
+# 'partcad.simulation.plugin_caps_async'), and by a file type that says so in
+# its own declaration -- a format whose every reader does.
+FACE_FRICTION_KEY = "faceFriction"
+
+# And beside it, 'true' to hand each face both of the figures its material lists
+# for its finish -- along its lay and across it -- and the angle of the lay
+# (the finish's 'direction', 'wrappers/lay.py'), for an exporter that writes a
+# friction direction; without it a face is handed the lower of the two both
+# ways. Read and taken out of the request by the core, as FACE_FRICTION_KEY is,
+# and set by a simulation whose plugin lists 'direction' under 'friction'.
+FACE_FRICTION_DIRECTION_KEY = "faceFrictionDirection"
+
 # The request key a scene's world travels to an implementation under: the
 # gravity it states and the fluid it is filled with (see 'Scene.world_facts()').
 #
