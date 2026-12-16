@@ -153,6 +153,14 @@ def _equip(ctx, tmp_path, monkeypatch):
         return path
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
+
+    async def says_nothing_of_what_it_can_do(_ctx, _impl):
+        # A stub plugin is not asked what it can do: asking runs its script,
+        # which counts a run of every one that reaches it (devel 0.10.100's
+        # capabilities, which its own simulation tests stub the same way).
+        return {}
+
+    monkeypatch.setattr(simulation, "plugin_caps_async", says_nothing_of_what_it_can_do)
     runs = tmp_path / "runs"
     monkeypatch.setattr(
         simulation,

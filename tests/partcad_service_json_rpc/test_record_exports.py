@@ -1686,6 +1686,11 @@ def test_what_comes_back_of_a_simulation_sent_to_a_sandbox_is_written_through_th
             return None
 
         async def run_async(self, command, stdin, **kwargs):
+            if "output_dirs" not in kwargs:
+                # Not the plugin's run: what else asks the sandbox - building
+                # the scene's shapes for devel's friction warning - is refused,
+                # and that warning is then left unsaid.
+                return 1, b"", "not the plugin's run"
             calls.append(kwargs)
             (directory,) = kwargs["output_dirs"]
             _swap(str(directory), str(victim), "renamed")
