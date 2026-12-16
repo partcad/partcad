@@ -268,7 +268,7 @@ export class PartcadViewer implements vscode.Disposable {
 
     private panel: vscode.WebviewPanel | undefined;
     /** The work the webview does itself - a model read into the 3D view - as actions of the model, by the webview's id. */
-    private readonly webviewWork = new Map<string, WorkHandle>();
+    private readonly webviewWork = new Map<string, { op: string; target: string; handle: WorkHandle }>();
     /** Told when the panel comes on screen or goes off it: the notifications follow ('activityNotifications.ts'). */
     private readonly visibilityListeners = new Set<() => void>();
     /** The model is posted to the panel at most every ACTIVITY_POST_MS: whether a post is waiting. */
@@ -833,8 +833,12 @@ export class PartcadViewer implements vscode.Disposable {
                 return;
             }
             // Said by the panel, as an error of the model's: the drawing was
-            // asked for there.
+            // asked for there. Closed meanwhile, nobody is left to say it but
+            // this host.
             traceError(`Digital Thread: failed to draw the object again: ${error?.message ?? error}`);
+            if (this.panel === undefined) {
+                activity.error(`${error?.message ?? error}`, { title: `${target.name} was not drawn again` });
+            }
             post({ error: `${error?.message ?? error}` });
         }
     }
@@ -868,8 +872,12 @@ export class PartcadViewer implements vscode.Disposable {
             post({ data });
         } catch (error: any) {
             // Said by the panel, as an error of the model's: the Save was
-            // pressed there.
+            // pressed there. Closed meanwhile, nobody is left to say it but
+            // this host.
             traceError(`Digital Thread: failed to save the CAM settings: ${error?.message ?? error}`);
+            if (this.panel === undefined) {
+                activity.error(`${error?.message ?? error}`, { title: 'The settings were not saved' });
+            }
             post({ error: `${error?.message ?? error}` });
         }
     }
@@ -1298,7 +1306,11 @@ export class PartcadViewer implements vscode.Disposable {
         void this.panel?.webview.postMessage({ type: 'activity', snapshot });
     }
 
-    /** How far the webview's own work has got - a model read into the 3D view - as an action of the model. */
+    /**
+     * How far the webview's own work has got - a model read into the 3D view - as
+     * an action of the model. The same id with another op or target is another
+     * piece of work - a show that superseded the one loading - and replaces it.
+     */
     private webviewProgress(raw: Record<string, unknown>): void {
         const id = typeof raw.id === 'string' ? raw.id : undefined;
         if (id === undefined) {
@@ -1306,26 +1318,29 @@ export class PartcadViewer implements vscode.Disposable {
         }
         let work = this.webviewWork.get(id);
         if (raw.done === true) {
-            work?.end();
+            work?.handle.end();
             this.webviewWork.delete(id);
             return;
         }
+        const op = typeof raw.op === 'string' ? raw.op : 'Work';
+        const target = typeof raw.target === 'string' ? raw.target : '';
+        if (work !== undefined && (work.op !== op || work.target !== target)) {
+            work.handle.end();
+            work = undefined;
+        }
         if (work === undefined) {
-            work = activity.beginAction(
-                typeof raw.op === 'string' ? raw.op : 'Work',
-                typeof raw.target === 'string' ? raw.target : '',
-            );
+            work = { op, target, handle: activity.beginAction(op, target) };
             this.webviewWork.set(id, work);
         }
         if (typeof raw.percent === 'number') {
-            work.progress(raw.percent);
+            work.handle.progress(raw.percent);
         }
     }
 
     /** The webview went, or started again: whatever it was doing itself is over. */
     private endWebviewWork(): void {
         for (const work of this.webviewWork.values()) {
-            work.end();
+            work.handle.end();
         }
         this.webviewWork.clear();
     }
@@ -1693,6 +1708,9 @@ export class PartcadViewer implements vscode.Disposable {
         );
         this.panel = panel;
         this.updateSpaceMouse();
+        // A panel's first show raises no change of its view state: on screen
+        // now, its banners take over from the notifications at once.
+        this.visibilityChanged();
     }
 
     /**

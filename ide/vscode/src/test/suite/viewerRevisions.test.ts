@@ -29,7 +29,7 @@ import {
     WORKTREE,
     groupOf,
 } from '../../webview/messages';
-import { LogMessage, setMessageSink } from '../../webview/banners';
+import { LogMessage, MessageSink, setMessageSink } from '../../webview/banners';
 import { OpsAnswer, OpsSubject, OpsWritten } from '../../webview/operations';
 import {
     NOT_PUBLISHED,
@@ -252,20 +252,22 @@ function only(root: FakeElement, className: string): FakeElement {
 
 /** What the tab reported, in order: a failed or refused change is an error or a warning of the model's, not a line in the tab. */
 const notices: LogMessage[] = [];
+/** The sink in place before the suite, put back after it: a suite leaves no process-wide state behind. */
+let previousSink: MessageSink | undefined;
 
 suite('Digital Thread Operations: Revisions', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
-        setMessageSink((message) => {
+        previousSink = setMessageSink((message) => {
             notices.push(message);
         });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
-        setMessageSink(undefined);
+        setMessageSink(previousSink);
     });
 
     test('Revisions, Dependencies, Used By and Impact are the tabs of the Operations group, in that order', () => {

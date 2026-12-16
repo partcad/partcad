@@ -113,7 +113,7 @@ import {
 } from './analysis';
 import { AssemblyView } from './assembly';
 import { panelBackground } from './background';
-import { ActivityBanners, reportMessage, setMessageSink } from './banners';
+import { ActivityBanners, BANNER_LAYER_ID, reportMessage, setMessageSink } from './banners';
 import { renderBom } from './bom';
 import { BuildView } from './build';
 import { BvbResult, BvbView, THUMBNAIL_SIZE, visibleRows } from './bvb';
@@ -298,7 +298,7 @@ const panes: Record<TabId, HTMLElement> = {
 // which the host sends - as banners in the middle of the panel ('banners.ts').
 // What a tab says of an action taken here that failed goes into that model, and
 // comes back as a banner (or, with this panel off screen, a notification).
-const activityBanners = new ActivityBanners(byId('activity-banners'), (id) => dismissMessage(id));
+const activityBanners = new ActivityBanners(byId(BANNER_LAYER_ID), (id) => dismissMessage(id));
 setMessageSink((message) => sendMessage(message));
 
 /** The tabs whose panes are rebuilt from scratch on every show. */

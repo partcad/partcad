@@ -362,13 +362,20 @@ export class Activity {
     }
 
     /**
-     * A message, aging from now. The same words while the same ones are still
-     * waiting or shown are said once: a warning repeated by every object of a
-     * run would take every place and keep the rest out.
+     * A message, aging from now. The same message - level, title, words and
+     * details - while it is still waiting or shown is said once: a warning
+     * repeated by every object of a run would take every place and keep the rest
+     * out. One reason given for two different things ("Could not open 'bracket'",
+     * "Could not open 'cover'") is two messages.
      */
     public say(level: Level, text: string, options: MessageOptions = {}): void {
         this.prune();
-        if (this.messages.some((message) => message.level === level && message.text === text)) {
+        const same = (message: Message) =>
+            message.level === level &&
+            message.text === text &&
+            message.title === options.title &&
+            JSON.stringify(message.details ?? []) === JSON.stringify(options.details ?? []);
+        if (this.messages.some(same)) {
             return;
         }
         this.messages.push({

@@ -19,6 +19,10 @@
  * Work is notified once it has run for `NOTIFY_AFTER_MS`: a run starts and ends
  * hundreds of actions a second, and a notification each would be a flicker in
  * the corner, not something to read.
+ *
+ * `partcad.showNotifications` says how much of it: `off` none, `onError` the
+ * errors, `onWarning` the errors and the warnings, `always` (the default) all of
+ * it. Work has no level, so only `always` notifies it.
  */
 
 import * as vscode from 'vscode';
@@ -70,20 +74,50 @@ export function messageText(message: MessageView): string {
     return `${LEVEL_WORDS[message.level]}: ${title}${message.text}${details}`.replace(/\s*\n\s*/g, ' ');
 }
 
-/** What the notifications say for `snapshot` at `now`: the process, the actions, the messages - work once it has run a while. */
-export function noticeLines(snapshot: ActivitySnapshot, now: number): NoticeLine[] {
+/**
+ * What `partcad.showNotifications` lets through: nothing, the errors, the errors
+ * and the warnings, or everything - work, and what is said on purpose, included.
+ */
+export type NotificationsSetting = 'off' | 'onError' | 'onWarning' | 'always';
+
+/** The levels each setting lets through as messages; work has none, and only 'always' lets it through. */
+const LEVELS_SHOWN: Record<NotificationsSetting, MessageView['level'][]> = {
+    off: [],
+    onError: ['error'],
+    onWarning: ['error', 'warning'],
+    always: ['error', 'warning', 'info'],
+};
+
+/** The setting as it is read: an unknown value is taken as the default, 'always'. */
+export function notificationsSetting(value: unknown): NotificationsSetting {
+    return value === 'off' || value === 'onError' || value === 'onWarning' ? value : 'always';
+}
+
+/**
+ * What the notifications say for `snapshot` at `now`: the process, the actions,
+ * the messages - work once it has run a while - as far as `setting` lets them.
+ */
+export function noticeLines(
+    snapshot: ActivitySnapshot,
+    now: number,
+    setting: NotificationsSetting = 'always',
+): NoticeLine[] {
     const lines: NoticeLine[] = [];
-    const process = snapshot.process;
-    if (process !== undefined && now - process.start >= NOTIFY_AFTER_MS) {
-        lines.push({ id: process.id, text: processText(process, now), percent: process.percent });
-    }
-    for (const action of snapshot.actions) {
-        if (now - action.start >= NOTIFY_AFTER_MS) {
-            lines.push({ id: action.id, text: actionText(action, now), percent: action.percent });
+    if (setting === 'always') {
+        const process = snapshot.process;
+        if (process !== undefined && now - process.start >= NOTIFY_AFTER_MS) {
+            lines.push({ id: process.id, text: processText(process, now), percent: process.percent });
+        }
+        for (const action of snapshot.actions) {
+            if (now - action.start >= NOTIFY_AFTER_MS) {
+                lines.push({ id: action.id, text: actionText(action, now), percent: action.percent });
+            }
         }
     }
     for (const message of snapshot.messages) {
-        lines.push({ id: message.id, text: messageText(message), message: true });
+        if (LEVELS_SHOWN[setting].includes(message.level)) {
+            lines.push({ id: message.id, text: messageText(message), message: true });
+        }
     }
     return lines;
 }
@@ -146,13 +180,29 @@ export class ActivityNotifications implements vscode.Disposable {
     private readonly stop: () => void;
 
     /** `threadVisible` says whether the Digital Thread is on screen, whose banners say all this instead. */
+    /**
+     * `threadVisible` says whether the Digital Thread is on screen, whose banners
+     * say all this instead; `setting` is `partcad.showNotifications`, which the
+     * banners do not heed - they are the panel's own, and not notifications.
+     */
     constructor(
         private readonly activity: Activity,
         private readonly threadVisible: () => boolean,
         private readonly openToast: (line: NoticeLine) => Toast = progressToast,
         private readonly now: () => number = Date.now,
+        private readonly setting: () => NotificationsSetting = () =>
+            notificationsSetting(vscode.workspace.getConfiguration('partcad').get('showNotifications')),
     ) {
-        this.stop = activity.onChange(() => this.refresh());
+        const stopActivity = activity.onChange(() => this.refresh());
+        const watching = vscode.workspace.onDidChangeConfiguration((event) => {
+            if (event.affectsConfiguration('partcad.showNotifications')) {
+                this.refresh();
+            }
+        });
+        this.stop = () => {
+            stopActivity();
+            watching.dispose();
+        };
         // What was said before there was anybody to say it: a backend that
         // failed to start while the extension was activating.
         this.refresh();
@@ -161,7 +211,7 @@ export class ActivityNotifications implements vscode.Disposable {
     /** Bring the notifications in step with the model and with whether the Digital Thread is on screen. */
     public refresh(): void {
         const snapshot = this.activity.snapshot();
-        const lines = this.threadVisible() ? [] : noticeLines(snapshot, this.now());
+        const lines = this.threadVisible() ? [] : noticeLines(snapshot, this.now(), this.setting());
         const wanted = new Set(lines.map((line) => line.id));
         for (const [id, toast] of this.open) {
             if (!wanted.has(id)) {
@@ -180,7 +230,7 @@ export class ActivityNotifications implements vscode.Disposable {
         // Ticking while there is work the Digital Thread does not show: the
         // seconds move, and work crosses NOTIFY_AFTER_MS without any event.
         const working = snapshot.process !== undefined || snapshot.actions.length > 0;
-        if (working && !this.threadVisible()) {
+        if (working && !this.threadVisible() && this.setting() === 'always') {
             this.ticker ??= setInterval(() => this.refresh(), TICK_MS);
         } else if (this.ticker !== undefined) {
             clearInterval(this.ticker);

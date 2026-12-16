@@ -34,7 +34,7 @@ import {
     UsedByData,
     WORKTREE,
 } from '../../webview/messages';
-import { LogMessage, setMessageSink } from '../../webview/banners';
+import { LogMessage, MessageSink, setMessageSink } from '../../webview/banners';
 import { OpsAnswer, OpsCallbacks, OpsSubject, OpsWritten } from '../../webview/operations';
 import { UsedByView, behind, renderUsedBy } from '../../webview/usedBy';
 
@@ -197,20 +197,22 @@ function rowOf(root: FakeElement, name: string): FakeElement {
 
 /** What the tab reported: a change that failed or was refused is an error or a warning of the model's, not a line in the tab. */
 const notices: LogMessage[] = [];
+/** The sink in place before the suite, put back after it: a suite leaves no process-wide state behind. */
+let previousSink: MessageSink | undefined;
 
 suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
-        setMessageSink((message) => {
+        previousSink = setMessageSink((message) => {
             notices.push(message);
         });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
-        setMessageSink(undefined);
+        setMessageSink(previousSink);
     });
 
     test("a package's dependencies are listed with what each declaration says, and where each is", () => {
@@ -354,7 +356,7 @@ suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
         asked[1].answer(DEPS);
         assert.deepStrictEqual(notices[notices.length - 1], {
             level: 'error',
-            title: 'The dependencies were not changed',
+            title: 'The dependency change did not complete',
             text: 'Could not fetch //std',
         });
         assert.ok(!root.text().includes('Could not fetch //std'));

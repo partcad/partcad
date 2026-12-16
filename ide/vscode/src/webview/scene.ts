@@ -181,12 +181,15 @@ function sayLoading(percent: number | undefined, total = 0): void {
         }
         return;
     }
+    // A load just begun is said whatever its words: the last one, of the same
+    // size, may have said the same 0% before it ended.
+    const begun = loadingLine.parentElement !== container;
     const text = loadingText(total, percent);
-    if (loadingLine.textContent !== text) {
+    if (begun || loadingLine.textContent !== text) {
         loadingLine.textContent = text;
         reportProgress({ id: LOADING_ID, op: 'Load', target: loadingTarget, percent });
     }
-    if (loadingLine.parentElement !== container) {
+    if (begun) {
         container.appendChild(loadingLine);
     }
 }

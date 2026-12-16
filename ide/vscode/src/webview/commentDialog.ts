@@ -26,7 +26,7 @@
 // what is in it, and closing it gives the focus back to what had it.
 //
 
-import { reportMessage } from './banners';
+import { BANNER_LAYER_ID, reportMessage } from './banners';
 import { CommentThread, renderComment } from './comments';
 import { el, empty, Waiting } from './dom';
 
@@ -147,8 +147,11 @@ export class CommentDialog {
                     event.stopPropagation();
                     this.dismiss();
                 } else if (event.key === 'Tab') {
-                    // Round what is in the dialog, as a modal dialog keeps it.
-                    const inside = focusable(this.dialog);
+                    // Round what is in the dialog, as a modal dialog keeps it -
+                    // and the banners over it, whose '×' would otherwise be out
+                    // of the keyboard's reach: a post that failed is said there.
+                    const banners = document.getElementById(BANNER_LAYER_ID);
+                    const inside = [...focusable(this.dialog), ...(banners !== null ? focusable(banners) : [])];
                     if (inside.length === 0) {
                         event.preventDefault();
                         return;

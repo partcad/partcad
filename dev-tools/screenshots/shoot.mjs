@@ -300,9 +300,12 @@ async function tutorialSection(page, pane = '3d') {
         const { busy, failed } = await frame.evaluate((id) => {
             const notes = [...document.querySelectorAll(`#pane-${id} .view-note`)];
             const error = notes.find((note) => note.classList.contains('error') && note.textContent.trim());
+            // A cut that failed is said as an error banner over the panel, not
+            // in the pane, which then waits for nothing.
+            const banner = document.querySelector('#activity-banners .activity-banner.error');
             return {
                 busy: document.querySelector(`#pane-${id} .working`) !== null,
-                failed: error ? error.textContent.trim() : undefined,
+                failed: error ? error.textContent.trim() : banner ? banner.textContent.replace(/×$/, '').trim() : undefined,
             };
         }, pane);
         // A cut that failed leaves what was drawn before on the stage: a picture

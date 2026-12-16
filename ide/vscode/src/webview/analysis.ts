@@ -857,9 +857,12 @@ export class AnalysisView {
         const implementation = this.override(row);
         const remesh = this.remeshOverride(row);
         this.runs.set(this.key(row, implementation, remesh), { state: 'running' });
-        // A run afresh is a result afresh, and what was cut of the last one is not of it.
+        // A run afresh is a result afresh, and what was cut of the last one is not
+        // of it - nor was its failure, if it failed, said of this one's cut.
         if (this.section !== null) {
-            this.cuts.delete(this.cutKey(row, implementation, this.section, remesh));
+            const cut = this.cutKey(row, implementation, this.section, remesh);
+            this.cuts.delete(cut);
+            this.toldCuts.delete(cut);
         }
         this.drawList();
         if (row === this.selected) {

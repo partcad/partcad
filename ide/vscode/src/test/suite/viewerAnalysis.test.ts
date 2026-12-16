@@ -37,7 +37,7 @@ import {
     remeshChoices,
     uncutReason,
 } from '../../webview/analysis';
-import { LogMessage, setMessageSink } from '../../webview/banners';
+import { LogMessage, MessageSink, setMessageSink } from '../../webview/banners';
 import { Waiting } from '../../webview/dom';
 import {
     ANALYSIS_TABS,
@@ -333,20 +333,22 @@ const PART = { package: '//examples/feature_cae', kind: 'part' };
 
 /** What the tab reported: a cut that could not be made is a slider let go that failed. */
 const notices: LogMessage[] = [];
+/** The sink in place before the suite, put back after it: a suite leaves no process-wide state behind. */
+let previousSink: MessageSink | undefined;
 
 suite('Digital Thread Analysis tabs', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
-        setMessageSink((message) => {
+        previousSink = setMessageSink((message) => {
             notices.push(message);
         });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
-        setMessageSink(undefined);
+        setMessageSink(previousSink);
     });
 
     test('a tab is enabled only where the part declares a scenario it lists', () => {
@@ -1416,6 +1418,22 @@ suite('Digital Thread Analysis tabs', () => {
         assert.strictEqual(runs.length, 2);
         view.showRun('fea', 'loaded', meshed('loaded', true));
         assert.strictEqual(asked.length, 2);
+    });
+
+    test("a run afresh whose cut fails again says so again: the last one's failure was not of this one", () => {
+        const { root, view } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        view.setSection(HALF);
+        const said = notices.length;
+        view.showCutError('fea', 'loaded', undefined, HALF, 'The solver crashed.');
+        assert.strictEqual(notices.length, said + 1);
+
+        analyseButton(root).fire('click');
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        view.showCutError('fea', 'loaded', undefined, HALF, 'The solver crashed.');
+        assert.strictEqual(notices.length, said + 2);
     });
 
     test('why a result is drawn whole, or cut hollow, reads as a clause to follow a colon', () => {

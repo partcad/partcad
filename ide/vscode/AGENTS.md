@@ -806,14 +806,20 @@ the rest of the editor, and it has three sources:
 - **Off screen, or no panel: notifications** (`src/common/activityNotifications.ts`): a progress notification for
   the process and one for each of the four actions, with the percentage in the bar where it is known and in the
   words, each opened once the work has run `NOTIFY_AFTER_MS` (a run starts and ends hundreds of actions a second),
-  and one for each message, its bar full. All of them close the moment the Digital Thread is on screen again, and
-  open again when it is not.
+  and one for each message, its bar full. All of them close the moment the Digital Thread is on screen again (or
+  opens: a panel's first show raises no change of view state, so attaching one says so itself), and open again when
+  it is not. `partcad.showNotifications` says how much: `off` none, `onError` the errors, `onWarning` the errors
+  and the warnings, `always` (the default) everything -- work has no level, so only `always` notifies it. The
+  banners do not heed it: they are the panel's own, not notifications.
 
 **Messages are not modal, and age.** Every one -- the daemon's WARNING and ERROR records included -- ages from the
 moment it is received (`MESSAGE_TTL_MS`), whether or not anything shows it; at most `MAX_MESSAGES` are shown at
 once, the next is shown when an earlier one expires or its `×` is pressed (`{type: 'dismissMessage'}`), and one that
-expires while it waits is not shown at all -- the terminal view and the log have it either way. The same words while
-they still wait or are shown are said once. A VS Code information message cannot be closed by the extension, so a
+expires while it waits is not shown at all -- the terminal view and the log have it either way. The same message --
+level, title, words and details -- while it still waits or is shown is said once; one reason given for two different
+things is two messages. A failure the panel would report itself, of work that ends after the panel was closed (a
+drawing, a CAM Save), is reported by the host instead. While the comment dialog is up, Tab goes round its controls
+and the banners' `×` too, so a failed post can be dismissed from the keyboard. A VS Code information message cannot be closed by the extension, so a
 message's notification is a progress notification whose task is its life.
 
 **A tab says that an action taken in it failed with `reportMessage({level, title, text, details})`** (`banners.ts`):
@@ -835,8 +841,9 @@ what cannot is what asks the user something:
 
 - *Progress*: the inspection (`PartcadInspector`) and the export (`PartcadExplorer.doExportItem`) are the daemon's
   `Inspect` and `Export` processes and say nothing of their own; downloading and updating PartCAD and a
-  conversion are processes and actions of the extension's. Only "Open in…" keeps its `withProgress`, because its
-  Cancel button is how the user stops waiting for the other application.
+  conversion are processes and actions of the extension's. Only "Open in…" keeps its two `withProgress`
+  notifications -- waiting for the other application, and downloading its container image -- because their Cancel
+  buttons are how the user stops either.
 - *Messages that ask nothing*: every `showErrorMessage`/`showWarningMessage`/`showInformationMessage` with only
   words (the Explorer, `partcad.yaml` navigation, the data folder, the commands not implemented yet, a failed
   start or update) is `activity.error/warning/info`; so are the status bar messages there were (a declaration not
@@ -844,8 +851,10 @@ what cannot is what asks the user something:
 - *What asks*: a choice or a modal confirmation stays a VS Code dialog, since a banner has nothing to answer with --
   downloading PartCAD or finding an installed one, replacing an object that exists, converting, the data folder's
   Keep / Choose, trusting the workspace, shell integration, installing the OpenSCAD extension, copying the details
-  of a package that would not load, picking a directory without the service in it, and the terminal's "Restart
-  PartCAD" / "Show Terminal". So does a failure while the extension deactivates, when nothing is left to present it.
+  of a package that would not load, showing or copying the details of an "Open in…" that failed, picking a directory
+  without the service in it, and the terminal's "Restart PartCAD" / "Show Terminal". So does a failure while the
+  extension deactivates, or before it has activated (`reportTrustedActivationFailure`), when nothing is there to
+  present the model.
 
 What the extension says is not in the terminal view: the service draws that view, and a line written beside its
 drawing desynchronises the footer. The output channel has it. Sending the extension's messages to the daemon's logger

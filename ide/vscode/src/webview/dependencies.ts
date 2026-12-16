@@ -383,10 +383,11 @@ export class DependenciesView {
             }
             this.removing = undefined;
             if (error !== undefined) {
-                // Said as an error, over the list asked again, which keeps it.
+                // Said as an error, over the list asked again, which keeps it -
+                // and which may show part of it done: an update can fail part way.
                 this.note = undefined;
                 this.ask();
-                reportMessage({ level: 'error', title: 'The dependencies were not changed', text: error });
+                reportMessage({ level: 'error', title: 'The dependency change did not complete', text: error });
                 return;
             }
             this.note = { text: done(data), error: false };

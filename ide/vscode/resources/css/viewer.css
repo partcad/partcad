@@ -657,7 +657,10 @@ body {
     width: max-content;
     max-width: min(36rem, calc(100vw - 2rem));
     max-height: calc(100vh - 2rem);
-    overflow: hidden;
+    /* Scrolled by a wheel over a message, which takes the pointer: a stack
+       taller than the panel loses nothing off its ends. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
     pointer-events: none;
 }
 
@@ -748,6 +751,9 @@ body {
 .activity-banner-body {
     flex: 1 1 auto;
     min-width: 0;
+    /* A failure with many lines of detail scrolls inside its banner, its '×' in reach. */
+    max-height: 30vh;
+    overflow-y: auto;
     overflow-wrap: anywhere;
     user-select: text;
 }

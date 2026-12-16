@@ -33,6 +33,9 @@
 // tested outside a browser.
 //
 
+/** The id of the element the banners are drawn into (see 'PartcadViewer.html'). */
+export const BANNER_LAYER_ID = 'activity-banners';
+
 /** The class of a line saying that a pane waits for its answer: never drawn (see above). */
 export const WORKING_CLASS = 'working';
 

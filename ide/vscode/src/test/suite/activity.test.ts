@@ -19,8 +19,10 @@ import {
     ActivityNotifications,
     NOTIFY_AFTER_MS,
     NoticeLine,
+    NotificationsSetting,
     Toast,
     noticeLines,
+    notificationsSetting,
 } from '../../common/activityNotifications';
 
 /** A clock turned by hand: timers run as it passes their time. */
@@ -168,6 +170,22 @@ suite('What PartCAD is doing: the activity model', () => {
         assert.deepStrictEqual(texts(), []);
     });
 
+    test('the same message twice is said once; one reason for two things is two messages', () => {
+        const activity = new Activity(new HandClock());
+        activity.error('pc is too old to say', { title: "Could not open 'bracket'" });
+        activity.error('pc is too old to say', { title: "Could not open 'bracket'" });
+        activity.error('pc is too old to say', { title: "Could not open 'cover'" });
+        activity.error('pc is too old to say', { title: "Could not open 'cover'", details: ['tried FreeCAD'] });
+        assert.deepStrictEqual(
+            activity.snapshot().messages.map(({ title, details }) => [title, details]),
+            [
+                ["Could not open 'bracket'", undefined],
+                ["Could not open 'cover'", undefined],
+                ["Could not open 'cover'", ['tried FreeCAD']],
+            ],
+        );
+    });
+
     test('a process is as far through as the actions it started that have ended', () => {
         assert.strictEqual(processPercent({ running: 0, total: 0 }), undefined);
         assert.strictEqual(processPercent({ running: 1, total: 4 }), 75);
@@ -212,6 +230,24 @@ suite('What PartCAD is doing: the notifications, while the Digital Thread is off
         );
     });
 
+    test('partcad.showNotifications says how much is notified: work only with "always"', () => {
+        const clock = new HandClock();
+        const activity = new Activity(clock);
+        activity.onDaemonEvent(daemon('process_start', 'Inspect', 'bracket'));
+        activity.info('Saved /work/bracket.svg');
+        activity.warning('deprecated key');
+        activity.error('failed to render');
+        clock.advance(NOTIFY_AFTER_MS);
+        const said = (setting: NotificationsSetting) =>
+            noticeLines(activity.snapshot(), clock.now(), setting).map((line) => line.text.split(':')[0]);
+        assert.deepStrictEqual(said('off'), []);
+        assert.deepStrictEqual(said('onError'), ['Error']);
+        assert.deepStrictEqual(said('onWarning'), ['Warning', 'Error']);
+        assert.deepStrictEqual(said('always'), ['Inspect //pkg', 'Info', 'Warning', 'Error']);
+        assert.strictEqual(notificationsSetting('nonsense'), 'always');
+        assert.strictEqual(notificationsSetting('onWarning'), 'onWarning');
+    });
+
     test('notifications follow the model while the Digital Thread is off screen, and close when it is on', () => {
         const clock = new HandClock();
         const activity = new Activity(clock);
@@ -222,6 +258,7 @@ suite('What PartCAD is doing: the notifications, while the Digital Thread is off
             () => visible,
             open,
             () => clock.now(),
+            () => 'always',
         );
         try {
             activity.error('PartCAD is not connected.');
