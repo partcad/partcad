@@ -274,5 +274,10 @@
   // "testing.openTesting": "neverOpen",
   "githubPullRequests.ignoredPullRequestBranches": [
     "devel"
+  ],
+  "python.analysis.exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    "docs/build"
   ]
 }
