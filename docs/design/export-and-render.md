@@ -389,6 +389,14 @@ said the same thing a second time), so the first run of each after upgrading is 
 importable only from this release on: a solver package that keeps files raises its `partcad:` floor to it
 ([11.5](#115-the-order-they-move-in)); one that does not import it goes on working with any release.
 
+And again with stage 6, said as plainly (the review of stage 6 found it unsaid, L11): **every analysis's, every
+simulation's and every design export's and render's cache key moved once more.** Each covers the digest of PartCAD's
+wrappers directory (`source_key.wrappers_key`: an analysis's and a simulation's run key, and every wrapper's
+answer, `cache_artifacts` - which is every `pc design export` and `pc design render`), and stage 6 added to it and
+changed it (`record.py`'s result, `cae_result.py`, `cae_section.py`, `cae_support.py`, `feed.py`), as the review
+fixes of stage 6 changed it again. Nothing the user writes went into a key; the first run of each after upgrading is
+a run, not a read, and the caches' versions stay where they were, for the same reason as at stage 3.
+
 Hardened in the review of part A: everything PartCAD reads or writes in a record after its implementation ran
 goes through no link and opens only a regular file (`records.open_kept`, `records.put`); the manifest is read
 strictly and a malformed one keeps nothing, said once; a record too large for a cache entry keeps the model and the
@@ -1556,6 +1564,8 @@ Each stage starts when the review of the one before it says so.
 | Text the stroke font lacks - an accented letter, the micro sign, plus-minus, the degree, a superscript, CJK, an emoji - was drawn as boxes with nothing said, and so were a tab, a bell, an escape and a NUL (found in the review of stage 4) | `src/partcad/wrappers/stroke_text.py`, `src/partcad/builtin/render/legend.py` | 4 |
 | The export size budget held an export and nothing else a method hands out: with `PC_EXPORT_MAX_SIZE=1000`, `pc cae export -t inp` was refused while `pc cae render -t glb` handed out 164412 bytes and `pc qual sim render -t webm` 9428, and `render.inline` and the pictures of `qual.simulate` read whatever was there (found in the review of stage 4). One budget for everything a method hands out, asked of the file system before anything is read; the model a result is drawn from is copied to the renderer, not read into the daemon's memory | `src/partcad_service_json_rpc/core/operations.py` (`_render_answer`, `render_inline`, `_inline_file`), `src/partcad_utils/user_config.py`, `docs/source/cli.rst` | 4 |
 | The MCP server's `render` tool has no `credit` parameter, so an agent cannot ask it for a picture without the line - which is what anything that measures a picture asks for (found in the review of stage 2) | `src/partcad_client/mcp_server` | 8 |
+| What stage 6 cost the cache was unsaid: every key of an analysis, a simulation and a design export or render covers the wrappers' digest, which stage 6 changed, so every one of them moved once (found in the review of stage 6, L11) | this record, 3.2 | 6 |
+| The key words of stage 6 - `result:` on a `cae:` type (`result: values`), a limit's `bound`, and what a VTU's field data says - are new; nothing was renamed or given a new meaning, and the one parameter whose meaning changed, `scale_to_allowable`, changed only for an implementation that says `result: values` (review of stage 6, Y5) | this record, 3.2; `docs/source/config_output.rst` | 6 |
 
 ## 18. Open questions
 
