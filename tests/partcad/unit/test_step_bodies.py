@@ -15,6 +15,7 @@ dropped, and is judged as it is.
 """
 
 import asyncio
+import hashlib
 import os
 import sys
 
@@ -30,11 +31,17 @@ WRAPPERS = os.path.join(os.path.dirname(pc.__file__), "wrappers")
 def wrapper():
     """'wrapper_import_assy', in process as the sandbox runs it."""
     pytest.importorskip("OCP")
-    if WRAPPERS not in sys.path:
+    added = WRAPPERS not in sys.path
+    if added:
         sys.path.append(WRAPPERS)
-    import wrapper_import_assy
+    try:
+        import wrapper_import_assy
 
-    return wrapper_import_assy
+        yield wrapper_import_assy
+    finally:
+        # Process-wide: whatever this worker runs next imports as it did.
+        if added and WRAPPERS in sys.path:
+            sys.path.remove(WRAPPERS)
 
 
 def _compound(*shapes):
@@ -105,6 +112,20 @@ def test_what_is_one_solid_or_more_than_solids_is_not_taken_apart(wrapper, files
     assert _shape(flap) == ("part", [])
 
 
+def test_an_edge_or_a_point_beside_the_solids_is_not_dropped_either(wrapper):
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeVertex
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+    from OCP.gp import gp_Pnt
+
+    big = BRepPrimAPI_MakeBox(10, 10, 10).Shape()
+    small = BRepPrimAPI_MakeBox(gp_Pnt(20, 0, 0), 5, 5, 5).Shape()
+    assert len(wrapper._separate_solids(_compound(big, small))) == 2
+    edge = BRepBuilderAPI_MakeEdge(gp_Pnt(40, 0, 0), gp_Pnt(50, 0, 0)).Edge()
+    assert wrapper._separate_solids(_compound(big, small, edge)) is None
+    point = BRepBuilderAPI_MakeVertex(gp_Pnt(40, 0, 0)).Vertex()
+    assert wrapper._separate_solids(_compound(big, small, point)) is None
+
+
 def test_bodies_is_whole_or_parts(wrapper):
     assert wrapper.bodies_as_parts(None) is False
     assert wrapper.bodies_as_parts("whole") is False
@@ -138,8 +159,11 @@ def test_a_step_assembly_hands_its_bodies_to_the_reader(tmp_path, monkeypatch):
     """What the declaration says reaches the reader; a declaration that says nothing sends nothing."""
     asked = []
 
+    folders = []
+
     async def read_assembly_tree(ctx, assembly_file, output_folder, **kwargs):
         asked.append(kwargs.get("bodies"))
+        folders.append(output_folder)
         return {"type": "assembly", "name": "pair", "links": []}, None
 
     monkeypatch.setattr(assembly_step_reader, "read_assembly_tree", read_assembly_tree)
@@ -155,3 +179,12 @@ def test_a_step_assembly_hands_its_bodies_to_the_reader(tmp_path, monkeypatch):
     for name in ("pair", "plain"):
         asyncio.run(ctx.get_assembly(":" + name).do_instantiate())
     assert asked == ["parts", None]
+
+    # A read that takes products apart writes its parts' files apart from a
+    # whole read of the same file, which may name a file the same; a
+    # declaration that says nothing writes where it always did.
+    state = str(tmp_path / "state")
+    plain = os.path.abspath(str(folder / "plain.step"))
+    assert folders[1] == os.path.join(state, "step", hashlib.sha256(plain.encode()).hexdigest()[:16])
+    pair = os.path.abspath(str(folder / "pair.step"))
+    assert folders[0] != os.path.join(state, "step", hashlib.sha256(pair.encode()).hexdigest()[:16])

@@ -1674,6 +1674,8 @@ def test_one_body_of_an_element_of_several_is_a_part_of_its_own(part_ifc, tmp_pa
         part_ifc.read(path, body="first")
     # And the part type says so as the part's failure.
     assert "there is no body 3" in part_ifc.run({"path": path, "parameters": {"body": 3}})["exception"]
+    # Nor is there a body 0: it is not the whole element.
+    assert "there is no body 0" in part_ifc.run({"path": path, "parameters": {"body": 0}})["exception"]
 
 
 @pytest.mark.cad
@@ -1719,6 +1721,51 @@ def test_an_element_of_several_bodies_is_a_part_per_body_when_asked(import_ifc, 
     assert node["type"] == "part"
     with pytest.raises(ValueError, match="'bodies' is one of whole, parts, not 'each'"):
         import_ifc.read(path, str(tmp_path / "each"), bodies="each")
+
+
+class _Element:
+    """What '_body_parts' reads of an element."""
+
+    Name = "Pump"
+    Description = None
+
+    def is_a(self):
+        return "IfcPump"
+
+
+def test_a_body_is_named_apart_from_an_element_of_the_same_name(import_ifc):
+    # A part is registered by its name: a body called as another element is
+    # would be built as that element.
+    node = {
+        "type": "part",
+        "name": "Pump",
+        "part_file": "Pump.ifc",
+        "part_type": "ifc",
+        "location": None,
+        "element": {"GlobalId": "0", "Class": "IfcPump"},
+    }
+    taken = {"Pump", "Pump_solid1", "Pump_solid2_2"}
+    first = import_ifc._body_parts(node, _Element(), 2, 6, taken)
+    assert [link["name"] for link in first["links"]] == ["Pump_solid1_2", "Pump_solid2"]
+    # And from every body named before it.
+    second = import_ifc._body_parts(dict(node, name="Pump"), _Element(), 2, 6, taken)
+    assert [link["name"] for link in second["links"]] == ["Pump_solid1_3", "Pump_solid2_3"]
+    assert first["name"] == "Pump" and [link["part_parameters"]["body"]["default"] for link in first["links"]] == [1, 2]
+
+
+@pytest.mark.cad
+def test_an_element_that_cannot_be_built_to_count_its_bodies_is_left_whole(import_ifc, tmp_path, monkeypatch):
+    path = _faces_file(tmp_path, "pair", PAIR, faceted=False)
+
+    def cannot(part_file):
+        raise RuntimeError("no element could be built")
+
+    monkeypatch.setattr(import_ifc, "_bodies", cannot)
+    read = import_ifc.read(path, str(tmp_path / "parts"), bodies="parts")
+    (node,) = read["root"]["links"]
+    assert node["type"] == "part"
+    (warning,) = read["warnings"]
+    assert "could not be built to count its bodies, and is left whole: no element could be built" in warning
 
 
 @pytest.mark.slow

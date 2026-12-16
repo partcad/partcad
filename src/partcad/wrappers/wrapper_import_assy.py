@@ -43,7 +43,7 @@ from OCP.GProp import GProp_GProps
 from OCP.BRepGProp import BRepGProp
 
 from OCP.TopExp import TopExp_Explorer
-from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID, TopAbs_VERTEX
 
 sys.path.append(os.path.dirname(__file__))
 import step_cmf
@@ -207,11 +207,14 @@ def _separate_solids(shape):
     What 'bodies: parts' makes a part of each: a product the file draws as
     several bodies and places as one (a sensor and its bracket, a bolt and its
     nut). A shape with anything beside its solids - a face, a shell no solid
-    bounds - is not taken apart: a part of each solid would drop what is
-    beside them, so the shape stays one part, and is judged as it is.
+    bounds, an edge or a point of no solid - is not taken apart: a part of each
+    solid would drop what is beside them, so the shape stays one part, and is
+    judged as it is.
     """
     solids = _solids(shape)
-    if len(solids) < 2 or TopExp_Explorer(shape, TopAbs_FACE, TopAbs_SOLID).More():
+    if len(solids) < 2 or any(
+        TopExp_Explorer(shape, kind, TopAbs_SOLID).More() for kind in (TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX)
+    ):
         return None
     return solids
 

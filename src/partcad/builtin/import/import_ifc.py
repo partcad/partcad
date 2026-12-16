@@ -73,13 +73,24 @@ def _bodies(part_file):
     return part_ifc.bodies_of(shape)
 
 
-def _body_parts(node, element, count, precision):
-    """'node', an element of 'count' bodies, as the sub-assembly of a part per body."""
+def _body_parts(node, element, count, precision, taken):
+    """'node', an element of 'count' bodies, as the sub-assembly of a part per body.
+
+    A part is registered by its name, so a body is named apart from every name
+    in 'taken' - every element's, and every body's named before it - which it
+    is added to: a file may hold an element called '<element>_solid1' too.
+    """
     import ifc_model
 
     links = []
     for index in range(1, count + 1):
-        link = dict(node, name="%s_solid%d" % (node["name"], index))
+        name = base = "%s_solid%d" % (node["name"], index)
+        number = 1
+        while name in taken:
+            number += 1
+            name = "%s_%d" % (base, number)
+        taken.add(name)
+        link = dict(node, name=name)
         link["location"] = ifc_model.packed(ifc_model.identity(), precision)
         link["part_desc"] = "%s - body %d of %d" % (_description(element), index, count)
         link["part_parameters"] = {"body": {"type": "int", "default": index}}
@@ -112,6 +123,7 @@ def read(source, output_folder, precision=None, bodies=None):
     os.makedirs(output_folder, exist_ok=True)
 
     names = ifc_model.element_names(elements)
+    taken = set(names.values())
     links = []
     port_names = {}
     warnings = []
@@ -145,9 +157,18 @@ def read(source, output_folder, precision=None, bodies=None):
             node["ports"] = {port_name: port["location"] for port_name, port in ports.items()}
             node["port_facts"] = {port_name: port["file"] for port_name, port in ports.items()}
         elif bodies == "parts":
-            count = _bodies(part_file)
+            try:
+                count = _bodies(part_file)
+            except Exception as e:  # pylint: disable=broad-except
+                # Built as the part it is otherwise, which says what is wrong
+                # with it when it is used - and the rest are read all the same.
+                warnings.append(
+                    "the element '%s' (%s) could not be built to count its bodies, and is left whole: %s"
+                    % (name, element.GlobalId, e)
+                )
+                count = 1
             if count > 1:
-                node = _body_parts(node, element, count, precision)
+                node = _body_parts(node, element, count, precision, taken)
         links.append(node)
     if not links:
         raise RuntimeError("%s: no element could be written out" % os.path.basename(source))

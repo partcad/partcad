@@ -574,10 +574,14 @@ def body_of(shape, body):
 
 def bodies_of(shape):
     """How many parts 'bodies: parts' makes of 'shape': its solids, or 1 where it is one or holds anything else."""
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID, TopAbs_VERTEX
+    from OCP.TopExp import TopExp_Explorer
 
     solids = _all(shape, TopAbs_SOLID)
-    if len(solids) < 2 or _count(shape, TopAbs_FACE) != sum(_count(solid, TopAbs_FACE) for solid in solids):
+    # Anything outside every solid - a face, an edge, a point - would be dropped by a part of each.
+    if len(solids) < 2 or any(
+        TopExp_Explorer(shape, kind, TopAbs_SOLID).More() for kind in (TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX)
+    ):
         return 1
     return len(solids)
 
@@ -668,7 +672,7 @@ def run(request):
     name = os.path.basename(request.get("path", ""))
     try:
         shape, cmf, sections, ports = read(
-            request["path"], element=parameters.get("element") or None, body=parameters.get("body") or None
+            request["path"], element=parameters.get("element") or None, body=parameters.get("body")
         )
     except (ValueError, RuntimeError) as e:
         return {"exception": "%s: %s" % (name, e)}
