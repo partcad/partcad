@@ -39,7 +39,7 @@ from .protocol import (
     viewer_tab_ids,
 )
 
-__version__ = "0.10.103"
+__version__ = "0.10.104"
 
 __all__ = [
     "CONNECT_TIMEOUT",
