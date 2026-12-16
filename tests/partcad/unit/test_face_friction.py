@@ -406,6 +406,23 @@ def test_a_part_given_whole_a_finish_its_material_lists_nothing_for_grips_with_i
     assert sources["friction"] == "the material %s" % PINE
 
 
+def test_a_part_whose_script_alone_gives_it_its_material_and_finish_grips_as_its_export_does(ctx):
+    """No 'material' declared: 'set_cmf' names both, and a requirement compares what the export is handed."""
+
+    class Scripted(_Plank):
+        def __init__(self, finish):
+            super().__init__(finish)
+            self.config["properties"] = {}
+
+    node = board(own=CROSSCUT, name="//fric:plank")
+    del node[shape_envelope.KEY_PROPERTIES]["material"]
+    physics_, sources, _unknown = asyncio.run(physics.resolved_async(ctx, Scripted(CROSSCUT)))
+
+    assert physics_["friction"] == pytest.approx(0.3)
+    assert sources["friction"] == "the material %s in the finish %s" % (PINE, CROSSCUT)
+    assert physics_["friction"] == exported(ctx, node, by_face=False)["friction"]
+
+
 def test_what_pc_info_weighs_does_not_build_a_part_for_its_finish(ctx):
     class Unbuilt(_Plank):
         async def get_wrapped(self, ctx):

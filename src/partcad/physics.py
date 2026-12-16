@@ -792,7 +792,7 @@ async def _part_async(ctx, shape, surface=False):
         package, name = resolve_resource_path(shape.project_name, shape.material_reference())
         material_name = "%s:%s" % (package, name)
     stated = ((shape._shape_properties() or {}).get("physics")) or None
-    finish = await _own_surface_async(ctx, shape, material_name) if surface and material_name else None
+    finish = await _own_surface_async(ctx, shape, material_name) if surface else None
     physics, sources = _declared(stated, material, material_name, None, finish)
 
     async def measure():
