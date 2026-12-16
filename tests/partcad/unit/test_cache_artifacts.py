@@ -264,6 +264,72 @@ def test_an_entry_that_expands_past_what_gzip_could_is_a_miss(tmp_path, monkeypa
     assert _staged_files(tmp_path) == []
 
 
+def test_an_entry_that_compresses_past_what_a_reader_takes_is_stored_as_one_it_takes(tmp_path, monkeypatch):
+    """Review N8: a record that compresses well was stored, said to be cached, and refused on every read for what it
+    expands into - so every command solved it again, without a word. One rule at both ends: such an entry is packed
+    by deflate, which expands no further than the reader takes."""
+    cache = _cache(tmp_path)
+    monkeypatch.setattr(cache_artifacts, "_MAX_EXPANSION_FLOOR", 1 << 20)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "result.glb").write_bytes(bytes(4 << 20))
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, directory=str(run))) is True
+    data = _run(cache.read_data_async(_hash(), [ARTIFACT_KEY]))[ARTIFACT_KEY]
+    assert data[:2] == b"\x1f\x8b", "packed by gzip"
+    assert len(data) * cache_artifacts._MAX_EXPANSION >= 4 << 20
+    again = tmp_path / "again"
+    again.mkdir()
+    assert _run(cache_artifacts.restore_async(cache, _hash(), directory=str(again))) == {"success": True}
+    assert (again / "result.glb").read_bytes() == bytes(4 << 20)
+
+
+def test_an_entry_inside_the_rule_is_still_packed_by_zstd(tmp_path):
+    cache = _cache(tmp_path)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "result.glb").write_bytes(bytes(1 << 20))
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, directory=str(run))) is True
+    data = _run(cache.read_data_async(_hash(), [ARTIFACT_KEY]))[ARTIFACT_KEY]
+    assert data[:4] == cache_artifacts._ZSTD_MAGIC
+
+
+def test_an_entry_refused_for_what_it_expands_into_is_said(tmp_path, monkeypatch, caplog):
+    """Review N8: said where it bites - an entry an older release wrote, or another writer - and made again."""
+    import logging
+
+    cache = _cache(tmp_path)
+    monkeypatch.setattr(cache_artifacts, "_MAX_EXPANSION_FLOOR", 1 << 20)
+    data = _entry({"result.json": b"{}", "files/model": bytes(4 << 20)})
+    assert _run(cache.write_data_async(_hash(), {ARTIFACT_KEY: data}))[ARTIFACT_KEY]
+    with caplog.at_level(logging.WARNING):
+        assert _run(cache_artifacts.restore_async(cache, _hash(), files={"model": str(tmp_path / "m")})) is None
+    said = [r.getMessage() for r in caplog.records if "is not used" in r.getMessage()]
+    assert said == [
+        "The cached answer of //pkg:obj#fea is not used: it expands past 1032 times what is stored, the most an entry "
+        "read from a cache may, so it is made again"
+    ], said
+
+
+def test_a_record_of_nothing_but_its_essentials_is_stored_whole_and_says_nothing_left_out(tmp_path):
+    """Review N8: its files over the limit before they were packed, it was stored as if part of it were left out -
+    'the files it kept are not cached' said of a solver that kept none."""
+    cache = _cache(tmp_path, max_size=64 * 1024, min_size=1)
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "result.glb").write_bytes(b"result " * 40_000)
+    (run / "record.json").write_text("{}")
+    stored = _run(
+        cache_artifacts.store_async(
+            cache, _hash(), {"success": True}, directory=str(run), essential=("result.glb", "record.json")
+        )
+    )
+    assert stored is True
+    again = tmp_path / "again"
+    again.mkdir()
+    result = _run(cache_artifacts.restore_async(cache, _hash(), directory=str(again)))
+    assert result == {"success": True} and cache_artifacts.LEFT_OUT_KEY not in result
+
+
 def _staged_files(root) -> list:
     """Every staged file left anywhere under 'root'."""
     return [

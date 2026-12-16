@@ -199,6 +199,20 @@ _ZSTD_LEVEL = 3
 _MAX_EXPANSION = 1032
 _MAX_EXPANSION_FLOOR = 16 << 20
 
+
+def _readable(stored: int) -> int:
+    """The most an entry of 'stored' bytes may expand into as it is read: the one rule both ends keep.
+
+    The reader refuses past it ('_unpack'); the writer packs nothing it would
+    refuse ('_pack', review N8). A record that compresses better than that -
+    every stop of a scale crossed by one repeated triangle, a long string
+    written twice - was stored, said to be cached, and refused on every read,
+    so that every command solved it again without a word. Such an entry is
+    packed with gzip instead, whose deflate cannot expand past the bound.
+    """
+    return max(_MAX_EXPANSION_FLOOR, _MAX_EXPANSION * stored)
+
+
 # How much of a member is held in memory at once as it is put back: it is
 # copied from the entry to a staged file this many bytes at a time (see
 # '_Staging').
@@ -236,6 +250,25 @@ class _BoundedBuffer(io.BytesIO):
         return super().write(data)
 
 
+class _TooExpansive(ValueError):
+    """An entry that expands past what one may as it is read ('_readable')."""
+
+
+class _Counting:
+    """A file written through, counting what is written: how much an entry expands into, as it is packed."""
+
+    def __init__(self, f) -> None:
+        self.f = f
+        self.written = 0
+
+    def write(self, data) -> int:
+        self.written += len(data)
+        return self.f.write(data)
+
+    def flush(self) -> None:
+        self.f.flush()
+
+
 class _BoundedReader:
     """What an entry decompresses into, refused past 'limit' bytes (see '_MAX_EXPANSION')."""
 
@@ -248,7 +281,7 @@ class _BoundedReader:
         data = self.stream.read(size)
         self.read_so_far += len(data)
         if self.read_so_far > self.limit:
-            raise ValueError("this entry expands past %d bytes" % self.limit)
+            raise _TooExpansive("this entry expands past %d bytes" % self.limit)
         return data
 
 
@@ -505,17 +538,35 @@ def _files_size(files: dict, directory) -> int:
 def _pack(result: dict, files: dict, directory: Optional[str], limit: int, only=None) -> bytes:
     if directory:
         result = _relocate(result, str(directory), DIRECTORY_PLACEHOLDER)
-    buffer = _BoundedBuffer(limit)
     if _ZstdFile is None:  # pragma: no cover - PartCAD depends on zstd; see shape_envelope
-        with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-            _add_members(tar, result, files, directory, only)
-        return buffer.getvalue()
+        return _gzipped(result, files, directory, limit, only)
     # Compressed as it is written, so that '_BoundedBuffer' sees the bytes that
     # will be stored as they are made.
+    buffer = _BoundedBuffer(limit)
     with _ZstdFile(buffer, mode="w", level=_ZSTD_LEVEL) as compressed:
-        with tarfile.open(fileobj=compressed, mode="w|") as tar:
+        counted = _Counting(compressed)
+        with tarfile.open(fileobj=counted, mode="w|") as tar:
             _add_members(tar, result, files, directory, only)
-    return buffer.getvalue()
+    data = buffer.getvalue()
+    if counted.written <= _readable(len(data)):
+        return data
+    # Smaller than the reader would take it back as (review N8): packed again
+    # by deflate, which expands no further than that.
+    del data
+    return _gzipped(result, files, directory, limit, only)
+
+
+def _gzipped(result: dict, files: dict, directory: Optional[str], limit: int, only=None) -> bytes:
+    """'_pack' by gzip: an entry no reader refuses for what it expands into ('_readable')."""
+    buffer = _BoundedBuffer(limit)
+    with gzip.GzipFile(fileobj=buffer, mode="wb", compresslevel=6, mtime=0) as compressed:
+        counted = _Counting(compressed)
+        with tarfile.open(fileobj=counted, mode="w|") as tar:
+            _add_members(tar, result, files, directory, only)
+    data = buffer.getvalue()
+    if counted.written > _readable(len(data)):  # pragma: no cover - deflate expands no further
+        raise _TooExpansive("this entry would expand past %d bytes" % _readable(len(data)))
+    return data
 
 
 def _add_members(tar, result: dict, files: dict, directory: Optional[str], only=None) -> None:
@@ -833,7 +884,7 @@ def _distinct(through: dict) -> list:
 
 def _unpack(data: bytes, files, directory: Optional[str]) -> Optional[dict]:
     stream = _open_entry(data)
-    reader = _BoundedReader(stream, max(_MAX_EXPANSION_FLOOR, _MAX_EXPANSION * len(data)))
+    reader = _BoundedReader(stream, _readable(len(data)))
     held = _held(directory)
     staging = _HeldStaging(directory) if held else _Staging()
     # A role whose file goes into a directory held now - a record held open, or
@@ -932,6 +983,15 @@ async def restore_async(cache, hash: Optional[CacheHash], files: dict = None, di
         if not data:
             return None
         result = _unpack(data, files or {}, directory)
+    except _TooExpansive:
+        # Said where the rule bites (review N8): an entry this release would
+        # not have written - an older one's, or another writer's - is made
+        # again, and stored as one that is read back.
+        pc_logging.warning(
+            "The cached answer of %s is not used: it expands past %s times what is stored, the most an entry read "
+            "from a cache may, so it is made again" % (hash.name, _MAX_EXPANSION)
+        )
+        return None
     except Exception as e:
         pc_logging.debug("Ignoring the cached result of %s: %s" % (hash.name, e))
         return None
@@ -968,7 +1028,11 @@ async def store_async(
     # read, every byte of it - to find that out, on every run that cannot cache
     # it. A sparse file of gigabytes compresses into a buffer that never fills,
     # so packing it was reading all of it.
-    if limit and directory and _files_size(files or {}, directory) > limit:
+    # A record holding nothing besides what it cannot be without is packed whole,
+    # however large its files: there is nothing to leave out (review N8 - an
+    # entry stored whole was said to have left out files it never kept).
+    whole = essential is not None and directory and not (set(_directory_files(directory)) - set(essential))
+    if limit and directory and not whole and _files_size(files or {}, directory) > limit:
         if essential is None:
             pc_logging.debug("The result of %s is larger than any cache tier takes" % hash.name)
             return False
