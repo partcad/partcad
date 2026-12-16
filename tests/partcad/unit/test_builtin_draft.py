@@ -117,6 +117,40 @@ def _hole_sizes(shape):
     }
 
 
+def _holes(shape):
+    """How many holes - cylinders, shafts and bosses alike - each diameter is, as the model's faces have them."""
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cylinder
+
+    lines = {}
+    for face in shape.faces():
+        surface = BRepAdaptor_Surface(face.wrapped)
+        if surface.GetType() != GeomAbs_Cylinder:
+            continue
+        cylinder = surface.Cylinder()
+        location, axis = cylinder.Location(), cylinder.Axis().Direction()
+        a = [axis.X(), axis.Y(), axis.Z()]
+        if next(c for c in a if abs(c) > 1e-9) < 0:
+            a = [-c for c in a]
+        p = [location.X(), location.Y(), location.Z()]
+        along = sum(p[i] * a[i] for i in range(3))
+        foot = tuple(round(p[i] - along * a[i], 6) for i in range(3))
+        lines.setdefault(round(2 * cylinder.Radius(), 6), set()).add(foot + tuple(round(c, 9) for c in a))
+    return {size: len(found) for size, found in lines.items()}
+
+
+def _diameters(draft_layout, shape):
+    """What a sheet of 'shape' ought to say of its holes, largest first: '[(text, value), ...]'."""
+    counts = _holes(shape)
+    return [
+        (
+            ("%dx " % counts[size] if counts[size] > 1 else "") + "⌀" + draft_layout.number_text(size),
+            pytest.approx(size),
+        )
+        for size in sorted(counts, reverse=True)
+    ]
+
+
 def _dimensions(sheet):
     """What the sheet dimensions, as '{kind: [(text drawn, value), ...]}', each text the one its strokes spell."""
     import stroke_text
@@ -159,7 +193,7 @@ def test_a_box_is_dimensioned_by_its_overall_sizes(draft, reproducible):
 @pytest.mark.cad
 @pytest.mark.parametrize("reproducible", [False, True], ids=["polygonal", "exact"])
 def test_a_plate_has_one_diameter_per_size_of_hole(draft, reproducible):
-    """Two holes of 8 and one of 15: '⌀8' once and '⌀15' once, whichever way the views are projected."""
+    """Two holes of 8 and one of 15: '⌀15' and '2x ⌀8', once each, whichever way the views are projected."""
     draft_layout, _sheet, _render = draft
     plate = _plate()
     sheet, warnings, _info = draft_layout.layout(_request(plate, reproducible=reproducible))
@@ -167,9 +201,9 @@ def test_a_plate_has_one_diameter_per_size_of_hole(draft, reproducible):
     found = _dimensions(sheet)
     sizes = _hole_sizes(plate)
     assert sizes == {8.0, 15.0}
-    assert sorted(found["diameter"], key=lambda pair: pair[1]) == [
-        ("⌀" + draft_layout.number_text(size), pytest.approx(size)) for size in sorted(sizes)
-    ]
+    # Largest first, and a size of more than one hole says how many.
+    assert _holes(plate) == {8.0: 2, 15.0: 1}
+    assert found["diameter"] == _diameters(draft_layout, plate) == [("⌀15", 15.0), ("2x ⌀8", 8.0)]
     width, depth, height = _measured(plate)
     assert [(kind, found[kind][0][0]) for kind in ("width", "height", "depth")] == [
         ("width", draft_layout.number_text(width)),
@@ -194,7 +228,7 @@ def test_an_assembly_is_dimensioned_over_everything_it_places(draft):
         "width": ["80"],
         "height": ["35"],
         "depth": ["50"],
-        "diameter": sorted(["⌀8", "⌀15"]),
+        "diameter": sorted(["2x ⌀8", "⌀15"]),
     }
     # An assembly's sheet is A2 unless it says otherwise.
     assert (sheet.width, sheet.height) == (594.0, 420.0)
@@ -203,7 +237,7 @@ def test_an_assembly_is_dimensioned_over_everything_it_places(draft):
 @pytest.mark.cad
 @pytest.mark.parametrize("plane", ["XY", "XZ", "YZ"])
 def test_a_sketch_is_one_view_dimensioned_in_its_own_plane(draft, plane):
-    """Flat in XY or standing in another plane, the same sketch is the same drawing: 70 by 30, '⌀6' and '⌀10'."""
+    """Flat in XY or standing in another plane, the same sketch is the same drawing: 70 by 30, '2x ⌀10' and '⌀6'."""
     import build123d as b3d
 
     draft_layout, _sheet, _render = draft
@@ -214,11 +248,49 @@ def test_a_sketch_is_one_view_dimensioned_in_its_own_plane(draft, plane):
     assert {kind: sorted(text for text, _ in found[kind]) for kind in found} == {
         "width": ["70"],
         "height": ["30"],
-        "diameter": sorted(["⌀6", "⌀10"]),
+        "diameter": sorted(["⌀6", "2x ⌀10"]),
     }
     assert _hole_sizes(sketch) == {6.0, 10.0}
     # One view, and nothing hidden in it.
     assert not [item for layer, item, _ in sheet.items if layer == "Hidden"]
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("turned", [(30, 20, 0), (0, 0, 35), (45, 0, 60)])
+def test_a_sketch_on_any_plane_is_drawn_at_its_true_size(draft, turned):
+    """Looked at along its plane's normal: 70 by 30 on a plane turned any way, not its shadow on XY."""
+    import build123d as b3d
+
+    draft_layout, _sheet, _render = draft
+    sketch = _sketch(b3d.Plane.XY.rotated(turned))
+    sheet, warnings, _info = draft_layout.layout(_request(sketch, kind="sketch"))
+    assert not warnings
+    found = _dimensions(sheet)
+    assert [text for text, _ in found["width"]] == ["70"]
+    assert [text for text, _ in found["height"]] == ["30"]
+    assert sorted(text for text, _ in found["diameter"]) == sorted(["2x ⌀10", "⌀6"])
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize(
+    "make, length",
+    [
+        (lambda b3d: b3d.Line((0, 0), (31.25, 0)), 31.25),
+        (lambda b3d: b3d.Line((0, 0, 0), (10, 20, 5)), math.sqrt(525)),
+        (
+            lambda b3d: b3d.Compound(children=[b3d.Line((0, 0), (10, 10)), b3d.Line((10, 10), (25, 25))]),
+            25 * math.sqrt(2),
+        ),
+    ],
+    ids=["line", "line-in-space", "collinear"],
+)
+def test_a_sketch_that_is_a_line_is_one_view_of_its_length(draft, make, length):
+    import build123d as b3d
+
+    draft_layout, _sheet, _render = draft
+    sheet, warnings, _info = draft_layout.layout(_request(make(b3d), kind="sketch"))
+    assert not warnings
+    assert _dimensions(sheet) == {"width": [(draft_layout.number_text(length), pytest.approx(length))]}
 
 
 @pytest.mark.cad
@@ -229,9 +301,64 @@ def test_more_sizes_of_hole_than_it_dimensions_are_said(draft):
     plate = b3d.Box(200, 40, 5)
     for index in range(draft_layout.MAX_HOLE_DIMENSIONS + 2):
         plate -= b3d.Pos(-90 + 13 * index, 0, 0) * b3d.Cylinder(2 + 0.25 * index, 10)
-    sheet, warnings, _info = draft_layout.layout(_request(plate))
-    assert len(_dimensions(sheet)["diameter"]) == draft_layout.MAX_HOLE_DIMENSIONS
-    assert warnings == ["2 more sizes of hole than the 12 dimensioned are not dimensioned"]
+    sheet, warnings, info = draft_layout.layout(_request(plate))
+    found = _dimensions(sheet)["diameter"]
+    assert len(found) == draft_layout.MAX_HOLE_DIMENSIONS
+    # The twelve largest, largest first; the sheet itself says the rest, and so
+    # does the warning, naming them.
+    assert [value for _text, value in found] == sorted((4 + 0.5 * index for index in range(14)), reverse=True)[:12]
+    assert info["left_out"] == [4.5, 4.0]
+    assert warnings == ["2 more sizes of hole are not dimensioned, as the sheet says: ⌀4.5, ⌀4, past the 12 largest"]
+    assert "2 more sizes of hole are not dimensioned" in _notes(sheet)
+
+
+def _notes(sheet):
+    """What the sheet says in words of its own, beside the title block's cells."""
+    return [item[3] for layer, item, _ in sheet.items if layer == "Title block" and item[0] == "text"]
+
+
+@pytest.mark.cad
+def test_the_count_left_out_is_of_sizes_not_of_holes(draft):
+    """Thirteen sizes of three holes each: one size is left out, not three holes."""
+    import build123d as b3d
+
+    draft_layout, _sheet, _render = draft
+    plate = b3d.Box(300, 80, 5)
+    for index in range(draft_layout.MAX_HOLE_DIMENSIONS + 1):
+        for row in (-25, 0, 25):
+            plate -= b3d.Pos(-140 + 22 * index, row, 0) * b3d.Cylinder(2 + 0.25 * index, 10)
+    sheet, warnings, info = draft_layout.layout(_request(plate))
+    found = _dimensions(sheet)["diameter"]
+    assert len(found) == 12 and all(text.startswith("3x ") for text, _ in found)
+    assert info["left_out"] == [4.0]
+    assert "1 more size of hole is not dimensioned" in _notes(sheet)
+    assert warnings == ["1 more size of hole is not dimensioned, as the sheet says: ⌀4, past the 12 largest"]
+
+
+@pytest.mark.cad
+def test_a_hole_no_view_sees_end_on_is_said_as_the_rest_are(draft):
+    import build123d as b3d
+
+    draft_layout, _sheet, _render = draft
+    block = b3d.Box(60, 40, 30) - b3d.Rot(0, 35, 0) * b3d.Cylinder(4, 100) - b3d.Pos(20, 10, 0) * b3d.Cylinder(3, 40)
+    sheet, warnings, info = draft_layout.layout(_request(block))
+    assert [text for text, _ in _dimensions(sheet)["diameter"]] == ["⌀6"]
+    assert info["left_out"] == [8.0]
+    assert "1 more size of hole is not dimensioned" in _notes(sheet)
+    assert warnings == ["1 more size of hole is not dimensioned, as the sheet says: ⌀8, which no view sees end on"]
+
+
+@pytest.mark.cad
+def test_a_size_is_the_end_of_a_cylinder_and_not_a_fillet_s_ring(draft):
+    """A filleted R10 cylinder is '⌀20'; the ring where its fillet meets its top is no size."""
+    import build123d as b3d
+
+    draft_layout, _sheet, _render = draft
+    cylinder = b3d.Cylinder(10, 30)
+    cylinder = b3d.fillet(cylinder.edges().sort_by(b3d.Axis.Z)[-1], 2)
+    sheet, _warnings, _info = draft_layout.layout(_request(cylinder))
+    assert [text for text, _ in _dimensions(sheet)["diameter"]] == ["⌀20"]
+    assert 16.0 in _hole_sizes(cylinder)
 
 
 # --------------------------------------------------------------------------- #
@@ -282,9 +409,16 @@ def test_the_scale_is_the_largest_iso_scale_the_views_fit_at(draft):
     # inside the frame, dimensions and margin included; at 1:200 they fit.
     _, warnings, huge = draft_layout.layout(_request(b3d.Box(9000, 40, 20), page="a4"))
     assert huge["scale"] == 1 / 200 and not warnings
-    _, warnings, forced = draft_layout.layout(_request(b3d.Box(9000, 40, 20), page="a4", scale="1:100"))
-    assert forced["scale"] == 1 / 100
-    assert warnings == ["the views do not fit an A4 sheet at 1:100; name a larger 'page' or a smaller 'scale'"]
+    # A scale they do not fit at is refused, naming the largest they do: it
+    # used to be drawn off the paper with a warning.
+    with pytest.raises(ValueError) as refused:
+        draft_layout.layout(_request(b3d.Box(9000, 40, 20), page="a4", scale="1:100"))
+    assert "at 1:100 the views need" in str(refused.value)
+    assert str(refused.value).endswith("the largest scale they fit at is 1:200")
+    _, _, fit = draft_layout.layout(_request(b3d.Box(20, 20, 20), page="a3"))
+    with pytest.raises(ValueError) as refused:
+        draft_layout.layout(_request(b3d.Box(20, 20, 20), page="a3", scale=100))
+    assert str(refused.value).endswith("the largest scale they fit at is %s" % draft_layout.scale_text(fit["scale"]))
 
 
 @pytest.mark.cad
@@ -386,6 +520,13 @@ def test_the_dxf_is_the_svg_s_drawing_on_layers_of_its_own(draft, tmp_path):
 
 PACKAGE = """\
 name: //nothing_imported
+render:
+  # The drawing under names of the package's own, one per extension it writes
+  # (Z6 of the review of stage 7): each gets what the script needs for it.
+  sheet_svg: {package: //builtin/draft, path: render_draft.py, extension: own.svg}
+  sheet_pdf: {package: //builtin/draft, path: render_draft.py, extension: own.pdf}
+  sheet_png: {package: //builtin/draft, path: render_draft.py, extension: own.png}
+  sheet_dxf: {package: //builtin/draft, path: render_draft.py, extension: own.dxf}
 parts:
   plate:
     type: build123d
@@ -459,7 +600,22 @@ def test_with_no_index_the_design_tabs_and_the_drawing_are_written(nothing_impor
     with open(tmp_path / "out" / "outline-builtindraft-png.png", "rb") as f:
         assert f.read(8) == b"\x89PNG\r\n\x1a\n"
     drawing = (tmp_path / "out" / "plate-builtindraft-svg.svg").read_text(encoding="utf-8")
-    assert sorted(re.findall(r'data-text="([^"]+)"', drawing)) == sorted(["80", "10", "50", "⌀8", "⌀15"])
+    assert sorted(re.findall(r'data-text="([^"]+)"', drawing)) == sorted(["80", "10", "50", "2x ⌀8", "⌀15"])
+
+
+@pytest.mark.slow
+def test_a_type_of_one_s_own_name_writes_each_extension(nothing_imported, tmp_path):
+    """Z6: 'x.png' and 'x.pdf' under names of one's own were a bare "No module named 'reportlab'"."""
+    ctx = nothing_imported
+    plate = ctx.get_part("//nothing_imported:plate")
+    project = ctx.get_project("//nothing_imported")
+    magic = {"svg": b"<?xml", "pdf": b"%PDF-", "png": b"\x89PNG", "dxf": b"  0\r\nSECTION"}
+    for extension in ("svg", "pdf", "png", "dxf"):
+        results = asyncio.run(plate.render_async(ctx, "sheet_" + extension, project=project, output_dir=str(tmp_path)))
+        assert results["sheet_" + extension]["success"], results
+        written = tmp_path / ("plate.own." + extension)
+        data = written.read_bytes()
+        assert data.startswith(magic[extension]) or (extension == "dxf" and b"SECTION" in data[:40]), extension
 
 
 @pytest.mark.slow
@@ -497,6 +653,27 @@ def test_a_pdf_and_a_png_are_the_same_bytes_under_reproducible(nothing_imported,
         files.append(path.read_bytes())
     assert files[0] == files[1]
     assert files[0][:5] == b"%PDF-" if extension == "pdf" else files[0][:8] == b"\x89PNG\r\n\x1a\n"
+
+
+@pytest.mark.slow
+def test_a_png_is_rasterized_at_the_dpi_asked_for(nothing_imported, tmp_path):
+    """Z8 and Z14: the pixels are the paper's size at 'dpi', and the pHYs chunk says that 'dpi'.
+
+    50 dots per inch: an A4 sheet across is 585 by 413 pixels, an A3 one 827
+    by 585 - and 1969 dots a metre either way. At the 150 the package defaults
+    to, it would be three times as many.
+    """
+    import struct
+
+    ctx = nothing_imported
+    plate = ctx.get_part("//nothing_imported:plate")
+    path = tmp_path / "coarse.png"
+    asyncio.run(plate.render_async(ctx, "//builtin/draft:png", filepath=str(path), dpi=50))
+    data = path.read_bytes()
+    assert data[12:16] == b"IHDR"
+    assert struct.unpack(">II", data[16:24]) in {(585, 413), (827, 585)}
+    at = data.index(b"pHYs")
+    assert struct.unpack(">IIB", data[at + 4 : at + 13]) == (1969, 1969, 1)
 
 
 def test_the_package_declares_the_four_drawings_with_their_nicknames():
@@ -553,7 +730,7 @@ def test_the_draft_tab_s_two_requests_are_answered_with_nothing_imported(nothing
     )
     drawing = answer["content"].decode("utf-8")
     assert answer["extension"] == "svg" and drawing.startswith("<?xml")
-    assert sorted(re.findall(r'data-text="([^"]+)"', drawing)) == sorted(["70", "30", "⌀6", "⌀10"])
+    assert sorted(re.findall(r'data-text="([^"]+)"', drawing)) == sorted(["70", "30", "⌀6", "2x ⌀10"])
 
 
 def test_the_package_imports_nothing_a_sandbox_sent_files_is_not_sent():
@@ -590,52 +767,138 @@ def test_the_package_imports_nothing_a_sandbox_sent_files_is_not_sent():
     assert not (imported & siblings) - own - wrappers
 
 
-@pytest.mark.cad
-@pytest.mark.parametrize("page", ["a3", "a4"])
-def test_no_figures_lie_on_each_other_or_on_a_hole(draft, page):
-    """Small views (the plate at 1:2 on an upright A4) crowd the leaders: none crosses another, no figures overlap.
-
-    The arrowheads of a dimension too short for them go outside, pointing in.
-    """
-    draft_layout, draft_sheet, _render = draft
-    sheet, _warnings, _info = draft_layout.layout(_request(_plate(), page=page, reproducible=True))
-
-    def box_of(index):
-        points = [
-            p
-            for _l, item, owner in sheet.items
-            if owner == index and item[0] == "text"
-            for line in item[1]
-            for p in line
-        ]
-        xs, ys = [p[0] for p in points], [p[1] for p in points]
-        return min(xs), min(ys), max(xs), max(ys)
-
-    boxes = [box_of(index) for index in range(len(sheet.groups))]
-    for one in range(len(boxes)):
-        for other in range(one + 1, len(boxes)):
-            assert not draft_layout._overlaps(boxes[one], boxes[other], slack=0.0), (
-                sheet.groups[one],
-                sheet.groups[other],
-            )
-    # The holes seen end on, drawn as circles by the exact projection: no figures on any of them.
-    holes = [item for layer, item, _ in sheet.items if layer == "Visible" and item[0] == "circle"]
-    assert len(holes) == 3
-    for index, group in enumerate(sheet.groups):
-        for _kind, (x, y), radius in holes:
-            assert not draft_layout._overlaps(
-                boxes[index], (x - radius, y - radius, x + radius, y + radius), slack=0.0
-            ), group
-    leaders = [
-        item[1]
-        for _layer, item, owner in sheet.items
-        if owner is not None and sheet.groups[owner]["kind"] == "diameter" and item[0] == "polyline"
+def _figure_box(sheet, index):
+    """The box the strokes of a dimension's figures take on paper."""
+    points = [
+        p for _l, item, owner in sheet.items if owner == index and item[0] == "text" for line in item[1] for p in line
     ]
-    for one in range(len(leaders)):
-        for other in range(one + 1, len(leaders)):
-            a, b = leaders[one]
-            c, d = leaders[other]
-            assert not draft_layout._crosses(a, b, c, d)
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _assert_figures_clear(draft_layout, sheet, warnings):
+    """Every figure on the sheet, measured on paper: on no line of any view, seen or hidden, no centre mark, no
+    other figure, and no extension line, dimension line, leader or arrowhead - its own included; no leader across
+    another, or past another hole. Each figure that is not clear is one a warning names.
+    """
+    boxes = {index: _figure_box(sheet, index) for index in range(len(sheet.groups))}
+    struck = set()
+    for index, box in boxes.items():
+        for layer, item, owner in sheet.items:
+            if layer in ("Title block", "Frame", "Credit") or (owner == index and item[0] == "text"):
+                continue
+            # A figure's own leader and shoulder stand off it, and are measured too.
+            if any(draft_layout._box_meets(box, a, b, slack=0.25) for a, b in draft_layout.segments_of(item)):
+                struck.add(index)
+        for other, other_box in boxes.items():
+            if other != index and draft_layout._overlaps(box, other_box, slack=0.25):
+                struck.add(index)
+    for index in struck:
+        assert any(sheet.groups[index]["text"] in warning for warning in warnings), sheet.groups[index]
+    assert not struck, [sheet.groups[index]["text"] for index in struck]
+    leaders = {
+        index: [item[1] for _l, item, owner in sheet.items if owner == index and item[0] == "polyline"]
+        for index, group in enumerate(sheet.groups)
+        if group["kind"] == "diameter"
+    }
+    holes = [item for layer, item, _ in sheet.items if layer == "Visible" and item[0] == "circle"]
+    for index, lines in leaders.items():
+        for other, other_lines in leaders.items():
+            if other <= index:
+                continue
+            for a, b in lines:
+                for c, d in other_lines:
+                    assert not draft_layout._crosses(a, b, c, d), (sheet.groups[index], sheet.groups[other])
+        tip, knee = lines[0]
+        for _kind, centre, radius in holes:
+            if math.dist(centre, tip) > radius + 1e-6:
+                assert not draft_layout._near_segment(centre, radius, tip, knee), sheet.groups[index]
+
+
+def _stepped():
+    """A block with a step, and a hole of 6 through the low side of it, near the step's edge."""
+    import build123d as b3d
+
+    block = b3d.Box(60, 40, 10) + b3d.Pos(-15, 0, 10) * b3d.Box(30, 40, 10)
+    return block - b3d.Pos(15, 0, 0) * b3d.Cylinder(3, 40)
+
+
+def _crowded():
+    """Thirteen sizes of three holes each, in a plate 300 by 80: forty-four circles in the top view."""
+    import build123d as b3d
+
+    plate = b3d.Box(300, 80, 5)
+    for index in range(13):
+        for row in (-25, 0, 25):
+            plate -= b3d.Pos(-140 + 22 * index, row, 0) * b3d.Cylinder(2 + 0.25 * index, 10)
+    return plate
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize(
+    "make, kind, asked",
+    [
+        (_plate, "part", {"page": "a3"}),
+        (_plate, "part", {"page": "a4"}),
+        # The plate upright on A4 at 1:5: its holes are under two millimetres
+        # of paper, its leaders crowd each other.
+        (_plate, "part", {"page": "a4", "scale": "1:5"}),
+        (_stepped, "part", {}),
+        (_assembly, "assembly", {}),
+        (_crowded, "part", {}),
+    ],
+    ids=["plate-a3", "plate-a4", "plate-a4-1:5", "stepped", "assembly", "crowded"],
+)
+def test_no_figure_is_drawn_over_anything(draft, make, kind, asked):
+    draft_layout, _sheet, _render = draft
+    sheet, warnings, _info = draft_layout.layout(_request(make(), kind=kind, reproducible=True, **asked))
+    _assert_figures_clear(draft_layout, sheet, warnings)
+    assert not [warning for warning in warnings if "found no place" in warning]
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize(
+    "size, scale, where",
+    [((12.25, 30, 20), 1, "outside"), ((2, 2, 200), "1:5", "outside"), ((60, 40, 20), 1, "between")],
+)
+def test_a_figure_that_does_not_fit_between_its_extension_lines_goes_beside_them(draft, size, scale, where):
+    """'12.25' is 14.6 mm of figures over 12.25 mm; a 2 mm rod's '2' at 1:5 is 2.9 mm over 0.4 mm (ISO 129-1)."""
+    import build123d as b3d
+
+    draft_layout, _sheet, _render = draft
+    sheet, warnings, _info = draft_layout.layout(_request(b3d.Box(*size), scale=scale, iso=False))
+    _assert_figures_clear(draft_layout, sheet, warnings)
+    index = next(i for i, group in enumerate(sheet.groups) if group["kind"] == "width")
+    x0, _y0, x1, _y1 = _figure_box(sheet, index)
+    ends = sorted(
+        line[0][0]
+        for _l, item, owner in sheet.items
+        if owner == index and item[0] == "polyline"
+        for line in [item[1]]
+        if abs(line[0][0] - line[1][0]) < 1e-9
+    )
+    between = ends[0] < x0 and x1 < ends[-1]
+    assert between is (where == "between")
+    if where == "outside":
+        # Beside the dimension line, which runs on under the figures.
+        line = next(
+            item[1]
+            for _l, item, owner in sheet.items
+            if owner == index and item[0] == "polyline" and abs(item[1][0][1] - item[1][1][1]) < 1e-9
+        )
+        assert max(p[0] for p in line) >= x1 or min(p[0] for p in line) <= x0
+
+
+@pytest.mark.cad
+def test_an_arrowhead_is_no_larger_than_the_hole_it_points_at(draft):
+    draft_layout, _sheet, _render = draft
+    sheet, _warnings, info = draft_layout.layout(_request(_plate(), page="a4", scale="1:5", reproducible=True))
+    for index, group in enumerate(sheet.groups):
+        if group["kind"] != "diameter":
+            continue
+        (head,) = [item[1] for _l, item, owner in sheet.items if owner == index and item[0] == "fill"]
+        length = max(math.dist(head[0], head[1]), math.dist(head[0], head[2]))
+        assert length <= max(1.0, group["value"] * info["scale"]) / math.cos(math.radians(15)) + 1e-9
 
 
 @pytest.mark.cad
@@ -653,3 +916,278 @@ def test_a_dimension_too_short_for_its_arrows_has_them_outside(draft, page, outs
     low, high = ends[0], ends[-1]
     inner = [p for arrow in arrows for p in arrow if low + 1e-6 < p[1] < high - 1e-6]
     assert (not inner) is outside
+
+
+# --------------------------------------------------------------------------- #
+# The review of stage 7: what each finding asked for, pinned                  #
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.cad
+def test_the_credit_line_is_as_high_as_the_labels_and_centred_in_the_margin(draft):
+    """Z10: capitals 1.8 mm high, the title block's labels' height, in the middle of the 10 mm under the frame."""
+    import credit
+
+    draft_layout, _sheet, render_draft = draft
+    sheet, _warnings = render_draft.sheet_of(_request(_plate()))
+    lines = [item for layer, item, _ in sheet.items if layer == "Credit"][0][1]
+    ys = [p[1] for line in lines for p in line]
+    cap = draft_layout.LABEL_HEIGHT
+    baseline = min(ys)
+    assert baseline == pytest.approx((draft_layout.MARGIN - cap) / 2)
+    assert max(ys) <= baseline + cap + 1e-9
+    assert (credit.on_sheet(20, 0, 420, 297, 10, cap)[1]) == pytest.approx(credit.STROKE * cap)
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("bad", ["nul\0title", "esc\x1btitle", "bel\x07title", "￾"])
+def test_nothing_xml_cannot_hold_is_written_into_the_svg(draft, tmp_path, bad):
+    """Z5: a control character in what the sheet writes is left out, and said once; the SVG parses as XML."""
+    import xml.dom.minidom
+
+    _layout, _sheet, render_draft = draft
+    render_draft._LAST.clear()
+    path = tmp_path / "sheet.svg"
+    result = render_draft.process(str(path), _request(_box(), title=bad, company=bad))
+    assert result["success"], result.get("exception")
+    xml.dom.minidom.parse(str(path))
+    said = [warning for warning in result.get("warnings", []) if "which XML cannot hold" in warning]
+    assert len(said) == 1
+
+
+def test_render_s_own_svg_description_leaves_out_what_xml_cannot_hold(monkeypatch):
+    """Z5, '//builtin/render''s writer: the object's name and package in a drawing's metadata."""
+    monkeypatch.syspath_prepend(WRAPPERS_DIR)
+    import xml_text
+
+    left_out = []
+    assert xml_text.allowed("a\0b\x1bc\td", left_out) == "abc\td"
+    assert left_out == ["\0", "\x1b"]
+    assert xml_text.said(left_out).endswith("U+0000 U+001B")
+    assert xml_text.allowed("\U0001f600�", []) == "\U0001f600�"
+
+
+@pytest.mark.cad
+def test_hidden_lines_are_dashed_and_centre_lines_chain_dotted(draft):
+    """Z8: the SVG's hidden group is dashed, its centre group long-dash-dot; the DXF's layers carry the same."""
+    _layout, draft_sheet, render_draft = draft
+    sheet, _warnings = render_draft.sheet_of(_request(_plate()))
+    text = draft_sheet.svg(sheet)
+    hidden = re.search(r'<g id="hidden"[^>]*>', text).group(0)
+    centre = re.search(r'<g id="centre"[^>]*>', text).group(0)
+    assert 'stroke-dasharray="3 0.75"' in hidden
+    assert 'stroke-dasharray="6 0.75 0.125 0.75"' in centre
+    assert "stroke-dasharray" not in re.search(r'<g id="visible"[^>]*>', text).group(0)
+
+
+@pytest.mark.cad
+def test_the_views_line_up_as_projection_lines_carry_them(draft):
+    """Z8: in third angle the top view is right above the front one, the right view level with it."""
+    draft_layout, _sheet, _render = draft
+    views, _sizes, _holes = draft_layout.views_of(_request(_plate()), False)
+    draft_layout.arrange(views, "third", 1.0)
+    front, top, right = (views[name].box() for name in ("front", "top", "right"))
+    assert (top[0], top[2]) == pytest.approx((front[0], front[2]), abs=1e-9)
+    assert (right[1], right[3]) == pytest.approx((front[1], front[3]), abs=1e-9)
+    assert top[1] > front[3] and right[0] > front[2]
+
+
+@pytest.mark.cad
+def test_figures_say_what_the_model_measures_to_a_thousandth(draft):
+    """Z8: '12.25' is written so, and a size of 12.125 as '12.125' - not rounded to one place."""
+    import build123d as b3d
+
+    draft_layout, _sheet, _render = draft
+    assert [draft_layout.number_text(v) for v in (12.25, 12.125, 80.0, 0.3)] == ["12.25", "12.125", "80", "0.3"]
+    sheet, _warnings, _info = draft_layout.layout(_request(b3d.Box(12.125, 30, 20), scale=1))
+    assert [text for text, _ in _dimensions(sheet)["width"]] == ["12.125"]
+
+
+@pytest.mark.cad
+def test_the_title_block_says_the_scale_drawn_at_the_date_and_the_material(draft):
+    """Z8 and Z11: the scale is the one drawn at, the date of issue is written, the material defaults to none given."""
+    draft_layout, _sheet, _render = draft
+    sheet, _warnings, info = draft_layout.layout(_request(_plate(), page="a4", scale="1:5", date="2026-12-16"))
+    assert info["scale"] == 0.2
+    texts = _notes(sheet)
+    assert "1:5" in texts and "1:1" not in texts
+    assert "2026-12-16" in texts
+
+
+@pytest.mark.cad
+def test_an_open_arc_is_no_hole(draft):
+    """Z8: half a hole cut by the part's edge is no size; nor is a fillet's quarter cylinder; the whole one is."""
+    import build123d as b3d
+
+    draft_layout, _sheet, _render = draft
+    half = b3d.Box(60, 40, 10) - b3d.Pos(30, 0, 0) * b3d.Cylinder(5, 20)
+    assert draft_layout.cylinders(half.wrapped) == []
+    filleted = b3d.fillet(b3d.Box(60, 40, 10).edges().filter_by(b3d.Axis.Z), 4)
+    assert draft_layout.cylinders(filleted.wrapped) == []
+    whole = half - b3d.Cylinder(3, 20)
+    assert [round(2 * radius, 6) for _p, _a, radius, _l in draft_layout.cylinders(whole.wrapped)] == [6.0]
+    arc = b3d.Edge.make_circle(5, start_angle=0, end_angle=180)
+    assert draft_layout.whole_circles(arc.wrapped) == []
+    assert len(draft_layout.whole_circles(b3d.Edge.make_circle(5).wrapped)) == 1
+
+
+@pytest.mark.cad
+def test_numbers_in_the_svg_are_written_to_a_thousandth(draft):
+    """Z8: every coordinate to PRECISION places and no more - what makes the same sheet the same bytes."""
+    _layout, draft_sheet, render_draft = draft
+    sheet, _warnings = render_draft.sheet_of(_request(_assembly(), kind="assembly"))
+    text = draft_sheet.svg(sheet)
+    decimals = {len(number.split(".")[1]) for number in re.findall(r"-?\d+\.\d+", text)}
+    assert max(decimals) <= draft_sheet.PRECISION == 3
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("angle", ["third", "first"])
+def test_the_depth_is_dimensioned_across_the_side_view(draft, angle):
+    """Z8: under the right view in third angle, over it in first - not under the front view."""
+    draft_layout, _sheet, _render = draft
+    sheet, _warnings, _info = draft_layout.layout(_request(_box(), angle=angle, iso=False))
+    width = _figure_box(sheet, next(i for i, g in enumerate(sheet.groups) if g["kind"] == "width"))
+    depth = _figure_box(sheet, next(i for i, g in enumerate(sheet.groups) if g["kind"] == "depth"))
+    side_x = (depth[0] + depth[2]) / 2
+    front_x = (width[0] + width[2]) / 2
+    assert (side_x > front_x) is (angle == "third")
+
+
+@pytest.mark.cad
+def test_the_frame_leaves_the_filing_margin_on_the_left(draft):
+    """Z8: ISO 5457's 20 mm on the edge the sheet is filed by, 10 mm on the others."""
+    draft_layout, _sheet, _render = draft
+    sheet, _warnings, _info = draft_layout.layout(_request(_box()))
+    (frame,) = [item[1] for layer, item, _ in sheet.items if layer == "Frame"]
+    xs, ys = [p[0] for p in frame], [p[1] for p in frame]
+    assert (min(xs), min(ys), max(xs), max(ys)) == (20.0, 10.0, 410.0, 287.0)
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("reproducible", [False, True], ids=["polygonal", "exact"])
+def test_centre_marks_cross_where_the_holes_are_drawn(draft, reproducible):
+    """Z8: each centre mark crosses at the middle of the hole the view draws, whichever projection drew it."""
+    draft_layout, draft_sheet, _render = draft
+    sheet, _warnings, _info = draft_layout.layout(_request(_plate(), reproducible=reproducible, dimensions=False))
+    marks = [item[1] for layer, item, _ in sheet.items if layer == "Centre"]
+    centres = {(round((a[0] + b[0]) / 2, 3), round((a[1] + b[1]) / 2, 3)) for a, b in (mark for mark in marks)}
+    visible = [item for layer, item, _ in sheet.items if layer == "Visible"]
+    drawn = []
+    for item in visible:
+        if item[0] == "circle":
+            drawn.append((round(item[1][0], 3), round(item[1][1], 3)))
+        elif item[0] == "polyline" and item[2] and len(item[1]) > 8:
+            x0, y0, x1, y1 = draft_sheet.bounds([item])
+            if abs((x1 - x0) - (y1 - y0)) < 0.05:
+                drawn.append((round((x0 + x1) / 2, 3), round((y0 + y1) / 2, 3)))
+    assert len(centres) == 3
+    for centre in centres:
+        assert any(math.dist(centre, hole) < 0.05 for hole in drawn), (centre, drawn)
+
+
+@pytest.mark.cad
+def test_the_diameter_sign_is_not_the_font_s_zero(draft, monkeypatch):
+    """Z9: a ring a little over half the cap height, struck through past it on both sides; the zero unchanged."""
+    monkeypatch.syspath_prepend(WRAPPERS_DIR)
+    import stroke_text
+
+    ring, stroke = stroke_text._GLYPHS["⌀"]
+    ys = [p[1] for p in ring]
+    assert (max(ys) - min(ys)) / stroke_text.CAP_HEIGHT == pytest.approx(3.4 / 6.0, abs=0.01)
+    (sx0, sy0), (sx1, sy1) = stroke
+    assert sy0 < min(ys) - 0.5 and sy1 > max(ys) + 0.5
+    zero = stroke_text._GLYPHS["0"]
+    assert zero[0][0] == (1, 6) and zero[1] == [(0.6, 1.2), (3.4, 4.8)]
+
+
+@pytest.mark.cad
+def test_the_dxf_says_its_extents_and_draws_each_hole_once(draft, tmp_path):
+    """Z13: $EXTMIN and $EXTMAX are the paper's corners, and the exact projection's far rim is not drawn on the near one."""
+    _layout, _sheet, render_draft = draft
+    data = _write(render_draft, tmp_path / "plate.dxf", _request(_plate(), reproducible=True)).decode()
+
+    def header(name):
+        at = data.index("$" + name)
+        values = re.findall(r"\n ?(1[0-9]|2[0-9]|3[0-9])\n([^\n]+)", data[at : at + 200])
+        return [float(value) for _code, value in values[:2]]
+
+    assert header("EXTMIN") == [0.0, 0.0]
+    assert header("EXTMAX") == [420.0, 297.0]
+    import ezdxf
+
+    document = ezdxf.readfile(str(tmp_path / "plate.dxf"))
+    circles = [
+        (e.dxf.layer, tuple(round(c, 3) for c in e.dxf.center)[:2], round(e.dxf.radius, 3))
+        for e in document.modelspace().query("CIRCLE")
+    ]
+    seen = {(centre, radius) for layer, centre, radius in circles if layer == "Visible"}
+    assert not [c for c in circles if c[0] == "Hidden" and (c[1], c[2]) in seen]
+    assert len(seen) == 3
+
+
+def test_a_png_says_its_resolution(draft, tmp_path):
+    """Z14: a pHYs chunk with the dots per inch drawn at, after the header and before the image data."""
+    import struct
+    import zlib
+
+    _layout, _sheet, render_draft = draft
+    path = tmp_path / "plain.png"
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0)
+    pixels = zlib.compress(b"\x00\xff\xff\xff\xff\xff\xff")
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"pHYs", b"\x00" * 9)
+        + chunk(b"IDAT", pixels)
+        + chunk(b"IEND", b"")
+    )
+    render_draft.with_resolution(str(path), 300)
+    data = path.read_bytes()
+    kinds = []
+    at = 8
+    while at < len(data):
+        (length,) = struct.unpack(">I", data[at : at + 4])
+        kinds.append((data[at + 4 : at + 8], data[at + 8 : at + 8 + length]))
+        at += 12 + length
+    assert [kind for kind, _ in kinds] == [b"IHDR", b"pHYs", b"IDAT", b"IEND"]
+    assert struct.unpack(">IIB", kinds[1][1]) == (11811, 11811, 1)
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize(
+    "asked, said",
+    [
+        ({"dpi": "abc"}, "'dpi' is 'abc'; it is a number of dots per inch"),
+        ({"dpi": [150]}, "'dpi' is [150]; it is a number of dots per inch"),
+        ({"dpi": True}, "'dpi' is True; it is a number of dots per inch"),
+        ({"dpi": 5}, "a sheet is rasterized at 10 to 1200 dots per inch"),
+        ({"dpi": 1200}, "the 100 million a sheet is rasterized to (MAX_PIXELS); this sheet takes at most 719 dpi"),
+        ({"iso": "nonsense"}, "'iso' is 'nonsense'; it is true or false"),
+        ({"hidden_lines": [1]}, "'hidden_lines' is [1]; it is true or false"),
+    ],
+)
+def test_a_parameter_is_refused_by_name_in_words(draft, asked, said):
+    """Z15: no raw Python message - and a raster bounded by its pixels, by name."""
+    _layout, _sheet, render_draft = draft
+    render_draft._LAST.clear()
+    result = render_draft.process(os.devnull + ".png", _request(_box(), **asked))
+    assert result["success"] is False
+    assert said in result["exception"], result["exception"]
+
+
+@pytest.mark.cad
+def test_a_parameter_the_sheet_has_none_of_is_said(draft, tmp_path):
+    """Z15: 'titel' is said, once, with what the sheet takes; what PartCAD itself hands over is not."""
+    _layout, _sheet, render_draft = draft
+    render_draft._LAST.clear()
+    result = render_draft.process(
+        str(tmp_path / "s.svg"), _request(_box(), titel="Bracket", views=["top"], shape_type="build123d")
+    )
+    assert result["success"], result.get("exception")
+    said = [w for w in result.get("warnings", []) if "is no parameter of the drawing sheet" in w]
+    assert len(said) == 1 and said[0].startswith("'titel' is no parameter")

@@ -38,6 +38,7 @@ This module is pure Python and imports nothing but 'unicodedata'. It runs inside
 the render sandbox, beside 'wrapper_export.py', and is unit-tested directly.
 """
 
+import math
 import unicodedata
 
 # The grid the glyphs below are drawn on.
@@ -198,6 +199,20 @@ def _small(char, scale, dx, dy):
 
 
 _RING = [(1, 6), (3, 6), (4, 5), (4, 1), (3, 0), (1, 0), (0, 1), (0, 5), (1, 6)]
+# The diameter sign: a ring of radius 1.7 about the middle of the cell, and a
+# stroke six units long at sixty degrees through its centre, 1.3 past the ring
+# at each end (see the table below).
+_DIAMETER = [
+    [
+        (
+            round(2 + 1.7 * math.cos(math.radians(step * 22.5)), 3),
+            round(3 + 1.7 * math.sin(math.radians(step * 22.5)), 3),
+        )
+        for step in range(17)
+    ],
+    [(0.5, 0.4), (3.5, 5.6)],
+]
+
 _MICRO = [[(0.5, -1.5), (0.5, 4.3)], [(0.5, 1.2), (1.2, 0.3), (2.6, 0.3), (3.5, 1.2)], [(3.5, 4.3), (3.5, 0)]]
 _OMEGA = [
     [
@@ -317,12 +332,14 @@ _GLYPHS.update(
         ],
         # The signs an engineer writes that Latin-1 lacks: the micro sign's
         # Greek letter, the ohm, and the diameter a drawing dimensions a hole
-        # with (ISO 129-1) - a ring a little smaller than a capital, struck
-        # through, which is not the letter O with a stroke.
+        # with (ISO 129-1, drawn as ISO 3098-5 draws it): a round ring of a
+        # little over half the cap height, struck through by a stroke that runs
+        # well past it on both sides - which neither the letter O nor this
+        # font's zero, a tall oval slashed inside itself, is.
         "\u03bc": _MICRO,
         "\u03a9": _OMEGA,
         "\u2126": _OMEGA,
-        "\u2300": [[(1, 5), (3, 5), (4, 4), (4, 2), (3, 1), (1, 1), (0, 2), (0, 4), (1, 5)], [(0, 0), (4, 6)]],
+        "\u2300": _DIAMETER,
     }
 )
 # The superscripts, and the fractions Latin-1 has: the digits small.

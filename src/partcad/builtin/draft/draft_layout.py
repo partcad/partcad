@@ -57,6 +57,9 @@ DEFAULT_PAGES = {"part": "a3", "assembly": "a2", "sketch": "a3"}
 FILING_MARGIN = 20.0
 MARGIN = 10.0
 TITLE_BLOCK = (180.0, 40.0)
+# The height of the title block's labels, its smallest lettering: the smallest
+# letters on the sheet, and the height of the credit line under the frame.
+LABEL_HEIGHT = 1.8
 
 # ISO 5455's scales, largest first: the first the views fit the sheet at is the
 # one used.
@@ -124,13 +127,25 @@ def _quantum(value):
 # --------------------------------------------------------------------------- #
 
 
-def flag(value, default):
-    """A yes-or-no parameter, read as PartCAD reads its own: "false" from a caller that is not YAML is false."""
+YES = ("true", "yes", "on", "1")
+NO = ("false", "no", "off", "0", "")
+
+
+def flag(value, default, name="the parameter"):
+    """A yes-or-no parameter, read as PartCAD reads its own: "false" from a caller that is not YAML is false.
+
+    What is neither - 'iso: nonsense', a list - is refused, by name: it used
+    to be read as false, and the isometric view left out without a word.
+    """
     if value is None:
         return default
-    if isinstance(value, str):
-        return value.strip().lower() in ("true", "yes", "on", "1")
-    return bool(value)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().lower() in YES + NO:
+        return value.strip().lower() in YES
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    raise ValueError("%s is %r; it is true or false" % (name, value))
 
 
 def kind_of(request):
@@ -223,12 +238,16 @@ def exact_of(request):
             "'projection' is %r; it is %s - the hidden-line algorithm - or %s - the angle the views are laid out in"
             % (said, " or ".join(projection.PROJECTIONS), " or ".join(ANGLES))
         )
-    return flag(request.get("reproducible"), False)
+    return flag(request.get("reproducible"), False, "'reproducible'")
 
 
 def number_text(value):
-    """A length as a drawing writes it: millimetres, to two places at most, no trailing zeros."""
-    text = ("%.2f" % float(value)).rstrip("0").rstrip(".")
+    """A length as a drawing writes it: millimetres, to a thousandth at most, no trailing zeros.
+
+    A thousandth, the precision every number of the sheet is written to: to two
+    places, a 12.125 mm part was dimensioned "12.12".
+    """
+    text = ("%.3f" % float(value)).rstrip("0").rstrip(".")
     return "0" if text in ("", "-0") else text
 
 
@@ -317,12 +336,68 @@ def whole_circles(shape):
     return [tuple(found[key][:3]) for key in order if found[key][3] >= 2 * math.pi * (1 - 1e-9)]
 
 
+def cylinders(shape):
+    """The whole cylinders of 'shape' - its holes, shafts and bosses - as '(point, axis, radius, line)'.
+
+    A size is a cylindrical surface that goes all the way round, and not every
+    circle that closes: a fillet's tangent ring on a filleted cylinder's top
+    is no size (a filleted R10 cylinder was dimensioned "⌀16", for its fillet),
+    nor is a fillet along a box's edge, a quarter of a cylinder, nor half a
+    hole cut by the part's edge. The faces of one cylinder - the halves a STEP
+    file splits a hole into - count together, and a hole whose rims are
+    ellipses, bored at an angle, is a hole all the same. 'point' is where its
+    axis passes nearest the origin, and 'line' says which cylinder it is - its
+    axis and its radius - so that holes are counted and not faces.
+    """
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.BRepTools import BRepTools
+    from OCP.GeomAbs import GeomAbs_Cylinder
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopExp import TopExp
+    from OCP.TopoDS import TopoDS
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+
+    faces = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, TopAbs_FACE, faces)
+    found = {}
+    order = []
+    for index in range(1, faces.Extent() + 1):
+        face = TopoDS.Face_s(faces.FindKey(index))
+        surface = BRepAdaptor_Surface(face)
+        if surface.GetType() != GeomAbs_Cylinder:
+            continue
+        cylinder = surface.Cylinder()
+        location, direction, radius = cylinder.Location(), cylinder.Axis().Direction(), cylinder.Radius()
+        axis = _settled((direction.X(), direction.Y(), direction.Z()))
+        p = (location.X(), location.Y(), location.Z())
+        foot = tuple(p[i] - _dot(p, axis) * axis[i] for i in range(3))
+        line = tuple(_quantum(value) for value in foot + axis) + (_quantum(radius),)
+        umin, umax, _vmin, _vmax = BRepTools.UVBounds_s(face)
+        if line not in found:
+            found[line] = [foot, axis, radius, line, 0.0]
+            order.append(line)
+        found[line][4] += abs(umax - umin)
+    return [tuple(found[line][:4]) for line in order if found[line][4] >= 2 * math.pi * (1 - 1e-9)]
+
+
+def _settled(axis):
+    """One direction for an axis whichever way its edge runs round it: its first component that is not nought, positive."""
+    for component in axis:
+        if abs(component) > 1e-12:
+            return tuple(-c for c in axis) if component < 0 else tuple(axis)
+    return tuple(axis)
+
+
 def _dot(a, b):
     return sum(a[axis] * b[axis] for axis in range(3))
 
 
 def project_view(shape, name, exact, hidden_lines, circles):
-    """The view 'name' of 'shape' (an OCCT shape), and the circles of 'circles' it sees end on, where it sees them."""
+    """The view 'name' of 'shape' (an OCCT shape), and the circles of 'circles' it sees end on, where it sees them.
+
+    'circles' are 'cylinders': a view keeps those whose axis is its own
+    direction, as '((x, y), radius, line)', where their axis meets the paper.
+    """
     direction, up = VIEWS[name]
     origin = tuple(CAMERA_DISTANCE * d for d in direction)
     hidden_too = hidden_lines and name != "iso"
@@ -336,7 +411,7 @@ def project_view(shape, name, exact, hidden_lines, circles):
         norm = math.sqrt(_dot(direction, direction))
         along = tuple(d / norm for d in direction)
         keys = set()
-        for centre, axis, radius in circles:
+        for centre, axis, radius, line in circles:
             if abs(abs(_dot(axis, along)) - 1.0) > PARALLEL:
                 continue
             x = _dot(centre, right) + offset[0]
@@ -346,44 +421,136 @@ def project_view(shape, name, exact, hidden_lines, circles):
                 # The rim at the other end of the same hole.
                 continue
             keys.add(key)
-            seen.append(((x, y), radius))
-    return View(name, draft_sheet.primitives(visible), draft_sheet.primitives(hidden), seen)
+            seen.append(((x, y), radius, line))
+    shown = draft_sheet.primitives(visible)
+    return View(name, shown, without_coincident(draft_sheet.primitives(hidden), shown), seen)
+
+
+# The planes a sketch drawn in one of the world's own is laid on the sheet by:
+# its normal's axis, and the sheet's right and up in it - XY seen from above,
+# XZ from the front, YZ from the right, as the views of a solid see them.
+WORLD_PLANES = {
+    2: ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+    1: ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+    0: ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+}
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def _unit(v):
+    length = math.sqrt(_dot(v, v))
+    return tuple(c / length for c in v) if length > 0 else v
+
+
+def _signed(v):
+    """'v' turned, if need be, so that its largest component is positive: one answer for a line either way round."""
+    largest = max(range(3), key=lambda i: (abs(v[i]), -i))
+    return tuple(-c for c in v) if v[largest] < 0 else tuple(v)
+
+
+def _edge_points(shape):
+    """Points along every edge of 'shape', where they are, and its straight edges as '(length, direction)'."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GeomAbs import GeomAbs_Line
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp
+    from OCP.TopoDS import TopoDS
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+
+    edges = TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape, TopAbs_EDGE, edges)
+    points, straight = [], []
+    for index in range(1, edges.Extent() + 1):
+        curve = BRepAdaptor_Curve(TopoDS.Edge_s(edges.FindKey(index)))
+        first, last = curve.FirstParameter(), curve.LastParameter()
+        ends = []
+        for step in range(9):
+            p = curve.Value(first + (last - first) * step / 8)
+            ends.append((p.X(), p.Y(), p.Z()))
+        points += ends
+        if curve.GetType() == GeomAbs_Line:
+            vector = tuple(ends[-1][i] - ends[0][i] for i in range(3))
+            straight.append((math.sqrt(_dot(vector, vector)), vector))
+    return points, straight
 
 
 def sketch_frame(shape):
-    """The OCCT transformation that lays a flat sketch in XY, seen from above; the identity for one that is.
+    """How a sketch is laid on the sheet: '(transformation, line)' - the OCCT transformation, None for as it is.
 
-    A sketch that is not flat is no sketch to draw.
+    Drawn looking along the normal of the plane it lies in, whatever plane, at
+    its true size, and along its own axes: a sketch in one of the world's planes
+    that has a straight edge along one of that plane's axes, or none at all, on
+    that plane's axes (WORLD_PLANES); any other with its longest straight edge
+    running across the sheet, left to right - with no straight edge, the
+    world's X as it lies in the plane - and the side of it that is more nearly
+    up, up. 'line' is a sketch that is one straight line, or several
+    on one: laid along the sheet's X from its one end, and drawn as the one view
+    of its length. A sketch in no plane is no sketch to draw.
     """
-    from OCP.BRepLib import BRepLib_FindSurface
+    import numpy
     from OCP.gp import gp_Ax3, gp_Dir, gp_Pnt, gp_Trsf
 
-    found = BRepLib_FindSurface(shape, 1e-6, True)
-    if not found.Found():
+    points, straight = _edge_points(shape)
+    if not points:
+        raise ValueError("there is nothing to draw: the sketch has no edges")
+    array = numpy.array(points, dtype=float)
+    centroid = array.mean(axis=0)
+    _, _, axes = numpy.linalg.svd(array - centroid, full_matrices=False)
+    size = max(float(numpy.ptp(array, axis=0).max()), 1.0)
+    tolerance = max(SAME, 1e-7 * size)
+    along = tuple(float(c) for c in axes[0])
+    off_line = array - centroid - numpy.outer((array - centroid) @ numpy.array(along), numpy.array(along))
+    if float(numpy.linalg.norm(off_line, axis=1).max()) <= tolerance:
+        x = _signed(along)
+        up = (0.0, 0.0, 1.0) if abs(x[2]) < 0.9 else (0.0, 1.0, 0.0)
+        y = _unit(tuple(up[i] - _dot(up, x) * x[i] for i in range(3)))
+        start = min(points, key=lambda p: _dot(p, x))
+        system = gp_Ax3(gp_Pnt(*start), gp_Dir(*_cross(x, y)), gp_Dir(*x))
+        transformation = gp_Trsf()
+        transformation.SetTransformation(system)
+        return transformation, True
+    normal = tuple(float(c) for c in axes[2])
+    if float(numpy.abs((array - centroid) @ numpy.array(normal)).max()) > tolerance:
         raise ValueError("this sketch does not lie in one plane, so it cannot be drawn as one view")
-    # The plane as the sketch's own location has it, moved to where the sketch
-    # is: a sketch drawn on another plane than XY is a face in XY, placed.
-    plane = found.Surface().Pln().Transformed(found.Location().Transformation())
-    normal = plane.Axis().Direction()
-    if abs(normal.Z()) > 1.0 - 1e-9:
-        # In XY already, or under it: drawn as it is, as it was drawn.
-        return None
-    up = (0.0, 0.0, 1.0) if abs(normal.Z()) < 0.9 else (0.0, 1.0, 0.0)
-    n = (normal.X(), normal.Y(), normal.Z())
-    # Right is up across the normal, so that the sketch is seen from the side
-    # its normal points to, the right way up.
-    right = (up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0])
-    length = math.sqrt(_dot(right, right))
-    right = tuple(r / length for r in right)
-    location = plane.Location()
-    system = gp_Ax3(gp_Pnt(location.X(), location.Y(), location.Z()), gp_Dir(*n), gp_Dir(*right))
+    world = max(range(3), key=lambda i: abs(normal[i]))
+    square = abs(abs(normal[world]) - 1.0) <= 1e-9 and (
+        not straight
+        or any(
+            abs(abs(_dot(_unit(vector), axis)) - 1.0) <= 1e-9
+            for _length, vector in straight
+            for axis in WORLD_PLANES[world]
+        )
+    )
+    if square:
+        # In one of the world's planes, and square to its axes - an edge along
+        # one of them, or no straight edge at all: on those axes.
+        x, y = WORLD_PLANES[world]
+        if world == 2:
+            # In XY already, or under it: drawn as it is, as it was drawn.
+            return None, False
+    else:
+        if straight:
+            longest = max(straight, key=lambda item: item[0])[1]
+        else:
+            longest = (1.0, 0.0, 0.0) if abs(normal[0]) < 0.9 else (0.0, 1.0, 0.0)
+        x = _signed(_unit(tuple(longest[i] - _dot(longest, normal) * normal[i] for i in range(3))))
+        y = _unit(_cross(normal, x))
+        if y[2] < -1e-9 or (abs(y[2]) <= 1e-9 and (y[1] < -1e-9 or (abs(y[1]) <= 1e-9 and y[0] < 0))):
+            y = tuple(-c for c in y)
+    system = gp_Ax3(gp_Pnt(*(float(c) for c in centroid)), gp_Dir(*_cross(x, y)), gp_Dir(*x))
     transformation = gp_Trsf()
     transformation.SetTransformation(system)
-    return transformation
+    return transformation, False
 
 
 def sketch_view(shape):
-    """A sketch as the one view it is: its own edges, exactly, laid in XY - no projection, and nothing hidden."""
+    """A sketch as the one view it is: its own edges, exactly, laid in XY - no projection, and nothing hidden.
+
+    Answers '(view, laid, line)': the view, the sketch laid in XY, and whether it is a line ('sketch_frame').
+    """
     from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
     from OCP.TopAbs import TopAbs_EDGE
     from OCP.TopExp import TopExp
@@ -392,7 +559,7 @@ def sketch_view(shape):
 
     import build123d as b3d
 
-    transformation = sketch_frame(shape)
+    transformation, line = sketch_frame(shape)
     if transformation is not None:
         shape = BRepBuilderAPI_Transform(shape, transformation, True).Shape()
     edges = TopTools_IndexedMapOfShape()
@@ -400,35 +567,105 @@ def sketch_view(shape):
     found = [b3d.Edge(TopoDS.Edge_s(edges.FindKey(index))) for index in range(1, edges.Extent() + 1)]
     if not found:
         raise ValueError("there is nothing to draw: the sketch has no edges")
-    circles = [((centre[0], centre[1]), radius) for centre, axis, radius in whole_circles(shape) if abs(axis[2]) > 0.5]
     keys, seen = set(), []
-    for (x, y), radius in circles:
-        key = (_quantum(x), _quantum(y), _quantum(radius))
+    for centre, axis, radius in whole_circles(shape):
+        if abs(axis[2]) <= 0.5:
+            continue
+        key = (_quantum(centre[0]), _quantum(centre[1]), _quantum(radius))
         if key not in keys:
             keys.add(key)
-            seen.append(((x, y), radius))
-    return View("front", draft_sheet.primitives(found), [], seen), shape
+            # Each circle of a sketch is a hole of its own.
+            seen.append(((centre[0], centre[1]), radius, key))
+    return View("front", draft_sheet.primitives(found), [], seen), shape, line
 
 
 def views_of(request, exact):
-    """The views to draw, by name - a solid's four, or a sketch as the one it is - and the overall sizes.
+    """The views to draw, by name - a solid's four, or a sketch as the one it is - the overall sizes, and the holes.
 
     The sizes are '(width, height, depth)' as the model measures them: across
-    the front view, up it, and across the side view (no depth for a sketch).
+    the front view, up it, and across the side view - no depth for a sketch, and
+    no height either for a sketch that is a line. The holes are the 'cylinders'
+    of a solid, every whole circle of a sketch: '(diameter, line)' each.
     """
     shape = request["wrapped"]
     if kind_of(request) == "sketch":
-        view, laid = sketch_view(shape)
+        view, laid, line = sketch_view(shape)
         x0, y0, _, x1, y1, _ = projection.optimal_box(laid)
-        return {"front": view}, (x1 - x0, y1 - y0, None)
-    hidden_lines = flag(request.get("hidden_lines"), True)
-    circles = whole_circles(shape)
-    names = [name for name in VIEWS if name != "iso" or flag(request.get("iso"), True)]
+        holes = [(2 * radius, key) for _centre, radius, key in view.circles]
+        return {"front": view}, (x1 - x0, None if line else y1 - y0, None), holes
+    hidden_lines = flag(request.get("hidden_lines"), True, "'hidden_lines'")
+    circles = cylinders(shape)
+    names = [name for name in VIEWS if name != "iso" or flag(request.get("iso"), True, "'iso'")]
     views = {name: project_view(shape, name, exact, hidden_lines, circles) for name in names}
     if not views["front"].visible and not views["front"].hidden:
         raise ValueError("there is nothing to draw: the object has no edges")
     x0, y0, z0, x1, y1, z1 = projection.optimal_box(shape)
-    return views, (x1 - x0, z1 - z0, y1 - y0)
+    holes = [(2 * radius, line) for _centre, _axis, radius, line in circles]
+    return views, (x1 - x0, z1 - z0, y1 - y0), holes
+
+
+def without_coincident(hidden, visible):
+    """The hidden primitives less what lies on a visible one: where both are, the line is drawn once, as seen.
+
+    The exact projection hands back a through hole's far rim as hidden, on the
+    very circle its near rim is drawn as - a Visible CIRCLE and a Hidden one on
+    top of it, in the DXF as in the picture. So is any edge straight behind a
+    seen one. A hidden circle or arc on a visible circle, an arc or an ellipse
+    that is a visible one, and the pieces of a hidden polyline that are pieces
+    of a visible one, are left out; what is left of a polyline is kept, in runs.
+    """
+
+    def point(p):
+        return (_quantum(p[0]), _quantum(p[1]))
+
+    def segment(a, b):
+        return tuple(sorted((point(a), point(b))))
+
+    circles, arcs, ellipses, segments = set(), set(), set(), set()
+    for item in visible:
+        if item[0] == "circle":
+            circles.add((point(item[1]), _quantum(item[2])))
+        elif item[0] == "arc":
+            arcs.add((point(item[1]), _quantum(item[2]), _quantum(item[3] % 360.0), _quantum(item[4] % 360.0)))
+        elif item[0] == "ellipse":
+            ellipses.add((point(item[1]), point(item[2]), _quantum(item[3]), _quantum(item[4]), _quantum(item[5])))
+        elif item[0] == "polyline":
+            points = list(item[1]) + ([item[1][0]] if item[2] else [])
+            segments.update(segment(a, b) for a, b in zip(points, points[1:]))
+    kept = []
+    for item in hidden:
+        if item[0] == "circle":
+            if (point(item[1]), _quantum(item[2])) not in circles:
+                kept.append(item)
+        elif item[0] == "arc":
+            key = (point(item[1]), _quantum(item[2]))
+            if key not in circles and key + (_quantum(item[3] % 360.0), _quantum(item[4] % 360.0)) not in arcs:
+                kept.append(item)
+        elif item[0] == "ellipse":
+            key = (point(item[1]), point(item[2]), _quantum(item[3]), _quantum(item[4]), _quantum(item[5]))
+            if key not in ellipses:
+                kept.append(item)
+        elif item[0] == "polyline":
+            points = list(item[1]) + ([item[1][0]] if item[2] else [])
+            pairs = list(zip(points, points[1:]))
+            if not any(segment(a, b) in segments for a, b in pairs):
+                kept.append(item)
+                continue
+            run = []
+            for a, b in pairs:
+                if segment(a, b) in segments:
+                    if len(run) > 1:
+                        kept.append(("polyline", run, False))
+                    run = []
+                    continue
+                if not run:
+                    run = [a]
+                run.append(b)
+            if len(run) > 1:
+                kept.append(("polyline", run, False))
+        else:
+            kept.append(item)
+    return kept
 
 
 def arrange(views, angle, factor):
@@ -485,101 +722,146 @@ def fitting_scale(views, angle, area):
 # --------------------------------------------------------------------------- #
 
 
-def _arrow(sheet, tip, towards):
-    """A closed, filled arrowhead with its point at 'tip', pointing along 'towards'."""
+def _arrow(sheet, tip, towards, length=ARROW_LENGTH):
+    """A closed, filled arrowhead with its point at 'tip', pointing along 'towards', 'length' long."""
+    sheet.fill(draft_sheet.DIMENSIONS, _arrowhead(tip, towards, length))
+
+
+def _arrowhead(tip, towards, length=ARROW_LENGTH):
     norm = math.hypot(*towards) or 1.0
     towards = (towards[0] / norm, towards[1] / norm)
-    half = math.radians(ARROW_HALF_ANGLE)
-    back = (tip[0] - towards[0] * ARROW_LENGTH, tip[1] - towards[1] * ARROW_LENGTH)
-    spread = ARROW_LENGTH * math.tan(half)
+    back = (tip[0] - towards[0] * length, tip[1] - towards[1] * length)
+    spread = length * math.tan(math.radians(ARROW_HALF_ANGLE))
     across = (-towards[1] * spread, towards[0] * spread)
-    sheet.fill(
-        draft_sheet.DIMENSIONS,
-        [tip, (back[0] + across[0], back[1] + across[1]), (back[0] - across[0], back[1] - across[1])],
-    )
+    return [tip, (back[0] + across[0], back[1] + across[1]), (back[0] - across[0], back[1] - across[1])]
 
 
-def linear(sheet, kind, value, start, end, offset):
-    """A linear dimension of 'value' between the paper points 'start' and 'end', its line 'offset' away.
+def arrow_length(radius):
+    """The arrowhead a hole's leader ends in: ARROW_LENGTH, or the hole's diameter on paper where that is less.
 
-    'offset' is a paper vector square to start-end: which side the dimension
-    line is on, and how far. The figures stand above the line as it is read -
-    from the bottom of the sheet, or from its right for an upright one. Where
-    the two arrowheads have no room between the extension lines, they are drawn
-    outside them, pointing in, on the line carried past each (ISO 129-1).
-    Answers the box the figures take, '(x0, y0, x1, y1)'.
+    A 1.6 mm hole - an 8 mm one at 1:5 - under a 2.5 mm arrowhead was drawn
+    smaller than what points at it. Never under a millimetre, which is still an
+    arrowhead.
     """
-    length = math.dist(start, end)
-    if length <= 0:
-        return None
-    along = ((end[0] - start[0]) / length, (end[1] - start[1]) / length)
-    distance = math.hypot(*offset)
-    out = (offset[0] / distance, offset[1] / distance)
-    a = (start[0] + offset[0], start[1] + offset[1])
-    b = (end[0] + offset[0], end[1] + offset[1])
-    text = number_text(value)
-    sheet.begin(kind, text, value)
-    for point, line_end in ((start, a), (end, b)):
-        sheet.line(
-            draft_sheet.DIMENSIONS,
-            (point[0] + out[0] * EXTENSION_GAP, point[1] + out[1] * EXTENSION_GAP),
-            (line_end[0] + out[0] * EXTENSION_BEYOND, line_end[1] + out[1] * EXTENSION_BEYOND),
+    return max(1.0, min(ARROW_LENGTH, 2 * radius))
+
+
+# --------------------------------------------------------------------------- #
+# What a figure may not be drawn over                                         #
+# --------------------------------------------------------------------------- #
+
+# How far apart, in paper millimetres, a figure and anything else drawn have
+# to stay: the views' edges, the centre marks, the extension and dimension
+# lines, the arrowheads and the leaders - its own included - and the other
+# figures.
+SLACK = 0.5
+# And how far apart two figures stay, which is more: figures next to each other
+# with half a millimetre between them read as one.
+SPACING = 2.0
+# The side of the cells the room keeps what is drawn in, for looking it up.
+CELL = 5.0
+# How many pieces a circle is followed by, for knowing where it is.
+RING = 48
+
+
+def _ring(centre, radius, start, end):
+    count = max(4, int(math.ceil(RING * (end - start) / 360.0)))
+    points = [
+        (
+            centre[0] + radius * math.cos(math.radians(start + (end - start) * step / count)),
+            centre[1] + radius * math.sin(math.radians(start + (end - start) * step / count)),
         )
-    if length >= 2 * ARROW_LENGTH + 2 * TEXT_GAP:
-        sheet.line(draft_sheet.DIMENSIONS, a, b)
-        _arrow(sheet, a, (-along[0], -along[1]))
-        _arrow(sheet, b, along)
-    else:
-        reach = ARROW_LENGTH + 2 * TEXT_GAP
-        sheet.line(
-            draft_sheet.DIMENSIONS,
-            (a[0] - along[0] * reach, a[1] - along[1] * reach),
-            (b[0] + along[0] * reach, b[1] + along[1] * reach),
-        )
-        _arrow(sheet, a, along)
-        _arrow(sheet, b, (-along[0], -along[1]))
-    # Read from the bottom or the right of the sheet (ISO 129-1, method 1):
-    # along the line left to right, or upwards; 'up' is the side of the line the
-    # figures stand on, away from the object for a dimension under or left of it.
-    if along[0] < -1e-9 or (abs(along[0]) <= 1e-9 and along[1] < 0):
-        along = (-along[0], -along[1])
-        a, b = b, a
-    up = (-along[1], along[0])
-    width = stroke_text.width(text) * TEXT_HEIGHT
-    middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-    origin = (
-        middle[0] - along[0] * width / 2 + up[0] * TEXT_GAP,
-        middle[1] - along[1] * width / 2 + up[1] * TEXT_GAP,
-    )
-    sheet.text(draft_sheet.DIMENSIONS, text, origin, TEXT_HEIGHT, along)
-    sheet.end()
-    far = (origin[0] + along[0] * width + up[0] * TEXT_HEIGHT, origin[1] + along[1] * width + up[1] * TEXT_HEIGHT)
-    return min(origin[0], far[0]), min(origin[1], far[1]), max(origin[0], far[0]), max(origin[1], far[1])
+        for step in range(count + 1)
+    ]
+    return list(zip(points, points[1:]))
 
 
-# The ways a hole's leader may leave it, in the order they are tried: up and to
-# the right first, as CADCraft's always did; and how far, in leader lengths.
-LEADER_WAYS = ((1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0))
-LEADER_REACHES = (1, 2, 3)
+def segments_of(item):
+    """A sheet primitive, on paper, as the straight pieces it lies along: '[(a, b), ...]'."""
+    kind = item[0]
+    if kind == "polyline":
+        points = list(item[1]) + ([item[1][0]] if item[2] and len(item[1]) > 2 else [])
+        return list(zip(points, points[1:]))
+    if kind == "fill":
+        points = list(item[1]) + [item[1][0]]
+        return list(zip(points, points[1:]))
+    if kind == "circle":
+        return _ring(item[1], item[2], 0.0, 360.0)
+    if kind == "arc":
+        return _ring(item[1], item[2], item[3], item[4])
+    if kind == "ellipse":
+        points = draft_sheet.ellipse_points(item, RING)
+        return list(zip(points, points[1:]))
+    if kind == "text":
+        return [pair for line in item[1] for pair in zip(line, line[1:])]
+    return []
 
 
-def leader(centre, radius, way, reach, text):
-    """Where a diameter's leader goes, leaving the circle 'way' and 'reach' leaders long: '(tip, knee, shoulder, origin, box)'.
+class Room:
+    """What is on the paper already, for knowing where a figure can go: every piece of every line, and the figures.
 
-    The shoulder runs the way the leader leans, and the figures stand on it.
+    The pieces are kept by the cells of a grid they cross, so that asking about
+    a figure's box looks at what is near it and not at every edge of an
+    assembly.
     """
-    out = (way[0] * math.sqrt(0.5), way[1] * math.sqrt(0.5))
-    tip = (centre[0] + radius * out[0], centre[1] + radius * out[1])
-    knee = (tip[0] + LEADER * reach * out[0], tip[1] + LEADER * reach * out[1])
-    width = stroke_text.width(text) * TEXT_HEIGHT
-    shoulder = (knee[0] + way[0] * (width + 2 * TEXT_GAP), knee[1])
-    left = knee[0] + TEXT_GAP if way[0] > 0 else shoulder[0] + TEXT_GAP
-    origin = (left, knee[1] + TEXT_GAP)
-    box = (min(knee[0], shoulder[0]), knee[1], max(knee[0], shoulder[0]), knee[1] + TEXT_GAP + TEXT_HEIGHT)
-    return tip, knee, shoulder, origin, box
+
+    def __init__(self):
+        self.cells = {}
+        self.boxes = []
+        self.count = 0
+        # The leaders drawn, which another leader may not cross.
+        self.leaders = []
+
+    def _keys(self, x0, y0, x1, y1):
+        for i in range(int(math.floor(x0 / CELL)), int(math.floor(x1 / CELL)) + 1):
+            for j in range(int(math.floor(y0 / CELL)), int(math.floor(y1 / CELL)) + 1):
+                yield i, j
+
+    def add_segment(self, a, b):
+        self.count += 1
+        piece = (self.count, a, b)
+        for key in self._keys(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])):
+            self.cells.setdefault(key, []).append(piece)
+
+    def add_item(self, item):
+        for a, b in segments_of(item):
+            self.add_segment(a, b)
+
+    def add_box(self, box):
+        self.boxes.append(box)
+
+    def _near(self, x0, y0, x1, y1):
+        seen = set()
+        for key in self._keys(x0, y0, x1, y1):
+            for piece in self.cells.get(key, ()):
+                if piece[0] not in seen:
+                    seen.add(piece[0])
+                    yield piece[1], piece[2]
+
+    def box_clear(self, box, slack=SLACK):
+        """Whether 'box' - a figure's - keeps SPACING clear of every figure, and 'slack' of every line on the paper."""
+        if any(_overlaps(box, other, SPACING) for other in self.boxes):
+            return False
+        grown = (box[0] - slack, box[1] - slack, box[2] + slack, box[3] + slack)
+        return not any(_box_meets(box, a, b, slack) for a, b in self._near(*grown))
+
+    def segment_clear(self, a, b, slack=SLACK):
+        """Whether the segment a-b keeps 'slack' clear of every line on the paper: a shoulder, which runs along nothing."""
+        x0, y0 = min(a[0], b[0]) - slack, min(a[1], b[1]) - slack
+        x1, y1 = max(a[0], b[0]) + slack, max(a[1], b[1]) + slack
+        return all(_segment_distance(a, b, c, d) >= slack for c, d in self._near(x0, y0, x1, y1))
+
+    def crossings(self, a, b):
+        """How many lines on the paper the segment a-b crosses."""
+        x0, y0, x1, y1 = min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])
+        return sum(1 for c, d in self._near(x0, y0, x1, y1) if _crosses(a, b, c, d))
+
+    def boxes_met(self, a, b, slack=SLACK):
+        """Whether the segment a-b enters a figure's box."""
+        return any(_box_meets(box, a, b, slack) for box in self.boxes)
 
 
-def _overlaps(box, other, slack=0.5):
+def _overlaps(box, other, slack=SLACK):
     return not (
         box[2] + slack <= other[0]
         or other[2] + slack <= box[0]
@@ -597,7 +879,7 @@ def _near_segment(centre, radius, a, b):
 
 
 def _crosses(a, b, c, d):
-    """Whether the segments a-b and c-d cross or touch."""
+    """Whether the segments a-b and c-d cross."""
 
     def side(p, q, r):
         return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
@@ -608,7 +890,7 @@ def _crosses(a, b, c, d):
     return False
 
 
-def _box_meets(box, a, b, slack=0.5):
+def _box_meets(box, a, b, slack=SLACK):
     """Whether the segment a-b enters 'box', grown by 'slack'."""
     x0, y0, x1, y1 = box[0] - slack, box[1] - slack, box[2] + slack, box[3] + slack
     if any(x0 <= p[0] <= x1 and y0 <= p[1] <= y1 for p in (a, b)):
@@ -617,65 +899,297 @@ def _box_meets(box, a, b, slack=0.5):
     return any(_crosses(a, b, corners[i], corners[(i + 1) % 4]) for i in range(4))
 
 
+def _segment_distance(a, b, c, d):
+    """How far apart the segments a-b and c-d come: nought where they cross."""
+    if _crosses(a, b, c, d):
+        return 0.0
+
+    def to_segment(p, q, r):
+        dx, dy = r[0] - q[0], r[1] - q[1]
+        span = dx * dx + dy * dy
+        share = 0.0 if span <= 0 else max(0.0, min(1.0, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / span))
+        return math.dist(p, (q[0] + share * dx, q[1] + share * dy))
+
+    return min(to_segment(a, c, d), to_segment(b, c, d), to_segment(c, a, b), to_segment(d, a, b))
+
+
 def _within(box, outer):
     return outer[0] <= box[0] and box[2] <= outer[2] and outer[1] <= box[1] and box[3] <= outer[3]
 
 
-def place_leader(centre, radius, text, circles, taken, inside, outlines=(), drawn=()):
-    """The first way and reach whose leader and figures touch no circle, no figures already placed, and stay 'inside'.
+def text_box(origin, along, text, height=TEXT_HEIGHT):
+    """The box the figures 'text' take, standing on 'origin' and running along 'along' (one of the axes)."""
+    width = stroke_text.width(text) * height
+    up = (-along[1], along[0])
+    far = (origin[0] + along[0] * width + up[0] * height, origin[1] + along[1] * width + up[1] * height)
+    return min(origin[0], far[0]), min(origin[1], far[1]), max(origin[0], far[0]), max(origin[1], far[1])
 
-    'circles' are '(centre, radius)' on paper, every hole of the sheet; 'taken'
-    the boxes of the figures drawn so far; 'inside' the box the frame leaves for
-    them; 'outlines' the boxes of the views, whose edges the figures may not
-    straddle - in a view or out of it, not across its outline; 'drawn' the
-    leaders already drawn, '(a, b)' segments, which neither this leader nor its
-    figures may cross. Where none is clear, up and to the right, as it always
-    was.
+
+# --------------------------------------------------------------------------- #
+# Linear dimensions                                                           #
+# --------------------------------------------------------------------------- #
+
+# How much further out a dimension line is tried, past DIMENSION_OFFSET, where
+# its figures have no clear place at the first.
+FURTHER = (0.0, 7.0, 14.0)
+
+
+def linear_plan(value, start, end, offset, where="between"):
+    """A linear dimension of 'value' between the paper points 'start' and 'end', its line 'offset' away, unmade.
+
+    'offset' is a paper vector square to start-end: which side the dimension
+    line is on, and how far. The figures stand above the line as it is read -
+    from the bottom of the sheet, or from its right for an upright one (ISO
+    129-1, method 1): 'between' the extension lines, or, where they do not fit
+    there, outside them beside the dimension line, carried on under them -
+    'after' its end or 'before' its start, as read. Where the arrowheads have
+    no room between the extension lines they are drawn outside them, pointing
+    in. Answers the lines, the arrowheads (tip, direction), the figures' origin
+    and direction, and their box; None for a length of nought.
     """
+    length = math.dist(start, end)
+    if length <= 0:
+        return None
+    along = ((end[0] - start[0]) / length, (end[1] - start[1]) / length)
+    distance = math.hypot(*offset)
+    out = (offset[0] / distance, offset[1] / distance)
+    a = (start[0] + offset[0], start[1] + offset[1])
+    b = (end[0] + offset[0], end[1] + offset[1])
+    text = number_text(value)
+    lines = []
+    for point, line_end in ((start, a), (end, b)):
+        lines.append(
+            (
+                (point[0] + out[0] * EXTENSION_GAP, point[1] + out[1] * EXTENSION_GAP),
+                (line_end[0] + out[0] * EXTENSION_BEYOND, line_end[1] + out[1] * EXTENSION_BEYOND),
+            )
+        )
+    inside = length >= 2 * ARROW_LENGTH + 2 * TEXT_GAP
+    reach = 0.0 if inside else ARROW_LENGTH + 2 * TEXT_GAP
+    # As read: along the line left to right, or upwards; 'up' is the side of
+    # the line the figures stand on.
+    read, ra, rb = along, a, b
+    if along[0] < -1e-9 or (abs(along[0]) <= 1e-9 and along[1] < 0):
+        read, ra, rb = (-along[0], -along[1]), b, a
+    up = (-read[1], read[0])
+    width = stroke_text.width(text) * TEXT_HEIGHT
+    if where == "between":
+        middle = ((ra[0] + rb[0]) / 2, (ra[1] + rb[1]) / 2)
+        origin = (
+            middle[0] - read[0] * width / 2 + up[0] * TEXT_GAP,
+            middle[1] - read[1] * width / 2 + up[1] * TEXT_GAP,
+        )
+        line_from, line_to = ra, rb
+    elif where == "after":
+        beyond = max(reach, TEXT_GAP) + EXTENSION_BEYOND
+        origin = (rb[0] + read[0] * beyond + up[0] * TEXT_GAP, rb[1] + read[1] * beyond + up[1] * TEXT_GAP)
+        line_from = ra
+        line_to = (rb[0] + read[0] * (beyond + width + TEXT_GAP), rb[1] + read[1] * (beyond + width + TEXT_GAP))
+    else:
+        beyond = max(reach, TEXT_GAP) + EXTENSION_BEYOND + width
+        origin = (ra[0] - read[0] * beyond + up[0] * TEXT_GAP, ra[1] - read[1] * beyond + up[1] * TEXT_GAP)
+        line_from = (ra[0] - read[0] * (beyond + TEXT_GAP), ra[1] - read[1] * (beyond + TEXT_GAP))
+        line_to = rb
+    if inside:
+        arrows = [(ra, (-read[0], -read[1])), (rb, read)]
+    else:
+        arrows = [(ra, read), (rb, (-read[0], -read[1]))]
+        reached_from = (ra[0] - read[0] * reach, ra[1] - read[1] * reach)
+        reached_to = (rb[0] + read[0] * reach, rb[1] + read[1] * reach)
+        # The line runs from the outer arrowhead to the outer arrowhead, and on
+        # under figures set beside it.
+        if _dot2(line_from, read) > _dot2(reached_from, read):
+            line_from = reached_from
+        if _dot2(line_to, read) < _dot2(reached_to, read):
+            line_to = reached_to
+    lines.append((line_from, line_to))
+    return {
+        "text": text,
+        "value": value,
+        "lines": lines,
+        "arrows": arrows,
+        "origin": origin,
+        "along": read,
+        "box": text_box(origin, read, text),
+        "fits": width + 2 * TEXT_GAP <= length,
+    }
+
+
+def _dot2(a, b):
+    return a[0] * b[0] + a[1] * b[1]
+
+
+def draw_linear(sheet, kind, plan):
+    """Draw a planned linear dimension ('linear_plan') as one dimension group."""
+    sheet.begin(kind, plan["text"], plan["value"])
+    for a, b in plan["lines"]:
+        sheet.line(draft_sheet.DIMENSIONS, a, b)
+    for tip, towards in plan["arrows"]:
+        _arrow(sheet, tip, towards)
+    sheet.text(draft_sheet.DIMENSIONS, plan["text"], plan["origin"], TEXT_HEIGHT, plan["along"])
+    sheet.end()
+
+
+def plan_pieces(plan):
+    """Every straight piece a planned linear dimension draws, its arrowheads' outlines included."""
+    pieces = list(plan["lines"])
+    for tip, towards in plan["arrows"]:
+        head = _arrowhead(tip, towards)
+        pieces += list(zip(head, head[1:] + head[:1]))
+    return pieces
+
+
+def place_linear(sheet, room, kind, value, start, end, offset, inside, warnings):
+    """A linear dimension, where its figures stand clear of everything on the paper, drawn; answers its plan.
+
+    Its figures go between the extension lines where they fit there, and
+    otherwise outside them, beside the dimension line (ISO 129-1); where
+    neither is clear, the dimension line is tried further out, FURTHER. Its
+    own lines and arrowheads are as much in the way as anything else, and so
+    are what was drawn before it; what it draws is added to 'room' for what is
+    drawn after it. Where nothing is clear, the first place is taken and said.
+    """
+    distance = math.hypot(*offset)
+    unit = (offset[0] / distance, offset[1] / distance)
+    first = None
+    for further in FURTHER:
+        shifted = (unit[0] * (distance + further), unit[1] * (distance + further))
+        probe = linear_plan(value, start, end, shifted)
+        if probe is None:
+            return None
+        ways = ("between", "after", "before") if probe["fits"] else ("after", "before")
+        for where in ways:
+            plan = linear_plan(value, start, end, shifted, where)
+            if first is None:
+                first = plan
+            if not _within(plan["box"], inside) or not room.box_clear(plan["box"]):
+                continue
+            # Nor may its own lines and arrowheads run into it, or into the
+            # figures drawn before it.
+            pieces = plan_pieces(plan)
+            if any(_box_meets(plan["box"], a, b) for a, b in pieces) or any(room.boxes_met(a, b) for a, b in pieces):
+                continue
+            return _keep_linear(sheet, room, kind, plan)
+    warnings.append(
+        "the %s figure '%s' found no place clear of the drawing, and is drawn over it" % (kind, first["text"])
+    )
+    return _keep_linear(sheet, room, kind, first)
+
+
+def _keep_linear(sheet, room, kind, plan):
+    draw_linear(sheet, kind, plan)
+    for a, b in plan_pieces(plan):
+        room.add_segment(a, b)
+    room.add_box(plan["box"])
+    return plan
+
+
+# --------------------------------------------------------------------------- #
+# Diameters                                                                   #
+# --------------------------------------------------------------------------- #
+
+# The directions a hole's leader may leave it in, in degrees, in the order they
+# are tried at each length: the diagonals first, up and to the right first, as
+# CADCraft's always did, then steeper and shallower; and how far, in leader
+# lengths.
+LEADER_ANGLES = (45, 135, 315, 225, 60, 120, 300, 240, 30, 150, 330, 210, 75, 105, 285, 255, 82, 98, 278, 262)
+LEADER_REACHES = tuple(range(1, 13))
+
+
+def leader(centre, radius, angle, reach, text):
+    """Where a diameter's leader goes, leaving the circle at 'angle' degrees and 'reach' leaders long.
+
+    '(tip, knee, shoulder, origin, box)': the arrow's tip on the rim, where the
+    leader turns, the end of the shoulder the figures stand on - running the
+    way the leader leans - their origin, and their box.
+    """
+    out = (math.cos(math.radians(angle)), math.sin(math.radians(angle)))
+    tip = (centre[0] + radius * out[0], centre[1] + radius * out[1])
+    knee = (tip[0] + LEADER * reach * out[0], tip[1] + LEADER * reach * out[1])
+    width = stroke_text.width(text) * TEXT_HEIGHT
+    sign = 1.0 if out[0] > 0 else -1.0
+    shoulder = (knee[0] + sign * (width + 2 * TEXT_GAP), knee[1])
+    left = knee[0] + TEXT_GAP if sign > 0 else shoulder[0] + TEXT_GAP
+    origin = (left, knee[1] + TEXT_GAP)
+    return tip, knee, shoulder, origin, text_box(origin, (1.0, 0.0), text)
+
+
+def place_leader(centre, radius, text, circles, room, inside):
+    """Where a hole's diameter goes: '(angle, reach, clear, score)'.
+
+    Its figures may touch nothing on the paper (see 'Room.box_clear') and stay
+    'inside'; its leader may cross no figures and no other leader, and passes
+    no other hole or its centre mark. Of the places that are clear, the one
+    whose leader crosses fewest of the drawing's lines on its way out, then the
+    shortest, then the first in LEADER_ANGLES. 'clear' is False where none was,
+    and the place is then the one that breaks the fewest of those rules;
+    'score' is what it was chosen by, for choosing between holes of one size.
+    """
+    best = None
+    fallback = None
     for reach in LEADER_REACHES:
-        for way in LEADER_WAYS:
-            tip, knee, shoulder, origin, box = leader(centre, radius, way, reach, text)
+        for order, angle in enumerate(LEADER_ANGLES):
+            tip, knee, shoulder, origin, box = leader(centre, radius, angle, reach, text)
+            broken = 0
             if not _within(box, inside):
-                continue
-            if any(_overlaps(box, other) for other in taken):
-                continue
-            if any(_overlaps(box, outline, slack=0.0) and not _within(box, outline) for outline in outlines):
-                continue
-            mine = ((tip, knee), (knee, shoulder))
-            if any(_crosses(a, b, c, d) for a, b in mine for c, d in drawn):
-                continue
-            if any(_box_meets(box, c, d) for c, d in drawn) or any(_box_meets(other, tip, knee) for other in taken):
-                continue
-            clear = True
+                broken += 10
+            if not room.box_clear(box):
+                broken += 1
+            if not room.segment_clear(knee, shoulder):
+                broken += 1
+            for a, b in ((tip, knee), (knee, shoulder)):
+                if room.boxes_met(a, b):
+                    broken += 1
+                if any(_crosses(a, b, c, d) for c, d in room.leaders):
+                    broken += 1
             for other, other_radius in circles:
-                hit = (
-                    other[0] - other_radius,
-                    other[1] - other_radius,
-                    other[0] + other_radius,
-                    other[1] + other_radius,
-                )
-                same = math.dist(other, centre) < 1e-9 and abs(other_radius - radius) < 1e-9
-                if _overlaps(box, hit) or (not same and _near_segment(other, other_radius + 0.5, tip, knee)):
-                    clear = False
-                    break
-            if clear:
-                return way, reach
-    return LEADER_WAYS[0], LEADER_REACHES[0]
+                if math.dist(other, centre) < SAME and abs(other_radius - radius) < SAME:
+                    continue
+                # Its rim, and its centre mark's reach.
+                if _near_segment(other, other_radius + CENTRE_OVERSHOOT + SLACK, tip, knee):
+                    broken += 1
+                if _overlaps(box, _circle_box(other, other_radius + CENTRE_OVERSHOOT)):
+                    broken += 1
+            crossed = room.crossings(tip, knee)
+            score = (crossed, reach, order)
+            if broken == 0:
+                if best is None or score < best[0]:
+                    best = (score, angle, reach)
+            elif fallback is None or (broken, score) < fallback[0]:
+                fallback = ((broken, score), angle, reach)
+        if best is not None and best[0][0] == 0:
+            # Nothing crossed: no longer leader does better.
+            break
+    if best is not None:
+        return best[1], best[2], True, (0,) + best[0]
+    return fallback[1], fallback[2], False, fallback[0]
 
 
-def diameter(sheet, centre, radius, value, way=LEADER_WAYS[0], reach=LEADER_REACHES[0]):
-    """A diameter: a leader from outside the circle, its arrow on the rim pointing at the centre, and '⌀d' on its shoulder.
+def _circle_box(centre, radius):
+    return centre[0] - radius, centre[1] - radius, centre[0] + radius, centre[1] + radius
 
-    Answers the box the figures take.
-    """
+
+def diameter_text(value, count):
+    """What a diameter's figures say: '⌀8', or '3x ⌀8' for a size three holes are."""
     text = DIAMETER + number_text(value)
+    return "%dx %s" % (count, text) if count > 1 else text
+
+
+def draw_diameter(sheet, room, centre, radius, value, text, angle, reach):
+    """A diameter: a leader from outside the circle, its arrow on the rim pointing at the centre, and the figures on its shoulder."""
     sheet.begin("diameter", text, value)
-    tip, knee, shoulder, origin, box = leader(centre, radius, way, reach, text)
+    tip, knee, shoulder, origin, box = leader(centre, radius, angle, reach, text)
     sheet.line(draft_sheet.DIMENSIONS, tip, knee)
     sheet.line(draft_sheet.DIMENSIONS, knee, shoulder)
-    _arrow(sheet, tip, (centre[0] - tip[0], centre[1] - tip[1]) if radius > 0 else (-1.0, 0.0))
+    towards = (centre[0] - tip[0], centre[1] - tip[1]) if radius > 0 else (-1.0, 0.0)
+    head = _arrowhead(tip, towards, arrow_length(radius))
+    sheet.fill(draft_sheet.DIMENSIONS, head)
     sheet.text(draft_sheet.DIMENSIONS, text, origin, TEXT_HEIGHT, (1.0, 0.0))
     sheet.end()
+    for a, b in [(tip, knee), (knee, shoulder)] + list(zip(head, head[1:] + head[:1])):
+        room.add_segment(a, b)
+    room.leaders += [(tip, knee), (knee, shoulder)]
+    room.add_box(box)
     return box
 
 
@@ -714,45 +1228,77 @@ def title_block(sheet, origin, request, scale, angle, page, kind):
         bottom, top = oy + rows[row], oy + rows[row + 1]
         if x_from > 0:
             sheet.line(layer, (ox + x_from, bottom), (ox + x_from, top))
-        sheet.text(layer, label, (ox + x_from + 1.0, top - 1.0 - 1.8), 1.8, (1.0, 0.0))
+        sheet.text(layer, label, (ox + x_from + 1.0, top - 1.0 - LABEL_HEIGHT), LABEL_HEIGHT, (1.0, 0.0))
         if value not in (None, ""):
             room_for = x_to - x_from - 3.0
             text = str(value)
             # A value longer than its cell is drawn smaller to fit, down to the
             # height of the labels, and cut short below that.
             fitted = min(size, room_for / max(stroke_text.width(text), 1e-9))
-            if fitted < 1.8:
-                fitted = 1.8
+            if fitted < LABEL_HEIGHT:
+                fitted = LABEL_HEIGHT
                 while text and stroke_text.width(text + "...") * fitted > room_for:
                     text = text[:-1]
                 text += "..."
             sheet.text(layer, text, (ox + x_from + 1.5, bottom + 1.5), fitted, (1.0, 0.0))
 
 
+def place_note(sheet, room, text, frame):
+    """A note in the sheet's own words - what it leaves out - where it is clear: beside the title block, else above it.
+
+    Left of the title block at the frame's foot where the frame is wider than
+    the block; else on the block's top edge, at its right; else in the frame's
+    top left corner. Drawn on the title block's layer, at the figures' height.
+    """
+    width = stroke_text.width(text) * TEXT_HEIGHT
+    block_left = frame[2] - TITLE_BLOCK[0]
+    candidates = (
+        (block_left - 2 * TEXT_GAP - width, frame[1] + 2 * TEXT_GAP),
+        (frame[2] - 2 * TEXT_GAP - width, frame[1] + TITLE_BLOCK[1] + 2 * TEXT_GAP),
+        (frame[0] + 2 * TEXT_GAP, frame[3] - 2 * TEXT_GAP - TEXT_HEIGHT),
+    )
+    chosen = candidates[1]
+    for origin in candidates:
+        box = text_box(origin, (1.0, 0.0), text)
+        if box[0] >= frame[0] + TEXT_GAP and box[2] <= frame[2] - TEXT_GAP and room.box_clear(box):
+            if origin == candidates[0] and box[2] > block_left - TEXT_GAP:
+                continue
+            chosen = origin
+            break
+    sheet.text(draft_sheet.TITLE_BLOCK, text, chosen, TEXT_HEIGHT, (1.0, 0.0))
+    room.add_box(text_box(chosen, (1.0, 0.0), text))
+
+
 def layout(request):
-    """The whole sheet for 'request', and what it has to say: '(sheet, warnings)'."""
+    """The whole sheet for 'request', and what it has to say: '(sheet, warnings, info)'."""
     page, width, height, landscape = page_of(request)
     angle = angle_of(request)
     kind = kind_of(request)
     exact = exact_of(request)
-    views, (size_x, size_y, size_z) = views_of(request, exact)
+    views, (size_x, size_y, size_z), holes = views_of(request, exact)
 
     # The frame, the title block in its corner, and the paper above that block
     # left for the views.
     frame = (FILING_MARGIN, MARGIN, width - MARGIN, height - MARGIN)
     area = (frame[2] - frame[0], frame[3] - frame[1] - TITLE_BLOCK[1])
-    factor = scale_of(request.get("scale"))
-    fitted = True
-    if factor is None:
-        factor, fitted = fitting_scale(views, angle, area)
+    asked = scale_of(request.get("scale"))
+    largest, fitted = fitting_scale(views, angle, area)
+    factor = largest if asked is None else asked
     width_needed, height_needed = room(views, angle, factor)
+    if width_needed > area[0] + 1e-9 or height_needed > area[1] + 1e-9:
+        if not fitted:
+            raise ValueError(
+                "the views do not fit an %s sheet at any scale from %s to %s; name a larger 'page'"
+                % (page.upper(), scale_text(SCALES[0]), scale_text(SCALES[-1]))
+            )
+        # A scale that does not fit is refused, rather than drawn off the paper.
+        raise ValueError(
+            "at %s the views need %.0f by %.0f mm, and an %s sheet has %.0f by %.0f above its title block; "
+            "the largest scale they fit at is %s"
+            % (scale_text(factor), width_needed, height_needed, page.upper(), area[0], area[1], scale_text(largest))
+        )
     x0, y0, x1, y1 = arrange(views, angle, factor)
     warnings = []
-    if not fitted or width_needed > area[0] + 1e-9 or height_needed > area[1] + 1e-9:
-        warnings.append(
-            "the views do not fit an %s sheet at %s; name a larger 'page' or a smaller 'scale'"
-            % (page.upper(), scale_text(factor))
-        )
 
     # The views and their dimensions centred on the paper above the title
     # block: the dimensions hang under and to the left of the views in third
@@ -772,77 +1318,125 @@ def layout(request):
         return ((point[0] + view.dx) * factor + shift[0], (point[1] + view.dy) * factor + shift[1])
 
     sheet = draft_sheet.Sheet(width, height, title=str(request.get("title") or request.get("shape_name") or ""))
-    hidden_lines = flag(request.get("hidden_lines"), True)
+    hidden_lines = flag(request.get("hidden_lines"), True, "'hidden_lines'")
     for view in views.values():
         place = draft_sheet.placement(view.dx, view.dy, factor, shift)
         sheet.add(draft_sheet.VISIBLE, [place(item) for item in view.visible])
         if hidden_lines:
             sheet.add(draft_sheet.HIDDEN, [place(item) for item in view.hidden])
-        for centre_point, radius in view.circles:
+        for centre_point, radius, _line in view.circles:
             c = paper(centre_point, view)
             reach = radius * factor + CENTRE_OVERSHOOT
             sheet.line(draft_sheet.CENTRE, (c[0] - reach, c[1]), (c[0] + reach, c[1]))
             sheet.line(draft_sheet.CENTRE, (c[0], c[1] - reach), (c[0], c[1] + reach))
 
-    said = []
-    if flag(request.get("dimensions"), True):
-        front = views["front"]
-        fx0, fy0, fx1, fy1 = (v * factor for v in front.box())
-        fx0, fx1 = fx0 + shift[0], fx1 + shift[0]
-        fy0, fy1 = fy0 + shift[1], fy1 + shift[1]
-        taken = []
+    left_out = []
+    if flag(request.get("dimensions"), True, "'dimensions'"):
+        # Everything drawn so far is in a figure's way: every edge of every
+        # view, seen or hidden, and every centre mark; and each dimension, as
+        # it is drawn, for those after it.
+        space = Room()
+        for _layer, item, _group in sheet.items:
+            space.add_item(item)
+        inside = (frame[0], frame[1] + TITLE_BLOCK[1], frame[2], frame[3])
+
+        def on_paper(view):
+            b = view.box()
+            return (
+                b[0] * factor + shift[0],
+                b[1] * factor + shift[1],
+                b[2] * factor + shift[0],
+                b[3] * factor + shift[1],
+            )
+
+        fx0, fy0, fx1, fy1 = on_paper(views["front"])
         if lower_left:
-            taken.append(linear(sheet, "width", size_x, (fx0, fy0), (fx1, fy0), (0.0, -DIMENSION_OFFSET)))
-            taken.append(linear(sheet, "height", size_y, (fx0, fy0), (fx0, fy1), (-DIMENSION_OFFSET, 0.0)))
+            place_linear(
+                sheet, space, "width", size_x, (fx0, fy0), (fx1, fy0), (0.0, -DIMENSION_OFFSET), inside, warnings
+            )
+            if size_y is not None:
+                place_linear(
+                    sheet, space, "height", size_y, (fx0, fy0), (fx0, fy1), (-DIMENSION_OFFSET, 0.0), inside, warnings
+                )
         else:
-            taken.append(linear(sheet, "width", size_x, (fx0, fy1), (fx1, fy1), (0.0, DIMENSION_OFFSET)))
-            taken.append(linear(sheet, "height", size_y, (fx1, fy0), (fx1, fy1), (DIMENSION_OFFSET, 0.0)))
+            place_linear(
+                sheet, space, "width", size_x, (fx0, fy1), (fx1, fy1), (0.0, DIMENSION_OFFSET), inside, warnings
+            )
+            if size_y is not None:
+                place_linear(
+                    sheet, space, "height", size_y, (fx1, fy0), (fx1, fy1), (DIMENSION_OFFSET, 0.0), inside, warnings
+                )
         side = views.get("right")
         if side is not None and size_z is not None:
-            sx0, sy0, sx1, sy1 = (v * factor for v in side.box())
-            sx0, sx1 = sx0 + shift[0], sx1 + shift[0]
-            sy0, sy1 = sy0 + shift[1], sy1 + shift[1]
+            sx0, sy0, sx1, sy1 = on_paper(side)
             if lower_left:
-                taken.append(linear(sheet, "depth", size_z, (sx0, sy0), (sx1, sy0), (0.0, -DIMENSION_OFFSET)))
+                place_linear(
+                    sheet, space, "depth", size_z, (sx0, sy0), (sx1, sy0), (0.0, -DIMENSION_OFFSET), inside, warnings
+                )
             else:
-                taken.append(linear(sheet, "depth", size_z, (sx0, sy1), (sx1, sy1), (0.0, DIMENSION_OFFSET)))
-        taken = [box for box in taken if box is not None]
+                place_linear(
+                    sheet, space, "depth", size_z, (sx0, sy1), (sx1, sy1), (0.0, DIMENSION_OFFSET), inside, warnings
+                )
+
+        # The holes, one diameter per size, largest first, counted by how many
+        # holes are that size; each where the first of the front, top and
+        # right views sees one of them end on.
         circles = [
             (paper(centre_point, view), radius * factor)
             for view in views.values()
-            for centre_point, radius in view.circles
+            for centre_point, radius, _line in view.circles
         ]
-        inside = (frame[0], frame[1] + TITLE_BLOCK[1], frame[2], frame[3])
-        outlines = [
-            (b[0] * factor + shift[0], b[1] * factor + shift[1], b[2] * factor + shift[0], b[3] * factor + shift[1])
-            for b in (view.box() for view in views.values())
-        ]
-        sizes = set()
-        drawn = []
+        counted, value = {}, {}
+        for size, line in holes:
+            counted.setdefault(_quantum(size), set()).add(line)
+            value[_quantum(size)] = size
+        # Every hole of a size, in each of the front, top and right views that
+        # sees it end on: the one whose figures find the clearest place is the
+        # one dimensioned.
+        seen = {}
         for name in ("front", "top", "right"):
             view = views.get(name)
-            if view is None:
+            for centre_point, radius, _line in view.circles if view is not None else ():
+                seen.setdefault(_quantum(2 * radius), []).append((view, centre_point, radius))
+        beyond, unseen = [], []
+        drawn = 0
+        for key in sorted(counted, key=lambda k: (-value[k], k)):
+            if key not in seen:
+                unseen.append(value[key])
                 continue
-            for centre_point, radius in view.circles:
-                size = 2 * radius
-                key = _quantum(size)
-                if key in sizes:
-                    continue
-                if len(sizes) >= MAX_HOLE_DIMENSIONS:
-                    said.append(size)
-                    continue
-                sizes.add(key)
-                text = DIAMETER + number_text(size)
+            if drawn >= MAX_HOLE_DIMENSIONS:
+                beyond.append(value[key])
+                continue
+            text = diameter_text(value[key], len(counted[key]))
+            chosen = None
+            for view, centre_point, radius in seen[key]:
                 at = paper(centre_point, view)
-                way, reach = place_leader(at, radius * factor, text, circles, taken, inside, outlines, drawn)
-                taken.append(diameter(sheet, at, radius * factor, size, way, reach))
-                tip, knee, shoulder, _origin, _box = leader(at, radius * factor, way, reach, text)
-                drawn += [(tip, knee), (knee, shoulder)]
-    if said:
-        warnings.append(
-            "%d more size%s of hole than the %d dimensioned %s not dimensioned"
-            % (len(said), "" if len(said) == 1 else "s", MAX_HOLE_DIMENSIONS, "is" if len(said) == 1 else "are")
-        )
+                turn, reach, clear, score = place_leader(at, radius * factor, text, circles, space, inside)
+                if chosen is None or (not clear, score) < (not chosen[3], chosen[4]):
+                    chosen = (at, radius * factor, (turn, reach), clear, score)
+            at, rim, (turn, reach), clear, _score = chosen
+            if not clear:
+                warnings.append("the diameter '%s' found no place clear of the drawing, and is drawn over it" % text)
+            draw_diameter(sheet, space, at, rim, value[key], text, turn, reach)
+            drawn += 1
+        if beyond or unseen:
+            count = len(beyond) + len(unseen)
+            note = "%d more size%s of hole %s not dimensioned" % (
+                count,
+                "" if count == 1 else "s",
+                "is" if count == 1 else "are",
+            )
+            place_note(sheet, space, note, frame)
+            why = []
+            if beyond:
+                why.append(
+                    "%s, past the %d largest"
+                    % (", ".join(DIAMETER + number_text(v) for v in beyond), MAX_HOLE_DIMENSIONS)
+                )
+            if unseen:
+                why.append("%s, which no view sees end on" % ", ".join(DIAMETER + number_text(v) for v in unseen))
+            left_out = beyond + unseen
+            warnings.append("%s, as the sheet says: %s" % (note[0].upper() + note[1:], "; ".join(why)))
 
     sheet.polyline(
         draft_sheet.FRAME,
@@ -850,4 +1444,8 @@ def layout(request):
         closed=True,
     )
     title_block(sheet, (frame[2] - TITLE_BLOCK[0], frame[1]), request, scale_text(factor), angle, page, kind)
-    return sheet, warnings, {"page": page, "landscape": landscape, "scale": factor, "angle": angle}
+    return (
+        sheet,
+        warnings,
+        {"page": page, "landscape": landscape, "scale": factor, "angle": angle, "left_out": left_out},
+    )

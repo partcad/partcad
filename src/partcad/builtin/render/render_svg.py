@@ -41,6 +41,7 @@ import shape_measure
 import stroke_text
 import viewpoint
 import wrapper_common
+import xml_text
 
 # The hidden-line projection, and what it is measured and filtered with, moved
 # into the wrappers so that '//builtin/draft' draws its views with the same
@@ -65,6 +66,7 @@ from projection import (  # noqa: E402,F401
     _size,
     _visible_of,
     drawable,
+    picture_offset,
     project,
 )
 from projection import camera_axes as _camera_axes  # noqa: E402
@@ -547,20 +549,6 @@ def _materials(request):
         return []
     found = material_clusters.clusters(tree, asked.get("distance", 0))
     return [([cluster["name"]], tuple(cluster["at"])) for cluster in found]
-
-
-def _picture_offset(origin, up, look_at, right, upward, reproducible):
-    """What 'project' adds to a point's coordinates in the plane of the picture.
-
-    The two algorithms do not agree on where the picture's origin is: the exact
-    one centres it on 'look_at', the polygonal one leaves it where the camera's
-    axes put it. So rather than knowing which does what, one short line from
-    'look_at' is projected the same way, and where it lands says.
-    """
-    tip = tuple(look_at[axis] + right[axis] + upward[axis] for axis in range(3))
-    probe = project(b3d.Edge.make_line(look_at, tip), origin, up, look_at, reproducible)
-    bounds = b3d.Compound(children=probe).bounding_box()
-    return (bounds.min.X - _dot(look_at, right), bounds.min.Y - _dot(look_at, upward))
 
 
 def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None):
@@ -1072,12 +1060,13 @@ def flattens(request):
     return value is not False
 
 
-def description(request, scale):
+def description(request, scale, left_out=None):
     """What the object a drawing is of is, for a drawing written as data: '[(key, text), ...]'.
 
     Its name, kind, type and package, the parameters it was built with, the
     units the drawing's numbers are in and how many of them there are per
-    millimetre of the object.
+    millimetre of the object. Each as XML can hold it ('xml_text.allowed'):
+    what is left out is added to 'left_out', for the caller to say.
     """
     import json
 
@@ -1092,7 +1081,7 @@ def description(request, scale):
     parameters = request.get("shape_parameters")
     if parameters:
         described.append(("parameters", json.dumps(parameters, sort_keys=True, default=str)))
-    return [(key, str(value)) for key, value in described if value is not None]
+    return [(key, xml_text.allowed(value, left_out)) for key, value in described if value is not None]
 
 
 def _layers_of(request):
@@ -1201,17 +1190,21 @@ class SvgWriter:
         """How many of the drawing's millimetres there are per millimetre of the object."""
         return scale_of(request, max_dimension)
 
-    def finish(self, path, request, scale=1.0):
+    def finish(self, path, request, scale=1.0, warnings=None):
         with open(path, encoding="utf-8") as f:
             text = f.read()
         if flattens(request):
             text = _flattened_svg(text)
         else:
+            left_out = []
+            described = description(request, scale, left_out)
+            if left_out and warnings is not None:
+                warnings.append(xml_text.said(left_out, "the drawing's description of the object"))
             # And where its (0, 0) is: the object's own, at the coordinates
             # the object has - its page is laid around what is drawn, half a
             # line beyond it, and means nothing to a reader (see
             # 'svg_reading.stated_origin', which reads this back).
-            text = _described_svg(text, description(request, scale) + [(ORIGIN_ATTRIBUTE, "drawing")])
+            text = _described_svg(text, described + [(ORIGIN_ATTRIBUTE, "drawing")])
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
         # "Rendered by PartCAD", in a strip of its own under the drawing: the
@@ -1403,7 +1396,7 @@ def draw(path, request, writer):
                 # The object, as a box in the plane of the picture, which is
                 # where the names are laid out - in the coordinates
                 # '_overlay_edges' flattens everything into.
-                shift = _picture_offset(origin, up, look_at, right, upward, reproducible)
+                shift = picture_offset(origin, up, look_at, reproducible)
                 keep_out = (
                     bounds.min.X - shift[0],
                     bounds.min.Y - shift[1],
@@ -1426,7 +1419,7 @@ def draw(path, request, writer):
                 wrapper_common.handle_exception(e)
 
         exporter.write(path)
-        writer.finish(path, request, writer.scale(request, max_dimension))
+        writer.finish(path, request, writer.scale(request, max_dimension), warnings=warnings)
         # What the writer had to say of what it wrote: a layer a DXF cannot
         # name as the drawing did ('render_dxf.DrawingDXF.layer_name').
         warnings.extend(getattr(exporter, "warnings", None) or [])

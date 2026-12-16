@@ -18,14 +18,15 @@
 # height of the front view and the depth across the side view, and the diameter
 # of each size of hole, measured on the model; an ISO A0-A4 sheet with the ISO
 # 5457 frame and an ISO 7200 title block; and the largest ISO 5455 scale the
-# views fit at. A sketch is drawn as the one view it is. Its layout is PartCAD's
-# own, from the half of the CADCraft package's 'render_sheet.py' that was
-# PartCAD's (partcad/partcad-cadcraft, Apache License 2.0); its views are
-# projected by what '//builtin/render' projects with ('projection' in the
-# wrappers), its letters drawn in 'stroke_text'. Nothing is downloaded and no
-# second interpreter is started: it runs in the sandbox every render runs in,
-# with svglib and reportlab for the PDF and the PNG, as '//builtin/render's PNG
-# has them.
+# views fit at. A sketch is drawn as the one view it is, along its plane's
+# normal. Its layout is PartCAD's own, from the half of the CADCraft package's
+# 'render_sheet.py' that was PartCAD's (partcad/partcad-cadcraft, Apache License
+# 2.0); its views are projected by what '//builtin/render' projects with
+# ('projection' in the wrappers), its letters drawn in 'stroke_text'. Nothing
+# from the index and no second interpreter: it runs in the sandbox every render
+# runs in, which installs svglib and reportlab for the PDF and the PNG, as
+# '//builtin/render's PNG has them, and ezdxf for the DXF, the first time each
+# is asked for.
 #
 # The four are one sheet: written together, they are laid out once.
 #
@@ -54,7 +55,11 @@ render:
     desc: A dimensioned drawing sheet of the object - views, dimensions and a title block - as SVG.
     nickname: Drawing, SVG
     path: render_draft.py
-    extension: svg
+    # 'bracket.draft.svg' rather than 'bracket.svg': a sheet is written where
+    # the package's own projection of the object is, under no 'prefix' of the
+    # package's (that is said of the projection, not of this script), and must
+    # not land on it. The last suffix is still what the file is.
+    extension: draft.svg
     # 'reproducible' and 'credit' are the two fields of the protocol a sheet
     # reads; every other option of 'pc design render' is said to be unread.
     reads: [reproducible, credit]
@@ -70,7 +75,7 @@ render:
     approved_by: null
     date: null # Date of issue
     company: null # Legal owner
-    material: null
+    material: null # unset, what the object's own `material:` names; an assembly has none
     # The sheet: ISO A0 to A4; unset, A3 for a part and a sketch and A2 for an
     # assembly. Landscape, except A4, which ISO 5457 holds upright;
     # 'orientation' says otherwise.
@@ -102,7 +107,7 @@ render:
     <<: *sheet
     desc: A dimensioned drawing sheet of the object - views, dimensions and a title block - as PDF.
     nickname: Drawing, PDF
-    extension: pdf
+    extension: draft.pdf
     # What converts the sheet's SVG, as '//builtin/render''s PNG converts its.
     pythonRequirements:
       - svglib==1.5.1
@@ -111,7 +116,7 @@ render:
     <<: *sheet
     desc: A dimensioned drawing sheet of the object - views, dimensions and a title block - as PNG.
     nickname: Drawing, PNG
-    extension: png
+    extension: draft.png
     pythonRequirements:
       - svglib==1.5.1
       - reportlab==4.4.3
@@ -123,6 +128,6 @@ render:
     <<: *sheet
     desc: A dimensioned drawing sheet of the object - views, dimensions and a title block - as DXF, a layer for each kind of line.
     nickname: Drawing, DXF
-    extension: dxf
+    extension: draft.dxf
     pythonRequirements:
       - ezdxf==1.4.4

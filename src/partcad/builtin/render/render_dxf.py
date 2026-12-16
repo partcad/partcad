@@ -377,7 +377,7 @@ class DxfWriter:
     def scale(self, request, max_dimension):
         return 1.0
 
-    def finish(self, path, request, scale=1.0):
+    def finish(self, path, request, scale=1.0, warnings=None):
         if bool(request.get("reproducible", False)):
             normalize(path, render_svg.precision(request))
 

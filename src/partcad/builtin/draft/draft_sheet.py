@@ -23,6 +23,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import stroke_text
+import xml_text
 
 # The layers, in the order they are drawn, and how each is drawn: its line
 # width in millimetres (ISO 128: wide for what is seen, narrow for the rest) and
@@ -401,7 +402,9 @@ def svg(sheet):
         % (number(sheet.width), number(sheet.height), number(sheet.width), number(sheet.height)),
     ]
     if sheet.title:
-        out.append("  <title>%s</title>" % escape(sheet.title))
+        # What XML cannot hold was left out of the request already, and said
+        # ('render_draft.sheet_of'); this is the writer's own guarantee.
+        out.append("  <title>%s</title>" % escape(xml_text.allowed(sheet.title)))
     out.append(
         '  <rect x="0" y="0" width="%s" height="%s" fill="%s" stroke="none" />'
         % (number(sheet.width), number(sheet.height), PAPER)
@@ -426,7 +429,11 @@ def svg(sheet):
                     said = sheet.groups[group]
                     out.append(
                         '    <g class="dimension" data-dimension=%s data-text=%s data-value="%s">'
-                        % (quoteattr(said["kind"]), quoteattr(said["text"]), repr(round(said["value"], 6)))
+                        % (
+                            quoteattr(xml_text.allowed(said["kind"])),
+                            quoteattr(xml_text.allowed(said["text"])),
+                            repr(round(said["value"], 6)),
+                        )
                     )
                 open_group = group
             out.append(("      " if group is not None else "    ") + element(item))
@@ -495,6 +502,13 @@ def _write_dxf(document, sheet, path):
         document.layers.add(layer, **attributes)
     document.layers.get(CREDIT).rgb = tuple(int(sheet.credit_color[i : i + 2], 16) for i in (1, 3, 5))
     space = document.modelspace()
+    # Saved, the header's extents and limits are the model space's own, which
+    # nobody had set: '$EXTMIN' and '$EXTMAX' came out as 1e+20 and -1e+20.
+    # The sheet is the paper, from its corner.
+    space.dxf.extmin = (0.0, 0.0, 0.0)
+    space.dxf.extmax = (sheet.width, sheet.height, 0.0)
+    space.dxf.limmin = (0.0, 0.0)
+    space.dxf.limmax = (sheet.width, sheet.height)
 
     def r(point):
         return (round(point[0], PRECISION), round(point[1], PRECISION))
