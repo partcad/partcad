@@ -23,9 +23,11 @@
 // been, and every other tab goes on working.
 //
 
+import type { BannerItem, Notice } from './banners';
 import {
     AddCommentMessage,
     AttachFilesMessage,
+    BannersMessage,
     CancelTabMessage,
     CopyTextMessage,
     FetchCommentsMessage,
@@ -34,6 +36,7 @@ import {
     FetchTabMessage,
     GeometryMissingMessage,
     LocateCommentMessage,
+    NoticeShownMessage,
     OpenFileMessage,
     OpenPackageMessage,
     OpsWriteMessage,
@@ -137,6 +140,18 @@ export function editRequirement(message: EditRequirementMessage): void {
 export function askComments(
     message: FetchCommentsMessage | LocateCommentMessage | AddCommentMessage | AttachFilesMessage,
 ): void {
+    vscode.postMessage(message);
+}
+
+/** Tell the host which banners the panel draws, for it to say each in a notification as well. */
+export function bannersChanged(banners: BannerItem[]): void {
+    const message: BannersMessage = { type: 'banners', banners };
+    vscode.postMessage(message);
+}
+
+/** Tell the host a modal banner was put up, for it to say the same in a notification. */
+export function noticeShown(notice: Notice): void {
+    const message: NoticeShownMessage = { type: 'noticeShown', notice };
     vscode.postMessage(message);
 }
 

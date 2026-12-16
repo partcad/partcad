@@ -640,7 +640,8 @@ body {
  *
  * Above those, in the same stack: what came of an action taken in the panel that
  * failed or was refused, a modal banner with OK. While one is up the backdrop
- * takes the pointer over the whole panel, and the rest of it is inert.
+ * takes the pointer over the whole panel, and the rest of it is inert. Every
+ * banner is said in a notification as well, for whoever is in another editor.
  */
 .working {
     display: none !important;
@@ -723,6 +724,12 @@ body {
     height: 16px;
     fill: var(--vscode-progressBar-background, currentColor);
     animation: codicon-spin 1s cubic-bezier(0.53, 0.21, 0.29, 0.67) infinite;
+}
+
+/* A confirmation ("Saved ..."): a check that stands still, in the colour of a test that passed. */
+.progress-banner.done .progress-banner-icon {
+    animation: none;
+    fill: var(--vscode-testing-iconPassed, var(--vscode-charts-green, #73c991));
 }
 
 @keyframes codicon-spin {

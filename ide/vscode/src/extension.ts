@@ -1455,6 +1455,8 @@ location: [[100, 0, 0], [0, 0, 1], 0]
 
     /* Instantiate the inspector */
     partcadInspector = new PartcadInspector(context.extensionUri);
+    // What it inspects is said in the Digital Thread too, while its notification is up.
+    partcadInspector.onWorking = (text) => partcadViewer?.working(text) ?? (() => undefined);
     context.subscriptions.push(vscode.window.registerWebviewViewProvider(PartcadInspector.viewType, partcadInspector));
 
     // `pc ide state`: what the three views show, asked over the viewer's socket.

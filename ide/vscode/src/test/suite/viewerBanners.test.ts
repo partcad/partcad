@@ -18,7 +18,9 @@
 import * as assert from 'assert';
 
 import {
+    BannerItem,
     Banners,
+    CHECK_ICON,
     ERROR_ICON,
     LOADING_ICON,
     ModalBanners,
@@ -38,6 +40,7 @@ class FakeElement {
     public parentElement: FakeElement | null = null;
     public className = '';
     public hidden = false;
+    public readonly dataset: Record<string, string> = {};
     public readonly attributes: Record<string, string> = {};
     private text = '';
     /** Whether this is the document's root, which every connected element is under. */
@@ -346,5 +349,72 @@ suite('The banners in the middle of the Digital Thread', () => {
         assert.deepStrictEqual(told, [{ title: 'Nothing was staged', text: 'git failed' }]);
         assert.notStrictEqual(noticeKey({ text: 'a' }), noticeKey({ text: 'a', tone: 'refusal' }));
         assert.strictEqual(noticeKey({ text: 'a' }), noticeKey({ text: 'a', tone: 'error' }));
+    });
+
+    test('the host is told each banner it does not say itself, by an id that lasts as long as its line', () => {
+        const { body, first, layer } = page();
+        const told: BannerItem[][] = [];
+        const banners = new Banners(layer as unknown as HTMLElement, body as unknown as HTMLElement, (items) =>
+            told.push(items),
+        );
+        const loading = first.appendChild(line('Loading the model (2.30 MB): 0%…'));
+        const inspecting = body.appendChild(line('bracket: Inspecting the part…'));
+        inspecting.dataset.notified = 'host';
+        banners.update();
+        // Both drawn; only the panel's own told, since the host says the other in its own notification.
+        assert.deepStrictEqual(said(layer), ['Loading the model (2.30 MB): 0%…', 'bracket: Inspecting the part…']);
+        assert.strictEqual(told.length, 1);
+        assert.strictEqual(told[0].length, 1);
+        const id = told[0][0].id;
+        assert.deepStrictEqual(told[0], [{ id, text: 'Loading the model (2.30 MB): 0%…' }]);
+
+        // Nothing changed: nothing told. Its words changed: told, under the same id.
+        banners.update();
+        assert.strictEqual(told.length, 1);
+        loading.textContent = 'Loading the model (2.30 MB): 45%…';
+        banners.update();
+        assert.deepStrictEqual(told[1], [{ id, text: 'Loading the model (2.30 MB): 45%…' }]);
+
+        // Another line is another id; a line gone is gone from what is told.
+        const materials = first.appendChild(line('Finding where each material is…'));
+        banners.update();
+        assert.strictEqual(told[2].length, 2);
+        assert.notStrictEqual(told[2][1].id, id);
+        materials.remove();
+        loading.remove();
+        banners.update();
+        assert.deepStrictEqual(told[3], []);
+    });
+
+    test('a confirmation is a banner with a check that does not turn', () => {
+        const { body, layer } = page();
+        const banners = new Banners(layer as unknown as HTMLElement, body as unknown as HTMLElement);
+        const saved = body.appendChild(line('Saved /work/bracket.svg'));
+        saved.dataset.notified = 'host';
+        saved.dataset.icon = 'check';
+        banners.update();
+        assert.strictEqual(layer.children[0].className, 'progress-banner done');
+        assert.strictEqual(layer.children[0].firstElementChild?.firstElementChild?.attributes.d, CHECK_ICON);
+    });
+
+    test('a modal banner is told to the host to notify, unless the host said it already', () => {
+        const body = new FakeElement('body');
+        body.root = true;
+        const backdrop = body.appendChild(new FakeElement('div'));
+        const stack = body.appendChild(new FakeElement('div'));
+        const layer = stack.appendChild(new FakeElement('div'));
+        const shown: Notice[] = [];
+        const modal = new ModalBanners(
+            layer as unknown as HTMLElement,
+            backdrop as unknown as HTMLElement,
+            body as unknown as HTMLElement,
+            [stack as unknown as HTMLElement],
+            (notice) => shown.push(notice),
+        );
+        void modal.show({ title: 'Nothing was staged', text: 'git failed' });
+        void modal.show({ title: 'Nothing was staged', text: 'git failed' });
+        void modal.show({ text: 'Not a file of this package', tone: 'refusal' }, true);
+        assert.strictEqual(layer.children.length, 2);
+        assert.deepStrictEqual(shown, [{ title: 'Nothing was staged', text: 'git failed' }]);
     });
 });

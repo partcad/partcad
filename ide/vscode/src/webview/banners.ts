@@ -28,11 +28,19 @@
 //   * the line still says what it says to anything reading the pane rather than
 //     looking at it - a test, 'pc ide state', the IDE's own end-to-end probe.
 //
-// What the user started, as opposed to what the panel is waiting for in order to
-// draw - saving, staging, a new revision, a dependency declared - the host says
-// in a progress notification instead, which outlasts the panel being hidden. If
-// it fails, or PartCAD refuses it, that is said here again, in a modal banner
-// that blocks the panel until OK is pressed ('ModalBanners', below).
+// And every banner is said in a notification as well, for whoever has gone to
+// another editor and no longer sees the panel: the layer tells the host which
+// lines it is drawing, each by an id that lasts as long as the line does
+// ('BannerItem'), and the host keeps a progress notification up for each, saying
+// what it says, until it goes. What the host itself waits for on the panel's
+// behalf - an object being inspected, a Save, a new revision - it puts in the
+// panel as a line marked 'notified' ('data-notified'), which is drawn here like
+// any other and not told back, since the host's notification is up already. A
+// short confirmation ("Saved ...") is a line of the same kind with a check for
+// an icon, which the host takes away after a few seconds. If an action taken in
+// the panel fails, or PartCAD refuses it, that is said in a modal banner that
+// blocks the panel until OK is pressed, and in an error notification too
+// ('ModalBanners', below).
 //
 // Free of three.js, and driven through the few DOM members it uses, so that the
 // logic is tested outside a browser.
@@ -67,7 +75,21 @@ export function onScreen(line: Placed): boolean {
 }
 
 /** A working line, as far as the banners read it. */
-export type WorkingLine = Placed & { readonly textContent: string | null };
+export type WorkingLine = Placed & { readonly textContent: string | null; readonly dataset?: DOMStringMap };
+
+/** One banner, as the host is told of it to say it in a notification as well: by an id that lasts as long as its line. */
+export interface BannerItem {
+    id: number;
+    text: string;
+}
+
+/**
+ * Whether a working line was put in the panel by the host, which says it in a
+ * notification of its own already ('data-notified').
+ */
+export function notified(line: WorkingLine): boolean {
+    return line.dataset?.notified !== undefined;
+}
 
 /** What a working line says, as its banner says it. */
 export function lineText(line: WorkingLine): string {
@@ -103,6 +125,12 @@ export const LOADING_ICON =
     'M13.5 8.5C13.224 8.5 13 8.276 13 8C13 5.243 10.757 3 8 3C5.243 3 3 5.243 3 8C3 8.276 2.776 8.5 2.5 8.5' +
     'C2.224 8.5 2 8.276 2 8C2 4.691 4.691 2 8 2C11.309 2 14 4.691 14 8C14 8.276 13.776 8.5 13.5 8.5Z';
 
+/** The 'check' codicon, for a short confirmation: a line whose 'data-icon' is 'check'. */
+export const CHECK_ICON =
+    'M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 ' +
+    '3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 ' +
+    '1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z';
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 /**
@@ -117,12 +145,22 @@ export class Banners {
      * goes on turning rather than starting again.
      */
     private readonly drawn = new Map<HTMLElement, HTMLElement>();
+    /** The id each line is told to the host by, for as long as it is in the document. */
+    private readonly ids = new WeakMap<HTMLElement, number>();
+    private lastId = 0;
+    /** What the host was last told, so that it is told again only when that changes. */
+    private told = '[]';
     private observer: MutationObserver | undefined;
     private scheduled = false;
 
+    /**
+     * 'onChange' is told the banners drawn that the host does not say already,
+     * whenever they change: what the host says in its notifications.
+     */
     constructor(
         private readonly layer: HTMLElement,
         private readonly root: HTMLElement,
+        private readonly onChange?: (items: BannerItem[]) => void,
     ) {}
 
     /** Start following the document, and draw what it says now. */
@@ -176,7 +214,7 @@ export class Banners {
         for (const line of lines) {
             let banner = this.drawn.get(line);
             if (banner === undefined) {
-                banner = this.banner();
+                banner = this.banner(line.dataset?.icon === 'check');
                 this.drawn.set(line, banner);
             }
             const words = banner.lastElementChild as HTMLElement;
@@ -190,18 +228,36 @@ export class Banners {
             }
             this.layer.insertBefore(banner, next);
         }
+        const items = lines
+            .filter((line) => !notified(line))
+            .map((line) => ({ id: this.idOf(line), text: lineText(line) }));
+        const told = JSON.stringify(items);
+        if (told !== this.told) {
+            this.told = told;
+            this.onChange?.(items);
+        }
     }
 
-    /** A new banner: VS Code's turning progress icon, and room for what is under way. */
-    private banner(): HTMLElement {
+    /** The id a line is told to the host by: its own, from the first time it is drawn. */
+    private idOf(line: HTMLElement): number {
+        let id = this.ids.get(line);
+        if (id === undefined) {
+            id = this.lastId += 1;
+            this.ids.set(line, id);
+        }
+        return id;
+    }
+
+    /** A new banner: VS Code's turning progress icon - or a check, for a confirmation - and room for what it says. */
+    private banner(done: boolean): HTMLElement {
         const banner = document.createElement('div');
-        banner.className = 'progress-banner';
+        banner.className = done ? 'progress-banner done' : 'progress-banner';
         const icon = document.createElementNS(SVG, 'svg');
         icon.setAttribute('class', 'progress-banner-icon');
         icon.setAttribute('viewBox', '0 0 16 16');
         icon.setAttribute('aria-hidden', 'true');
         const path = document.createElementNS(SVG, 'path');
-        path.setAttribute('d', LOADING_ICON);
+        path.setAttribute('d', done ? CHECK_ICON : LOADING_ICON);
         icon.appendChild(path);
         banner.append(icon, document.createElement('span'));
         (banner.lastElementChild as HTMLElement).className = 'progress-banner-text';
@@ -219,9 +275,11 @@ export class Banners {
  * what PartCAD would not do as asked, the words, and OK. Until OK is pressed
  * nothing else in the panel can be clicked, typed into or focused - a backdrop
  * takes the pointer and everything else is 'inert' - since what the user did
- * next would be done on the assumption that the last thing worked. What a tab
- * shows of an object - a list that could not be had, an analysis that failed -
- * is not an action's, and stays the tab's to say.
+ * next would be done on the assumption that the last thing worked. It is said
+ * in an error notification (a warning one for a refusal) as well, for whoever
+ * is looking at another editor. What a tab shows of an object - a list that
+ * could not be had, an analysis that failed - is not an action's, and stays the
+ * tab's to say.
  */
 
 /** What a modal banner says. */
@@ -305,12 +363,15 @@ export class ModalBanners {
     /**
      * 'layer' holds the banners; 'backdrop' takes the pointer while one is up;
      * every other child of 'root' but those in 'keep' is made inert meanwhile.
+     * 'onShown' is told each notice put up that the host does not say already,
+     * to say it in a notification as well.
      */
     constructor(
         private readonly layer: HTMLElement,
         private readonly backdrop: HTMLElement,
         private readonly root: HTMLElement,
         private readonly keep: HTMLElement[],
+        private readonly onShown?: (notice: Notice) => void,
     ) {
         layer.addEventListener('keydown', (event: KeyboardEvent) => this.onKey(event));
         // A click on the backdrop takes nothing - not the focus from OK either -
@@ -337,12 +398,18 @@ export class ModalBanners {
         return this.open.length > 0;
     }
 
-    /** Put a notice up, unless the same one is up already; resolved once its OK is pressed. */
-    public show(notice: Notice): Promise<void> {
+    /**
+     * Put a notice up, unless the same one is up already; resolved once its OK
+     * is pressed. 'notified' says the host has said it in a notification itself.
+     */
+    public show(notice: Notice, notified = false): Promise<void> {
         const key = noticeKey(notice);
         const same = this.open.find((entry) => entry.key === key);
         if (same !== undefined) {
             return same.closed;
+        }
+        if (!notified) {
+            this.onShown?.(notice);
         }
         let resolve: () => void = () => undefined;
         const closed = new Promise<void>((done) => (resolve = done));

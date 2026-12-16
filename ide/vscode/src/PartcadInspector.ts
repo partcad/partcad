@@ -114,6 +114,12 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
     private stateRequests = 0;
     private readonly stateReplies = new Map<number, (reply: InspectorReply) => void>();
 
+    /**
+     * Say in the Digital Thread, as a banner, what is being inspected, until the
+     * function returned is called ('PartcadViewer.working'); unset, nothing is.
+     */
+    public onWorking: ((text: string) => () => void) | undefined;
+
     constructor(private readonly _extensionUri: vscode.Uri) {
         this.clear().then(() => {
             // Do nothing
@@ -249,77 +255,84 @@ export class PartcadInspector implements vscode.WebviewViewProvider {
         this.shownPackage = packageName;
         this.shownItem = itemName;
 
-        await vscode.window.withProgress(
-            {
-                location: vscode.ProgressLocation.Notification,
-                title: `${itemName}`,
-                cancellable: false,
-            },
-            async (progress, _token) => {
-                // Assigned before the render is asked for, because the
-                // '?/partcad/showPartDone' that resolves it can arrive as soon as
-                // the command below returns.
-                const done = new Promise((resolve) => {
-                    // A previous inspection that is still pending is superseded
-                    // by this one rather than left to hang. Its render is still
-                    // running, though, so it is still owed a completion, which
-                    // '_pendingShows' keeps this one from taking for its own.
-                    if (this._showResolve) {
-                        this._showResolve(undefined);
-                    }
-                    this._showResolve = resolve;
-                    this._pendingShows += 1;
-                });
-
-                progress.report({ message: progressMessage, increment: 20 });
-                this._rendering?.cancel();
-                const rendering = (this._rendering = new vscode.CancellationTokenSource());
-                const rendered = (async () => {
-                    try {
-                        await vscode.commands.executeCommand(command, {
-                            pkg: packageName,
-                            name: itemName,
-                            params,
-                            cancellation: rendering.token,
-                        });
-                    } catch (error) {
-                        // A render that never started will never be reported
-                        // done; drop its share of the count so it cannot leave
-                        // a later inspection waiting forever.
-                        this.showDone();
-                        if (isCancellation(error)) {
-                            // Superseded by a newer inspection, which resolved
-                            // this one's wait when it began: nothing failed.
-                            return;
+        // Said in the Digital Thread as well, as a banner, for as long as the
+        // notification is up: the panel is what is waiting for the object.
+        const inPanel = this.onWorking?.(`${itemName}: ${progressMessage.replace(/\.\.\.$/, '…')}`);
+        try {
+            await vscode.window.withProgress(
+                {
+                    location: vscode.ProgressLocation.Notification,
+                    title: `${itemName}`,
+                    cancellable: false,
+                },
+                async (progress, _token) => {
+                    // Assigned before the render is asked for, because the
+                    // '?/partcad/showPartDone' that resolves it can arrive as soon as
+                    // the command below returns.
+                    const done = new Promise((resolve) => {
+                        // A previous inspection that is still pending is superseded
+                        // by this one rather than left to hang. Its render is still
+                        // running, though, so it is still owed a completion, which
+                        // '_pendingShows' keeps this one from taking for its own.
+                        if (this._showResolve) {
+                            this._showResolve(undefined);
                         }
-                        throw error;
-                    } finally {
-                        if (this._rendering === rendering) {
-                            this._rendering = undefined;
-                        }
-                        rendering.dispose();
-                    }
-                    // Wait for an outside call of this._showResolve()
-                    await done;
-                })();
-
-                // An item defined in the root package has a file of its own; open
-                // it beside the viewer so the user sees the source they are
-                // inspecting. Not for items pulled in from a dependency, whose
-                // files are not the user's to edit. Started after the render is
-                // already under way so it costs no latency - the render is the
-                // slow half, and nothing about it depends on the editor. Not
-                // once the user has been taken elsewhere since (`keepEditor`).
-                if (opensSource && itemPath !== undefined && packageName === '//' && claims === this.editorClaims) {
-                    await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(itemPath), 'default', {
-                        viewColumn: vscode.ViewColumn.One,
-                        preview: true,
+                        this._showResolve = resolve;
+                        this._pendingShows += 1;
                     });
-                }
 
-                await rendered;
-            },
-        );
+                    progress.report({ message: progressMessage, increment: 20 });
+                    this._rendering?.cancel();
+                    const rendering = (this._rendering = new vscode.CancellationTokenSource());
+                    const rendered = (async () => {
+                        try {
+                            await vscode.commands.executeCommand(command, {
+                                pkg: packageName,
+                                name: itemName,
+                                params,
+                                cancellation: rendering.token,
+                            });
+                        } catch (error) {
+                            // A render that never started will never be reported
+                            // done; drop its share of the count so it cannot leave
+                            // a later inspection waiting forever.
+                            this.showDone();
+                            if (isCancellation(error)) {
+                                // Superseded by a newer inspection, which resolved
+                                // this one's wait when it began: nothing failed.
+                                return;
+                            }
+                            throw error;
+                        } finally {
+                            if (this._rendering === rendering) {
+                                this._rendering = undefined;
+                            }
+                            rendering.dispose();
+                        }
+                        // Wait for an outside call of this._showResolve()
+                        await done;
+                    })();
+
+                    // An item defined in the root package has a file of its own; open
+                    // it beside the viewer so the user sees the source they are
+                    // inspecting. Not for items pulled in from a dependency, whose
+                    // files are not the user's to edit. Started after the render is
+                    // already under way so it costs no latency - the render is the
+                    // slow half, and nothing about it depends on the editor. Not
+                    // once the user has been taken elsewhere since (`keepEditor`).
+                    if (opensSource && itemPath !== undefined && packageName === '//' && claims === this.editorClaims) {
+                        await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.file(itemPath), 'default', {
+                            viewColumn: vscode.ViewColumn.One,
+                            preview: true,
+                        });
+                    }
+
+                    await rendered;
+                },
+            );
+        } finally {
+            inPanel?.();
+        }
     }
 
     public resolveWebviewView(

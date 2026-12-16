@@ -12,10 +12,11 @@ import { InFlight, isCancellation } from '../common/cancellation';
 import { bytesOf } from '../common/framing';
 import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
-import { notifyBriefly } from '../common/notify';
+import { NOTICE_MS, notifyBriefly } from '../common/notify';
 import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
+import { BannerItem, BannerNotices, NoticeHandle } from './bannerNotices';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
 import { WebviewLedger } from './geometryStore';
 import { linkedFile } from './links';
@@ -252,6 +253,51 @@ function isQualTestTab(tab: string): boolean {
     return Object.prototype.hasOwnProperty.call(QUAL_TEST_TABS, tab);
 }
 
+/** A notice's words in one line, as a notification says them. */
+export function noticeWords(notice: PanelNotice): string {
+    const details = notice.details !== undefined && notice.details.length > 0 ? ` (${notice.details.join('; ')})` : '';
+    return `PartCAD: ${notice.title ? `${notice.title}: ` : ''}${notice.text}${details}`.replace(/\s*\n\s*/g, ' ');
+}
+
+/** The first letter of a few words in capitals, for a banner and a notification that start with them. */
+export function sentence(text: string): string {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * A progress notification saying what a banner of the panel says, until it is
+ * ended: titled PartCAD, with the banner's words as its message, kept up to date.
+ */
+function progressNotice(text: string): NoticeHandle {
+    let finish: () => void = () => undefined;
+    let update: (words: string) => void = () => undefined;
+    let ended = false;
+    let latest = text;
+    void vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: 'PartCAD' },
+        (progress) => {
+            update = (words) => progress.report({ message: words });
+            update(latest);
+            return new Promise<void>((resolve) => {
+                finish = resolve;
+                if (ended) {
+                    resolve();
+                }
+            });
+        },
+    );
+    return {
+        update: (words) => {
+            latest = words;
+            update(words);
+        },
+        end: () => {
+            ended = true;
+            finish();
+        },
+    };
+}
+
 /**
  * The "Digital Thread" editor tab.
  *
@@ -265,6 +311,15 @@ export class PartcadViewer implements vscode.Disposable {
     public static readonly title = 'Digital Thread';
 
     private panel: vscode.WebviewPanel | undefined;
+    /** A notification for each banner the panel draws, for whoever has gone to another editor ('bannerNotices.ts'). */
+    private readonly bannerNotices = new BannerNotices((text) => progressNotice(text));
+    /**
+     * What the host waits for on the panel's behalf and says in a notification
+     * of its own, by id - an object inspected, a Save, a new revision - said in
+     * the panel as a banner too, and posted again to a webview that starts again.
+     */
+    private readonly hostWorking = new Map<number, { text: string; done?: boolean }>();
+    private lastWorkingId = 0;
     /**
      * The show on screen, with its geometry decoded - every payload the
      * ArrayBuffer of its binary glTF - so that showing it again, into a panel
@@ -784,10 +839,10 @@ export class PartcadViewer implements vscode.Disposable {
      *
      * It can take a while - a print made again by its machine, a cut through a
      * print's infill - and the panel says it is under way, in a banner over the
-     * view it is waiting to draw ('banners.ts'), until the answer is in. What the
-     * panel waits for to draw is said there and nowhere else, so no
-     * notification says it as well; nor does one say that it failed, which the
-     * panel says in a modal banner, as it does every action taken in it.
+     * view it is waiting to draw ('banners.ts'), until the answer is in; the
+     * banner is said in a notification too ('bannerNotices.ts'). That it failed
+     * the panel says in a modal banner, and this host in an error notification,
+     * as for every action taken in the panel.
      */
     private async showSection(token: number, section: unknown, drawing: DrawingRequest = {}): Promise<void> {
         const post = (payload: { error?: string; stats?: unknown }) =>
@@ -821,7 +876,8 @@ export class PartcadViewer implements vscode.Disposable {
                 post({});
                 return;
             }
-            // Said by the panel, in a modal banner: the drawing was asked for there.
+            // Said by the panel, in a modal banner, which asks this host to
+            // notify it too ('noticeShown'): the drawing was asked for there.
             traceError(`Digital Thread: failed to draw the object again: ${error?.message ?? error}`);
             post({ error: `${error?.message ?? error}` });
         }
@@ -844,24 +900,18 @@ export class PartcadViewer implements vscode.Disposable {
             if (!(await vscode.commands.getCommands(true)).includes(SAVE_CAM)) {
                 throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
             }
-            const data = await vscode.window.withProgress(
-                {
-                    location: vscode.ProgressLocation.Notification,
-                    title: `PartCAD: saving the settings of ${target.name}…`,
-                },
-                () =>
-                    Promise.resolve(
-                        vscode.commands.executeCommand(SAVE_CAM, {
-                            pkg: target.package,
-                            name: target.name,
-                            machine,
-                            settings,
-                        }),
-                    ),
+            const data = await this.withPanelProgress(`Saving the settings of ${target.name}…`, () =>
+                vscode.commands.executeCommand(SAVE_CAM, {
+                    pkg: target.package,
+                    name: target.name,
+                    machine,
+                    settings,
+                }),
             );
             post({ data });
         } catch (error: any) {
-            // Said by the panel, in a modal banner: the Save was pressed there.
+            // Said by the panel, in a modal banner, which asks this host to
+            // notify it too ('noticeShown'): the Save was pressed there.
             traceError(`Digital Thread: failed to save the CAM settings: ${error?.message ?? error}`);
             post({ error: `${error?.message ?? error}` });
         }
@@ -871,8 +921,8 @@ export class PartcadViewer implements vscode.Disposable {
      * The Requirements tab's Save or Remove: one requirement written into the
      * object's declaration, or taken out ('pc req add', 'pc req remove'). The
      * daemon says what it changed, which the tab says, or why it changed
-     * nothing, which the panel says in a modal banner over the tab, as it does
-     * every action taken in it that failed: not as an error notification too.
+     * nothing, which the panel says in a modal banner over the tab and this
+     * host in an error notification, as for every action taken in it that failed.
      */
     private async editRequirement(
         token: number,
@@ -901,23 +951,18 @@ export class PartcadViewer implements vscode.Disposable {
             if (!(await vscode.commands.getCommands(true)).includes(EDIT_REQUIREMENT)) {
                 throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
             }
-            // Said in a notification while it is written, as every change asked
-            // for in the panel is: the tab's form only waits meanwhile.
+            // Said in a notification and a banner while it is written, as every
+            // change asked for in the panel is: the tab's form only waits meanwhile.
             const removing = (edit as { op?: unknown } | null | undefined)?.op === 'remove';
-            const data = (await vscode.window.withProgress(
-                {
-                    location: vscode.ProgressLocation.Notification,
-                    title: `PartCAD: ${removing ? 'removing a requirement from' : 'writing a requirement of'} ${target.name}…`,
-                },
+            const data = (await this.withPanelProgress(
+                `${removing ? 'Removing a requirement from' : 'Writing a requirement of'} ${target.name}…`,
                 () =>
-                    Promise.resolve(
-                        vscode.commands.executeCommand(EDIT_REQUIREMENT, {
-                            pkg: target.package,
-                            name: target.name,
-                            kind: target.kind,
-                            edit,
-                        }),
-                    ),
+                    vscode.commands.executeCommand(EDIT_REQUIREMENT, {
+                        pkg: target.package,
+                        name: target.name,
+                        kind: target.kind,
+                        edit,
+                    }),
             )) as { changed?: string } | null | undefined;
             if (!data) {
                 // The daemon answers nothing, having said why in its log, when
@@ -988,12 +1033,9 @@ export class PartcadViewer implements vscode.Disposable {
                 }
                 args.author = author;
             }
-            const data = await vscode.window.withProgress(
-                {
-                    location: vscode.ProgressLocation.Notification,
-                    title: `PartCAD: ${opsDoing(ops.method, target.kind === 'package' ? target.package : target.name, ops.params)}…`,
-                },
-                () => Promise.resolve(vscode.commands.executeCommand(asked.command, args)),
+            const data = await this.withPanelProgress(
+                `${sentence(opsDoing(ops.method, target.kind === 'package' ? target.package : target.name, ops.params))}…`,
+                () => vscode.commands.executeCommand(asked.command, args),
             );
             // The identity it was made as, which only this side knows: the tab says it.
             post({ data: author && data && typeof data === 'object' ? { ...data, author } : data });
@@ -1091,28 +1133,23 @@ export class PartcadViewer implements vscode.Disposable {
             if (name === undefined) {
                 throw new Error(NO_AUTHOR);
             }
-            // Said in a notification while it is written, as every change asked
-            // for in the panel is: the dialog only waits meanwhile.
+            // Said in a notification and a banner while it is written, as every
+            // change asked for in the panel is: the dialog only waits meanwhile.
             post({
-                data: await vscode.window.withProgress(
-                    {
-                        location: vscode.ProgressLocation.Notification,
-                        title: `PartCAD: writing the comment into the partcad.yaml of ${target.package}…`,
-                    },
+                data: await this.withPanelProgress(
+                    `Writing the comment into the partcad.yaml of ${target.package}…`,
                     () =>
-                        Promise.resolve(
-                            vscode.commands.executeCommand(command, {
-                                pkg: target.package,
-                                object: message.object,
-                                kind: message.kind,
-                                thread: message.thread,
-                                answering: message.answering,
-                                ref: message.ref,
-                                text: message.text,
-                                attachments: message.attachments,
-                                name,
-                            }),
-                        ),
+                        vscode.commands.executeCommand(command, {
+                            pkg: target.package,
+                            object: message.object,
+                            kind: message.kind,
+                            thread: message.thread,
+                            answering: message.answering,
+                            ref: message.ref,
+                            text: message.text,
+                            attachments: message.attachments,
+                            name,
+                        }),
                 ),
             });
         } catch (error: any) {
@@ -1285,14 +1322,54 @@ export class PartcadViewer implements vscode.Disposable {
      * it in - closed meanwhile - a notification says it instead.
      */
     public tell(notice: PanelNotice): void {
-        if (this.panel !== undefined) {
-            void this.panel.webview.postMessage({ type: 'notice', notice });
-            return;
-        }
-        const words = `PartCAD: ${notice.title ? `${notice.title}: ` : ''}${notice.text}`;
+        this.notifyNotice(notice);
+        void this.panel?.webview.postMessage({ type: 'notice', notice, notified: true });
+    }
+
+    /**
+     * What a modal banner says, in a notification too - an error, or a warning
+     * for a refusal - for whoever is looking at another editor.
+     */
+    private notifyNotice(notice: PanelNotice): void {
+        const words = noticeWords(notice);
         void (notice.tone === 'refusal'
             ? vscode.window.showWarningMessage(words)
             : vscode.window.showErrorMessage(words));
+    }
+
+    /**
+     * Say in the panel, as a banner, what the host is waiting for on its behalf
+     * and says in a notification of its own: until the function returned is
+     * called. A 'done' one is a confirmation, with a check for an icon.
+     */
+    public working(text: string, done = false): () => void {
+        const id = (this.lastWorkingId += 1);
+        this.hostWorking.set(id, { text, done });
+        void this.panel?.webview.postMessage({ type: 'working', id, text, done });
+        return () => {
+            if (this.hostWorking.delete(id)) {
+                void this.panel?.webview.postMessage({ type: 'workingDone', id });
+            }
+        };
+    }
+
+    /** Do `task` for an action taken in the panel, said in a progress notification and in a banner over the panel. */
+    private async withPanelProgress<T>(text: string, task: () => Thenable<T>): Promise<T> {
+        const end = this.working(text);
+        try {
+            return await vscode.window.withProgress(
+                { location: vscode.ProgressLocation.Notification, title: `PartCAD: ${text}` },
+                () => Promise.resolve(task()),
+            );
+        } finally {
+            end();
+        }
+    }
+
+    /** Say once that an action taken in the panel worked: a notification that goes by itself, and a banner that does too. */
+    private confirm(text: string): void {
+        void notifyBriefly(`PartCAD: ${text}`);
+        setTimeout(this.working(text, true), NOTICE_MS);
     }
 
     /**
@@ -1397,7 +1474,7 @@ export class PartcadViewer implements vscode.Disposable {
         }
         try {
             await vscode.workspace.fs.copy(vscode.Uri.file(kept.file), target, { overwrite: true });
-            void notifyBriefly(`PartCAD: saved ${target.fsPath}`);
+            this.confirm(`Saved ${target.fsPath}`);
         } catch (error: any) {
             traceError(`Digital Thread: failed to save ${target.fsPath}: ${error?.message ?? error}`);
             this.tell({ title: `${target.fsPath} was not saved`, text: `${error?.message ?? error}` });
@@ -1495,6 +1572,8 @@ export class PartcadViewer implements vscode.Disposable {
         panel.onDidDispose(() => {
             if (this.panel === panel) {
                 this.panel = undefined;
+                // Its banners are gone with it, and so are their notifications.
+                this.bannerNotices.clear();
                 // Nobody is left to show the answers to.
                 this.inFlight.cancelAll();
                 this.updateSpaceMouse();
@@ -1519,6 +1598,8 @@ export class PartcadViewer implements vscode.Disposable {
                     height?: number;
                     digests?: string[];
                     on?: boolean;
+                    banners?: BannerItem[];
+                    notice?: PanelNotice;
                     extraDetails?: boolean;
                     cam?: DrawingRequest['cam'];
                     machine?: string;
@@ -1538,6 +1619,12 @@ export class PartcadViewer implements vscode.Disposable {
                     // posted to the one before it - or to it, before it listened.
                     this.ledger.clear();
                     this.postSpaceMouseState();
+                    // Its banners start afresh, and say so; what the host is
+                    // waiting for is said to it again.
+                    this.bannerNotices.clear();
+                    for (const [id, { text, done }] of this.hostWorking) {
+                        void panel.webview.postMessage({ type: 'working', id, text, done });
+                    }
                     if (this.lastShow !== undefined) {
                         // The webview finished booting after we had already been
                         // asked to show something (a restored tab, or a show that
@@ -1606,7 +1693,13 @@ export class PartcadViewer implements vscode.Disposable {
                     if (typeof message.text === 'string') {
                         void vscode.env.clipboard
                             .writeText(message.text)
-                            .then(() => notifyBriefly('PartCAD: copied for your agent'));
+                            .then(() => this.confirm('Copied for your agent'));
+                    }
+                } else if (message.type === 'banners') {
+                    this.bannerNotices.sync(Array.isArray(message.banners) ? message.banners : []);
+                } else if (message.type === 'noticeShown') {
+                    if (message.notice) {
+                        this.notifyNotice(message.notice);
                     }
                 } else if (message.type === 'showSection') {
                     void this.showSection(message.token ?? 0, message.section, {
@@ -1891,6 +1984,7 @@ export class PartcadViewer implements vscode.Disposable {
     public dispose(): void {
         this.panel?.dispose();
         this.panel = undefined;
+        this.bannerNotices.clear();
         this.inFlight.cancelAll();
         this.forgetRendered();
         if (this.renderDirectory !== undefined) {

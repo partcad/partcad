@@ -143,11 +143,13 @@ import { LabelBoxes, Labels, renderOptions } from './labels';
 import { LOOK_CHANGED } from './look';
 import {
     askComments as askHostComments,
+    bannersChanged,
     copyText,
     fetchDetails,
     fetchFormats,
     cancelTab,
     fetchTab,
+    noticeShown,
     openFile,
     openPackage,
     openSource,
@@ -292,17 +294,47 @@ const panes: Record<TabId, HTMLElement> = {
     impact: byId('pane-impact'),
 };
 
-// Work under way, said in one place: a banner in the middle of the panel for
-// every line a pane that waits has put where its answer will go, while that pane
-// is on screen ('banners.ts').
-new Banners(byId('progress-banners'), document.body).watch();
+// Work under way: a banner in the middle of the panel for every line a pane that
+// waits has put where its answer will go, while that pane is on screen - and a
+// notification for each, which the host keeps up for as long as the banner is,
+// for whoever has gone to another editor ('banners.ts').
+new Banners(byId('progress-banners'), document.body, (items) => bannersChanged(items)).watch();
 
 // And what came of an action taken here that failed or was refused: a modal
-// banner above those, blocking the rest of the panel until OK is pressed.
-const modalBanners = new ModalBanners(byId('modal-banners'), byId('banner-backdrop'), document.body, [
-    byId('banner-stack'),
-]);
+// banner above those, blocking the rest of the panel until OK is pressed, and an
+// error or a warning notification saying the same.
+const modalBanners = new ModalBanners(
+    byId('modal-banners'),
+    byId('banner-backdrop'),
+    document.body,
+    [byId('banner-stack')],
+    (notice) => noticeShown(notice),
+);
 setNoticeSink((notice) => modalBanners.show(notice));
+
+/**
+ * What the host waits for on the panel's behalf and says in a notification of
+ * its own - an object inspected, a Save, a new revision - and its confirmations:
+ * a line each, by the host's id, marked as said already so that the banners do
+ * not tell it back. Outside every pane, so on screen whichever tab is.
+ */
+const hostWorking = document.body.appendChild(el('div', 'host-working'));
+const hostLines = new Map<number, HTMLElement>();
+
+function onHostWorking(id: number, text: string | undefined, done = false): void {
+    hostLines.get(id)?.remove();
+    hostLines.delete(id);
+    if (text === undefined) {
+        return;
+    }
+    const line = working(text);
+    line.dataset.notified = 'host';
+    if (done) {
+        line.dataset.icon = 'check';
+    }
+    hostLines.set(id, line);
+    hostWorking.appendChild(line);
+}
 
 /** The tabs whose panes are rebuilt from scratch on every show. */
 const DATA_TABS: TabId[] = ['bom', 'supply'];
@@ -4188,7 +4220,11 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
     } else if (message.type === 'camSaved') {
         onCamSaved(message);
     } else if (message.type === 'notice') {
-        void modalBanner(message.notice);
+        void modalBanners.show(message.notice, message.notified === true);
+    } else if (message.type === 'working') {
+        onHostWorking(message.id, message.text, message.done === true);
+    } else if (message.type === 'workingDone') {
+        onHostWorking(message.id, undefined);
     } else if (message.type === 'requirementEdited') {
         onRequirementEdited(message);
     } else if (message.type === 'opsWritten') {

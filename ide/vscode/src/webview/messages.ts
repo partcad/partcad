@@ -13,7 +13,7 @@
 // anyway. So the renderer asks ('fetchTab') and the host answers ('tabData').
 //
 
-import type { Notice } from './banners';
+import type { BannerItem, Notice } from './banners';
 import type { LookSettings } from './look';
 import type { SpaceMouseSettings } from './spacemouse';
 
@@ -773,11 +773,52 @@ export interface CommentsAnswerMessage {
 export interface NoticeMessage {
     type: 'notice';
     notice: Notice;
+    /** Said in a notification by the host already, so not to be told back ('noticeShown'). */
+    notified?: boolean;
+}
+
+/**
+ * Host to renderer: the host is waiting on the panel's behalf - an object being
+ * inspected, a Save, a new revision - and says so in a notification: the panel
+ * says it in a banner too, until 'workingDone' names the same 'id'. A 'done'
+ * one is a confirmation ("Saved ..."), with a check rather than a turning icon,
+ * which the host takes away after a few seconds.
+ */
+export interface WorkingMessage {
+    type: 'working';
+    id: number;
+    text: string;
+    done?: boolean;
+}
+
+/** Host to renderer: what 'WorkingMessage' said with this 'id' is over. */
+export interface WorkingDoneMessage {
+    type: 'workingDone';
+    id: number;
+}
+
+/**
+ * Renderer to host: the banners the panel draws now that the host does not say
+ * already, each by an id that lasts as long as it does - the host keeps a
+ * progress notification up for each, saying the same, until it goes
+ * ('Banners' in 'banners.ts').
+ */
+export interface BannersMessage {
+    type: 'banners';
+    banners: BannerItem[];
+}
+
+/** Renderer to host: a modal banner was put up; the host says the same in an error or a warning notification. */
+export interface NoticeShownMessage {
+    type: 'noticeShown';
+    notice: Notice;
 }
 
 export type HostMessage =
     | StateRequestMessage
     | NoticeMessage
+    | WorkingMessage
+    | WorkingDoneMessage
     | SectionShownMessage
     | CamSavedMessage
     | RequirementEditedMessage
