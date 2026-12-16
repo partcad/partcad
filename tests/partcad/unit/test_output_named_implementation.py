@@ -457,9 +457,9 @@ def test_no_parameter_is_said_only_of_what_was_written_for_the_script(ctx):
 
 
 def test_partcad_says_what_was_written_for_the_script_and_it_takes_none_of_once_a_request(ctx, monkeypatch):
-    """P5: said by PartCAD, of what was written for the script - a layer naming it, or the command line - that the
-    implementing package declares for none of its types running that script; once a request; and nothing is handed to
-    the script for it (review M4 had handed it the names, '__said__')."""
+    """P5, Q6: said by PartCAD, of what a layer naming a //builtin script wrote for it that the package declares for
+    none of its types running that script; once a request; without "is not used" - the script is handed it, as on devel
+    (review M4 had handed it the names, '__said__'; P5's wording said it was not)."""
     from partcad import shape as pc_shape
     from partcad_utils import interruption
 
@@ -483,17 +483,49 @@ def test_partcad_says_what_was_written_for_the_script_and_it_takes_none_of_once_
     with interruption.serving(interruption.Scope()):
         pc_shape._say_no_parameter(ctx, impl, keys)
         pc_shape._say_no_parameter(ctx, impl, keys)
-    assert [m.split(",")[0] for m in said] == [
+    assert [m.split(" - ")[0] for m in said] == [
         "'size' is no parameter of '//builtin/draft:svg'",
         "'titel' is no parameter of '//builtin/draft:svg'",
     ], said
-    assert said[1].endswith("and is not used; its parameters are " + said[1].split("its parameters are ")[1])
+    assert " - its parameters are " in said[1] and "is not used" not in said[1], said[1]
     assert "title" in said[1].split("its parameters are ")[1].split(", ")
     # Another request is told again.
     with interruption.serving(interruption.Scope()):
         pc_shape._say_no_parameter(ctx, impl, {"titel"})
     assert len(said) == 3
     assert not hasattr(output, "SAID_KEY")
+
+
+def test_no_parameter_is_said_of_another_package_s_script(tmp_path, monkeypatch):
+    """Q6: //own/named names //own/impl2's script for 'svg' and gives it a key of its own. impl2's declaration is its
+    defaults, not a list of what its script takes - and the script is handed the key - so nothing is said of it."""
+    from partcad import shape as pc_shape
+    from partcad_utils import interruption
+
+    (tmp_path / "partcad.yaml").write_text("name: //own\n", encoding="utf-8")
+    (tmp_path / "impl2").mkdir()
+    (tmp_path / "impl2" / "render_mine.py").write_text("", encoding="utf-8")
+    (tmp_path / "impl2" / "partcad.yaml").write_text(
+        "render:\n  svg:\n    path: render_mine.py\n    flavour: IMPL2\n", encoding="utf-8"
+    )
+    (tmp_path / "named").mkdir()
+    (tmp_path / "named" / "partcad.yaml").write_text(
+        "parts:\n  plate:\n    type: cadquery\n    path: plate.py\n"
+        "render:\n  svg: {package: //own/impl2, path: render_mine.py, mine: 1}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "named" / "plate.py").write_text("", encoding="utf-8")
+    ctx = pc.Context(str(tmp_path))
+    named = ctx.get_project("//own/named")
+    impl, _path = named.get_part("plate").output_getopts(ctx, "svg", project=named)
+    assert "mine" in impl.config[output.OWN_KEYS_KEY] and impl.config["mine"] == 1
+    said = []
+    monkeypatch.setattr(
+        pc_shape.pc_logging, "warning", lambda message, *args: said.append(message % args if args else message)
+    )
+    with interruption.serving(interruption.Scope()):
+        pc_shape._say_no_parameter(ctx, impl, {"mine", "viewport_origin"})
+    assert said == []
 
 
 def test_a_layer_naming_a_package_s_script_brings_nothing_else_of_that_package(ctx, tmp_path):

@@ -31,6 +31,33 @@ import build123d as b3d
 PROJECTION_KEY = "projection"
 PROJECTIONS = ("exact", "polygonal")
 
+
+def _begun():
+    """Say that an exact projection has begun, once a request, by making the file its request names.
+
+    PartCAD says what an exact projection is once it has run
+    'output.EXACT_SAID_AFTER' seconds, and counts them from here rather than
+    from when the sandbox started: a cold interpreter importing the CAD stack
+    passed five seconds before anything was projected (review Q7). The file is
+    named by the request ('output.PROJECTING_KEY', which 'wrapper_export' hands
+    over as 'wrapper_common.projecting'), and only where PartCAD can see it as it
+    appears; nothing names one elsewhere, and then this does nothing.
+    """
+    try:
+        import wrapper_common
+    except ImportError:
+        return
+    marker = getattr(wrapper_common, "projecting", None)
+    if not marker:
+        return
+    wrapper_common.projecting = None
+    try:
+        with open(marker, "w"):
+            pass
+    except OSError:
+        pass
+
+
 # Two points closer than this are the same point, as far as a drawn line goes.
 TOLERANCE = 1e-9
 
@@ -204,6 +231,7 @@ def _project_exact(shape, origin, up, look_at):
     # function with one contract, rather than one whose argument type depends on
     # a flag; the alternative is an 'AttributeError' a frame down, on the branch
     # that is taken less often.
+    _begun()
     if not hasattr(shape, "project_to_viewport"):
         carrier = b3d.Solid.make_box(1, 1, 1)
         carrier.wrapped = shape
@@ -335,6 +363,7 @@ def _project_exact_each(shapes, origin, up, look_at, hidden=False):
     from OCP.BRepLib import BRepLib
     from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape
 
+    _begun()
     algo = HLRBRep_Algo()
     for shape in shapes:
         algo.Add(shape)
@@ -439,6 +468,7 @@ def visible_and_hidden(shape, origin, up, look_at, reproducible=False, hidden=Tr
     out. Without 'hidden', the hidden edges are not asked for, and are '[]'.
     """
     if reproducible:
+        _begun()
         carrier = b3d.Solid.make_box(1, 1, 1)
         carrier.wrapped = shape
         seen, behind = carrier.project_to_viewport(viewport_origin=origin, viewport_up=up, look_at=look_at)

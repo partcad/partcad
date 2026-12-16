@@ -2,86 +2,103 @@
   "commands": {
     "export -P //own/none": {
       "exit": 0,
+      "said": [],
       "written": []
     },
     "export -e //own/none -t stl plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "exports/plate.stl"
       ]
     },
     "export -e //own/tune -t svg plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/plate.svg"
       ]
     },
     "export -t dxf plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "drawings/plate.dxf"
       ]
     },
     "export -t nosuchtype plate": {
       "exit": 2,
+      "said": [
+        "Error: Unknown output file type 'nosuchtype'. Known types: 3mf, asf, avi, brep, card, dxf, gltf, html, iges, jpeg, m4v, markdown, mkv, mov, mp4, obj, ogv, pdf, png, qt, readme, step, stl, svg, threejs, urdf, webm, wmv"
+      ],
       "written": []
     },
     "export -t step -a pair": {
       "exit": 0,
+      "said": [],
       "written": [
         "pair.step"
       ]
     },
     "export -t step plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "plate.step"
       ]
     },
     "export -t stl -O out plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "out/exports/plate.stl"
       ]
     },
     "export -t stl -a pair": {
       "exit": 0,
+      "said": [],
       "written": [
         "exports/pair.stl"
       ]
     },
     "export -t stl box": {
       "exit": 0,
+      "said": [],
       "written": [
         "exports/box.stl"
       ]
     },
     "export -t stl plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "exports/plate.stl"
       ]
     },
     "export -t svg -P //own/named plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "named/plate.svg"
       ]
     },
     "export -t svg box": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/box.svg"
       ]
     },
     "export -t svg plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/plate.svg"
       ]
     },
     "export plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "cards/plate.card.txt",
         "drawings/plate.dxf",
@@ -92,6 +109,7 @@
     },
     "render -P //own/named": {
       "exit": 0,
+      "said": [],
       "written": [
         "named/plate.drawing",
         "named/plate.sheet",
@@ -101,54 +119,84 @@
         "named/skxy.svg"
       ]
     },
+    "render -P //own/namedkey": {
+      "exit": 0,
+      "said": [],
+      "written": [
+        "namedkey/plate.sheet",
+        "namedkey/plate.svg"
+      ]
+    },
     "render -P //own/none": {
       "exit": 0,
+      "said": [],
       "written": []
     },
     "render -P //own/tune": {
       "exit": 0,
+      "said": [],
       "written": []
+    },
+    "render -e //own/impl -t svg --view top plate": {
+      "exit": 0,
+      "said": [],
+      "written": [
+        "pics/plate.svg"
+      ]
     },
     "render -e //own/impl -t svg -P //own/named plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "named/plate.svg"
       ]
     },
     "render -e //own/impl2 -t sheet -s skxy": {
       "exit": 1,
+      "said": [
+        "ERROR: Nothing is written for the sketch '//own:skxy': the file type 'sheet' is configured to exclude sketches",
+        "ERROR: Exiting with an error status because of: Nothing is written for the sketch '//own:skxy': the file type 'sheet' is configured to exclude sketches"
+      ],
       "written": []
     },
     "render -e //own/impl2 -t sheet plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "implout/plate.sheet.txt"
       ]
     },
     "render -e //own/impl2 -t svg plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/plate.mine.svg"
       ]
     },
     "render -e //own/none -t svg plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/plate.svg"
       ]
     },
     "render -e //own/nosuch -t svg plate": {
       "exit": 2,
+      "said": [
+        "Error: Options package //own/nosuch is not found"
+      ],
       "written": []
     },
     "render -e //own/tune -t svg plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/plate.svg"
       ]
     },
     "render -s skxy": {
       "exit": 0,
+      "said": [],
       "written": [
         "cards/skxy.card.txt",
         "exports/skxy.stl",
@@ -158,130 +206,184 @@
     },
     "render -t //own/impl2:sheet -s skxy": {
       "exit": 0,
+      "said": [],
       "written": [
         "implout/skxy.sheet.txt"
       ]
     },
     "render -t //own/impl2:sheet plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "implout/plate.sheet.txt"
       ]
     },
+    "render -t //own/impl2:svg --view top plate": {
+      "exit": 0,
+      "said": [],
+      "written": [
+        "pics/plate.mine.svg"
+      ]
+    },
     "render -t //own/impl2:svg plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/plate.mine.svg"
       ]
     },
     "render -t //own/nosuch:svg plate": {
       "exit": 2,
+      "said": [
+        "Error: The package implementing the 'svg' file type is not found: //own/nosuch. Is it imported by this workspace?"
+      ],
       "written": []
     },
     "render -t card -O out plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "out/cards/plate.card.txt"
       ]
     },
     "render -t card -s skxy": {
       "exit": 0,
+      "said": [],
       "written": [
         "cards/skxy.card.txt"
       ]
     },
     "render -t card plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "cards/plate.card.txt"
       ]
     },
     "render -t drawing -P //own/named plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "named/plate.drawing"
       ]
     },
     "render -t dxf -a pair": {
       "exit": 0,
+      "said": [],
       "written": [
         "drawings/pair.dxf"
       ]
     },
     "render -t dxf -s skxy": {
       "exit": 1,
+      "said": [
+        "ERROR: Nothing is written for the sketch '//own:skxy': the file type 'dxf' is configured to exclude sketches",
+        "ERROR: Exiting with an error status because of: Nothing is written for the sketch '//own:skxy': the file type 'dxf' is configured to exclude sketches"
+      ],
       "written": []
     },
     "render -t dxf plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "drawings/plate.dxf"
       ]
     },
     "render -t nosuchtype plate": {
       "exit": 2,
+      "said": [
+        "Error: Unknown output file type 'nosuchtype'. Known types: 3mf, asf, avi, brep, card, dxf, gltf, html, iges, jpeg, m4v, markdown, mkv, mov, mp4, obj, ogv, pdf, png, qt, readme, step, stl, svg, threejs, urdf, webm, wmv"
+      ],
       "written": []
     },
     "render -t sheet -P //own/named plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "named/plate.sheet"
       ]
     },
+    "render -t sheet -P //own/namedkey plate": {
+      "exit": 0,
+      "said": [],
+      "written": [
+        "namedkey/plate.sheet"
+      ]
+    },
     "render -t sheet -s -P //own/named skxy": {
       "exit": 0,
+      "said": [],
       "written": [
         "named/skxy.sheet"
       ]
     },
     "render -t svg -O out plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "out/pics/plate.svg"
       ]
     },
     "render -t svg -P //own/named plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "named/plate.svg"
       ]
     },
+    "render -t svg -P //own/namedkey plate": {
+      "exit": 0,
+      "said": [],
+      "written": [
+        "namedkey/plate.svg"
+      ]
+    },
     "render -t svg -P //own/none lone": {
       "exit": 0,
+      "said": [],
       "written": [
         "none/lone.svg"
       ]
     },
     "render -t svg -a pair": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/pair.svg"
       ]
     },
     "render -t svg -s skxy": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/skxy.svg"
       ]
     },
     "render -t svg box": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/box.svg"
       ]
     },
     "render -t svg nosuch": {
       "exit": 1,
+      "said": [
+        "ERROR: Object 'nosuch' not found in '//own'",
+        "Error: No shapes found to render. Please specify valid sketches, parts, or assemblies."
+      ],
       "written": []
     },
     "render -t svg plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "pics/plate.svg"
       ]
     },
     "render plate": {
       "exit": 0,
+      "said": [],
       "written": [
         "cards/plate.card.txt",
         "drawings/plate.dxf",
@@ -291,5 +393,5 @@
       ]
     }
   },
-  "recorded_from": "devel f134a41 (0.10.98)"
+  "recorded_from": "f134a41 (0.10.98)"
 }

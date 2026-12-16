@@ -1022,9 +1022,15 @@ else of the command line's options.
   million and a minute; A3 at 719 dpi, the most it now takes, is 23 s). A parameter the sheet has none of is said,
   with what it takes. A PNG says its resolution in a `pHYs` chunk.
 - **It says what it is doing**: the first render in a fresh state directory, which installs into the sandbox for a
-  minute, says so as each install starts (`RuntimePython.install_window`), and an exact drawing says what it is once it
-  has run five seconds, once a request (`output.EXACT_SAID_AFTER`; review P6: a line per object and file type was noise
-  where each took a second).
+  minute, says so - one line when a sandbox or a layer is made and one for each set of packages installed together,
+  naming them (`PythonRuntime.installing`; review Q7: a line per package was fifteen on a fresh state directory) - and
+  an exact drawing of a part or an assembly says what it is once its projection has run five seconds, once a request
+  (`output.EXACT_SAID_AFTER`; review P6: a line per object and file type was noise where each took a second). The five
+  seconds are counted from when the projection begins, which the sandbox says by making a hidden file beside the one
+  it writes (`output.PROJECTING_KEY`, `projection._begun`; review Q7: counted from the sandbox's start, a cold
+  interpreter importing the CAD stack passed them first); a sandbox that is sent its files, where nothing it makes is
+  seen until it ends, counts them from its start, as before. A sketch is never said to be projecting: drawn from its
+  own curves, it has no hidden lines to wait for.
   It does not report `PROGRESS` while it draws, and that is open rather than decided: a script in a sandbox says
   nothing to PartCAD until it ends, in any of the four sandboxes (a local one's standard error is read when it exits,
   and a container's service answers once per command), so a fraction would be a guess. A channel for it is a change
@@ -1285,11 +1291,18 @@ assemblies:
   takes none of that package's `exclude`, and `-e <package>` takes its exclude as a layer's, both as devel did
   (review P3); every spelling of a type is held to the verb as the package it names implements it, so that under `pc
   design render` each says what its shim says, and why (review P4). "Is no parameter of" is said by PartCAD itself
-  (`shape._say_no_parameter`), once a request, of a key written for the script that runs - in a layer naming it, or
-  on the command line - that the implementing package declares for no type running that script; nothing is handed to
-  the script for it (review P5, which took back M4's `__said__`). `tests/partcad_cli/unit/test_shims_golden.py`
-  holds `pc render` and `pc export` to what devel f134a41 wrote for 49 commands over one workspace, by exit code and
-  the paths written (review P11). `cae:` and `cam:` keep every layer, as they always did.
+  (`shape._say_no_parameter`, review P5, which took back M4's `__said__`), once a request, and only of a `//builtin`
+  package's script: of a key written in a package's or an object's layer naming that script that `//builtin`
+  declares for no type running it. Never of an option on the command line - which options a type reads is what the
+  `reads:` warning says - and never of another package's script, whose parameters PartCAD does not know; and never
+  "is not used", since the key is handed to the script all the same (review Q6: under the shims, nine rows of a
+  package naming `//own/impl2`'s script with a key of its own, and `--view` on another package's `svg`, said what
+  devel never did). `tests/partcad_cli/unit/test_shims_golden.py` holds `pc render` and `pc export` to what devel
+  f134a41 did for 54 commands over one workspace: the exit code, the paths written, and every warning and error said,
+  normalised (review P11; the warnings since review Q16, with rows of a key given to another package's script and of
+  `--view` on it, which the table before Q6's correction fails). `--record` writes what it was recorded from, the
+  checkout's commit and version, into the table, and a test holds the file's name to it. `cae:` and `cam:` keep every
+  layer, as they always did.
 - **`//builtin/render` declares all three**: `render:`, `cae: render:` and `simulation: render:`, each naming the
   same scripts with that subject's defaults (lines on white at 512 for a part; unlit with a legend for a result;
   shaded at HD for a run).
@@ -1720,7 +1733,10 @@ Each is a requirement and the scenario that pins it.
 2. **No `-t` writes the verb's declared types.** In a package declaring `export: step:` and `render: png:`,
    `pc design export` writes the STEP files only, `pc design render` the PNGs and documents only, `pc render` both.
 3. **The shims are invisible and identical.** `pc --help` lists none of `render`, `export` and `cam`; each sends the
-   request it sends today, and says nothing more than it says today.
+   request it sends today, and says nothing more than it says today - with one exception, and it is few lines: what
+   announces a wait is said under every command, the shims included, because it is about the machine rather than the
+   command (review Q7). That is a sandbox being made, a set of packages being installed into it, and an exact
+   projection that has run five seconds; each once.
 4. **A type that is both.** `pc design export -t dxf -s :outline`, read back as a sketch, has the layers it had.
    `pc design render -t dxf -s :outline` has one layer, no metadata, and the credit line.
 5. **A render does not run the producer.** After `pc qual sim render -t webm :rover`, the same command with

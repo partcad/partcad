@@ -8,6 +8,7 @@
 
 import asyncio
 import contextlib
+import contextvars
 import copy
 import hashlib
 import os
@@ -202,6 +203,12 @@ PIP_CONSTRAINTS = [
 # up on. It bounds the client's wait and nothing else: the install itself is
 # deliberately unbounded (see 'run_async_onced').
 INSTALL_WINDOW_SECONDS = 1800.0
+
+# Whether the install running in this context is one of a set said already, in
+# one line, by 'PythonRuntime.installing' -- so that its own window says nothing.
+# A context variable rather than an attribute: two requests of one daemon install
+# into one runtime at once, each in a task (or thread) of its own.
+_INSTALLS_SAID = contextvars.ContextVar("partcad_installs_said", default=False)
 
 
 # pip treats an already-recorded distribution as satisfied and leaves its files
@@ -593,6 +600,16 @@ class PythonRuntime(runtime.Runtime):
     def provision_layer_onced_locked(self, session) -> None:
         """Build a session's layer if need be, link it to the base and install what it adds."""
         path = session["path"]
+        with self.installing(session["missing"], path, made=self.layer_made(path)):
+            self.provision_layer_onced_locked_said(session)
+
+    def layer_made(self, path):
+        """What 'installing' says is made for a layer at 'path': the layer, if it is not there yet."""
+        return None if os.path.exists(path) else "the layer " + path
+
+    def provision_layer_onced_locked_said(self, session) -> None:
+        """provision_layer_onced_locked(), once what it does has been said."""
+        path = session["path"]
         created = not os.path.exists(path)
         if created:
             with (
@@ -617,6 +634,12 @@ class PythonRuntime(runtime.Runtime):
 
     async def provision_layer_async_onced_locked(self, session) -> None:
         """The asynchronous twin of provision_layer_onced_locked()."""
+        path = session["path"]
+        with self.installing(session["missing"], path, made=self.layer_made(path)):
+            await self.provision_layer_async_onced_locked_said(session)
+
+    async def provision_layer_async_onced_locked_said(self, session) -> None:
+        """The asynchronous twin of provision_layer_onced_locked_said()."""
         path = session["path"]
         created = not os.path.exists(path)
         if created:
@@ -728,7 +751,7 @@ class PythonRuntime(runtime.Runtime):
         if self.provisioned:
             return
         with self.sync_lock(write=True):
-            with self.sync_lock_install():
+            with self.sync_lock_install(), self.installing(self.base_set(), self.path):
                 self.ensure_zstd_onced_locked()
                 # Asked of the guards every time rather than only of a sandbox
                 # directory that did not exist yet: each is a stat() once it is
@@ -750,16 +773,22 @@ class PythonRuntime(runtime.Runtime):
             return
         async with self.async_lock(write=True):
             async with self.async_lock_install():
-                await self.ensure_zstd_onced_locked_async()
-                # See the note beside the same lines in 'once'.
-                for requirement in self.sandbox_base_requirements(self.version):
-                    await self.ensure_async_onced_locked(requirement)
+                with self.installing(self.base_set(), self.path):
+                    await self.ensure_zstd_onced_locked_async()
+                    # See the note beside the same lines in 'once'.
+                    for requirement in self.sandbox_base_requirements(self.version):
+                        await self.ensure_async_onced_locked(requirement)
                 self.initialized = True
         self.provisioned = True
 
     # What this kind of sandbox holds beyond 'base_requirements', installed with
     # it. Nothing, unless the sandbox runs in one of PartCAD's own containers.
     EXTRA_BASE_REQUIREMENTS = ()
+
+    def base_set(self) -> list:
+        """Everything 'once' installs into the sandbox's own environment, in the order it does."""
+        zstd = sandbox_versions.zstd_requirement(self.interpreter_version())
+        return ([zstd] if zstd else []) + list(self.sandbox_base_requirements(self.version))
 
     def sandbox_base_requirements(self, version: str) -> list:
         """'base_requirements', and what this kind of sandbox adds to it (EXTRA_BASE_REQUIREMENTS).
@@ -1128,15 +1157,65 @@ class PythonRuntime(runtime.Runtime):
         item = get_local_partcad_pkg(python_package) if python_package == "partcad" else python_package
         return item if path is None else item + " in " + path
 
+    def say_wait(self, what) -> None:
+        """Say that this sandbox is about to be made or added to: a wait the user should know the reason for.
+
+        A sandbox made or added to is a minute or more of 'pip' saying nothing,
+        which under '--no-ansi' was a minute of nothing at all before the first
+        render in a fresh state directory. So it is said -- under every command,
+        the old names' shims included, since it is a wait and not a result --
+        but once for what is made and once for each set of packages installed
+        together, naming them, and never once per package (review Q7: fifteen
+        lines on a fresh state directory). Inside 'installing' a set has been
+        said already, and nothing more is.
+        """
+        if _INSTALLS_SAID.get():
+            return
+        pc_logging.info("Python %s sandbox: %s, once; later runs use what it installs" % (self.version, what))
+
     def install_window(self, item, reason):
         """The wait a client allows while this sandbox installs ``item`` (see INSTALL_WINDOW_SECONDS).
 
-        Said as it starts, too: a sandbox made or added to is a minute or more
-        of 'pip' saying nothing, which under '--no-ansi' was a minute of
-        nothing at all before the first render in a fresh state directory.
+        Said as it starts, too, unless it is part of a set of installs said
+        already (see 'say_wait').
         """
-        pc_logging.info("Python %s sandbox: %s, once; later runs use what it installs" % (self.version, reason))
+        self.say_wait(reason)
         return pc_logging.Timeout(INSTALL_WINDOW_SECONDS, self.version, item, reason=reason)
+
+    def missing_of(self, requirements, path) -> list:
+        """Those of ``requirements`` that 'path' does not hold yet, as they will be installed."""
+        missing = []
+        for requirement in requirements:
+            requirement = self.reconcile_requirement(requirement)
+            if requirement in missing:
+                continue
+            if not self.installed_onced(requirement, path, needs_reassert(path, requirement)):
+                missing.append(requirement)
+        return missing
+
+    @contextlib.contextmanager
+    def installing(self, requirements, path, made=None):
+        """Say once what a set of installs into 'path' is about to install, and nothing per package inside it.
+
+        ``made`` is what is created before them, if anything (a layer), said in
+        the same line. Nothing is said when nothing is missing and nothing is made.
+        """
+        missing = self.missing_of(requirements, path)
+        if missing or made:
+            what = []
+            if made:
+                what.append("creating " + made)
+            if missing:
+                what.append(
+                    "installing %s into %s"
+                    % (", ".join(self.install_label(requirement, None) for requirement in missing), path)
+                )
+            self.say_wait(" and ".join(what))
+        token = _INSTALLS_SAID.set(True)
+        try:
+            yield missing
+        finally:
+            _INSTALLS_SAID.reset(token)
 
     def pip_install_command(self, python_package, force):
         return [
@@ -1265,21 +1344,33 @@ class PythonRuntime(runtime.Runtime):
         else:
             await self.install_async_onced_locked(python_package, path, force)
 
+    def installing_unless_layered(self, requirements, session):
+        """'installing' for a set installed into the sandbox's own environment; nothing for one a layer takes.
+
+        With a session nothing is installed here: what is missing is asked of
+        the session, and its layer says what it installs when it is provisioned.
+        """
+        if session:
+            return contextlib.nullcontext()
+        return self.installing(requirements, self.path)
+
     async def prepare_for_package(self, project, session=None):
         await self.once_async()
 
-        for dep in package_requirements(project):
-            # Use local partcad package instead of the deployed one (specifically intended to be used during testing)
-            if dep == "partcad":
-                dep = get_local_partcad_pkg(dep)
-            await self.ensure_async_onced(dep, session=session)
+        # Use local partcad package instead of the deployed one (specifically intended to be used during testing)
+        deps = [get_local_partcad_pkg(dep) if dep == "partcad" else dep for dep in package_requirements(project)]
+        with self.installing_unless_layered(deps, session):
+            for dep in deps:
+                await self.ensure_async_onced(dep, session=session)
 
     async def prepare_for_shape(self, config, session=None):
         await self.once_async()
 
         # Install dependencies of this part
-        for req in shape_requirements(config):
-            await self.ensure_async_onced(req, session)
+        reqs = list(shape_requirements(config))
+        with self.installing_unless_layered(reqs, session):
+            for req in reqs:
+                await self.ensure_async_onced(req, session)
 
     def get_venv_python_path(self, session=None, path=None):
         use_venv = False

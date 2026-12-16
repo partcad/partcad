@@ -38,6 +38,11 @@ _answer_framed = False
 # argument they follow: see 'adopt_paths()'. Twins of 'partcad.request_paths'
 # KEY and ARGUMENT.
 PATHS_KEY = "__paths__"
+
+# The file an exact projection of the file being written makes as it begins, if
+# its request names one: set by 'wrapper_export.run' for each file, made and
+# cleared by 'projection._begun'.
+projecting = None
 PATHS_ARGUMENT = "--request-paths"
 
 # Each path the request carried that is somewhere else here, as '(here, there)':

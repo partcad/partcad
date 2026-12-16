@@ -913,7 +913,27 @@ PROJECTION_WINDOW_SECONDS = 3600.0
 
 # How long an exact projection runs before PartCAD says that it is one, and what
 # it costs (review P6): most take a second, and a line for each was noise.
+# Counted from when the projection itself begins, which the sandbox says by
+# making the file the request names under PROJECTING_KEY (review Q7: counted
+# from the sandbox's start, a cold interpreter importing the CAD stack passed
+# it before anything was projected) - where PartCAD can see that file appear,
+# which is a sandbox sharing its files. One that is sent them is counted from
+# its start, as before: what it makes comes back when it ends.
 EXACT_SAID_AFTER = 5.0
+
+# The request's key naming the file an exact projection makes as it begins
+# ('projection._begun'): beside the file it is writing, hidden, and removed
+# when the run ends.
+PROJECTING_KEY = "projecting"
+
+# How often PartCAD looks for that file while the run goes on.
+PROJECTING_POLL = 0.25
+
+
+def projecting_marker(path) -> str:
+    """The file an exact projection writing 'path' makes as it begins: hidden, beside it."""
+    return os.path.join(os.path.dirname(str(path)), "." + os.path.basename(str(path)) + ".projecting")
+
 
 # The built-in scripts whose picture or drawing is a hidden-line projection: the
 # two of '//builtin/render' that draw it, the two rasters made of its SVG, and

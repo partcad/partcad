@@ -391,14 +391,12 @@ def _file_types(names) -> str:
 def _exact_projection(kind: str, outputs) -> str:
     """What an exact projection of an object of 'kind' is, and what it costs, said once (review M8).
 
-    A sketch is projected from its own curves, with nothing behind anything:
-    it has no hidden lines and takes no longer. A part and an assembly have
-    theirs worked out from the model's surfaces, which only an assembly turns
-    into minutes.
+    A part and an assembly have their hidden lines worked out from the model's
+    surfaces, which only an assembly turns into minutes. A sketch is never said
+    to be projected at all ('_say_exact_later'): it is drawn from its own
+    curves, has no hidden lines to wait for, and takes no longer (review Q7).
     """
     files = _file_types(output_.impl.format_name for output_ in outputs)
-    if kind == "sketch":
-        return "projecting %s exactly, from the sketch's own curves" % files
     said = "projecting %s exactly, with the hidden lines worked out from the %s's surfaces" % (files, kind or "object")
     if kind == "assembly":
         said += ": minutes rather than seconds for an assembly"
@@ -409,24 +407,34 @@ def _exact_projection(kind: str, outputs) -> str:
 _TOLD_EXACT = weakref.WeakKeyDictionary()
 
 
-def _say_exact_later(shape, exact):
-    """Say what an exact projection of 'shape' is, if it is still running 'output.EXACT_SAID_AFTER' seconds from now.
+def _say_exact_later(shape, exact, markers=()):
+    """Say what an exact projection of 'shape' is, if it is still running 'output.EXACT_SAID_AFTER' seconds in.
 
-    A timer of the running loop, cancelled when the run ends: what it says goes
-    to whoever the request's context forwards to, as the run's own logs do.
-    Once a request - the first projection to run past the time says it - and,
-    outside a request, once a run.
+    In seconds from when the projection begins: from when the first of
+    'markers' appears ('output.PROJECTING_KEY'), where there are any, and from
+    now where there are none (a sandbox that is sent its files, where nothing it
+    makes is seen before it ends). A task of the running loop, cancelled when
+    the run ends: what it says goes to whoever the request's context forwards
+    to, as the run's own logs do. Once a request - the first projection to run
+    past the time says it - and, outside a request, once a run. Never of a
+    sketch, which has no hidden lines to wait for: None then, and nothing to
+    cancel.
     """
+    if shape.kind == "sketch":
+        return None
     scope = interruption.current()
 
-    def say():
+    async def say():
+        while markers and not any(os.path.exists(marker) for marker in markers):
+            await asyncio.sleep(output.PROJECTING_POLL)
+        await asyncio.sleep(output.EXACT_SAID_AFTER)
         if scope is not None:
             if _TOLD_EXACT.get(scope):
                 return
             _TOLD_EXACT[scope] = True
         pc_logging.info("%s:%s: %s" % (shape.project_name, shape.name, _exact_projection(shape.kind, exact)))
 
-    return asyncio.get_running_loop().call_later(output.EXACT_SAID_AFTER, say)
+    return asyncio.get_running_loop().create_task(say())
 
 
 def _storable_answer(result: dict):
@@ -914,19 +922,23 @@ _HANDED_EVERY_SCRIPT = frozenset(
 
 
 def _say_no_parameter(ctx, impl, keys) -> None:
-    """Warn of each of 'keys' that the package implementing 'impl' does not declare for the type: "is no parameter of".
+    """Warn of each of 'keys' that PartCAD's own script for the type does not declare: "is no parameter of".
 
-    'keys' are those written for the script that runs - in a layer naming it,
-    or on the command line - and not a default another package's layer gives a
-    type of the same name (//builtin/render's 'flatten' for its 'svg'), nor a
-    caller's tuning of that name for whatever runs it (review M4). What the
-    script takes is what its own package declares for the type - or, for a type
-    of another name that runs it, for every type it declares with that script.
-    Said by PartCAD, once a request; nothing is handed to the script for it
-    (review P5: review M4 had handed it the names, '__said__').
+    Only of a '//builtin' package's script, whose parameters PartCAD knows -
+    never of another package's, whose declaration is its defaults and no list
+    of what its script takes (review Q6 of stage 8 part A: P5's wording said it
+    of a package naming another package's script, which takes the key). And only
+    of 'keys' written in a package's or an object's layer that names the script
+    ('output.OWN_KEYS_KEY') - never of a command-line option, which is the
+    'reads:' warning's to say ('pc design render -t //builtin/draft:pdf --view
+    top' says "'pdf' reads no '--view'", and nothing of 'viewport_origin'). The
+    key is handed over all the same, as on devel; this says it means nothing
+    to the script, once a request.
     """
     key = output.implementation_key(ctx, impl.config)
-    project = ctx.get_project(key[0]) if key and key[0] else None
+    if not key or key[0] not in output.BUILTIN_PATHS:
+        return
+    project = ctx.get_project(key[0])
     if project is None:
         return
     declared = set()
@@ -962,7 +974,7 @@ def _say_no_parameter(ctx, impl, keys) -> None:
             continue
         told.add((typed, name))
         pc_logging.warning(
-            "'%s' is no parameter of '%s', and is not used; its parameters are %s"
+            "'%s' is no parameter of '%s' - its parameters are %s"
             % (name, typed, ", ".join(parameters) if parameters else "none")
         )
 
@@ -3085,9 +3097,9 @@ class Shape(ShapeConfiguration):
         given = {key: value for key, value in kwargs.items() if value is not None}
         own = impl.config.get(output.OWN_KEYS_KEY)
         if isinstance(own, list):
-            # Said here, of what was written for the script - a layer naming it,
-            # or the command line - and not handed to it (review P5).
-            _say_no_parameter(ctx, impl, set(own) | {str(key) for key in given})
+            # Said here, of what a layer naming the script wrote for it - never
+            # of the command line, which the 'reads:' warning answers (review Q6).
+            _say_no_parameter(ctx, impl, set(own))
         # And a picture's 'size' given for this run ('--size', which says both
         # sides) wins over the 'width' and 'height' a configuration states, which
         # a renderer reads as overriding each side of 'size' - a package's own
@@ -3454,6 +3466,23 @@ class Shape(ShapeConfiguration):
             # assembly, so the client is told how long to wait, and why
             # ('output.PROJECTION_WINDOW_SECONDS'); any other run is nothing.
             exact = [output_ for output_ in outputs if output.projects_exactly(output_.impl, output_.request)]
+            # Where each exact projection says it has begun, so that the line
+            # below is counted from there: a file beside the one it writes,
+            # which PartCAD sees appear wherever the sandbox shares its files
+            # with it - not one that is sent them, and never a container's (no
+            # exact projection is). Not for a sketch, of which nothing is said.
+            markers = []
+            for output_ in outputs:
+                output_.request.pop(output.PROJECTING_KEY, None)
+            if exact and self.kind != "sketch" and not container and not getattr(runtime, "EXCHANGES_FILES", False):
+                for output_ in exact:
+                    marker = output.projecting_marker(output_.path)
+                    # One a run that was killed left behind would be taken for
+                    # this run's projection beginning before it had.
+                    with contextlib.suppress(OSError):
+                        os.unlink(marker)
+                    output_.request[output.PROJECTING_KEY] = marker
+                    markers.append(marker)
             window = pc_logging.Timeout(
                 output.PROJECTION_WINDOW_SECONDS if exact else None,
                 self.project_name,
@@ -3478,7 +3507,7 @@ class Shape(ShapeConfiguration):
             # line for every object and file type was noise where each took a
             # second, and minutes of nothing are what it is for. Under
             # '--no-ansi' too; of what the object is, as review M8 had it.
-            told = _say_exact_later(self, exact) if exact else None
+            told = _say_exact_later(self, exact, markers) if exact else None
             try:
                 with window:
                     exitcode, response_serialized, errors = await interruption.interruptible(
@@ -3487,6 +3516,10 @@ class Shape(ShapeConfiguration):
             finally:
                 if told is not None:
                     told.cancel()
+                # Gone before anything reads what was written beside them.
+                for marker in markers:
+                    with contextlib.suppress(OSError):
+                        os.unlink(marker)
             if exitcode != 0 and len(errors) == 0:
                 # Which files it was writing, by name: its command line said so
                 # once, and is no longer said (review N3).

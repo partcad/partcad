@@ -13,9 +13,14 @@ its verb (P2), a '<package>:<type>' applying that package's exclude (P3) - and
 each was found by hand. This holds them to a table instead.
 
 The table is what devel f134a41 did with each command over the workspace in
-'tests/partcad_cli/golden_shims/workspace': its exit code and the files it
-wrote, by their paths relative to the workspace - not their bytes, which a
-release that draws better is free to change. The workspace has parts, a sketch
+'tests/partcad_cli/golden_shims/workspace': its exit code, the files it wrote,
+by their paths relative to the workspace - not their bytes, which a release
+that draws better is free to change - and every warning and error it said,
+normalised ('_said'; review Q16: a warning the branch says and devel did not,
+like Q6's "is no parameter of", passed a table of files alone). What a sandbox
+says as it installs is not among them: which command first needs a package is
+a question of the order the table runs in, and the machine's pip, not of the
+command (specification 3 lets a wait be said under a shim, too). The workspace has parts, a sketch
 and an assembly; 'render:' and 'export:' with a prefix, an exclude, a size,
 'reproducible' and a type of its own with its own script; and packages that
 implement a type, tune one, name another package's script, and declare none.
@@ -24,6 +29,9 @@ To record it again, from a checkout of devel:
 
     python tests/partcad_cli/unit/test_shims_golden.py --record <devel>/src \\
         tests/partcad_cli/golden_shims/devel-f134a41.json
+
+which writes what it was recorded from, the checkout's commit and version, into
+the table itself ('recorded_from'), and a test holds the file's name to it.
 
 Every command runs in the 'none' Python sandbox - the interpreter PartCAD runs
 on - so that a fresh state directory does not build a CAD sandbox from nothing;
@@ -37,6 +45,7 @@ Where the branch writes a file devel did not, on purpose, the entry is in
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -58,6 +67,13 @@ COMMANDS = [
     "render -P //own/named",
     "render -e //own/impl -t svg -P //own/named plate",
     "export -t svg -P //own/named plate",
+    # Q6: a key of the layer's own, given to another package's script, is handed
+    # over and said nothing of; nor is a camera given on the command line.
+    "render -t svg -P //own/namedkey plate",
+    "render -t sheet -P //own/namedkey plate",
+    "render -P //own/namedkey",
+    "render -e //own/impl -t svg --view top plate",
+    "render -t //own/impl2:svg --view top plate",
     # P2: a package that only tunes a type decides nothing.
     "export -e //own/tune -t svg plate",
     "export -t svg plate",
@@ -136,6 +152,62 @@ def _pc(src, workspace, state, args, timeout=600):
     return completed.returncode, completed.stdout + completed.stderr
 
 
+# A line of the log under '--no-ansi': the time it was said, its level, the logger.
+_LOGGED = re.compile(r"^(?:\S+Z )?(WARNING|ERROR|CRITICAL):(?:partcad[\w.]*:)?(.*)$")
+
+# What a sandbox says as it installs, which the table leaves out (see the module's
+# docstring): pip's standard error quoted, and an install into a sandbox's base.
+_INSTALLING = ("-m pip install", "sandbox's own environment after it was provisioned")
+
+
+def _said(output, replacements):
+    """The warnings and errors in what a command said, as the table holds them.
+
+    A logged one by its level and text, without the time; a usage error, which
+    click draws in a box as wide as the terminal, as one line; and every path
+    of the run's own (the workspace, the state directory, the sources) and
+    every duration in seconds by a name, so that the line is the same on any
+    machine and in any temporary directory.
+    """
+    said = []
+    box = None
+    for raw in output.splitlines():
+        line = raw.strip()
+        if box is not None:
+            if line.startswith("\u2570"):
+                said.append("Error: " + " ".join(" ".join(box).split()))
+                box = None
+            else:
+                box.append(line.strip("\u2502 "))
+            continue
+        if line.startswith("\u256d") and "Error" in line:
+            box = []
+            continue
+        logged = _LOGGED.match(line)
+        if logged:
+            said.append("%s: %s" % (logged.group(1), logged.group(2).strip()))
+        elif line.startswith("Error:"):
+            said.append(" ".join(line.split()))
+    normalised = []
+    for text in said:
+        if any(installing in text for installing in _INSTALLING):
+            continue
+        for here, name in replacements:
+            text = text.replace(here, name)
+        normalised.append(re.sub(r"\b\d+(?:\.\d+)?s\b", "<seconds>", text))
+    return normalised
+
+
+def _recorded_from(src):
+    """What a table is recorded from: the commit of the checkout 'src' is in, and the version in it."""
+    commit = subprocess.run(
+        ["git", "-C", src, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    with open(os.path.join(src, "partcad", "__init__.py"), encoding="utf-8") as f:
+        version = re.search(r'__version__[^=]*=\s*"([^"]+)"', f.read()).group(1)
+    return "%s (%s)" % (commit, version)
+
+
 def _files(root):
     found = set()
     for where, _dirs, names in os.walk(root):
@@ -154,10 +226,27 @@ class Workspace:
         shutil.copytree(WORKSPACE, self.root)
         os.makedirs(self.state, exist_ok=True)
         self.template = _files(self.root)
+        # Provisioned before anything is asked of it, as far as one command
+        # does: what is installed, and said, as a sandbox is made is nobody's.
+        _pc(self.src, self.root, self.state, ["render", "-t", "svg", "plate"])
+        self.clean()
 
     def run(self, command):
-        """'{"exit", "written"}' of 'command', and what it wrote taken away again, so that the next starts clean."""
+        """'{"exit", "written", "said"}' of 'command', and what it wrote taken away again, so that the next starts clean."""
         code, said = _pc(self.src, self.root, self.state, command.split())
+        written = self.clean()
+        replacements = [
+            (os.path.realpath(self.root), "<workspace>"),
+            (self.root, "<workspace>"),
+            (os.path.realpath(self.state), "<state>"),
+            (self.state, "<state>"),
+            (os.path.realpath(self.src), "<src>"),
+            (self.src, "<src>"),
+        ]
+        return {"exit": code, "written": written, "said": _said(said, replacements)}, said
+
+    def clean(self):
+        """Take away what a command wrote: its paths, relative to the workspace."""
         written = sorted(_files(self.root) - self.template)
         for relative in written:
             os.remove(os.path.join(self.root, relative))
@@ -169,7 +258,7 @@ class Workspace:
                 and not any(t.startswith(relative + "/") for t in self.template)
             ):
                 os.rmdir(where)
-        return {"exit": code, "written": written}, said
+        return written
 
     def close(self):
         _pc(self.src, self.root, self.state, ["daemon", "stop"], timeout=120)
@@ -186,7 +275,7 @@ def record(src, out, where):
     finally:
         workspace.close()
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"recorded_from": src, "commands": table}, f, indent=2, sort_keys=True)
+        json.dump({"recorded_from": _recorded_from(src), "commands": table}, f, indent=2, sort_keys=True)
         f.write("\n")
 
 
@@ -209,6 +298,36 @@ def test_the_table_holds_every_command_and_at_least_forty():
     table = _table()
     assert len(COMMANDS) >= 40 and len(set(COMMANDS)) == len(COMMANDS)
     assert sorted(table) == sorted(COMMANDS)
+    assert all(sorted(entry) == ["exit", "said", "written"] for entry in table.values())
+
+
+def test_the_table_says_what_it_was_recorded_from_and_is_named_after_it():
+    """Written by '--record' from the checkout itself (Q16), never by hand: a commit and a version."""
+    with open(TABLE, encoding="utf-8") as f:
+        recorded_from = json.load(f)["recorded_from"]
+    commit, version = re.fullmatch(r"([0-9a-f]{7}) \((\d+\.\d+\.\d+)\)", recorded_from).groups()
+    assert os.path.basename(TABLE) == "devel-%s.json" % commit
+
+
+def test_what_is_said_is_normalised_to_hold_on_any_machine():
+    output = "\n".join(
+        [
+            "2026-12-16T15:55:43.318Z WARNING:partcad:'/w/own/plate.svg' took 1.25s, in /w/state/x",
+            "2026-12-16T15:55:43.318Z INFO:partcad:not a warning",
+            "2026-12-16T15:55:43.400Z WARNING:partcad:'python -m pip install x' wrote to its standard error: root",
+            "ERROR:partcad:no time on this one",
+            " Usage: pc render [OPTIONS] [OBJECT]",
+            "\u256d\u2500 Error \u2500\u2500\u256e",
+            "\u2502 Unknown output file type 'x'. Known     \u2502",
+            "\u2502 types: svg                              \u2502",
+            "\u2570\u2500\u2500\u256f",
+        ]
+    )
+    assert _said(output, [("/w/own", "<workspace>"), ("/w/state", "<state>")]) == [
+        "WARNING: '<workspace>/plate.svg' took <seconds>, in <state>/x",
+        "ERROR: no time on this one",
+        "Error: Unknown output file type 'x'. Known types: svg",
+    ]
 
 
 @pytest.mark.cad

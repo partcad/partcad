@@ -56,6 +56,7 @@ from projection import (  # noqa: E402,F401
     PROJECTIONS,
     TOLERANCE,
     WRITTEN_AS_IS,
+    _begun,
     _deflection,
     _hidden_of,
     _project_exact,
@@ -748,6 +749,7 @@ def project_with_hidden(whole, groups, origin, up, look_at, reproducible=False):
         carrier = b3d.Solid.make_box(1, 1, 1)
         carrier.wrapped = whole
         if reproducible:
+            _begun()
             visible, behind = carrier.project_to_viewport(viewport_origin=origin, viewport_up=up, look_at=look_at)
             return [(groups[0][0], drawable(visible))], list(behind)
         projected, behind = _project_polygonal_each(whole, [whole], origin, up, look_at, hidden=True)

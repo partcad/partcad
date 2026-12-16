@@ -327,6 +327,11 @@ RESULT_KEY = "result"
 TESSELLATION_NAME = "TESSELLATION"
 
 
+# The request's key naming the file an exact projection makes as it begins: the
+# same key as 'output.PROJECTING_KEY', which this cannot import.
+PROJECTING_KEY = "projecting"
+
+
 def properties_index(request):
     """Full name -> what that shape reports about itself, over the whole request.
 
@@ -602,6 +607,10 @@ def run(script, path, request, shared=None, decoded=None):
             for record in request.get("boundary") or []:
                 record.pop("sketch", None)
             prepared = ["The ports could not be turned into surfaces: %s" % wrapper_common.exception_to_str(e)]
+    # Where an exact projection says it has begun ('projection._begun'), for
+    # this file and no other: several written together each name their own, or
+    # none.
+    wrapper_common.projecting = request.get(PROJECTING_KEY)
     if script is None:
         result = _failed(Exception("No implementation script was passed to the export wrapper"))
     else:

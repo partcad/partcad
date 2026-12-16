@@ -211,6 +211,45 @@ def test_an_exact_projection_opens_a_window_the_client_waits_in_and_a_fast_one_n
 
 
 @pytest.mark.cad
+@pytest.mark.slow
+def test_a_real_exact_projection_makes_its_marker_and_leaves_none_behind(washer, monkeypatch):
+    """Q7 (a), end to end: the marker appears while the sandbox projects, and is gone once the file is written."""
+    from partcad import shape as shape_module
+
+    context, part, tmp_path = washer
+    config = pc.UserConfig()
+    config.cache_bypass = True
+    context = pc.Context(str(tmp_path), user_config=config)
+    washer = (context, context.get_part("//:washer"), tmp_path)
+    seen = []
+    say = shape_module._say_exact_later
+
+    def watching(shape, exact, markers=()):
+        async def watch():
+            while True:
+                seen.extend(marker for marker in markers if os.path.exists(marker) and marker not in seen)
+                await asyncio.sleep(0.01)
+
+        task = asyncio.get_running_loop().create_task(watch())
+        told = say(shape, exact, markers)
+
+        class Both:
+            def cancel(self):
+                task.cancel()
+                if told is not None:
+                    told.cancel()
+
+        return Both()
+
+    monkeypatch.setattr(shape_module, "_say_exact_later", watching)
+    path = _export(washer, "dxf")
+
+    assert seen == [output.projecting_marker(path)]
+    assert os.path.exists(path) and not os.path.exists(seen[0])
+    assert not [name for name in os.listdir(tmp_path) if name.endswith(".projecting")]
+
+
+@pytest.mark.cad
 @pytest.mark.parametrize("format_name", ["svg", "dxf"])
 @pytest.mark.parametrize("origin, up", [((0, 0, 100), [0.0, 1.0, 0.0]), ((0, 0, -100), [0.0, -1.0, 0.0])])
 def test_a_part_seen_from_straight_above_or_below_is_drawn_as_the_top_or_bottom_view(tmp_path, format_name, origin, up):
@@ -292,19 +331,137 @@ def test_without_a_size_for_the_run_the_package_s_sides_are_what_is_drawn(tmp_pa
             "projecting the 'dxf' and 'svg' files exactly, with the hidden lines worked out from the "
             "assembly's surfaces: minutes rather than seconds for an assembly",
         ),
-        ("sketch", ["drawing"], "projecting the 'drawing' file exactly, from the sketch's own curves"),
+        (
+            "part",
+            ["drawing"],
+            "projecting the 'drawing' file exactly, with the hidden lines worked out from the part's surfaces",
+        ),
     ],
 )
 def test_an_exact_projection_is_said_once_of_what_the_object_is(kind, types, said):
-    """A type called 'drawing' is not 'drawing drawing'; a sketch has no hidden lines; only an assembly takes minutes (M8)."""
+    """A type called 'drawing' is not 'drawing drawing'; only an assembly takes minutes (M8)."""
     from types import SimpleNamespace
 
     from partcad import shape as shape_module
 
     outputs = [SimpleNamespace(impl=SimpleNamespace(format_name=name)) for name in types]
     assert shape_module._exact_projection(kind, outputs) == said
-    assert said.count("drawing") <= 1 and ("hidden" in said) == (kind != "sketch")
+    assert said.count("drawing") <= 1
     assert ("minutes" in said) == (kind == "assembly")
+
+
+def test_nothing_is_said_of_projecting_a_sketch(monkeypatch):
+    """Q7 (a): drawn from its own curves, it has no hidden lines to wait for - so no timer, and nothing to cancel."""
+    from types import SimpleNamespace
+
+    from partcad import shape as shape_module
+
+    said = []
+    monkeypatch.setattr(shape_module.pc_logging, "info", lambda message, *args: said.append(message))
+    monkeypatch.setattr(output, "EXACT_SAID_AFTER", 0.0)
+    outline = SimpleNamespace(project_name="//p", name="outline", kind="sketch")
+    outputs = [SimpleNamespace(impl=SimpleNamespace(format_name="dxf"))]
+
+    async def run():
+        told = shape_module._say_exact_later(outline, outputs, ["/nowhere"])
+        await asyncio.sleep(0.1)
+        return told
+
+    assert asyncio.run(run()) is None
+    assert said == []
+
+
+def test_an_exact_projection_is_counted_from_when_it_begins_not_from_when_the_sandbox_starts(monkeypatch, tmp_path):
+    """Q7 (a): a cold interpreter importing the CAD stack ran past the time before anything was projected.
+
+    The seconds start when the sandbox makes the file its request names
+    ('output.PROJECTING_KEY'), and a run that ends before the projection has
+    run them says nothing however long it took to start.
+    """
+    from types import SimpleNamespace
+
+    from partcad import shape as shape_module
+
+    said = []
+    monkeypatch.setattr(shape_module.pc_logging, "info", lambda message, *args: said.append(message))
+    monkeypatch.setattr(output, "EXACT_SAID_AFTER", 0.1)
+    monkeypatch.setattr(output, "PROJECTING_POLL", 0.01)
+    plate = SimpleNamespace(project_name="//p", name="plate", kind="part")
+    outputs = [SimpleNamespace(impl=SimpleNamespace(format_name="dxf"))]
+    marker = str(tmp_path / output.projecting_marker("plate.dxf"))
+
+    async def run(begins_after, ends_after):
+        told = shape_module._say_exact_later(plate, outputs, [marker])
+        try:
+            if begins_after is not None:
+                await asyncio.sleep(begins_after)
+                open(marker, "w").close()
+                await asyncio.sleep(ends_after)
+            else:
+                await asyncio.sleep(ends_after)
+        finally:
+            told.cancel()
+            if os.path.exists(marker):
+                os.unlink(marker)
+
+    # Starting took three times the time, and the projection then ended sooner.
+    asyncio.run(run(0.3, 0.02))
+    assert said == []
+    # Never began (a sandbox that died importing): nothing, however long.
+    asyncio.run(run(None, 0.3))
+    assert said == []
+    # Began, and ran past it.
+    asyncio.run(run(0.05, 0.3))
+    assert said == [
+        "//p:plate: projecting the 'dxf' file exactly, with the hidden lines worked out from the part's surfaces"
+    ]
+
+
+def test_the_marker_is_hidden_beside_the_file_it_is_for():
+    assert output.projecting_marker(os.path.join("out", "plate.dxf")) == os.path.join("out", ".plate.dxf.projecting")
+
+
+@pytest.mark.cad
+def test_the_sandbox_makes_the_marker_once_as_the_exact_projection_begins(tmp_path):
+    """The other half: 'wrapper_export' hands each file's marker over, and the projection makes it as it begins."""
+    import sys
+
+    import build123d as b3d
+
+    wrappers = os.path.join(os.path.dirname(pc.__file__), "wrappers")
+    sys.path.insert(0, wrappers)
+    sys.path.insert(0, os.path.join(os.path.dirname(pc.__file__), "builtin", "render"))
+    import projection
+    import wrapper_common
+    import wrapper_export
+
+    assert wrapper_export.PROJECTING_KEY == output.PROJECTING_KEY
+    marker = tmp_path / ".box.svg.projecting"
+    try:
+        wrapper_common.projecting = str(marker)
+        projection.project(b3d.Box(10, 20, 5), (0, 0, 100), (0, 1, 0), (0, 0, 0), reproducible=False)
+        assert not marker.exists(), "the polygonal projection is no exact one"
+        projection.project(b3d.Box(10, 20, 5), (0, 0, 100), (0, 1, 0), (0, 0, 0), reproducible=True)
+        assert marker.exists() and wrapper_common.projecting is None
+        marker.unlink()
+        projection.project(b3d.Box(10, 20, 5), (0, 0, 100), (0, 1, 0), (0, 0, 0), reproducible=True)
+        assert not marker.exists(), "once a file"
+
+        # Handed over by the wrapper for each file it writes, and cleared for one naming none.
+        script = tmp_path / "said.py"
+        script.write_text(
+            "import wrapper_common\n"
+            "open(path, 'w').write(str(wrapper_common.projecting))\n"
+            "output = {'success': True}\n"
+        )
+        wrapper_export.process(str(script), str(tmp_path / "a.txt"), {})  # sanity: the script runs
+        for request, expected in (({output.PROJECTING_KEY: str(marker)}, str(marker)), ({}, "None")):
+            wrapper_common.projecting = "left over"
+            result = wrapper_export.run(str(script), str(tmp_path / "said.txt"), request)
+            assert result["success"], result
+            assert (tmp_path / "said.txt").read_text() == expected
+    finally:
+        wrapper_common.projecting = None
 
 
 def test_an_exact_projection_is_said_once_it_has_run_a_while_and_once_a_request(monkeypatch):
@@ -346,3 +503,27 @@ def test_an_exact_projection_is_said_once_it_has_run_a_while_and_once_a_request(
         and said[1].startswith("//p:pair: ")
         and said[1].endswith("minutes rather than seconds for an assembly")
     )
+
+
+def test_every_exact_projection_says_it_has_begun():
+    """Q7 (a): an exact projection that made no marker would never be said, however long it ran.
+
+    Every call into OpenCASCADE's exact hidden-line algorithm among the scripts
+    PartCAD ships - build123d's 'project_to_viewport' or 'HLRBRep_Algo' itself -
+    is preceded, within a few lines, by 'projection._begun()'.
+    """
+    root = os.path.dirname(pc.__file__)
+    calls = []
+    for directory in ("wrappers", "builtin"):
+        for here, _dirs, files in os.walk(os.path.join(root, directory)):
+            for name in files:
+                if not name.endswith(".py"):
+                    continue
+                lines = open(os.path.join(here, name), encoding="utf-8").read().splitlines()
+                for number, line in enumerate(lines):
+                    code = line.split("#", 1)[0]
+                    if "project_to_viewport(" in code or "HLRBRep_Algo()" in code:
+                        before = lines[max(0, number - 8) : number]
+                        calls.append((name, number + 1, any("_begun()" in previous for previous in before)))
+    assert len(calls) >= 4, calls
+    assert [call for call in calls if not call[2]] == []
