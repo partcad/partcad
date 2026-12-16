@@ -843,6 +843,10 @@ def test_built_in_implementations_share_a_sandbox_and_packages_do_not():
     assert sandbox_of(_impl("//pub/plugin")) != sandbox_of(_impl("//pub/plugin", image="example/sandbox:1"))
     # A container is a process of its own.
     assert sandbox_of(_impl("//pub/plugin", container={"image": "example/solver:1"})) is None
+    # And a sandbox handed the GPU is another sandbox.
+    gpu = _impl("//pub/plugin")
+    gpu.gpu = True
+    assert sandbox_of(gpu) != sandbox_of(_impl("//pub/plugin"))
 
 
 def test_rounds_keep_two_files_at_one_path_apart():

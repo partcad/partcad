@@ -760,7 +760,9 @@
         "format": { "type": "string", "minLength": 1, "description": "The file type the scene is exported to before the plugin is started" },
         "formatOptions": { "type": "object", "description": "Export parameters for that conversion, e.g. 'static: false' to let the bodies move" },
         "pythonVersion": { "type": "string", "minLength": 1 },
-        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "gpu": { "type": "boolean", "default": false, "description": "Whether it needs an NVIDIA GPU: it runs where it can reach one (a container handed the GPU through the NVIDIA Container Toolkit, in an image of its own that carries a graphics stack; otherwise a sandbox on the host), and its check is skipped rather than failed on a machine with no GPU at all" },
+        "pythonIndexUrls": { "type": "array", "items": { "type": "string", "pattern": "^https://.+" }, "uniqueItems": true, "description": "Package indexes pip searches besides PyPI for its requirements (pip's --extra-index-url), for a requirement only its publisher's index serves, such as https://pypi.nvidia.com. Only https" }
       },
       "additionalProperties": true
     },
@@ -803,7 +805,9 @@
           "additionalProperties": { "type": "string", "minLength": 1 }
         },
         "pythonVersion": { "type": "string", "minLength": 1 },
-        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "gpu": { "type": "boolean", "default": false, "description": "Whether it needs an NVIDIA GPU: it runs where it can reach one (a container handed the GPU through the NVIDIA Container Toolkit, in an image of its own that carries a graphics stack; otherwise a sandbox on the host), and its check is skipped rather than failed on a machine with no GPU at all" },
+        "pythonIndexUrls": { "type": "array", "items": { "type": "string", "pattern": "^https://.+" }, "uniqueItems": true, "description": "Package indexes pip searches besides PyPI for its requirements (pip's --extra-index-url), for a requirement only its publisher's index serves, such as https://pypi.nvidia.com. Only https" }
       },
       "additionalProperties": true
     },
@@ -1078,7 +1082,9 @@
         "timeout": { "type": "number", "exclusiveMinimum": 0, "description": "How long a run may take, in seconds (600 when absent)" },
         "cache": { "type": "boolean", "default": false, "description": "Whether its verdict is a property of the object and its parameters alone, and may be remembered" },
         "pythonVersion": { "type": "string", "minLength": 1 },
-        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+        "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "gpu": { "type": "boolean", "default": false, "description": "Whether it needs an NVIDIA GPU: it runs where it can reach one (a container handed the GPU through the NVIDIA Container Toolkit, in an image of its own that carries a graphics stack; otherwise a sandbox on the host), and its check is skipped rather than failed on a machine with no GPU at all" },
+        "pythonIndexUrls": { "type": "array", "items": { "type": "string", "pattern": "^https://.+" }, "uniqueItems": true, "description": "Package indexes pip searches besides PyPI for its requirements (pip's --extra-index-url), for a requirement only its publisher's index serves, such as https://pypi.nvidia.com. Only https" }
       },
       "additionalProperties": true
     },
@@ -1452,6 +1458,8 @@
             "path": { "type": "string", "minLength": 1 },
             "package": { "type": "string", "minLength": 1 },
             "pythonRequirements": { "type": "array", "items": { "type": "string" } },
+            "gpu": { "type": "boolean", "default": false, "description": "Whether it needs an NVIDIA GPU: it runs where it can reach one (a container handed the GPU through the NVIDIA Container Toolkit, in an image of its own that carries a graphics stack; otherwise a sandbox on the host), and its check is skipped rather than failed on a machine with no GPU at all" },
+            "pythonIndexUrls": { "type": "array", "items": { "type": "string", "pattern": "^https://.+" }, "uniqueItems": true, "description": "Package indexes pip searches besides PyPI for its requirements (pip's --extra-index-url), for a requirement only its publisher's index serves, such as https://pypi.nvidia.com. Only https" },
             "pythonVersion": { "type": "string", "minLength": 1 },
             "dockerImage": { "type": "string", "minLength": 1 },
             "reproducible": {

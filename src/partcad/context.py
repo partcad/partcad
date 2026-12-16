@@ -392,6 +392,8 @@ class Context:
         self.docker_images_available = {}
         self.docker_sandbox_fallback_warned = False
         self.docker_image_fallback_warned = set()
+        # (image, reason) of every GPU sandbox decision said already (see '_gpu_sandbox').
+        self.gpu_sandbox_warned = set()
         # Why a package's own image was not used, by image (see
         # 'docker_image_note'), for the error of whatever then failed without it.
         self.docker_image_notes = {}
@@ -2512,7 +2514,7 @@ class Context:
         """Why ``image``, named by a package, was not used here; ``None`` if it was or was never asked for."""
         return self.docker_image_notes.get(image) if image else None
 
-    def get_python_runtime(self, version=None, python_runtime=None, image=None, cad=True):
+    def get_python_runtime(self, version=None, python_runtime=None, image=None, cad=True, gpu=False):
         """The Python sandbox of 'version' this machine uses, created on first use.
 
         'cad' says whether what runs in it exchanges shapes with PartCAD, and so
@@ -2522,6 +2524,9 @@ class Context:
         sandbox_versions.MAX_PYTHON_VERSION_CAD, in a sandbox with none of the
         stack (see sandbox_versions.carries_cad_stack). At or below it they share
         the sandbox everything else renders in, stack and all, as they always did.
+
+        'gpu' is an implementation that needs an NVIDIA GPU ('gpu: true'), and
+        is run where it can reach one: see '_gpu_sandbox'.
         """
         with self.runtimes_python_lock:
             if version is None:
@@ -2604,6 +2609,10 @@ class Context:
                 )
                 image = None
 
+            gpus = False
+            if gpu and python_runtime == "docker":
+                python_runtime, image, gpus = self._gpu_sandbox(version, image, requested)
+
             # The image is part of a sandbox's identity, not just of how it is
             # reached: what pip resolves and what it compiles against depend on
             # the native libraries beneath, and two images do not have the same
@@ -2615,12 +2624,70 @@ class Context:
                 if image:
                     self._note_image_skipped(image, self._why_not_docker(python_runtime, version, requested))
                 image = None
-            runtime_name = python_runtime + "-" + version + ("@" + image if image else "")
+            runtime_name = python_runtime + "-" + version + ("@" + image if image else "") + ("+gpu" if gpus else "")
             if runtime_name not in self.runtimes_python:
+                # 'gpus' only where it is asked for, so that a sandbox is asked
+                # for as it always was otherwise.
                 self.runtimes_python[runtime_name] = runtime_python_all.create(
-                    self, version, python_runtime, image=image
+                    self, version, python_runtime, image=image, **({"gpus": True} if gpus else {})
                 )
             return self.runtimes_python[runtime_name]
+
+    def _gpu_sandbox(self, version: str, image, requested: bool):
+        """Where an implementation that needs a GPU runs, when the sandbox would be 'docker': (sandbox, image, gpus).
+
+        A container reaches this machine's GPU only when the daemon has the
+        NVIDIA Container Toolkit, and then only to the driver: the graphics
+        stack a renderer needs on top of it (Vulkan's loader, its libraries)
+        is the image's to carry. So:
+
+          * an implementation that names its own image runs in a container
+            of it handed the GPU, where the toolkit is there to hand it one;
+          * one that names none would run in PartCAD's own image, which
+            carries no graphics stack, and one whose container is on another
+            machine ('useDockerRemote') cannot be handed this one's: each runs
+            in the next best sandbox instead -- conda, or a virtual
+            environment -- on the host, whose GPU and driver it reaches as any
+            program here does, as a package's image it cannot get is passed
+            over for PartCAD's own;
+          * a 'docker' sandbox that somebody chose -- 'pythonSandbox', or the
+            caller -- is obeyed, handed the GPU where it can be and otherwise
+            not, and said, since the run is then likely to fail on it.
+        """
+        from partcad_utils import containers
+
+        from . import runtime as pc_runtime
+
+        reason = None
+        if not image:
+            reason = "PartCAD's own image carries no graphics stack for a GPU"
+        elif containers.transfer_mode(self.user_config) == containers.UPLOAD:
+            reason = "with 'useDockerRemote' its container is on another machine, whose GPU is not this one's"
+        else:
+            available, why = pc_runtime.docker_gpus_available()
+            if not available:
+                reason = why
+        if reason is None:
+            return "docker", image, True
+        fallback = self.user_config.python_sandbox
+        key = (image, reason)
+        if requested or self._sandbox_was_declared() or fallback == "docker":
+            if key not in self.gpu_sandbox_warned:
+                self.gpu_sandbox_warned.add(key)
+                pc_logging.warning(
+                    "An implementation that needs a GPU runs in the 'docker' sandbox, as it was asked to, and is not"
+                    " handed one there: %s" % reason
+                )
+            return "docker", image, False
+        if key not in self.gpu_sandbox_warned:
+            self.gpu_sandbox_warned.add(key)
+            pc_logging.info(
+                "An implementation that needs a GPU runs in the '%s' sandbox, on this machine's own GPU, rather than in"
+                " a container: %s" % (fallback, reason)
+            )
+        if image:
+            self._note_image_skipped(image, "it needs a GPU, and %s" % reason)
+        return fallback, None, False
 
     async def get_container_runtime(self, container: dict):
         """The container an implementation declared, started or reused.

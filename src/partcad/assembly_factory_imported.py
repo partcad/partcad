@@ -125,10 +125,13 @@ async def run_reader_async(ctx, impl, request: dict, noun: str = None) -> dict:
     # The sandbox image is the implementing package's too, for the reason it
     # is an output implementation's: what a reader needs to run is known to
     # whoever wrote it, and the package declaring the object never heard of it.
-    runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image)
+    runtime = ctx.get_python_runtime(
+        version=impl.python_version(), image=impl.docker_image, **output.gpu_argument(impl)
+    )
     # In a layer over the sandbox's own environment, as an output
     # implementation's are (see 'Shape._run_implementation_locked').
     session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
+    output.use_index_urls(runtime, session, impl.python_index_urls)
     await runtime.prepare_for_package(impl.project, session=session)
     # Installed one at a time, not with asyncio.gather(): the order a
     # package declares its requirements in is part of what it declared.

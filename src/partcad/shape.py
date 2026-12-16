@@ -400,7 +400,13 @@ def _sandbox_of(impl):
             return None
         name = getattr(impl.project, "name", None) or ""
         builtin = name == output.BUILTIN_ROOT_PACKAGE or name.startswith(output.BUILTIN_ROOT_PACKAGE + "/")
-        return (impl.python_version(), impl.docker_image, output.BUILTIN_ROOT_PACKAGE if builtin else name)
+        return (
+            impl.python_version(),
+            impl.docker_image,
+            output.BUILTIN_ROOT_PACKAGE if builtin else name,
+            # A sandbox handed the GPU is another sandbox ('gpu: true').
+            bool(getattr(impl, "gpu", False)),
+        )
     except Exception:  # pylint: disable=broad-except
         return None
 
@@ -2918,7 +2924,9 @@ class Shape(ShapeConfiguration):
             # script (see runtime.pack_directory).
             input_dirs = [os.path.dirname(script_path), config_dirs[0]]
         else:
-            runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image)
+            runtime = ctx.get_python_runtime(
+                version=impl.python_version(), image=impl.docker_image, **output.gpu_argument(impl)
+            )
             # What the implementations need beyond the sandbox's own environment
             # goes into a layer over it, never into that environment: wrappers
             # are reading it (see 'runtime_python.base_requirements').
@@ -3083,6 +3091,8 @@ class Shape(ShapeConfiguration):
         """
         names = ", ".join("%s:%s" % (output_.impl.section, output_.impl.format_name) for output_ in outputs)
         session = runtime.get_session(names)
+        # The indexes every one of them names, besides PyPI ('pythonIndexUrls').
+        output.use_index_urls(runtime, session, [url for output_ in outputs for url in output_.impl.python_index_urls])
         projects = []
         for output_ in outputs:
             if all(output_.impl.project is not project for project in projects):
@@ -3116,7 +3126,9 @@ class Shape(ShapeConfiguration):
         alone.
         """
         impl = output_.impl
-        runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image)
+        runtime = ctx.get_python_runtime(
+            version=impl.python_version(), image=impl.docker_image, **output.gpu_argument(impl)
+        )
         session = await self._output_session_async(runtime, [output_])
         return session.get("path") if session and session.get("dirty") else None
 
