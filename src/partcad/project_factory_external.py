@@ -251,11 +251,13 @@ def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
     """The version the plugin states, read once per reference per context.
 
     Read again when the script has changed, so that a daemon holding a context
-    open does not hold an answer the script has withdrawn - but re-read from the
-    path already found, never by resolving one again through whoever is asking.
-    Only the root of a hierarchy can resolve it; a child asks with its own parent
-    and would come back empty, and writing that back would leave every later
-    lookup, the root's included, reading 0 from a plugin that states a version.
+    open does not hold an answer the script has withdrawn, and from another
+    script when the reference now leads to one - an enrich whose declaration
+    names another plugin. A lookup that finds no script goes on reading the one
+    already found: only the root of a hierarchy can resolve it; a child asks
+    with its own parent and would come back empty, and writing that back would
+    leave every later lookup, the root's included, reading 0 from a plugin that
+    states a version.
 
     For the same reason a failure to locate the script is not remembered: there
     is nothing to fingerprint, so the entry could never expire, and the first caller
@@ -266,7 +268,14 @@ def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
         entry = known.get(plugin_ref)
     if entry is not None:
         path, fingerprint, version = entry
-        if not fingerprint_changed(path, fingerprint):
+        # An enrich runs whichever plugin its declaration names now, and that
+        # can change in a context a daemon holds open: the script found then
+        # is the one to read. A lookup that cannot follow the chain - a child
+        # of the hierarchy - goes on reading the one remembered.
+        located = _locate_plugin_script(ctx, parent, plugin_ref)
+        if located is not None and located != path:
+            path = located
+        elif not fingerprint_changed(path, fingerprint):
             return version
     else:
         path = _locate_plugin_script(ctx, parent, plugin_ref)

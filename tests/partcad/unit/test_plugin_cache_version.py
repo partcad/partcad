@@ -226,6 +226,26 @@ def _chain(tmp_path, hops, last_with):
     return FakeContext(), FakeProject("//pkg", tmp_path, repositories)
 
 
+def test_an_enrich_that_runs_another_plugin_now_is_that_plugin_s_version(tmp_path):
+    """A daemon holds the context; the enrich's declaration names another plugin, which raises its version later."""
+    (tmp_path / "a.py").write_text("CACHE_VERSION = 3\n")
+    (tmp_path / "b.py").write_text("CACHE_VERSION = 7\n")
+    repositories = {
+        "a": {"type": "basic", "path": "a.py"},
+        "b": {"type": "basic", "path": "b.py"},
+        "mine": {"type": "enrich", "source": "a"},
+    }
+    ctx, parent = FakeContext(), FakeProject("//pkg", tmp_path, repositories)
+    assert pfe.declared_cache_version(ctx, parent, "//pkg:mine") == 3
+    repositories["mine"]["source"] = "b"
+    assert pfe.declared_cache_version(ctx, parent, "//pkg:mine") == 7
+    _rewrite(tmp_path / "b.py", "CACHE_VERSION = 8\n")
+    assert pfe.declared_cache_version(ctx, parent, "//pkg:mine") == 8
+    # A child that cannot follow the enrich goes on reading what the root found.
+    child = FakeProject("//pkg/mine/sub", tmp_path / "elsewhere", {})
+    assert pfe.declared_cache_version(ctx, child, "//pkg:mine") == 8
+
+
 def test_however_many_enriches_deep_every_one_is_in_the_cache_s_name(tmp_path):
     """As deep as the loader follows them: a hop left out would be one whose changes moved no cache."""
     ctx, parent = _chain(tmp_path, 12, {"index": "a"})

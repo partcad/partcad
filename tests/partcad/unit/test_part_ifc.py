@@ -1614,6 +1614,22 @@ def test_a_cavity_with_nothing_around_it_is_no_solid(part_ifc):
 
 
 @pytest.mark.cad
+def test_a_cavity_inside_no_body_leaves_the_faces_as_they_came(part_ifc):
+    """A shell facing in beside the body, or larger than it, is inside none: a solid of the body would drop it."""
+    beside = _shape_of(_cube(10) + _cube(4, at=(20, 0, 0), inward=True))
+    assert part_ifc._sewn_solid(beside, _with_looks(part_ifc, beside), 1e-3) is None
+    larger = _shape_of(_cube(4) + _cube(10, at=(20, 0, 0), inward=True))
+    assert part_ifc._sewn_solid(larger, _with_looks(part_ifc, larger), 1e-3) is None
+    # Nor one through the body's skin, half in and half out.
+    through = _shape_of(_cube(10) + _cube(4, at=(8, 3, 3), inward=True))
+    assert part_ifc._sewn_solid(through, _with_looks(part_ifc, through), 1e-3) is None
+    # One inside it is a cavity of it.
+    inside = _shape_of(_cube(10) + _cube(4, at=(3, 3, 3), inward=True))
+    made, looks = part_ifc._sewn_solid(inside, _with_looks(part_ifc, inside), 1e-3)
+    assert _volume(made) == pytest.approx(1000.0 - 64.0, rel=1e-9) and len(looks) == 12
+
+
+@pytest.mark.cad
 def test_more_shells_than_are_sewn_are_left_as_they_came(part_ifc, monkeypatch):
     shape = _shape_of(_cube(10) + _cube(10, at=(20, 0, 0)))
     monkeypatch.setattr(part_ifc, "MAX_SHELLS", 1)

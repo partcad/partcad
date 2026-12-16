@@ -230,9 +230,9 @@ def _sewn_solid(shape, face_looks, tolerance):
             solid = TopoDS.Solid_s(solid.Reversed())
         (bodies if facing >= 0.0 else holes).append((abs(facing), solid))
     steps = sorted([(v, s, False) for v, s in bodies] + [(v, s, True) for v, s in holes], key=lambda step: -step[0])
-    while steps and steps[0][2]:
-        steps.pop(0)  # a hole outside every body is nothing to take away
-    if not steps:
+    if not steps or steps[0][2]:
+        # A cavity larger than every body is inside none of them: a shell
+        # facing in around nothing, whose faces a solid of the rest would drop.
         return None
     result = steps[0][1]
     for _, tool, cut in steps[1:]:
@@ -246,6 +246,14 @@ def _sewn_solid(shape, face_looks, tolerance):
                 return modified
             return [] if operation.IsDeleted(face) else [face]
 
+        if cut:
+            # A cavity is inside a body, whole: its faces are all still there
+            # once it is cut away. One beside the body, or through its skin,
+            # is faces the cut would drop.
+            for face in _all(tool, TopAbs_FACE):
+                area = _area(face)
+                if area - sum(_area(piece) for piece in kept(face)) > max(AREA_SLACK * area, AREA_SLACK_MM2):
+                    return None
         face_looks = _traced(face_looks, kept)
         result = operation.Shape()
     solids = _all(result, TopAbs_SOLID)
