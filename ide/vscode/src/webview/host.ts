@@ -23,11 +23,13 @@
 // been, and every other tab goes on working.
 //
 
+import type { LogMessage } from './banners';
 import {
     AddCommentMessage,
     AttachFilesMessage,
     CancelTabMessage,
     CopyTextMessage,
+    DismissMessage,
     FetchCommentsMessage,
     FetchDetailsMessage,
     FetchFormatsMessage,
@@ -37,6 +39,8 @@ import {
     OpenFileMessage,
     OpenPackageMessage,
     OpsWriteMessage,
+    ProgressMessage,
+    ReportMessage,
     SaveCamMessage,
     EditRequirementMessage,
     SaveChoicesMessage,
@@ -138,6 +142,24 @@ export function askComments(
     message: FetchCommentsMessage | LocateCommentMessage | AddCommentMessage | AttachFilesMessage,
 ): void {
     vscode.postMessage(message);
+}
+
+/** Tell the host how far work this renderer does itself has got, or that it is done, for the model. */
+export function reportProgress(message: Omit<ProgressMessage, 'type'>): void {
+    const sent: ProgressMessage = { type: 'progress', ...message };
+    vscode.postMessage(sent);
+}
+
+/** Hand the host a message for the model: an action taken in the panel that failed or was refused. */
+export function sendMessage(message: LogMessage): void {
+    const sent: ReportMessage = { type: 'message', message };
+    vscode.postMessage(sent);
+}
+
+/** Tell the host a message's '×' was pressed. */
+export function dismissMessage(id: string): void {
+    const sent: DismissMessage = { type: 'dismissMessage', id };
+    vscode.postMessage(sent);
 }
 
 /** Ask the host to save what a render tab is showing, wherever the user says. */

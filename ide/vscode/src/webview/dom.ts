@@ -12,6 +12,8 @@
 // review keeps a template literal from being.
 //
 
+import { WORKING_CLASS } from './banners';
+
 /** A new element, with an optional class and text content. */
 export function el<K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -59,4 +61,27 @@ export function link(text: string, url: string | null | undefined, className?: s
 /** A "nothing here" line, in the muted style the panes share. */
 export function placeholder(text: string): HTMLElement {
     return el('p', 'placeholder', text);
+}
+
+/**
+ * A line saying that a pane waits for its answer - "Asking PartCAD…" - put where
+ * the answer will go, and never drawn. What the user is shown of the wait is
+ * what PartCAD is doing, from its logging layer: the process and the actions in
+ * it, as banners in the middle of the panel ('banners.ts'). The line is there
+ * for what reads the pane instead of looking at it - a test, 'pc ide state', the
+ * IDE's end-to-end probe - and drawing the answer over it is what ends the wait.
+ */
+export function working(text: string): HTMLElement {
+    return el('p', WORKING_CLASS, text);
+}
+
+/**
+ * What a pane says while it has nothing else to show: a line of its own ("Select
+ * this tab to…"), or that it waits for its answer, made with 'working'.
+ */
+export type Waiting = string | HTMLElement;
+
+/** The element a pane shows for what it says while it waits: see 'Waiting'. */
+export function waitingLine(waiting: Waiting): HTMLElement {
+    return typeof waiting === 'string' ? placeholder(waiting) : waiting;
 }

@@ -362,7 +362,8 @@ cut to (`KEY_SECTION`); the glTF wrapper cuts and tessellates in one sandbox. Th
   `scene.previewSection`), with the opening drawn as an unlit back face so that a part reads as solid; the daemon
   is asked once it is let go, and the preview lasts until that show is on the stage. A cut is asked with the
   rest of what the stage is to draw - the 3D tab's Extra details, or the CAM tab's settings tried - as one
-  request (`redraw` in `viewer.ts`), and while it is out the cursor and a notification say so.
+  request (`redraw` in `viewer.ts`), and while it is out the cursor says so, and the daemon's `Inspect` process is
+  shown over the panel (`banners.ts`, `common/activity.ts`).
 * **Let go again before it is drawn, and the daemon drops the older ask.** A request for a cut is in a *lane* -
   the same request but for its section - and a newer one of the same client in it makes the older stale: still
   queued, it is answered `-32800` at once; running, its cut is killed (`core/lanes.py`,
@@ -392,7 +393,8 @@ cut to (`KEY_SECTION`); the glTF wrapper cuts and tessellates in one sandbox. Th
   result stays clipped until the cut arrives - on the painter, which cannot clip, it is drawn whole meanwhile, not as
   the last section's cut - and the clipping ends as the cut is drawn, not before, so nothing flashes whole in
   between. A cut that fails, a box that misses the result, and a cut that cannot be drawn leave the whole result
-  drawn, with the reason under the sliders, as the 3D view draws an object it could not cut. A cut asked for while
+  drawn, with the reason said as an error (or a warning, when PartCAD refused) the first time it is drawn so, as the
+  3D view draws an object it could not cut. A cut asked for while
   the whole result is still being parsed - a scenario selected again, its cut remembered - is drawn over it once it
   is there (`MeshView.show`). A result kept as its outside alone (`solid` false in the answer) is cut hollow, its surface clipped
   with every attribute along, and is previewed so - its faces drawn from both sides, no grey - with a note

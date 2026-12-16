@@ -133,22 +133,3 @@ export function refusalOf(error: unknown): { code: string; status?: unknown } | 
     }
     return { code, status: (data as { status?: unknown }).status };
 }
-
-/** What a change is doing, in a few words, for the notification that says it is under way. */
-export function opsDoing(method: string, name: string | null | undefined): string {
-    const what = name ?? 'this';
-    switch (method) {
-        case 'ops.rev.stage':
-            return `staging the changes of ${what}`;
-        case 'ops.rev.new':
-            return `making a revision of ${what}`;
-        case 'ops.deps.add':
-            return 'declaring a dependency';
-        case 'ops.deps.remove':
-            return 'removing a dependency';
-        case 'ops.deps.update':
-            return 'updating the dependencies';
-        default:
-            return 'changing it';
-    }
-}

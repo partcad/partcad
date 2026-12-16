@@ -23,7 +23,8 @@
 // Explorer - at the commit it is at, too.
 //
 
-import { el, empty, placeholder } from './dom';
+import { reportMessage } from './banners';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import {
     DeclaredDependency,
     DepsData,
@@ -316,14 +317,14 @@ export class DependenciesView {
     }
 
     /** Forget the last object, and say 'text' where the tab goes. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.subject = undefined;
         this.answer = undefined;
         this.note = undefined;
         this.form = undefined;
         this.removing = undefined;
         empty(this.pane);
-        this.pane.appendChild(placeholder(text));
+        this.pane.appendChild(waitingLine(text));
     }
 
     /** Whether a change is in flight for the object on screen: every action waits for it. */
@@ -382,9 +383,11 @@ export class DependenciesView {
             }
             this.removing = undefined;
             if (error !== undefined) {
-                // Said over the list asked again, which keeps it.
-                this.note = { text: error, error: true };
+                // Said as an error, over the list asked again, which keeps it -
+                // and which may show part of it done: an update can fail part way.
+                this.note = undefined;
                 this.ask();
+                reportMessage({ level: 'error', title: 'The dependency change did not complete', text: error });
                 return;
             }
             this.note = { text: done(data), error: false };
@@ -400,7 +403,7 @@ export class DependenciesView {
         const answer = this.answer;
         const what = thisSubject(this.subject);
         if (answer === undefined || answer === 'pending') {
-            this.pane.appendChild(placeholder(`Asking PartCAD what ${what} depends on…`));
+            this.pane.appendChild(working(`Asking PartCAD what ${what} depends on…`));
             if (this.note) {
                 this.pane.appendChild(this.noteLine());
             }
@@ -489,10 +492,9 @@ export class DependenciesView {
                 () => this.change('ops.deps.update', {}, (done) => updated(done)),
             ),
         );
+        // While a change is made the buttons wait; the host says what is being
+        // changed in a notification, as it does every change asked for here.
         update.disabled = this.busy;
-        if (this.busy) {
-            bar.appendChild(el('span', 'placeholder', 'Changing the declaration…'));
-        }
         return bar;
     }
 
@@ -539,8 +541,13 @@ export class DependenciesView {
                 const name = form.name.trim();
                 const location = form.location.trim();
                 if (!name || !location) {
-                    this.note = { text: 'A dependency needs a name and a location.', error: true };
+                    this.note = undefined;
                     this.draw();
+                    reportMessage({
+                        title: 'Nothing was declared',
+                        text: 'A dependency needs a name and a location.',
+                        level: 'warning',
+                    });
                     return;
                 }
                 const track = form.track.trim();

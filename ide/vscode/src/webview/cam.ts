@@ -29,7 +29,7 @@
 // No three.js here, so that the extension host's tests can load it.
 //
 
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine } from './dom';
 import { CamControl, CamSavedData, CamSettings, CamSettingsData, CamStats } from './messages';
 
 /** What each machine is called where the pane says what a part is made on. */
@@ -196,11 +196,11 @@ export class CamView {
     }
 
     /** Say 'text' in place of everything: nothing known yet, or nothing to know. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.data = undefined;
         this.fields.clear();
         empty(this.host);
-        this.host.appendChild(placeholder(text));
+        this.host.appendChild(waitingLine(text));
     }
 
     public showError(text: string): void {

@@ -46,7 +46,7 @@
 // Free of three.js, so that it can be tested outside a browser.
 //
 
-import { el } from './dom';
+import { el, empty, Waiting } from './dom';
 
 /** The five boxes, as what they say. */
 export interface LabelChoices {
@@ -160,14 +160,18 @@ export class Labels {
  * The boxes, drawn into one tab's control pane under its tree: 'boxes' says which.
  *
  * Every tab's boxes read and write the one 'Labels', so ticking one on the 3D
- * view ticks it on the 2D tab as well; and a line under them says what the
- * prices and the materials are doing, on the tab that asks for them itself
- * ('setNote'), one line for each.
+ * view ticks it on the 2D tab as well; and a line under them says what came of
+ * the prices, the materials and the comments, on the tab that asks for them
+ * itself ('setNote'), one line for each. While one is being asked for, the
+ * line is a 'working' one, which is never drawn: what PartCAD is doing is said
+ * by the banners of the panel.
  */
 export class LabelBoxes {
     private readonly boxes = new Map<LabelKey, HTMLInputElement>();
     private readonly note: HTMLElement;
-    private readonly notes = new Map<LabelKey, string>();
+    /** Where the boxes' 'working' lines are put, apart from the note, which hides when it has nothing to say. */
+    private readonly working: HTMLElement;
+    private readonly notes = new Map<LabelKey, Waiting>();
 
     constructor(
         host: HTMLElement,
@@ -191,6 +195,9 @@ export class LabelBoxes {
         this.note = el('div', 'label-note');
         this.note.hidden = true;
         host.appendChild(this.note);
+        // Not inside the note, which is hidden while it has nothing to say.
+        this.working = el('div', 'label-working');
+        host.appendChild(this.working);
         // Another tab changed one: show it. Reading only, so this cannot loop
         // back into the store.
         labels.onChange((key) => {
@@ -202,19 +209,27 @@ export class LabelBoxes {
     }
 
     /**
-     * Say what one box's answer is doing - being asked for, or why there is none
-     * - or nothing. A line per box, in the order the boxes are listed, so that
-     * the prices and the materials, asked at once, do not write over each other.
+     * Say what one box's answer is doing - being asked for ('working'), or why
+     * there is none - or nothing. A line per box, in the order the boxes are
+     * listed, so that the prices and the materials, asked at once, do not write
+     * over each other.
      */
-    public setNote(text: string | undefined, key: LabelKey = 'componentPrices'): void {
+    public setNote(text: Waiting | undefined, key: LabelKey = 'componentPrices'): void {
         if (text === undefined) {
             this.notes.delete(key);
         } else {
             this.notes.set(key, text);
         }
-        const lines = this.drawnBoxes.map((box) => this.notes.get(box.key)).filter((line) => line !== undefined);
+        const said = this.drawnBoxes.map((box) => this.notes.get(box.key)).filter((line) => line !== undefined);
+        const lines = said.filter((line) => typeof line === 'string');
         this.note.textContent = lines.join('\n');
         this.note.hidden = lines.length === 0;
+        empty(this.working);
+        for (const line of said) {
+            if (typeof line !== 'string') {
+                this.working.appendChild(line);
+            }
+        }
     }
 }
 

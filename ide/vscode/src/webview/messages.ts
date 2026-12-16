@@ -13,6 +13,7 @@
 // anyway. So the renderer asks ('fetchTab') and the host answers ('tabData').
 //
 
+import type { BannerSnapshot, LogMessage } from './banners';
 import type { LookSettings } from './look';
 import type { SpaceMouseSettings } from './spacemouse';
 
@@ -763,8 +764,45 @@ export interface CommentsAnswerMessage {
     error?: string;
 }
 
+/**
+ * Host to renderer: what PartCAD is doing and what went wrong, as the extension's
+ * one model holds it ('src/common/activity.ts'): drawn as the banners in the
+ * middle of the panel ('ActivityBanners' in 'banners.ts').
+ */
+export interface ActivityMessage {
+    type: 'activity';
+    snapshot: BannerSnapshot;
+}
+
+/**
+ * Renderer to host: work this renderer does itself, for the model - reading a
+ * model into the 3D view - by an 'id' of its own: how far through it is, until
+ * 'done'.
+ */
+export interface ProgressMessage {
+    type: 'progress';
+    id: string;
+    op: string;
+    target: string;
+    percent?: number;
+    done?: boolean;
+}
+
+/** Renderer to host: an action taken in the panel failed or was refused ('reportMessage' in 'banners.ts'). */
+export interface ReportMessage {
+    type: 'message';
+    message: LogMessage;
+}
+
+/** Renderer to host: a message's '×' was pressed. */
+export interface DismissMessage {
+    type: 'dismissMessage';
+    id: string;
+}
+
 export type HostMessage =
     | StateRequestMessage
+    | ActivityMessage
     | SectionShownMessage
     | CamSavedMessage
     | RequirementEditedMessage
@@ -1050,8 +1088,6 @@ export interface ShowSectionMessage {
     extraDetails?: boolean;
     /** The CAM tab's drawing: what the part's machine makes, with these settings tried. */
     cam?: CamRequest | null;
-    /** What is being asked for, in a few words, for the notification that says it is loading. */
-    what?: string;
 }
 
 /** Renderer to host: change one requirement of the object on screen ('requirements.add', 'requirements.remove'). */

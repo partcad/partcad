@@ -37,6 +37,8 @@ import {
     remeshChoices,
     uncutReason,
 } from '../../webview/analysis';
+import { LogMessage, MessageSink, setMessageSink } from '../../webview/banners';
+import { Waiting } from '../../webview/dom';
 import {
     ANALYSIS_TABS,
     AnalysisId,
@@ -133,8 +135,8 @@ class FakeResult implements CaeResultView {
     public last: { kind: 'busy' | 'error' | 'render'; text?: string; data?: CaeData } | undefined;
     public renders = 0;
 
-    public setBusy(text: string): void {
-        this.last = { kind: 'busy', text };
+    public setBusy(text: Waiting): void {
+        this.last = { kind: 'busy', text: typeof text === 'string' ? text : (text.textContent ?? '') };
     }
 
     public showError(message: string): void {
@@ -329,15 +331,24 @@ function panes(): Record<AnalysisTabId, HTMLElement> {
 
 const PART = { package: '//examples/feature_cae', kind: 'part' };
 
+/** What the tab reported: a cut that could not be made is a slider let go that failed. */
+const notices: LogMessage[] = [];
+/** The sink in place before the suite, put back after it: a suite leaves no process-wide state behind. */
+let previousSink: MessageSink | undefined;
+
 suite('Digital Thread Analysis tabs', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
+        previousSink = setMessageSink((message) => {
+            notices.push(message);
+        });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
+        setMessageSink(previousSink);
     });
 
     test('a tab is enabled only where the part declares a scenario it lists', () => {
@@ -1094,7 +1105,12 @@ suite('Digital Thread Analysis tabs', () => {
                 onRun: (_analysis, scenario, implementation) => runs.push([scenario, implementation]),
                 onCut: (_analysis, scenario, implementation, section) =>
                     asked.push([scenario, implementation, section]),
-                onSectionNote: (note, error) => notes.push([note, error]),
+                // A cut under way is a 'working' line, said by a banner: what it says is what counts here.
+                onSectionNote: (note, error) =>
+                    notes.push([
+                        typeof note === 'string' || note === undefined ? note : (note.textContent ?? ''),
+                        error,
+                    ]),
             },
             () => result,
         );
@@ -1230,7 +1246,7 @@ suite('Digital Thread Analysis tabs', () => {
         ]);
     });
 
-    test('a cut that could not be made says why, and the whole result is drawn, as the 3D view draws it', () => {
+    test('a cut that could not be made says why, once, and the whole result is drawn, as the 3D view draws it', () => {
         const { view, result, notes } = cutPane();
         view.setScenarios(listed());
         view.start();
@@ -1239,8 +1255,17 @@ suite('Digital Thread Analysis tabs', () => {
 
         const refused = meshed('loaded', true);
         refused.analyses[0].section_error = 'Nothing of the result lies inside this section';
+        const said = notices.length;
         view.showCut('fea', 'loaded', undefined, HALF, refused);
-        assert.deepStrictEqual(notes[notes.length - 1], ['Nothing of the result lies inside this section', true]);
+        // Reported as a warning - PartCAD refused - and nothing under the sliders.
+        assert.deepStrictEqual(notices.slice(said), [
+            {
+                title: 'The result was not cut (x 0 to 5 mm)',
+                text: 'Nothing of the result lies inside this section',
+                level: 'warning',
+            },
+        ]);
+        assert.deepStrictEqual(notes[notes.length - 1], [undefined, false]);
         // Not clipped to a box that holds none of it: the whole result.
         assert.strictEqual(result.clips[result.clips.length - 1], null);
         assert.strictEqual(result.cuts.length, 0);
@@ -1250,10 +1275,20 @@ suite('Digital Thread Analysis tabs', () => {
         assert.deepStrictEqual(result.cuts[result.cuts.length - 1]?.section, { x: [1, 5] });
         view.setSection({ x: [2, 5] });
         view.showCutError('fea', 'loaded', undefined, { x: [2, 5] }, 'PartCAD is not connected.');
-        assert.deepStrictEqual(notes[notes.length - 1], ['PartCAD is not connected.', true]);
+        assert.deepStrictEqual(notices[notices.length - 1], {
+            title: 'The result was not cut (x 2 to 5 mm)',
+            text: 'PartCAD is not connected.',
+            level: 'error',
+        });
         // Nor the cut of the section the sliders have left.
         assert.strictEqual(result.cuts[result.cuts.length - 1], null);
         assert.strictEqual(result.clips[result.clips.length - 1], null);
+
+        // Drawn again - the whole result, then that section again - it is not said again.
+        const told = notices.length;
+        view.setSection(null);
+        view.setSection({ x: [2, 5] });
+        assert.strictEqual(notices.length, told);
     });
 
     test('a slider moved clips the result as it will be cut, and let go where it was draws what the tab holds', () => {
@@ -1341,7 +1376,8 @@ suite('Digital Thread Analysis tabs', () => {
         view.showCut('fea', 'loaded', undefined, HALF, meshed('loaded', true, HALF));
         const cuts = result.cuts.length;
         result.cutFailed?.(new Error('no mesh in it'));
-        assert.deepStrictEqual(notes[notes.length - 1], ['The cut could not be drawn: Error: no mesh in it', true]);
+        assert.strictEqual(notices[notices.length - 1].text, 'The cut could not be drawn: Error: no mesh in it');
+        assert.deepStrictEqual(notes[notes.length - 1], [undefined, false]);
         assert.strictEqual(result.clips[result.clips.length - 1], null);
         assert.strictEqual(result.cuts.length, cuts);
         view.preview(null);
@@ -1382,6 +1418,22 @@ suite('Digital Thread Analysis tabs', () => {
         assert.strictEqual(runs.length, 2);
         view.showRun('fea', 'loaded', meshed('loaded', true));
         assert.strictEqual(asked.length, 2);
+    });
+
+    test("a run afresh whose cut fails again says so again: the last one's failure was not of this one", () => {
+        const { root, view } = cutPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        view.setSection(HALF);
+        const said = notices.length;
+        view.showCutError('fea', 'loaded', undefined, HALF, 'The solver crashed.');
+        assert.strictEqual(notices.length, said + 1);
+
+        analyseButton(root).fire('click');
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        view.showCutError('fea', 'loaded', undefined, HALF, 'The solver crashed.');
+        assert.strictEqual(notices.length, said + 2);
     });
 
     test('why a result is drawn whole, or cut hollow, reads as a clause to follow a colon', () => {

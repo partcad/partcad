@@ -18,7 +18,7 @@
 // the Package Explorer.
 //
 
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { DependentPackage, UsedByData, UsedByRow } from './messages';
 import {
     Answer,
@@ -126,14 +126,14 @@ export class UsedByView {
     }
 
     /** Forget the last object, and say 'text' where the list goes. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.subject = undefined;
         this.answer = undefined;
         this.loaded = false;
         this.loading = false;
         this.loadError = undefined;
         empty(this.pane);
-        this.pane.appendChild(placeholder(text));
+        this.pane.appendChild(waitingLine(text));
     }
 
     /** The tab has been opened on 'subject': ask what uses it. */
@@ -178,7 +178,7 @@ export class UsedByView {
         const what = thisSubject(this.subject);
         if (answer === undefined || answer === 'pending') {
             this.pane.appendChild(
-                placeholder(
+                working(
                     this.loading
                         ? `Loading every package of the workspace, then asking PartCAD what uses ${what}…`
                         : `Asking PartCAD what uses ${what}…`,

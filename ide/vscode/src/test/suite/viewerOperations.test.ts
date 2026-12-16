@@ -34,6 +34,7 @@ import {
     UsedByData,
     WORKTREE,
 } from '../../webview/messages';
+import { LogMessage, MessageSink, setMessageSink } from '../../webview/banners';
 import { OpsAnswer, OpsCallbacks, OpsSubject, OpsWritten } from '../../webview/operations';
 import { UsedByView, behind, renderUsedBy } from '../../webview/usedBy';
 
@@ -194,15 +195,24 @@ function rowOf(root: FakeElement, name: string): FakeElement {
     return found;
 }
 
+/** What the tab reported: a change that failed or was refused is an error or a warning of the model's, not a line in the tab. */
+const notices: LogMessage[] = [];
+/** The sink in place before the suite, put back after it: a suite leaves no process-wide state behind. */
+let previousSink: MessageSink | undefined;
+
 suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
+        previousSink = setMessageSink((message) => {
+            notices.push(message);
+        });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
+        setMessageSink(previousSink);
     });
 
     test("a package's dependencies are listed with what each declaration says, and where each is", () => {
@@ -285,10 +295,15 @@ suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
         };
         assert.strictEqual(field('name').value, 'metric');
 
-        // A name alone is not enough.
+        // A name alone is not enough, which is reported as a warning, over the form.
         only(root, 'deps-add-confirm').fire('click');
         assert.strictEqual(written.length, 0);
-        assert.ok(root.text().includes('needs a name and a location'));
+        assert.deepStrictEqual(notices[notices.length - 1], {
+            title: 'Nothing was declared',
+            text: 'A dependency needs a name and a location.',
+            level: 'warning',
+        });
+        assert.strictEqual(root.find('deps-form').length, 1);
 
         field('location').value = 'https://example.com/metric.git';
         field('location').fire('input');
@@ -327,7 +342,7 @@ suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
         assert.strictEqual(only(root, 'deps-declare').disabled, false);
     });
 
-    test('a change that failed reads the declaration again, which it may have changed, and keeps saying why', () => {
+    test('a change that failed reads the declaration again, which it may have changed, and reports why', () => {
         const root = new FakeElement('div');
         const { ops, asked, written } = callbacks();
         const view = new DependenciesView(root as unknown as HTMLElement, ops);
@@ -339,7 +354,12 @@ suite('Digital Thread Operations: Dependencies, Used By and Impact', () => {
 
         assert.deepStrictEqual(asked[1].query, { method: 'ops.deps.list' });
         asked[1].answer(DEPS);
-        assert.ok(root.text().includes('Could not fetch //std'));
+        assert.deepStrictEqual(notices[notices.length - 1], {
+            level: 'error',
+            title: 'The dependency change did not complete',
+            text: 'Could not fetch //std',
+        });
+        assert.ok(!root.text().includes('Could not fetch //std'));
         assert.strictEqual(root.find('deps-declared').length, 1);
     });
 

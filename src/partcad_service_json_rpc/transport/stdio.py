@@ -28,7 +28,14 @@ from partcad_utils.framing import Peer, encode_message, read_message, write_mess
 from partcad_utils.logging_ansi_render import AnsiEventRenderer
 
 from ..core.cancellation import CANCEL_METHOD
-from ..core.events import TERMINAL, TERMINAL_TEXT, log_mode_result, terminal_params
+from ..core.events import (
+    EVENTS,
+    TERMINAL,
+    TERMINAL_TEXT,
+    forwarded_beside_drawing,
+    log_mode_result,
+    terminal_params,
+)
 from ..rpc.dispatcher import INVALID_PARAMS, Dispatcher, Handler
 from .dispatch import Dispatch, Job, Requests
 
@@ -48,6 +55,8 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
     peer = Peer()
     # Whether the client reads the drawing as text; see `socket_server.LOG_MODE_METHOD`.
     as_text = [False]
+    # Whether it wants the progress markers and the warnings beside the drawing (see `events.EVENTS`).
+    beside = [False]
 
     def send(event, payload):
         try:
@@ -66,6 +75,9 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
         rendering = renderer[0]
         if rendering is not None and event == "log":
             rendering.handle(payload)
+            # And what the client asked to have beside the drawing, as it is.
+            if beside[0] and forwarded_beside_drawing(payload):
+                send(event, payload)
             return
         send(event, payload)
 
@@ -115,6 +127,7 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
                     continue
                 wants_ansi = bool((params or {}).get("ansi"))
                 as_text[0] = bool((params or {}).get(TERMINAL_TEXT))
+                beside[0] = bool((params or {}).get(EVENTS))
                 if wants_ansi and renderer[0] is None:
                     renderer[0] = AnsiEventRenderer(lambda text: send(TERMINAL, terminal_params(text, as_text[0])))
                 elif not wants_ansi and renderer[0] is not None:
@@ -127,7 +140,7 @@ def serve(read_stream: BinaryIO, write_stream: BinaryIO, session, registry: Mapp
                             {
                                 "jsonrpc": "2.0",
                                 "id": request["id"],
-                                "result": log_mode_result(renderer[0] is not None, as_text[0]),
+                                "result": log_mode_result(renderer[0] is not None, as_text[0], beside[0]),
                             },
                         )
                 continue

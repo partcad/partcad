@@ -38,7 +38,8 @@
 // test' runs; this file only draws the answer, and turns a form into a request.
 //
 
-import { el, empty, placeholder } from './dom';
+import { reportMessage } from './banners';
+import { el, empty, Waiting, waitingLine, working } from './dom';
 import {
     RequirementAddress,
     RequirementCheck,
@@ -734,10 +735,10 @@ export class RequirementsView {
         this.kind = kind ?? undefined;
     }
 
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.reset();
         this.intro(this.kind);
-        this.root.appendChild(placeholder(text));
+        this.root.appendChild(waitingLine(text));
     }
 
     public showError(text: string): void {
@@ -775,11 +776,12 @@ export class RequirementsView {
         this.render();
     }
 
-    /** The change sent was refused: keep the form as it was typed, and say why. */
+    /** The change sent was refused: keep the form as it was typed, and say why, as an error. */
     public editFailed(error: string): void {
         this.saving = false;
-        this.note = { text: error, error: true };
+        this.note = undefined;
         this.render();
+        reportMessage({ level: 'error', title: 'The requirement was not changed', text: error });
     }
 
     private reset(): void {
@@ -800,8 +802,10 @@ export class RequirementsView {
         if (this.saving || this.callbacks === undefined) {
             return;
         }
+        // While it is written the form waits, and the host's notification says
+        // what is being written.
         this.saving = true;
-        this.note = { text: 'Saving…', error: false };
+        this.note = undefined;
         this.render();
         this.callbacks.onEdit(edit);
     }
@@ -826,7 +830,12 @@ export class RequirementsView {
         // First, and whatever follows it: a package's requirements, or that it
         // declares none, mean nothing to a reader who does not know where they apply.
         this.intro(data.kind);
-        this.root.appendChild(el('p', 'subtitle', summary(data, this.checking)));
+        // While the verdicts are on their way the line is a 'working' one, never
+        // drawn: the daemon's process says what it is doing.
+        const said = summary(data, this.checking);
+        this.root.appendChild(
+            this.checking && !data.verified && data.requirements.length > 0 ? working(said) : el('p', 'subtitle', said),
+        );
 
         const editable = canEdit(data) && this.callbacks !== undefined;
         if (editable) {
@@ -904,8 +913,10 @@ export class RequirementsView {
             this.button('Save', 'requirements-button', "Write it into the object's partcad.yaml", () => {
                 const edit = editFrom(form.kind, form.values, data, form.editing);
                 if (typeof edit === 'string') {
-                    this.note = { text: edit, error: true };
+                    // Not sent: what is missing, over the form, which keeps what was typed.
+                    this.note = undefined;
                     this.render();
+                    reportMessage({ title: 'Nothing was written', text: edit, level: 'warning' });
                     return;
                 }
                 this.send(edit);

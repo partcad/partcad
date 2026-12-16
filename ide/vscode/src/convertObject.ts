@@ -17,6 +17,8 @@
 
 import * as vscode from 'vscode';
 
+import { activity } from './common/activity';
+
 import { traceError } from './common/log/logging';
 import { ConvertKind, conversionQuestion, convertTargets, typeLabel } from './conversions';
 
@@ -79,10 +81,12 @@ export const CONVERT = 'Convert';
 const EDITOR_UI: ConvertObjectUi = {
     confirm: async (message, detail) =>
         (await vscode.window.showWarningMessage(message, { modal: true, detail }, CONVERT)) === CONVERT,
-    warn: (message) => vscode.window.showWarningMessage(message),
-    error: (message) => vscode.window.showErrorMessage(message),
-    progress: (title, task) =>
-        vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title, cancellable: false }, task),
+    // Through the logging layer's levels and its work, as every message and
+    // every piece of work of the extension's is: a banner of the Digital Thread
+    // while it is on screen, a notification while it is not ('common/activity.ts').
+    warn: async (message) => activity.warning(message),
+    error: async (message) => activity.error(message),
+    progress: (title, task) => activity.action(title, '', task),
     run: (command, ...args) => vscode.commands.executeCommand(command, ...args),
 };
 
