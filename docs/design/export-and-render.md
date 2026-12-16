@@ -357,7 +357,15 @@ deformation may make (`drawMaxTriangles`, 20 million), the bytes it may write (`
 asked before a byte is written) and the layers a picture may draw over each pixel (`drawMaxOverdraw`, 64). Past any
 of them is one sentence naming the bound and its setting, said as soon as it is known, and a result over 8 MB is
 worked on inside a timeout window (10 s a megabyte, at least 600 s). `test_result_daemon_memory.py` holds the daemon
-to its idle size, within 48 MB, over three files crafted against it. Whatever its metadata says, reading it is a
+to its idle size, within 48 MB, over three files crafted against it. What the daemon itself still grows by is
+what it packs and unpacks of a record for the file cache, which goes through one buffer of up to the entry's size
+(`cache_artifacts._pack`, at most `cacheFilesMaxEntrySize`, 50 MB): 5 to 37 MB over a cold daemon, as review N15
+measured. Measured again (2026-12-16, by `tests/partcad_service_json_rpc/result_memory_child.py`, after one
+warm-up request): for each of `fea`, `cae.analyze` inline, `vtu`, `png`, `png --section`, `glb` and `webm`, on the
+every-stop file (16 MB), an honest 500 thousand and an honest million triangles, the daemon's high-water mark ends
+within 1 MB of where the warm-up left it (98 MB), the first time and asked again with the record restored from the
+file cache. Before review N1, inline and `--section` grew it by a further 59 to 447 MB. The drawing is the drawing
+process's: 268 MB to 1.9 GB for the largest child, under `drawMaxMemory`. Whatever its metadata says, reading it is a
 result or one `ResultError` naming the record, and a scenario whose result cannot be read is drawn from the model its
 implementation wrote beside it, or fails alone - as does one whose drawing raised anything at all (review of stage
 6, Y1, Y2, Y8; review K3). **Whether a limit held is worked
