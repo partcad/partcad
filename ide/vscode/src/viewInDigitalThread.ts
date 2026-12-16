@@ -29,6 +29,8 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { activity } from './common/activity';
+
 import { ITEM_TYPE_PACKAGE } from './PartcadItem';
 import { LinkHost, refusedWhileEditing, showRow } from './packageConfigNavigation';
 
@@ -73,7 +75,7 @@ export async function viewInDigitalThread(host: ThreadHost, file: string): Promi
     if (isPackageConfig(file)) {
         const pkg = await host.packageOfConfig(file);
         if (pkg === undefined) {
-            void vscode.window.showWarningMessage(`PartCAD: no package PartCAD lists has ${file}.`);
+            activity.warning(`No package PartCAD lists has ${file}.`);
             return;
         }
         const row = await host.reveal(ITEM_TYPE_PACKAGE, '', pkg);
@@ -86,7 +88,7 @@ export async function viewInDigitalThread(host: ThreadHost, file: string): Promi
     }
     const objects = await host.objectsReadFrom(file);
     if (objects.length === 0) {
-        void vscode.window.showWarningMessage(`PartCAD lists no assembly or scene read from ${path.basename(file)}.`);
+        activity.warning(`PartCAD lists no assembly or scene read from ${path.basename(file)}.`);
         return;
     }
     const object = objects.length === 1 ? objects[0] : await host.choose(objects, file);
@@ -95,9 +97,7 @@ export async function viewInDigitalThread(host: ThreadHost, file: string): Promi
     }
     const row = await host.reveal(object.kind, object.pkg, object.name);
     if (row === undefined) {
-        void vscode.window.showWarningMessage(
-            `PartCAD does not list the ${object.kind} '${object.name}' in ${object.pkg}.`,
-        );
+        activity.warning(`PartCAD does not list the ${object.kind} '${object.name}' in ${object.pkg}.`);
         return;
     }
     showRow(row, `${object.pkg}:${object.name}`);

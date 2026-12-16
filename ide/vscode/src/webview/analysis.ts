@@ -73,7 +73,8 @@
 // no WebGL, exercise everything here.
 //
 
-import { el } from './dom';
+import { reportMessage } from './banners';
+import { el, Waiting, working } from './dom';
 import {
     ANALYSES_ON,
     ANALYSIS_LABELS,
@@ -99,8 +100,8 @@ import { TabSpec } from './tabs';
  * findings. 'cae.ts' is the one that draws them; a test hands in one of its own.
  */
 export interface CaeResultView {
-    /** A sentence where the model would be: something is on its way, or there is nothing to show. */
-    setBusy(text: string): void;
+    /** A sentence where the model would be: something is on its way ('working'), or there is nothing to show. */
+    setBusy(text: Waiting): void;
     /** Why there is no model, where the model would be. */
     showError(message: string): void;
     /** A scenario's model, and what it found. */
@@ -149,8 +150,8 @@ export interface AnalysisCallbacks {
         section: Section,
         remesh?: RemeshAsk,
     ) => void;
-    /** What is said under the section sliders: "Cutting…", why a cut failed, or nothing. */
-    onSectionNote?: (note: string | undefined, error: boolean) => void;
+    /** What is said under the section sliders: a cut under way ('working'), why a cut failed, or nothing. */
+    onSectionNote?: (note: Waiting | undefined, error: boolean) => void;
     /** An answer arrived and could not be drawn: the pane says so, and this is for the log. */
     onFailure?: (message: string) => void;
 }
@@ -363,6 +364,12 @@ export class AnalysisView {
     private dragging: Bounds | null = null;
     /** What is known of each cut of the section above, by run (see 'cutKey'); forgotten when the section changes. */
     private readonly cuts = new Map<string, RunState>();
+    /**
+     * The cuts whose failure has been said, by the key 'cuts' keeps them under:
+     * a cut that could not be made is an action that failed - a slider let go -
+     * and is said once, as an error or a warning, not each time the scenario is drawn.
+     */
+    private readonly toldCuts = new Set<string>();
     /** The cut each run has out, by run (see 'key'), whatever section it is of: one at a time. */
     private readonly cutting = new Map<string, string>();
     /** The answer whose model the band holds, and the cut drawn over it: what 'present' leaves be when it is asked again. */
@@ -427,7 +434,7 @@ export class AnalysisView {
         root.append(this.list.element, main);
         this.result = result(body);
 
-        this.setBusy('Waiting for PartCAD…');
+        this.setBusy(working('Waiting for PartCAD…'));
     }
 
     /** The scenario selected, which is the one on screen. */
@@ -600,7 +607,7 @@ export class AnalysisView {
     }
 
     /** Nothing to list: a different object, or one still being asked about. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.scenarios = [];
         this.unreadable = {};
         this.selected = undefined;
@@ -609,6 +616,7 @@ export class AnalysisView {
         this.remeshOn.clear();
         this.remeshChosen.clear();
         this.cuts.clear();
+        this.toldCuts.clear();
         // Nothing asked before this is answered: the host drops what is out when
         // another show arrives, which is what this is the start of.
         this.cutting.clear();
@@ -633,6 +641,7 @@ export class AnalysisView {
         // Kept are the cuts still out, which are waited for before another is
         // asked of the same run.
         this.cuts.clear();
+        this.toldCuts.clear();
         this.showSelected();
     }
 
@@ -848,9 +857,12 @@ export class AnalysisView {
         const implementation = this.override(row);
         const remesh = this.remeshOverride(row);
         this.runs.set(this.key(row, implementation, remesh), { state: 'running' });
-        // A run afresh is a result afresh, and what was cut of the last one is not of it.
+        // A run afresh is a result afresh, and what was cut of the last one is not
+        // of it - nor was its failure, if it failed, said of this one's cut.
         if (this.section !== null) {
-            this.cuts.delete(this.cutKey(row, implementation, this.section, remesh));
+            const cut = this.cutKey(row, implementation, this.section, remesh);
+            this.cuts.delete(cut);
+            this.toldCuts.delete(cut);
         }
         this.drawList();
         if (row === this.selected) {
@@ -992,7 +1004,7 @@ export class AnalysisView {
         if (state === undefined) {
             this.busy('Select this tab to run the analysis.');
         } else if (state.state === 'running') {
-            this.busy('Running the analysis…');
+            this.busy(working('Running the analysis…'));
         } else if (state.state === 'failed') {
             this.failure(state.error);
         } else if (state.entry === undefined) {
@@ -1008,7 +1020,7 @@ export class AnalysisView {
     }
 
     /** A sentence in the model's place, and nothing to cut. */
-    private busy(text: string): void {
+    private busy(text: Waiting): void {
         this.drawn = undefined;
         this.drawnCut = null;
         this.result.setBusy(text);
@@ -1084,16 +1096,26 @@ export class AnalysisView {
             return;
         }
         if (cut.state !== 'running') {
-            // Not cut, and not going to be: the whole result, and why - as the
-            // 3D view draws an object it could not cut.
+            // Not cut, and not going to be: the whole result - as the 3D view
+            // draws an object it could not cut - and why, as a message the
+            // first time it is drawn so: letting go of a slider is an action,
+            // and this is what came of it. PartCAD saying there is nothing to
+            // cut is a refusal rather than a failure.
             this.drawCut(null);
             this.unclip(entry);
-            this.callbacks.onSectionNote?.(
-                cut.state === 'failed'
-                    ? cut.error
-                    : answer?.section_error || answer?.error || 'PartCAD sent no cut of this result.',
-                true,
-            );
+            this.callbacks.onSectionNote?.(undefined, false);
+            if (!this.toldCuts.has(key)) {
+                this.toldCuts.add(key);
+                const refused = cut.state !== 'failed' && Boolean(answer?.section_error);
+                reportMessage({
+                    title: `The result was not cut (${describeSection(section)})`,
+                    text:
+                        cut.state === 'failed'
+                            ? cut.error
+                            : answer?.section_error || answer?.error || 'PartCAD sent no cut of this result.',
+                    level: refused ? 'warning' : 'error',
+                });
+            }
             return;
         }
         // Not cut yet: the whole result, clipped to what was asked. A view that
@@ -1103,7 +1125,7 @@ export class AnalysisView {
             this.drawCut(null);
         }
         this.callbacks.onSectionNote?.(
-            `Cutting (${describeSection(section)})… PartCAD cuts the result and draws it again.`,
+            working(`Cutting (${describeSection(section)})… PartCAD cuts the result and draws it again.`),
             false,
         );
     }

@@ -76,11 +76,6 @@ export interface PartcadBackend {
 const NOTIFICATION_PREFIX = '?/partcad/';
 
 /**
- * What `log.mode` asks for: the service's own rendering of the log display,
- * each piece of it as a JSON string. `text` is the second half: a service that
- * does not know it ignores it and sends base64, which `terminalText` reads too.
- */
-/**
  * What the Design tab's 2D and Draft tabs ask 'render.inline' for: one object rendered to one file.
  *
  * Out here, and exported, so that what a tab sends is tested as the request it
@@ -149,7 +144,17 @@ export function renderInlineRequest(a: any): Record<string, unknown> {
     };
 }
 
-export const LOG_MODE_PARAMS = { ansi: true, text: true };
+/**
+ * What `log.mode` asks for: the service's own rendering of the log display,
+ * each piece of it as a JSON string. `text` is the second half: a service that
+ * does not know it ignores it and sends base64, which `terminalText` reads too.
+ * `events` is the third: beside the drawing, the structured process and action
+ * markers and every record of WARNING or worse, as `?/partcad/log`, which the
+ * extension's activity model reads (`common/activity.ts`) for the banners of the
+ * Digital Thread and the notifications. A service from before ignores it, and
+ * then only the extension's own work and messages are shown there.
+ */
+export const LOG_MODE_PARAMS = { ansi: true, text: true, events: true };
 
 /**
  * The text one `?/partcad/terminal` notification carries.
@@ -288,10 +293,12 @@ class JsonRpcBackend implements PartcadBackend {
      * instead, once per connection, and sends what it drew -- which arrives on
      * `?/partcad/terminal` and goes into the pty verbatim (`terminalText`).
      *
-     * From then on this connection gets no `?/partcad/log` events at all. They
-     * carry the same information as the bytes, so the service sends one or the
-     * other; the handler for them stays as the fallback for a service too old to
-     * know this request.
+     * From then on this connection gets `?/partcad/log` events only for what it
+     * cannot read back out of the bytes -- the process and action markers, and
+     * the warnings and errors, which the activity model shows -- and the plain
+     * records not at all: the service sends the rest one way, not both. The
+     * handler printing them stays as the fallback for a service too old to know
+     * this request.
      *
      * Not awaited: requests go out in order on one connection and the daemon
      * serialises them, so this is settled before the first thing that logs.

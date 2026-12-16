@@ -1278,7 +1278,9 @@ at all).
   that declares no `parameters:` at all, which is one drawing read as many ways as there are uses for it
   instead of one declaration per combination of layers. Two pieces make it work: `get_object` declares the
   accepted names on the object's behalf when a reference sets one (a name the type does **not** contribute is
-  left alone, so a typo stays a typo), and `parse_parameterized_name` treats a comma-separated fragment with
+  left alone, so a typo stays a typo; and nothing on an alias or an enrich, which hands the values on in `with`
+  to the object it names, where they are declared in turn -- declared on the enrich, a `material` was ignored with
+  it), and `parse_parameterized_name` treats a comma-separated fragment with
   no `=` as a continuation of the value before it, because a list value has commas in it and a comma is also
   what separates parameters.
 

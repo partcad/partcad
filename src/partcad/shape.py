@@ -3107,8 +3107,15 @@ class Shape(ShapeConfiguration):
         # states one. The wrapper merges it under what each shape said about
         # itself, and the exporter writes what it is handed. See
         # 'partcad.physics.physics_by_shape()'.
+        # Whether every part is to carry a friction per face as well: read and
+        # taken out, since what an exporter is handed is the figures and not
+        # the question (see 'output.FACE_FRICTION_KEY').
+        by_face = request.pop(output.FACE_FRICTION_KEY, None) is True
+        by_direction = request.pop(output.FACE_FRICTION_DIRECTION_KEY, None) is True
         if request.get(output.PROPERTIES_KEY):
-            facts = await pc_physics.physics_by_shape_async(ctx, request, pc_physics.export_fallback(request))
+            facts = await pc_physics.physics_by_shape_async(
+                ctx, request, pc_physics.export_fallback(request), by_face=by_face, by_direction=by_direction
+            )
             if facts:
                 request[pc_physics.FACTS_KEY] = facts
             # The scene's own physics, beside its shapes': the gravity it states

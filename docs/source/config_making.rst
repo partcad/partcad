@@ -677,6 +677,62 @@ that takes nothing off the stock is one that misses it -- usually a length
 longer than the board, or an axis pointing the wrong way. Each of the three is a
 failure that says which plane it was about.
 
+.. _manufacturing-skip:
+
+An instance that is its stock
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A parametric part may have an instance that nothing is done to: a desk top as
+long as the sheet it is cut from is the sheet, and a cut at the end of the sheet
+takes nothing off it. ``skip:`` says so -- ``true``, or a ``%...%`` expression
+over the part's own parameters that comes to it -- and that instance is then
+**its source, as it comes**:
+
+.. code-block:: yaml
+
+  parts:
+    top-strip:                   # the sheet, ripped to the width of the top
+      type: enrich
+      source: //pub/std/imperial/dimensional-lumber:plywood
+      with: {width: 36, length: 96, thickness: 0.75}
+      manufacturing:
+        method: subtractive
+        source: //pub/std/imperial/dimensional-lumber/stock:plywood/3-4x4x8
+        cut: {cuts: [{toolAxis: +X, length: $width in}]}
+        skip: "%width >= 48%"    # as wide as the sheet: the sheet
+
+    top:                         # the strip, cut to the length of the top
+      type: enrich
+      source: //pub/std/imperial/dimensional-lumber:plywood
+      with: {width: 36, length: 72, thickness: 0.75}
+      manufacturing:
+        method: subtractive
+        source: ":top-strip;width=%width%"
+        cut: {cuts: [{toolAxis: +Y, length: $length in}]}
+        skip: "%length >= 96%"   # as long as the strip: the strip
+
+A skipped instance is instantiated as an **alias** of its ``source``. Its
+geometry, its colour, material and finish, its cache entry, and how it is bought
+are all its source's. Where the part gives names or interfaces of its own --
+``map:``, ``implements:``, ``ports:``, which an alias cannot carry -- it is an
+**enrich** of its source instead, which is the alias with those names.
+
+It keeps its description, those names, its analyses, its ``qual:``, its
+``requirements:``, its other names and whether it is private. It leaves behind
+everything it was to be made by: its ``manufacturing:`` (whose cuts would take
+nothing off), its own type and its parameters. An enrich takes its source's
+parameters with everything else, so an interface placed by a parameter is placed
+by the source's value of it -- which is the same value, since the part is its
+source.
+
+``source:`` may say ``%...%`` too, worked out over the part's own parameters
+like ``skip:``, which is what lets a part cut in stages name the instance of
+the stage before it that it needs. So the top above is ripped and cut at most
+widths and lengths, and is the strip at 96 in. long. At 48 in. wide the strip
+it is cut from is the sheet. At 96 by 48 it is the sheet itself, and bought as
+one. For an alias or an enrich, the part's own parameters are the values its
+``with`` hands on.
+
 .. _engraving:
 
 Engraving and etching
@@ -1272,8 +1328,9 @@ simulation formats a plugin writes. See :ref:`properties` for the order, and
 
 ``mu`` is the coefficient of sliding friction, the same dimensionless number in
 every format a part is written into. A part made of the material has it as its
-``friction`` unless it states one of its own; how an engine combines the two
-coefficients of a contact is in :ref:`sim-engines`.
+``friction`` unless it states one of its own or is given a finish the material
+lists a ``friction:`` for (see :ref:`cmf-friction`); how an engine combines the
+two coefficients of a contact is in :ref:`sim-engines`.
 
 .. warning::
 

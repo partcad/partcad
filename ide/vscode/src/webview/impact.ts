@@ -23,7 +23,7 @@
 // Used By, it looks only at what is loaded, and can load the workspace first.
 //
 
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMPACT_SEVERITIES, ImpactData, ImpactFinding, ImpactRow, STAGED, WORKTREE } from './messages';
 import {
     Answer,
@@ -345,7 +345,7 @@ export class ImpactView {
     }
 
     /** Forget the last object, and say 'text' where the page goes. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.subject = undefined;
         this.answer = undefined;
         this.flags.measure = false;
@@ -356,7 +356,7 @@ export class ImpactView {
         this.asking += 1;
         this.toolbar.hidden = true;
         empty(this.content);
-        this.content.appendChild(placeholder(text));
+        this.content.appendChild(waitingLine(text));
     }
 
     /** The tab has been opened on 'subject': ask what the change chosen reaches. */
@@ -471,7 +471,7 @@ export class ImpactView {
                 this.flags.test ? 'testing' : '',
             ].filter(Boolean);
             this.content.appendChild(
-                placeholder(
+                working(
                     `Asking PartCAD what this change reaches${doing.length > 0 ? `, ${doing.join(' and ')}` : ''}…`,
                 ),
             );

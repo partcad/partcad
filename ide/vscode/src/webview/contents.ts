@@ -30,7 +30,7 @@
 //
 
 import { ObjectUrls } from './blobs';
-import { el, empty, placeholder, textNode } from './dom';
+import { el, empty, textNode, Waiting, waitingLine } from './dom';
 import { ContentsData } from './messages';
 
 /** What this pane reads of a node of the parsed document: what a DOM node has, and no more. */
@@ -264,9 +264,9 @@ export class ContentsView {
     ) {}
 
     /** Say what is being waited for, in place of the document. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.reset();
-        this.root.appendChild(placeholder(text));
+        this.root.appendChild(waitingLine(text));
     }
 
     /** Say why there is no document. */

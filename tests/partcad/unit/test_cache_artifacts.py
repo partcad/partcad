@@ -38,6 +38,12 @@ from partcad.cache_backend import ARTIFACT_KEY
 from partcad.cache_hash import CacheHash
 from partcad.geom import Location
 
+
+async def says_nothing_of_what_it_can_do(_ctx, _impl):
+    """A stubbed plugin's capabilities: none, as a plugin written before it was asked them answers."""
+    return {}
+
+
 try:
     from compression.zstd import compress as _zstd_compress
     from compression.zstd import decompress as _zstd_decompress
@@ -728,7 +734,7 @@ def simulated(tmp_path, monkeypatch):
     monkeypatch.setattr(ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
     runs = []
 
-    async def export(_ctx, _scene, _impl, directory):
+    async def export(_ctx, _scene, _impl, directory, **_kwargs):
         path = os.path.join(directory, "scene.tf")
         with open(path, "w") as f:
             f.write("scene")
@@ -755,6 +761,7 @@ def simulated(tmp_path, monkeypatch):
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
     monkeypatch.setattr(simulation, "_run_plugin_async", run)
+    monkeypatch.setattr(simulation, "plugin_caps_async", says_nothing_of_what_it_can_do)
     return ctx, ctx.get_project("//sim").get_part("block"), runs
 
 

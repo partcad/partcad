@@ -47,6 +47,11 @@ def runs_of_its_own(tmp_path, monkeypatch):
     monkeypatch.setattr(simulation, "run_directory", lambda _ctx, obj, name: named(own, obj, name))
 
 
+async def says_nothing_of_what_it_can_do(_ctx, _impl):
+    """A stubbed plugin's capabilities: none, as a plugin written before it was asked them answers."""
+    return {}
+
+
 WATER = {"full": "Fresh water at 15 C", "density": 999.1, "viscosity": 0.001138}
 
 
@@ -497,7 +502,7 @@ def simulating(tmp_path, scene_declares):
 
 
 def stub_run(monkeypatch):
-    async def export(_ctx, _scene, _impl, directory):
+    async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.tf")
 
     async def run(_ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
@@ -505,6 +510,7 @@ def stub_run(monkeypatch):
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
     monkeypatch.setattr(simulation, "_run_plugin_async", run)
+    monkeypatch.setattr(simulation, "plugin_caps_async", says_nothing_of_what_it_can_do)
 
 
 def asked(monkeypatch):

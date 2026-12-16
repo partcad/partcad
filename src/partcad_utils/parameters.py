@@ -126,6 +126,28 @@ def parameter_value(declaration):
     return declaration.get(DEFAULT)
 
 
+def value_as_written(value):
+    """A value as an instance's name or a 'with' spells it ('96', 'false'), as the number or truth it is.
+
+    What a part's 'manufacturing:' is worked out over: PartCAD as it makes the
+    part ('partcad.part_config_manufacturing.instance_values') and lint as it
+    checks the expressions there ('expression_sites'), so that the two read a
+    quoted "false" alike.
+    """
+    value = parameter_value(value)
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if text.lower() in ("true", "false"):
+        return text.lower() == "true"
+    for kind in (int, float):
+        try:
+            return kind(text)
+        except ValueError:
+            pass
+    return value
+
+
 def has_value(declaration) -> bool:
     """Whether 'parameter_value' has a value to give for 'declaration', rather than None for want of one."""
     return not isinstance(declaration, dict) or VALUE in declaration or DEFAULT in declaration

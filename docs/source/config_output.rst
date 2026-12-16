@@ -308,6 +308,16 @@ that has never heard of it writes exactly what it always did. What a body
 displaces of that medium is the ``volume`` and ``centerOfVolume`` each shape
 with a solid in it is handed beside its mass (see :ref:`properties`).
 
+With ``properties: true`` and ``faceFriction: true``, a part whose faces grip
+differently by their material and finish (see :ref:`cmf-friction`) is also
+handed ``faceFriction``: one ``[along, across, direction]`` per face, in
+``TopExp::MapShapes`` order, for an implementation that writes a collision
+element per friction. With ``faceFrictionDirection: true`` beside it, each face
+comes with both figures and the angle of its lay; without it, with its lower
+figure both ways and no direction. Both are PartCAD's to read and are not
+passed through; a simulation sets them by what its plugin says its engine can
+do (see :ref:`sim-engines`).
+
 A part that states no mass and no density, and is made of nothing that states
 a density, is weighed at the file type's ``density`` parameter, in kg/m³, or at
 2700 kg/m³ (aluminium) where the file type declares none. A part that states

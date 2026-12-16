@@ -32,7 +32,7 @@
 // that takes.
 //
 
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import {
     TestArtifact,
     TestData,
@@ -96,6 +96,18 @@ export const MARK_TITLE: Record<TestMark, string> = {
     pending: 'Running…',
     unknown: 'Not run',
 };
+
+/** Why a run of the checks is not quick, said with how far it has got. */
+const RUNNING_WHY = 'The geometry checks build the object, and the analyses and simulations run a solver.';
+
+/**
+ * What a run of the checks says while it is under way, in the 'working' lines of
+ * the list and of the page of a check still running - never drawn: the user sees
+ * the daemon's Qual process, and how far through its actions it is.
+ */
+export function runningText(data: TestData): string {
+    return `${summaryOf(data, true)} ${RUNNING_WHY}`;
+}
 
 /** What the list says it is about, above itself. */
 export function summaryOf(data: TestData, running: boolean): string {
@@ -202,7 +214,7 @@ export class TestView {
         return this.chosen;
     }
 
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.data = undefined;
         this.error = undefined;
         this.running = false;
@@ -213,7 +225,7 @@ export class TestView {
         this.rowOf.clear();
         this.summary.textContent = '';
         this.runButton.hidden = true;
-        this.showMain(placeholder(text));
+        this.showMain(waitingLine(text));
     }
 
     /**
@@ -305,7 +317,10 @@ export class TestView {
         if (data === undefined) {
             return;
         }
-        this.summary.textContent = summaryOf(data, this.running);
+        // While they run the summary is a 'working' line, never drawn (the
+        // daemon's Qual process says how far it has got); the counts once they are in.
+        empty(this.summary);
+        this.summary.append(this.running ? working(runningText(data)) : summaryOf(data, false));
         this.runButton.textContent = 'Run again';
         this.runButton.hidden = false;
         this.runButton.disabled = this.running;
@@ -383,15 +398,11 @@ export class TestView {
         const box = el('div', `test-verdict ${mark}`);
         const status = result.status;
         box.appendChild(
-            el(
-                'p',
-                'test-status',
-                status !== null && status !== undefined
-                    ? VERDICT[status]
-                    : this.running
-                      ? 'Running… The geometry checks build the object, and the analyses and simulations run a solver.'
-                      : 'Not run.',
-            ),
+            status !== null && status !== undefined
+                ? el('p', 'test-status', VERDICT[status])
+                : this.running && this.data !== undefined
+                  ? working(runningText(this.data))
+                  : el('p', 'test-status', 'Not run.'),
         );
         if (result.findings.length > 0) {
             box.appendChild(findings(result.findings));

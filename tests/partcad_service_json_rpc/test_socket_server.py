@@ -302,6 +302,53 @@ def test_each_connection_gets_the_log_display_in_the_encoding_it_asked_for(socke
         server.stop()
 
 
+def test_only_a_connection_that_asked_gets_the_warnings_beside_the_drawing(socket_dir):
+    """`log.mode {"events": true}` is per connection too: the editor shows warnings itself, the CLI does not."""
+    import logging
+
+    def warn(session, params):
+        session.emitter.emit(
+            "log", {"kind": "log", "levelno": logging.WARNING, "levelname": "WARNING", "message": "careful"}
+        )
+        return "warned"
+
+    def beside(f, request_id):
+        """Every structured `log` event up to the answer to ``request_id``."""
+        found = []
+        while True:
+            message = read_message(f)
+            if message.get("id") == request_id:
+                return found
+            if message.get("method") == "log":
+                found.append(message["params"])
+
+    server, path, _ = _serve(socket_dir, {"warn": warn})
+    try:
+        editor, editor_socket = _connect(path)
+        cli, cli_socket = _connect(path)
+        write_message(
+            editor,
+            {"jsonrpc": "2.0", "id": 1, "method": "log.mode", "params": {"ansi": True, "text": True, "events": True}},
+        )
+        assert read_message(editor) == {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {"ansi": True, "text": True, events.EVENTS: True},
+        }
+        write_message(cli, {"jsonrpc": "2.0", "id": 1, "method": "log.mode", "params": {"ansi": True, "text": True}})
+        assert read_message(cli) == {"jsonrpc": "2.0", "id": 1, "result": {"ansi": True, "text": True}}
+
+        write_message(editor, {"jsonrpc": "2.0", "id": 2, "method": "warn"})
+        assert [event["message"] for event in beside(editor, 2)] == ["careful"]
+        write_message(cli, {"jsonrpc": "2.0", "id": 2, "method": "warn"})
+        assert beside(cli, 2) == []
+
+        editor_socket.close()
+        cli_socket.close()
+    finally:
+        server.stop()
+
+
 def test_the_daemon_client_says_it_reads_attachments(socket_dir):
     from partcad_client.client import DaemonClient
 

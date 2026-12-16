@@ -145,7 +145,7 @@ def _equip(ctx, tmp_path, monkeypatch):
     ctx.cache_artifacts = _cache(tmp_path, "artifacts")
     ctx.cache_tests = _cache(tmp_path, "tests")
 
-    async def export(_ctx, _scene, impl, directory):
+    async def export(_ctx, _scene, impl, directory, **_kwargs):
         # Where the scene would be written, and nothing more: the stub reads none.
         path = os.path.join(directory, "scene.txt")
         with open(path, "w", encoding="utf-8") as f:

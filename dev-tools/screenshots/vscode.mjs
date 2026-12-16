@@ -393,8 +393,10 @@ export async function stopTurning(page) {
  * Wait until the 3D view has drawn 'name' - what its object tree calls the
  * object at its root, the same text the Explorer shows.
  *
- * The name and not only the loading overlay: the overlay is already out of the
- * way from the show before, for the moment it takes the next one to arrive.
+ * The name and not only the line that says the geometry is loading (a '.working'
+ * line in the stage, which a banner says: 'banners.ts' in the extension), nor
+ * only the overlay: both are already out of the way from the show before, for
+ * the moment it takes the next one to arrive.
  */
 export async function shown(page, name, timeout = 600000) {
     const frame = await viewer(page);
@@ -409,6 +411,7 @@ export async function shown(page, name, timeout = 600000) {
             return (
                 overlay !== null &&
                 getComputedStyle(overlay).display === 'none' &&
+                document.querySelector('#viewer .working') === null &&
                 root !== null &&
                 root.textContent.trim() === expected
             );

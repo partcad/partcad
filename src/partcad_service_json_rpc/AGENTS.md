@@ -171,7 +171,11 @@ processes, already follows every request.
   reported that no daemon was running to the user the stalled client had just told to run it. Whatever is
   answered there must touch no session state: the emitter's sink belongs to the request being served. `log.mode`
   takes effect at once, even for a request of the same connection that is already running; the editor sends it
-  before anything else.
+  before anything else. Its `ansi` draws the log display for the connection instead of forwarding the records,
+  `text` sends the drawing as text rather than base64, and `events` (`core.events.EVENTS`) forwards beside the
+  drawing what a client shows on its own -- the process and action markers and every record of WARNING or worse
+  (`forwarded_beside_drawing`) -- which the editor's activity model reads for the banners of the Digital Thread and
+  its notifications. The rest of the records are in the drawing and are not sent twice.
 - `daemon.py` — workspace root discovery, hashing, socket path, liveness (`rpc.discover` probe), stale recovery,
   double-fork/detach, `daemon.stop`. `win_pipe.py` — the Windows named-pipe counterpart.
 

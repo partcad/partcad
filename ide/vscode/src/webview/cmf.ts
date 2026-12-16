@@ -38,7 +38,7 @@
 //
 
 import { CmfChoice, identityOf, setLabel } from './choice';
-import { el, empty, link, placeholder } from './dom';
+import { el, empty, link, placeholder, Waiting, waitingLine } from './dom';
 import { CmfComponent, CmfData, CmfDeclaration, CmfEmission, CmfInfo, CmfItem, CmfSet, CmfTexture } from './messages';
 
 /** The three components, in the order every view lists them. */
@@ -338,8 +338,8 @@ export class CmfView {
     ) {}
 
     /** Forget what was shown, and say what the pane is waiting for. */
-    public setBusy(text: string): void {
-        this.reset().appendChild(placeholder(text));
+    public setBusy(text: Waiting): void {
+        this.reset().appendChild(waitingLine(text));
     }
 
     public showError(message: string): void {

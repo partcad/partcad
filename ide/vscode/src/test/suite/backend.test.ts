@@ -171,7 +171,7 @@ suite('What the service drew', () => {
         assert.strictEqual(terminalText({ text: 7 }), '');
     });
 
-    test('the service is asked for text, which one from before ignores', () => {
-        assert.deepStrictEqual(LOG_MODE_PARAMS, { ansi: true, text: true });
+    test('the service is asked for text, and for the progress markers and warnings beside it, which one from before ignores', () => {
+        assert.deepStrictEqual(LOG_MODE_PARAMS, { ansi: true, text: true, events: true });
     });
 });
