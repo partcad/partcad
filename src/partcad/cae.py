@@ -192,6 +192,7 @@ import os
 import platform
 import re
 import sys
+import weakref
 from typing import Callable, Optional
 
 from . import cae_remesh
@@ -1742,6 +1743,13 @@ def _sentence(value):
     return text if len(text) <= _MAX_SENTENCE else text[: _MAX_SENTENCE - 3] + "..."
 
 
+def _records():
+    """'partcad.records', imported where it is used: it imports this module."""
+    from . import records
+
+    return records
+
+
 def said_unbounded(sentence) -> None:
     """Say, once per process, why a drawing of a result could not bound its address space on this machine (N12)."""
     sentence = _sentence(sentence)
@@ -1821,7 +1829,7 @@ async def prepare_result_async(ctx, shape, operation: str, result_path: str, pat
         seconds,
         shape.project_name,
         shape.name,
-        reason="drawing a result of %d MB" % -(-size // (1 << 20)) if seconds else None,
+        reason="drawing a result of %s" % _records().size_said(size) if seconds else None,
     )
     with window:
         answer = await shape._run_implementation_async(  # pylint: disable=protected-access
@@ -1989,8 +1997,11 @@ def findings_report(
 # more: the range a result is drawn over is the picture's ('--range allowable').
 SCALE_TO_ALLOWABLE = "scale_to_allowable"
 
-# The packages already told that they still pass it, so that each is told once.
+# The packages already told that they still pass it: once in each request a
+# daemon serves (review N10: a daemon told only its first request, ever), and
+# once in a process serving none ('_TOLD_SCALE').
 _TOLD_SCALE = set()
+_TOLD_SCALE_BY_REQUEST = weakref.WeakKeyDictionary()
 
 # Where a run's answer says the range the model PartCAD coloured from its result
 # is drawn over: "allowable" where the run asked for it, None otherwise.
@@ -2029,16 +2040,22 @@ def take_scale_to_allowable(request: dict, package: str, implementation: str) ->
     the picture's to say: 'pc cae render --range allowable', or 'range:
     allowable' on a render type. A package that still passes it is told once,
     and its default model is drawn up to the allowable, as it asked - by 'pc
-    cae fea' and by 'pc cae render' alike ('model_range' in the run's answer).
+    cae fea' and by 'pc cae render' alike ('model_range' in the run's answer),
+    and in no key of the run: the same solve asked with the other scale is
+    not solved again, its model drawn again from its result (review N10).
     """
     if SCALE_TO_ALLOWABLE not in request:
         return False
     asked = asks_scale_to_allowable(request)
     request.pop(SCALE_TO_ALLOWABLE)
-    if package not in _TOLD_SCALE:
+    from partcad_utils import interruption
+
+    scope = interruption.current()
+    told = _TOLD_SCALE if scope is None else _TOLD_SCALE_BY_REQUEST.setdefault(scope, set())
+    if package not in told:
         from . import logging as pc_logging
 
-        _TOLD_SCALE.add(package)
+        told.add(package)
         pc_logging.warning(
             "%s:%s: 'scale_to_allowable' is no parameter of a solver any more - the range a result is drawn over "
             "is the picture's: 'pc cae render --range allowable', or 'range: allowable' on a 'cae: render:' type. "

@@ -320,7 +320,7 @@ def test_a_file_that_crashes_on_its_own_too_fails_as_it_always_did(batch):
     beta: {path: write.py, extension: beta, say: beta, always_crash: true}
     """)
 
-    with pytest.raises(Exception, match="Failed to execute command") as raised:
+    with pytest.raises(Exception, match="ended without an answer") as raised:
         _render(ctx, out)
     # The call of its own, which names that file and no other.
     assert "bracket.beta" in str(raised.value) and "bracket.alpha" not in str(raised.value)
@@ -550,7 +550,7 @@ def test_a_file_type_asked_for_alone_that_cannot_be_written_raises_as_it_always_
     beta: {path: write.py, extension: beta, say: beta, always_crash: true}
     """)
 
-    with pytest.raises(Exception, match="Failed to execute command"):
+    with pytest.raises(Exception, match="ended without an answer"):
         asyncio.run(ctx.get_part("//:bracket").render_async(ctx, "beta", output_dir=str(out)))
     assert sandbox.files_per_call() == [1]
 

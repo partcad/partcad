@@ -394,9 +394,15 @@ class TooLarge(ValueError):
     """A result larger than it may be written at: 'size' and 'limit', in bytes, and a sentence saying both."""
 
     def __init__(self, size, limit):
+        try:
+            import draw_bound
+
+            this, most = draw_bound.sizes(size, limit)
+        except ImportError:  # pragma: no cover - a copy of this module without its neighbours
+            this, most = "%d bytes" % size, "%d bytes" % limit
         super().__init__(
-            "A result is at most %d MB, and this one is %.1f MB - the 'resultMaxSize' setting (PC_RESULT_MAX_SIZE) "
-            "says how much: mesh it coarser, keep fewer steps, or raise the setting" % (limit >> 20, size / (1 << 20))
+            "A result is at most %s, and this one is %s - the 'resultMaxSize' setting (PC_RESULT_MAX_SIZE) "
+            "says how much: mesh it coarser, keep fewer steps, or raise the setting" % (most, this)
         )
         self.size = size
         self.limit = limit

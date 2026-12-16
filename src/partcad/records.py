@@ -1789,6 +1789,50 @@ def remove_empty_records_directory(path) -> None:
         pass
 
 
+def size_said(size) -> str:
+    """'size' bytes as a sentence says them, in the unit that keeps them short and true: '512 bytes', '7.6 KB', '60.0 MB'.
+
+    The one way PartCAD says a size (review N9: a limit of 512 KB was said as '0 MB').
+    """
+    size = int(size)
+    if size < 1024:
+        return "%d bytes" % size
+    for shift, unit in ((30, "GB"), (20, "MB"), (10, "KB")):
+        if size >= 1 << shift:
+            return "%.1f %s" % (size / (1 << shift), unit)
+
+
+def sizes_said(larger, limit) -> tuple:
+    """A size and the limit it is past, as a sentence says them: never the same words for two different sizes.
+
+    Each in the unit that keeps it short ('size_said'), with as many more
+    digits as tell them apart - '1.04 MB, more than the 1.00 MB', not '1.0 MB,
+    more than the 1.0 MB' - and in bytes where nothing shorter does. A size
+    that is not a number is 'larger', a limit that is not one 'most'.
+    """
+    whole = isinstance(larger, int) and not isinstance(larger, bool)
+    bounded = isinstance(limit, int) and not isinstance(limit, bool)
+    if not (whole and bounded):
+        return (size_said(larger) if whole else "larger"), (size_said(limit) if bounded else "most")
+    said = size_said(larger), size_said(limit)
+    digits = 1
+    while said[0] == said[1] and digits < 6:
+        digits += 1
+        said = tuple(_size_in(value, max(larger, limit), digits) for value in (larger, limit))
+    if said[0] == said[1]:
+        said = "%d bytes" % larger, "%d bytes" % limit
+    return said
+
+
+def _size_in(size, scale, digits) -> str:
+    """'size' in the unit 'size_said' says 'scale' in, to 'digits' places."""
+    if scale < 1024:
+        return "%d bytes" % size
+    for shift, unit in ((30, "GB"), (20, "MB"), (10, "KB")):
+        if scale >= 1 << shift:
+            return "%.*f %s" % (digits, size / (1 << shift), unit)
+
+
 def result_copy(record, directory, manifest=None, limit=None):
     """Copy the result a record holds ('RESULT') into the directory held 'directory': '(path, None)', or '(None, why)'.
 
@@ -1810,13 +1854,10 @@ def result_copy(record, directory, manifest=None, limit=None):
     if manifest.get(RESULT_KEY) != RESULT and isinstance(omitted, dict):
         # Not written for its size (review K2): nothing to read, and why.
         size, most = omitted.get("bytes"), omitted.get("limit")
+        size_text, most_text = sizes_said(size, most)
         return None, (
             "its result was %s, more than the %s a result may be - the 'resultMaxSize' setting "
-            "(PC_RESULT_MAX_SIZE) says how much - so it was not kept"
-            % (
-                "%d MB" % -(-size // (1 << 20)) if isinstance(size, int) and not isinstance(size, bool) else "larger",
-                "%d MB" % (most >> 20) if isinstance(most, int) and not isinstance(most, bool) else "most",
-            )
+            "(PC_RESULT_MAX_SIZE) says how much - so it was not kept" % (size_text, most_text)
         )
     if manifest.get(RESULT_KEY) != RESULT:
         return None, None
@@ -1827,8 +1868,8 @@ def result_copy(record, directory, manifest=None, limit=None):
         size = size_of(handle)
         if size > limit:
             return None, (
-                "its '%s' is %d MB, more than the %d MB a result may be - the 'resultMaxSize' setting "
-                "(PC_RESULT_MAX_SIZE) says how much: it is not read" % (RESULT, -(-size // (1 << 20)), limit >> 20)
+                "its '%s' is %s, more than the %s a result may be - the 'resultMaxSize' setting "
+                "(PC_RESULT_MAX_SIZE) says how much: it is not read" % ((RESULT,) + sizes_said(size, limit))
             )
         copied = 0
         with create_in(directory, RESULT) as out:
@@ -1838,5 +1879,5 @@ def result_copy(record, directory, manifest=None, limit=None):
                     break
                 out.write(block)
     if copied > limit:
-        return None, "its '%s' grew past the %d MB a result may be as it was read" % (RESULT, limit >> 20)
+        return None, "its '%s' grew past the %s a result may be as it was read" % (RESULT, size_said(limit))
     return os.path.join(directory, RESULT), None

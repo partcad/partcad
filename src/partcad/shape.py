@@ -363,21 +363,19 @@ NO_MODEL_KEY = "__no_model__"
 # What a run's result had said of it, cached with the answer and said again from
 # there ('Shape._model_from_result_async').
 RESULT_NOTES_KEY = "__result_notes__"
+# The range the model PartCAD drew from a run's result is drawn over, cached with
+# the answer: "allowable" or "auto" (review N10). Not in the run's key.
+DRAWN_RANGE_KEY = "__drawn_range__"
 
 
-def _megabytes(size) -> str:
-    """'size' bytes as a message says it: '60.0 MB'."""
-    return "%.1f MB" % (float(size) / (1024 * 1024))
+def _drawn_range(allowable) -> str:
+    """What 'DRAWN_RANGE_KEY' says of a model drawn up to the allowable, or not."""
+    return "allowable" if allowable else "auto"
 
 
 def _size(size) -> str:
-    """'size' bytes in the unit that keeps it short and true: '512 bytes', '7.6 KB', '60.0 MB'."""
-    size = int(size)
-    if size < 1024:
-        return "%d bytes" % size
-    for shift, unit in ((30, "GB"), (20, "MB"), (10, "KB")):
-        if size >= 1 << shift:
-            return "%.1f %s" % (size / (1 << shift), unit)
+    """'size' bytes in the unit that keeps it short and true: 'records.size_said'."""
+    return records.size_said(size)
 
 
 def _file_types(names) -> str:
@@ -3372,7 +3370,12 @@ class Shape(ShapeConfiguration):
                     runtime.run_async(command, request_serialized, **extra), grace=closing
                 )
             if exitcode != 0 and len(errors) == 0:
-                errors = command_failure(command, exitcode)
+                # Which files it was writing, by name: its command line said so
+                # once, and is no longer said (review N3).
+                errors = "%s, writing %s" % (
+                    command_failure(command, exitcode),
+                    ", ".join("'%s'" % os.path.basename(str(o.path)) for o in outputs),
+                )
             # A projection asked for the exact way, whose sandbox died of a
             # fault in native code: drawn again the polygonal way, and the file
             # says why (see 'output.projection_fallback'). One file at a time:
@@ -4806,11 +4809,7 @@ class Shape(ShapeConfiguration):
             return "omitted", (
                 "its result is %s, more than the %s a result may be - the 'resultMaxSize' setting "
                 "(PC_RESULT_MAX_SIZE) says how much - so it was not kept; the findings and the files it kept are "
-                "the run's answer"
-                % (
-                    _size(size) if isinstance(size, int) else "larger",
-                    _size(limit) if isinstance(limit, int) else "most",
-                )
+                "the run's answer" % records.sizes_said(size, limit)
             )
         with records.staging("partcad-result-") as directory:
             result_path, unread = records.result_copy(record, directory, manifest, limit=pc_cae.result_max_size(ctx))
@@ -5030,15 +5029,13 @@ class Shape(ShapeConfiguration):
                             script,
                             request,
                             "%s:%s" % (options_project.name, format_name),
-                            # A package that still asks for its default model up
-                            # to the allowable gets one, and another without (the
-                            # parameter is in the request of one that did not
-                            # say it writes a result, and in its key already).
-                            extra=(
-                                dict(meshed or {}, model_range="allowable")
-                                if allowable and pc_cae.SCALE_TO_ALLOWABLE not in request
-                                else meshed
-                            ),
+                            # Not the range its model is drawn over, for one that
+                            # hands back its result as values (review N10): the
+                            # same solve asked with the other scale is a read, its
+                            # model drawn again from its result ('DRAWN_RANGE_KEY').
+                            # One that did not say so has the parameter in its
+                            # request, and in its key already.
+                            extra=meshed,
                             ctx=ctx,
                         )
                     # The run's record: what the implementation keeps of what
@@ -5070,9 +5067,26 @@ class Shape(ShapeConfiguration):
                     held = os.path.basename(records.model_in(record, os.path.splitext(final_filepath)[1]))
                     result = await cache_artifacts.restore_async(cache, artifact, directory=record)
                     # A run with no model to hand back, and why ('NO_MODEL_KEY',
-                    # review K2): an answer, cached as one.
+                    # review K2): an answer, cached as one - for a result too
+                    # large to keep, and nothing else. A run whose drawing
+                    # failed or was refused is cached without it and drawn
+                    # again from its result (review N3): what a drawing may hold
+                    # is whoever asks', and a process killed once need not be
+                    # killed again.
                     modelless = result.get(NO_MODEL_KEY) if isinstance(result, dict) else None
-                    cached = result is not None and (records.is_kept_file(record, held) or bool(modelless))
+                    # A model PartCAD drew from the result over another range
+                    # than this ask's is drawn again (review N10).
+                    drawn_over = result.get(DRAWN_RANGE_KEY) if isinstance(result, dict) else None
+                    other_range = drawn_over is not None and drawn_over != _drawn_range(allowable)
+                    redraw = (
+                        result is not None
+                        and not modelless
+                        and (other_range or not records.is_kept_file(record, held))
+                        and records.is_kept_file(record, records.RESULT)
+                    )
+                    cached = result is not None and (records.is_kept_file(record, held) or bool(modelless) or redraw)
+                    # Why the model could not be drawn this time, said and never cached.
+                    undrawn = None
                     if cached and result.pop(cache_artifacts.LEFT_OUT_KEY, False) and kept_files:
                         # Cached without the files it kept, which were too large
                         # for it: the model and the findings are the answer to
@@ -5082,7 +5096,7 @@ class Shape(ShapeConfiguration):
                             % (self.project_name, self.name, analysis.upper())
                         )
                         cached = False
-                    if cached and not modelless:
+                    if cached and not modelless and not redraw:
                         with records.open_kept(record, held) as model, open(final_filepath, "wb") as copy:
                             shutil.copyfileobj(model, copy)
                     elif not cached:
@@ -5119,7 +5133,9 @@ class Shape(ShapeConfiguration):
                         # hands back its own, and a result of it that cannot be
                         # read is said.
                         missing = None
-                        if cached:
+                        # Whether the implementation wrote a model of its own.
+                        own = False
+                        if cached and not redraw:
                             # Said as the run said it, from the cache: nothing of
                             # the result is copied out or read again for it.
                             notes = result.pop(RESULT_NOTES_KEY, None)
@@ -5127,6 +5143,14 @@ class Shape(ShapeConfiguration):
                             for note in notes:
                                 pc_logging.warning(note)
                         elif not modelless:
+                            # Drawn from the result: a run's own, or one put back
+                            # from the cache without the model its drawing failed
+                            # to make - what is said of it is said as it is drawn.
+                            result.pop(RESULT_NOTES_KEY, None)
+                            result.pop(DRAWN_RANGE_KEY, None)
+                            if redraw and os.path.exists(final_filepath):
+                                os.remove(final_filepath)
+                            own = os.path.exists(final_filepath)
                             missing = await self._model_from_result_async(
                                 ctx,
                                 record,
@@ -5138,22 +5162,36 @@ class Shape(ShapeConfiguration):
                             )
                         if missing is not None and missing[0] == "unread":
                             result_unread = missing[1]
+                        elif missing is not None and missing[0] == "undrawn" and not os.path.exists(final_filepath):
+                            undrawn = missing[1]
                         elif missing is not None and not os.path.exists(final_filepath):
                             modelless = missing[1]
+                        if not (cached and not redraw) and not modelless and not own and os.path.exists(final_filepath):
+                            # Drawn by PartCAD from the result: over which range,
+                            # with the answer, so that an ask over another one
+                            # draws it again rather than reading this one.
+                            result[DRAWN_RANGE_KEY] = _drawn_range(allowable)
+                        if redraw and os.path.exists(final_filepath):
+                            # Drawn this time: stored with its model, as a run's
+                            # answer is, so that the next ask reads it.
+                            cached = False
                     written = os.path.exists(final_filepath)
-                    if (written or modelless) and not cached and not record.still_there():
+                    # A run whose drawing failed is a run all the same: its
+                    # record is cached, without the drawing's failure in it.
+                    answered = written or modelless or (undrawn is not None and not redraw)
+                    if answered and not cached and not record.still_there():
                         # The record is the implementation's to write, and the
                         # path it was handed no longer names the directory this
                         # run opened: whatever was written there is nobody's
                         # to cache or hand out.
                         swapped = True
                         self._record_was_swapped(options_project, format_name, analysis)
-                    elif (written or modelless) and not cached:
+                    elif answered and not cached:
                         # The model goes in without following whatever is where
                         # it goes ('records.put'), into the directory opened.
                         if written:
                             records.put(record, held, final_filepath)
-                        else:
+                        elif modelless:
                             # No model, and why: the record and the findings are
                             # the answer (review K2), cached as one.
                             result[NO_MODEL_KEY] = modelless
@@ -5188,8 +5226,7 @@ class Shape(ShapeConfiguration):
                                     self.project_name,
                                     self.name,
                                     analysis.upper(),
-                                    _megabytes(cache_artifacts.directory_size(record)),
-                                    _megabytes(limit),
+                                    *records.sizes_said(cache_artifacts.directory_size(record), limit),
                                     " (the '%s' setting)" % setting if setting else "",
                                     (
                                         "the model, the result and the findings are cached, and the files it kept "
@@ -5203,22 +5240,25 @@ class Shape(ShapeConfiguration):
                     # Read while the record is held open: once this block ends it
                     # is closed, unless whoever asked for the run holds it on.
                     # A record whose path was swapped keeps nothing to hand out.
-                    kept = {"kept": {}} if swapped or not (written or modelless) else records.read(record)
+                    answered = written or modelless or undrawn is not None
+                    kept = {"kept": {}} if swapped or not answered else records.read(record)
                     declared_against = []
-                    if (written or modelless) and not cached and not swapped and not kept.get("problem"):
+                    if answered and not cached and not swapped and not kept.get("problem"):
                         declared_against = records.kept_against_declared(
                             record, kept, records.kept_by(options_project, format_name, output.CAE)
                         )
 
-        if not written and modelless:
+        if not written and (modelless or undrawn):
             # Solved, and nothing to draw of it: the run is not lost for that
             # (review K2) - its findings, what it kept and its record are the
-            # answer, and why there is no model is said once.
+            # answer, and why there is no model is said once. One that could
+            # not be drawn this time is drawn again when it is asked for again.
             result.pop(NO_MODEL_KEY, None)
             pc_logging.warning(
                 "%s:%s: the %s run has no model to hand back: %s"
-                % (self.project_name, self.name, analysis.upper(), modelless)
+                % (self.project_name, self.name, analysis.upper(), modelless or undrawn)
             )
+            modelless = modelless or undrawn
             final_filepath = None
         elif not written and result_unread is not None:
             # A result that cannot be read and no model beside it: the findings

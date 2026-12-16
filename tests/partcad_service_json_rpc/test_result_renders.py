@@ -392,12 +392,16 @@ def test_a_result_over_result_max_size_costs_no_run_and_says_why_there_is_no_mod
         again = _analyze(session)
     assert fake.runs == 1 and again["analyses"][0]["findings"]
     assert len([r for r in caplog.records if "has no model to hand back" in r.getMessage()]) == 1
-    # A picture of it is refused, naming the setting, and solves nothing again.
+    # A picture of it is refused, naming the setting once - why there is no model, said as the run is answered,
+    # and not again in the failure (review N9) - and solves nothing again.
     caplog.clear()
-    with caplog.at_level(logging.ERROR):
+    with caplog.at_level(logging.WARNING):
         drawn = _render(session, format="png", scenario="loaded", credit=False)
     assert drawn["exports"] == [] and drawn["failed"]
-    assert "resultMaxSize" in caplog.text and fake.runs == 1
+    assert caplog.text.count("resultMaxSize") == 1 and fake.runs == 1
+    assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == [
+        "//:bracket: FEA 'loaded': the run has no model to draw"
+    ]
 
 
 def test_a_vtu_over_the_budget_once_written_is_refused_by_the_size_it_is(valued, monkeypatch):
@@ -989,3 +993,70 @@ def test_a_section_with_nothing_of_the_result_inside_it_is_refused_with_why(valu
         answer = _render(session, format="png", scenario="loaded", section={"x": [20, 30]})
     assert answer["exports"] == [] and len(answer["failed"]) == 1
     assert "Nothing of the result lies inside this section" in caplog.text
+
+
+def test_a_drawing_refused_by_its_bounds_is_not_the_cached_answer_and_is_drawn_once_they_allow_it(
+    valued, caplog, monkeypatch
+):
+    """Review N3: a drawing that failed or was refused is never cached as the run's answer - the run is, and its
+    model is drawn again from its result when it is asked for again, under whatever bounds are asked then."""
+    session, fake, _renders = valued
+    config = session.partcad_ctx.user_config
+    monkeypatch.setattr(config, "draw_max_triangles", 1, raising=False)
+    with caplog.at_level(logging.WARNING):
+        refused = _analyze(session)
+    said = [r.getMessage() for r in caplog.records if "has no model to hand back" in r.getMessage()]
+    assert len(said) == 1 and "'drawMaxTriangles' setting (PC_DRAW_MAX_TRIANGLES)" in said[0], said
+    assert fake.runs == 1 and refused["analyses"][0].get("content") is None
+    # Asked again under the same bound: drawn again - and refused again - from the result, and not solved again.
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        _analyze(session)
+    assert fake.runs == 1
+    assert len([r for r in caplog.records if "has no model to hand back" in r.getMessage()]) == 1
+    # The bound raised: the model is drawn from the cached result, and the solver is not run.
+    monkeypatch.setattr(config, "draw_max_triangles", 20_000_000, raising=False)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        drawn = _analyze(session)
+    assert fake.runs == 1
+    assert not [r for r in caplog.records if "has no model to hand back" in r.getMessage()]
+    assert drawn["analyses"][0]["content"]
+    # And from then on it is the cached model, read back as it was drawn.
+    first = _model_beside()
+    os.remove(os.path.join(os.getcwd(), "bracket.fea.loaded.glb"))
+    _analyze(session)
+    assert fake.runs == 1 and _model_beside() == first
+
+
+def test_scale_to_allowable_is_in_no_key_of_the_run_of_a_package_that_has_moved(valued, caplog, monkeypatch):
+    """Review N10: asked with and without it, the same solve ran twice - the range a model is drawn over was in the
+    run's key. Now it is solved once, and its model drawn over the range each ask says, from its result."""
+    session, fake, _renders = valued
+    monkeypatch.setattr(pc_cae, "_TOLD_SCALE", set())
+    _analyze(session, impl_params=["scale_to_allowable=true"])
+    up_to = cae_section.extras_of(_coloured(_model_beside())[0])["field"]
+    _analyze(session)
+    own = cae_section.extras_of(_coloured(_model_beside())[0])["field"]
+    _analyze(session, impl_params=["scale_to_allowable=true"])
+    again = cae_section.extras_of(_coloured(_model_beside())[0])["field"]
+    assert fake.runs == 1
+    assert (up_to["range"], up_to["high"]) == ("allowable", 250.0)
+    assert (own["range"], own["high"]) == ("auto", 100.0)
+    assert (again["range"], again["high"]) == ("allowable", 250.0)
+
+
+def test_the_notice_that_scale_to_allowable_is_no_solver_s_is_said_once_in_each_request(valued, caplog, monkeypatch):
+    """Review N10: a daemon said it in its first request, ever, and never again."""
+    from partcad_utils import interruption
+
+    session, fake, _renders = valued
+    monkeypatch.setattr(pc_cae, "_TOLD_SCALE", set())
+    said = []
+    for _request in range(2):
+        caplog.clear()
+        with interruption.serving(interruption.Scope()), caplog.at_level(logging.WARNING):
+            _analyze(session, impl_params=["scale_to_allowable=true"])
+            _render(session, format="png", scenario="loaded", credit=False, impl_params=["scale_to_allowable=true"])
+        said.append(caplog.text.count("'scale_to_allowable' is no parameter of a solver any more"))
+    assert said == [1, 1]

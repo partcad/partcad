@@ -53,7 +53,8 @@ class Interrupted(BaseException):
 class Scope:
     """One request's work, and how to stop what of it can be stopped."""
 
-    __slots__ = ("_lock", "_callbacks", "_reason")
+    # '__weakref__': what is said once per request is kept by its scope, and goes with it.
+    __slots__ = ("_lock", "_callbacks", "_reason", "__weakref__")
 
     def __init__(self):
         self._lock = threading.Lock()

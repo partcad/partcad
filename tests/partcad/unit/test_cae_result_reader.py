@@ -122,7 +122,8 @@ def test_an_array_is_read_as_an_array_of_the_file_s_bytes():
 
 
 def test_a_writer_refuses_a_result_larger_than_a_reader_reads_naming_the_setting(monkeypatch):
-    with pytest.raises(record.TooLarge, match="A result is at most 0 MB") as refused:
+    # Its sizes true (review N9): a limit of 1 KB was said as '0 MB'.
+    with pytest.raises(record.TooLarge, match=r"A result is at most 1\.0 KB, and this one is \d+\.\d KB") as refused:
         small_result().glb(max_bytes=1024)
     assert "the 'resultMaxSize' setting (PC_RESULT_MAX_SIZE)" in str(refused.value)
     assert record.MAX_BYTES == cae_result.MAX_BYTES == 1 << 30

@@ -6265,7 +6265,8 @@ def cae_analyze(session, params):
             if entry.get("filepath"):
                 pc.logging.info("%s model: %s" % (pc.cae.titled(analysis, named), entry["filepath"]))
             else:
-                pc.logging.info("%s model: none - %s" % (pc.cae.titled(analysis, named), entry.get("no_model")))
+                # Why there is none was said as the run was answered, once (review N9).
+                pc.logging.info("%s model: none" % pc.cae.titled(analysis, named))
 
     failed = [entry for entry in entries if entry["error"] is not None]
     findings = [dict(finding, scenario=entry["scenario"]) for entry in entries for finding in entry["findings"]]
@@ -7683,7 +7684,11 @@ def cae_render(session, params):
                         held = os.path.basename(pc.records.model_in(record, "." + extension))
                         handle = pc.records.open_kept(record, held)
                         if handle is None:
-                            if unread is not None:
+                            if unread is not None and entry.get("no_model"):
+                                # Why was said as the run was answered: the
+                                # failure is that there is nothing to draw (N9).
+                                pc.logging.error("%s: the run has no model to draw" % where)
+                            elif unread is not None:
                                 pc.logging.error(
                                     "%s: the run's result cannot be read: %s - and it wrote no model beside it to "
                                     "draw instead" % (where, unread.reason)

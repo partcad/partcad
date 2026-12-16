@@ -589,7 +589,7 @@ def test_a_result_larger_than_a_result_may_be_is_said_naming_the_setting_and_not
     _naming_a_result(record)
     (record / records.RESULT).write_bytes(b"x" * (3 << 20))
     data, why = _copied(record, limit=2 << 20)
-    assert data is None and "is 3 MB, more than the 2 MB a result may be" in why
+    assert data is None and "is 3.0 MB, more than the 2.0 MB a result may be" in why
     assert "the 'resultMaxSize' setting (PC_RESULT_MAX_SIZE)" in why
 
 
@@ -622,3 +622,30 @@ def test_a_held_output_directory_is_not_still_there_once_another_real_directory_
         os.rename(out, tmp_path / "other")
         os.rename(tmp_path / "away", out)
         assert held.still_there()
+
+
+@pytest.mark.parametrize(
+    "larger, limit, said",
+    [
+        (3 << 20, 2 << 20, ("3.0 MB", "2.0 MB")),
+        (4508876, 512 << 10, ("4.3 MB", "512.0 KB")),
+        (1090519, 1 << 20, ("1.04 MB", "1.00 MB")),
+        (3 << 20, 1 << 10, ("3.0 MB", "1.0 KB")),
+        (1025, 1024, ("1.001 KB", "1.000 KB")),
+        # Where no shorter words tell them apart: bytes.
+        ((1 << 30) + 1, 1 << 30, ("1073741825 bytes", "1073741824 bytes")),
+        (700, 600, ("700 bytes", "600 bytes")),
+    ],
+)
+def test_a_size_past_its_limit_is_said_in_words_that_tell_them_apart(larger, limit, said):
+    """Review N9: '3 MB, more than the 0 MB' - one function for every size, here and in the sandbox."""
+    import os
+    import sys
+
+    import partcad
+
+    assert records.sizes_said(larger, limit) == said
+    sys.path.insert(0, os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
+    import draw_bound
+
+    assert draw_bound.sizes(larger, limit) == said

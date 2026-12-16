@@ -24,6 +24,7 @@ Whoever is debugging a crash on their own machine knows where their own reports
 are kept.
 """
 
+import os
 import signal
 
 from partcad_utils import framing
@@ -90,15 +91,22 @@ def describe_exit_code(returncode) -> str:
 
 
 def command_failure(command, returncode) -> str:
-    """The message a caller reports when a sandbox command failed.
+    """The message a caller reports when a sandbox command failed: a sentence, naming what it ran and how it ended.
 
     The one phrasing shared by every factory and every operation, so that a
-    native crash reads the same wherever it is met.
+    native crash reads the same wherever it is met. Not its command line
+    (review N3): that is paths of PartCAD's own and of a sandbox, which say
+    nothing to whoever reads it, and the script it ran is what does.
     """
-    return "Failed to execute command '%s': %s" % (
-        " ".join(str(part) for part in command),
-        describe_exit_code(returncode),
-    )
+    return "The process running %s ended without an answer: %s" % (_ran(command), describe_exit_code(returncode))
+
+
+def _ran(command):
+    """What a command ran, as a sentence names it: its script's name, else its program's."""
+    parts = [str(part) for part in command or ()]
+    script = next((part for part in parts if part.endswith(".py")), None)
+    named = script or (parts[0] if parts else "")
+    return "'%s'" % os.path.basename(named) if named else "a command"
 
 
 def failure_detail(stderr, returncode) -> str:

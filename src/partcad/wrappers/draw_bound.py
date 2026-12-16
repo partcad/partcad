@@ -146,6 +146,31 @@ def size(value):
             return "%.1f %s" % (value / (1 << shift), unit)
 
 
+def sizes(larger, limit):
+    """A size and the limit it is past, as a sentence says them, never in the same words: 'partcad.records.sizes_said'.
+
+    Its twin in the sandbox, which cannot import PartCAD; a test holds the two
+    to one answer (review N9: a limit of 1 KB was said as '0 MB').
+    """
+    said = size(larger), size(limit)
+    digits = 1
+    while said[0] == said[1] and digits < 6:
+        digits += 1
+        said = tuple(_size_in(value, max(larger, limit), digits) for value in (larger, limit))
+    if said[0] == said[1]:
+        said = "%d bytes" % larger, "%d bytes" % limit
+    return said
+
+
+def _size_in(value, scale, digits):
+    """'value' in the unit 'size' says 'scale' in, to 'digits' places."""
+    if scale < 1 << 10:
+        return "%d bytes" % value
+    for shift, unit in ((30, "GB"), (20, "MB"), (10, "KB")):
+        if scale >= 1 << shift:
+            return "%.*f %s" % (digits, value / (1 << shift), unit)
+
+
 def address_space():
     """The bytes of address space this process has mapped now, where the kernel says it; else None."""
     try:

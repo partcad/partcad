@@ -704,7 +704,7 @@ def test_a_record_too_large_for_the_cache_keeps_the_analysis_cached_and_says_so(
         operations.cae_analyze(session, analyse)
     (said,) = [line for line in caplog.messages if "a cache entry may be" in line]
     assert (
-        "the FEA run's record is 0.3 MB, more than the 0.1 MB a cache entry may be "
+        "the FEA run's record is 256.2 KB, more than the 64.0 KB a cache entry may be "
         "(the 'cacheFilesMaxEntrySize' setting)" in said
     )
     assert "the model, the result and the findings are cached" in said
@@ -749,7 +749,7 @@ def test_a_record_whose_model_alone_is_too_large_for_the_cache_says_every_comman
         operations.cae_analyze(session, analyse)
     (said,) = [line for line in caplog.messages if "a cache entry may be" in line]
     assert (
-        "the FEA run's record is 0.3 MB, more than the 0.1 MB a cache entry may be "
+        "the FEA run's record is 256.2 KB, more than the 64.0 KB a cache entry may be "
         "(the 'cacheFilesMaxEntrySize' setting)" in said
     )
     assert "nothing of it is cached - every analysis, render and export of it solves it again" in said

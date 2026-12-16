@@ -30,9 +30,10 @@ def test_command_failure_names_the_signal_rather_than_the_number():
 
 
 def test_command_failure_leaves_an_ordinary_failure_alone():
+    # Its exit code and nothing more - and, since review N3, the program it ran by name, not its path.
     assert (
         process_crash.command_failure(["/sandbox/python"], 2)
-        == "Failed to execute command '/sandbox/python': exit code 2"
+        == "The process running 'python' ended without an answer: exit code 2"
     )
 
 
@@ -129,3 +130,22 @@ def test_a_windows_fault_is_forgiven_after_a_whole_frame_and_not_one_cut_off(cod
 def test_no_other_ending_is_forgiven_for_having_answered():
     for code in (0, 1, -signal.SIGSEGV, 128 + signal.SIGSEGV):
         assert not process_crash.faulted_after_answering(code, "answer")
+
+
+def test_a_failed_command_is_said_in_a_sentence_without_its_command_line():
+    """Review N3: the script a process ran and how it ended - not the paths of a sandbox and of PartCAD."""
+    from partcad.process_crash import command_failure
+
+    command = [
+        "/opt/conda/envs/x/bin/python",
+        "-s",
+        "/home/u/.partcad/wrappers/wrapper_export.py",
+        "--request-paths",
+        "/tmp/a",
+    ]
+    said = command_failure(command, -9)
+    assert said == "The process running 'wrapper_export.py' ended without an answer: killed by signal 9 (SIGKILL)"
+    assert "/opt/conda" not in said and "--request-paths" not in said
+    assert command_failure(["openscad", "-o", "/tmp/x.stl"], 1) == (
+        "The process running 'openscad' ended without an answer: exit code 1"
+    )
