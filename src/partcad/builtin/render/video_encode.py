@@ -542,29 +542,73 @@ _CLUSTER_TIMECODE, _SIMPLE_BLOCK, _BLOCK_GROUP, _BLOCK = 0xE7, 0xA3, 0xA0, 0xA1
 _UNKNOWN = object()
 
 
+# How much of a Matroska file 'matroska_length' holds at once: it reads element
+# headers, never their bodies, so a piece of this size at a time, wherever the
+# headers are.
+_PIECE = 64 << 10
+# The longest a Matroska file is taken to play, in seconds: a week. Past it - or
+# under nought - what its numbers say is no length ('matroska_length').
+MATROSKA_MAX_SECONDS = 7 * 24 * 3600.0
+# An EBML unsigned integer is at most eight bytes: one said longer is no number.
+_UINT_BYTES = 8
+
+
+class _Pieces:
+    """The bytes of a file read a piece at a time ('_PIECE'): the few at a place the parser asks for, never all."""
+
+    def __init__(self, stream, size):
+        self.stream, self.size = stream, size
+        self.start, self.data = 0, b""
+
+    def get(self, at, count):
+        """Up to 'count' bytes from 'at' (fewer at the end of the file; none past it)."""
+        if at < 0 or count <= 0 or at >= self.size:
+            return b""
+        if not (self.start <= at and at + count <= self.start + len(self.data)):
+            self.stream.seek(at)
+            self.data = self.stream.read(max(_PIECE, count))
+            self.start = at
+        offset = at - self.start
+        return self.data[offset : offset + count]
+
+
 def _vint(data, at, marker):
-    """The variable-length integer at 'at': '(value, length)', its marker bit kept for an ID and dropped for a size."""
-    if at >= len(data):
+    """The variable-length integer at 'at': '(value, length)', its marker bit kept for an ID and dropped for a size.
+
+    'data' is a '_Pieces' (or bytes). '(None, 0)' where there is none: a first
+    byte of nought, which no integer of eight bytes or fewer starts with, or the
+    end of the file inside it.
+    """
+    head = data.get(at, 1) if isinstance(data, _Pieces) else data[at : at + 1]
+    if not head:
         return None, 0
-    first = data[at]
+    first = head[0]
     length = 1
     while length <= 8 and not first & (0x80 >> (length - 1)):
         length += 1
-    if length > 8 or at + length > len(data):
+    if length > 8:
+        return None, 0
+    whole = data.get(at, length) if isinstance(data, _Pieces) else data[at : at + length]
+    if len(whole) < length:
         return None, 0
     value = first if marker else first & (0xFF >> length)
-    for byte in data[at + 1 : at + length]:
+    for byte in whole[1:]:
         value = (value << 8) | byte
     if not marker and value == (1 << (7 * length)) - 1:
         return _UNKNOWN, length
     return value, length
 
 
-def _uint(data):
-    value = 0
-    for byte in data:
-        value = (value << 8) | byte
-    return value
+def _uint(data, at=0, size=None):
+    """The unsigned integer of 'size' bytes at 'at' - None for one said longer than eight bytes, or cut off."""
+    if size is None:
+        at, size = 0, len(data)
+    if size > _UINT_BYTES:
+        return None
+    raw = data.get(at, size) if isinstance(data, _Pieces) else data[at : at + size]
+    if len(raw) < size:
+        return None
+    return int.from_bytes(raw, "big") if raw else 0
 
 
 def matroska_length(path):
@@ -575,12 +619,21 @@ def matroska_length(path):
     alone. A file cut off part of the way through is as long as the blocks it
     holds; one written live states a size for neither its segment nor its
     clusters, which then end where the next of the segment's own elements starts.
+
+    Read in pieces ('_PIECE'), headers only, each element once, so the work is
+    linear in the file and the memory is a piece whatever it says; every number
+    in it is eight bytes at most ('_uint'), and the answer is None or a length
+    from nought to MATROSKA_MAX_SECONDS. Never raises: a file that says what no
+    Matroska file does is no length.
     """
     try:
         with open(path, "rb") as f:
-            data = f.read()
+            return _matroska_length(_Pieces(f, os.fstat(f.fileno()).st_size))
     except OSError:
         return None
+
+
+def _matroska_length(data):
     ident, length = _vint(data, 0, True)
     if ident != _EBML:
         return None
@@ -593,8 +646,10 @@ def matroska_length(path):
     if ident != _SEGMENT or size is None:
         return None
     at += length + width
-    end = len(data) if size is _UNKNOWN else min(len(data), at + size)
-    scale, frame, times = 1000000, None, []
+    end = data.size if size is _UNKNOWN else min(data.size, at + size)
+    scale, frame = 1000000, None
+    first = last = None
+    count = 0
     cluster_time, cluster_end = None, None
     while at < end:
         ident, length = _vint(data, at, True)
@@ -616,28 +671,34 @@ def matroska_length(path):
             at = body
             continue
         if ident == _TIMECODE_SCALE:
-            scale = _uint(data[body : body + size]) or scale
+            scale = _uint(data, body, size) or scale
         elif ident == _DEFAULT_DURATION and frame is None:
-            frame = _uint(data[body : body + size])
+            frame = _uint(data, body, size)
         elif ident == _CLUSTER_TIMECODE and cluster_end is not None:
-            cluster_time = _uint(data[body : body + size])
-        elif ident in (_SIMPLE_BLOCK, _BLOCK) and cluster_time is not None and body + size <= len(data):
+            # A cluster whose time is no number places none of its blocks.
+            cluster_time = _uint(data, body, size)
+        elif ident in (_SIMPLE_BLOCK, _BLOCK) and cluster_time is not None and body + size <= data.size:
             track, track_width = _vint(data, body, False)
-            if track is not None and track is not _UNKNOWN and body + track_width + 2 <= len(data):
-                relative = int.from_bytes(data[body + track_width : body + track_width + 2], "big", signed=True)
-                times.append(cluster_time + relative)
+            relative = data.get(body + track_width, 2) if track is not None else b""
+            if track is not None and track is not _UNKNOWN and len(relative) == 2:
+                shown = cluster_time + int.from_bytes(relative, "big", signed=True)
+                first = shown if first is None else min(first, shown)
+                last = shown if last is None else max(last, shown)
+                count += 1
         at = body + size
-    if not times:
+    if not count:
         return None
-    times.sort()
-    seconds = times[-1] * scale / 1e9
+    seconds = last * scale / 1e9
     if frame:
         step = frame / 1e9
-    elif len(times) > 1:
-        step = (times[-1] - times[0]) * scale / 1e9 / (len(times) - 1)
+    elif count > 1:
+        step = (last - first) * scale / 1e9 / (count - 1)
     else:
         step = 0.0
-    return seconds + step
+    length = seconds + step
+    if not 0.0 <= length <= MATROSKA_MAX_SECONDS:
+        return None
+    return length
 
 
 def _gst_discover(path):
