@@ -123,7 +123,11 @@ def _svg_implementation():
         "label_layout": types.ModuleType("label_layout"),
         "stroke_text": types.ModuleType("stroke_text"),
     }
-    saved = {key: sys.modules.get(key, None) for key in list(stubs) + ["appearance"]}
+    # 'projection' is the real one, imported against the stubbed kernel for this
+    # load and taken out again: left behind, it would be what the real
+    # 'render_svg' a later test loads found, with the stand-ins in it.
+    saved = {key: sys.modules.get(key, None) for key in list(stubs) + ["appearance", "projection"]}
+    sys.modules.pop("projection", None)
     sys.modules.update(stubs)
     try:
         # The real one: it is plain Python, and it is what says what colour the
