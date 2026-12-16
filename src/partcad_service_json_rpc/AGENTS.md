@@ -343,6 +343,13 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   for everything a method hands out - `render.inline` and `qual.simulate`'s pictures too); a parameter of the wrong
   kind is refused as INVALID_PARAMS with a sentence (`_check_record_render_params`); and an option the type does
   not read is said once and not handed to it (`_say_unread` answers the options it does read).
+  **The daemon reads no array of a result** a run handed over as values: `records.result_copy` copies it by
+  descriptor into a staging directory and a drawing process reads it there (`cae.prepare_result_async`, running
+  `//builtin/render/result_prepare.py`), for a picture's or an analysis's coloured model, a video's plan, a VTU
+  (handed out from its file, never read in) or a check - under the bounds of `wrappers/draw_bound.py`, which the
+  caller's `drawMax*` settings set. A test holds the daemon's peak to its idle size over crafted results
+  (`tests/partcad_service_json_rpc/test_result_daemon_memory.py`); keep anything that reads a result's arrays out
+  of this process. Whatever is raised drawing one scenario fails that scenario alone, named, and the others are drawn.
 * `render.objects` with a `verb`, which is what `design.export` and `design.render` are
   (`docs/design/export-and-render.md`). `verb` is `export` or `render`. Which of the two a file type is, is each
   object's to say, by the layers its configuration is merged from (`output.type_section`, the one answer to which

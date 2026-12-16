@@ -332,13 +332,29 @@ its peak is not on what is drawn, "inside the flow"), `default` (`field`, `range
 `corners` where it keeps its volume. Every value is finite, a name is `[A-Za-z][A-Za-z0-9_]{0,63}`, a text is a
 short printable line, and the counts are bounded: the writer refuses anything else where it is put, naming it, and
 PartCAD's reader (`wrappers/cae_result.py`) holds a result written by anybody to the same, leaving out what is not
-and saying so, and refusing a file larger than 64 MB (`MAX_BYTES`, which the writer refuses to write past) or with no
-field it can draw. Every array is read from the file's own bytes, inside the buffer view its accessor names, checked
-to lie there before anything is allocated (`cae_section.read_accessor`): reading a result holds at most three times
-its file, and drawing one 25 times it - 120 for a field crafted to cross every stop of the scale on every edge
-(`cae_result.MEMORY`, held to by `test_cae_result_reader.py`). Whatever its metadata says, reading it is a result or
-one `ResultError` naming the record, and a scenario whose result cannot be read is drawn from the model its
-implementation wrote beside it, or fails alone (review of stage 6, Y1, Y2, Y8). **Whether a limit held is worked
+and saying so, and refusing a file larger than `resultMaxSize` (`PC_RESULT_MAX_SIZE`, 1 GB unless set: a run of a
+million points and ten steps; the writer is handed the same number with its request) or with no field it can draw,
+or a surface with no triangle that has an area to draw on - which the writer refuses too, so that what it takes is
+drawn (review K3). A result over that size **does not cost the run**: the writer leaves it out and says so in the
+manifest (`result_omitted`, its size and the limit), the record is stored with its findings and what it kept, and
+`pc cae <analysis>` reports them and says once, with the size, the limit and the setting, that there is no model of
+it to hand back (review K2). Every array is read from the file's own bytes, inside the buffer view its accessor
+names, checked to lie there before anything is allocated (`cae_section.read_accessor`) - a stride by slices, and a
+stride on the view of indices refused, which glTF forbids - and each array once however many accessors alias it
+(review K1). **The daemon reads no array of a result** (review K1): it copies the record's `result.glb` by
+descriptor into a staging directory (`records.result_copy`), and a drawing process reads it there
+(`//builtin/render/result_prepare.py`, `cae.prepare_result_async`) - colouring the model of `pc cae <analysis>`, a
+picture's model, a video's plan, a VTU, or only checking it - as the renderer that draws a picture or a video
+does. Both are held to stated bounds (`wrappers/draw_bound.py`): what the process may hold (`drawMaxMemory`,
+`PC_DRAW_MAX_MEMORY`, 4 GB, held as its address space where Linux has one), the triangles a section or a
+deformation may make (`drawMaxTriangles`, 20 million), the bytes it may write (`drawMaxSize`, 1 GB, a VTU's estimate
+asked before a byte is written) and the layers a picture may draw over each pixel (`drawMaxOverdraw`, 64). Past any
+of them is one sentence naming the bound and its setting, said as soon as it is known, and a result over 8 MB is
+worked on inside a timeout window (10 s a megabyte, at least 600 s). `test_result_daemon_memory.py` holds the daemon
+to its idle size, within 48 MB, over three files crafted against it. Whatever its metadata says, reading it is a
+result or one `ResultError` naming the record, and a scenario whose result cannot be read is drawn from the model its
+implementation wrote beside it, or fails alone - as does one whose drawing raised anything at all (review of stage
+6, Y1, Y2, Y8; review K3). **Whether a limit held is worked
 out, never believed**: from its peak, threshold and bound by `record.limit_held`, the one rule the verdicts of
 `cae_support` judge with too - by the writer, which refuses a `held` of its caller's that disagrees or is not a bool,
 and again by the reader. A limit whose `held` disagrees, whose peak is under the highest value of the field it is on
@@ -1721,7 +1737,7 @@ Each stage starts when the review of the one before it says so.
 ## 18. Open questions
 
 The six this section held were answered as it recommended - an approval without comment is an answer - and are
-decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). Two are open, for the owner:
+decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). Four are open, for the owner:
 
 - **Whether a run that failed leaves a record that can be exported.** It keeps nothing today: `pc cae export` and
   `pc qual sim export` say "1 run(s) could not be exported" and write nothing of it - and the deck and the solver's log
@@ -1738,4 +1754,11 @@ decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). Two are open,
   judged (CalculiX); the inlets' mean less the outlets', measured and not judged (OpenFOAM); not at all
   (code_saturne). Each legend is true of itself, and only differences compare - not between solvers (found in the
   review of the six packages). Not changed: whether PartCAD names one reference and one drop for every package is
+  the question.
+- **Whether an analysis's record has a bound of its own in the cache.** A record is one cache entry, and an entry is
+  at most `cacheFilesMaxEntrySize` (50 MB unless set): a record over it is cached without the files it kept, so each
+  export of one solves the run again, and one whose model and result alone are over it is cached not at all, so
+  every analysis, render and export of it solves it again. Both are said, with the size and the setting (review K2),
+  and a run of 500,000 points, or of 100,000 over ten steps, is already there. Not changed: whether a record should
+  be allowed past the bound every other entry is held to - a setting of its own, or a tier that takes records - is
   the question.

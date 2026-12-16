@@ -1433,6 +1433,19 @@ Object commands
   over it is refused by its size, which the file system is asked before anything is read, naming the size and the
   setting.
 
+  A run's result is at most ``resultMaxSize`` (``PC_RESULT_MAX_SIZE``, 1 GB unless set -- a run of a million points
+  over ten steps). One larger is not kept, and the run is not lost for it: its findings and the files it kept are
+  the answer, and ``pc cae <analysis>`` says that there is no model of it to hand back, with its size, the limit and
+  the setting. The daemon reads nothing of a result: it is read, coloured, cut, planned for a video and written as a
+  VTU by a process of its own, which holds no more than ``drawMaxMemory`` (``PC_DRAW_MAX_MEMORY``, 4 GB), makes no
+  more triangles than ``drawMaxTriangles`` (``PC_DRAW_MAX_TRIANGLES``, 20 million) cutting or deforming it, writes no
+  more than ``drawMaxSize`` (``PC_DRAW_MAX_SIZE``, 1 GB) and draws no more than ``drawMaxOverdraw``
+  (``PC_DRAW_MAX_OVERDRAW``, 64) layers over a pixel of a picture. A result past any of them is said in one sentence
+  naming the setting, as soon as it is known. A run's record is one cache entry, at most ``cacheFilesMaxEntrySize``:
+  one over it is cached without the files it kept, so that each export of one solves the run again, and one whose
+  model and result alone are over it is not cached, so that every analysis, render and export of it solves it again
+  -- which is said, with the size and the setting.
+
   .. _cae-render:
 
   **A picture of a result** is ``pc cae render``. It is drawn from the run's record -- the *result* the solver
