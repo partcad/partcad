@@ -18,6 +18,7 @@ import pytest
 from packaging.requirements import Requirement
 
 import partcad as pc
+from partcad import runtime as pc_runtime
 from partcad import sandbox_versions
 from partcad.runtime_python import (
     BASE_SITE_DIRS_COMMAND,
@@ -357,6 +358,58 @@ def test_pip_searches_an_index_besides_pypi_never_instead_of_it(tmp_path):
     assert command[command.index("--extra-index-url") + 1] == NVIDIA
     assert "--index-url" not in command and command[-1] == "isaacsim==6.2.0.0"
     assert "--extra-index-url" not in PythonRuntime.pip_install_command(runtime, "isaacsim==6.2.0.0", False)
+
+
+# An index that signs in in its URL: a token in its userinfo, another in its query.
+SIGNED_INDEX = "https://reader:s3cret@index.example/simple?token=t0k3n"
+SIGNED_INDEX_SHOWN = "https://...@index.example/simple?..."
+
+
+def test_a_logged_command_carries_no_credentials_of_an_index():
+    command = ["python", "-m", "pip", "install", "--extra-index-url", SIGNED_INDEX, "--index-url=" + SIGNED_INDEX, "x"]
+    shown = pc_runtime.loggable_command(command)
+    assert shown == [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "--extra-index-url",
+        SIGNED_INDEX_SHOWN,
+        "--index-url=" + SIGNED_INDEX_SHOWN,
+        "x",
+    ]
+    # The process is still handed it whole: pip needs what it signs in with.
+    assert command[5] == SIGNED_INDEX
+    # Saying it twice says it once, and nothing that is not an index is touched.
+    assert pc_runtime.loggable_command(shown) == shown
+    assert pc_runtime.loggable_command(["python", "-c", "pass", SIGNED_INDEX]) == ["python", "-c", "pass", SIGNED_INDEX]
+
+
+def test_a_command_run_with_an_index_is_logged_without_its_credentials(tmp_path, monkeypatch, caplog):
+    """As it starts, as it answers, as it writes to stderr, and as it dies."""
+    runtime = _bare_runtime(tmp_path)
+    runtime.endpoint = None
+    runtime.python_flags = []
+    monkeypatch.setattr(PythonRuntime, "get_venv_python_path", lambda self, session=None, path=None: sys.executable)
+    script = "import sys; print('answered'); sys.stderr.write('said so')"
+    with caplog.at_level("DEBUG", logger="partcad"):
+        exitcode, _, _ = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
+        # A death of native code is logged as a warning, which leaves no error behind for the next test.
+        pc_runtime.log_failure_output(["-m", "pip", "--extra-index-url", SIGNED_INDEX], "died", -signal.SIGABRT)
+    assert exitcode == 0
+    assert "Running:" in caplog.text and "Output of" in caplog.text and "produced stderr" in caplog.text
+    assert "Error in" in caplog.text
+    assert "s3cret" not in caplog.text and "t0k3n" not in caplog.text
+    assert SIGNED_INDEX_SHOWN in caplog.text
+
+
+def test_the_remote_sandbox_says_which_indexes_it_cannot_search_without_their_credentials(caplog):
+    from partcad.runtime_python_remote import RemotePythonRuntime
+
+    remote = RemotePythonRuntime.__new__(RemotePythonRuntime)
+    with caplog.at_level("WARNING", logger="partcad"):
+        RemotePythonRuntime.use_index_urls(remote, {}, [SIGNED_INDEX])
+    assert SIGNED_INDEX_SHOWN in caplog.text and "s3cret" not in caplog.text
 
 
 def test_a_layer_installs_what_it_adds_from_the_indexes_its_session_names(tmp_path, monkeypatch):

@@ -19,6 +19,7 @@ import typing
 import docker
 
 from partcad_utils import container_service, containers
+from partcad_utils.utils import redacted_url
 
 from . import logging as pc_logging
 from . import sandbox_lock
@@ -163,6 +164,37 @@ def kill_process_tree(p, from_thread=False, owner=None) -> None:
             child.kill()
 
 
+# The options of a command whose value is a package index ('pythonIndexUrls',
+# handed to pip): a URL that may carry a token in its userinfo or a signature in
+# its query string.
+INDEX_URL_OPTIONS = ("--extra-index-url", "--index-url")
+
+
+def loggable_command(cmd) -> list:
+    """A command as it is logged and recorded in telemetry: every package index it names redacted.
+
+    The process is handed the URLs whole, since pip needs whatever credentials
+    they carry; a log line and a span attribute do not, and are copied, shipped
+    and kept far more widely than a package is (see
+    'partcad_utils.utils.redacted_url'). Redacting a command already redacted
+    changes nothing, so a caller need not know whether its caller did.
+    """
+    shown = []
+    index_follows = False
+    for argument in cmd:
+        if index_follows:
+            shown.append(redacted_url(argument))
+            index_follows = False
+            continue
+        option, equals, value = argument.partition("=") if isinstance(argument, str) else (argument, "", "")
+        if equals and option in INDEX_URL_OPTIONS:
+            shown.append(option + equals + redacted_url(value))
+            continue
+        index_follows = argument in INDEX_URL_OPTIONS
+        shown.append(argument)
+    return shown
+
+
 def log_failure_output(cmd, stderr, returncode) -> None:
     """Log what a sandbox command that failed wrote to standard error.
 
@@ -173,6 +205,7 @@ def log_failure_output(cmd, stderr, returncode) -> None:
     error logged. What it said is handed back with the crash, and a caller that
     does not recover reports that as the error, as every factory does.
     """
+    cmd = loggable_command(cmd)
     if native_fault(returncode):
         pc_logging.warning("Error in %s: %s" % (cmd, stderr))
     else:
@@ -867,8 +900,9 @@ class Runtime:
         otherwise report: which signal it was, and what that signal is called
         (see process_crash).
         """
+        shown = loggable_command(cmd)
         if stdout:
-            pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
+            pc_logging.debug("Output of %s: %s", shown, loggable(stdout))
         if stderr:
             # TODO(azhar): remove this when the issue is fixed
             keywords = [
@@ -884,10 +918,10 @@ class Runtime:
             if stderr_lines:
                 stderr = "\n".join(stderr_lines)
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                    pc_logging.warning("%s produced stderr: %s" % (shown, stderr))
                     stderr = ""
                 else:
-                    log_failure_output(cmd, stderr, returncode)
+                    log_failure_output(shown, stderr, returncode)
             else:
                 stderr = ""
 

@@ -809,14 +809,15 @@ class PythonRuntime(runtime.Runtime):
 
             python_path = self.get_venv_python_path(session, path)
             cmd = [python_path, *self.flags_for(cmd), *cmd]
-            pc_logging.debug("Running: %s", cmd)
+            shown = runtime.loggable_command(cmd)
+            pc_logging.debug("Running: %s", shown)
             # pc_logging.debug("stdin: %s", stdin)
             with (
                 sandbox_lock.process_slots.slot(),
                 telemetry.start_as_current_span("PythonRuntime.run_onced.*{subprocess.Popen}") as span,
             ):
                 # Strip user home directory from the path, if any
-                sanitized_cmd = copy.copy(cmd)
+                sanitized_cmd = copy.copy(shown)
                 sanitized_cmd[0] = os.path.join("...", os.path.basename(sanitized_cmd[0]))
                 span.set_attribute("cmd", " ".join(sanitized_cmd))
                 argv, spawn_cwd, spawn_env = self._spawn(cmd, cwd, self._subprocess_env())
@@ -850,13 +851,13 @@ class PythonRuntime(runtime.Runtime):
             returncode, stderr = self._ended(p.returncode, stderr)
 
             if stdout:
-                pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
+                pc_logging.debug("Output of %s: %s", shown, loggable(stdout))
             if stderr:
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                    pc_logging.warning("%s produced stderr: %s" % (shown, stderr))
                     stderr = ""
                 else:
-                    runtime.log_failure_output(cmd, stderr, returncode)
+                    runtime.log_failure_output(shown, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")
@@ -899,7 +900,8 @@ class PythonRuntime(runtime.Runtime):
 
         python_path = self.get_venv_python_path(session, path)
         cmd = [python_path, *self.flags_for(cmd), *cmd]
-        pc_logging.debug("Running: %s", cmd)
+        shown = runtime.loggable_command(cmd)
+        pc_logging.debug("Running: %s", shown)
         # pc_logging.debug("stdin: %s", stdin)
         exitcode, stdout, stderr = super().run(cmd, stdin=stdin, cwd=cwd)
         return exitcode, stdout, stderr
@@ -933,12 +935,13 @@ class PythonRuntime(runtime.Runtime):
 
             python_path = self.get_venv_python_path(session, path)
             cmd = [python_path, *self.flags_for(cmd), *cmd]
-            pc_logging.debug("Running: %s", cmd)
+            shown = runtime.loggable_command(cmd)
+            pc_logging.debug("Running: %s", shown)
             # pc_logging.debug("stdin: %s", stdin)
             async with sandbox_lock.process_slots.slot_async():
                 with telemetry.start_as_current_span("PythonRuntime.run_async_onced.*{subprocess.Popen}") as span:
                     # Strip user home directory from the path, if any
-                    sanitized_cmd = copy.copy(cmd)
+                    sanitized_cmd = copy.copy(shown)
                     sanitized_cmd[0] = os.path.join("...", os.path.basename(sanitized_cmd[0]))
                     span.set_attribute("cmd", " ".join(sanitized_cmd))
                     argv, spawn_cwd, spawn_env = self._spawn(cmd, cwd, self._subprocess_env())
@@ -980,13 +983,13 @@ class PythonRuntime(runtime.Runtime):
                 stderr = note if not stderr else stderr.rstrip() + "\n" + note
 
             if stdout:
-                pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
+                pc_logging.debug("Output of %s: %s", shown, loggable(stdout))
             if stderr:
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                    pc_logging.warning("%s produced stderr: %s" % (shown, stderr))
                     stderr = ""
                 else:
-                    runtime.log_failure_output(cmd, stderr, returncode)
+                    runtime.log_failure_output(shown, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")
@@ -1056,7 +1059,8 @@ class PythonRuntime(runtime.Runtime):
 
         python_path = self.get_venv_python_path(session, path)
         cmd = [python_path, *self.flags_for(cmd), *cmd]
-        pc_logging.debug("Running: %s", cmd)
+        shown = runtime.loggable_command(cmd)
+        pc_logging.debug("Running: %s", shown)
         exitcode, stdout, stderr = await super().run_async(cmd, stdin=stdin, cwd=cwd)
         return exitcode, stdout, stderr
 

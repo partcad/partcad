@@ -1765,7 +1765,9 @@ Rules for plugins:
   without it. It runs where it can reach one -- a container of its own image handed every GPU through the NVIDIA
   Container Toolkit (`ContainerSpec.gpus`), or, where the daemon has no toolkit, the plugin names no image of its own
   (PartCAD's carries no graphics stack) or its container is on another machine, the next best sandbox on the host --
-  and its check is skipped on a machine with no GPU (section 9). A requirement only its publisher's index serves is
+  and its check is skipped on a machine with no GPU (section 9). A `docker` sandbox somebody chose (`pythonSandbox`,
+  `useDocker`) is not swapped for the host's: the plugin runs in it, handed the GPU where those same conditions allow
+  and otherwise without one, with a warning saying why. A requirement only its publisher's index serves is
   found through `pythonIndexUrls` (NVIDIA's carries what Isaac Sim depends on), searched besides PyPI and only for
   that plugin's layer of the sandbox, which is named after them.
 

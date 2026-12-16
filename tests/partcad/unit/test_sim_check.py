@@ -72,7 +72,8 @@ simulation:
     path: stub_sim.py
     format: stubfmt
     gpu: true
-    pythonIndexUrls: [https://pypi.nvidia.com, http://insecure.example, https://pypi.nvidia.com]
+    pythonIndexUrls:
+      [https://pypi.nvidia.com, http://insecure.example, "http://reader:s3cret@leaky.example/simple", https://pypi.nvidia.com]
 export:
   stubfmt:
     path: write_scene.py
@@ -850,5 +851,7 @@ def test_a_plugin_says_it_needs_a_gpu_and_which_indexes_beside_pypi_only_https_o
     with caplog.at_level(logging.WARNING):
         assert impl.python_index_urls == ["https://pypi.nvidia.com"]
     assert "http://insecure.example" in caplog.text
+    # Refused, and said so without what it signs in with.
+    assert "http://...@leaky.example/simple" in caplog.text and "s3cret" not in caplog.text
     plain = simulation.resolve_plugin(package, "//sim", ":stub")
     assert plain.gpu is False and plain.python_index_urls == []

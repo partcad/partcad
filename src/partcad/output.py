@@ -49,7 +49,7 @@ import posixpath
 import re
 from typing import Optional
 
-from partcad_utils.utils import format_parameterized_name, parse_parameterized_name
+from partcad_utils.utils import format_parameterized_name, parse_parameterized_name, redacted_url
 
 from . import logging as pc_logging
 from . import sandbox_versions
@@ -1259,9 +1259,11 @@ class Implementation:
                 if url not in urls:
                     urls.append(url)
             else:
+                # Redacted: an index refused for its scheme may still carry
+                # whatever it signs in with (see 'runtime.loggable_command').
                 pc_logging.warning(
                     "The '%s' implementation names %r as a package index; only an 'https://' one is searched"
-                    % (self.format_name, url)
+                    % (self.format_name, redacted_url(url) if isinstance(url, str) else url)
                 )
         return urls
 
