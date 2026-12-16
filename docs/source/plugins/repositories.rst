@@ -155,6 +155,14 @@ of object or a new piece of metadata needs no new API:
   ``instanceKinds``: the plugin resolves it itself, so a parameter can choose
   another file or another format rather than only another value.
 
+A repository script is told what every plugin is told about the user,
+``request["userInfo"]``: the country, the state and city, the language and the
+currency (see "What a provider is told about the user" in :ref:`providers`). A
+catalogue can serve its country's range with it - a manufacturer whose American
+and European ranges differ, say - and PartCAD keys what it keeps of a plugin's
+answers on it as well, so an answer given for one country is not served in
+another.
+
 A repository script may also answer ``login`` -- the api ``pc login`` asks, and
 every kind of plugin may answer -- to get the user's credentials for the service
 it is a client of. See :ref:`plugin-login`.

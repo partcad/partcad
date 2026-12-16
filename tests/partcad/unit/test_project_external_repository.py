@@ -254,6 +254,34 @@ def test_the_users_overrides_of_the_plugin_are_part_of_the_cache_key(monkeypatch
                 shutil.rmtree(backend.cache_dir, ignore_errors=True)
 
 
+def test_what_the_plugin_is_told_about_the_user_is_part_of_the_cache_key(monkeypatch):
+    """A catalogue that serves the user's country is not answered from what it served another country."""
+    ctx = pc.Context("examples")
+    cache = Cache("external/test_user_info_%s" % uuid.uuid4().hex, ctx.user_config)
+    told = {"country": "US", "currency": "USD"}
+    monkeypatch.setattr(ctx.user_config, "user_info", lambda: dict(told))
+    try:
+
+        def asked(name):
+            """Whether the plugin was asked, for a package answering 'name' if it is."""
+            repo = ProjectExternalRepository(ctx, "//ext", "/tmp/ext", plugin_ref="//site:site_repo", cache=cache)
+            repo._repository = FakeRepository({"objects/part": {name: {"type": "ifc"}}})
+            names = repo.object_names("part")
+            return bool(repo._repository.keys), names
+
+        assert asked("A35") == (True, ["A35"])
+        assert asked("unasked") == (False, ["A35"])
+        told.update(country="LV", currency="EUR")
+        assert asked("ABR9020") == (True, ["ABR9020"])
+        # And back: what was answered for the United States still is.
+        told.update(country="US", currency="USD")
+        assert asked("unasked") == (False, ["A35"])
+    finally:
+        for backend in cache.backends:
+            if isinstance(backend, FilesCacheBackend):
+                shutil.rmtree(backend.cache_dir, ignore_errors=True)
+
+
 def test_a_credential_is_part_of_the_cache_key_by_whether_it_is_set_and_not_by_what_it_is(monkeypatch):
     """A new token - Printables' last minutes - is answered from what the one before it fetched.
 

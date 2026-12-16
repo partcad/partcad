@@ -719,7 +719,27 @@ class ProjectExternalRepository(ProjectPlugin):
         overrides = self._plugin_overrides()
         if overrides:
             h.add_string(overrides)
+        told = self._user_info()
+        if told:
+            h.add_string(told)
         return h
+
+    def _user_info(self) -> str:
+        """What the plugin is told about the user, as text, or '' when it is told nothing.
+
+        Part of every cache key, because a plugin answers with what it is told:
+        every plugin is handed 'request["userInfo"]' ('UserConfig.user_info' -
+        the country, state and city, the language and the currency), and a
+        catalogue that serves its country's range answers a user in the United
+        States differently from one in Latvia. Keyed without it, the answers
+        given for one country would be served in another, until 'pc update'.
+        It is the user's configuration, the same on every run, so it costs a
+        fetch only when the user changes it.
+        """
+        user_config = getattr(self.ctx, "user_config", None)
+        user_info = getattr(user_config, "user_info", None)
+        info = user_info() if callable(user_info) else None
+        return json.dumps(info, sort_keys=True) if info else ""
 
     def _plugin_overrides(self) -> str:
         """The user's overrides of the plugin's parameters, as text, or '' when there are none.
