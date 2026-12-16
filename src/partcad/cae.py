@@ -1742,6 +1742,15 @@ def _sentence(value):
     return text if len(text) <= _MAX_SENTENCE else text[: _MAX_SENTENCE - 3] + "..."
 
 
+def said_unbounded(sentence) -> None:
+    """Say, once per process, why a drawing of a result could not bound its address space on this machine (N12)."""
+    sentence = _sentence(sentence)
+    if sentence:
+        from partcad_utils import logging as pc_logging
+
+        pc_logging.info_once(("unbounded", sentence), sentence)
+
+
 def held_prepared(answer) -> dict:
     """What a result's drawing process answered, held to what it may say: '{key: ...}' for PREPARED_KEYS.
 
@@ -1760,6 +1769,7 @@ def held_prepared(answer) -> dict:
     if not isinstance(answer, dict):
         held["error"] = "the process drawing the result answered nothing of it"
         return held
+    said_unbounded(answer.get("unbounded"))
     held["unread"] = _sentence(answer.get("unread"))
     held["error"] = _sentence(answer.get("error"))
     problems = answer.get("problems")

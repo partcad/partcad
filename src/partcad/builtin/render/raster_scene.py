@@ -146,6 +146,9 @@ MAX_TEXTURE = 1024
 # How many candidate pixels the rasterizer works on at once. Bounds the memory a
 # frame takes - about a hundred bytes per candidate - whatever is being drawn.
 CHUNK = 1 << 20
+# How many triangles of an unlit mesh ('draw_unlit') are drawn at a time: what
+# each holds while it is drawn is some two hundred bytes.
+UNLIT_CHUNK = 1 << 18
 
 # How many pixels of faces whose texture has other maps are lit at once
 # ('_mapped_light'), which takes far more memory per pixel than rasterizing.
@@ -1564,15 +1567,22 @@ class Planes:
 
 
 class OverDrawn(ValueError):
-    """A picture whose triangles would be sampled more than 'max_samples' times: 'samples', how many."""
+    """A picture whose triangles were sampled more than 'max_samples' times before it was given up: 'samples', how many.
+
+    'samples' is what was drawn when it was given up, counted pixel by pixel -
+    not an estimate - so a picture said to draw more than so many layers over
+    each pixel did draw at least that many ('layers') before it stopped.
+    """
 
     def __init__(self, samples, pixels):
-        super().__init__("its triangles would be drawn over each pixel %d times" % (samples // max(pixels, 1)))
+        super().__init__("its triangles were drawn over each pixel %d times and more" % (samples // max(pixels, 1)))
         self.samples = samples
         self.layers = samples // max(pixels, 1)
 
 
-def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, select=None, max_samples=None):
+def rasterize(
+    sx, sy, planes, width, height, near, zbuffer, owner, limit=None, select=None, max_samples=None, more=None
+):
     """Which triangle is nearest at each pixel, into 'owner' and 'zbuffer'.
 
     'sx' and 'sy' are (M, 3): each triangle's corners on the screen; 'planes' is
@@ -1591,9 +1601,17 @@ def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, s
     'owner' (the triangle drawn at each pixel, flattened, -1 where none is) and
     'zbuffer' (how far it is) are filled in place: they are a frame's worth of
     memory each, and allocated afresh every frame they cost more than drawing.
+
+    'more' draws over what an earlier call drew rather than afresh: '(offset,
+    drawn)', where 'offset' is what the first of these triangles is numbered in
+    'owner' and 'drawn' a one-item list of the samples drawn so far, added to -
+    how a mesh is drawn a bounded number of triangles at a time. 'max_samples'
+    bounds the samples drawn, counted as they are (OverDrawn past it).
     """
-    owner.fill(-1)
-    zbuffer.fill(np.inf)
+    offset, drawn = more if more is not None else (0, [0])
+    if more is None:
+        owner.fill(-1)
+        zbuffer.fill(np.inf)
     if not len(sx):
         return
 
@@ -1611,11 +1629,9 @@ def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, s
 
     rows = (bottom - top + 1)[selected].astype(np.int64)
     # At most what each triangle's box holds, to cut the work into pieces of a
-    # bounded size.
+    # bounded size. Only that: a box is no measure of what a thin triangle
+    # across it draws (review N5), so the bound is held to the samples drawn.
     estimate = np.cumsum(rows * (right - left + 1)[selected].astype(np.int64))
-    if max_samples is not None and estimate[-1] > max_samples:
-        # Asked of the boxes before any pixel is drawn: what drawing would cost.
-        raise OverDrawn(int(estimate[-1]), width * height)
     cuts = np.unique(np.searchsorted(estimate, np.arange(CHUNK, estimate[-1], CHUNK)))
     edges = ((0, 1), (1, 2), (2, 0))
 
@@ -1641,6 +1657,9 @@ def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, s
         last = np.minimum(np.floor(high - 0.5), width - 1).astype(np.int64)
         lengths = np.maximum(last - first + 1, 0)
         total = int(lengths.sum())
+        drawn[0] += total
+        if max_samples is not None and drawn[0] > max_samples:
+            raise OverDrawn(drawn[0], width * height)
         if not total:
             continue
         pixel_row = np.repeat(np.arange(len(row_y)), lengths)
@@ -1656,7 +1675,7 @@ def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, s
             pixel, z, triangle = pixel[nearer], z[nearer], triangle[nearer]
         np.minimum.at(zbuffer, pixel, z)
         won = z <= zbuffer[pixel]
-        owner[pixel[won]] = triangle[won]
+        owner[pixel[won]] = triangle[won] + offset
 
 
 def _shade(owner, planes, width, corner_colors):
@@ -1930,8 +1949,13 @@ class ColouredMesh:
         size = high - low
         self.center = (low + high) / 2.0
         self.points = points - self.center
-        self.corners = np.asarray(corners, dtype=np.int64).reshape(-1, 3)
-        self.colours = np.asarray(colours, dtype=np.float32).reshape(-1, 3)
+        corners = np.asarray(corners)
+        if corners.dtype not in (np.int32, np.int64):
+            corners = corners.astype(np.int64)
+        self.corners = corners.reshape(-1, 3)
+        colours = np.asarray(colours)
+        # Bytes are kept as bytes - a quarter of the memory - and blended as floats where a pixel is drawn.
+        self.colours = (colours if colours.dtype == np.uint8 else colours.astype(np.float32)).reshape(-1, 3)
         self.radius = float(np.max(size)) / 2.0 or 1.0
         self.sphere = float(np.linalg.norm(size)) / 2.0 or 1.0
 
@@ -1947,7 +1971,7 @@ def draw_unlit(mesh, camera, turn, width, height, background=(0xFF, 0xFF, 0xFF),
     drawn. 'supersample' draws it that many times larger each way and averages
     down, which smooths the edges and leaves a pixel wholly inside a face of one
     colour that colour exactly. 'max_overdraw' is the most layers of triangles
-    it may draw over each pixel, asked before any is drawn (OverDrawn past it).
+    it may draw over each pixel, counted as they are drawn (OverDrawn past it).
     """
     ss = max(1, int(supersample))
     big_w, big_h = int(width) * ss, int(height) * ss
@@ -1957,14 +1981,37 @@ def draw_unlit(mesh, camera, turn, width, height, background=(0xFF, 0xFF, 0xFF),
     image[:] = np.asarray(background, dtype=np.uint8)
     zbuffer = np.empty(big_w * big_h, dtype=np.float32)
     owner = np.empty(big_w * big_h, dtype=np.int32)
+    zbuffer.fill(np.inf)
+    owner.fill(-1)
     if len(mesh.corners):
         sx, sy, depth = _project(mesh.points, basis, eye, big_w, big_h, camera)
-        corners = mesh.corners
-        planes = Planes(sx[corners], sy[corners], depth[corners], camera.perspective)
         most = None if max_overdraw is None else int(max_overdraw) * big_w * big_h
-        rasterize(sx[corners], sy[corners], planes, big_w, big_h, near, zbuffer, owner, max_samples=most)
-        covered, colors = _shade(owner, planes, big_w, mesh.colours[corners])
-        image[covered] = np.clip(np.rint(colors), 0, 255).astype(np.uint8)
+        # A bounded number of triangles at a time (UNLIT_CHUNK), into one depth
+        # buffer: what drawing holds is the frame and the points, whatever the
+        # number of triangles, and not every triangle's corners at once.
+        drawn = [0]
+        for at in range(0, len(mesh.corners), UNLIT_CHUNK):
+            corners = mesh.corners[at : at + UNLIT_CHUNK]
+            planes = Planes(sx[corners], sy[corners], depth[corners], camera.perspective)
+            rasterize(
+                sx[corners], sy[corners], planes, big_w, big_h, near, zbuffer, owner, max_samples=most,
+                more=(at, drawn),
+            )  # fmt: skip
+            del planes, corners
+        # Coloured from the triangles seen, and those only: a pixel's own.
+        covered = np.nonzero(owner >= 0)[0]
+        if len(covered):
+            seen, which = np.unique(owner[covered], return_inverse=True)
+            corners = mesh.corners[seen]
+            planes = Planes(sx[corners], sy[corners], depth[corners], camera.perspective)
+            x = (covered % big_w).astype(np.float32) + 0.5
+            y = (covered // big_w).astype(np.float32) + 0.5
+            weights = planes.weights(which, *planes.offsets(which, x, y))
+            colours = mesh.colours[corners]
+            colors = colours[which, 0] * weights[:, 0:1]
+            colors += colours[which, 1] * weights[:, 1:2]
+            colors += colours[which, 2] * weights[:, 2:3]
+            image[covered] = np.clip(np.rint(colors), 0, 255).astype(np.uint8)
     frame = image.reshape(big_h, big_w, 3)
     if ss == 1:
         return frame.copy()

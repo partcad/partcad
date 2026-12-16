@@ -465,6 +465,10 @@ async def render_async(
         )
         if not held.still_there():
             raise RenderError(str(records.replaced(held, "the '%s' render" % impl.format_name)))
+        if isinstance(result, dict):
+            from . import cae
+
+            cae.said_unbounded(result.get("unbounded"))
         if not isinstance(result, dict) or not result.get("success"):
             said = (result or {}).get("exception") if isinstance(result, dict) else None
             raise RenderError(said or "the '%s' render wrote nothing" % impl.format_name)

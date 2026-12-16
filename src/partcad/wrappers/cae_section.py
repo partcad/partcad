@@ -122,6 +122,46 @@ def split(data):
     return document, binary
 
 
+def split_file(f, size):
+    """'split' of a '.glb' in the open file 'f' of 'size' bytes, its binary chunk left where it is.
+
+    The JSON document is read; the binary chunk is not - only where it starts
+    and how long it is: '(document, start, length)'. An array of it is read
+    from the file when it is asked for ('cae_result.load_file'), so that one
+    step of a result of many is read without the others.
+    """
+
+    def read_at(offset, count):
+        f.seek(offset)
+        return f.read(count)
+
+    head = read_at(0, 12)
+    if len(head) < 12 or head[:4] != b"glTF" or size < 20:
+        raise CutError("This result is not a binary glTF")
+    total = min(struct.unpack_from("<I", head, 8)[0], size)
+    offset = 12
+    document, start, length = None, 0, 0
+    while offset + 8 <= total:
+        header = read_at(offset, 8)
+        if len(header) < 8:
+            break
+        chunk_length, kind = struct.unpack_from("<I4s", header)
+        available = max(min(chunk_length, total - offset - 8), 0)
+        if kind == b"JSON":
+            try:
+                document = json.loads(read_at(offset + 8, available))
+            except (ValueError, RecursionError) as e:  # Not JSON, not UTF-8, or nested past the interpreter's depth.
+                raise CutError(
+                    "This result's glTF document is not JSON: %s" % (str(e)[:80] or type(e).__name__)
+                ) from None
+        elif kind == b"BIN\0":
+            start, length = offset + 8, available
+        offset += 8 + chunk_length
+    if not isinstance(document, dict):
+        raise CutError("This result's glTF has no document")
+    return document, start, length
+
+
 def _primitive(document):
     """The one primitive a result is drawn as, or None for a glTF that is not one."""
     try:
@@ -370,8 +410,20 @@ def read_accessor(document, buffers, index, indices=False):
     if sys.byteorder != "little":
         values.byteswap()
     if scale is not None and accessor.get("normalized"):
-        values = array("f", (max(value / scale, -1.0) for value in values))
+        values = _normalized(values, scale)
     return values, width
+
+
+def _normalized(values, scale):
+    """Normalized integers as the fractions they stand for, '-1.0' at the least: an 'array' of 32-bit floats."""
+    try:
+        import numpy
+    except ImportError:  # pragma: no cover - a reader without NumPy
+        return array("f", (max(value / scale, -1.0) for value in values))
+    fractions = numpy.maximum(numpy.frombuffer(values, dtype=numpy.dtype(values.typecode)) / scale, -1.0)
+    out = array("f")
+    out.frombytes(fractions.astype(numpy.float32).tobytes())
+    return out
 
 
 def _whole(value):

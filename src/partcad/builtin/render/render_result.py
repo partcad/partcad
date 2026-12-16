@@ -118,7 +118,9 @@ def read_model(content, extension):
     up turned back - 'corners' (m, 3) indices, three per triangle, and
     'colours' (n, 3) the sRGB bytes of each point as the file gives them: its
     'COLOR_0', or the base colour of its material where it has none. Every mesh
-    the scene draws is read, placed where its nodes put it.
+    the scene draws is read, placed where its nodes put it. Read from the
+    file's bytes as arrays, never a number at a time, and held to the drawing's
+    memory bound as it is ('draw_bound').
     """
     document, buffers = cae_section.load(content, extension, cutting=False)
     meshes = document.get("meshes") or []
@@ -134,14 +136,20 @@ def read_model(content, extension):
             if "POSITION" not in attributes:
                 continue
             values, width = cae_section.read_accessor(document, buffers, attributes["POSITION"])
-            raw = np.asarray(values, dtype=np.float64).reshape(-1, width)[:, :3]
-            placed = np.array([cae_section._place(matrix, p) for p in raw])  # pylint: disable=protected-access
+            raw = _array(values).reshape(-1, width)[:, :3].astype(np.float64)
+            # The node's matrix, column-major as glTF writes it, as rows.
+            placement = np.asarray(matrix, dtype=np.float64).reshape(4, 4).T
+            placed = raw @ placement[:3, :3].T + placement[:3, 3]
+            del raw
             # Back into the part's frame: glTF's (x, y, z) is the part's (x, z, -y).
             points = np.stack([placed[:, 0], -placed[:, 2], placed[:, 1]], axis=1) * 1000.0
+            del placed
             if "COLOR_0" in attributes:
                 values, width = cae_section.read_accessor(document, buffers, attributes["COLOR_0"])
-                colours = np.asarray(values, dtype=np.float64).reshape(-1, width)[:, :3]
+                colours = _array(values).reshape(-1, width)[:, :3].astype(np.float64)
                 colours = np.clip(np.rint(colours * 255.0), 0, 255).astype(np.uint8)
+                if len(colours) != len(points):
+                    raise OptionError("the result's model gives %d colours for %d points" % (len(colours), len(points)))
             else:
                 factor = (1.0, 1.0, 1.0)
                 material = primitive.get("material")
@@ -153,19 +161,56 @@ def read_model(content, extension):
                 srgb = raster_scene.linear_to_srgb(np.asarray(factor, dtype=np.float64))
                 colours = np.repeat([np.clip(np.rint(srgb * 255.0), 0, 255).astype(np.uint8)], len(points), axis=0)
             if primitive.get("indices") is not None:
-                order = [int(v) for v in cae_section.read_accessor(document, buffers, primitive["indices"])[0]]
+                values, _width = cae_section.read_accessor(document, buffers, primitive["indices"], indices=True)
+                order = _array(values)
+                del values
             else:
-                order = list(range(len(points)))
-            triangles = cae_section._triangles(order, mode)  # pylint: disable=protected-access
-            if not triangles:
+                order = np.arange(len(points), dtype=np.int64)
+            triangles = triangle_rows(order, mode)
+            del order
+            if not len(triangles):
                 continue
+            if triangles.min() < 0 or triangles.max() >= len(points):
+                raise OptionError("a triangle of the result's model names a point it does not have")
             all_points.append(points)
             all_colours.append(colours)
-            all_corners.append(np.asarray(triangles, dtype=np.int64) + offset)
+            all_corners.append(triangles + offset if offset else triangles)
             offset += len(points)
+            draw_bound.memory(what="reading the model of this result")
     if not all_corners:
         raise OptionError("The result has no surface to draw")
-    return np.concatenate(all_points), np.concatenate(all_corners), np.concatenate(all_colours)
+    if len(all_corners) == 1:
+        # One mesh, as a result is: its arrays as they are, not copied into one.
+        return all_points[0], _indices(all_corners[0], offset), all_colours[0]
+    return np.concatenate(all_points), _indices(np.concatenate(all_corners), offset), np.concatenate(all_colours)
+
+
+def _indices(corners, count):
+    """'corners' as indices of 'count' points: 32-bit where they fit, which is every result PartCAD draws."""
+    return corners.astype(np.int32 if count < (1 << 31) else np.int64, copy=False)
+
+
+def _array(values):
+    """An 'array' of numbers read from a glTF ('cae_section.read_accessor') as a NumPy view of its bytes."""
+    return np.frombuffer(values, dtype=np.dtype(values.typecode))
+
+
+def triangle_rows(order, mode):
+    """A primitive's triangles from its indices, as (m, 3) rows: a list (4), a strip (5) or a fan (6), in their turn.
+
+    What 'cae_section._triangles' makes of them, as arrays.
+    """
+    count = len(order)
+    if count < 3:
+        return np.zeros((0, 3), dtype=np.int64)
+    if mode == 4:
+        return order[: count - count % 3].reshape(-1, 3)
+    if mode == 5:
+        k = np.arange(count - 2)
+        odd = (k % 2).astype(bool)
+        return np.stack([np.where(odd, order[k + 1], order[k]), np.where(odd, order[k], order[k + 1]), order[k + 2]], 1)
+    k = np.arange(1, count - 1)
+    return np.stack([np.full(len(k), order[0]), order[k], order[k + 1]], axis=1)
 
 
 def ramp_bytes():
@@ -327,6 +372,14 @@ def layout(width, height, with_legend, credit=0):
 
 
 def process(path, request):
+    answer = _answer(path, request)
+    if draw_bound.unbounded and isinstance(answer, dict):
+        # Said once by the daemon, not with every picture (review N12).
+        answer["unbounded"] = draw_bound.unbounded
+    return answer
+
+
+def _answer(path, request):
     try:
         return _process(path, request)
     except (OptionError, render_raster.OptionError) as e:
@@ -343,8 +396,10 @@ def process(path, request):
 
 
 def _process(path, request):
-    # Drawn under what whoever asked lets a drawing hold and make ('draw_bound', review K1).
-    draw_bound.configure(request.get("draw_limits"))
+    # Drawn under what whoever asked lets a drawing hold and make ('draw_bound',
+    # review K1), the address space bounded too (review N2): a picture or a
+    # video of a result is a drawing of one, as its model is.
+    draw_bound.configure(request.get("draw_limits"), address_limit=True)
     fmt = str(request.get("output_format") or "png").lower()
     if fmt not in FORMATS:
         raise OptionError("'output_format' is one of %s, not %r" % (", ".join(FORMATS), fmt))
@@ -363,12 +418,17 @@ def _process(path, request):
         shutil.copyfile(model, path)
         return {"success": True, "exception": None, "files": []}
 
+    draw_bound.memory(os.path.getsize(model), "reading the model of this result")
     with open(model, "rb") as f:
         content = f.read()
+    scale = scale_of(content, extension)
     points, corners, colours = read_model(content, extension)
+    # The file is let go as soon as its arrays are read: a large model is held once.
+    del content
     width, height = render_raster.size_of(request, (1280, 960))
-    composer = Composer(request, width, height, scale_of(content, extension))
+    composer = Composer(request, width, height, scale)
     mesh = raster_scene.ColouredMesh(points, corners, colours)
+    del points, corners, colours
     shaded, camera, view_w, view_h = composer.camera(mesh.sphere)
     view = _unlit(mesh, camera, raster_scene.rotation(shaded.turn), view_w, view_h, composer, shaded)
     drawn = legend.Drawn()
@@ -498,9 +558,8 @@ def _video(path, request):
         raise OptionError("the result is not there to draw: %r" % (source,))
     most = request.get("max_bytes")
     most = most if isinstance(most, int) and not isinstance(most, bool) and most > 0 else None
-    draw_bound.memory(os.path.getsize(source), "reading this result")
-    with open(source, "rb") as f:
-        loaded = cae_result.load(f.read(), max_bytes=most)
+    # Read from the file as its arrays are asked for (review N2).
+    loaded = cae_result.load_file(source, max_bytes=most)
     # What the video shows, worked out as PartCAD worked it out for the legend it composed ('cae_result.video_plan').
     plan = cae_result.video_plan(loaded, request.get("field"), request.get("step"), request.get("range"))
     field, step, span, motion = plan["field"], plan["step"], plan["span"], plan["motion"]

@@ -56,6 +56,7 @@ All lengths here are the part's own, millimetres, until 'mesh()' scales them to
 the metres every solver's material constants are written in.
 """
 
+import itertools
 import json
 import math
 import numbers as number_kinds
@@ -1487,6 +1488,212 @@ def split_at_levels(points, triangles, values, levels):
     return points, result, values
 
 
+def _numpy():
+    """NumPy where this process has it, else None: the drawing process has it; a solver's sandbox may not."""
+    try:
+        import numpy
+    except ImportError:  # pragma: no cover - a sandbox without NumPy
+        return None
+    return numpy
+
+
+def _rows(np, items, dtype, width):
+    """'items' - an array, a list of rows or any iterable of them - as an (n, width) array of 'dtype'."""
+    if isinstance(items, np.ndarray):
+        return items.astype(dtype, copy=False).reshape(-1, width)
+    if not isinstance(items, (list, tuple, array)):
+        items = itertools.chain.from_iterable(items)
+        return np.fromiter(items, dtype=dtype).reshape(-1, width)
+    return np.asarray(items, dtype=dtype).reshape(-1, width)
+
+
+# How many of a surface's triangles 'split_arrays' cuts at a time: what it holds
+# besides the surface it makes is a few hundred bytes for each piece of these
+# ('SPLIT_PIECE'), asked of 'draw_bound' before each chunk is cut.
+SPLIT_CHUNK = 1 << 16
+SPLIT_PIECE = 400
+
+
+def split_arrays(np, points, triangles, values, levels):
+    """'split_at_levels' over arrays: the same pieces, as '(points (n, 3), triangles (m, 3), values (n,))'.
+
+    Each piece of a triangle is the part of it between two of the 'levels' it
+    spans (or past the first or the last), walked round its edges in their own
+    order - so its winding is the triangle's - and fanned from its first
+    corner, the triangles of each in their turn, as 'split_at_levels' makes
+    them. A point on an edge is made once for that edge and that level, from the
+    edge's own two ends, so the two triangles sharing an edge share its points
+    and the surface stays closed; the points given are kept, in order, at the
+    front, and the new ones follow edge by edge. Cut a bounded number of
+    triangles at a time ('SPLIT_CHUNK'), and told to 'draw_bound' as it goes:
+    a field crafted to cross every stop on every edge cuts a triangle into
+    eighteen, and that is said before it is held.
+    """
+    points = _rows(np, points, np.float64, 3)
+    values = np.asarray(values, dtype=np.float64).reshape(-1)
+    triangles = _rows(np, triangles, np.int64, 3)
+    levels = np.unique(np.asarray(levels, dtype=np.float64))
+    count, last = len(points), len(levels) - 1
+    if not len(triangles) or last < 0:
+        return points, triangles, values
+    if triangles.min() < 0 or triangles.max() >= count:
+        raise ToolFailed("A triangle of this result names a point it does not have")
+    if draw_bound is not None:
+        # Every edge's two ends as one number, sorted once: what finding the edges holds.
+        draw_bound.memory(len(triangles) * 120, "drawing this result")
+    # Every edge once, by its two ends, lowest first: where its points are cut.
+    ends = np.roll(triangles, -1, axis=1)
+    keys = np.minimum(triangles, ends) * count + np.maximum(triangles, ends)
+    del ends
+    keys, edge_of = np.unique(keys.reshape(-1), return_inverse=True)
+    edge_of = edge_of.reshape(-1, 3)
+    edges = np.stack([keys // count, keys % count], axis=1)
+    del keys
+    low_end, high_end = edges[:, 0], edges[:, 1]
+    first = np.searchsorted(levels, np.minimum(values[low_end], values[high_end]), side="right")
+    crossed = np.maximum(np.searchsorted(levels, np.maximum(values[low_end], values[high_end]), side="left") - first, 0)
+    start = np.cumsum(crossed) - crossed
+    made = int(crossed.sum())
+    if draw_bound is not None:
+        draw_bound.memory(made * 32, "drawing this result")
+    along = np.repeat(np.arange(len(edges)), crossed)
+    level = np.repeat(first, crossed) + (np.arange(made) - np.repeat(start, crossed))
+    a, b = low_end[along], high_end[along]
+    t = (levels[level] - values[a]) / (values[b] - values[a])
+    new_points = points[a] + (points[b] - points[a]) * t[:, None]
+    new_values = levels[level]
+    del along, level, a, b, t
+    pieces = []
+    total = 0
+    for at in range(0, len(triangles), SPLIT_CHUNK):
+        if draw_bound is not None:
+            corner_values = values[triangles[at : at + SPLIT_CHUNK]]
+            spanned = np.searchsorted(levels, corner_values.max(axis=1), side="left") - np.searchsorted(
+                levels, corner_values.min(axis=1), side="right"
+            )
+            del corner_values
+            draw_bound.memory(int(np.maximum(spanned, 0).sum() + len(spanned)) * SPLIT_PIECE, "drawing this result")
+        chunk = _split_chunk(
+            np,
+            triangles[at : at + SPLIT_CHUNK],
+            edge_of[at : at + SPLIT_CHUNK],
+            values,
+            levels,
+            count,
+            (first, crossed, start),
+        )
+        total += len(chunk)
+        if draw_bound is not None:
+            draw_bound.triangles(total)
+        pieces.append(chunk)
+    if draw_bound is not None:
+        # The pieces made one array, and the points with the new ones.
+        draw_bound.memory(total * 24 + (count + made) * 32, "drawing this result")
+    return (
+        np.concatenate([points, new_points]),
+        np.concatenate(pieces) if pieces else np.zeros((0, 3), dtype=np.int64),
+        np.concatenate([values, new_values]),
+    )
+
+
+def _split_chunk(np, triangles, edge_of, values, levels, count, made):
+    """The pieces of some triangles, fanned: 'split_arrays', for the triangles of one chunk, in their order.
+
+    'made' is, for every edge, the first level it crosses, how many it crosses
+    and where the points made on it start among the new ones. A triangle that
+    spans no level is its own one piece; the rest are cut, and each triangle's
+    pieces take its place among the others.
+    """
+    corner_values = values[triangles]
+    low = np.searchsorted(levels, corner_values.min(axis=1), side="right")
+    spanned = np.maximum(np.searchsorted(levels, corner_values.max(axis=1), side="left") - low, 0)
+    del corner_values
+    # A triangle naming a point twice is no piece at all, as it is drawn by its distinct corners.
+    whole = (triangles[:, 0] != triangles[:, 1]) & (triangles[:, 1] != triangles[:, 2])
+    whole &= triangles[:, 0] != triangles[:, 2]
+    cut = np.nonzero(spanned > 0)[0]
+    made_by = np.where(spanned > 0, 0, whole.astype(np.int64))
+    fans = np.zeros((0, 3), dtype=np.int64)
+    if len(cut):
+        fans, per_triangle = _cut_pieces(
+            np, (triangles[cut], edge_of[cut], spanned[cut], low[cut]), values, levels, count, made
+        )
+        made_by[cut] = per_triangle
+    offsets = np.cumsum(made_by) - made_by
+    out = np.empty((int(made_by.sum()), 3), dtype=np.int64)
+    kept = np.nonzero((spanned == 0) & whole)[0]
+    out[offsets[kept]] = triangles[kept]
+    if len(fans):
+        counts = made_by[cut]
+        within = np.arange(len(fans)) - np.repeat(np.cumsum(counts) - counts, counts)
+        out[np.repeat(offsets[cut], counts) + within] = fans
+    return out
+
+
+def _cut_pieces(np, cut, values, levels, count, made):
+    """The pieces of triangles that span a level, fanned, in order: '(triangles (k, 3), how many each triangle made)'.
+
+    Each piece is the part of its triangle between two levels (or past the
+    first or the last), walked round the triangle's edges: a corner inside it,
+    then where the edge from that corner crosses the piece's two levels, in the
+    order the edge meets them. A corner repeated (a triangle naming one point
+    twice) is taken once, and a piece is fanned from its first corner. 'cut'
+    is the triangles, their edges, how many levels each spans and the first.
+    """
+    triangles, edge_of, spanned, low = cut
+    first, crossed, start = made
+    last = len(levels) - 1
+    rows = spanned + 1
+    row_of = np.repeat(np.arange(len(triangles)), rows)
+    band = np.arange(int(rows.sum())) - np.repeat(np.cumsum(rows) - rows, rows)
+    below, above = band >= 1, band < spanned[row_of]
+    lower = low[row_of] + band - 1
+    upper = low[row_of] + band
+    floor = np.where(below, levels[np.clip(lower, 0, last)], -np.inf)
+    ceiling = np.where(above, levels[np.clip(upper, 0, last)], np.inf)
+    slots = np.full((len(row_of), 9), -1, dtype=np.int64)
+    for c in range(3):
+        here = triangles[row_of, c]
+        there = triangles[row_of, (c + 1) % 3]
+        edge = edge_of[row_of, c]
+        value_here, value_there = values[here], values[there]
+        slots[:, 3 * c] = np.where((floor <= value_here) & (value_here <= ceiling), here, -1)
+        made_from, made_on, made_at = first[edge], crossed[edge], start[edge]
+        # A point is made on the edge at a level its ends lie strictly either side of.
+        on_floor = below & (lower >= made_from) & (lower - made_from < made_on)
+        on_ceiling = above & (upper >= made_from) & (upper - made_from < made_on)
+        at_floor = np.where(on_floor, count + made_at + (lower - made_from), -1)
+        at_ceiling = np.where(on_ceiling, count + made_at + (upper - made_from), -1)
+        rising = value_here < value_there
+        slots[:, 3 * c + 1] = np.where(rising, at_floor, at_ceiling)
+        slots[:, 3 * c + 2] = np.where(rising, at_ceiling, at_floor)
+    del floor, ceiling, below, above, lower, upper, band
+    # Each piece's corners, in order, one after another; a corner the same as
+    # the one before it (round the piece) taken once.
+    valid = slots >= 0
+    corners = slots[valid]
+    sizes = valid.sum(axis=1)
+    del slots, valid
+    begins = np.cumsum(sizes) - sizes
+    previous = np.roll(corners, 1)
+    has = sizes > 0
+    previous[begins[has]] = corners[(begins + sizes - 1)[has]]
+    same = corners == previous
+    if same.any():
+        piece_of = np.repeat(np.arange(len(sizes)), sizes)
+        corners = corners[~same]
+        sizes = np.bincount(piece_of[~same], minlength=len(sizes))
+        begins = np.cumsum(sizes) - sizes
+    # Fanned from each piece's first corner: (first, n, n + 1) for n in 1 .. size - 2.
+    fanned = np.maximum(sizes - 2, 0)
+    piece = np.repeat(np.arange(len(sizes)), fanned)
+    n = 1 + np.arange(int(fanned.sum())) - np.repeat(np.cumsum(fanned) - fanned, fanned)
+    at = begins[piece]
+    fans = np.stack([corners[at], corners[at + n], corners[at + n + 1]], axis=1)
+    per_triangle = np.bincount(row_of, weights=fanned, minlength=len(triangles)).astype(np.int64)
+    return fans, per_triangle
+
+
 def write_glb(path, points, triangles, values, low=None, high=None, cells=None, corners=None):
     """A surface coloured by a field, as a binary glTF: 'glb_bytes()', written to 'path'."""
     with open(path, "wb") as f:
@@ -1501,16 +1708,62 @@ def coloured_surface(points, triangles, values, low=None, high=None):
     of the ramp ('split_at_levels'), so that blending the colours of a
     triangle's corners is the colour of the value there, and a colour per point
     as (r, g, b, a) bytes. A value that is not finite is drawn as 'low'.
+
+    Over arrays where NumPy is ('split_arrays', '_colours_array'): what comes
+    back is then '(points (n, 3), triangles (m, 3), values (n,), colours (n, 4)
+    bytes)', the same surface and colours as the lists made without it, and a
+    few tens of bytes for each triangle rather than a few hundred.
     """
-    values = [float(value) for value in values]
-    low, high = _range(values, low, high)
-    # What 'colours_for' draws a value it cannot place in: the bottom colour.
-    values = [value if math.isfinite(value) else low for value in values]
+    np = _numpy()
+    if np is None:
+        values = [float(value) for value in values]
+        low, high = _range(values, low, high)
+        # What 'colours_for' draws a value it cannot place in: the bottom colour.
+        values = [value if math.isfinite(value) else low for value in values]
+        if high > low:
+            levels = _levels(low, high)
+            points, triangles, values = split_at_levels(points, triangles, values, levels)
+        return points, triangles, values, colours_for(values, low, high), low, high
+    values = np.asarray(values, dtype=np.float64).reshape(-1)
+    finite = np.isfinite(values)
+    if low is None:
+        low = float(values[finite].min()) if finite.any() else 0.0
+    if high is None:
+        high = float(values[finite].max()) if finite.any() else 0.0
+    low, high = float(low), float(high)
+    values = np.where(finite, values, low)
+    points = _rows(np, points, np.float64, 3)
+    triangles = _rows(np, triangles, np.int64, 3)
     if high > low:
-        stops = len(_RAMP) - 1
-        levels = [low + (high - low) * k / stops for k in range(stops + 1)]
-        points, triangles, values = split_at_levels(points, triangles, values, levels)
-    return points, triangles, values, colours_for(values, low, high), low, high
+        points, triangles, values = split_arrays(np, points, triangles, values, _levels(low, high))
+    return points, triangles, values, _colours_array(np, values, low, high), low, high
+
+
+def _levels(low, high):
+    """The ramp's stops between 'low' and 'high': where 'split_at_levels' cuts."""
+    stops = len(_RAMP) - 1
+    return [low + (high - low) * k / stops for k in range(stops + 1)]
+
+
+def _colours_array(np, values, low, high):
+    """'colours_for' over an array: (n, 4) bytes, the same colour for each value."""
+    ramp = np.asarray(_RAMP, dtype=np.float64)
+    stops = len(_RAMP) - 1
+    span = high - low
+    finite = np.isfinite(values)
+    if span > 0:
+        fraction = np.where(finite, np.clip((np.where(finite, values, low) - low) / span, 0.0, 1.0), 0.0)
+    else:
+        fraction = np.zeros(len(values))
+    position = fraction * stops
+    lower = np.floor(position).astype(np.int64)
+    upper = np.minimum(lower + 1, stops)
+    weight = (position - lower)[:, None]
+    rgb = ramp[lower] * (1 - weight) + ramp[upper] * weight
+    colours = np.empty((len(values), 4), dtype=np.uint8)
+    colours[:, :3] = np.rint(np.clip(rgb, 0.0, 1.0) * 255)
+    colours[:, 3] = 255
+    return colours
 
 
 def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corners=None, section=None, field=None):
@@ -1544,6 +1797,9 @@ def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corner
         cells, corners = triangles.cells, triangles.corners
     count = len(points)
     points, triangles, values, colours, low, high = coloured_surface(points, triangles, values, low, high)
+    np = _numpy()
+    if np is not None:
+        return _glb_arrays(np, points, triangles, values, colours, (low, high), (cells, corners, count), section, field)
     # Packed as arrays, not as a list of tuples and a list of packed bytes:
     # what a large result costs to draw is the surface, not three copies of it.
     positions = array("f")
@@ -1575,42 +1831,87 @@ def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corner
         positions.byteswap()
         indices.byteswap()
     blobs = [(positions.tobytes(), 34962), (colour_bytes, 34962), (indices.tobytes(), 34963)]
+    point_count, index_count = len(positions) // 3, len(indices)
+    del positions, indices
+    shape = (point_count, count_colours, index_count, lows, highs)
+    packed = (lambda: struct.pack("<%df" % len(values), *values), len(values))
+    return _glb_document(blobs, shape, packed, (low, high), (cells, corners, count), section, field)
+
+
+def _glb_arrays(np, points, triangles, values, colours, span, volume, section, field):
+    """'glb_bytes' of a surface 'coloured_surface' made over arrays: the same file, packed by NumPy."""
+    low, high = span
+    cells, corners, count = volume
+    # glTF is Y-up: (x, y, z) -> (x, z, -y).
+    moved = np.stack([points[:, 0], points[:, 2], -points[:, 1]], axis=1)
+    del points
+    if not len(moved) or not len(triangles):
+        raise ToolFailed("There is no surface to draw the result on")
+    if draw_bound is not None:
+        draw_bound.written(len(moved) * 12 + len(colours) * 4 + triangles.size * 4, "the model of this result")
+    lows = [float(c) for c in moved.min(axis=0)]
+    highs = [float(c) for c in moved.max(axis=0)]
+    blobs = [
+        (moved.astype("<f4").tobytes(), 34962),
+        (np.ascontiguousarray(colours, dtype=np.uint8).tobytes(), 34962),
+        (triangles.astype("<u4").tobytes(), 34963),
+    ]
+    shape = (len(moved), len(colours), triangles.size, lows, highs)
+    del moved, triangles
+    packed = (lambda: values.astype("<f4").tobytes(), len(values))
+    return _glb_document(blobs, shape, packed, span, volume, section, field)
+
+
+def _glb_document(blobs, shape, values, span, volume, section, field):
+    """The '.glb' of a coloured surface: its packed arrays 'blobs', what they hold ('shape'), and the volume where kept.
+
+    'values' is '(pack, count)': every point's value, packed as 32-bit floats
+    when 'pack()' is called - kept, with the corners of every cell, where the
+    result keeps its volume ('VOLUME_KEY').
+    """
+    point_count, colour_count, index_count, lows, highs = shape
+    low, high = span
+    cells, corners, count = volume
+    pack, value_count = values
     accessors = [
         {
             "bufferView": 0,
             "componentType": 5126,
-            "count": len(positions) // 3,
+            "count": point_count,
             "type": "VEC3",
             "min": lows,
             "max": highs,
         },
-        {"bufferView": 1, "componentType": 5121, "normalized": True, "count": count_colours, "type": "VEC4"},
-        {"bufferView": 2, "componentType": 5125, "count": len(indices), "type": "SCALAR"},
+        {"bufferView": 1, "componentType": 5121, "normalized": True, "count": colour_count, "type": "VEC4"},
+        {"bufferView": 2, "componentType": 5125, "count": index_count, "type": "SCALAR"},
     ]
-    del positions, indices
     extras = {FIELD_KEY: dict(field or {}, low=low, high=high)}
     if section is not None:
         extras[SECTION_KEY] = section
     volume = _volume_corners(cells, corners, count)
     if volume is not None:
         # Last, so that 'cae_section.strip()' can take them off the end.
-        blobs.append((struct.pack("<%df" % len(values), *values), None))
-        blobs.append((struct.pack("<%dI" % len(volume), *volume), None))
-        accessors.append({"bufferView": 3, "componentType": 5126, "count": len(values), "type": "SCALAR"})
+        if sys.byteorder != "little":
+            volume.byteswap()
+        blobs.append((pack(), None))
+        blobs.append((volume.tobytes(), None))
+        accessors.append({"bufferView": 3, "componentType": 5126, "count": value_count, "type": "SCALAR"})
         accessors.append({"bufferView": 4, "componentType": 5125, "count": len(volume), "type": "SCALAR"})
         extras[VOLUME_KEY] = {"values": 3, "cells": 4, "corners": int(corners), "points": count}
-
-    def padded(blob):
-        return blob + b"\0" * (-len(blob) % 4)
-
-    binary = b""
+    pieces = []
     views = []
+    offset = 0
     for blob, target in blobs:
-        view = {"buffer": 0, "byteOffset": len(binary), "byteLength": len(blob)}
+        view = {"buffer": 0, "byteOffset": offset, "byteLength": len(blob)}
         if target is not None:
             view["target"] = target
         views.append(view)
-        binary += padded(blob)
+        pieces.append(blob)
+        pieces.append(b"\0" * (-len(blob) % 4))
+        offset += len(blob) + (-len(blob) % 4)
+    del blobs
+    binary = b"".join(pieces)
+    del pieces
     document = {
         "asset": {"version": "2.0", "generator": "PartCAD"},
         "scene": 0,

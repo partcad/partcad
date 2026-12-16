@@ -718,7 +718,10 @@ RESULT_MAX_SIZE = 1024 * 1024 * 1024
 
 # The defaults of what a process drawing a result may hold, make and write
 # ('drawMaxMemory', 'drawMaxTriangles', 'drawMaxSize'): the twins of
-# 'draw_bound.SETTINGS' in the wrappers, which a test holds to these.
+# 'draw_bound.SETTINGS' in the wrappers, which a test holds to these. They
+# agree: a drawing inside the triangle bound is drawn inside the memory bound -
+# 19.96 million triangles, its model in 2.3 GB and its picture in 2.4 GB, as
+# measured and written beside 'draw_bound.SETTINGS'.
 DRAW_MAX_MEMORY = 4 * 1024 * 1024 * 1024
 DRAW_MAX_TRIANGLES = 20_000_000
 DRAW_MAX_SIZE = 1024 * 1024 * 1024
@@ -741,6 +744,45 @@ def positive_int_or(value, default):
     if not math.isfinite(number) or number < 1 or number != int(number):
         return default
     return int(number)
+
+
+# The most any setting of a size or a count may be: past what a machine can
+# hold or address, a number is no bound at all (review N6: 'PC_DRAW_MAX_MEMORY=1e30'
+# reached 'setrlimit' and stopped the drawing with an OverflowError).
+MOST_SETTING = 1 << 50
+
+
+def setting_int(value, default, name, variable):
+    """'value' of the setting 'name' ('variable' in the environment) as a whole number above nought.
+
+    Nothing said is 'default', silently. What cannot be one - not a number, a
+    fraction, nought or less - is 'default' too, and what is past
+    'MOST_SETTING' is that; either is said once per process for each value,
+    naming the setting, rather than taken in silence ('positive_int_or').
+    """
+    if value is None:
+        return default
+    number = positive_int_or(value, None)
+    if number is None:
+        pc_logging.warning_once(
+            (name, repr(value)),
+            "The '%s' setting (%s) is %r, which is no whole number above nought; %s is used instead"
+            % (name, variable, value, _said_number(default)),
+        )
+        return default
+    if number > MOST_SETTING:
+        pc_logging.warning_once(
+            (name, number),
+            "The '%s' setting (%s) is %s, more than PartCAD can use; %s is used instead"
+            % (name, variable, _said_number(number), _said_number(MOST_SETTING)),
+        )
+        return MOST_SETTING
+    return number
+
+
+def _said_number(number):
+    """A number as a warning says it: in full where it is short, and as a power of ten where it is not."""
+    return "%d" % number if number < 10**15 else "%.3g" % number
 
 
 def cpu_cores() -> int:
@@ -1327,7 +1369,9 @@ class UserConfig(vyper.Vyper):
         # values: >0
         # default: 2*1024*1024*1024 (2GB)
         self.bind_env("exportMaxSize", "PC_EXPORT_MAX_SIZE")
-        self.export_max_size = positive_int_or(self.get("exportMaxSize"), EXPORT_MAX_SIZE)
+        self.export_max_size = setting_int(
+            self.get("exportMaxSize"), EXPORT_MAX_SIZE, "exportMaxSize", "PC_EXPORT_MAX_SIZE"
+        )
 
         # option: resultMaxSize
         # description: the largest an analysis's result ('result.glb' in its
@@ -1338,7 +1382,9 @@ class UserConfig(vyper.Vyper):
         # values: >0
         # default: 1024*1024*1024 (1GB)
         self.bind_env("resultMaxSize", "PC_RESULT_MAX_SIZE")
-        self.result_max_size = positive_int_or(self.get("resultMaxSize"), RESULT_MAX_SIZE)
+        self.result_max_size = setting_int(
+            self.get("resultMaxSize"), RESULT_MAX_SIZE, "resultMaxSize", "PC_RESULT_MAX_SIZE"
+        )
 
         # option: drawMaxMemory
         # description: the most a process drawing an analysis's result may hold,
@@ -1349,7 +1395,9 @@ class UserConfig(vyper.Vyper):
         # values: >0
         # default: 4*1024*1024*1024 (4GB)
         self.bind_env("drawMaxMemory", "PC_DRAW_MAX_MEMORY")
-        self.draw_max_memory = positive_int_or(self.get("drawMaxMemory"), DRAW_MAX_MEMORY)
+        self.draw_max_memory = setting_int(
+            self.get("drawMaxMemory"), DRAW_MAX_MEMORY, "drawMaxMemory", "PC_DRAW_MAX_MEMORY"
+        )
 
         # option: drawMaxTriangles
         # description: the most triangles a drawing of an analysis's result may
@@ -1357,7 +1405,9 @@ class UserConfig(vyper.Vyper):
         # values: >0
         # default: 20000000
         self.bind_env("drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES")
-        self.draw_max_triangles = positive_int_or(self.get("drawMaxTriangles"), DRAW_MAX_TRIANGLES)
+        self.draw_max_triangles = setting_int(
+            self.get("drawMaxTriangles"), DRAW_MAX_TRIANGLES, "drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES"
+        )
 
         # option: drawMaxSize
         # description: the most bytes a drawing of an analysis's result may
@@ -1365,19 +1415,21 @@ class UserConfig(vyper.Vyper):
         # values: >0
         # default: 1024*1024*1024 (1GB)
         self.bind_env("drawMaxSize", "PC_DRAW_MAX_SIZE")
-        self.draw_max_size = positive_int_or(self.get("drawMaxSize"), DRAW_MAX_SIZE)
+        self.draw_max_size = setting_int(self.get("drawMaxSize"), DRAW_MAX_SIZE, "drawMaxSize", "PC_DRAW_MAX_SIZE")
 
         # option: drawMaxOverdraw
         # description: the most layers of triangles a picture of an analysis's
-        #              result may draw over each of its pixels, asked before any
-        #              is drawn. A surface is two or three deep wherever it is
+        #              result may draw over each of its pixels, counted as they
+        #              are drawn. A surface is two or three deep wherever it is
         #              looked at; a result whose triangles pile up over the
         #              picture is refused in one sentence rather than drawn for
         #              minutes.
         # values: >0
         # default: 64
         self.bind_env("drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW")
-        self.draw_max_overdraw = positive_int_or(self.get("drawMaxOverdraw"), DRAW_MAX_OVERDRAW)
+        self.draw_max_overdraw = setting_int(
+            self.get("drawMaxOverdraw"), DRAW_MAX_OVERDRAW, "drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW"
+        )
 
         # option: cacheFilesMinEntrySize
         # description: the minimum size of a single file cache entry (except test results) in bytes

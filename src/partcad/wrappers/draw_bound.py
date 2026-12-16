@@ -23,10 +23,12 @@ of whoever asked, handed to it in its request ('draw_limits'):
   - how many bytes it may write ('drawMaxSize', PC_DRAW_MAX_SIZE): the model,
     the VTU;
   - how many layers of triangles a picture may draw over each of its pixels
-    ('drawMaxOverdraw', PC_DRAW_MAX_OVERDRAW), asked of the triangles' boxes
-    before any is drawn: a surface is two or three deep wherever it is looked
-    at, and four points under a million triangles that each cover half the
-    picture kept a renderer at it for ten minutes.
+    ('drawMaxOverdraw', PC_DRAW_MAX_OVERDRAW), counted pixel by pixel as they
+    are drawn and given up as soon as they are past it (review N5: a box
+    around a thin triangle is no measure of what it draws): a surface is two
+    or three deep wherever it is looked at, and four points under a million
+    triangles that each cover half the picture kept a renderer at it for ten
+    minutes.
 
 Going over any of them is one sentence naming the bound and the setting
 ('Over'), said as soon as it is known - never a silence while the process
@@ -42,8 +44,13 @@ try:
 except ImportError:  # Windows
     resource = None
 
-# Each bound: its setting, its variable and its default. What a million-point,
-# ten-step result takes to draw one picture of fits under the first; a solver
+# Each bound: its setting, its variable and its default. They agree (review N2):
+# whatever is inside the triangle bound is drawn inside the memory bound. As
+# measured on a result of two million points whose field crosses a stop of the
+# scale on every edge - cut into 19.96 million triangles, as close to the bound
+# as such a result comes - its model is made in 2.3 GB and its picture drawn in
+# 2.4 GB; an honest million-point result's in 0.5 GB and 0.8 GB; and one step
+# of a result of ten steps in what one step of a result of one takes. A solver
 # of a part writes nothing near any of them.
 SETTINGS = {
     "memory": ("drawMaxMemory", "PC_DRAW_MAX_MEMORY", 4 << 30),
@@ -53,6 +60,10 @@ SETTINGS = {
 }
 DEFAULTS = {name: default for name, (_setting, _variable, default) in SETTINGS.items()}
 
+# The most a bound may be ('user_config.MOST_SETTING'): past what a machine can
+# hold or address, a number is no bound at all.
+MOST = 1 << 50
+
 # What the address-space limit leaves above the memory bound: the interpreter's
 # own mappings, which are address space and not memory held.
 ADDRESS_HEADROOM = 1 << 30
@@ -61,6 +72,11 @@ ADDRESS_HEADROOM = 1 << 30
 EVERY = 1 << 16
 
 limits = dict(DEFAULTS)
+
+# Why this process's address space is not bounded, where 'configure' could not
+# bound it: a sentence its answer carries, which the daemon says once (review
+# N12) - or None where it is bounded, or was not asked to be.
+unbounded = None
 
 
 class Over(ValueError):
@@ -72,22 +88,46 @@ def configure(said=None, address_limit=False):
 
     What is not said, or is no such number, keeps its default. With
     'address_limit', also limit the process's address space a little above
-    the memory bound, where the platform can - for the process that reads a
-    result and nothing else ('result_prepare.py').
+    the memory bound, where the platform can - Linux; macOS takes such a
+    limit and does not enforce it, and Windows has none - and where it cannot,
+    say why in 'unbounded', for the answer to carry (review N12).
     """
     limits.clear()
     limits.update(DEFAULTS)
     for name, value in (said or {}).items() if isinstance(said, dict) else ():
         if name in limits and isinstance(value, int) and not isinstance(value, bool) and value > 0:
-            limits[name] = value
-    if address_limit and resource is not None and hasattr(resource, "RLIMIT_AS"):
-        wanted = limits["memory"] + ADDRESS_HEADROOM
-        try:
-            _soft, hard = resource.getrlimit(resource.RLIMIT_AS)
-            if hard == resource.RLIM_INFINITY or wanted <= hard:
-                resource.setrlimit(resource.RLIMIT_AS, (wanted, hard))
-        except (ValueError, OSError):
-            pass
+            # Past what a machine can hold or address, a number is no bound
+            # (review N6): what the client's settings cap, capped here too.
+            limits[name] = min(value, MOST)
+    global unbounded  # pylint: disable=global-statement
+    unbounded = None
+    if not address_limit:
+        return
+    if resource is None or not hasattr(resource, "RLIMIT_AS") or sys.platform == "darwin":
+        # macOS takes an address-space limit and does not enforce it; Windows
+        # has none a process can set on itself.
+        unbounded = _unbounded("macOS does not enforce one" if sys.platform == "darwin" else "Windows has none")
+        return
+    # Over what the process has mapped already - the interpreter, NumPy and
+    # the stacks and arenas its threads reserved, which grow with the number
+    # of cores and are address space rather than memory held (review N2).
+    wanted = (address_space() or 0) + limits["memory"] + ADDRESS_HEADROOM
+    try:
+        _soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+        if hard != resource.RLIM_INFINITY and wanted > hard:
+            unbounded = _unbounded("its limit is lower than the bound, and is left as it is")
+            return
+        resource.setrlimit(resource.RLIMIT_AS, (wanted, hard))
+    except (ValueError, OSError, OverflowError) as e:
+        unbounded = _unbounded("setting its limit failed: %s" % (str(e) or type(e).__name__))
+
+
+def _unbounded(why):
+    """The sentence a drawing whose address space is not bounded says, once per daemon: why, and what holds instead."""
+    return (
+        "A drawing of a result cannot bound the address space it takes on this machine (%s): what it holds is "
+        "checked as it draws, against %s" % (why, said("memory"))
+    )
 
 
 def said(name):
@@ -106,13 +146,25 @@ def size(value):
             return "%.1f %s" % (value / (1 << shift), unit)
 
 
+def address_space():
+    """The bytes of address space this process has mapped now, where the kernel says it; else None."""
+    try:
+        with open("/proc/self/statm", "rb") as f:
+            return int(f.read().split()[0]) * os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+
+
 def held():
-    """The bytes this process holds now: its resident size where the kernel says it, else its peak, else 0."""
+    """The bytes this process holds now: its resident size where the kernel says it, its working set on Windows,
+    else its peak (macOS), else 0."""
     try:
         with open("/proc/self/statm", "rb") as f:
             return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
     except (OSError, ValueError, IndexError, AttributeError):
         pass
+    if sys.platform == "win32":
+        return _working_set()
     if resource is not None:
         try:
             peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -120,6 +172,39 @@ def held():
             return 0
         # Kilobytes on Linux, bytes on macOS.
         return peak if sys.platform == "darwin" else peak * 1024
+    return 0
+
+
+def _working_set():
+    """The working set of this process on Windows ('GetProcessMemoryInfo'), or 0 where it cannot be asked."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+        kernel32.K32GetProcessMemoryInfo.restype = wintypes.BOOL
+        counters = Counters()
+        counters.cb = ctypes.sizeof(Counters)
+        if kernel32.K32GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+            return int(counters.WorkingSetSize)
+    except (ImportError, AttributeError, OSError, ValueError):
+        pass
     return 0
 
 
@@ -155,11 +240,15 @@ def written(count, what="the drawing"):
         )
 
 
-def overdrawn(layers, what="the picture of this result"):
-    """The sentence a picture drawing more than its bound of layers over each pixel is said as."""
+def overdrawn(layers=None, what="the picture of this result"):
+    """The sentence a picture drawing more than its bound of layers over each pixel is said as.
+
+    Given up as soon as the layers drawn - counted, not estimated - are past
+    the bound, so what it says is what was drawn: more than the bound.
+    """
     return Over(
-        "%s would draw %d layers of its triangles over each of its pixels, more than the %d a drawing of a result "
-        "draws - %s says how many" % (what, layers, limits["overdraw"], said("overdraw"))
+        "%s would draw its triangles over each of its pixels more than %d times, the most a drawing of a result "
+        "draws - %s says how many" % (what, limits["overdraw"], said("overdraw"))
     )
 
 

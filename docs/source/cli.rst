@@ -1440,8 +1440,15 @@ Object commands
   VTU by a process of its own, which holds no more than ``drawMaxMemory`` (``PC_DRAW_MAX_MEMORY``, 4 GB), makes no
   more triangles than ``drawMaxTriangles`` (``PC_DRAW_MAX_TRIANGLES``, 20 million) cutting or deforming it, writes no
   more than ``drawMaxSize`` (``PC_DRAW_MAX_SIZE``, 1 GB) and draws no more than ``drawMaxOverdraw``
-  (``PC_DRAW_MAX_OVERDRAW``, 64) layers over a pixel of a picture. A result past any of them is said in one sentence
-  naming the setting, as soon as it is known. A run's record is one cache entry, at most ``cacheFilesMaxEntrySize``:
+  (``PC_DRAW_MAX_OVERDRAW``, 64) layers over a pixel of a picture, counted as they are drawn. A result past any of them
+  is said in one sentence naming the setting, as soon as it is known. The defaults agree: whatever is inside the
+  triangle bound is drawn inside the memory bound (twenty million triangles are made into a model in 2.3 GB and drawn
+  in 2.4 GB), and one step of a result of many steps is drawn holding that step alone. A value of one of these
+  settings that is no whole number above nought is said once and the default used instead; one past what a machine
+  can use is said once and capped. On Linux the drawing process also bounds its address space a little above
+  ``drawMaxMemory``, so that whatever it does not check fails there rather than taking the machine; macOS takes such a
+  bound and does not enforce it, and Windows has none, so there what the process holds is checked as it draws (its
+  peak on macOS, its working set on Windows) and the daemon says once that its address space is not bounded. A run's record is one cache entry, at most ``cacheFilesMaxEntrySize``:
   one over it is cached without the files it kept, so that each export of one solves the run again, and one whose
   model and result alone are over it is not cached, so that every analysis, render and export of it solves it again
   -- which is said, with the size and the setting.

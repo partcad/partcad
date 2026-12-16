@@ -27,6 +27,7 @@ sandbox. Both read it from the wrappers' directory.
 """
 
 import math
+import os
 import re
 import struct
 from array import array
@@ -119,13 +120,26 @@ class _Arrays:
     every step of a transient holds one step at a time and not all of them.
     """
 
-    def __init__(self, document, binary):
+    def __init__(self, document, binary, chunk=None):
+        """'binary' is the file's binary chunk in memory; or 'chunk' is '(file, start, length)', where it is in a file.
+
+        From a file, each array is read from its buffer view when it is asked
+        for, and nothing else of the chunk is: a step of a result of many is
+        read without the others (review N2).
+        """
         self.document = document
         self.binary = binary
+        self.chunk = chunk
         self.kept = {}
         self.kept_bytes = 0
 
-    def read(self, index, code, what, limit, indices=False):
+    def read(self, index, code, what, limit, indices=False, keep=True):
+        """The array 'index' as numbers of 'code', read once; kept for the next ask unless 'keep' says not to.
+
+        What is only checked - every step's field as the result is read - is
+        not kept ('keep' False): drawing one step of a result holds that step,
+        however many it has (review N2).
+        """
         key = (index, code)
         if key in self.kept:
             return self.kept[key]
@@ -140,7 +154,10 @@ class _Arrays:
             raise ResultError("its %s are %d numbers, more than a result holds (%d)" % (what, count, limit))
         draw_bound.memory(count * array(code).itemsize, "reading this result")
         try:
-            values, _width = cae_section.read_accessor(self.document, [self.binary], index, indices=indices)
+            if self.chunk is None:
+                values, _width = cae_section.read_accessor(self.document, [self.binary], index, indices=indices)
+            else:
+                values = self._read_from_file(index, indices)
         except cae_section.CutError as e:
             raise ResultError("its %s cannot be read: %s" % (what, e)) from None
         # Already an array of the file's bytes; turned into another only where
@@ -153,10 +170,38 @@ class _Arrays:
             oldest = next(iter(self.kept))
             gone = self.kept.pop(oldest)
             self.kept_bytes -= len(gone) * gone.itemsize
-        if size <= cap:
+        if keep and size <= cap:
             self.kept[key] = values
             self.kept_bytes += size
         return values
+
+    def _read_from_file(self, index, indices):
+        """The array 'index', read from its buffer view in the file and nowhere else, as 'read_accessor' reads it."""
+        f, start, length = self.chunk
+        accessor = self.document["accessors"][index]
+        if accessor.get("bufferView") is None:
+            # Said as 'read_accessor' says it.
+            return cae_section.read_accessor(self.document, [b""], index, indices=indices)[0]
+        try:
+            which = cae_section._whole(accessor["bufferView"])  # pylint: disable=protected-access
+            view = self.document["bufferViews"][which]
+            offset = cae_section._whole(view.get("byteOffset", 0))  # pylint: disable=protected-access
+            size = cae_section._whole(view["byteLength"])  # pylint: disable=protected-access
+            buffer = cae_section._whole(view.get("buffer", 0))  # pylint: disable=protected-access
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise cae_section.CutError(
+                "This result's glTF does not say where its array %s is: %s" % (index, e)
+            ) from None
+        if buffer != 0 or offset + size > length:
+            raise cae_section.CutError("This result's glTF says its array %s is in more bytes than it holds" % (index,))
+        f.seek(start + offset)
+        data = f.read(size)
+        if len(data) != size:
+            raise cae_section.CutError("This result's glTF is shorter than its array %s says it is" % (index,))
+        views = list(self.document["bufferViews"])
+        views[which] = dict(view, byteOffset=0, buffer=0)
+        mini = {"accessors": self.document["accessors"], "bufferViews": views}
+        return cae_section.read_accessor(mini, [data], index, indices=indices)[0]
 
 
 class _Steps(Mapping):
@@ -265,12 +310,46 @@ def load(data, name=None, max_bytes=None) -> Loaded:
         raise ResultError(said + (" (%s)" % detail if detail else "")) from None
 
 
+def load_file(path, name=None, max_bytes=None) -> Loaded:
+    """'load' of the result in the file 'path', its arrays read from the file as they are asked for.
+
+    Its document is read and checked as 'load' checks it, and its arrays as
+    'load' does - each once, as it is first asked for - but nothing of the
+    file is held but what is asked for: drawing one step of a result of many
+    reads that step (review N2). The file stays open for as long as what is
+    read from it is drawn: the drawing process, which ends when it has.
+    """
+    f = open(path, "rb")  # pylint: disable=consider-using-with
+    try:
+        size = os.fstat(f.fileno()).st_size
+        return load(_InFile(f, size), name=name, max_bytes=max_bytes)
+    except BaseException:
+        f.close()
+        raise
+
+
+class _InFile:
+    """A '.glb' in an open file, for 'load': its size, and the file to read it from."""
+
+    def __init__(self, f, size):
+        self.f = f
+        self.size = size
+
+    def __len__(self):
+        return self.size
+
+
 def _load(data, max_bytes=None) -> Loaded:
     most = max_bytes or MAX_BYTES
     if len(data) > most:
         raise ResultError("a result is at most %d bytes, and this one is %d" % (most, len(data)))
     try:
-        document, binary = cae_section.split(data)
+        if isinstance(data, _InFile):
+            document, start, length = cae_section.split_file(data.f, data.size)
+            binary, chunk = None, (data.f, start, length)
+        else:
+            document, binary = cae_section.split(data)
+            chunk = None
     except cae_section.CutError as e:
         raise ResultError(str(e)) from None
     said = _said(document)
@@ -280,19 +359,19 @@ def _load(data, max_bytes=None) -> Loaded:
         raise ResultError("this result is of layout %r, which this PartCAD does not read" % (said.get("version"),))
     primitive = cae_section._primitive(document)  # pylint: disable=protected-access
     loaded = Loaded()
-    arrays = _Arrays(document, binary)
+    arrays = _Arrays(document, binary, chunk)
 
-    def numbers(index, code, what, limit, indices=False):
-        return arrays.read(index, code, what, limit, indices=indices)
+    def numbers(index, code, what, limit, indices=False, keep=True):
+        return arrays.read(index, code, what, limit, indices=indices, keep=keep)
 
     attributes = (primitive or {}).get("attributes") or {}
     if not isinstance(attributes, dict) or "POSITION" not in attributes or primitive.get("indices") is None:
         raise ResultError("it has no surface: no points, or no triangles")
     loaded.points = numbers(attributes["POSITION"], "f", "points", 3 * MAX_POINTS)
-    if not loaded.points or len(loaded.points) % 3 or not all(math.isfinite(v) for v in loaded.points):
+    if not loaded.points or len(loaded.points) % 3 or not _all_finite(loaded.points):
         raise ResultError("its points are not three finite numbers each")
     loaded.triangles = numbers(primitive["indices"], "I", "triangles", 3 * 4 * MAX_POINTS, indices=True)
-    if not loaded.triangles or len(loaded.triangles) % 3 or max(loaded.triangles) >= loaded.count:
+    if not loaded.triangles or len(loaded.triangles) % 3 or _largest(loaded.triangles) >= loaded.count:
         raise ResultError("its triangles are not three indices of its points each")
     if not record.drawable(loaded.points, loaded.triangles):
         # Read clean and refused only when drawn, before (review K3).
@@ -333,13 +412,13 @@ def _load(data, max_bytes=None) -> Loaded:
                 % (name, len(found["steps"]), MAX_STEPS, MAX_STEPS)
             )
         # Each array is read and held to what a step is once, however many
-        # steps name it; and let go again unless it fits beside the others.
+        # steps name it, and let go again: what is drawn is read when it is.
         verdicts = {}
         for step, index in list(found["steps"].items())[:MAX_STEPS]:
             key = index if _index(index) else repr(index)
             if key not in verdicts:
                 try:
-                    values = numbers(index, "f", "field '%s'" % name, per * width)
+                    values = numbers(index, "f", "field '%s'" % name, per * width, keep=False)
                 except ResultError as e:
                     verdicts[key] = str(e)
                 else:
@@ -350,7 +429,7 @@ def _load(data, max_bytes=None) -> Loaded:
                             found["kind"],
                             found["location"],
                         )
-                    elif not all(math.isfinite(v) for v in values):
+                    elif not _all_finite(values):
                         verdicts[key] = "holds a value that is not a finite number: left out"
                     else:
                         verdicts[key] = None
@@ -450,6 +529,28 @@ def _load(data, max_bytes=None) -> Loaded:
 def _index(value):
     """Whether 'value' is what a glTF index is: a whole number, not a bool, not negative."""
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _as_numpy(values):
+    """An 'array' of numbers as a NumPy view of the same bytes, where NumPy is; else None."""
+    np = cae_support._numpy()  # pylint: disable=protected-access
+    if np is None or not isinstance(values, array):
+        return None
+    return np.frombuffer(values, dtype=np.dtype(values.typecode))
+
+
+def _all_finite(values):
+    """Whether every one of 'values' is a finite number: over their bytes where NumPy is, one at a time where not."""
+    view = _as_numpy(values)
+    if view is not None:
+        return bool(view.size == 0 or cae_support._numpy().isfinite(view).all())  # pylint: disable=protected-access
+    return all(math.isfinite(v) for v in values)
+
+
+def _largest(values):
+    """The largest of 'values' (not empty)."""
+    view = _as_numpy(values)
+    return int(view.max()) if view is not None else max(values)
 
 
 def _finite(value):
@@ -794,28 +895,34 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
     scale, drawn = _scaled(loaded, field, step, span, deformation, phase)
     found, values, said = drawn["found"], drawn["values"], drawn["said"]
     low, high = scale["low"], scale["high"]
-    flat = loaded.points
-    if drawn["moved"] is not None:
-        vectors, metres = drawn["moved"]
-        scaled = float(deformation) * metres * drawn["swing"]
-        shift = vectors["steps"][drawn["step"]]
-        flat = [flat[k] + scaled * shift[k] for k in range(len(flat))]
-    # Back to the part's frame, which 'glb_bytes' turns into the glTF's again:
-    # one list of points, made once.
-    part = [(flat[k], -flat[k + 2], flat[k + 1]) for k in range(0, len(flat), 3)]
-    del flat
-    corners_of = loaded.triangles
-    triangles = (tuple(corners_of[k : k + 3]) for k in range(0, len(corners_of), 3))
-    if surface or found["location"] == "face":
-        # Read more than once below, or handed back.
-        triangles = list(triangles)
     cells, corners = loaded.cells, loaded.corners
-    if found["location"] == "face":
-        # A value per face is that face's colour: each face gets points of its own.
-        part = [part[k] for triangle in triangles for k in triangle]
-        values = [v for v in values for _ in range(3)]
-        triangles = [(3 * k, 3 * k + 1, 3 * k + 2) for k in range(len(triangles))]
-        cells = corners = None
+    np = cae_support._numpy()  # pylint: disable=protected-access
+    if np is not None:
+        part, triangles, values = _surface_arrays(np, loaded, drawn, deformation, found, values)
+        if found["location"] == "face":
+            cells = corners = None
+    else:
+        flat = loaded.points
+        if drawn["moved"] is not None:
+            vectors, metres = drawn["moved"]
+            scaled = float(deformation) * metres * drawn["swing"]
+            shift = vectors["steps"][drawn["step"]]
+            flat = [flat[k] + scaled * shift[k] for k in range(len(flat))]
+        # Back to the part's frame, which 'glb_bytes' turns into the glTF's again:
+        # one list of points, made once.
+        part = [(flat[k], -flat[k + 2], flat[k + 1]) for k in range(0, len(flat), 3)]
+        del flat
+        corners_of = loaded.triangles
+        triangles = (tuple(corners_of[k : k + 3]) for k in range(0, len(corners_of), 3))
+        if surface or found["location"] == "face":
+            # Read more than once below, or handed back.
+            triangles = list(triangles)
+        if found["location"] == "face":
+            # A value per face is that face's colour: each face gets points of its own.
+            part = [part[k] for triangle in triangles for k in triangle]
+            values = [v for v in values for _ in range(3)]
+            triangles = [(3 * k, 3 * k + 1, 3 * k + 2) for k in range(len(triangles))]
+            cells = corners = None
     try:
         if surface:
             points, triangles, _values, colours, _low, _high = cae_support.coloured_surface(
@@ -829,6 +936,34 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
         # What the drawing could not do is this result's to say, as a sentence (review K3).
         raise ResultError(str(e)) from None
     return data, scale
+
+
+def _surface_arrays(np, loaded, drawn, deformation, found, values):
+    """'coloured' over arrays: the surface's points in the part's frame, moved as asked, its triangles and its values.
+
+    The same numbers as the lists 'coloured' makes without NumPy - a point
+    moved by the displacement in double precision, then turned back into the
+    part's frame - read from the result's own bytes, without a Python object
+    per number.
+    """
+    flat = np.frombuffer(loaded.points, dtype=np.dtype(loaded.points.typecode)).astype(np.float64)
+    if drawn["moved"] is not None:
+        vectors, metres = drawn["moved"]
+        scaled = float(deformation) * metres * drawn["swing"]
+        shift = vectors["steps"][drawn["step"]]
+        flat = flat + scaled * np.asarray(shift, dtype=np.float64)
+    xyz = flat.reshape(-1, 3)
+    part = np.stack([xyz[:, 0], -xyz[:, 2], xyz[:, 1]], axis=1)
+    del flat, xyz
+    triangles = np.frombuffer(loaded.triangles, dtype=np.dtype(loaded.triangles.typecode)).astype(np.int64)
+    triangles = triangles.reshape(-1, 3)
+    values = np.asarray(values, dtype=np.float64)
+    if found["location"] == "face":
+        # A value per face is that face's colour: each face gets points of its own.
+        part = part[triangles.reshape(-1)]
+        values = np.repeat(values, 3)
+        triangles = np.arange(len(part), dtype=np.int64).reshape(-1, 3)
+    return part, triangles, values
 
 
 def default_model(loaded, allowable=False):

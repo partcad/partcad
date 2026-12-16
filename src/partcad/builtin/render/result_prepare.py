@@ -72,7 +72,11 @@ def process(path, request):
     # 'wrapper_export' hands on what it knows by name, and this by one. What it
     # wrote is 'path' and nothing beside it ('files'), so that nothing of a
     # staging directory is taken for an output of its own.
-    return {"success": True, "files": [], "prepared": prepared or {"error": "the result's drawing said nothing"}}
+    prepared = prepared or {"error": "the result's drawing said nothing"}
+    if draw_bound.unbounded:
+        # Said once by the daemon, not in every answer's problems (review N12).
+        prepared["unbounded"] = draw_bound.unbounded
+    return {"success": True, "files": [], "prepared": prepared}
 
 
 def _short(sentence):
@@ -97,11 +101,10 @@ def _process(path, request):
             "unread": "it is %d MB, more than the %d MB a result may be - the 'resultMaxSize' setting "
             "(PC_RESULT_MAX_SIZE) says how much" % (-(-size // (1 << 20)), most >> 20),
         }
-    draw_bound.memory(size, "reading this result")
-    with open(source, "rb") as f:
-        data = f.read()
     try:
-        loaded = cae_result.load(data, max_bytes=most)
+        # Read from the file as its arrays are asked for: one step of a result
+        # of many is read without the others (review N2).
+        loaded = cae_result.load_file(source, max_bytes=most)
     except cae_result.ResultError as e:
         return {"unread": _short(e)}
     except cae_section.CutError as e:
@@ -134,7 +137,7 @@ def _process(path, request):
         section = request.get("section")
         if operation == "model" and section is not None:
             # Cut here, where the model is, and never in the daemon (review N1).
-            del loaded, data
+            del loaded
             try:
                 model, _solid = cae_section.cut(model, section, "glb")
             except cae_section.CutError as e:

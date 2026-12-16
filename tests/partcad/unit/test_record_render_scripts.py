@@ -771,3 +771,82 @@ def test_the_limit_is_marked_where_its_threshold_is_along_the_bar(low, high, thr
     found, row = render_result.limit_mark(scale, {})
     assert found == pytest.approx(mark)
     assert row["text"] == "Marked on the bar: its yield strength, %s" % render_result.amount(threshold, "MPa")
+
+
+# --- A large mesh is drawn a chunk at a time, and its overdraw counted (review N2, N5) ---
+
+
+def _plate(n, colour_of=None):
+    """A plate of n x n points 1 mm apart, each point its own colour: '(points, corners, colours)'."""
+    i, j = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+    points = np.stack([i.ravel(), j.ravel(), np.zeros(n * n)], axis=1).astype(np.float64)
+    a = (i[:-1, :-1] * n + j[:-1, :-1]).ravel()
+    corners = np.concatenate([np.stack([a, a + 1, a + n], 1), np.stack([a + 1, a + n + 1, a + n], 1)])
+    colours = (np.stack([i.ravel() * 7 % 256, j.ravel() * 13 % 256, (i + j).ravel() * 5 % 256], 1)).astype(np.uint8)
+    return points, corners, colours
+
+
+def test_a_mesh_drawn_a_few_triangles_at_a_time_is_the_picture_drawn_all_at_once(monkeypatch):
+    points, corners, colours = _plate(60)
+    camera = raster_scene.Camera(direction=(0.3, -0.5, 1), up=(0, 1, 0), distance=150, fov=40)
+    mesh = raster_scene.ColouredMesh(points, corners, colours)
+    whole = raster_scene.draw_unlit(mesh, camera, np.eye(3), 160, 120, (255, 255, 255), supersample=2)
+    monkeypatch.setattr(raster_scene, "UNLIT_CHUNK", 97)
+    pieces = raster_scene.draw_unlit(mesh, camera, np.eye(3), 160, 120, (255, 255, 255), supersample=2)
+    assert len(corners) > 50 * 97
+    assert np.array_equal(whole, pieces)
+    # The plate is there, in its own colours.
+    assert (np.any(whole != 255, axis=2)).sum() > 2000
+
+
+def test_a_plate_seen_edge_on_is_drawn_however_large_its_triangles_boxes(monkeypatch):
+    """Review N5: a box around a thin triangle is no measure of what it draws, and a plate edge-on is all thin ones."""
+    points, corners, colours = _plate(200)
+    # Turned so that it is nearly edge-on and diagonal: every triangle's box is wide and tall, its area nearly none.
+    camera = raster_scene.Camera(direction=(1, 1, 0.02), up=(0, 0, 1), distance=500, fov=40)
+    mesh = raster_scene.ColouredMesh(points, corners, colours)
+    picture = raster_scene.draw_unlit(mesh, camera, np.eye(3), 200, 150, (255, 255, 255), max_overdraw=4)
+    assert (np.any(picture != 255, axis=2)).sum() > 0
+
+
+def test_a_picture_drawing_past_its_overdraw_is_given_up_after_counting_what_it_drew():
+    # A hundred copies of a square over the whole picture: each pixel is drawn a hundred times.
+    square = [(0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0)]
+    points = np.array([(x, y, k * 0.01) for k in range(100) for x, y, _ in square], dtype=np.float64)
+    corners = np.array(
+        [(4 * k, 4 * k + 1, 4 * k + 2) for k in range(100)] + [(4 * k, 4 * k + 2, 4 * k + 3) for k in range(100)]
+    )
+    mesh = raster_scene.ColouredMesh(points, corners, np.full((len(points), 3), 90, dtype=np.uint8))
+    camera = raster_scene.Camera(direction=(0, 0, 1), up=(0, 1, 0), distance=12, fov=60)
+    with pytest.raises(raster_scene.OverDrawn) as raised:
+        raster_scene.draw_unlit(mesh, camera, np.eye(3), 100, 100, (255, 255, 255), max_overdraw=10)
+    # Counted, not estimated: it drew past the bound before it stopped, and no more than a chunk of samples past it.
+    assert 10 <= raised.value.layers < 100
+    assert raised.value.samples > 10 * 100 * 100
+    # Under a bound it is inside, the same picture is drawn.
+    picture = raster_scene.draw_unlit(mesh, camera, np.eye(3), 100, 100, (255, 255, 255), max_overdraw=200)
+    assert (np.all(picture == 90, axis=2)).sum() > 5000
+
+
+def test_the_sentence_a_picture_past_its_overdraw_says_is_what_was_drawn():
+    import draw_bound
+
+    draw_bound.configure({"overdraw": 64})
+    said = str(draw_bound.overdrawn(1_144_834))
+    assert said == (
+        "the picture of this result would draw its triangles over each of its pixels more than 64 times, the most "
+        "a drawing of a result draws - the 'drawMaxOverdraw' setting (PC_DRAW_MAX_OVERDRAW) says how many"
+    )
+    draw_bound.configure()
+
+
+def test_a_strip_and_a_fan_are_read_as_the_triangles_they_draw():
+    order = np.arange(6)
+    assert render_result.triangle_rows(order, 4).tolist() == [[0, 1, 2], [3, 4, 5]]
+    assert render_result.triangle_rows(order, 5).tolist() == [[0, 1, 2], [2, 1, 3], [2, 3, 4], [4, 3, 5]]
+    assert render_result.triangle_rows(order, 6).tolist() == [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]]
+    import cae_section
+
+    for mode in (4, 5, 6):
+        expected = [list(t) for t in cae_section._triangles(list(range(7)), mode)]  # pylint: disable=protected-access
+        assert render_result.triangle_rows(np.arange(7), mode).tolist() == expected

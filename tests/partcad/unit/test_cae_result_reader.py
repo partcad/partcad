@@ -856,3 +856,120 @@ def test_a_frame_of_a_swing_moves_the_part_by_the_deformation_times_the_sine(pha
     for (x, y, z), (px, py, pz) in zip(drawn, points):
         assert (x, y) == pytest.approx((px, py), abs=1e-9)
         assert z - pz == pytest.approx(moved_mm * 1e-3, rel=1e-5)
+
+
+# --- What the mutants of review N7 got past ------------------------------------------
+
+
+def test_an_array_every_step_names_is_read_from_the_file_once_to_check_and_once_to_draw(monkeypatch):
+    """However many steps name one accessor, it is read twice: checked as the result is read - and let go, so that
+    one step of a result of many is drawn holding that step (review N2) - and kept from when it is first drawn."""
+    data = aliased_result(points=2000, steps=300)
+    reads = []
+    original = cae_section.read_accessor
+
+    def read_accessor(document, buffers, index, indices=False):
+        reads.append(index)
+        return original(document, buffers, index, indices=indices)
+
+    monkeypatch.setattr(cae_section, "read_accessor", read_accessor)
+    loaded = cae_result.load(data)
+    for step in (0, 1, 150, 299):
+        cae_result.coloured(loaded, step=step)
+    # The points and the triangles once, and the one array three hundred steps name twice.
+    assert sorted(reads) == [0, 1, 2, 2], reads
+
+
+_ADDRESS_LIMIT = textwrap.dedent("""
+    import json, os, resource, sys, tempfile
+    render, wrappers = sys.argv[1], sys.argv[2]
+    sys.path[:0] = [render, wrappers]
+    import draw_bound, record, render_result, result_prepare
+    out = {}
+    folder = tempfile.mkdtemp()
+    result = record.Result([(0, 0, 0), (1e-3, 0, 0), (0, 1e-3, 0)], [(0, 1, 2)])
+    result.field("von_mises", [0.0, 50.0, 100.0], unit="MPa")
+    with open(os.path.join(folder, "result.glb"), "wb") as f:
+        f.write(result.glb())
+    limits = {"memory": 512 << 20}
+    for name, run in (
+        ("prepare", lambda: result_prepare.process(os.path.join(folder, "model.glb"), {
+            "prepare": "model", "result": os.path.join(folder, "result.glb"), "draw_limits": limits})),
+        ("picture", lambda: render_result.process(os.path.join(folder, "picture.png"), {
+            "output_format": "png", "model": os.path.join(folder, "model.glb"), "draw_limits": limits,
+            "size": [64, 48]})),
+    ):
+        resource.setrlimit(resource.RLIMIT_AS, (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+        answer = run()
+        soft, _hard = resource.getrlimit(resource.RLIMIT_AS)
+        out[name] = {"success": answer.get("success"), "limited": soft != resource.RLIM_INFINITY,
+                     "over_mapped": None if soft == resource.RLIM_INFINITY else soft - draw_bound.address_space()}
+    print(json.dumps(out))
+    """)
+
+
+def test_every_drawing_process_bounds_its_address_space_over_what_it_had_mapped():
+    """Review N2: the drawing process and the picture's (and a video's) renderer both limit their address space -
+    over what each had mapped already, so that what NumPy's threads reserved on a machine of many cores is not
+    taken for memory held."""
+    resource = pytest.importorskip("resource")
+    if not hasattr(resource, "RLIMIT_AS") or not sys.platform.startswith("linux"):
+        pytest.skip("an address-space limit is what Linux enforces")
+    render = os.path.join(os.path.dirname(partcad.__file__), "builtin", "render")
+    completed = subprocess.run(
+        [sys.executable, "-c", _ADDRESS_LIMIT, render, WRAPPERS], capture_output=True, text=True, timeout=300
+    )
+    assert completed.returncode == 0, completed.stderr[-3000:]
+    said = json.loads(completed.stdout.strip().splitlines()[-1])
+    for name in ("prepare", "picture"):
+        assert said[name]["success"], (name, said)
+        assert said[name]["limited"], (name, said)
+        # The bound and the headroom above what was mapped, give or take what was mapped since.
+        assert (512 << 20) < said[name]["over_mapped"] <= (512 << 20) + (1 << 30) + (256 << 20), (name, said)
+
+
+_ONE_STEP = textwrap.dedent("""
+    import json, sys
+    sys.path.insert(0, sys.argv[1])
+    import cae_result
+
+    def peak():
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) * 1024
+    base = peak()
+    loaded = cae_result.load_file(sys.argv[2])
+    cae_result.coloured(loaded, step=0)
+    print(json.dumps({"drawn": peak() - base}))
+    """)
+
+
+def _stepped(n, steps):
+    points, triangles = plate(n)
+    result = record.Result(points, triangles)
+    for k in range(steps):
+        result.step(k, time=float(k))
+        result.field("von_mises", [(1000.0 * p[0] + 10.0 * p[1]) * (k + 1) for p in points], unit="MPa", step=k)
+        result.field("displacement", [(0.0, 0.0, p[0] * (k + 1)) for p in points], unit="mm", kind="vector", step=k)
+    return result.glb()
+
+
+def test_one_step_of_a_result_of_ten_is_drawn_holding_what_a_result_of_one_step_takes(tmp_path):
+    """Review N2: a result inside 'resultMaxSize' is drawn a step at a time - its other steps are checked and let go,
+    and its file is read where a step's arrays are, not held whole."""
+    if not sys.platform.startswith("linux"):
+        pytest.skip("the high-water mark of a process's memory is read from /proc")
+    drawn = {}
+    for steps in (1, 10):
+        path = tmp_path / ("x%d.glb" % steps)
+        # 360,000 points: the nine steps more would be some fifty megabytes held.
+        path.write_bytes(_stepped(600, steps))
+        completed = subprocess.run(
+            [sys.executable, "-c", _ONE_STEP, WRAPPERS, str(path)], capture_output=True, text=True, timeout=300
+        )
+        assert completed.returncode == 0, completed.stderr[-3000:]
+        drawn[steps] = json.loads(completed.stdout.strip().splitlines()[-1])["drawn"]
+    assert (tmp_path / "x10.glb").stat().st_size > 3 * (tmp_path / "x1.glb").stat().st_size
+    # Within a fifth.
+    assert drawn[10] <= 1.2 * drawn[1], drawn
