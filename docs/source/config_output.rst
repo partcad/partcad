@@ -625,7 +625,11 @@ of another without that package knowing about it:
 
   pc design export -t stl -e //acme/exporters --package //some/other/package -O ./ bracket
 
-That is one command's worth of it. To have a package's own output written that
+Where that package gives the type a script of its own, the type is that script as
+the package declares it, and what the package asking says of its own ``stl``
+stays with its own (see `Naming a file type elsewhere`_ for the rule): ``-e
+//acme/exporters -t stl`` and ``-t //acme/exporters:stl`` are one run. That is
+one command's worth of it. To have a package's own output written that
 way every time, declare the file type and say where the implementation lives:
 ``package`` names the package, ``path`` the script inside it. The implementing
 package is fetched like any other dependency, and its ``pythonRequirements`` are
@@ -653,17 +657,22 @@ implementation published in the public index.
 The sandbox comes with the implementation rather than from the package asking
 for the file. Both ``pythonVersion`` and ``pythonRequirements`` are read from
 the implementing package -- from the file type as *that* package declares it, or
-from the package itself -- and from nowhere else. It could not be otherwise: the
+from the package itself. A file type of the asking package's own name that runs
+the script is the implementing package's type that runs it for the same
+extension (``sheet: {package: //builtin/draft, path: render_draft.py,
+extension: sheet.png}`` gets what the drawing's ``png`` needs). It could not be otherwise: the
 caller may be a package of STEP files with no Python in it at all, and it has
 never heard of what that script imports. Where the implementing package declares
 no interpreter, it is a fixed default rather than whichever one PartCAD itself is
 running on, which would otherwise scatter the sandbox across versions depending
 on how PartCAD was installed.
 
-Both fields still parse anywhere -- every field of a file type layers the same
-way -- so setting them on a file type whose implementation lives elsewhere is
-not an error. It simply describes nothing: the environment being described
-belongs to the package that wrote the script.
+A ``pythonRequirements`` the asking package states on a file type of its own
+that runs somebody else's script is installed besides, for a module that script
+is handed to import - and only that: what a built-in package declares for its
+own script of the same name is nothing to another. ``pythonVersion`` stays the
+implementing package's alone; set on the asking type it describes nothing, since
+the interpreter is the one the script was written for.
 
 Every sandbox already holds build123d and the OCP build it depends on,
 ``cadquery-ocp-novtk``, which is the one to name for a script that imports
@@ -893,20 +902,44 @@ drawing every time says so as it would of any other package's implementation:
       iso: true                  # the isometric view
       hidden_lines: true         # hidden edges, dashed
       dimensions: true           # the overall sizes and a diameter per size of hole
-      reproducible: false        # the views projected exactly, every number rounded: the same bytes every time
+      reproducible: false        # the views projected exactly, every number rounded: the same bytes each time
       credit: true               # "Rendered by PartCAD", in the margin under the frame
 
 What it dimensions is the overall width and height of the front view, the depth
-across the side view, and the diameter of each size of whole circle seen end on
--- holes, shafts and bosses -- once per drawing and at most twelve, every number
-measured on the model's exact surfaces rather than read off the picture. A
-sketch is drawn as the one view it is, laid in its plane. The views are projected
-as ``//builtin/render`` projects them (see :ref:`projection <output-projection>`):
+across the side view, and the diameter of each size of hole -- the end of a
+cylindrical surface that goes all the way round: a hole, a shaft, a boss, but no
+fillet -- once per drawing, largest first, ``3x ⌀8`` where three holes are that
+size, and at most twelve sizes; every number measured on the model's exact
+surfaces rather than read off the picture, and written to a thousandth. What it
+leaves out - sizes past the twelfth, and a hole no view sees end on - the sheet
+says itself, beside its title block (``2 more sizes of hole are not
+dimensioned``), and so does a warning and the Draft tab. A figure is placed
+where it touches no line of the drawing, no centre mark, no other figure and no
+dimension line or arrowhead; a linear figure with no room between its extension
+lines goes beside them; a figure with no clear place anywhere is drawn all the
+same and named in a warning. A sketch is drawn as the one view it is, looking
+along the normal of its plane, at true size: in one of the world's planes on that
+plane's axes, in any other with its longest straight edge across the sheet; a
+sketch that is a line is the view of its length. The views are projected as
+``//builtin/render`` projects them (see :ref:`projection <output-projection>`):
 the polygonal way unless ``reproducible`` or ``projection: exact`` asks for the
-exact one; every letter is ``stroke_text``, so a sheet needs no font. ``dpi``
-(150) is how finely the ``png`` is rasterized. It reads ``reproducible`` and
-``credit`` of the options ``pc design render`` takes, and says so of any other it
-is given.
+exact one, which keeps circles, arcs and ellipses as curves (the polygonal one
+draws them as the chords of a triangulation, in the DXF as in the SVG) and on an
+assembly takes minutes rather than seconds; only under ``reproducible`` is a
+sheet the same bytes every time. Every letter, the figures and the title block
+included, is ``stroke_text``: strokes, even in the DXF, which has no ``TEXT``
+entity, so a sheet needs no font. ``dpi`` (150) is how finely the ``png`` is
+rasterized, up to 100 million pixels (``MAX_PIXELS``), and the PNG says it in a
+``pHYs`` chunk. ``material`` is the object's own ``material:`` unless it is
+given; an assembly has none. A scale the views do not fit the page at is
+refused, naming the largest that does. It reads ``reproducible`` and ``credit``
+of the options ``pc design render`` takes, and says so of any other it is
+given, as it says of a parameter it has none of (``titel:``). Its PDF and PNG
+are written with svglib and reportlab, and its DXF with ezdxf, which are
+installed into the sandbox the first time each is asked for; a type of a
+package's own that runs ``render_draft.py`` gets what the script needs for the
+extension it writes, whatever the type is called, and what its own
+``pythonRequirements`` add.
 
 It carries neither ``world`` nor ``mjcf``: an engine's own scene format belongs
 to that engine's plugin package, beside the reader and the simulator that share
@@ -939,11 +972,41 @@ be reached. Nothing in ``//builtin/export`` is going to write MJCF or SDFormat,
 so ``pc design export -t mjcf`` on a package that never mentioned MJCF has nothing to
 resolve, and ``pc design export -t sim-mujoco:mjcf`` has.
 
-The named package goes in as a layer directly above the built-in one rather than
-replacing the lot, because this section also decides where the file goes:
-``output_dir`` and ``prefix`` are the caller's business whoever writes the file.
-So a package that asks for somebody else's exporter still says where the result
-lands, and still re-tunes any parameter it wants to.
+.. _output-named-implementation:
+
+What a package says of a file type is said of the implementation that type has
+there. So once an implementation is chosen by naming the package it lives in --
+``-t <package>:<type>``, or ``-e <package>`` where that package gives the type a
+``path`` of its own (see `Using another package's implementation`_) -- a
+configuration reaches it only when it was written for it: a layer that names it
+itself, with a ``package`` and a ``path`` that resolve to it, or a package where
+the type is implemented by it anyway (``-t //builtin/render:svg`` of a package
+that tunes its own ``svg``). Everything else was written for another script and
+is left out, ``prefix``, ``exclude``, ``reproducible``, ``projection``, sizes and
+viewpoints included: the run is the implementing package's declaration plus what
+the command line says. A package that tunes its own ``svg`` every way and then
+asks for ``//builtin/draft:svg`` gets the drawing as ``//builtin/draft`` declares
+it, written to the object's name with that package's extension
+(``bracket.draft.svg``) where the package's files go, and drawn for objects its
+own ``svg`` leaves out. The command and the IDE's tabs ask the same question, so
+neither writes what the other refuses. A section's ``output_dir`` is said of the
+section rather than of one type's script, and still says where the file lands; an
+``-e`` package that gives the type no script of its own is an options package as
+before, a layer under the package's own. To tune somebody else's implementation,
+name it in the layer (``package:`` and ``path:``), as a file type of your own:
+
+.. code-block:: yaml
+
+  render:
+    sheet:
+      package: //builtin/draft
+      path: render_draft.py
+      extension: sheet.svg
+      title: Bracket
+
+``cae:`` and ``cam:`` are not file types in this sense: what a package's section
+says there is the analysis or the route itself, which the implementation named
+with ``--implementation`` is asked to run, and it is all handed over.
 
 ``readme``, ``pdf`` and ``html`` are the outputs ``render:`` accepts that no
 implementation writes: PartCAD assembles them itself out of what the package

@@ -736,7 +736,11 @@ Every picture, every drawing and every frame of a video carries that line, small
   included, and where the line is then longer than the drawing is wide the canvas grows to the right by what it
   needs too (decided in the review of stage 3 part A, `credit.drawing_extent`). Of the 164 credited drawings checked
   in under `examples/`, the four flatter than four to one moved: `feature_simulate_joints/nut.svg` and `rod.svg`
-  (which also grew to the right), `produce_part_extrude/dxf.svg` and `produce_scene_walls/bay.svg`.
+  (which also grew to the right), `produce_part_extrude/dxf.svg` and `produce_scene_walls/bay.svg`. Every rendered
+  SVG and DXF still grows such a strip but one: **a drawing sheet's size is the paper's**, so `//builtin/draft` draws
+  the line in the margin ISO 5457 leaves under its frame, as high as the title block's labels (1.8 mm) and centred in
+  the margin's height (asked for in the review of stage 7: it was 3.33 mm, taller than anything the drawing says,
+  3.33 mm from the paper's edge, where a printer does not print).
 - **A raster keeps its size**, which is the user's. The line is drawn inside it, in its bottom left corner, in the
   margin the picture has, and it is never cut off: where it does not fit the width at its legible size it is drawn
   smaller, down to a floor, and below the floor it is left out, which the render says once at INFO. The object is
@@ -869,8 +873,10 @@ for PDF, PNG and DXF.
 - It is a package of its own, `//builtin/draft`, declaring `svg`, `pdf`, `png` and `dxf` under `render:` - the way
   the three packages do, and for their reason: in `//builtin/render` those names are the projections, and `pdf` is
   the instruction book. `pc design render -t //builtin/draft:pdf`, or `-e //builtin/draft -t pdf`.
-- Nothing to install or download, no second interpreter, every kind of object the tab offers, a sheet that is the
-  same bytes every time.
+- Nothing from the index and no second interpreter: it runs in the sandbox every render runs in, which installs
+  svglib and reportlab for its PDF and PNG, and ezdxf for its DXF, the first time each is asked for. Every kind of
+  object the tab offers - a part, an assembly, a sketch on any plane, a sketch that is a line - and, under
+  `reproducible`, a sheet that is the same bytes every time.
 - What it gives up is draftwright's richer dimensioning. That is PartCAD's own code to grow from here, and
   draftwright, SolidCraft and CADCraft stay what they are: packages, each one more format in "Save to ...".
 
@@ -890,42 +896,113 @@ else of the command line's options.
   tables (ISO 216, ISO 5455, ISO 5457, ISO 7200's cells), the four views and their arrangement in either angle,
   the room the views and their dimensions take and the largest scale that fits, where each dimension goes, and
   the title block. Not carried: anything of `cadcraft-cli`.
-- **The views are `render_svg.project`'s.** The hidden-line functions moved, unchanged, out of `render_svg` into
-  `wrappers/projection.py`, and `render_svg` answers to every name it had. They had to move: a sandbox that is sent
-  files (`remote`, `docker` with `useDockerRemote`) is sent the wrappers and the one package whose script runs, so
-  `//builtin/draft` could not import `../render`; and the wrappers are in every output's key while a package's key
-  covers only its own directory, so a script importing its sibling package's module would have been answered from
-  the cache after that module changed. What it cost: the wrappers' digest moved, so **every output's cache key
-  moved once**, as stages 2 and 6 moved them. Beside it: the diameter sign `⌀` in `stroke_text`, and
-  `credit.on_sheet` / `wrapper_common.credit_on_sheet`.
+- **The views are `render_svg.project`'s.** The hidden-line functions moved out of `render_svg` into
+  `wrappers/projection.py`, and `render_svg` answers to every name it had. What moved as it was: `PROJECTION_KEY`,
+  `PROJECTIONS`, `TOLERANCE`, `MIN_EDGE_LENGTH`, `CURVE_TOLERANCE`, `MESH_DEFLECTION`, `MIN_MESH_DEFLECTION`,
+  `WRITTEN_AS_IS`, `_projector`, `_deflection`, `_project_exact`, `_project_polygonal`, `_visible_of`, `_hidden_of`,
+  `_project_exact_each`, `_project_polygonal_each`, `drawable` and `project`. What changed in moving, which the
+  review of stage 7 found the first account of this calling "unchanged": `_camera_axes` is `camera_axes` there
+  (`render_svg` imports it back under the old name), and `_size` was split into `_optimal` (the box), `_size` and
+  `optimal_box`/`_box_tuple`, which a sheet measures with. What was added: `optimal_box`, `visible_and_hidden` (a
+  view's seen and hidden edges from one hidden-line removal) and `picture_offset`. `render_svg` had kept its own
+  `_picture_offset` beside it; it is gone, and the one in `projection` is the only copy. They had to move: a sandbox
+  that is sent files (`remote`, `docker` with `useDockerRemote`) is sent the wrappers and the one package whose script
+  runs, so `//builtin/draft` could not import `../render`; and the wrappers are in every output's key while a
+  package's key covers only its own directory. What it cost: **every output's cache key moved once**, as stages 2 and
+  6 moved them. Beside it: the diameter sign `⌀` in `stroke_text`, `credit.on_sheet` / `wrapper_common.credit_on_sheet`,
+  and `wrappers/xml_text.py`.
+- **What a package says of its own `svg` is not said of the drawing** (section 8): a package's `reproducible`,
+  `exclude`, `prefix`, `projection` and sizes under its own `svg:`, `png:` or `dxf:` reach `-t //builtin/draft:svg` and
+  `-e //builtin/draft -t svg` no longer, and `render.inline` asks which objects a type leaves out as the command does.
+  So that the sheet never lands on the package's own projection of the object, its four types write
+  `<object>.draft.<extension>` (`extension: draft.svg`); a type of a package's own that names the drawing names its
+  own file. `-e P -t T` is `-t P:T` under every verb and shim where P implements T, and refused by name, the package
+  kept in the command it names, where P has no such type under the verb (`_validate_options_format`).
+- **What an exact sheet costs, and its floor.** Measured on `examples/produce_assembly_assy`'s `logo` (216 edges, 86
+  faces: 33 cylinders, 6 cones, 6 B-splines): the model's measurements are nothing (its circles 0.0 s, its box
+  0.01 s), the probe `picture_offset` projects 0.00 s, and nothing is projected twice - each view is one hidden-line
+  removal for its seen and hidden edges together. The polygonal views take 0.1 to 0.5 s each. The exact ones, on a
+  machine shared with a test run, 16 s for the front, 13 s for the right, 6 s for the isometric view and **188 s for
+  the top view**, which looks straight down the axes of the logo's 33 cylinders: each is edge-on to OCCT's exact
+  algorithm (`HLRBRep_Algo`), whose time on edge-on surfaces is what the sheet takes. The package's own five exact
+  projections of it take 15.6 s because none looks along those axes. Two ways round it were measured and dropped:
+  leaving the edge-on faces out of the removal ran past fifteen minutes, and tilting the camera a micro-radian - below
+  the sheet's micron rounding - took 264 s and drew other edges. So that is the floor: an exact sheet of an object
+  seen along many of its cylinders' axes takes minutes, and says so as it starts (an INFO line, besides the timeout
+  window the client already gets); the polygonal sheet, the default, takes seconds.
 - **Every number is the model's**, measured on its exact surfaces (`projection.optimal_box`), never read off the
-  picture: a curved silhouette the polygonal projection draws is a chain of chords. The holes are the model's whole
-  circles, found by their edges - the arcs of one circle that together go round it count as one, which a STEP rim
-  split in two needs - and placed in a view by the projection's own axes and origin (`projection.camera_axes`,
-  `picture_offset`). CADCraft found them in the exact projection's circles, which the polygonal one has none of.
-- **A sketch** is laid in XY by the plane it lies in and drawn as its own edges, exactly: no projection, nothing
-  hidden.
-- **Curves stay curves**: a circle, an arc and an ellipse - a circle seen at an angle - are written from their own
-  parameters (SVG arcs; DXF `CIRCLE`, `ARC`, `ELLIPSE`), a curve that is straight - a circle seen edge on - is one
-  line, and anything else is followed by a polyline. A sampled curve's number of points is the one thing in a sheet
-  the machine's arithmetic could change, and the views of a part with holes now have none.
-- **Where a figure goes.** A hole's leader tries the four diagonals and three lengths and takes the first whose
-  figures and line touch no hole, no other figures, no view's outline and no other leader, inside the frame; a
-  dimension too short for its arrowheads has them outside, pointing in (ISO 129-1). CADCraft drew every leader up
-  and to the right, which at 1:2 on an upright A4 put a plate's `⌀15` on its other hole.
+  picture, and written to a thousandth. A size of hole is a cylindrical surface that goes all the way round
+  (`draft_layout.cylinders`): a hole, a shaft or a boss, its faces counted together - the halves of a STEP rim - and
+  not a fillet's tangent ring, a fillet along an edge, or half a hole cut by the part's edge. The holes of a size are
+  counted by their axes (`3x ⌀8`); the sizes are dimensioned largest first, each at the hole of it whose figures
+  find the clearest place, in the first of the front, top and right views that sees it end on, at most twelve. What
+  is left out - sizes past the twelfth, and a hole bored at an angle no view sees end on - the sheet says beside its
+  title block (`2 more sizes of hole are not dimensioned`), counted in sizes, and so does a warning, which
+  `render.inline` answers with as `warnings` and the Draft tab shows over the drawing: a log line reaches a client
+  only at the verbosity its daemon was started with, and a client that set up no logging of its own starts it
+  `--quiet`. A hole's centre is placed in a view by the projection's own axes and origin (`projection.camera_axes`,
+  `picture_offset`), which for the sheet, looking at the origin, is the origin either way.
+- **A sketch** is drawn looking along the normal of the plane it lies in, whatever plane, at its true size, as its
+  own edges: in one of the world's planes, with a straight edge along one of its axes or none at all, on that
+  plane's axes (XY from above, XZ from the front, YZ from the right); in any other plane with its longest straight
+  edge running across the sheet, and the side of it more nearly up, up. A sketch that is one straight line, or
+  several on one, is the view of its length. Before, a line was refused and a sketch on `Plane.XY.rotated((30, 20,
+  0))` was drawn foreshortened, 75.52 by 61.49 for a 70 by 30 rectangle.
+- **Curves stay curves where they are projected exactly**: a circle, an arc and an ellipse are written from their
+  own parameters (SVG arcs; DXF `CIRCLE`, `ARC`, `ELLIPSE`), a curve that is straight is one line, and anything else
+  is followed by a polyline. The polygonal projection, the default, works from a triangulation and draws a hole as
+  the chords of it - 36 straight lines, in the DXF as in the SVG. Where a line is seen and hidden at once - a through
+  hole's far rim on its near one - it is drawn once, seen (`draft_layout.without_coincident`); the DXF carried a
+  Visible and a Hidden `CIRCLE` per hole. Every letter is strokes, even in the DXF, which has no `TEXT` entity, and
+  its `$EXTMIN`/`$EXTMAX` are the paper's corners (they were 1e+20, the model space's unset extents).
+- **Where a figure goes** (asked for in the review of stage 7). A figure touches nothing on the paper: no edge of any
+  view, seen or hidden, no centre mark, no other figure, and no extension line, dimension line, leader or arrowhead,
+  its own included (`draft_layout.Room`, every piece of every line kept in a grid of cells). A linear figure with no
+  room between its extension lines goes beside them, on the dimension line carried on under it (ISO 129-1), and the
+  line is tried further out where neither is clear. A hole's leader tries twenty directions and twelve lengths; its
+  shoulder runs along no line, and it crosses no figure, no other leader, no other hole or its centre mark; of the
+  places that are clear, the one whose leader crosses fewest of the drawing's lines on its way out. Where nothing is
+  clear the figure is drawn where it breaks fewest of those rules, and a warning names it. An arrowhead is no longer
+  than the hole it points at is across, and never under a millimetre. Before, "clear" was the views' bounding boxes,
+  and a linear figure was centred however short its dimension.
 - **`reproducible`**: the views projected the exact way, every number to a thousandth of a millimetre of paper,
   the DXF's fixed metadata, the PDF's `invariant`. Tested in process for SVG and DXF, and in the sandbox for PDF and
-  PNG, two draws each.
+  PNG, two draws each. Without it a sheet is not promised to be the same bytes twice.
+- **What reaches the file as text**: a request's title, title block cells and object name pass through
+  `xml_text.allowed`, which leaves out what XML 1.0 cannot hold (NUL, ESC, BEL, U+FFFE) and says once what it left
+  out. `//builtin/render`'s own SVG had the same fault in the one place it writes text, the object's name, kind and
+  package in a drawing's metadata, and goes through the same function; its parameters were already JSON, which
+  escapes them.
+- **What a type of one's own name gets**: a type that runs `render_draft.py` under a name of the package's own -
+  `extension: x.png` - is the drawing's type for the same extension, and gets what the script needs for it
+  (`Implementation._declared_name`), besides what its own `pythonRequirements` add
+  (`output.CALLER_REQUIREMENTS_KEY`); a missing module is said with what to do about it
+  (`wrapper_common.exception_to_str`). Before, it was a bare "No module named 'reportlab'". The pins are held to
+  `sandbox_versions` by a test that reads every `partcad.yaml` under `src/partcad/builtin`, which found eight other
+  exact pins nothing had checked (`//builtin/cam`'s pyclipper, `//builtin/import`'s readers).
+- **Its parameters are refused in words**: a `dpi` that is no number, a yes-or-no that is neither (`iso: nonsense`
+  was false), a scale the views do not fit the page at (refused, naming the largest that does, rather than drawn off
+  the paper), and a raster of more than a hundred million pixels (`MAX_PIXELS`, by name: A3 at 1200 dpi was 278
+  million and a minute; A3 at 719 dpi, the most it now takes, is 23 s). A parameter the sheet has none of is said,
+  with what it takes. A PNG says its resolution in a `pHYs` chunk.
+- **It says what it is doing**: the first render in a fresh state directory, which installs into the sandbox for a
+  minute, says so as each install starts (`RuntimePython.install_window`), and an exact drawing says it as it starts.
+  It does not report `PROGRESS` while it draws, and that is open rather than decided: a script in a sandbox says
+  nothing to PartCAD until it ends, in any of the four sandboxes (a local one's standard error is read when it exits,
+  and a container's service answers once per command), so a fraction would be a guess. A channel for it is a change
+  of its own; until then the line as it starts, and the timeout window, are what a long sheet says.
 - **The Draft tab's default.** The daemon has no default drawing package to change: the tab names one with every
   request, the first of `DRAFT_PLUGINS` until the user picks another. That list now starts with `//builtin/draft`,
-  the other three after it - the one change in `ide/vscode` - and "Drawn by" stays until stage 8.
+  the other three after it, and "Drawn by" stays until stage 8.
 - **What the record did not settle, and how it was settled**: the credit line is drawn in the margin ISO 5457
-  leaves under the frame, not in a strip, because a sheet's size is the paper's (`credit.on_sheet`); the angle is
-  `angle`, and `projection: first|third` is read as the angle too, the way the three packages spell it, while
-  `projection` otherwise keeps `//builtin/render`'s meaning (`output.projects_exactly` reads it so); a diameter is
-  drawn once per size in the drawing, not once per size and view as CADCraft drew it, and at most twelve, the rest
-  said; the DXF is the sheet in millimetres of paper, as plotted, not the model at 1:1 with a layout; `material`
-  in the title block is the parameter, not the object's `material:`.
+  leaves under the frame, not in a strip, because a sheet's size is the paper's (`credit.on_sheet`), as high as the
+  title block's labels and centred in the margin; the angle is `angle`, and `projection: first|third` is read as the
+  angle too, the way the three packages spell it, while `projection` otherwise keeps `//builtin/render`'s meaning
+  (`output.projects_exactly` reads it so); a diameter is drawn once per size in the drawing, not once per size and
+  view as CADCraft drew it, and at most twelve, the rest said on the sheet; the DXF is the sheet in millimetres of
+  paper, as plotted, not the model at 1:1 with a layout; `material` in the title block is the object's declared
+  material by the name it resolves to, the parameter overriding it, and an assembly has none (replacing decision 8,
+  which had it the parameter alone: a file type that takes a `material` and leaves it unset is handed the object's).
 - **The example** is `examples/feature_render`'s `drawing` type, `extension: drawing.svg`, `reproducible: true`:
   `drawings/cube.drawing.svg`, `cylinder.drawing.svg` and `outline.drawing.svg`, held byte for byte by the
   `Examples (PartCAD)` job like every other checked-in SVG and not on its `UNSTABLE` list. That job renders on one
@@ -1141,6 +1218,19 @@ assemblies:
 
 - Resolution is `output.py`'s, with a section *path* (`cae`, `render`) where it takes a section name today: built-in
   package, named package, options package, the object's package, the object, the declaration, the command line.
+- **What a package says of a file type is said of the implementation that type has there** (asked for in the review
+  of stage 7, `Shape._output_layers`). Once a caller has chosen the implementation by naming its package -
+  `-t <package>:<type>`, or `-e <package>` where that package gives the type a `path` - a layer reaches it only when
+  the implementation the type has in that layer's package is that one: the layer names it (its `package` and
+  `path` resolve to it, `output.implementation_key`), or names none on a package where the type is implemented by
+  it anyway (`-t //builtin/render:svg`). The rest are left out - `reproducible`, `exclude`, `prefix`, `projection`,
+  sizes, the object's own viewpoint - and the run is the implementing package's declaration plus the command line.
+  Before this a package's `svg: {reproducible: true}` made `-t //builtin/draft:svg` an exact sheet of minutes, its
+  `dxf: {exclude: [parts]}` refused the drawing of a part, and its `prefix` put the sheet on its own `plate.svg`.
+  Which objects a type leaves out is asked by the command and by `render.inline` alike (`Project._excludes`), so the
+  tab no longer draws what the command refuses. A section's `output_dir` is said of the section and still places the
+  file; an `-e` package that gives the type no script is the options layer it always was. `cae:` and `cam:` keep
+  every layer: a package's section there is the analysis or the route the named implementation runs.
 - **`//builtin/render` declares all three**: `render:`, `cae: render:` and `simulation: render:`, each naming the
   same scripts with that subject's defaults (lines on white at 512 for a part; unlit with a legend for a result;
   shaded at HD for a run).
@@ -1523,7 +1613,10 @@ Each is a requirement and the scenario that pins it.
 12. **The credit line.** A `png`, a `jpeg` and every frame of a video carries "Rendered by PartCAD" in its bottom
     left corner, never cut off, and on a background it can be read against; with `--no-credit` the picture is the
     same in every other pixel. A rendered `svg` or `dxf` carries it in a strip under the drawing: every element of the
-    drawing is the same, and the canvas is taller by the strip the line stands in. A `glb` and an export carry none.
+    drawing is the same, and the canvas is taller by the strip the line stands in. A drawing sheet's size is the
+    paper's, so it grows no strip: the line is in the margin ISO 5457 leaves under the frame, its capitals as high as
+    the title block's labels (1.8 mm) and centred in the margin's height (`credit.on_sheet`). A `glb` and an export
+    carry none.
 13. **A legacy producer is served.** With a plugin that leaves only `video.webm`, `-t mp4 --from 1 --to 3` writes a
     two-second MP4; `--view front` is refused, saying the recording is from one viewpoint and which.
 14. **An unread option is said.** `pc design render -t dxf --style shaded` warns that `dxf` reads no `--style`.

@@ -12,10 +12,18 @@ PartCAD draws it, with the drawing it ships with, ``//builtin/draft``: the
 front, top and right views lined up in third angle (or first), an isometric
 view in the corner left over, hidden edges dashed and every hole seen end on
 marked at its centre; the overall width, height and depth, and the diameter of
-each size of hole, measured on the model; an ISO A0 to A4 sheet with its frame
-and title block, at the largest ISO scale the views fit. A sketch is drawn as the
-one view it is. Nothing has to be installed or downloaded for it, in a workspace
-that imports nothing from the index or with no index at all.
+each size of hole - largest first, ``3x ⌀8`` where three holes are that size -
+measured on the model; an ISO A0 to A4 sheet with its frame and title block, at
+the largest ISO scale the views fit. Twelve sizes of hole are dimensioned at
+most, and the sheet says how many more are not, beside its title block, as it
+says of a hole no view sees end on; the tab shows the same sentence over the
+drawing. A sketch is drawn as the one view it is, looking along the normal of
+whatever plane it lies in, at its true size; a sketch that is one straight line
+is the view of its length. It needs nothing from the index: it works in a
+workspace that imports nothing, or with no index at all. Its PDF and PNG are
+written with svglib and reportlab, and its DXF with ezdxf, which PartCAD
+installs into the sandbox the first time each is asked for - a minute or so,
+said as it starts, and never again.
 
 A **drawing package** of the index can draw it instead, the way an export
 implementation writes a file (see :doc:`/plugins/output`), and the tab names the
@@ -65,7 +73,7 @@ On the command line
   pc ide view --design-draft :bracket                                  # this tab
   pc design render -t //builtin/draft:pdf :bracket                     # the same drawing
   pc design render -e //builtin/draft -t pdf :bracket                  # the same, as -e names a package
-  pc design render -t //builtin/draft:dxf --reproducible :bracket      # another of its formats, the same bytes every time
+  pc design render -t //builtin/draft:dxf --reproducible :bracket      # another format; exactly projected, the same bytes each time
   pc design render -t pdf -e //pub/feature/render/draftwright :bracket # drawn by draftwright
   pc design render -t pdf -e //pub/feature/cad/solidcraft :bracket     # drawn by SolidCraft
   pc design render -t pdf -e //pub/feature/cad/cadcraft :bracket       # drafted by CADCraft
@@ -74,8 +82,12 @@ What the sheet says in its title block, which page it is on and at what scale,
 and the angle its views are laid out in are parameters of its file types
 (``title``, ``number``, ``revision``, ``drawn_by``, ``approved_by``, ``date``,
 ``company``, ``material``, ``page``, ``orientation``, ``scale``, ``angle``), set
-under the file type in a package's ``render:`` section (see
-:doc:`/config_output`).
+under a file type of a package's own ``render:`` section that names the drawing
+(see :doc:`/config_output`). The material is the object's own ``material:``
+unless one is given. A package's ``prefix``, ``exclude``, ``reproducible`` and
+the rest under its own ``svg:`` (or ``pdf:``, ``png:``, ``dxf:``) are said of
+its own projection, and reach none of these; the sheet is written as
+``<object>.draft.<extension>`` beside that projection rather than over it.
 
 Agent skills
 ============

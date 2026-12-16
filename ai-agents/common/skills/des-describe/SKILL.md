@@ -119,10 +119,14 @@ pc --no-ansi design render -t svg -O /tmp/pc-render <name>
 
 The projections above show shape but no numbers. PartCAD's own drawing,
 `//builtin/draft`, draws a **dimensioned drawing sheet** of any object - a part,
-an assembly or a sketch - with nothing to install: its views lined up, the
-overall width, height and depth, the diameter of each size of hole, and a title
-block carrying the scale. Every number on it is measured on the model, so
-reading it beats estimating from pixels:
+an assembly or a sketch - with nothing from the index (its PDF and PNG need a
+minute's install into the sandbox the first time): its views lined up, the
+overall width, height and depth, the diameter of each size of hole (`3x ⌀8` for
+three holes of 8, largest first), and a title block carrying the scale. Every
+number on it is measured on the model, so reading it beats estimating from
+pixels. Sizes it leaves out are said on the sheet (`N more sizes of hole are
+not dimensioned`) and in a warning - read both. The file is
+`<name>.draft.<ext>`:
 
 ```sh
 mkdir -p /tmp/pc-render/drawing
