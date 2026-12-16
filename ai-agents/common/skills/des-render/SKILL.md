@@ -115,6 +115,7 @@ package:
 pc --no-ansi adhoc render part --input build123d -t svg -O ./out bracket.py      # ./out/bracket.svg
 pc --no-ansi adhoc render part --input build123d -t svg -p depth=12 bracket.py   # bracket_depth_12.svg
 pc --no-ansi adhoc render part --reproducible bracket.step bracket.svg            # the exact projection
+pc --no-ansi adhoc render part -t //builtin/draft:pdf bracket.step                 # PartCAD's dimensioned sheet
 pc --no-ansi adhoc render part -e //pub/feature/render/draftwright -t pdf bracket.step
 ```
 

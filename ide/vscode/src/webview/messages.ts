@@ -227,13 +227,17 @@ export function isRenderTab(tab: TabId): boolean {
 }
 
 /**
- * Where the Draft tab's drawings can come from: the drawing packages registered
- * in the public index, the first of them the one the tab starts on.
+ * Where the Draft tab's drawings can come from: the drawing PartCAD ships with,
+ * which the tab starts on, and the drawing packages registered in the public
+ * index.
  *
  * Each is a package whose 'render:' section implements drawing file types, used
  * the way 'pc render -e' uses one (see 'examples/feature_render_custom'), and
  * which file types it offers is asked of it rather than listed here:
  *
+ * - '//builtin/draft': PartCAD's own dimensioned drawing sheet, of a part, an
+ *   assembly or a sketch, as SVG, PDF, PNG and DXF - in every installation,
+ *   with nothing to install or download first;
  * - draftwright, '//pub/feature/render/draftwright': dimensioned drawings,
  *   as PDF, SVG and DXF;
  * - SolidCraft, '//pub/feature/cad/solidcraft': its plugin package, whose
@@ -245,6 +249,7 @@ export function isRenderTab(tab: TabId): boolean {
  *   projection its DWG and DXF are unless they say 'sheet: true'.
  */
 export const DRAFT_PLUGINS = [
+    '//builtin/draft',
     '//pub/feature/render/draftwright',
     '//pub/feature/cad/solidcraft',
     '//pub/feature/cad/cadcraft',

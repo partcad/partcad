@@ -309,7 +309,8 @@ The **Draft** tab says a package is not found
    ``//pub/feature/cad/solidcraft`` and ``//pub/feature/cad/cadcraft``, come
    from the public PartCAD index. A workspace that does not import ``pub`` has
    no such package; ``pc init`` adds that import, and
-   ``examples/feature_render_custom`` shows it written out.
+   ``examples/feature_render_custom`` shows it written out. ``//builtin/draft``,
+   which the tab starts on, is in every installation and needs no import.
 
 The **Draft** tab says a package does not draw anything
 
@@ -317,4 +318,4 @@ The **Draft** tab says a package does not draw anything
    its drawing version. With such an index ``//pub/feature/cad/solidcraft``
    draws nothing, and ``//pub/feature/cad/cadcraft`` offers only its
    single-view DWG and DXF, not its sheets. ``pc update`` moves ``pub`` to the
-   index's newest; until then, draftwright still draws.
+   index's newest; until then, ``//builtin/draft`` and draftwright still draw.

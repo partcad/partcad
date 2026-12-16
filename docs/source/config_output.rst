@@ -857,6 +857,57 @@ or shaded (see `Pictures: lines or shaded`_) -- and the videos ``mp4``, ``m4v``,
 Reading their ``partcad.yaml`` is the most direct way to see what parameters each
 file type takes and what a package's own implementation should look like.
 
+.. _output-draft:
+
+A third ships the drawing the Digital Thread's Draft tab shows, ``//builtin/draft``
+(see :ref:`dt-design-draft`): ``svg``, ``pdf``, ``png`` and ``dxf`` under
+``render:``, each a dimensioned drawing sheet of a part, an assembly or a sketch.
+It is not a layer under anything: in ``//builtin/render`` those names are the
+projections, and ``pdf`` is the assembly instruction book, so a file type of it is
+written only where it is named -- ``pc design render -t //builtin/draft:pdf`` (see
+`Naming a file type elsewhere`_), or ``pc design render -e //builtin/draft -t pdf``
+(see `Using another package's implementation`_). The four are one sheet, laid
+out once when they are written together, and its parameters are the same on each.
+A package that wants its own ``pdf`` (or ``svg``, ``png``, ``dxf``) to be this
+drawing every time says so as it would of any other package's implementation:
+
+.. code-block:: yaml
+
+  render:
+    pdf:
+      package: //builtin/draft
+      path: render_draft.py
+      # What the title block says; unset, a cell is empty and the title is the object's name.
+      title: Bracket
+      number: PC-0042            # Identification number
+      revision: B
+      drawn_by: A. Engineer      # Created by
+      approved_by: null
+      date: "2026-12-16"         # Date of issue
+      company: null              # Legal owner
+      material: AlMg3
+      page: a3                   # a0 to a4; unset, A3 for a part or a sketch, A2 for an assembly
+      orientation: null          # landscape (unset: all but A4) or portrait
+      scale: null                # paper over model: 2, "1:2"; unset, the largest ISO 5455 scale that fits
+      angle: third               # or first; 'projection: first' says it too
+      iso: true                  # the isometric view
+      hidden_lines: true         # hidden edges, dashed
+      dimensions: true           # the overall sizes and a diameter per size of hole
+      reproducible: false        # the views projected exactly, every number rounded: the same bytes every time
+      credit: true               # "Rendered by PartCAD", in the margin under the frame
+
+What it dimensions is the overall width and height of the front view, the depth
+across the side view, and the diameter of each size of whole circle seen end on
+-- holes, shafts and bosses -- once per drawing and at most twelve, every number
+measured on the model's exact surfaces rather than read off the picture. A
+sketch is drawn as the one view it is, laid in its plane. The views are projected
+as ``//builtin/render`` projects them (see :ref:`projection <output-projection>`):
+the polygonal way unless ``reproducible`` or ``projection: exact`` asks for the
+exact one; every letter is ``stroke_text``, so a sheet needs no font. ``dpi``
+(150) is how finely the ``png`` is rasterized. It reads ``reproducible`` and
+``credit`` of the options ``pc design render`` takes, and says so of any other it
+is given.
+
 It carries neither ``world`` nor ``mjcf``: an engine's own scene format belongs
 to that engine's plugin package, beside the reader and the simulator that share
 its knowledge of the format. Write ``sim-gazebo:world`` and ``sim-mujoco:mjcf``

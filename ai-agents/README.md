@@ -382,10 +382,10 @@ The plugin folder is named `claude`, but the command namespace comes from
   fit its frame and so says nothing about whether the part is 20 mm across or
   200. Then it renders **three views**
   (`front`, `top`, `iso`) rather than one, since a single projection hides
-  everything behind it — and for a part it also asks
-  `//pub/feature/render/draftwright` (through `pc design render -e`) for a dimensioned
-  technical drawing, so every number in the description is one that was measured
-  or stated rather than estimated from pixels.
+  everything behind it — and it also asks PartCAD's own `//builtin/draft` for a
+  dimensioned drawing sheet (and, for a part, `//pub/feature/render/draftwright` for a
+  more fully dimensioned one where the index is there), so every number in the
+  description is one that was measured or stated rather than estimated from pixels.
 - **`/pc:des-interfaces-add <part>`** — adds `interfaces`, ports and `implements:`
   to an existing part so PartCAD can mate it by connection rather than by
   hand-placed coordinates. The agent works the port positions out of the

@@ -12,7 +12,7 @@ settled in review and is not built; **proposed** is written here and not agreed 
 *Unverified* marks a claim that could not be confirmed from a primary source.
 [Section 16](#16-decisions-taken-in-review) lists what the review decided, and
 [section 18](#18-open-questions) says that nothing is still open. **Approved for implementation**, a stage of
-[section 17](#17-roadmap) at a time with a review between stages; stages 1 to 5 - the commands to the feeds - are
+[section 17](#17-roadmap) at a time with a review between stages; stages 1 to 7 - the commands to the drawing - are
 implemented on the branch this record is on.
 
 ## Contents
@@ -828,7 +828,7 @@ dialog ([section 10](#10-the-digital-thread)); no tab needs one to draw what it 
 |---|---|---|---|
 | Design 3D | the tessellation | built in | - |
 | Design 2D | `svg`, `png`, `jpeg` | built in | - |
-| Design Draft | the drawing | one of three packages | built in ([6.1](#61-the-drawing)) |
+| Design Draft | the drawing | one of three packages | built in: `//builtin/draft` ([6.1](#61-the-drawing)) |
 | Analysis | the picture and its legend; the coloured and the animated model; a video | the solver's GLB | built in: `cae: render:` of `//builtin/render` |
 | Simulation | the sheet, a frame, a video, the animated model | the plugin's PNGs and WebM | built in: `simulation: render:` of `//builtin/render` |
 | every video | an encoder | GStreamer, installed or in PartCAD's image | plus the FFmpeg of a wheel ([13](#13-compatibility)) |
@@ -873,6 +873,64 @@ for PDF, PNG and DXF.
   same bytes every time.
 - What it gives up is draftwright's richer dimensioning. That is PartCAD's own code to grow from here, and
   draftwright, SolidCraft and CADCraft stay what they are: packages, each one more format in "Save to ...".
+
+**Built in stage 7.** `src/partcad/builtin/draft`: `draft_layout.py` lays the sheet out, `draft_sheet.py` holds it
+- lines, circles, arcs, ellipses, filled arrowheads and stroked text in millimetres of paper, each on a layer - and
+writes it as SVG and DXF, and `render_draft.py` is the one script of the four types, writing a PDF and a PNG from
+the SVG with svglib and reportlab (`renderPDF`, and `renderPM` at `dpi`, 150), as `//builtin/render`'s PNG is
+written. `output.BUILTIN_DRAFT_PACKAGE` is in `BUILTIN_PATHS` and not in `BUILTIN_PACKAGES`: it is reached by being
+named and is no section's bottom layer. A `package-data` line ships it in the wheel; the frozen bundle carries
+`partcad/builtin` whole (`dev-tools/pyinstaller/partcad.spec`), so it needed nothing there. The four types are one
+sheet, laid out once when written together, and each reads `reproducible` and `credit` (`reads:`) and nothing
+else of the command line's options.
+
+- **What was carried over, and its licence.** CADCraft's `render_sheet.py` is Apache-2.0 with a "PartCAD, 2026"
+  header, as this repository is, and neither repository has a NOTICE file: the header stays, and
+  `draft_layout.py` says where its layout came from. Carried: the page, scale and projection parameters and their
+  tables (ISO 216, ISO 5455, ISO 5457, ISO 7200's cells), the four views and their arrangement in either angle,
+  the room the views and their dimensions take and the largest scale that fits, where each dimension goes, and
+  the title block. Not carried: anything of `cadcraft-cli`.
+- **The views are `render_svg.project`'s.** The hidden-line functions moved, unchanged, out of `render_svg` into
+  `wrappers/projection.py`, and `render_svg` answers to every name it had. They had to move: a sandbox that is sent
+  files (`remote`, `docker` with `useDockerRemote`) is sent the wrappers and the one package whose script runs, so
+  `//builtin/draft` could not import `../render`; and the wrappers are in every output's key while a package's key
+  covers only its own directory, so a script importing its sibling package's module would have been answered from
+  the cache after that module changed. What it cost: the wrappers' digest moved, so **every output's cache key
+  moved once**, as stages 2 and 6 moved them. Beside it: the diameter sign `⌀` in `stroke_text`, and
+  `credit.on_sheet` / `wrapper_common.credit_on_sheet`.
+- **Every number is the model's**, measured on its exact surfaces (`projection.optimal_box`), never read off the
+  picture: a curved silhouette the polygonal projection draws is a chain of chords. The holes are the model's whole
+  circles, found by their edges - the arcs of one circle that together go round it count as one, which a STEP rim
+  split in two needs - and placed in a view by the projection's own axes and origin (`projection.camera_axes`,
+  `picture_offset`). CADCraft found them in the exact projection's circles, which the polygonal one has none of.
+- **A sketch** is laid in XY by the plane it lies in and drawn as its own edges, exactly: no projection, nothing
+  hidden.
+- **Curves stay curves**: a circle, an arc and an ellipse - a circle seen at an angle - are written from their own
+  parameters (SVG arcs; DXF `CIRCLE`, `ARC`, `ELLIPSE`), a curve that is straight - a circle seen edge on - is one
+  line, and anything else is followed by a polyline. A sampled curve's number of points is the one thing in a sheet
+  the machine's arithmetic could change, and the views of a part with holes now have none.
+- **Where a figure goes.** A hole's leader tries the four diagonals and three lengths and takes the first whose
+  figures and line touch no hole, no other figures, no view's outline and no other leader, inside the frame; a
+  dimension too short for its arrowheads has them outside, pointing in (ISO 129-1). CADCraft drew every leader up
+  and to the right, which at 1:2 on an upright A4 put a plate's `⌀15` on its other hole.
+- **`reproducible`**: the views projected the exact way, every number to a thousandth of a millimetre of paper,
+  the DXF's fixed metadata, the PDF's `invariant`. Tested in process for SVG and DXF, and in the sandbox for PDF and
+  PNG, two draws each.
+- **The Draft tab's default.** The daemon has no default drawing package to change: the tab names one with every
+  request, the first of `DRAFT_PLUGINS` until the user picks another. That list now starts with `//builtin/draft`,
+  the other three after it - the one change in `ide/vscode` - and "Drawn by" stays until stage 8.
+- **What the record did not settle, and how it was settled**: the credit line is drawn in the margin ISO 5457
+  leaves under the frame, not in a strip, because a sheet's size is the paper's (`credit.on_sheet`); the angle is
+  `angle`, and `projection: first|third` is read as the angle too, the way the three packages spell it, while
+  `projection` otherwise keeps `//builtin/render`'s meaning (`output.projects_exactly` reads it so); a diameter is
+  drawn once per size in the drawing, not once per size and view as CADCraft drew it, and at most twelve, the rest
+  said; the DXF is the sheet in millimetres of paper, as plotted, not the model at 1:1 with a layout; `material`
+  in the title block is the parameter, not the object's `material:`.
+- **The example** is `examples/feature_render`'s `drawing` type, `extension: drawing.svg`, `reproducible: true`:
+  `drawings/cube.drawing.svg`, `cylinder.drawing.svg` and `outline.drawing.svg`, held byte for byte by the
+  `Examples (PartCAD)` job like every other checked-in SVG and not on its `UNSTABLE` list. That job renders on one
+  architecture; no second architecture was tried, and the floor is the one every exact drawing has (5.3): what is
+  left is the kernel's arithmetic in the views' end points, rounded to a micron of paper.
 
 ## 7. The command line
 

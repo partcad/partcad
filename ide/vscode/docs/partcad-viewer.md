@@ -699,8 +699,8 @@ so a name typed and not entered runs once, with that name.
 Each is the same pane: the control pane on the left, what to render to along the top, the file under it, a
 Save button, and the view panel on the right (see "The view panel"). Both are `pc render` of one object to one file type, and what differs is who implements the type —
 the 2D tab asks PartCAD's own renderers for a picture (PNG, JPEG, SVG), the Draft tab names a package that
-draws, in **Drawn by** (the package field, above; `//pub/feature/render/draftwright` unless another is chosen or
-typed), and offers whatever that package's `render:` section declares (`pc render -e`, and
+draws, in **Drawn by** (the package field, above; `//builtin/draft`, PartCAD's own drawing, unless another is chosen
+or typed), and offers whatever that package's `render:` section declares (`pc render -e`, and
 `examples/feature_render_custom`). The file comes back as bytes rather than as a path, because the daemon may
 be on another machine; the host keeps it in a temporary file so that Save has something to copy.
 

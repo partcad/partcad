@@ -146,12 +146,13 @@ group is for). The Digital Thread opens on Design:
   - **3D** — the shape, tessellated by PartCAD and drawn here, to turn and zoom. Always present.
   - **2D** — the object rendered to a picture, as ``pc design render`` renders it: PNG, JPEG or SVG,
     chosen from a list. For a part, an assembly, a scene or a sketch.
-  - **Draft** — a technical drawing of a part or an assembly, made by a drawing package the way ``pc design render -e``
-    uses one; draftwright and CADCraft dimension theirs, SolidCraft does not. **Drawn by** names it:
-    ``//pub/feature/render/draftwright`` unless you choose ``//pub/feature/cad/solidcraft`` or
-    ``//pub/feature/cad/cadcraft``, or type another, and the formats are whatever it declares (PDF, SVG and DXF;
-    PNG for SolidCraft and CADCraft, and DWG for CADCraft). The first drawing takes a few minutes while PartCAD
-    installs the package.
+  - **Draft** — a technical drawing of a part, an assembly or a sketch, made by a drawing package the way
+    ``pc design render -e`` uses one. **Drawn by** names it: ``//builtin/draft``, PartCAD's own dimensioned sheet,
+    unless you choose ``//pub/feature/render/draftwright``, ``//pub/feature/cad/solidcraft`` or
+    ``//pub/feature/cad/cadcraft``, or type another; draftwright and CADCraft dimension theirs too, SolidCraft does
+    not. The formats are whatever it declares (SVG, PDF, PNG and DXF for PartCAD's own; PDF, SVG and DXF for
+    draftwright, PNG for SolidCraft and CADCraft, and DWG for CADCraft). One of the index's takes a few minutes
+    the first time, while PartCAD installs the package.
 
   - **CMF** — for a part, an assembly or a scene: the colour, material and finish of each item it is made of,
     set by set with a swatch of each colour, what is unspecified, and what keeps it from being made -- the items

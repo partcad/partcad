@@ -526,8 +526,8 @@ it -- never while it is typed -- and the toolbar holding it is made once and kep
 does not take the field from somebody typing in it; the Run-like button next to it is pressed without leaving
 the field, so a name typed and not entered runs once rather than twice.
 
-Draft's quick choices are `DRAFT_PLUGINS` (`messages.ts`): draftwright, which the tab starts on, and the plugin
-packages of SolidCraft (`//pub/feature/cad/solidcraft`) and CADCraft (`//pub/feature/cad/cadcraft`), whose `render:`
+Draft's quick choices are `DRAFT_PLUGINS` (`messages.ts`): `//builtin/draft`, PartCAD's own drawing, which the tab
+starts on, then draftwright and the plugin packages of SolidCraft (`//pub/feature/cad/solidcraft`) and CADCraft (`//pub/feature/cad/cadcraft`), whose `render:`
 sections draw with those applications. None is listed with its file types: what a package draws is asked of it
 (`render.formats`) when it is chosen, so a package that gains a file type offers it here without a change to this
 extension. That is also why CADCraft's list starts with DWG and DXF, which are one projection unless a package

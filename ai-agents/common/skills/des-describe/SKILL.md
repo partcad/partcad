@@ -115,37 +115,46 @@ mkdir -p /tmp/pc-render
 pc --no-ansi design render -t svg -O /tmp/pc-render <name>
 ```
 
-## 4. Render a dimensioned drawing (parts, when it is available)
+## 4. Render a dimensioned drawing
 
-The projections above show shape but no numbers. `draftwright`, a render
-implementation published in the public PartCAD index, draws a **fully dimensioned
-technical drawing** instead — orthographic views with dimension lines, hole
-callouts, radii, an ISO view, and a title block carrying the material and scale.
-Reading a description off that beats estimating from pixels:
+The projections above show shape but no numbers. PartCAD's own drawing,
+`//builtin/draft`, draws a **dimensioned drawing sheet** of any object - a part,
+an assembly or a sketch - with nothing to install: its views lined up, the
+overall width, height and depth, the diameter of each size of hole, and a title
+block carrying the scale. Every number on it is measured on the model, so
+reading it beats estimating from pixels:
 
 ```sh
 mkdir -p /tmp/pc-render/drawing
+pc --no-ansi design render -t //builtin/draft:pdf -O /tmp/pc-render/drawing <name>
+pc --no-ansi design render -t //builtin/draft:svg -O /tmp/pc-render/drawing <name>
+```
+
+Look at the PDF; read the numbers out of the SVG, where each dimension is a
+group saying what it measures and what it reads -
+`<g class="dimension" data-dimension="width" data-text="80" data-value="80.0">`,
+and `data-dimension="diameter"` with `data-text="⌀8"` for a hole - since every
+character is drawn as strokes and no other text can be read out of the markup.
+
+`draftwright`, a render implementation published in the public PartCAD index,
+dimensions more of a part - positions, hole callouts, radii, a section view:
+
+```sh
 pc --no-ansi design render -t pdf -e //pub/feature/render/draftwright \
     -O /tmp/pc-render/drawing <name>
 ```
 
 `-e` names the package to read the output configuration from, so this works on
-any object without that object's package knowing about draftwright. Then read
-`/tmp/pc-render/drawing/<name>.pdf` — ask for **`pdf`**, whose pages can be
-looked at directly. Its `svg` draws every character as paths, so no text can be
-read out of that markup.
-
-This is a best-effort extra, not a requirement. It needs the public index among
-the package's `dependencies:` (which `pc init` writes) and a network connection,
-and the first run is slow while PartCAD installs draftwright into a sandbox. It
-is also a *part* drawing — do not expect it of an assembly or a sketch.
-
-draftwright reports what it could not do. When a part has features it cannot
-dimension at the chosen scale it says so and draws the rest, and the command may
-exit non-zero having still written a usable file — so check whether the file
-appeared before giving up on it. If it did not, or anything above failed,
-describe the object from the three views and say in your report that no
-dimensioned drawing was available.
+any object without that object's package knowing about draftwright. It is a
+best-effort extra, not a requirement: it needs the public index among the
+package's `dependencies:` (which `pc init` writes) and a network connection, the
+first run is slow while PartCAD installs draftwright into a sandbox, and it draws
+parts - do not expect it of an assembly or a sketch. It reports what it could not
+do: when a part has features it cannot dimension at the chosen scale it says so
+and draws the rest, and the command may exit non-zero having still written a
+usable file - so check whether the file appeared before giving up on it. If no
+drawing could be had, describe the object from the three views and say so in
+your report.
 
 ## 5. Write the description
 
