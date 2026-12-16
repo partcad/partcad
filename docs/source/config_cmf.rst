@@ -91,6 +91,18 @@ looks, and how strong its specular reflection is (see :ref:`cmf-light`):
 
 A part that states no finish is **as produced**; nothing has to be declared for it.
 
+A finish of one substance may also state ``mu``, the coefficient of sliding friction of a surface given it -- which is
+the surface's, not the substance's: planed timber slides at 0.17 and sawn timber grips at 0.23. A part given the finish
+as a whole grips with it instead of its material's ``mu``; a face given it grips with it in a simulation whose plugin
+applies friction face by face (see :ref:`sim-engines`). A finish that is only a look states none.
+
+.. code-block:: yaml
+
+  finishes:
+    planed:
+      display: {roughness: 0.55, metallic: 0}
+      mu: 0.17                                 # planed on planed, dry: EN 1995-2
+
 .. _cmf-textures:
 
 Textures

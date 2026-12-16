@@ -666,6 +666,10 @@
                     "specular": { "type": "number", "minimum": 0, "maximum": 1, "description": "How strong the specular reflection of what is no metal of the surface is, from 0 (none) to 1 (the default: what the refractive index of its material makes it, 0.04 head on at 1.5). glTF's KHR_materials_specular 'specularFactor'" }
                   },
                   "additionalProperties": false
+                },
+                "mu": {
+                  "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
+                  "description": "Coefficient of sliding friction of a surface given this finish, dimensionless: the material's 'mu' as this finish leaves its surface, which a face in this finish grips with instead. Stated by a finish of one substance - planed or sawn timber - and by none that is only a look. A part in it as a whole gets it unless it states a 'friction' of its own; a face in it gets it where the simulation plugin applies friction face by face"
                 }
               },
               "additionalProperties": false,

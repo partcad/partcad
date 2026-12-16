@@ -194,7 +194,7 @@ def package(tmp_path, monkeypatch):
     ctx.cache_artifacts = _cache(tmp_path, "artifacts")
     ctx.cache_tests = _cache(tmp_path, "tests")
 
-    async def export(_ctx, _scene, impl, directory):
+    async def export(_ctx, _scene, impl, directory, **_kwargs):
         path = os.path.join(directory, "scene.txt")
         with open(path, "w", encoding="utf-8") as f:
             f.write("scene for %s" % impl.format_name)

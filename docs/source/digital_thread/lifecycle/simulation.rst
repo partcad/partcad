@@ -1052,6 +1052,26 @@ dimensionless number in all of them. A part that states no friction and names no
 material with a ``mu`` gets the engine's default, which is a number nobody
 chose.
 
+Friction is a fact about a surface, and what decides the surface is its
+**finish**: timber planed slides at 0.17 where the same timber sawn grips at
+0.23 (EN 1995-2). So a :ref:`finish <cmf>` of one substance may state a ``mu``
+of its own, and a part's friction is, in order: what the part states; the
+``mu`` of the finish the part as a whole is given; its material's.
+
+A part whose faces are finished one by one -- dimensional lumber, planed on its
+faces and sawn on its edges -- grips with each face's finish where the engine
+can apply friction one surface at a time. Which engines can is the plugin's to
+say: before a run that is not answered from the cache, PartCAD asks the plugin
+what it can do (its ``caps``, as a provider is asked for its own), and a plugin
+that lists ``face`` under ``friction`` is handed such a part with a friction per
+face, which its exporter writes as one collision element per friction. Gazebo's
+does: DART gives every ``<collision>`` its own coefficients. Any other plugin --
+one that answers ``part``, and one written before the question, which does not
+answer -- is handed one friction per part, as every plugin always was, and the
+run says so in a warning that names the parts whose faces' finishes state
+other figures, kept with the run's answer beside the plugin's own warnings. A
+part that states its friction is taken at its word on every face either way.
+
 A contact has two sides, and how their coefficients combine is the engine's
 model rather than the part's. The two engines do not agree:
 

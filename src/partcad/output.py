@@ -526,6 +526,22 @@ PROPERTIES_KEY = "properties"
 # the one built-in file type that asks: a STEP file states a material's density.
 CMF_KEY = "cmf"
 
+# The request key an export is asked under to hand every part a friction per
+# face as well as one for the whole of it: 'true' adds 'faceFriction' to the
+# resolved physics of each part some of whose faces are finished to grip with
+# something other than the part's own 'friction' (see 'partcad.face_friction'),
+# a figure per face in 'TopExp::MapShapes' order, for an exporter that writes a
+# collision element per friction. The core reads it and takes it out of the
+# request, so an exporter learns what it was asked only from what the parts
+# carry: one that has never heard of it writes one friction per part, as every
+# exporter always has.
+#
+# Set by a simulation whose plugin says it applies friction face by face ('face'
+# under 'friction' in its capabilities; see
+# 'partcad.simulation.plugin_caps_async'), and by a file type that says so in
+# its own declaration -- a format whose every reader does.
+FACE_FRICTION_KEY = "faceFriction"
+
 # The request key a scene's world travels to an implementation under: the
 # gravity it states and the fluid it is filled with (see 'Scene.world_facts()').
 #

@@ -134,6 +134,31 @@ PartCAD carries it to the ``validation:`` expression and reads none of it --
 except ``warnings`` and ``notes``, lists of sentences logged as ``WARNING`` and
 ``INFO``: a summary of the run is a note.
 
+**What it can do.** Before a run that is not answered from the cache, PartCAD asks
+the plugin what it can do, the way it asks a provider for its capabilities: the
+script is run with ``request`` holding the plugin's declared parameters and
+``"api": "caps"`` -- no scene, no subject -- and answers with what it can, under
+``caps``, instead of ``before`` and ``after``:
+
+.. code-block:: python
+
+  def process(path, request):
+      if request.get("api") == "caps":
+          return {"success": True, "caps": {"friction": ["part", "face"]}}
+      ...
+
+The answer is remembered for as long as the context lives, so it is asked once
+per plugin release. One capability is read so far: ``friction``, the
+granularities the engine applies friction at. Every engine applies one per
+part; one that also applies one per collision element, and whose exporter
+writes a collision element per friction, lists ``face``, and is handed a part
+whose faces are finished to grip differently with a friction per face -- the
+exporter reads it as the part's ``faceFriction`` property, one figure per face
+in ``TopExp::MapShapes`` order. Any other plugin, including one that takes the
+request for a run and fails, is handed one friction per part, and the run warns
+about the parts that lose their faces' figures that way (see
+:ref:`sim-engines`).
+
 A parameter is declared as a default (``duration: 10.0``) or, to say what it is
 and what it may be, in the long form under ``parameters:`` that an analysis
 implementation's take (see :ref:`cae-section`); the script is handed each
