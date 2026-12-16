@@ -591,3 +591,66 @@ def test_the_sidecar_says_what_each_body_displaces_where_it_is_known():
     assert bodies["rig"]["displacement"] == {"volume": 8000.0, "centerOfVolume": [0.0, 0.0, 10.0]}
     # Where a part's volume is not known, neither is what its body displaces.
     assert "displacement" not in bodies["arm"]
+
+
+def _stand_in_urdf_parser(monkeypatch):
+    """'urdf_parser_py', which is not installed where these tests run, as records of what it was handed."""
+    import types
+
+    urdf = types.ModuleType("urdf_parser_py.urdf")
+
+    class _Record:
+        def __init__(self, *args, **kwargs):
+            self.args = args
+            self.__dict__.update(kwargs)
+            self.inertial = kwargs.get("inertial")
+            self.links, self.joints = [], []
+
+        def add_aggregate(self, kind, value):
+            pass
+
+        def add_link(self, link):
+            self.links.append(link)
+
+        def add_joint(self, joint):
+            self.joints.append(joint)
+
+        def to_xml_string(self):
+            return "<robot name='%s'></robot>" % self.__dict__.get("name")
+
+    names = ("URDF", "Link", "Joint", "JointLimit", "JointDynamics", "SafetyController", "JointMimic")
+    for name in names + ("Collision", "Mesh", "Visual", "Inertial", "Inertia", "Pose", "Color", "LinkMaterial"):
+        setattr(urdf, name, type(name, (_Record,), {}))
+    package = types.ModuleType("urdf_parser_py")
+    package.urdf = urdf
+    monkeypatch.setitem(sys.modules, "urdf_parser_py", package)
+    monkeypatch.setitem(sys.modules, "urdf_parser_py.urdf", urdf)
+
+
+@pytest.mark.cad
+def test_the_export_writes_the_sidecar_it_is_asked_for_and_removes_one_it_is_not(tmp_path, monkeypatch):
+    """'process' itself: with 'names_file' the sidecar is written and listed with the files; without, none is left."""
+    import naming
+    import ocp_serialize
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+
+    _stand_in_urdf_parser(monkeypatch)
+    tree = two_bodies([free("turn", Z, -90, 90, value=30.0)])
+    # Each part as the sandbox hands it over: its shape decoded on its node.
+    for node in tree["assembly"]:
+        node[ocp_serialize.KEY_SHAPE] = BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()
+    path = str(tmp_path / "rig.urdf")
+
+    written = export_urdf.process(path, {"shape_tree": tree, "names_file": True})
+    sidecar = naming.read_sidecar(path)
+    assert sidecar["format"] == "urdf"
+    assert os.path.basename(naming.sidecar_path(path)) in written["files"]
+    assert sidecar["names"]["scene"] == {"rig": written["robot_name"]}
+    assert sidecar["joints"]["j"]["initial"] == [30.0]
+    assert set(sidecar["bodies"]) == {"rig", "arm"}
+    assert not any("starting position" in warning for warning in written["warnings"])
+
+    again = export_urdf.process(path, {"shape_tree": tree})
+    assert naming.read_sidecar(path) is None
+    assert os.path.basename(naming.sidecar_path(path)) not in again["files"]
+    assert any("starting position" in warning for warning in again["warnings"])
