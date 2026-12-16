@@ -794,7 +794,8 @@ def _figure_box(sheet, index):
 def _assert_figures_clear(draft_layout, sheet, warnings):
     """Every figure on the sheet, measured on paper: on no line of any view, seen or hidden, no centre mark, no
     other figure, and no extension line, dimension line, leader or arrowhead - its own included; no leader across
-    another, or past another hole. Each figure that is not clear is one a warning names.
+    another, or past another hole - neither its leg nor its shoulder - unless a warning names it; and every leader
+    ends where no other does (review P8).
     """
     boxes = {index: _figure_box(sheet, index) for index in range(len(sheet.groups))}
     struck = set()
@@ -824,10 +825,35 @@ def _assert_figures_clear(draft_layout, sheet, warnings):
             for a, b in lines:
                 for c, d in other_lines:
                     assert not draft_layout._crosses(a, b, c, d), (sheet.groups[index], sheet.groups[other])
-        tip, knee = lines[0]
+        tip = lines[0][0]
+        said = any("'%s'" % sheet.groups[index]["text"] in warning for warning in warnings)
         for _kind, centre, radius in holes:
-            if math.dist(centre, tip) > radius + 1e-6:
-                assert not draft_layout._near_segment(centre, radius, tip, knee), sheet.groups[index]
+            if math.dist(centre, tip) > radius + 1e-6 and not said:
+                for a, b in lines:
+                    assert not draft_layout._near_segment(centre, radius, a, b), sheet.groups[index]
+    _assert_leaders_end_apart(draft_layout, sheet)
+
+
+def _assert_leaders_end_apart(draft_layout, sheet):
+    """Review P8: no two leaders end on one point - and two diameters of one stepped hole on rays SPREAD apart."""
+    holes = [item[1:] for layer, item, _ in sheet.items if layer == "Visible" and item[0] == "circle"]
+    ends = []
+    for index, group in enumerate(sheet.groups):
+        if group["kind"] != "diameter":
+            continue
+        tip = next(item[1][0] for _l, item, owner in sheet.items if owner == index and item[0] == "polyline")
+        # Its hole: the circle the arrow's tip is on.
+        centre, _radius = min(holes, key=lambda hole: abs(math.dist(hole[0], tip) - hole[1]))
+        ends.append((group["text"], centre, tip))
+    for i, (text, centre, tip) in enumerate(ends):
+        for other_text, other_centre, other_tip in ends[i + 1 :]:
+            if math.dist(centre, other_centre) < draft_layout.CONCENTRIC:
+                assert draft_layout._rays_apart(centre, tip, other_tip) >= draft_layout.SPREAD - 1e-6, (
+                    text,
+                    other_text,
+                )
+            else:
+                assert math.dist(tip, other_tip) >= draft_layout.TIPS_APART - 1e-6, (text, other_text)
 
 
 def _stepped():
@@ -836,6 +862,17 @@ def _stepped():
 
     block = b3d.Box(60, 40, 10) + b3d.Pos(-15, 0, 10) * b3d.Box(30, 40, 10)
     return block - b3d.Pos(15, 0, 0) * b3d.Cylinder(3, 40)
+
+
+def _stepped_hole():
+    """A hole stepped three times from 6.6 to 9 - the logo's bolt through its brackets - and a counterbored 6."""
+    import build123d as b3d
+
+    part = b3d.Box(80, 60, 20)
+    for radius, depth in ((3.3, 40), (3.6, 10), (4.0, 5), (4.5, 2)):
+        part -= b3d.Pos(-15, 0, 10 - depth / 2) * b3d.Cylinder(radius, depth)
+    part -= b3d.Pos(20, 10, 0) * b3d.Cylinder(3, 40)
+    return part - b3d.Pos(20, 10, 7) * b3d.Cylinder(5.5, 6)
 
 
 def _crowded():
@@ -859,10 +896,12 @@ def _crowded():
         # of paper, its leaders crowd each other.
         (_plate, "part", {"page": "a4", "scale": "1:5"}),
         (_stepped, "part", {}),
+        (_stepped_hole, "part", {}),
+        (_stepped_hole, "part", {"scale": "1:5"}),
         (_assembly, "assembly", {}),
         (_crowded, "part", {}),
     ],
-    ids=["plate-a3", "plate-a4", "plate-a4-1:5", "stepped", "assembly", "crowded"],
+    ids=["plate-a3", "plate-a4", "plate-a4-1:5", "stepped", "stepped-hole", "stepped-hole-1:5", "assembly", "crowded"],
 )
 def test_no_figure_is_drawn_over_anything(draft, make, kind, asked):
     draft_layout, _sheet, _render = draft
@@ -920,15 +959,89 @@ def test_every_hole_figure_is_legible_while_the_sheet_has_room(draft, make, aske
     holes = [item for layer, item, _ in sheet.items if layer == "Visible" and item[0] == "circle"]
     beside = [warning for warning in warnings if "is set beside the" in warning]
     for index in diameters:
-        tip, knee = leaders[index][0][0], leaders[index][0][1]
+        tip = leaders[index][0][0]
+        # Its leg or its shoulder (review P8: a shoulder ran over the hole another arrow ended on).
         past = [
             centre
             for _kind, centre, radius in holes
-            if math.dist(centre, tip) > radius + 1e-6 and draft_layout._near_segment(centre, radius, tip, knee)
+            for a, b in leaders[index]
+            if math.dist(centre, tip) > radius + 1e-6 and draft_layout._near_segment(centre, radius, a, b)
         ]
         if past:
             assert any("'%s'" % sheet.groups[index]["text"] in warning for warning in beside), sheet.groups[index]
+    _assert_leaders_end_apart(draft_layout, sheet)
     assert not [warning for warning in warnings if "found no place" in warning]
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize("scale", [None, "1:5"])
+def test_each_diameter_of_a_stepped_hole_is_by_it_on_a_ray_of_its_own(draft, scale):
+    """Review P8: the logo's bolt hole, four diameters about one centre, had its four leaders set beside the view and
+    fanned onto one point - each diameter counted the others as holes its leader passed. Each is by its hole now, and
+    nothing is said."""
+    draft_layout, _sheet, _render = draft
+    sheet, warnings, _info = draft_layout.layout(_request(_stepped_hole(), reproducible=True, scale=scale))
+    texts = {group["text"] for group in sheet.groups if group["kind"] == "diameter"}
+    assert {"\u23006.6", "\u23007.2", "\u23008", "\u23009", "\u23006", "\u230011"} == texts
+    assert not [warning for warning in warnings if "beside" in warning or "no place" in warning], warnings
+    _assert_leaders_end_apart(draft_layout, sheet)
+
+
+def test_a_column_leader_comes_from_another_hole_of_its_size_before_it_breaks_a_rule(draft):
+    """Review P8: a size set in a column took its leader from the hole nearest an edge of its view, through whatever
+    was in the way. Another hole of the size that offers a leader keeping every rule is taken first."""
+    draft_layout, _sheet, _render = draft
+    view = (0.0, 0.0, 100.0, 50.0)
+    boxed_in, free = (90.0, 25.0), (10.0, 40.0)
+    # Eight small holes round the one nearest the edge: every straight leader
+    # from it passes one of them.
+    ring = [
+        ((boxed_in[0] + 5 * math.cos(math.radians(a)), boxed_in[1] + 5 * math.sin(math.radians(a))), 1.0)
+        for a in range(0, 360, 45)
+    ]
+    circles = [(boxed_in, 1.5), (free, 1.5)] + ring
+    holes = [(boxed_in, 1.5, view, "top"), (free, 1.5, view, "top")]
+    answer = draft_layout.place_columns(
+        [(0, "2x \u23003", holes)], draft_layout.Room(), (-300, -300, 400, 400), circles
+    )
+    geometry, broken, hole = answer[0]
+    assert hole[0] == free and broken == 0, (hole, broken)
+
+
+def test_a_leader_keeps_off_other_holes_and_other_leaders_ends(draft):
+    """Review P8, the rule itself: a leader is broken where its shoulder runs over another hole, where it ends on
+    the point another leader ends on, and - for a diameter of a stepped hole - where it runs along the ray of
+    another of the hole's diameters; crossing the rims of that hole's other diameters breaks nothing."""
+    draft_layout, _sheet, _render = draft
+
+    class Room:
+        def __init__(self, tips=()):
+            self.leaders, self.tips = [], list(tips)
+
+        def boxes_met(self, a, b):
+            return False
+
+    def geometry(tip, knee, shoulder):
+        # Its figures in a box by the knee, clear of every hole here: only the lines are asked.
+        return tip, knee, shoulder, knee, (knee[0], knee[1] + 0.5, knee[0] + 3, knee[1] + 3)
+
+    # A hole of 4 at the origin, its leader up and right, its shoulder running right
+    # - over a hole of 2 at (20, 10), where it is broken, and clear of one at (20, 30).
+    clear = geometry((1.41, 1.41), (6.4, 10.0), (26.0, 10.0))
+    assert draft_layout.leader_broken((0, 0), 2, clear, [((0, 0), 2), ((20, 30), 1)], Room()) == 0
+    assert draft_layout.leader_broken((0, 0), 2, clear, [((0, 0), 2), ((20, 10), 1)], Room()) == 1
+    # Another hole's leader ended where this one ends.
+    elsewhere = ((3.0, 0.0), (1.6, 1.6))
+    assert draft_layout.leader_broken((0, 0), 2, clear, [], Room([elsewhere])) == 1
+    assert draft_layout.leader_broken((0, 0), 2, clear, [], Room([((3.0, 0.0), (9.0, 9.0))])) == 0
+    # A larger diameter about the same centre: its rim is crossed, which is no fault ...
+    assert draft_layout.leader_broken((0, 0), 2, clear, [((0, 0), 2), ((0, 0), 4)], Room()) == 0
+    # ... but its leader leaving along the same ray is, and one SPREAD round is not.
+    along = (2.83, 2.83)
+    assert draft_layout.leader_broken((0, 0), 2, clear, [((0, 0), 4)], Room([((0, 0), along)])) == 1
+    turned = math.radians(45 + draft_layout.SPREAD + 1)
+    round_ = (4 * math.cos(turned), 4 * math.sin(turned))
+    assert draft_layout.leader_broken((0, 0), 2, clear, [((0, 0), 4)], Room([((0, 0), round_)])) == 0
 
 
 @pytest.mark.cad

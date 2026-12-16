@@ -978,9 +978,12 @@ else of the command line's options.
   its own included (`draft_layout.Room`, every piece of every line kept in a grid of cells). A linear figure with no
   room between its extension lines goes beside them, on the dimension line carried on under it (ISO 129-1), and the
   line is tried further out where neither is clear. A hole's leader tries twenty directions and twelve lengths; its
-  shoulder runs along no line, and it crosses no figure, no other leader, no other hole or its centre mark; of the
-  places that are clear, the one whose leader crosses fewest of the drawing's lines on its way out. Where nothing is
-  clear the figure is drawn where it breaks fewest of those rules, and a warning names it. An arrowhead is no longer
+  shoulder runs along no line, and neither it nor the leg crosses a figure, another leader, another hole or its
+  centre mark; it ends on its own circle where no other leader ends, and the diameters of one stepped hole - the
+  logo's bolt hole has four - each on a ray of its own, at least 25 degrees round from the others, their rims no
+  holes to one another (review P8: the four were fanned onto one point, each counting the others as holes in its
+  way); of the places that are clear, the one whose leader crosses fewest of the drawing's lines on its way out.
+  Where nothing is clear the figure is drawn where it breaks fewest of those rules, and a warning names it. An arrowhead is no longer
   than the hole it points at is across, and never under a millimetre. Before, "clear" was the views' bounding boxes,
   and a linear figure was centred however short its dimension.
 - **`reproducible`**: the views projected the exact way, every number to a thousandth of a millimetre of paper,
@@ -1004,7 +1007,9 @@ else of the command line's options.
   million and a minute; A3 at 719 dpi, the most it now takes, is 23 s). A parameter the sheet has none of is said,
   with what it takes. A PNG says its resolution in a `pHYs` chunk.
 - **It says what it is doing**: the first render in a fresh state directory, which installs into the sandbox for a
-  minute, says so as each install starts (`RuntimePython.install_window`), and an exact drawing says it as it starts.
+  minute, says so as each install starts (`RuntimePython.install_window`), and an exact drawing says what it is once it
+  has run five seconds, once a request (`output.EXACT_SAID_AFTER`; review P6: a line per object and file type was noise
+  where each took a second).
   It does not report `PROGRESS` while it draws, and that is open rather than decided: a script in a sandbox says
   nothing to PartCAD until it ends, in any of the four sandboxes (a local one's standard error is read when it exits,
   and a container's service answers once per command), so a fraction would be a guess. A channel for it is a change
@@ -1018,8 +1023,9 @@ else of the command line's options.
   title block's labels and centred in the margin; the angle is `angle`, and `projection: first|third` is read as the
   angle too, the way the three packages spell it, while `projection` otherwise keeps `//builtin/render`'s meaning
   (`output.projects_exactly` reads it so); a diameter's figures go where they and their leader are clear, looked
-  for by its holes out to the frame, else in a column beside its view, each with its leader, a leader that passes
-  another hole said in a warning - never over another figure or a line while the sheet has room (review M6, which
+  for by its holes out to the frame, else in a column beside its view, each with its leader - from any hole of
+  the size and on either side of the view that offers one keeping every rule above before one through another
+  hole, which a warning then names (review P8) - never over another figure or a line while the sheet has room (review M6, which
   found '3x ⌀7' printed over '3x ⌀6' on a mostly empty A3 at 1:5); a diameter is drawn once per size in the drawing, not once per size and
   view as CADCraft drew it, and at most twelve, the rest said on the sheet; the DXF is the sheet in millimetres of
   paper, as plotted, not the model at 1:1 with a layout; `material` in the title block is the object's declared

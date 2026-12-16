@@ -755,6 +755,12 @@ def arrow_length(radius):
 # lines, the arrowheads and the leaders - its own included - and the other
 # figures.
 SLACK = 0.5
+# How far apart two leaders end at the least, on paper, and how many degrees
+# apart, seen from their centre, the leaders of a stepped hole's diameters run;
+# and how near two centres are to be one (review P8).
+TIPS_APART = ARROW_LENGTH
+SPREAD = 25.0
+CONCENTRIC = 0.05
 # And how far apart two figures stay, which is more: figures next to each other
 # with half a millimetre between them read as one.
 SPACING = 2.0
@@ -811,6 +817,9 @@ class Room:
         self.count = 0
         # The leaders drawn, which another leader may not cross.
         self.leaders = []
+        # Where each leader drawn ends - '(centre of its hole, tip)' - which no
+        # other leader may end on (review P8).
+        self.tips = []
 
     def _keys(self, x0, y0, x1, y1):
         for i in range(int(math.floor(x0 / CELL)), int(math.floor(x1 / CELL)) + 1):
@@ -1147,24 +1156,44 @@ def leader_broken(centre, radius, geometry, circles, room) -> int:
     """How many of a leader's rules 'geometry' breaks: into a figure, across another leader, past another hole.
 
     A leader may cross no figures and no other leader, and passes no other hole
-    or its centre mark; its own figures are 'figures_clear''s to ask.
+    or its centre mark - neither its leg nor the shoulder its figures stand on;
+    its own figures are 'figures_clear''s to ask. It ends on its own circle at a
+    point no other leader ends on, and where its hole is one diameter of several
+    about one centre - a stepped hole - along a ray of its own, spread round from
+    theirs (review P8: a stepped hole's four leaders were fanned onto one point).
+    Those other diameters are not holes it passes: it crosses their rims to
+    reach its own.
     """
-    tip, knee, _shoulder, _origin, box = geometry
+    tip, knee, shoulder, _origin, box = geometry
     broken = 0
-    for a, b in ((tip, knee), (knee, geometry[2])):
+    for a, b in ((tip, knee), (knee, shoulder)):
         if room.boxes_met(a, b):
             broken += 1
         if any(_crosses(a, b, c, d) for c, d in room.leaders):
             broken += 1
     for other, other_radius in circles:
-        if math.dist(other, centre) < SAME and abs(other_radius - radius) < SAME:
+        if math.dist(other, centre) < CONCENTRIC:
             continue
         # Its rim, and its centre mark's reach.
-        if _near_segment(other, other_radius + CENTRE_OVERSHOOT + SLACK, tip, knee):
-            broken += 1
+        for a, b in ((tip, knee), (knee, shoulder)):
+            if _near_segment(other, other_radius + CENTRE_OVERSHOOT + SLACK, a, b):
+                broken += 1
         if _overlaps(box, _circle_box(other, other_radius + CENTRE_OVERSHOOT)):
             broken += 1
+    for other_centre, other_tip in room.tips:
+        if math.dist(other_centre, centre) < CONCENTRIC:
+            if _rays_apart(centre, tip, other_tip) < SPREAD:
+                broken += 1
+        elif math.dist(other_tip, tip) < TIPS_APART:
+            broken += 1
     return broken
+
+
+def _rays_apart(centre, one, other) -> float:
+    """How many degrees apart 'one' and 'other' lie, seen from 'centre'."""
+    a = math.atan2(one[1] - centre[1], one[0] - centre[0])
+    b = math.atan2(other[1] - centre[1], other[0] - centre[0])
+    return abs(math.degrees((a - b + math.pi) % (2 * math.pi) - math.pi))
 
 
 def place_leader(centre, radius, text, circles, room, inside):
@@ -1222,43 +1251,65 @@ def least_broken_leader(centre, radius, text, circles, room, inside):
 
 
 def place_columns(entries, room, inside, circles):
-    """The figures of 'entries' in columns beside their views, one under another: '{index: (geometry, broken)}'.
+    """The figures of 'entries' in columns beside their views, one under another: '{index: (geometry, broken, hole)}'.
 
-    'entries' are '(index, text, centre, radius, view box)', for the sizes no
-    hole of which has a clear place (review M6). Each goes in a column beside
-    its view, on the side its hole is nearer, else the other; the column as
-    near the view as it has room, its figures top to bottom in the order of
-    their holes, so that their leaders run side by side. A figure there is as
-    clear as anywhere ('figures_clear'); its leader runs straight from the hole,
-    through no figure, and may cross the drawing - 'broken' says whether it
-    breaks any of the rules a leader keeps by its hole ('leader_broken'), for
-    the sheet to say. An
-    entry with no room in either column is left out of the answer.
+    'entries' are '(index, text, holes)', for the sizes no hole of which has a
+    clear place (review M6), 'holes' every hole of the size a view sees end on,
+    '(centre, radius, view box, view name)', the one nearest an edge of its
+    view first. Each goes in a column beside the view of one of its holes, on
+    the side that hole is nearer, else the other; the column as near the view as
+    it has room, its figures top to bottom in the order of their holes, so that
+    their leaders run side by side. A figure there is as clear as anywhere
+    ('figures_clear'); its leader runs straight from the hole, through no
+    figure, and may cross the drawing - but only once neither another hole of
+    its size nor the other side offers a leader that keeps every rule a leader
+    keeps by its hole (review P8: 'leader_broken'). 'broken' says whether the
+    one taken breaks one, for the sheet to say, and 'hole' which hole it
+    leads to. An entry with no room in either column is left out of the answer.
     """
     placed = {}
     lowest = {}
-    ordered = sorted(entries, key=lambda entry: (entry[4], -entry[2][1], entry[2][0]))
+    ordered = sorted(entries, key=lambda entry: (entry[2][0][2], -entry[2][0][0][1], entry[2][0][0][0]))
     per_view = {}
     for entry in entries:
-        per_view[entry[4]] = per_view.get(entry[4], 0) + 1
-    for index, text, centre, radius, view in ordered:
-        nearer = 1.0 if view[2] - centre[0] <= centre[0] - view[0] else -1.0
+        for view in {hole[2] for hole in entry[2]}:
+            per_view[view] = per_view.get(view, 0) + 1
+    for index, text, holes in ordered:
         found = None
         # Beside the view - as high as it is, and as much lower as its own
         # figures need - further out where that has no room, and only then
         # anywhere down the sheet; at each, a place whose leader breaks no
-        # rule, else one that crosses no other leader, else any.
+        # rule, from any hole of the size and on either side, else one that
+        # crosses no other leader, else any.
         wanted = (
-            lambda geometry: not leader_broken(centre, radius, geometry, circles, room),
-            lambda geometry: not any(
+            lambda geometry, hole: not leader_broken(hole[0], hole[1], geometry, circles, room),
+            lambda geometry, hole: not any(
                 _crosses(a, b, c, d) for a, b in (geometry[:2], geometry[1:3]) for c, d in room.leaders
             ),
-            lambda geometry: True,
+            lambda geometry, hole: True,
         )
-        for floor in (view[1] - COLUMN_STEP * per_view[view], inside[1]):
+        for low in (False, True):
             for accept in wanted:
-                for side in (nearer, -nearer):
-                    found = _column_slot(text, centre, radius, view, side, floor, lowest, room, inside, accept)
+                for hole in holes:
+                    centre, radius, view, _name = hole
+                    floor = inside[1] if low else view[1] - COLUMN_STEP * per_view[view]
+                    nearer = 1.0 if view[2] - centre[0] <= centre[0] - view[0] else -1.0
+                    for side in (nearer, -nearer):
+                        found = _column_slot(
+                            text,
+                            centre,
+                            radius,
+                            view,
+                            side,
+                            floor,
+                            lowest,
+                            room,
+                            inside,
+                            lambda geometry: accept(geometry, hole),
+                        )
+                        if found is not None:
+                            found = found + (hole,)
+                            break
                     if found is not None:
                         break
                 if found is not None:
@@ -1267,33 +1318,35 @@ def place_columns(entries, room, inside, circles):
                 break
         if found is None:
             continue
-        column, geometry = found
+        column, geometry, hole = found
         lowest[column] = geometry[1][1]
-        placed[index] = [column, geometry, centre, radius, text]
+        placed[index] = [column, geometry, hole[0], hole[1], text, hole]
         # The next figure keeps clear of this one, and its leader of this leader.
-        _hold(room, geometry)
+        _hold(room, geometry, hole[0])
     _uncross(placed, room, inside)
     # What each leader breaks, asked with every other figure of the columns in
     # the room, as they will all be drawn; and then the room as it was.
     answer = {}
-    for index, (_column, geometry, centre, radius, _text) in placed.items():
-        _release(room, geometry)
-        answer[index] = (geometry, leader_broken(centre, radius, geometry, circles, room))
-        _hold(room, geometry)
-    for geometry, _broken in answer.values():
-        _release(room, geometry)
+    for index, (_column, geometry, centre, radius, _text, hole) in placed.items():
+        _release(room, geometry, centre)
+        answer[index] = (geometry, leader_broken(centre, radius, geometry, circles, room), hole)
+        _hold(room, geometry, centre)
+    for index, (geometry, _broken, hole) in answer.items():
+        _release(room, geometry, hole[0])
     return answer
 
 
-def _hold(room, geometry):
+def _hold(room, geometry, centre):
     room.add_box(geometry[4])
     room.leaders += [(geometry[0], geometry[1]), (geometry[1], geometry[2])]
+    room.tips.append((centre, geometry[0]))
 
 
-def _release(room, geometry):
+def _release(room, geometry, centre):
     room.boxes.remove(geometry[4])
     room.leaders.remove((geometry[0], geometry[1]))
     room.leaders.remove((geometry[1], geometry[2]))
+    room.tips.remove((centre, geometry[0]))
 
 
 def _uncross(placed, room, inside):
@@ -1319,23 +1372,23 @@ def _uncross(placed, room, inside):
                 tj = column_leader(placed[j][2], placed[j][3], gi[1], side, placed[j][4])
                 if _crosses(ti[0], ti[1], tj[0], tj[1]):
                     continue
-                _release(room, gi)
-                _release(room, gj)
+                _release(room, gi, placed[i][2])
+                _release(room, gj, placed[j][2])
                 fits = figures_clear(ti, room, inside) and not any(room.boxes_met(a, b) for a, b in (ti[:2], ti[1:3]))
                 if fits:
-                    _hold(room, ti)
+                    _hold(room, ti, placed[i][2])
                     fits = figures_clear(tj, room, inside) and not any(
                         room.boxes_met(a, b) for a, b in (tj[:2], tj[1:3])
                     )
-                    _release(room, ti)
+                    _release(room, ti, placed[i][2])
                 if fits:
                     placed[i][1], placed[j][1] = ti, tj
-                    _hold(room, ti)
-                    _hold(room, tj)
+                    _hold(room, ti, placed[i][2])
+                    _hold(room, tj, placed[j][2])
                     swapped = True
                 else:
-                    _hold(room, gi)
-                    _hold(room, gj)
+                    _hold(room, gi, placed[i][2])
+                    _hold(room, gj, placed[j][2])
         if not swapped:
             return
 
@@ -1391,6 +1444,7 @@ def draw_diameter(sheet, room, centre, radius, value, text, geometry):
     for a, b in [(tip, knee), (knee, shoulder)] + list(zip(head, head[1:] + head[:1])):
         room.add_segment(a, b)
     room.leaders += [(tip, knee), (knee, shoulder)]
+    room.tips.append((centre, tip))
     room.add_box(box)
     return box
 
@@ -1626,22 +1680,22 @@ def layout(request):
             draw_diameter(sheet, space, at, rim, value[key], text, geometry)
             placed[key] = True
         if crowded:
-            # Each crowded size by the hole nearest an edge of its view: the
-            # shortest leader into a column beside it.
+            # Each crowded size by one of its holes, the one nearest an edge of
+            # its view first: the shortest leader into a column beside it.
             entries = []
             for key in crowded:
                 text = diameter_text(value[key], len(counted[key]))
-                near = None
+                holes = []
                 for name, view, centre_point, radius in seen[key]:
                     at, box = paper(centre_point, view), on_paper(view)
-                    distance = min(box[2] - at[0], at[0] - box[0])
-                    if near is None or distance < near[0]:
-                        near = (distance, name, at, radius * factor, box)
-                entries.append((key, text, near[2], near[3], near[4], near[1]))
-            columns = place_columns([entry[:5] for entry in entries], space, inside, circles)
-            for key, text, at, rim, box, name in entries:
+                    holes.append((min(box[2] - at[0], at[0] - box[0]), (at, radius * factor, box, name)))
+                holes = [hole for _distance, hole in sorted(holes, key=lambda pair: pair[0])]
+                entries.append((key, text, holes))
+            columns = place_columns(entries, space, inside, circles)
+            for key, text, holes in entries:
+                at, rim, _box, name = holes[0]
                 if key in columns:
-                    geometry, broken = columns[key]
+                    geometry, broken, (at, rim, _box, name) = columns[key]
                     if broken:
                         warnings.append(
                             "the diameter '%s' has no clear place by its holes, and is set beside the %s view, "
