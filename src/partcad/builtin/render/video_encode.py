@@ -538,6 +538,8 @@ _SEGMENT_CHILDREN = (0x114D9B74, 0x1549A966, 0x1654AE6B, 0x1F43B675, 0x1C53BB6B,
 _INFO, _TRACKS, _CLUSTER = 0x1549A966, 0x1654AE6B, 0x1F43B675
 _TIMECODE_SCALE, _TRACK_ENTRY, _DEFAULT_DURATION = 0x2AD7B1, 0xAE, 0x23E383
 _CLUSTER_TIMECODE, _SIMPLE_BLOCK, _BLOCK_GROUP, _BLOCK = 0xE7, 0xA3, 0xA0, 0xA1
+# A track's number and its kind - 1 a video, 2 an audio track - in its entry.
+_TRACK_NUMBER, _TRACK_TYPE, _VIDEO_TRACK = 0xD7, 0x83, 1
 # A size every bit of which is set is "not known": a segment or a cluster written live.
 _UNKNOWN = object()
 
@@ -549,6 +551,9 @@ _PIECE = 64 << 10
 # The longest a Matroska file is taken to play, in seconds: a week. Past it - or
 # under nought - what its numbers say is no length ('matroska_length').
 MATROSKA_MAX_SECONDS = 7 * 24 * 3600.0
+# The most elements 'matroska_length' walks before it says no length (review K9): sixty-four megabytes of two-byte
+# elements took 42 s. Ten minutes at 120 frames a second is 72,000 blocks and their clusters' few elements each.
+MATROSKA_MAX_ELEMENTS = 4_000_000
 # An EBML unsigned integer is at most eight bytes: one said longer is no number.
 _UINT_BYTES = 8
 
@@ -620,11 +625,14 @@ def matroska_length(path):
     holds; one written live states a size for neither its segment nor its
     clusters, which then end where the next of the segment's own elements starts.
 
-    Read in pieces ('_PIECE'), headers only, each element once, so the work is
-    linear in the file and the memory is a piece whatever it says; every number
-    in it is eight bytes at most ('_uint'), and the answer is None or a length
-    from nought to MATROSKA_MAX_SECONDS. Never raises: a file that says what no
-    Matroska file does is no length.
+    Read in pieces ('_PIECE'), headers only, each element once and no more than
+    MATROSKA_MAX_ELEMENTS of them, so the work is bounded whatever the file
+    holds and the memory is a piece whatever it says; every number in it is
+    eight bytes at most ('_uint'), and the answer is None or a length from
+    nought to MATROSKA_MAX_SECONDS. Of a file with a video track, the length is
+    that track's - its blocks, its frame - and not an audio track's beside it
+    (review K9: 2.053 s where the video was 2.023). Never raises: a file that
+    says what no Matroska file does is no length.
     """
     try:
         with open(path, "rb") as f:
@@ -647,16 +655,25 @@ def _matroska_length(data):
         return None
     at += length + width
     end = data.size if size is _UNKNOWN else min(data.size, at + size)
-    scale, frame = 1000000, None
-    first = last = None
-    count = 0
+    scale = 1000000
+    # Each track's number, kind and frame, read from its entry as it is passed.
+    entries, entry = [], None
+    # Every block's time, by track: the video track's are the length.
+    shown_by_track = {}
     cluster_time, cluster_end = None, None
+    walked = 0
     while at < end:
+        walked += 1
+        if walked > MATROSKA_MAX_ELEMENTS:
+            return None
         ident, length = _vint(data, at, True)
         size, width = _vint(data, at + length, False)
         if ident is None or size is None:
             break
         body = at + length + width
+        if entry is not None and at >= entry["end"]:
+            entries.append(entry)
+            entry = None
         if cluster_end is not None and (at >= cluster_end or ident in _SEGMENT_CHILDREN):
             cluster_time, cluster_end = None, None
         if ident == _CLUSTER:
@@ -666,14 +683,20 @@ def _matroska_length(data):
             continue
         if size is _UNKNOWN:
             break
+        if ident == _TRACK_ENTRY:
+            entry = {"end": body + size}
         if ident in (_INFO, _TRACKS, _TRACK_ENTRY, _BLOCK_GROUP):
             # Read into: what is wanted is inside.
             at = body
             continue
         if ident == _TIMECODE_SCALE:
             scale = _uint(data, body, size) or scale
-        elif ident == _DEFAULT_DURATION and frame is None:
-            frame = _uint(data, body, size)
+        elif ident == _TRACK_NUMBER and entry is not None:
+            entry["number"] = _uint(data, body, size)
+        elif ident == _TRACK_TYPE and entry is not None:
+            entry["type"] = _uint(data, body, size)
+        elif ident == _DEFAULT_DURATION and entry is not None:
+            entry["frame"] = _uint(data, body, size)
         elif ident == _CLUSTER_TIMECODE and cluster_end is not None:
             # A cluster whose time is no number places none of its blocks.
             cluster_time = _uint(data, body, size)
@@ -682,10 +705,24 @@ def _matroska_length(data):
             relative = data.get(body + track_width, 2) if track is not None else b""
             if track is not None and track is not _UNKNOWN and len(relative) == 2:
                 shown = cluster_time + int.from_bytes(relative, "big", signed=True)
-                first = shown if first is None else min(first, shown)
-                last = shown if last is None else max(last, shown)
-                count += 1
+                held = shown_by_track.setdefault(track, [None, None, 0])
+                held[0] = shown if held[0] is None else min(held[0], shown)
+                held[1] = shown if held[1] is None else max(held[1], shown)
+                held[2] += 1
         at = body + size
+    if entry is not None:
+        entries.append(entry)
+    tracks = {said["number"]: said for said in entries if said.get("number") is not None}
+    # The video track's blocks where there is one, and every block where none is said.
+    video = [n for n, said in tracks.items() if said.get("type") == _VIDEO_TRACK and n in shown_by_track]
+    chosen = [shown_by_track[video[0]]] if video else list(shown_by_track.values())
+    if video:
+        frame = tracks[video[0]].get("frame")
+    else:
+        frame = next((said["frame"] for said in entries if said.get("frame")), None)
+    first = min((held[0] for held in chosen), default=None)
+    last = max((held[1] for held in chosen), default=None)
+    count = sum(held[2] for held in chosen)
     if not count:
         return None
     seconds = last * scale / 1e9

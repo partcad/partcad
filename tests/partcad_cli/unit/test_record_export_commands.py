@@ -876,3 +876,22 @@ def test_cae_render_refuses_a_video_it_cannot_make_before_the_daemon(rendered, a
 
     assert result.exit_code == 2, result.output
     assert rendered.calls == []
+
+
+@pytest.mark.parametrize("value", ["nan", "NaN", "inf", "-inf"])
+@pytest.mark.parametrize("option", ["--fps", "--duration"])
+def test_cae_render_refuses_a_number_that_is_none_as_a_usage_error(rendered, option, value):
+    """Review K9: 'nan' passed every comparison the range made, and the renderer refused it after the run (exit 1)."""
+    result = _invoke("cae", "render", "--fea", "-t", "webm", option, value, ":b")
+
+    assert result.exit_code == 2, result.output
+    assert rendered.calls == []
+    assert ("is not a finite number" if value.lower() == "nan" else "range") in result.output
+
+
+@pytest.mark.parametrize("option", ["--fps", "--duration"])
+def test_design_render_refuses_nan_for_a_video_too(option):
+    """The same options of 'pc design render', which take the same type: refused as they are parsed."""
+    result = _invoke("design", "render", "-t", "webm", option, "nan", ":b")
+    assert result.exit_code == 2, result.output
+    assert "is not a finite number" in result.output

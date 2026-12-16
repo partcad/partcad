@@ -142,6 +142,18 @@ that no command it runs inherits it: a solver that writes its environment into
 a file it keeps -- code_saturne's ``summary`` does -- would otherwise hand the
 token to whoever reads that file.
 
+What the token is for is keeping others off the port: whoever can reach it and
+does not hold the token runs nothing. What it is not is a secret from what the
+container runs. A command started here runs as the service's user, in the
+service's container, and so can read the service's initial environment out of
+``/proc/<service pid>/environ`` - taking it out of ``os.environ`` does not
+clear what the kernel keeps of how the process started. What that would grant
+is this service, which the command is inside already: nothing more. Even so the
+service makes itself undumpable as it starts, where the platform has the call
+(`not_dumpable`: ``prctl(PR_SET_DUMPABLE, 0)`` on Linux, through the C library,
+best effort): a process that is not dumpable has its ``/proc/<pid>/environ`` and
+``mem`` readable by root alone, not by a process of the same user (review K8).
+
 ``GET /`` answers without authentication and without running anything, so that
 whoever started the container can tell when it is ready: Docker reports a
 container running some time before the process inside it is listening.
@@ -2165,8 +2177,35 @@ def take_token(environ=None):
     return environ.pop("PC_CONTAINER_TOKEN", None) or None
 
 
+# The 'prctl' option that says whether a process may be dumped, and so whether
+# a process of the same user may read its '/proc/<pid>/environ' and 'mem'.
+PR_SET_DUMPABLE = 4
+
+
+def not_dumpable() -> bool:
+    """Make this process undumpable where the platform can (Linux): whether it was. Never raises.
+
+    Best effort, standard library only: through the C library's 'prctl', which
+    a platform without it - or a C library 'ctypes' cannot find - leaves this
+    process as it was, and says so by answering False.
+    """
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        import ctypes
+        import ctypes.util
+
+        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
+        return libc.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) == 0
+    except (OSError, AttributeError, TypeError, ValueError):
+        return False
+
+
 def main():
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
+    # Before anything else, so that the token is never readable by what it runs
+    # through '/proc' (see the module's docstring).
+    not_dumpable()
     port = int(os.environ.get("PC_CONTAINER_PORT") or DEFAULT_PORT)
     token = take_token()
     server = serve("0.0.0.0", port, token)

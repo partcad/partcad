@@ -692,7 +692,11 @@ allowlist, user and the service's own source); a container answering to the name
 running an image its tag no longer resolves to, is replaced. Every one runs `partcad_utils.container_service`
 -- stdlib only, copied in before the container starts -- so the protocol spoken is always this release's.
 `tools/containers/_common/pc-container-json-rpc.py` is a byte-identical copy for images that bake it, and a
-test fails if the two differ: edit the one in `src/` and copy it over.
+test fails if the two differ: edit the one in `src/` and copy it over. Its `PC_CONTAINER_TOKEN` is for keeping others
+off its port, and is no secret from what the container runs: a command it starts is inside that container already, and
+the service's initial environment is in `/proc/<pid>/environ`, which taking the token out of `os.environ` does not
+clear - so the service makes itself undumpable as it starts (`not_dumpable`, `prctl(PR_SET_DUMPABLE, 0)` where Linux
+has it), which leaves that file and `mem` to root.
 
 Files reach a container two ways, and **both have to work for every caller**: `mount` (the default) binds
 directories at the paths they have here; `upload` (`useDockerRemote: true`, `PC_USE_DOCKER_REMOTE=true`)

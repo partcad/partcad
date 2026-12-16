@@ -2022,3 +2022,34 @@ def test_a_live_command_s_held_directories_are_let_go_of_when_it_is_answered(htt
     assert len(holds) == 2
     assert all(holder.fd == -1 for holder in holds)
     assert not service._LIVE
+
+
+def test_the_service_makes_itself_undumpable_so_its_environment_is_not_read_through_proc():
+    """Review K8: a command reads the token out of '/proc/<service pid>/environ', which taking it out of 'os.environ'
+    does not clear. An undumpable process has that file, and 'mem', readable by root alone.
+
+    What this can show without a container is the half in this process's power: after 'not_dumpable()' the kernel
+    says the process is not dumpable ('PR_GET_DUMPABLE' answers 0). That a reader of the same user is then refused
+    is the kernel's to show, and needs a user other than root, which this test may be running as.
+    """
+    import subprocess
+    import sys
+
+    if not sys.platform.startswith("linux"):
+        pytest.skip("'prctl' is Linux's")
+    script = (
+        "import ctypes, ctypes.util\n"
+        "from partcad_utils import container_service\n"
+        "libc = ctypes.CDLL(ctypes.util.find_library('c') or 'libc.so.6')\n"
+        "before = libc.prctl(3, 0, 0, 0, 0)\n"
+        "done = container_service.not_dumpable()\n"
+        "print(before, done, libc.prctl(3, 0, 0, 0, 0))\n"
+    )
+    completed = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=60)
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.split() == ["1", "True", "0"]
+
+
+def test_not_dumpable_answers_false_where_there_is_no_prctl(monkeypatch):
+    monkeypatch.setattr(service.sys, "platform", "darwin")
+    assert service.not_dumpable() is False

@@ -25,6 +25,8 @@ The preset names are inlined rather than imported for the reason `viewport.py`
 gives: the client does not load the package that renders.
 """
 
+import math
+
 import rich_click as click
 
 from .canvas import QUALITY, SIZE
@@ -37,17 +39,32 @@ PANEL = "Video"
 # first; the twin of 'PRESETS' in '//builtin/render/video_encode.py'.
 PRESETS = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]
 
+
+class FiniteRange(click.FloatRange):
+    """A 'click.FloatRange' that is a finite number too: 'nan' passes every comparison a range makes (review K9).
+
+    Refused here, as a usage error (exit 2), rather than by the renderer, after
+    the run, as a failure (exit 1).
+    """
+
+    def convert(self, value, param, ctx):
+        number = super().convert(value, param, ctx)
+        if not math.isfinite(number):
+            self.fail("%r is not a finite number" % (value,), param, ctx)
+        return number
+
+
 _VIDEO = (
     click.option(
         "--fps",
         help="Frames a second of a video (30 by default)",
-        type=click.FloatRange(min=1, max=240),
+        type=FiniteRange(min=1, max=240),
         show_envvar=True,
     ),
     click.option(
         "--duration",
         help="How many seconds long a video is. One turn of the fastest-turning axis by default",
-        type=click.FloatRange(min=0, min_open=True),
+        type=FiniteRange(min=0, min_open=True),
         show_envvar=True,
     ),
     click.option(
@@ -95,7 +112,7 @@ _RESULT_VIDEO = (
     click.option(
         "--fps",
         help="Frames a second of a video of the result (25 by default, at most 120)",
-        type=click.FloatRange(min=1, max=120),
+        type=FiniteRange(min=1, max=120),
         show_envvar=True,
     ),
     click.option(
@@ -104,7 +121,7 @@ _RESULT_VIDEO = (
             "How many seconds long a video of the result is (4 by default, at most 600): a mode swings once a "
             "second, a transient's steps play over all of it, a single step turns once"
         ),
-        type=click.FloatRange(min=0, max=600, min_open=True),
+        type=FiniteRange(min=0, max=600, min_open=True),
         show_envvar=True,
     ),
     click.option(

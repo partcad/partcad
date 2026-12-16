@@ -190,3 +190,33 @@ def test_what_is_no_matroska_file_is_none(tmp_path):
     assert length_of(tmp_path, b"\x1a\x45\xdf\xa3") is None
     assert video_encode.matroska_length(str(tmp_path)) is None  # a directory
     assert video_encode.matroska_length(str(tmp_path / "absent.webm")) is None
+
+
+def test_a_file_with_an_audio_track_is_as_long_as_its_video(tmp_path):
+    """Review K9: with an audio track whose blocks run on past the last frame, it said 2.053 s of a 2.023 s video."""
+    header = element(b"\x1a\x45\xdf\xa3", element(b"\x42\x82", b"webm"))
+    body = element(b"\x15\x49\xa9\x66", uint(b"\x2a\xd7\xb1", 1_000_000))
+    video_entry = uint(b"\xd7", 1) + uint(b"\x83", 1) + uint(b"\x23\xe3\x83", 40_000_000)
+    audio_entry = uint(b"\xd7", 2) + uint(b"\x83", 2) + uint(b"\x23\xe3\x83", 21_333_333)
+    body += element(b"\x16\x54\xae\x6b", element(b"\xae", audio_entry) + element(b"\xae", video_entry))
+    frames = b"".join(block(40 * k, track=1) for k in range(50))
+    sound = b"".join(block(21 * k, track=2) for k in range(98))
+    body += element(b"\x1f\x43\xb6\x75", uint(b"\xe7", 0) + frames + sound, said=UNKNOWN)
+    data = header + element(b"\x18\x53\x80\x67", body, said=UNKNOWN)
+    # Fifty frames 40 ms apart: the last shown at 1.96 s, for 40 ms - whatever the audio says after it.
+    assert length_of(tmp_path, data) == pytest.approx(2.0)
+
+
+def test_a_file_of_more_elements_than_are_walked_is_no_length_and_is_quick(tmp_path, monkeypatch):
+    """Review K9: sixty-four megabytes of two-byte elements took 42 s - a minute a gigabyte, with no ceiling."""
+    import time
+
+    monkeypatch.setattr(video_encode, "MATROSKA_MAX_ELEMENTS", 10_000)
+    filler = b"\xec\x80" * 20_000
+    data = video(blocks=2)
+    data = data.replace(b"\x1f\x43\xb6\x75", filler + b"\x1f\x43\xb6\x75", 1)
+    started = time.monotonic()
+    assert length_of(tmp_path, data) is None
+    assert time.monotonic() - started < 10
+    monkeypatch.setattr(video_encode, "MATROSKA_MAX_ELEMENTS", 100_000)
+    assert length_of(tmp_path, data, "w.webm") == pytest.approx(0.08)

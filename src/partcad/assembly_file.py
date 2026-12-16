@@ -216,6 +216,11 @@ def _ifc_arguments(text: bytes, start: int, wanted: int):
     return arguments
 
 
+# The most of an IFC file kept from one piece to the next while no record has
+# ended in it ('_ifc_elements'): past it, what is held is cut at its last ';'.
+_IFC_HELD = 16 * _CHUNK
+
+
 def _ifc_elements(path: Path, enough: int) -> int:
     """How many elements with a shape of their own the IFC file at 'path' holds, counted up to 'enough'.
 
@@ -223,36 +228,63 @@ def _ifc_elements(path: Path, enough: int) -> int:
     seventh is its representation - an 'IFCPRODUCTDEFINITIONSHAPE' - which is
     what every IFC product with a shape states, read straight out of the text;
     what is not an element of its own ('_IFC_NOT_ELEMENTS') is not counted.
+
+    Read as its STEP and glTF neighbours are (review K7): through the directory
+    held that it is in ('records.open_back') - a link left at its name is not
+    followed, nor a named pipe waited on - and a piece at a time, each cut
+    where a record ends a line, so that the whole file is never held at once.
     """
-    text = path.read_bytes()
+    from . import records
+
     shapes = set()
     candidates = []
-    for match in _IFC_RECORD.finditer(text):
-        entity = match.group(2)
-        if entity == b"IFCPRODUCTDEFINITIONSHAPE":
-            shapes.add(match.group(1))
-            continue
-        name = entity.decode("ascii")
-        if name in _IFC_NOT_ELEMENTS or name.startswith(_IFC_NOT_ELEMENT_PREFIXES):
-            continue
-        # Only what has a GlobalId - an 'IfcRoot' - can be a product: one
-        # quick look before the arguments are read, past the spaces and line
-        # breaks Part 21 allows between tokens.
-        first = match.end()
-        while text[first : first + 1] in (b" ", b"\t", b"\r", b"\n"):
-            first += 1
-        if text[first : first + 1] != b"'":
-            continue
-        arguments = _ifc_arguments(text, match.end(), 7)
-        if len(arguments) == 7 and arguments[6].startswith(b"#"):
-            candidates.append(arguments[6][1:].strip())
-    found = 0
-    for representation in candidates:
-        if representation in shapes:
-            found += 1
-            if found >= enough:
+
+    def scan(text):
+        for match in _IFC_RECORD.finditer(text):
+            entity = match.group(2)
+            if entity == b"IFCPRODUCTDEFINITIONSHAPE":
+                shapes.add(match.group(1))
+                continue
+            name = entity.decode("ascii")
+            if name in _IFC_NOT_ELEMENTS or name.startswith(_IFC_NOT_ELEMENT_PREFIXES):
+                continue
+            # Only what has a GlobalId - an 'IfcRoot' - can be a product: one
+            # quick look before the arguments are read, past the spaces and line
+            # breaks Part 21 allows between tokens.
+            first = match.end()
+            while text[first : first + 1] in (b" ", b"\t", b"\r", b"\n"):
+                first += 1
+            if text[first : first + 1] != b"'":
+                continue
+            arguments = _ifc_arguments(text, match.end(), 7)
+            if len(arguments) == 7 and arguments[6].startswith(b"#"):
+                candidates.append(arguments[6][1:].strip())
+
+    def found():
+        return sum(1 for representation in candidates if representation in shapes)
+
+    held = b""
+    with records.open_back(path) as f:
+        while True:
+            chunk = f.read(_CHUNK)
+            text = held + chunk
+            if not chunk:
+                scan(text)
                 break
-    return found
+            # Where the last whole record of this piece ends: a ';' that ends a
+            # line, as every IFC writer ends one - or, past _IFC_HELD with none,
+            # any ';' at all.
+            cut = max(text.rfind(b";\n"), text.rfind(b";\r\n"))
+            if cut < 0 and len(text) > _IFC_HELD:
+                cut = text.rfind(b";")
+            if cut < 0:
+                held = text[-_IFC_HELD:]
+                continue
+            scan(text[: cut + 1])
+            held = text[cut + 1 :]
+            if found() >= enough:
+                break
+    return min(found(), enough)
 
 
 def assembly_in(path, file_type: str) -> typing.Optional[str]:
