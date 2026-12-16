@@ -139,7 +139,7 @@ def named_by_alias(part, ctx):
         return None
 
 
-def alternatives(part, ctx=None) -> list:
+def alternatives(part, ctx=None, _depth=0) -> list:
     """Every way to order 'part' a supplier may take: its own record, if it has one, then each loaded alias of it.
 
     What 'offers' answers is what the part is bought as when nobody has been
@@ -155,12 +155,25 @@ def alternatives(part, ctx=None) -> list:
     found = [(name, own)] if own.is_purchasable else []
     if ctx is not None and hasattr(ctx, "projects"):
         found += [offer for offer in alias_offers(ctx, name) if offer[0] != name]
-        if not found:
-            # A plain alias is what it names, and is ordered as that is (see 'offers').
+        if _depth < MAX_ALIAS_DEPTH and not any(key in (part.config or {}) for key in STORE_PROPERTIES):
+            # A plain alias that names no SKU of its own is what it names, and
+            # is ordered every way that is (see 'offers'): its source's own
+            # record and every alias of that, as well as any record it is lent
+            # and any alias of itself -- each once, by what it orders. One that
+            # names its own SKU, a store's product, is ordered as it says.
             named = named_by_alias(part, ctx)
             if named is not None:
-                found = list(offers(named, ctx, 1))
+                seen = {_ordered_as(record) for _name, record in found}
+                for offer in alternatives(named, ctx, _depth + 1):
+                    if _ordered_as(offer[1]) not in seen:
+                        seen.add(_ordered_as(offer[1]))
+                        found.append(offer)
     return found
+
+
+def _ordered_as(record) -> tuple:
+    """What a store record orders: the same vendor, SKU and pack under two names is one way to order a part."""
+    return (record.vendor, record.sku, record.count_per_sku)
 
 
 def by_count(offers_: list, count=1) -> list:

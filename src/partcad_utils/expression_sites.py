@@ -265,7 +265,9 @@ def _shape(kind: str, section: str, name: str, config: dict):
         values = {param: _as_written(value) for param, value in given.items()} if isinstance(given, dict) else {}
         if values:
             yield from fields(SHAPE_SECTIONS, values)
-        yield from _manufacturing(kind, section, name, config, values)
+        # Its manufacturing over what it declares and then what its 'with'
+        # hands on, as 'part_config_manufacturing.instance_values' works it out.
+        yield from _manufacturing(kind, section, name, config, {**_values(config.get("parameters")), **values})
         return
 
     values = _values(config.get("parameters"))

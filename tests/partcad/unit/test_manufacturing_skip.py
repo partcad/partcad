@@ -381,3 +381,45 @@ def test_a_skipped_part_keeps_every_analysis_it_declares():
     from partcad import cae
 
     assert set(cae.ANALYSES) <= set(pcm.SKIPPED_KEEPS)
+
+
+def test_lint_works_out_a_reference_s_skip_over_what_it_declares_and_its_with():
+    document = {
+        "parts": {
+            "top": {
+                "type": "enrich",
+                "source": ":plywood",
+                "parameters": {"width": {"type": "float", "default": 48}},
+                "with": {"length": 72},
+                "manufacturing": {"source": ":sheet", "skip": "%width >= 48 and length >= 96%"},
+            }
+        }
+    }
+
+    (site,) = list(expression_sites.sites(document))
+
+    assert site.values == {"width": 48, "length": 72}
+
+
+def test_a_skipped_part_is_offered_every_way_its_source_is(tmp_path):
+    """Its source's own record and every alias of it, so a store that sells it under another SKU can be chosen."""
+    from partcad import procurement
+
+    root = tmp_path / "bought"
+    root.mkdir()
+    sold = PURCHASED.replace(
+        "  sheet:\n    type: basic\n",
+        '  sheet:\n    type: basic\n    vendor: one-store\n    sku: "7"\n',
+    )
+    (root / "partcad.yaml").write_text(sold, encoding="utf-8")
+    ctx = pc.Context(str(root))
+    project = ctx.get_project("//bought")
+    project.get_part("store-sheet")
+
+    full = project.get_part("strip;width=48")
+
+    # The record it is lent by its source, once, and the store's alias of the source.
+    assert [(name, record.vendor) for name, record in procurement.alternatives(full, ctx)] == [
+        ("//bought:strip;width=48", "one-store"),
+        ("//bought:store-sheet", "a-store"),
+    ]
