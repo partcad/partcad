@@ -416,7 +416,7 @@ def test_a_run_asked_for_the_allowable_and_one_not_are_two_models(valued, monkey
             "Held: first natural frequency is 412 Hz, above its lowest frequency allowed of 100 Hz (312% to spare)",
         ),
         (
-            None,
+            "lower",
             True,
             "Held: first natural frequency is 412 Hz, above its lowest frequency allowed of 100 Hz (312% to spare)",
         ),
@@ -427,7 +427,7 @@ def test_a_floor_is_said_as_one_whatever_field_is_drawn(valued, answers, bound, 
 
     def with_modes(kept, **_said):
         result = cube_result(kept, modes=True)
-        extra = {"bound": bound} if bound else {"held": held}
+        extra = dict({"bound": bound}, **({"held": held} if held is not None else {}))
         result.limit(None, threshold=100.0, peak=412.0, unit="Hz", quantity="first natural frequency",
                      name="lowest frequency allowed", **extra)  # fmt: skip
         return result
@@ -578,3 +578,107 @@ def test_analyze_with_neither_a_readable_result_nor_a_model_says_why_and_reports
     said = " ".join(r.getMessage() for r in caplog.records)
     assert "its result cannot be read" in said and "layout 99" in said and "no model beside it" in said
     assert "The part bends a long way under this load." in said
+
+
+# --- A video's legend is the picture's (review Y4); a limit that contradicts itself (Y3) --------
+
+
+def _overloaded(kept, **_said):
+    """CalculiX's overload, as its record has it: past the allowable of a safety factor, under the yield strength."""
+    result = cube_result(kept, threshold=156.667, peak=200.0)
+    result.limits[0]["name"] = "yield strength over a safety factor of 1.5"
+    return result
+
+
+@pytest.mark.parametrize(
+    "result_options, findings, step",
+    [
+        # The fixture's limit failed: the picture said 'Material failed', the video only 'Passed'.
+        ({"threshold": 150.0, "peak": 200.0}, [], None),
+        # A mode, swinging in the video and drawn at full swing in the picture.
+        ({"modes": True}, [], 2),
+        # The overload: the picture said the safety factor's 157 MPa, the video the yield strength's 235 MPa.
+        (
+            "overloaded",
+            [
+                {
+                    "severity": "warning",
+                    "message": "The part does not reach the safety factor of 1.50: peak stress 200 MPa against an "
+                    "allowable 157 MPa.",
+                    "kind": "safety_factor",
+                    "quantity": "von Mises stress",
+                    "peak": 200e6,
+                    "threshold": 156.667e6,
+                    "unit": "Pa",
+                },
+            ],
+            None,
+        ),
+    ],
+)
+def test_a_video_and_a_picture_of_the_same_field_range_and_step_say_the_same_rows(
+    valued, answers, monkeypatch, result_options, findings, step
+):
+    import shutil
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("no FFmpeg to encode with")
+    monkeypatch.setenv("PC_VIDEO_ENCODER", "ffmpeg")
+    session, fake, _renders = valued
+    if result_options == "overloaded":
+        fake.result = _overloaded
+    else:
+        fake.result_options = result_options
+    fake.findings = findings
+    asked = {"step": step} if step is not None else {}
+    _render(session, format="png", scenario="loaded", credit=False, **asked)
+    _render(session, format="webm", scenario="loaded", size="320x240", duration=0.2, credit=False, **asked)
+    picture, video = _rows(answers[0]), _rows(answers[1])
+    assert video == picture
+    if result_options != {"modes": True}:
+        # And the rows carry the record's limit, whatever drew the picture.
+        assert any(text.startswith(("Material failed", "Warning: the part's material")) for text, _ in video)
+    if result_options == "overloaded":
+        assert any("over a safety factor of 1.5 of 157 MPa" in text for text, _ in video)
+
+
+def _contradicting(kept):
+    """The fixture's result, its limit then rewritten to say it held at a peak past its ceiling."""
+    path = os.path.join(kept.directory, "result.glb")
+    with open(path, "rb") as f:
+        document, binary = cae_section.split(f.read())
+    (limit,) = document["meshes"][0]["primitives"][0]["extras"]["partcad"]["result"]["limits"]
+    limit.update(threshold=150.0, peak=200.0, held=True)
+    with open(path, "wb") as f:
+        f.write(cae_support.pack_glb(document, binary))
+
+
+def test_a_limit_that_contradicts_itself_is_a_warning_row_and_is_never_drawn_as_held(
+    solver, answers, caplog, monkeypatch
+):
+    """'Material held ... peaks at 200 MPa, under its yield strength of 150 MPa (-33% to spare)', in green."""
+    session, fake, _renders = solver
+
+    async def run(ctx, impl, script, request, final_filepath):
+        fake.runs += 1
+        import record
+
+        kept = record.Record(request)
+        if kept:
+            cube_result(kept, threshold=250.0, peak=200.0)
+            kept.write()
+            _contradicting(kept)
+        return {"success": True, "findings": []}
+
+    monkeypatch.setattr(fake, "run", run)
+    with caplog.at_level(logging.WARNING):
+        _render(session, format="png", scenario="loaded", credit=False)
+    rows = _rows(answers[0])
+    said = (
+        "Warning: the record's limit on 'von_mises' contradicts itself: it says it held, but its peak, 200 MPa, is "
+        "over its ceiling of 150 MPa - it is not drawn"
+    )
+    assert (said, "line") in rows
+    assert not any(text.startswith(("Material held", "Held:")) for text, _role in rows)
+    # Nothing on the bar is marked as a limit that held.
+    assert "limit" not in answers[0]["request"]["scale"]

@@ -344,3 +344,168 @@ def test_every_key_of_a_result_replaced_by_every_type_is_said_or_read():
                 errors.add(said_error.split(":")[0])
     # Something was refused, and refused in sentences.
     assert errors
+
+
+# --------------------------------------------------------------------------- #
+# Whether a limit held is worked out, never believed (review Y3)              #
+# --------------------------------------------------------------------------- #
+
+
+def _limit_said(data):
+    document, _binary = cae_section.split(data)
+    return said(document)["limits"]
+
+
+def _with_limit_said(data, **change):
+    """'data' with its one limit rewritten as somebody else might have written it."""
+
+    def edit(document):
+        limit = said(document)["limits"][0]
+        for key, value in change.items():
+            if value is None:
+                limit.pop(key, None)
+            else:
+                limit[key] = value
+
+    return rewritten(data, edit)
+
+
+@pytest.mark.parametrize(
+    "peak, bound, held",
+    [
+        (3.0, "upper", True),
+        (50.0, "upper", True),  # at the ceiling: held, as every verdict compares ('not peak > threshold')
+        (50.5, "upper", False),
+        (60.0, "lower", True),
+        (50.0, "lower", True),  # at the floor: held
+        (49.5, "lower", False),
+    ],
+)
+def test_held_is_worked_out_from_the_peak_the_threshold_and_the_bound(peak, bound, held):
+    points, triangles = plate()
+    result = record.Result(points, triangles).field("t", [0.0] * len(points), unit="K")
+    result.limit(None, threshold=50.0, peak=peak, unit="Hz", quantity="first natural frequency", bound=bound)
+    assert _limit_said(result.glb())[0]["held"] is held
+    # Read without a word of it: worked out again, the same.
+    (limit,) = cae_result.load(_with_limit_said(result.glb(), held=None)).limits
+    assert limit["held"] is held and limit["held"] is record.limit_held(peak, 50.0, bound)
+
+
+def test_the_verdicts_judge_with_the_rule_a_limit_is_written_and_read_with():
+    assert cae_support.limit_held is record.limit_held
+    # At the threshold nothing is found, under a ceiling or over a floor; a NaN threshold judges nothing.
+    assert cae_support.frequency(100.0, 100.0) is None and cae_support.frequency(99.0, 100.0) is not None
+    assert cae_support.flow_rate(1.0, 1.0) is None and cae_support.flow_rate(0.5, 1.0) is not None
+    assert cae_support.displacement(1.0, 1.0) is None and cae_support.displacement(1.5, 1.0) is not None
+    assert cae_support.displacement(1.5, float("nan")) is None
+
+
+@pytest.mark.parametrize(
+    "held, bound, peak, said",
+    [
+        (True, "upper", 200.0, "it says it held, but its peak, 200 MPa, is over its ceiling of 150 MPa"),
+        (False, "upper", 100.0, "it says it failed, but its peak, 100 MPa, is not over its ceiling of 150 MPa"),
+        (True, "lower", 100.0, "it says it held, but its lowest, 100 MPa, is under its floor of 150 MPa"),
+        (False, "lower", 200.0, "it says it failed, but its lowest, 200 MPa, is not under its floor of 150 MPa"),
+        ("false", "upper", 400.0, "its 'held' is 'false', which is neither true nor false"),
+        (1, "upper", 100.0, "its 'held' is 1, which is neither true nor false"),
+    ],
+)
+def test_a_limit_whose_held_contradicts_its_numbers_is_refused_written_and_left_out_read(held, bound, peak, said):
+    points, triangles = plate()
+    result = record.Result(points, triangles).field("t", [0.0] * len(points), unit="K")
+    with pytest.raises(ValueError, match="The limit on 'stress' contradicts itself: " + _escaped(said)):
+        result.limit(None, threshold=150.0, peak=peak, unit="MPa", quantity="stress", bound=bound, held=held)
+    # Written by something else: never drawn - neither as held nor as failed - and said, for the legend to say.
+    result.limit(None, threshold=150.0, peak=peak, unit="MPa", quantity="stress", bound=bound)
+    loaded = cae_result.load(_with_limit_said(result.glb(), held=held))
+    assert loaded.limits == []
+    expected = "the record's limit on 'stress' contradicts itself: %s - it is not drawn" % said
+    assert loaded.unread_limits == [expected] and expected in loaded.problems
+    _model, scale = cae_result.coloured(loaded)
+    assert scale["unread_limits"] == [expected] and scale["limits"] == []
+
+
+def _escaped(text):
+    import re
+
+    return re.escape(text)
+
+
+def test_a_limit_said_without_its_bound_is_a_ceiling_whatever_held_says():
+    """A floor is said, not guessed from 'held': held past a ceiling is a limit contradicting itself."""
+    points, triangles = plate()
+    result = record.Result(points, triangles).field("t", [0.0] * len(points), unit="K")
+    result.limit(None, threshold=100.0, peak=412.0, unit="Hz", quantity="first natural frequency", bound="lower")
+    data = _with_limit_said(result.glb(), bound=None, held=True)
+    loaded = cae_result.load(data)
+    assert loaded.limits == [] and "is over its ceiling of 100 Hz" in loaded.unread_limits[0]
+    # And a bound that is neither is no limit at all.
+    loaded = cae_result.load(_with_limit_said(result.glb(), bound="sideways"))
+    assert loaded.limits == [] and "bounds neither from above nor from below" in loaded.unread_limits[0]
+
+
+def test_a_peak_under_the_field_s_own_highest_value_is_refused_written_and_left_out_read():
+    """'peaks at 1 MPa (99% to spare)' beside a bar from 0 to 200: the peak of a ceiling is the highest value found."""
+    result = small_result()  # von Mises up to 3 MPa
+    result.limit("von_mises", threshold=50.0, peak=1.0, unit="MPa", name="yield strength")
+    with pytest.raises(ValueError, match="its peak, 1 MPa, is under the highest value of the field itself, 3 MPa"):
+        result.glb()
+    good = small_result()
+    good.limit("von_mises", threshold=50.0, peak=3.0, unit="MPa", name="yield strength")
+    loaded = cae_result.load(_with_limit_said(good.glb(), peak=1.0))
+    assert loaded.limits == []
+    assert loaded.unread_limits == [
+        "the record's limit on 'von_mises' contradicts itself: its peak, 1 MPa, is under the highest value of the "
+        "field itself, 3 MPa - it is not drawn"
+    ]
+
+
+def test_a_floor_s_lowest_over_the_field_s_own_lowest_value_is_refused():
+    result = small_result()  # von Mises from 0 MPa
+    result.limit("von_mises", threshold=0.1, peak=0.5, unit="MPa", bound="lower")
+    with pytest.raises(ValueError, match="its lowest, 0.5 MPa, is over the lowest value of the field itself, 0 MPa"):
+        result.glb()
+
+
+@pytest.mark.parametrize("kind", ["vector", "tensor"])
+def test_a_peak_is_held_to_the_field_as_it_is_drawn_its_magnitude_or_its_equivalent(kind):
+    points, triangles = plate()
+    result = record.Result(points, triangles)
+    if kind == "vector":
+        result.field("f", [(3.0, 4.0, 0.0)] * len(points), unit="mm", kind="vector")  # magnitude 5
+    else:
+        result.field("f", [(5.0, 0.0, 0.0, 0.0, 0.0, 0.0)] * len(points), unit="MPa", kind="tensor")  # von Mises 5
+    unit = "mm" if kind == "vector" else "MPa"
+    result.limit("f", threshold=10.0, peak=5.0, unit=unit)
+    assert cae_result.load(result.glb()).limits[0]["held"] is True
+    result.limits[0]["peak"] = 4.0
+    with pytest.raises(ValueError, match="under the highest value of the field itself, 5 "):
+        result.glb()
+
+
+def test_a_peak_within_float32_s_rounding_of_the_field_s_highest_is_the_same_number():
+    """A field is written as 32-bit floats and a peak as a double: 0.1 rounds up as a float32, and agrees."""
+    points, triangles = plate()
+    result = record.Result(points, triangles).field("s", [0.1] * len(points), unit="MPa")
+    result.limit("s", threshold=1.0, peak=0.1, unit="MPa")
+    (limit,) = cae_result.load(result.glb()).limits
+    assert limit["peak"] == 0.1 and limit["held"] is True
+    # Past the tolerance is past it.
+    result.limits[0]["peak"] = 0.1 * (1.0 - 4 * record.PEAK_TOLERANCE)
+    with pytest.raises(ValueError, match="under the highest value of the field itself"):
+        result.glb()
+
+
+def test_a_peak_past_what_is_drawn_is_legal_it_is_somewhere_nothing_drawn_is():
+    result = small_result()
+    result.limit("von_mises", threshold=5.0, peak=9.0, unit="MPa", where="inside the flow")
+    (limit,) = cae_result.load(result.glb()).limits
+    assert (limit["peak"], limit["held"], limit["where"]) == (9.0, False, "inside the flow")
+
+
+def test_a_limit_in_another_unit_than_its_field_contradicts_itself():
+    result = small_result()
+    result.limit("von_mises", threshold=50e6, peak=3e6, unit="Pa")
+    with pytest.raises(ValueError, match="its unit, 'Pa', is not that of the field it is on, 'MPa'"):
+        result.glb()

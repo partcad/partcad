@@ -604,16 +604,27 @@ def test_the_default_model_is_the_default_field_coloured_and_a_valid_gltf():
     [
         ({"bound": "lower"}, ("lower", True)),
         ({}, ("upper", False)),
-        ({"held": True}, ("lower", True)),
         ({"held": False}, ("upper", False)),
+        ({"bound": "lower", "held": True}, ("lower", True)),
     ],
 )
-def test_a_floor_is_held_above_its_threshold_said_or_shown_by_held(said, expected):
+def test_a_floor_is_held_above_its_threshold_where_it_says_it_bounds_from_below(said, expected):
     points, triangles = beam(segments=1)
     result = record.Result(points, triangles).field("t", [1.0] * len(points), unit="K")
     result.limit(None, threshold=100.0, peak=412.0, unit="Hz", quantity="first natural frequency", **said)
     (limit,) = cae_result.load(result.glb()).limits
     assert (limit["bound"], limit["held"]) == expected
+
+
+def test_held_makes_no_floor_of_a_limit_that_does_not_say_it_is_one():
+    """'held' is worked out, never believed (review Y3): held past a ceiling is a limit contradicting itself."""
+    points, triangles = beam(segments=1)
+    result = record.Result(points, triangles).field("t", [1.0] * len(points), unit="K")
+    with pytest.raises(
+        ValueError,
+        match="contradicts itself: it says it held, but its peak, 412 Hz, is over its ceiling of 100 Hz",
+    ):
+        result.limit(None, threshold=100.0, peak=412.0, unit="Hz", quantity="first natural frequency", held=True)
 
 
 def test_a_floor_said_is_a_floor_where_its_peak_is_its_threshold():

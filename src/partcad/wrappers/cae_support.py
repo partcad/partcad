@@ -163,9 +163,12 @@ def _number(key, value, remedy, positive=False):
 # The record, and the verdicts                                                #
 # --------------------------------------------------------------------------- #
 
+# The one rule a peak is held to its limit by - every verdict below judges with
+# it, a result's limits are written and read with it ('record.limit_held').
 # The record writer, here so that a solver package has the half of its run that
 # is not the solver in one place: what it keeps for an export (see 'record').
 from record import Record  # noqa: E402,F401  (re-exported for implementations)
+from record import limit_held  # noqa: E402
 
 # A finding's severity, as every solver package spells it and as PartCAD ranks
 # and prints it ('partcad.cae.findings_report', the IDE's badges).
@@ -265,7 +268,7 @@ def yields(peak_stress, yield_strength, at=None):
     if refused is not None or peak is None:
         return refused
     strength = _threshold(yield_strength, "yield_strength")
-    if strength is None or not peak > strength:
+    if strength is None or limit_held(peak, strength):
         return None
     return verdict(
         ERROR,
@@ -300,7 +303,7 @@ def safety_factor(peak_stress, yield_strength, required, at=None):
     if strength is None or factor is None:
         return None
     held_to = allowable(strength, factor)
-    if not peak > held_to:
+    if limit_held(peak, held_to):
         return None
     return verdict(
         WARNING,
@@ -331,7 +334,7 @@ def displacement(peak_mm, limit_mm, at=None):
     limit = _threshold(limit_mm, "max_displacement")
     if refused is not None or peak is None or limit is None:
         return refused
-    if not peak > limit:
+    if limit_held(peak, limit):
         return None
     return verdict(
         WARNING,
@@ -353,7 +356,7 @@ def temperature(hottest_c, limit_c, at=None):
     limit = _threshold(limit_c, "max_temperature")
     if refused is not None or peak is None or limit is None:
         return refused
-    if not peak > limit:
+    if limit_held(peak, limit):
         return None
     return verdict(
         WARNING,
@@ -375,7 +378,7 @@ def frequency(lowest_hz, minimum_hz):
     minimum = _threshold(minimum_hz, "min_frequency")
     if refused is not None or lowest is None or minimum is None:
         return refused
-    if not lowest < minimum:
+    if limit_held(lowest, minimum, "lower"):
         return None
     return verdict(
         WARNING,
@@ -403,7 +406,7 @@ def velocity(peak_speed, limit, meant_to_hold=False, at=None):
     allowed = _threshold(limit, "max_velocity")
     if refused is not None or peak is None or allowed is None:
         return refused
-    if not peak > allowed:
+    if limit_held(peak, allowed):
         return None
     return verdict(
         WARNING,
@@ -426,7 +429,7 @@ def pressure_drop(drop_pa, limit_pa):
     limit = _threshold(limit_pa, "max_pressure_drop")
     if refused is not None or drop is None or limit is None:
         return refused
-    if not drop > limit:
+    if limit_held(drop, limit):
         return None
     return verdict(
         WARNING,
@@ -447,7 +450,7 @@ def flow_rate(flow, minimum):
     least = _threshold(minimum, "min_flow_rate")
     if refused is not None or passed is None or least is None:
         return refused
-    if not passed < least:
+    if limit_held(passed, least, "lower"):
         return None
     return verdict(
         WARNING,

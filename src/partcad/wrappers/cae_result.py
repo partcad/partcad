@@ -33,6 +33,7 @@ from array import array
 
 import cae_section
 import cae_support
+import record
 
 # The result's file in a record, and where in it what it holds is said: twins of 'record.RESULT' and the rest.
 RESULT = "result.glb"
@@ -99,6 +100,8 @@ class Loaded:
         self.limits = []
         self.default = None
         self.problems = []
+        # The limits the record holds that are not read, each a sentence - a legend says them ('scale_of').
+        self.unread_limits = []
 
     @property
     def count(self):
@@ -277,19 +280,29 @@ def _load(data) -> Loaded:
     limits_said = said.get("limits") or []
     if not isinstance(limits_said, list):
         loaded.problems.append("its 'limits' are not a list: no limit is read")
+        loaded.unread_limits.append("its 'limits' are not a list: no limit is read")
         limits_said = []
     for limit in limits_said[:MAX_LIMITS]:
         problem = _limit_problem(limit, loaded.fields)
         if problem is not None:
             loaded.problems.append(problem)
+            loaded.unread_limits.append(problem)
             continue
-        kept = {
-            key: limit[key] for key in ("field", "of", "quantity", "unit", "threshold", "peak", "held") if key in limit
-        }
+        kept = {key: limit[key] for key in ("field", "of", "quantity", "unit") if key in limit}
         kept["threshold"], kept["peak"] = float(limit["threshold"]), float(limit["peak"])
-        kept["bound"] = _bound_of(limit, kept["peak"], kept["threshold"])
-        within = kept["peak"] <= kept["threshold"] if kept["bound"] == "upper" else kept["peak"] >= kept["threshold"]
-        kept["held"] = bool(limit.get("held", within))
+        kept["bound"] = limit.get("bound", "upper")
+        # Whether it held is worked out, never believed: what the record says has to agree ('record.contradiction').
+        said_held = {"held": limit["held"]} if "held" in limit else {}
+        contradicts = record.contradiction(dict(kept, **said_held), loaded.fields.get(kept.get("field")))
+        if contradicts is not None:
+            unread = "the record's limit on '%s' contradicts itself: %s - it is not drawn" % (
+                kept.get("field") or kept.get("quantity"),
+                contradicts,
+            )
+            loaded.problems.append(unread)
+            loaded.unread_limits.append(unread)
+            continue
+        kept["held"] = record.limit_held(kept["peak"], kept["threshold"], kept["bound"])
         if _text(limit.get("name")):
             kept["name"] = limit["name"]
         if _text(limit.get("where")):
@@ -307,21 +320,6 @@ def _load(data) -> Loaded:
             "it holds no field that can be drawn%s" % (": " + "; ".join(loaded.problems[:3]) if loaded.problems else "")
         )
     return loaded
-
-
-def _bound_of(limit, peak, threshold):
-    """What a limit bounds: what it says, or - from a writer that says nothing of it - what 'held' shows it is.
-
-    A limit that held with its peak past its threshold, or failed short of it,
-    is a floor; anything else is read as the ceiling most limits are.
-    """
-    said = limit.get("bound")
-    if said in BOUNDS:
-        return said
-    held = limit.get("held")
-    if isinstance(held, bool) and ((held and peak > threshold) or (not held and peak < threshold)):
-        return "lower"
-    return "upper"
 
 
 def _index(value):
@@ -381,6 +379,8 @@ def _limit_problem(limit, fields=None):
         return "the limit on '%s' says its quantity in more than a short line: left out" % named
     if "where" in limit and not _text(limit.get("where")):
         return "the limit on '%s' says where its peak is in more than a short line: left out" % named
+    if "bound" in limit and (not isinstance(limit["bound"], str) or limit["bound"] not in BOUNDS):
+        return "the limit on '%s' bounds neither from above nor from below: left out" % named
     return None
 
 
@@ -432,19 +432,7 @@ def scalars(loaded, name, step):
         raise ResultError(
             "field '%s' has no step %d; it has %s" % (name, step, ", ".join(str(s) for s in sorted(found["steps"])))
         )
-    values = found["steps"][step]
-    width = found["components"]
-    if width == 1:
-        return list(values)
-    if width == 3:
-        return [math.sqrt(values[k] ** 2 + values[k + 1] ** 2 + values[k + 2] ** 2) for k in range(0, len(values), 3)]
-    out = []
-    for k in range(0, len(values), 6):
-        xx, yy, zz, xy, yz, zx = values[k : k + 6]
-        out.append(
-            math.sqrt(0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3.0 * (xy * xy + yz * yz + zx * zx))
-        )
-    return out
+    return record.drawn_values(found["steps"][step], found["components"])
 
 
 def quantity_of(found):
@@ -501,18 +489,21 @@ def choose(loaded, field=None, step=None, span=None):
     return field, step, parse_range(span) if not isinstance(span, tuple) else span
 
 
-def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=None, section=None, surface=False):
-    """One field of one step coloured over 'span' ('--range'), as the bytes of a binary glTF: '(bytes, scale)'.
+def scale_of(loaded, field=None, step=None, span=None, deformation=None, phase=None):
+    """What the colour bar of one field of one step says, coloured over 'span' ('--range'): the scale (see the module).
 
-    'deformation' draws the surface moved by the displacement times that
-    factor; 'phase', in radians, draws it a sine of that through a mode's
-    swing - the values scaled with it - which is a frame of a mode oscillating.
-    'scale' is what the colour bar says (see the module), and 'problems' in it
-    what was asked that could not be done, each a sentence. With 'surface' the
-    first of the two is the coloured surface instead of a file of it: '(points,
-    triangles, colours)', in metres and the part's frame, Z up, cut at the
-    ramp's stops ('cae_support.coloured_surface') - a video's frame.
+    The one place a picture's scale is worked out: 'coloured' draws by it, a
+    video is planned by it ('video_plan'), and the legend PartCAD composes is
+    of it - so that a picture and a video of the same result, field, range and
+    step say the same. 'problems' in it is what was asked that could not be
+    done, each a sentence; 'unread_limits' the limits the record holds that
+    are not read, which the legend says.
     """
+    return _scaled(loaded, field, step, span, deformation, phase)[0]
+
+
+def _scaled(loaded, field, step, span, deformation, phase):
+    """'(scale, drawn)': the scale ('scale_of'), and what drawing by it needs - the field, step, values and movement."""
     field, step, chosen = choose(loaded, field, step, span)
     found = loaded.field(field)
     values = scalars(loaded, field, step)
@@ -560,8 +551,7 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
         drawn = [values[k] for k in range(loaded.count) if on[k]]
         shown = [min(drawn, default=0.0), max(drawn, default=0.0)]
         del on, drawn
-    flat = loaded.points
-    factor = None
+    factor = moved = None
     if deformation:
         moved = displacement_of(loaded, step)
         if moved is None:
@@ -569,27 +559,7 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
                 "this result holds no displacement in a length unit at this step, so it is drawn undeformed"
             )
         else:
-            vectors, metres = moved
             factor = float(deformation)
-            scaled = factor * metres * swing
-            shift = vectors["steps"][step]
-            flat = [flat[k] + scaled * shift[k] for k in range(len(flat))]
-    # Back to the part's frame, which 'glb_bytes' turns into the glTF's again:
-    # one list of points, made once.
-    part = [(flat[k], -flat[k + 2], flat[k + 1]) for k in range(0, len(flat), 3)]
-    del flat
-    corners_of = loaded.triangles
-    triangles = (tuple(corners_of[k : k + 3]) for k in range(0, len(corners_of), 3))
-    if surface or found["location"] == "face":
-        # Read more than once below, or handed back.
-        triangles = list(triangles)
-    cells, corners = loaded.cells, loaded.corners
-    if found["location"] == "face":
-        # A value per face is that face's colour: each face gets points of its own.
-        part = [part[k] for triangle in triangles for k in triangle]
-        values = [v for v in values for _ in range(3)]
-        triangles = [(3 * k, 3 * k + 1, 3 * k + 2) for k in range(len(triangles))]
-        cells = corners = None
     said = {
         "field": field,
         "quantity": quantity_of(found),
@@ -606,8 +576,99 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
     if factor is not None:
         said["deformation"] = factor
     scale = dict(
-        said, low=low, high=high, shown=shown, problems=problems, limits=[dict(limit) for limit in loaded.limits]
+        said,
+        low=low,
+        high=high,
+        shown=shown,
+        problems=problems,
+        limits=[dict(limit) for limit in loaded.limits],
+        unread_limits=list(loaded.unread_limits),
     )
+    drawn = {"said": said, "found": found, "step": step, "values": values, "swing": swing, "moved": moved}
+    return scale, drawn
+
+
+def motion_of(loaded, field, step, asked_step):
+    """How a video of 'field' moves (4.1): 'oscillate' a mode, play a transient's 'steps', or 'turn' one step."""
+    said = next((each for each in loaded.steps if each["step"] == step), {})
+    if "mode" in said or "frequency" in said:
+        return "oscillate"
+    if asked_step is None and len(loaded.step_numbers(field)) > 1:
+        return "steps"
+    return "turn"
+
+
+def video_plan(loaded, field=None, step=None, span=None, deformation=None):
+    """What a video of a result shows, worked out once for the renderer drawing it and the legend composed for it.
+
+    '{"field", "step", "span", "motion", "scale"}': the field and the step as
+    'choose' picks them, how it moves ('motion_of'), the range every frame is
+    coloured over - of a mode's whole swing, of every step of a transient
+    under 'auto', or what was asked - and the scale ('scale_of') of what the
+    whole video shows: a transient's 'shown' is the extremes over every step it
+    plays. The daemon composes the legend's rows from that scale, as it does a
+    picture's from the scale of the picture, and the renderer colours by it.
+    """
+    asked_step = step
+    field, step, span = choose(loaded, field, step, span)
+    motion = motion_of(loaded, field, step, asked_step)
+    steps = loaded.step_numbers(field) if motion == "steps" else [step]
+    relabel = False
+    if motion == "steps" and span == "auto":
+        # One scale for every step, or each frame would be all of it.
+        low = high = None
+        for each in steps:
+            values = scalars(loaded, field, each)
+            if values:
+                low = min(values) if low is None else min(low, min(values))
+                high = max(values) if high is None else max(high, max(values))
+        low, high = (low or 0.0), (high or 0.0)
+        span, relabel = (low, high if high > low else low + 1.0), True
+    scale = scale_of(loaded, field, step, span, deformation)
+    if relabel:
+        scale["range"] = "auto"
+    if motion == "steps":
+        every = [scale_of(loaded, field, each, span)["shown"] for each in steps]
+        scale["shown"] = [min(s[0] for s in every), max(s[1] for s in every)]
+    return {"field": field, "step": step, "span": span, "motion": motion, "scale": scale}
+
+
+def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=None, section=None, surface=False):
+    """One field of one step coloured over 'span' ('--range'), as the bytes of a binary glTF: '(bytes, scale)'.
+
+    'deformation' draws the surface moved by the displacement times that
+    factor; 'phase', in radians, draws it a sine of that through a mode's
+    swing - the values scaled with it - which is a frame of a mode oscillating.
+    'scale' is what the colour bar says ('scale_of'). With 'surface' the first
+    of the two is the coloured surface instead of a file of it: '(points,
+    triangles, colours)', in metres and the part's frame, Z up, cut at the
+    ramp's stops ('cae_support.coloured_surface') - a video's frame.
+    """
+    scale, drawn = _scaled(loaded, field, step, span, deformation, phase)
+    found, values, said = drawn["found"], drawn["values"], drawn["said"]
+    low, high = scale["low"], scale["high"]
+    flat = loaded.points
+    if drawn["moved"] is not None:
+        vectors, metres = drawn["moved"]
+        scaled = float(deformation) * metres * drawn["swing"]
+        shift = vectors["steps"][drawn["step"]]
+        flat = [flat[k] + scaled * shift[k] for k in range(len(flat))]
+    # Back to the part's frame, which 'glb_bytes' turns into the glTF's again:
+    # one list of points, made once.
+    part = [(flat[k], -flat[k + 2], flat[k + 1]) for k in range(0, len(flat), 3)]
+    del flat
+    corners_of = loaded.triangles
+    triangles = (tuple(corners_of[k : k + 3]) for k in range(0, len(corners_of), 3))
+    if surface or found["location"] == "face":
+        # Read more than once below, or handed back.
+        triangles = list(triangles)
+    cells, corners = loaded.cells, loaded.corners
+    if found["location"] == "face":
+        # A value per face is that face's colour: each face gets points of its own.
+        part = [part[k] for triangle in triangles for k in triangle]
+        values = [v for v in values for _ in range(3)]
+        triangles = [(3 * k, 3 * k + 1, 3 * k + 2) for k in range(len(triangles))]
+        cells = corners = None
     if surface:
         points, triangles, _values, colours, _low, _high = cae_support.coloured_surface(
             part, triangles, values, low, high

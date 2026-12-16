@@ -473,15 +473,15 @@ def _video(path, request):
         raise OptionError("the result is not there to draw: %r" % (source,))
     with open(source, "rb") as f:
         loaded = cae_result.load(f.read())
-    asked_step = request.get("step")
-    field, step, span = cae_result.choose(loaded, request.get("field"), asked_step, request.get("range"))
+    # What the video shows, worked out as PartCAD worked it out for the legend it composed ('cae_result.video_plan').
+    plan = cae_result.video_plan(loaded, request.get("field"), request.get("step"), request.get("range"))
+    field, step, span, motion = plan["field"], plan["step"], plan["span"], plan["motion"]
     width, height = render_raster.size_of(request, VIDEO_SIZE)
     # A video's frame is two pixels at a time each way: its colour is halved.
     width, height = width - width % 2, height - height % 2
     fps = float(render_raster.number(request, "fps", VIDEO_FPS, low=1.0, high=MAX_VIDEO_FPS))
     seconds = float(render_raster.number(request, "duration", VIDEO_SECONDS, low=1.0 / fps, high=MAX_VIDEO_SECONDS))
     count = max(1, int(round(fps * seconds)))
-    motion = motion_of(loaded, field, step, asked_step)
     notes = []
     deformation = request.get("deformation")
     chosen_factor = False
@@ -499,19 +499,12 @@ def _video(path, request):
         frames = [(steps[min(len(steps) - 1, k * len(steps) // count)], None) for k in range(count)]
     else:
         frames = [(step, None)] * count
-    relabel = None
-    if motion == "steps" and span == "auto":
-        # One scale for every step, or each frame would be all of it.
-        pool = [v for each in sorted({s for s, _phase in frames}) for v in cae_result.scalars(loaded, field, each)]
-        finite = [v for v in pool if math.isfinite(v)]
-        span, relabel = (min(finite, default=0.0), max(finite, default=0.0)), "auto"
-        if span[1] <= span[0]:
-            span = (span[0], span[0] + 1.0)
+    relabel = plan["scale"]["range"]
 
     def surface(each, phase):
         coloured, scale = cae_result.coloured(loaded, field, each, span, deformation, phase=phase, surface=True)
-        if relabel:
-            scale["range"] = relabel
+        # A transient's range is of every step, which it says as 'auto' ('video_plan').
+        scale["range"] = relabel
         return coloured, scale
 
     _first, scale = surface(*frames[0])
@@ -579,14 +572,8 @@ def _video(path, request):
     return result
 
 
-def motion_of(loaded, field, step, asked_step):
-    """How a video of 'field' moves (4.1): 'oscillate' a mode, play a transient's 'steps', or 'turn' one step."""
-    said = next((each for each in loaded.steps if each["step"] == step), {})
-    if "mode" in said or "frequency" in said:
-        return "oscillate"
-    if asked_step is None and len(loaded.step_numbers(field)) > 1:
-        return "steps"
-    return "turn"
+# How a video of a field moves: the reader's, which plans the video ('cae_result.video_plan').
+motion_of = cae_result.motion_of
 
 
 def mode_factor(loaded, step):

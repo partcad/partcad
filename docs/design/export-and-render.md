@@ -326,13 +326,26 @@ turns everything - with no colours, and under `extras.partcad.result` of its one
 `components`, and `steps`, each step's values an accessor of their own, vectors and tensors turned into glTF's
 frame), `steps` (`step`, and a `time`, or a `mode` and its `frequency`), `limits` (`field` - one the result holds -
 or `"of": "run"` for a limit of the run as a whole, its first natural frequency or its flow rate, which then says
-what it is of in its `quantity`; `unit`, `threshold`, `peak`, `held`, `bound` - `upper` for a ceiling, `lower` for a
-floor, said by a package that knows which -, `name`, `at` in the part's millimetres, and `where` in words where its
-peak is not on what is drawn, "inside the flow"), `default` (`field`, `range`), and `cells` and
+what it is of in its `quantity`; `unit`, `threshold`, `peak`, `bound` - `upper` for a ceiling, which it is unless it
+says otherwise, or `lower` for a floor -, `held`, `name`, `at` in the part's millimetres, and `where` in words where
+its peak is not on what is drawn, "inside the flow"), `default` (`field`, `range`), and `cells` and
 `corners` where it keeps its volume. Every value is finite, a name is `[A-Za-z][A-Za-z0-9_]{0,63}`, a text is a
 short printable line, and the counts are bounded: the writer refuses anything else where it is put, naming it, and
 PartCAD's reader (`wrappers/cae_result.py`) holds a result written by anybody to the same, leaving out what is not
-and saying so, and refusing a file larger than 2 GB or with no field it can draw. **PartCAD colours it**
+and saying so, and refusing a file larger than 64 MB (`MAX_BYTES`, which the writer refuses to write past) or with no
+field it can draw. Every array is read from the file's own bytes, inside the buffer view its accessor names, checked
+to lie there before anything is allocated (`cae_section.read_accessor`): reading a result holds at most three times
+its file, and drawing one 25 times it - 120 for a field crafted to cross every stop of the scale on every edge
+(`cae_result.MEMORY`, held to by `test_cae_result_reader.py`). Whatever its metadata says, reading it is a result or
+one `ResultError` naming the record, and a scenario whose result cannot be read is drawn from the model its
+implementation wrote beside it, or fails alone (review of stage 6, Y1, Y2, Y8). **Whether a limit held is worked
+out, never believed**: from its peak, threshold and bound by `record.limit_held`, the one rule the verdicts of
+`cae_support` judge with too - by the writer, which refuses a `held` of its caller's that disagrees or is not a bool,
+and again by the reader. A limit whose `held` disagrees, whose peak is under the highest value of the field it is on
+(a ceiling's) or over its lowest (a floor's) by more than float32's rounding (`record.PEAK_TOLERANCE`), or whose unit
+is not its field's, contradicts itself: the writer refuses it, and the reader leaves it out and the legend says so in
+a warning row ("the record's limit on 'von_mises' contradicts itself: ..."), never drawing it as held. A peak past
+the field's extremes is legal - it is where nothing drawn is (review Y3). **PartCAD colours it**
 (`cae_result.coloured`): the model an analysis hands back, where its implementation wrote none, is the default field
 over the default range (`Shape._model_from_result`), so `cae.analyze`, the Analysis tabs and a qualification's
 pictures read a coloured GLB as they did; and `pc cae render` colours it again in the daemon for the field, range,
@@ -343,10 +356,12 @@ equivalent, a face field flat per triangle, the triangles cut at the ramp's stop
 under `extras.partcad.field` what it is of - `field`, `quantity`, `unit`, `range` (`auto`, `allowable`, `given`),
 `limit`, `step`, `deformation` - so the picture's bar has its numbers and unit at its ends and the limit marked
 across it, and the legend says the scale, the step or mode and the deformation in rows of their own. A video is
-drawn in the renderer frame by frame from the result itself (`render_result._video`): a mode swings (its shape moved
+drawn in the renderer frame by frame from the result itself (`render_result._video`), planned as the daemon plans it
+for the legend it composes (`cae_result.video_plan`, whose scale is `cae_result.scale_of`'s, as a picture's is), so
+that a video and a picture of the same field, range and step carry the same rows (review Y4): a mode swings (its shape moved
 by `deformation x sin(phase)`, its field `|sin(phase)|` of the mode's, one scale for the whole swing; with no
 `--deformation`, a factor that moves the largest displacement a tenth of the part's size, said in the legend), a
-field of several steps plays them on one scale, and one step turns once about the vertical. `pc cae export -t vtu`
+field of several steps plays them on one scale, of every step, and one step turns once about the vertical. `pc cae export -t vtu`
 writes every field at every step as an ASCII VTK grid where the solver keeps no `vtu` of its own. A record with a
 coloured model and no result is drawn as stage 4 drew it. `scale_to_allowable` is taken out of the request before
 the key is worked out, said once per package, and a package that still passes it gets its default model up to the

@@ -132,6 +132,105 @@ BOUNDS = ("upper", "lower")
 # What a limit with no field is a limit of ('Result.limit').
 RUN = "run"
 MAX_TEXT = 80
+# How far a limit's peak may lie inside the values of the field it is on before the two contradict each other, as a
+# share of the field's largest number: a field is written as 32-bit floats and a peak as a double, and a vector's
+# magnitude or a tensor's von Mises equivalent is worked out again from the rounded components - which a thousand of
+# float32's steps (2**-24 of a number) covers many times over.
+PEAK_TOLERANCE = 2.0**-14
+
+
+def limit_held(peak, threshold, bound="upper"):
+    """Whether a peak keeps to its limit: at most its threshold under a ceiling ("upper"), at least it over a floor.
+
+    The one rule a limit is judged by: the verdicts of 'cae_support' find a peak
+    past its threshold with it, 'Result.limit' works a limit's 'held' out with
+    it, and the reader ('cae_result') works it out again rather than believe
+    what a record says. Written 'not peak > threshold', as every verdict has
+    always compared, so that a NaN or an infinite ceiling judges nothing.
+    """
+    if bound == "lower":
+        return not peak < threshold
+    return not peak > threshold
+
+
+def drawn_values(flat, width):
+    """One number per element of a field's flat values: itself, a vector's magnitude, a tensor's von Mises equivalent.
+
+    What a field is coloured by ('cae_result.scalars') and what a limit on it is
+    judged against. A tensor is six numbers, XX YY ZZ XY YZ ZX.
+    """
+    if width == 1:
+        return list(flat)
+    if width == 3:
+        return [math.sqrt(x**2 + y**2 + z**2) for x, y, z in zip(flat[0::3], flat[1::3], flat[2::3])]
+    return [
+        math.sqrt(0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3.0 * (xy * xy + yz * yz + zx * zx))
+        for xx, yy, zz, xy, yz, zx in zip(*(flat[k::6] for k in range(6)))
+    ]
+
+
+def contradiction(limit, field=None):
+    """Why a limit, as a record says it, contradicts itself - the words after "contradicts itself: " - or None.
+
+    'limit' has its 'peak', 'threshold' and 'bound' ("upper" where unsaid) as
+    numbers and words already. Its 'held', where it is said, is not believed:
+    it is worked out ('limit_held') and has to be what is said, a bool. 'field'
+    is the field it is on, '{"unit", "components", "steps": {step: flat}}':
+    its unit is the limit's, and its values ('drawn_values', every step) bound
+    the peak - under a ceiling the peak is the highest value found, so it is
+    not under the field's own highest, and over a floor not over its lowest, by
+    more than PEAK_TOLERANCE of the field's largest number. A peak past them is
+    one where nothing drawn is, which a limit may be ('where': "inside the
+    flow").
+    """
+    peak, threshold = limit["peak"], limit["threshold"]
+    bound = limit.get("bound") or "upper"
+    unit = limit.get("unit") or ""
+    if "held" in limit:
+        said = limit["held"]
+        if not isinstance(said, bool):
+            return "its 'held' is %s, which is neither true nor false" % repr(said)[:40]
+        if said != limit_held(peak, threshold, bound):
+            floor = bound == "lower"
+            return "it says it %s, but its %s, %s, is %s its %s of %s" % (
+                "held" if said else "failed",
+                "lowest" if floor else "peak",
+                _amount(peak, unit),
+                ("under" if floor else "over") if said else ("not under" if floor else "not over"),
+                "floor" if floor else "ceiling",
+                _amount(threshold, unit),
+            )
+    if field is None:
+        return None
+    if unit and field.get("unit") and unit != field["unit"]:
+        return "its unit, '%s', is not that of the field it is on, '%s'" % (unit, field["unit"])
+    largest = low = high = None
+    for flat in field["steps"].values():
+        for value in flat:
+            largest = abs(value) if largest is None else max(largest, abs(value))
+        values = drawn_values(flat, field["components"])
+        if values:
+            low = min(values) if low is None else min(low, min(values))
+            high = max(values) if high is None else max(high, max(values))
+    if largest is None:
+        return None
+    tolerance = PEAK_TOLERANCE * largest
+    unit = unit or field.get("unit") or ""
+    if bound == "lower" and peak > low + tolerance:
+        return "its lowest, %s, is over the lowest value of the field itself, %s" % (
+            _amount(peak, unit),
+            _amount(low, unit),
+        )
+    if bound != "lower" and peak < high - tolerance:
+        return "its peak, %s, is under the highest value of the field itself, %s" % (
+            _amount(peak, unit),
+            _amount(high, unit),
+        )
+    return None
+
+
+def _amount(value, unit):
+    return ("%.6g %s" % (value, unit)).strip()
 
 
 class Record:
@@ -359,9 +458,11 @@ class Result:
         'bound' is "upper" for a ceiling - held where the peak is at most the
         threshold, as a yield strength is - or "lower" for a floor, held where
         it is at least the threshold, as a lowest frequency allowed is; and the
-        'peak' of a floor is the lowest value found. Unsaid, it is a ceiling -
-        unless 'held' says otherwise: held past its threshold, or failed short of
-        it, is a floor; a package that knows it is a floor says so. 'at' is
+        'peak' of a floor is the lowest value found. Unsaid, it is a ceiling.
+        Whether it held is worked out from those three ('limit_held') and
+        written; 'held', where a package says it too, is refused unless it is
+        that bool - a limit that says it held past its ceiling contradicts
+        itself, and the reader would leave it out ('contradiction'). 'at' is
         where the peak is, in millimetres in the part's frame; 'where' the same
         in words, where it is not on what is drawn ("inside the flow": a peak
         over every cell of a flow drawn on its boundary); 'name' what the
@@ -385,14 +486,12 @@ class Result:
             if not math.isfinite(value):
                 raise ValueError("The %s of the limit on '%s' is not a finite number" % (key, field))
             said[key] = value
-        if bound is None:
-            floor = held is not None and (
-                (held and said["peak"] > said["threshold"]) or (not held and said["peak"] < said["threshold"])
-            )
-            bound = "lower" if floor else "upper"
-        within = said["peak"] <= said["threshold"] if bound == "upper" else said["peak"] >= said["threshold"]
-        said["held"] = bool(within) if held is None else bool(held)
-        said["bound"] = bound
+        said["bound"] = bound or "upper"
+        if held is not None:
+            problem = contradiction(dict(said, held=held))
+            if problem is not None:
+                raise ValueError("The limit on '%s' contradicts itself: %s" % (field, problem))
+        said["held"] = limit_held(said["peak"], said["threshold"], said["bound"])
         if quantity is None:
             # The quantity of the field it is on, where that is put already.
             quantity = next((f["quantity"] for f in self.fields if f["name"] == field), None)
@@ -423,7 +522,7 @@ class Result:
         """The result as the bytes of a binary glTF: the surface, and every field an array of its own (see the module)."""
         if self.chosen is not None and not any(f["name"] == self.chosen["field"] for f in self.fields):
             raise ValueError("The default field '%s' is not one this result holds" % self.chosen["field"])
-        held = {f["name"] for f in self.fields}
+        held = {f["name"]: f for f in self.fields}
         for limit in self.limits:
             if "field" in limit and limit["field"] not in held:
                 # A number of the run rather than of a field is a limit of the run.
@@ -431,6 +530,11 @@ class Result:
                     "The limit on '%s' names no field this result holds: a limit of the run as a whole has no field"
                     % limit["field"]
                 )
+            if "field" in limit:
+                found = held[limit["field"]]
+                problem = contradiction(limit, dict(found, components=KINDS[found["kind"]]))
+                if problem is not None:
+                    raise ValueError("The limit on '%s' contradicts itself: %s" % (limit["field"], problem))
         blobs = []
         accessors = []
 

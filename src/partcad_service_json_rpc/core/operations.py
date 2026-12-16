@@ -7286,6 +7286,10 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
         said.extend(matched)
         rows.append(_limit_row(pc, ctx, shape, scale, limit, deciding, matched))
         yielded = []
+    # A limit the record holds that is not read - one that contradicts itself
+    # is never drawn as held - is said where the limits are.
+    for unread in (scale or {}).get("unread_limits") or ():
+        rows.append({"text": "%s: %s" % (_kind_words("warning")[0].capitalize(), unread), "role": "line"})
     if yielded:
         found = yielded[0]
         said.append(found)
@@ -7390,7 +7394,8 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
     name = limit.get("name") or "limit"
     # A floor - a lowest frequency allowed - is held above it, and its peak is the lowest found.
     floor = limit.get("bound") == "lower"
-    held = bool(limit.get("held", peak >= threshold if floor else peak <= threshold))
+    # Worked out by the reader from these numbers ('record.limit_held'), never what the record said.
+    held = limit.get("held") is True
     stress = _limit_category(limit) == "stress"
     material = ""
     if stress:
@@ -7644,7 +7649,9 @@ def _result_drawn(pc, record, used, impl, directory, where, budget, cut):
     which is said. For a picture or a 'glb' the model is the field coloured here
     ('cae_result.coloured'), written into 'directory' - or, to be 'cut', its
     bytes as 'content'; for a video the result itself is copied there, for the
-    renderer to colour frame by frame.
+    renderer to colour frame by frame, and the scale is the one the renderer
+    plans the video by ('cae_result.video_plan') - each the scale the legend is
+    composed from.
     """
     data = pc.records.result_of(record)
     if data is None:
@@ -7662,15 +7669,19 @@ def _result_drawn(pc, record, used, impl, directory, where, budget, cut):
     if str(impl.parameters.get("output_format") or "").lower() == "video":
         try:
             # Asked before the renderer starts, so that a field or a step the
-            # result has not is refused here, with what it has.
-            cae_result.choose(loaded, used.get("field"), used.get("step"), used.get("range"))
+            # result has not is refused here, with what it has - and planned as
+            # the renderer plans it, so that the legend composed from its scale
+            # says what a picture of the same field, range and step does.
+            plan = cae_result.video_plan(
+                loaded, used.get("field"), used.get("step"), used.get("range"), used.get("deformation")
+            )
         except cae_result.ResultError as e:
             pc.logging.error("%s: %s" % (where, e))
             return False
         result_path = os.path.join(directory, cae_result.RESULT)
         with pc.records.create_in(directory, cae_result.RESULT) as f:
             f.write(data)
-        return None, "glb", None, result_path, None
+        return None, "glb", plan["scale"], result_path, None
     try:
         model, scale = cae_result.coloured(
             loaded, used.get("field"), used.get("step"), used.get("range"), used.get("deformation")

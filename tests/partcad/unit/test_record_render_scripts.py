@@ -747,3 +747,26 @@ def test_a_moment_or_a_stretch_that_is_no_time_is_refused(tmp_path):
             and "is 'before', 'after' or a time" in answer["exception"]
             or ("is a time in seconds, not True" in answer["exception"])
         ), answer
+
+
+@pytest.mark.parametrize(
+    "low, high, threshold, mark",
+    [
+        (0.0, 300.0, 250.0, 250.0 / 300.0),
+        # Off a low end that is not nought: where the threshold is along the bar, not its share of the high end
+        # (review Y3, mutant M9 - every test had drawn from nought, where the two are one).
+        (100.0, 300.0, 250.0, 0.75),
+        (-50.0, 50.0, 0.0, 0.5),
+    ],
+)
+def test_the_limit_is_marked_where_its_threshold_is_along_the_bar(low, high, threshold, mark):
+    scale = {
+        "quantity": "von Mises stress",
+        "unit": "MPa",
+        "low": low,
+        "high": high,
+        "limit": {"threshold": threshold, "name": "yield strength", "unit": "MPa"},
+    }
+    found, row = render_result.limit_mark(scale, {})
+    assert found == pytest.approx(mark)
+    assert row["text"] == "Marked on the bar: its yield strength, %s" % render_result.amount(threshold, "MPa")
