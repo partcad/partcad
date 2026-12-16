@@ -15,7 +15,10 @@ A part of this type is what the file shows:
     'ifc_model.physical_elements'), where the file places it - or, when the
     part's 'element' parameter names one by its GlobalId or its name, that
     element alone, at its own origin: what a part is when it is one element of
-    a building, and what each part of an 'ifc' assembly is.
+    a building, and what each part of an 'ifc' assembly is. Its 'body'
+    parameter, a number from 1, makes the part one of the solids the element
+    is made of, in the order they are found: what each part of an element is
+    in an 'ifc' assembly that says 'bodies: parts'.
   * **As what.** The exact geometry IfcOpenShell builds - extrusions,
     revolutions, Booleans, B-reps, with the openings cut into an element cut
     out of it - in millimetres, whatever the file measures in. A solid the file
@@ -553,11 +556,38 @@ def _looks(model, geometry, material):
     return looks
 
 
-def read(path, element=None):
+def body_of(shape, body):
+    """The 'body'th solid of 'shape', counted from 1 in the order they are found; ValueError past the last."""
+    from OCP.TopAbs import TopAbs_SOLID
+
+    try:
+        index = int(body)
+    except (TypeError, ValueError):
+        raise ValueError("'body' is a number from 1, not %r" % (body,))
+    solids = _all(shape, TopAbs_SOLID)
+    if not 1 <= index <= len(solids):
+        raise ValueError(
+            "it is %d bod%s, and there is no body %d" % (len(solids), "y" if len(solids) == 1 else "ies", index)
+        )
+    return solids[index - 1]
+
+
+def bodies_of(shape):
+    """How many parts 'bodies: parts' makes of 'shape': its solids, or 1 where it is one or holds anything else."""
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+
+    solids = _all(shape, TopAbs_SOLID)
+    if len(solids) < 2 or _count(shape, TopAbs_FACE) != sum(_count(solid, TopAbs_FACE) for solid in solids):
+        return 1
+    return len(solids)
+
+
+def read(path, element=None, body=None):
     """What a part of the IFC file at 'path' is: '(shape, cmf, sections, ports)'.
 
     'element' names one element (its GlobalId, or its name), built at its own
     origin; without it, every element is built where the file places it.
+    'body' makes the part that many solids in, of what that is (see 'body_of').
     """
     import ifc_model
     import ifcopenshell.geom
@@ -602,6 +632,8 @@ def read(path, element=None):
         raise RuntimeError("no element could be built")
 
     part = shapes[0] if len(shapes) == 1 else ocp_serialize.compound_of(shapes)
+    if body is not None:
+        part = body_of(part, body)
     faces = _faces(part)
     stated = [None] * faces.Extent()
     for face, look in face_looks:
@@ -635,7 +667,9 @@ def run(request):
     parameters = request.get("parameters") or {}
     name = os.path.basename(request.get("path", ""))
     try:
-        shape, cmf, sections, ports = read(request["path"], element=parameters.get("element") or None)
+        shape, cmf, sections, ports = read(
+            request["path"], element=parameters.get("element") or None, body=parameters.get("body") or None
+        )
     except (ValueError, RuntimeError) as e:
         return {"exception": "%s: %s" % (name, e)}
     output = {"shape": shape, "sections": sections}

@@ -43,7 +43,7 @@ from OCP.GProp import GProp_GProps
 from OCP.BRepGProp import BRepGProp
 
 from OCP.TopExp import TopExp_Explorer
-from OCP.TopAbs import TopAbs_SOLID
+from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
 
 sys.path.append(os.path.dirname(__file__))
 import step_cmf
@@ -60,7 +60,9 @@ import wrapper_common
 # link that places it. 3: a colour is read as the sRGB its file states. 4: a
 # file PartCAD wrote keeps PartCAD's references (see step_cmf).
 # 5: each node says what its product is (see step_products), and the root how
-# the file says its occurrences are mated.
+# the file says its occurrences are mated. What 'bodies: parts' produces is
+# asked for by a declaration that did not exist before, and what every other
+# declaration produces is the same, so it raises nothing.
 CACHE_VERSION = 5
 
 # signature -> path of the STEP file written for the first shape with it. A later
@@ -199,8 +201,43 @@ def _solids(shape):
     return solids
 
 
+def _separate_solids(shape):
+    """The solids of 'shape' when it is several of them and nothing else; None otherwise.
+
+    What 'bodies: parts' makes a part of each: a product the file draws as
+    several bodies and places as one (a sensor and its bracket, a bolt and its
+    nut). A shape with anything beside its solids - a face, a shell no solid
+    bounds - is not taken apart: a part of each solid would drop what is
+    beside them, so the shape stays one part, and is judged as it is.
+    """
+    solids = _solids(shape)
+    if len(solids) < 2 or TopExp_Explorer(shape, TopAbs_FACE, TopAbs_SOLID).More():
+        return None
+    return solids
+
+
+def _solid_parts(name, solids, combined_trsf, override=None):
+    """The sub-assembly of 'name' that is a part per solid: '<name>_solid<n>', each where it is."""
+    children = []
+    for idx, solid in enumerate(solids, start=1):
+        solid_trsf = combine_transformations(combined_trsf, solid.Location().Transformation(), tolerance=1e-7)
+        child = {"type": "part", "name": f"{name}_solid{idx}", "shape": solid, "trsf": solid_trsf}
+        if override is not None:
+            child["override"] = override
+        children.append(child)
+    return {"type": "assembly", "name": name, "trsf": combined_trsf, "children": children}
+
+
 def parse_label_recursive(
-    label, shape_tool, parent_trsf: gp_Trsf, visited, bodies=None, descend=False, nested=False, tagged=False
+    label,
+    shape_tool,
+    parent_trsf: gp_Trsf,
+    visited,
+    bodies=None,
+    descend=False,
+    nested=False,
+    tagged=False,
+    separate=False,
 ):
     """
     Recursively traverses the XDE tree:
@@ -228,6 +265,11 @@ def parse_label_recursive(
     assembly, so that the shape it gives is placed in that assembly's
     coordinates, which 'parent_trsf' places in the file's, rather than in the
     file's own.
+
+    'separate' is what 'bodies: parts' asks for: a product that is several
+    solids and nothing else is a sub-assembly of a part per solid, as a
+    component of several solids already is (see '_separate_solids'), rather
+    than one part of several bodies.
     """
     if label in visited:
         return None
@@ -243,14 +285,25 @@ def parse_label_recursive(
         occurrence, name = step_kinematics.untag(name)
 
     node = _parse_node(
-        label, shape_tool, combined_trsf, name, visited, bodies, descend, parent_trsf if nested else None, tagged
+        label,
+        shape_tool,
+        combined_trsf,
+        name,
+        visited,
+        bodies,
+        descend,
+        parent_trsf if nested else None,
+        tagged,
+        separate,
     )
     if node is not None and occurrence is not None:
         node["occurrence"] = occurrence
     return node
 
 
-def _parse_node(label, shape_tool, combined_trsf, name, visited, bodies, descend, placed_in, tagged=False):
+def _parse_node(
+    label, shape_tool, combined_trsf, name, visited, bodies, descend, placed_in, tagged=False, separate=False
+):
     """The node of one label, its placement and its name worked out (see 'parse_label_recursive')."""
     # Handle Assembly
     if shape_tool.IsAssembly_s(label):
@@ -262,7 +315,7 @@ def _parse_node(label, shape_tool, combined_trsf, name, visited, bodies, descend
         for i in range(child_labels.Length()):
             child_label = child_labels.Value(i + 1)
             child_node = parse_label_recursive(
-                child_label, shape_tool, combined_trsf, visited, bodies, descend, tagged=tagged
+                child_label, shape_tool, combined_trsf, visited, bodies, descend, tagged=tagged, separate=separate
             )
             if child_node:
                 node["children"].append(child_node)
@@ -281,7 +334,7 @@ def _parse_node(label, shape_tool, combined_trsf, name, visited, bodies, descend
             seen = set()
             for i in range(child_labels.Length()):
                 child_node = parse_label_recursive(
-                    child_labels.Value(i + 1), shape_tool, combined_trsf, seen, bodies, descend, True, tagged
+                    child_labels.Value(i + 1), shape_tool, combined_trsf, seen, bodies, descend, True, tagged, separate
                 )
                 if child_node:
                     node["children"].append(child_node)
@@ -298,6 +351,9 @@ def _parse_node(label, shape_tool, combined_trsf, name, visited, bodies, descend
         shape = shape.Moved(TopLoc_Location(placed_in))
     # (A reader that says what a body is has every shape split by it, below.)
     if shape_tool.IsSimpleShape_s(label) and not shape.IsNull() and bodies is None:
+        solids = _separate_solids(shape) if separate else None
+        if solids is not None:
+            return _solid_parts(name, solids, combined_trsf, override)
         return {"type": "part", "name": name, "shape": shape, "trsf": combined_trsf, "override": override}
 
     # Handle Compound (multi-solid)
@@ -327,12 +383,13 @@ def _parse_node(label, shape_tool, combined_trsf, name, visited, bodies, descend
     return None
 
 
-def parse_step_tree(step_file: str, bodies=None, descend=False, tagged=False):
+def parse_step_tree(step_file: str, bodies=None, descend=False, tagged=False, separate=False):
     """Reads a STEP file and returns a hierarchical structure of its components.
 
     'bodies' is what a part can be made of in a shape, 'descend' whether a
-    component placing an assembly is read as one, and 'tagged' whether the file
-    is a copy with its occurrences tagged (see 'parse_label_recursive').
+    component placing an assembly is read as one, 'tagged' whether the file
+    is a copy with its occurrences tagged, and 'separate' whether a product of
+    several solids is a part per solid (see 'parse_label_recursive').
     """
     if not os.path.isfile(step_file):
         raise FileNotFoundError(step_file)
@@ -348,13 +405,13 @@ def parse_step_tree(step_file: str, bodies=None, descend=False, tagged=False):
         read = reader.ReadFile(readable_path)
     if read != IFSelect_RetDone or reader.Transfer(doc) != 1:
         raise ValueError(f"Failed to read STEP file: {step_file}")
-    return parse_document(doc, bodies=bodies, descend=descend, tagged=tagged)
+    return parse_document(doc, bodies=bodies, descend=descend, tagged=tagged, separate=separate)
 
 
-def parse_document(doc, bodies=None, descend=False, tagged=False):
+def parse_document(doc, bodies=None, descend=False, tagged=False, separate=False):
     """The hierarchical structure of an XCAF document's components, and what it states of their CMF.
 
-    'bodies', 'descend' and 'tagged' are as 'parse_label_recursive' takes them.
+    'bodies', 'descend', 'tagged' and 'separate' are as 'parse_label_recursive' takes them.
     """
     shape_tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
     root_nodes = []
@@ -365,7 +422,9 @@ def parse_document(doc, bodies=None, descend=False, tagged=False):
     for i in range(free_shapes.Length()):
         label = free_shapes.Value(i + 1)
         root_nodes.append(
-            parse_label_recursive(label, shape_tool, identity_trsf, set(), bodies, descend, tagged=tagged)
+            parse_label_recursive(
+                label, shape_tool, identity_trsf, set(), bodies, descend, tagged=tagged, separate=separate
+            )
         )
 
     # What the file states of its products' colours and materials, for the
@@ -573,6 +632,18 @@ def place_mechanism(mechanism: dict, root: dict) -> dict:
     return placed
 
 
+BODIES = ("whole", "parts")
+
+
+def bodies_as_parts(value):
+    """Whether a declaration's 'bodies' says a part per body; a value it cannot be is refused."""
+    if value is None or value == "whole":
+        return False
+    if value == "parts":
+        return True
+    raise ValueError("'bodies' is one of %s, not %r" % (", ".join(BODIES), value))
+
+
 def process(request):
     """The tree of the assembly file a request names, and what it states of how its parts move.
 
@@ -585,6 +656,10 @@ def process(request):
     assembly_name = request["assembly_name"]
     output_folder = request["output_folder"]
     precision = request.get("precision", 5)
+    # 'bodies: parts' on the declaration: a product of several solids is a part
+    # per solid. Not for a file that states a mechanism, whose links are the
+    # occurrences it names and are not taken apart.
+    separate = bodies_as_parts(request.get("bodies"))
 
     # Nothing a previous file stated: 'parse_document' states this one's, and
     # 'flatten' starts the files afresh.
@@ -606,9 +681,11 @@ def process(request):
         # Read so that every node knows the occurrence that placed it: what a
         # link is made of, and what a product says it is, are said of those.
         with step_kinematics.tagged(assembly_file, text) as tagged_path:
-            root_nodes = parse_step_tree(tagged_path, descend=mechanism is not None, tagged=True)
+            root_nodes = parse_step_tree(
+                tagged_path, descend=mechanism is not None, tagged=True, separate=separate and mechanism is None
+            )
     else:
-        root_nodes = parse_step_tree(assembly_file)
+        root_nodes = parse_step_tree(assembly_file, separate=separate)
     if not root_nodes or all(node is None for node in root_nodes):
         raise ValueError(f"No shapes found in {assembly_file}")
     root_nodes = [node for node in root_nodes if node is not None]
