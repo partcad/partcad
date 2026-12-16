@@ -22,6 +22,7 @@ from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 import anyio
 import anyio.from_thread
 import anyio.to_thread
+import yaml
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.prompts.base import Prompt
 from mcp_types import CallToolResult, ImageContent
@@ -30,9 +31,9 @@ from mcp_types import TextContent, ToolAnnotations
 from pydantic import Field
 
 from partcad_client import __version__, issues
-from partcad_utils import agent_skills, app_image, comments, exported_names, framing, garage, git_identity
+from partcad_utils import agent_skills, app_image, assy_filter, comments, exported_names, framing, garage, git_identity
 from partcad_utils import impl_params as impl_params_mod
-from partcad_utils import parameters, part_kinds
+from partcad_utils import option_values, parameters, part_kinds
 
 from .bridge import Bridge, CallFailed, Outcome
 from .sandbox import OutsideScope, PathScope
@@ -43,6 +44,21 @@ from .sandbox import OutsideScope, PathScope
 _READS = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
 _LOCAL = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 _WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=True)
+
+# The two tools of each subject, by the verb each writes: its name, what it writes, and what it does with a type
+# - for saying, of a type asked of the wrong one, which tool it is (review Q11 of stage 8 part A).
+_DESIGN_TOOLS = {
+    "export": ("design_export", "writes the object as data", "exports"),
+    "render": ("design_render", "draws the object for a person", "draws"),
+}
+_CAE_TOOLS = {
+    "export": ("cae_export", "exports what a run kept", "exports"),
+    "render": ("cae_render", "draws a run's result", "draws"),
+}
+_SIM_TOOLS = {
+    "export": ("qual_sim_export", "exports what a run kept", "exports"),
+    "render": ("qual_sim_render", "draws a run", "draws"),
+}
 # Logging in writes the credentials it was given into the user's PartCAD
 # configuration, which it is for; the same ones again change nothing.
 _LOGS_IN = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
@@ -238,16 +254,57 @@ WithInterfaceNames = Annotated[
 # render' offer them in ('output.OPTION_GROUPS'), under the parameter names those commands send. Each is sent only
 # when given, as the commands send them, so that a file type's own value holds where an agent says nothing.
 View = Annotated[Optional[str], Field(description="A named view - 'iso', 'front', 'top', 'right', ... - as '--view'.")]
+# A camera, a turn and a cut are taken as the command takes them - its text, read by its own parser
+# ('partcad_utils.option_values') - and as an agent writes them: three numbers, one number, a mapping.
 ViewportOrigin = Annotated[
-    Optional[str], Field(description="Where the camera stands, 'x,y,z' in millimetres ('--viewport-origin').")
+    Optional[Union[List[float], str]],
+    Field(
+        description="Where the camera stands, in millimetres: [x, y, z], or 'x,y,z' as '--viewport-origin' takes it."
+    ),
 ]
-ViewportUp = Annotated[Optional[str], Field(description="Which way is up in the picture, 'x,y,z' ('--viewport-up').")]
+ViewportUp = Annotated[
+    Optional[Union[List[float], str]],
+    Field(description="Which way is up in the picture: [x, y, z], or 'x,y,z' as '--viewport-up' takes it."),
+]
 Turn = Annotated[
-    Optional[str], Field(description="Degrees the object is turned about the up axis before it is drawn ('--turn').")
+    Optional[Union[List[float], float, str]],
+    Field(
+        description="Degrees the object is turned about its own X, Y and Z axes, through its middle, before it is "
+        "drawn: [x, y, z], one number (about Z), or 'X,Y,Z' as '--turn' takes it."
+    ),
+]
+Speed = Annotated[
+    Optional[Union[List[float], float, str]],
+    Field(
+        description="How fast the object turns in a video, degrees a second about X, Y and Z: [x, y, z], one number "
+        "(about Z), or 'X,Y,Z' as '--speed' takes it. 30 about Z when left out."
+    ),
 ]
 CutSection = Annotated[
-    Optional[str],
-    Field(description="A cross-section to cut the object with before it is drawn, as '--section' takes it."),
+    Optional[Union[Dict[str, List[float]], str]],
+    Field(
+        description="A box to cut the object to before it is drawn, in millimetres in the frame of its root: "
+        "{axis: [from, to]} such as {\"z\": [0, 5]}, or 'AXIS=FROM:TO' as '--section' takes it, several separated "
+        "by commas. An axis left out is not cut."
+    ),
+]
+LinkFilter = Annotated[
+    Optional[Union[Dict[str, Any], str]],
+    Field(
+        description="Keep only some of the links of an assembly or a scene ('--filter'): the mask, {link: ...} - a "
+        "link named with nothing under it keeps everything inside it - or the same written out as JSON or YAML, "
+        "or a file of the workspace holding it."
+    ),
+]
+Ports = Annotated[
+    Optional[List[str]],
+    Field(description="Draw only these ports, by name, of what with_ports draws ('--port', repeated)."),
+]
+IgnoreManufacturability = Annotated[
+    bool,
+    Field(
+        description="Write an assembly's instruction book even where it is not one that can be built ('--ignore-manufacturability')."
+    ),
 ]
 Style = Annotated[Optional[str], Field(description="How the geometry is drawn: a style of the file type ('--style').")]
 Background = Annotated[Optional[str], Field(description="The background colour, '#RRGGBB' ('--background').")]
@@ -284,7 +341,12 @@ ResultStep = Annotated[
     Optional[int], Field(description="Which step or mode of the result is drawn, by its number ('--step').")
 ]
 At = Annotated[
-    Optional[str], Field(description="Which moment of the run: 'before', 'after', or a time in seconds ('--at').")
+    Optional[Union[float, str]],
+    Field(description="Which moment of the run: 'before', 'after', or a time in seconds, 2.5 or '2.5' ('--at')."),
+]
+StateAt = Annotated[
+    Optional[Literal["before", "after"]],
+    Field(description="Which state a 'yaml' or a 'json' is of: 'before' the run, or 'after' it, the default ('--at')."),
 ]
 FromTime = Annotated[Optional[float], Field(description="Where a video of the run starts, in seconds ('--from').")]
 ToTime = Annotated[Optional[float], Field(description="Where a video of the run ends, in seconds ('--to').")]
@@ -300,12 +362,18 @@ SomeAnalyses = Annotated[
     Optional[List[Analysis]],
     Field(description="The analyses, as '--fea', '--dynamic', ...: every one the part declares when left out."),
 ]
+# What comes back inline when an agent gives no path: a picture no larger than this, and an SVG as text.
+_INLINE_SIDE = 2048
+_INLINE_BYTES = 8 * 1024 * 1024
+_INLINE_EXTENSIONS = ("png", "jpg", "jpeg", "svg")
+
 OutPath = Annotated[
     Optional[str],
     Field(
-        description="Where to write, relative to the workspace: a directory, created if need be, that the files "
-        "are written into under the names 'pc' gives them. Left out, a picture (png, jpeg) comes back inline and an "
-        "SVG as text, and nothing is written; any other file needs a path."
+        description="Where to write, relative to the workspace: a directory, as '-O' is, created if need be, that "
+        "the files are written into under the names 'pc' gives them. Left out, a picture (png, jpeg) of at most "
+        "%d pixels a side and %d MB comes back inline and an SVG as text, and nothing is written; any other "
+        "file, and a larger picture, needs a path." % (_INLINE_SIDE, _INLINE_BYTES // (1024 * 1024))
     ),
 ]
 
@@ -313,6 +381,112 @@ OutPath = Annotated[
 def _given(**values) -> dict:
     """The options an agent gave, as a command sends them: only the ones it said something with."""
     return {key: value for key, value in values.items() if value is not None}
+
+
+# Each option a tool reads as its command does, by the parser the command reads it with.
+_OPTION_READERS = {
+    "viewport_origin": option_values.vector,
+    "viewport_up": option_values.vector,
+    "turn": option_values.turn,
+    "speed": option_values.turn,
+    "section": option_values.section,
+    "at": option_values.moment,
+}
+
+
+def _read(**values) -> dict:
+    """The camera, turn, cut and moment an agent gave, read as the command line reads them; ValueError naming the one
+    that is not one, before anything is asked of the daemon (review Q1 of stage 8 part A)."""
+    read = {}
+    for key, value in values.items():
+        if value is None:
+            continue
+        try:
+            read[key] = _OPTION_READERS[key](value)
+        except ValueError as e:
+            raise ValueError("'%s' %s" % (key, e) if str(e).startswith("is ") else "'%s': %s" % (key, e)) from None
+    return read
+
+
+def _link_filter(scope: PathScope, value) -> Optional[dict]:
+    """'--filter' as the tool takes it: the mask, the same as JSON or YAML text, or a file of the workspace holding it.
+
+    A file is read only inside the workspace; anything else is read as the text itself, never as a path of this
+    process's working directory. ValueError where it is no filter.
+    """
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        data, source = value, "the filter given"
+    elif isinstance(value, str) and value.strip():
+        data, source = None, None
+        try:
+            candidate = scope.check(value)
+        except OutsideScope:
+            candidate = None
+        if candidate is not None and candidate.is_file():
+            data, source = assy_filter.resolve_spec(str(candidate))
+        else:
+            try:
+                data, source = yaml.safe_load(value), "the filter given"
+            except yaml.YAMLError as e:
+                raise ValueError("'filter' is neither a file of the workspace nor a filter as JSON or YAML: %s" % e)
+    else:
+        raise ValueError("'filter' is a mask, its text, or a file of the workspace, not %r" % (value,))
+    try:
+        assy_filter.parse(data, source)
+    except assy_filter.FilterError as e:
+        raise ValueError("'filter': %s" % e) from None
+    return data
+
+
+def _too_large_to_show(size: Optional[str]) -> Optional[str]:
+    """Why a picture of 'size' ('WIDTHxHEIGHT') cannot come back inline, or None where it can or nothing says."""
+    width, _x, height = str(size or "").lower().partition("x")
+    try:
+        sides = (int(width), int(height))
+    except ValueError:
+        return None
+    if max(sides) > _INLINE_SIDE:
+        return "a picture of %s comes back inline only up to %d pixels a side" % (size, _INLINE_SIDE)
+    return None
+
+
+def _image_sides(data: bytes, extension: str):
+    """A PNG's or a JPEG's width and height, read from its header; None where it cannot be read."""
+    if extension == "png" and len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if extension in ("jpg", "jpeg") and data[:2] == b"\xff\xd8":
+        at = 2
+        while at + 9 < len(data) and data[at] == 0xFF:
+            marker, length = data[at + 1], int.from_bytes(data[at + 2 : at + 4], "big")
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                return int.from_bytes(data[at + 7 : at + 9], "big"), int.from_bytes(data[at + 5 : at + 7], "big")
+            at += 2 + length
+    return None
+
+
+def _unusable(scope: PathScope, path: Optional[str]) -> Optional[str]:
+    """Why 'path' cannot be written into, said before anything is asked of the daemon; None where it can.
+
+    Outside the workspace, or a file - or under one - where a directory is meant: 'path' names a directory, as
+    '-O' does, for each of the seven tools (review Q8 and Q9 of stage 8 part A).
+    """
+    if path is None:
+        return None
+    try:
+        target = scope.check(path)
+    except OutsideScope as e:
+        return str(e)
+    for place in [target, *target.parents]:
+        if place.exists():
+            if not place.is_dir():
+                shown = scope.relative(place)
+                if place == target:
+                    return "%s is a file: 'path' names a directory to write into, as '-O' does" % shown
+                return "%s lies under %s, which is a file: 'path' names a directory to write into" % (path, shown)
+            break
+    return None
 
 
 def instructions(bridge: Bridge, scope: PathScope) -> str:
@@ -335,9 +509,14 @@ def instructions(bridge: Bridge, scope: PathScope) -> str:
         "which returns an image; qualify it -- its requirements, its tests, its simulations -- with qual_test, and "
         "declare a test of it with qual_add; read the discussion of an object -- or of a package -- with comment_list "
         "and add to it with comment_add, which signs with the user's git name; read it against another "
-        "object -- volume, displacement, mass, and how far apart their surfaces are -- with compare; write STEP, "
-        "STL, 3MF and "
-        "the rest with export. Operations of an object or a package: its revisions with ops_rev_list (a package's "
+        "object -- volume, displacement, mass, and how far apart their surfaces are -- with compare. Write a file "
+        "with the tool of the command that writes it: design_export (STEP, STL, 3MF, an SVG as data, ...), "
+        "design_render (a picture, a drawing, a video; a PNG comes back as the image), design_cam (a machine's "
+        "route), cae_export and cae_render (what an analysis's run kept, and its result drawn), qual_sim_export and "
+        "qual_sim_render (what a simulation's run kept, and the run drawn) -- each into a 'path' of the workspace, "
+        "a directory as '-O' is. What a subject can be written as is output.formats, through execute ({subject: "
+        "design|cae|simulation|cam, object}): it builds and fetches nothing, and names any package it would "
+        "have had to fetch. render and export are kept for a release. Operations of an object or a package: its revisions with ops_rev_list (a package's "
         "every commit, an object's own), what changed between two states as a unified diff with ops_rev_diff, "
         "what is staged and what is not with ops_rev_status, staging it with ops_rev_stage and committing it as a "
         "new revision with ops_rev_new (ask the user first); what it depends on with ops_deps_list (and a "
@@ -698,16 +877,52 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 
     def _outside(path) -> Optional[CallToolResult]:
         """The refusal of a path the agent may not use, before anything is asked of the daemon; None for one it may."""
-        if path is None:
-            return None
+        reason = _unusable(scope, path)
+        return None if reason is None else _refusal(reason)
+
+    async def preflight(ctx, subject: dict, fmt: str, verb: str, path, tools: dict) -> Optional[CallToolResult]:
+        """What is known of a type before the daemon makes anything: that another tool writes it, or that it needs a path.
+
+        Asked of 'output.formats', which builds, fetches and starts nothing (review Q11 and Q12 of stage 8 part A).
+        A type it does not list - of a package not loaded, or typed as '<package>:<type>' - is the daemon's to say,
+        as it always was.
+        """
         try:
-            scope.check(path)
-        except OutsideScope as e:
-            return _refusal(str(e))
+            listing = await call(ctx, "output.formats", {key: value for key, value in subject.items() if value})
+            formats = (listing.result or {}).get("formats") if isinstance(listing.result, dict) else None
+        except CallFailed:
+            formats = None
+        entries = [entry for entry in formats or [] if isinstance(entry, dict) and entry.get("type") == fmt]
+        verbs = [entry.get("verb") for entry in entries]
+        if entries and verb not in verbs:
+            other = next((verb_ for verb_ in verbs if verb_ in tools), None)
+            if other is not None:
+                return _refusal(
+                    "'%s' is not a type %s writes - it %s: %s is the tool that %s it"
+                    % (fmt, tools[verb][0], tools[verb][1], tools[other][0], tools[other][2])
+                )
+        if path is None:
+            entry = next((entry for entry in entries if entry.get("verb") == verb), None)
+            extension = str((entry or {}).get("extension") or fmt.rsplit(":", 1)[-1]).rsplit(".", 1)[-1].lower()
+            if extension not in _INLINE_EXTENSIONS:
+                return _refusal(
+                    "'%s' is written to a file (.%s), not shown: give a 'path' in the workspace to write it into"
+                    % (fmt, extension)
+                )
         return None
 
     async def _design(ctx, verb, request, path) -> CallToolResult:
         refused = _outside(path)
+        if refused is not None:
+            return refused
+        subject = {
+            "subject": "design",
+            "package": request.get("package"),
+            "object": request["object"],
+            "kind": request.get("kind"),
+            "params": request.get("params"),
+        }
+        refused = await preflight(ctx, subject, request["format"], verb, path, _DESIGN_TOOLS)
         if refused is not None:
             return refused
         try:
@@ -716,8 +931,13 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             return report(e.outcome, failure=e)
         return _deliver_one(scope, outcome, path, request["format"])
 
-    async def _records(ctx, method, request, path, kind=None) -> CallToolResult:
+    async def _records(ctx, method, request, path, subject, kind=None) -> CallToolResult:
         refused = _outside(path)
+        if refused is not None:
+            return refused
+        verb = method.rsplit(".", 1)[-1]
+        tools = _CAE_TOOLS if method.startswith("cae.") else _SIM_TOOLS
+        refused = await preflight(ctx, subject, request["format"], verb, path, tools)
         if refused is not None:
             return refused
         try:
@@ -745,6 +965,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         compound: Annotated[
             bool, Field(description="An assembly or a scene as one compound part ('--compound').")
         ] = False,
+        filter: LinkFilter = None,
     ) -> CallToolResult:
         """Export one object as data another tool goes on working with: `pc design export`.
 
@@ -753,7 +974,11 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         without one an SVG comes back as text and any other file asks for a path.
         """
         request = {"package": package, "object": object, "format": format, **_kind(kind)}
-        request.update(_given(options_package=options_package, params=_assignments(params) or None))
+        try:
+            mask = _link_filter(scope, filter)
+        except ValueError as e:
+            return _refusal(str(e))
+        request.update(_given(options_package=options_package, params=_assignments(params) or None, filter=mask))
         if compound:
             request["compound"] = True
         return await _design(ctx, "export", request, path)
@@ -790,32 +1015,48 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         reproducible: Reproducible = None,
         fps: Fps = None,
         duration: Duration = None,
+        speed: Speed = None,
         preset: Preset = None,
+        filter: LinkFilter = None,
+        compound: Annotated[
+            bool, Field(description="An assembly or a scene drawn as one compound part ('--compound').")
+        ] = False,
         with_ports: WithPorts = False,
         with_interfaces: WithInterfaces = False,
         with_internals: WithInternals = False,
+        ports: Ports = None,
         with_component_names: WithComponentNames = False,
         with_component_prices: WithComponentPrices = False,
         with_materials: WithMaterials = False,
         with_port_names: WithPortNames = True,
         with_interface_names: WithInterfaceNames = True,
+        ignore_manufacturability: IgnoreManufacturability = False,
     ) -> CallToolResult:
         """Draw one object for a person to look at: `pc design render`.
 
         A picture, a drawing, a document or a video, with the credit line where the type draws it ('credit' false
         leaves it out). Without a path a png or a jpeg comes back as the image and an SVG as text; a video, a PDF
-        or a DXF needs a path in the workspace.
+        or a DXF needs a path in the workspace. `pc design render --append` is not offered: it carries on a video
+        already at an output path, and this tool never has the daemon write at a path - render the whole video.
         """
         request = {"package": package, "object": object, "format": format, **_kind(kind)}
+        try:
+            read = _read(
+                viewport_origin=viewport_origin, viewport_up=viewport_up, turn=turn, section=section, speed=speed
+            )
+            mask = _link_filter(scope, filter)
+        except ValueError as e:
+            return _refusal(str(e))
+        if path is None and _too_large_to_show(size):
+            return _refusal(_too_large_to_show(size) + ": give a 'path' in the workspace to write it into")
+        request.update(read)
         request.update(
             _given(
                 options_package=options_package,
                 params=_assignments(params) or None,
                 view=view,
-                viewport_origin=viewport_origin,
-                viewport_up=viewport_up,
-                turn=turn,
-                section=section,
+                filter=mask,
+                ports=list(ports) if ports else None,
                 style=style,
                 background=background,
                 visuals=visuals,
@@ -828,6 +1069,10 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
                 preset=preset,
             )
         )
+        if compound:
+            request["compound"] = True
+        if ignore_manufacturability:
+            request["ignore_manufacturability"] = True
         request.update(
             _drawn(
                 with_ports,
@@ -851,6 +1096,10 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             Field(description="The directory to write the routes into, relative to the workspace; created if need be."),
         ],
         package: PackageName = None,
+        kind: Annotated[
+            Optional[Literal["part", "sketch"]],
+            Field(description="What the object is: a part, or a sketch ('--sketch'). Looked up when left out."),
+        ] = None,
         implementation: Annotated[
             Optional[str], Field(description="Who writes the route, as '<package>:<file type>' ('-i').")
         ] = None,
@@ -863,9 +1112,12 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 
         The daemon hands the route back (`cam.route` with `inline`) and it is written into the directory given,
         under the name the implementation chose, with what it reports of it: the passes, the depth, the length.
+        `pc design cam --materialize` is not offered: it writes the part's own file on the daemon's machine, which a
+        request that has the routes handed back is refused (specification 20) - run the command for that.
         """
-        request = {"package": package, "object": object, "inline": True}
+        request = {"package": package, "object": object, "inline": True, **_kind_flag(kind)}
         request.update(_given(implementation=implementation, machine=machine, params=_assignments(params) or None))
+
         refused = _outside(path)
         if refused is not None:
             return refused
@@ -883,8 +1135,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             str,
             Field(
                 description="What to export: a type the implementation keeps (its deck, its case, its log), or "
-                "'vtu', which PartCAD writes from the run's result. The daemon's 'output.formats' (subject 'cae', through "
-                "execute) lists them."
+                "'vtu', which PartCAD writes from the run's result where the implementation says it hands over values "
+                "('result: values'). The daemon's 'output.formats' (subject 'cae', through execute) lists what this "
+                "part's runs can be exported as."
             ),
         ],
         path: OutPath = None,
@@ -906,7 +1159,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         request.update(_given(scenario=scenario, implementation=implementation, params=_assignments(params) or None))
         if impl_params:
             request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
-        return await _records(ctx, "cae.export", request, path, format)
+        subject = {"subject": "cae", "package": package, "object": object, "analyses": request["analyses"]}
+        subject.update(_given(scenario=scenario, implementation=implementation))
+        return await _records(ctx, "cae.export", request, path, subject, format)
 
     @server.tool(title="Draw an analysis's result", annotations=_WRITES)
     async def cae_render(
@@ -953,16 +1208,18 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         size solves nothing again. Without a path each picture comes back as an image; a video or a glb needs one.
         """
         request = {"package": package, "object": object, "analyses": list(analyses or []), "format": format}
+        try:
+            request.update(_read(viewport_origin=viewport_origin, viewport_up=viewport_up, turn=turn, section=section))
+        except ValueError as e:
+            return _refusal(str(e))
+        if path is None and _too_large_to_show(size):
+            return _refusal(_too_large_to_show(size) + ": give a 'path' in the workspace to write it into")
         request.update(
             _given(
                 scenario=scenario,
                 implementation=implementation,
                 options_package=options_package,
                 view=view,
-                viewport_origin=viewport_origin,
-                viewport_up=viewport_up,
-                turn=turn,
-                section=section,
                 background=background,
                 size=size,
                 quality=quality,
@@ -980,7 +1237,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         )
         if impl_params:
             request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
-        return await _records(ctx, "cae.render", request, path)
+        subject = {"subject": "cae", "package": package, "object": object, "analyses": request["analyses"]}
+        subject.update(_given(scenario=scenario, implementation=implementation))
+        return await _records(ctx, "cae.render", request, path, subject)
 
     SimObject = Annotated[str, Field(description="The part, assembly or scene whose simulation it is.")]
     SimFilter = Annotated[Optional[str], Field(description="Only the simulations whose name starts with this ('-f').")]
@@ -1000,7 +1259,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             str,
             Field(
                 description="What to export: 'yaml' or 'json' (the state the run started from or ended at), a type "
-                "the plugin keeps, or one PartCAD writes from its poses ('csv'). The daemon's 'output.formats' lists them."
+                "the plugin keeps, or one PartCAD writes from the poses a plugin hands over ('csv', where it says "
+                "'feed: poses'). The daemon's 'output.formats' (subject 'simulation') lists what this object's runs "
+                "can be exported as."
             ),
         ],
         path: OutPath = None,
@@ -1008,7 +1269,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         package: PackageName = None,
         filter: SimFilter = None,
         plugin: SimPlugin = None,
-        at: At = None,
+        at: StateAt = None,
         params: Parameters = None,
         impl_params: SimParams = None,
     ) -> CallToolResult:
@@ -1023,7 +1284,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             request["params"] = _assignments(params)
         if impl_params:
             request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
-        return await _records(ctx, "qual.sim.export", request, path, format)
+        subject = {"subject": "simulation", "package": package, "object": object, "kind": kind}
+        subject.update(_given(filter=filter, plugin=plugin))
+        return await _records(ctx, "qual.sim.export", request, path, subject, format)
 
     @server.tool(title="Draw a simulation's run", annotations=_WRITES)
     async def qual_sim_render(
@@ -1067,23 +1330,26 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         A run has no fields, so the options of a result's colours are not here: the daemon refuses them.
         """
         request = {"package": package, "object": object, "format": format, **_kind_flag(kind)}
+        try:
+            request.update(
+                _read(viewport_origin=viewport_origin, viewport_up=viewport_up, turn=turn, section=section, at=at)
+            )
+        except ValueError as e:
+            return _refusal(str(e))
+        if path is None and _too_large_to_show(size):
+            return _refusal(_too_large_to_show(size) + ": give a 'path' in the workspace to write it into")
         request.update(
             _given(
                 filter=filter,
                 plugin=plugin,
                 options_package=options_package,
                 view=view,
-                viewport_origin=viewport_origin,
-                viewport_up=viewport_up,
-                turn=turn,
-                section=section,
                 style=style,
                 background=background,
                 size=size,
                 quality=quality,
                 credit=credit,
                 legend=legend,
-                at=at,
                 preset=preset,
             )
         )
@@ -1092,7 +1358,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             request["params"] = _assignments(params)
         if impl_params:
             request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
-        return await _records(ctx, "qual.sim.render", request, path)
+        subject = {"subject": "simulation", "package": package, "object": object, "kind": kind}
+        subject.update(_given(filter=filter, plugin=plugin))
+        return await _records(ctx, "qual.sim.render", request, path, subject)
 
     @server.tool(title="Qualify objects", annotations=_READS)
     async def qual_test(
@@ -2563,27 +2831,46 @@ def _needs_a_path(outcome: Outcome, what: str) -> CallToolResult:
 
 
 def _inline_content(name: str, data: bytes) -> Optional[list]:
-    """What an agent is shown of a file asked for without a path: a picture, or an SVG's text; None for anything else."""
+    """What an agent is shown of a file asked for without a path: a picture, or an SVG's text; None for anything else.
+
+    A picture is shown only up to the bound the schema states ('_INLINE_SIDE' a side, '_INLINE_BYTES'): a larger
+    one needs a path, as any other file does.
+    """
     extension = os.path.splitext(str(name))[1].lstrip(".").lower()
     if extension in _IMAGE_TYPES:
+        sides = _image_sides(data, extension)
+        if len(data) > _INLINE_BYTES or (sides is not None and max(sides) > _INLINE_SIDE):
+            return None
         return [_image(data, extension)]
     if extension == "svg" and len(data) <= _SVG_LIMIT:
         return [TextContent(type="text", text=data.decode("utf-8", errors="replace"))]
     return None
 
 
+class _Unwritable(Exception):
+    """A file that could not be written where it was to go, said in words rather than as a tool's bare failure."""
+
+
 def _write_into(scope: PathScope, where, data: bytes) -> dict:
-    where.parent.mkdir(parents=True, exist_ok=True)
-    where.write_bytes(data)
+    try:
+        where.parent.mkdir(parents=True, exist_ok=True)
+        where.write_bytes(data)
+    except OSError as e:
+        raise _Unwritable("%s could not be written: %s" % (scope.relative(where), e.strerror or e)) from e
     return {"path": scope.relative(where), "bytes": len(data)}
+
+
+def _write_all(scope: PathScope, places) -> list:
+    """Every '(place, bytes)' written; _Unwritable for the first that could not be."""
+    return [_write_into(scope, where, data) for where, data in places]
 
 
 def _deliver_one(scope: PathScope, outcome: Outcome, path: Optional[str], fmt: str) -> CallToolResult:
     """The one file a 'design.<verb>' answered with, and what its type wrote beside it: written under 'path', or shown.
 
-    'path' is a file, or a directory - one that exists, or one written with a trailing separator - that takes the
-    name PartCAD chose. Every name the daemon gives is held to 'exported_names' and every place to the workspace
-    before anything is written.
+    'path' is a directory, as '-O' is - created if need be - that the file is written into under the name PartCAD
+    gave it (review Q8 of stage 8 part A: a path that did not exist was taken for the file). Every name the daemon
+    gives is held to 'exported_names' and every place to the workspace, again, before anything is written.
     """
     produced = outcome.result
     data = framing.as_bytes(produced.get("content")) or b""
@@ -2595,13 +2882,11 @@ def _deliver_one(scope: PathScope, outcome: Outcome, path: Optional[str], fmt: s
         produced["content"] = "<shown below, %d bytes>" % len(data)
         produced.pop("beside", None)
         return report(outcome, content=shown)
+    reason = exported_names.problem(name, one_part=True)
+    if reason is not None:
+        return _refusal("The daemon named the file %r: %s" % (name, reason))
     try:
-        target = scope.check(path)
-        if target.is_dir() or path.endswith(("/", "\\")):
-            reason = exported_names.problem(name, one_part=True)
-            if reason is not None:
-                return _refusal("The daemon named the file %r: %s" % (name, reason))
-            target = scope.check(str(target / name))
+        target = scope.check(str(scope.check(path) / name))
         beside = []
         for item in produced.get("beside") or []:
             other = item.get("name") if isinstance(item, dict) else None
@@ -2611,8 +2896,15 @@ def _deliver_one(scope: PathScope, outcome: Outcome, path: Optional[str], fmt: s
             beside.append((scope.check(str(target.parent.joinpath(*other.split("/")))), item.get("content")))
     except OutsideScope as e:
         return _refusal(str(e))
-    written = [_write_into(scope, target, data)]
-    written += [_write_into(scope, where, framing.as_bytes(content) or b"") for where, content in beside]
+    refused = _unusable(scope, path)
+    if refused is not None:
+        return _refusal(refused)
+    try:
+        written = _write_all(
+            scope, [(target, data)] + [(where, framing.as_bytes(content) or b"") for where, content in beside]
+        )
+    except _Unwritable as e:
+        return _refusal(str(e))
     outcome.result = {"object": produced.get("object"), "format": fmt, "written": written}
     return report(outcome)
 
@@ -2663,7 +2955,13 @@ def _deliver_exports(scope: PathScope, outcome: Outcome, path: Optional[str], ki
         places = [(scope.check(str(root.joinpath(*destination.split("/")))), data) for destination, data in files]
     except OutsideScope as e:
         return _refusal(str(e))
-    outcome.result = {**summary, "written": [_write_into(scope, where, data) for where, data in places]}
+    refused = _unusable(scope, path)
+    if refused is not None:
+        return _refusal(refused)
+    try:
+        outcome.result = {**summary, "written": _write_all(scope, places)}
+    except _Unwritable as e:
+        return _refusal(str(e))
     return report(outcome, verdict=False if result.get("failed") else None)
 
 
@@ -2682,9 +2980,15 @@ def _deliver_routes(scope: PathScope, outcome: Outcome, path: str) -> CallToolRe
                 planned.append((route, scope.check(str(root / name)), framing.as_bytes(entry.get("content")) or b""))
     except OutsideScope as e:
         return _refusal(str(e))
+    refused = _unusable(scope, path)
+    if refused is not None:
+        return _refusal(refused)
     routes = []
     for route, where, data in planned:
-        written = _write_into(scope, where, data)
+        try:
+            written = _write_into(scope, where, data)
+        except _Unwritable as e:
+            return _refusal(str(e))
         routes.append({**{k: v for k, v in route.items() if k != "files"}, **written})
     outcome.result = {"routes": routes, "failed": result.get("failed") or []}
     return report(outcome, verdict=False if result.get("failed") else None)

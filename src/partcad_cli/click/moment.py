@@ -12,29 +12,23 @@ a `simulation: render:` file type (`at`, `from`, `to`), for one run
 (docs/design/export-and-render.md, 7.2).
 """
 
-import math
-
 import rich_click as click
+
+from partcad_utils import option_values
 
 PANEL = "Moment"
 
-MOMENTS = ("before", "after")
+MOMENTS = option_values.MOMENTS
 
 
 def parse_at(_ctx, _param, value):
     """'before', 'after', or a time of nought seconds or more, as a number; None where not given."""
     if value is None:
         return None
-    text = str(value).strip().lower()
-    if text in MOMENTS:
-        return text
     try:
-        seconds = float(text)
-    except ValueError:
-        raise click.BadParameter("is 'before', 'after' or a time in seconds, not %r" % value) from None
-    if not math.isfinite(seconds) or seconds < 0:
-        raise click.BadParameter("is a time of nought seconds or more, not %r" % value)
-    return seconds
+        return option_values.moment(value)
+    except ValueError as e:
+        raise click.BadParameter(str(e)) from None
 
 
 AT = click.option(

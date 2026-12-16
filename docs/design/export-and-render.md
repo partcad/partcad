@@ -1438,6 +1438,28 @@ Method names mirror the commands, as the registry says they do:
   - **Refusals are words.** A package that cannot be loaded - a `partcad.yaml` that does not parse, said with its
     line and column - and an object that is not there or not of the `kind` said; a `verb` that is not one of the
     subject's, said as the subject's.
+- Corrected in the review of stage 8 part A (Q1, Q8-Q13, Q15). The seven tools take what their commands take:
+  - **A camera, a turn, a cut and a moment** are read by the command's own parser, which both clients now call
+    (`partcad_utils.option_values`, under the CLI's click callbacks), and taken in the form an agent writes too:
+    `[0, 0, 100]` or `"0,0,100"`, `30` or `"0,0,30"`, `{"z": [0, 5]}` or `"z=0:5"`, `2.5` or `"2.5"`. (Found: the
+    schema typed each as a string the daemon refused, and refused the form it takes.) `tests/partcad_client/
+    test_mcp_tools_live.py` sends every parameter of the seven tools through `pc mcp` to a real daemon: the design
+    tools draw an SVG and write a STEP; the record tools are asked of a part that declares no run, and the daemon
+    reads every option before it refuses in words of the part. `cae.render`, `qual.sim.render` and `render.inline`
+    read their options before they resolve anything, for that; `qual.sim.render` refuses a section of a run drawn
+    from its poses, which it had dropped without a word (found by that test).
+  - **`path` is a directory**, as `-O` is, for all seven; one that is a file, or lies under one, is refused before
+    the daemon is asked, and a write that fails is said in words. The workspace check at delivery is held by a test
+    of its own: a link planted between the two checks is refused by the second.
+  - **What is known before the daemon works is said first**: a type `output.formats` lists under the other verb
+    names the tool that writes it; a type that cannot come back inline asks for a path; an inline picture is at
+    most 2048 pixels a side and 8 MB, said in the schema and held.
+  - **The schema against the commands**: `design_render` gains `filter`, `compound`, `speed`, `ports` and
+    `ignore_manufacturability` (which `render.inline` now hands to an assembly's book); `design_export` gains
+    `filter`; `design_cam` gains `kind`; `qual_sim_export`'s `at` is `before` or `after`, as the command's is. Two
+    options are not offered, and the tools say why: `--append` and `--materialize` write on the daemon's side.
+  - **The server's instructions and the skills** name the seven tools and `output.formats`: des-render,
+    des-export, cae-add, qual-sim-add and mfg-add each say which tool is their command.
 
 ## 10. The Digital Thread
 

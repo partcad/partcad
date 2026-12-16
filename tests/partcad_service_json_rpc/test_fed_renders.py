@@ -33,6 +33,7 @@ from PIL import Image
 import partcad
 from partcad_service_json_rpc.core import operations
 from partcad_service_json_rpc.core.session import Session
+from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
 
 sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "builtin", "render"))
 import video_encode  # noqa: E402
@@ -809,3 +810,15 @@ def test_the_trajectory_holds_only_the_bodies_partcad_named(fed, tmp_path, monke
     assert {row["body"] for row in rows} == {"subject"} and len(rows) == 26
     said = [r.getMessage() for r in caplog.records if "no body PartCAD named" in r.getMessage()]
     assert len(said) == 1 and "frame 0 names '%s'" % name in said[0]
+
+
+def test_a_section_of_a_run_drawn_from_its_poses_is_refused_rather_than_dropped(fed):
+    """Found while holding the MCP tools to a real daemon (review Q1 of stage 8 part A): '--section' of a fed run was
+    read nowhere, and the picture of the whole run came back as if it had been cut."""
+    session, _runs = fed
+    with pytest.raises(JsonRpcError) as refused:
+        operations.qual_sim_render(session, {"object": "block", "format": "png", "section": {"z": [0, 5]}})
+    assert "a run drawn from its poses is drawn whole" in str(refused.value)
+    with pytest.raises(JsonRpcError) as refused:
+        operations.qual_sim_render(session, {"object": "block", "format": "png", "section": "q"})
+    assert "section" in str(refused.value).lower()

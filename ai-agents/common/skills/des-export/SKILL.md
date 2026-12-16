@@ -20,6 +20,10 @@ print, to quote, to import somewhere else — which is nearly always what "expor
 it as STEP" means. `/pc:des-convert` is for the rarer case where the object itself
 should stop being what it is.
 
+Through PartCAD's MCP server (`pc mcp`) the same command is the `design_export` tool,
+which writes into a `path` of the workspace (a directory, as `-O` is). What an object can be
+exported as is `output.formats` (through `execute`); a picture is `design_render`'s.
+
 ## 1. Work out which case you are in
 
 Do this before running anything. It is the same first step in `/pc:des-convert` and

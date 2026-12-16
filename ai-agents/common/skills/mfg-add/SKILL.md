@@ -204,6 +204,10 @@ pc --no-ansi design cam -s -O <dir> <sketch> 2>&1         # a sketch (the flag o
 pc --no-ansi design cam -O <dir> 2>&1                     # every object of the package that says how it is made
 ```
 
+Through PartCAD's MCP server (`pc mcp`) the route is the `design_cam` tool, written into a
+`path` of the workspace, with `machine`, `implementation`, `kind: sketch` and `materialize`
+as the command has them.
+
 `-P <package>` (or `<package>...` for the subtree), `...:<name>`, `-r` and
 `-x <package>` walk packages. `-p <name>=<value>` sets a parameter, and
 `-i <package>:<file type>` picks another implementation for this run. Without

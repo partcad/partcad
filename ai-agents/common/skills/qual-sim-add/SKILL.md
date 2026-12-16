@@ -179,6 +179,11 @@ Before calling it done, say how far the result is from the threshold, and why
 the opposite behaviour would fail it. A validation that passes whatever happens
 proves nothing.
 
+Through PartCAD's MCP server (`pc mcp`), `pc qual sim export` and `pc qual sim render` are
+the `qual_sim_export` and `qual_sim_render` tools, and what a run can be written as is
+`output.formats` with `subject: simulation` (through `execute`) - a trajectory (`csv`) and a
+3D video (`glb`) only for a plugin that hands over its poses (`feed: poses`).
+
 ## 7. Show it in the IDE
 
 ```sh

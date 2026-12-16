@@ -22,6 +22,8 @@ what resolves them, on the daemon side where the heavy package already is.
 
 import rich_click as click
 
+from partcad_utils import option_values
+
 VIEW_NAMES = ["front", "back", "left", "right", "top", "bottom", "iso"]
 
 
@@ -30,23 +32,15 @@ def viewport_vector(ctx, param, value):
 
     Rejected here rather than on the daemon so that a typo costs a message and
     not a round trip. The daemon checks the same things anyway: it also serves
-    the editor extensions, which do not come through this parser.
+    the editor extensions, which do not come through this parser. Read by
+    'partcad_utils.option_values', which the MCP server's tools read it with too.
     """
     if value is None:
         return None
-
-    def refuse(reason):
-        return click.BadParameter("%s: %s" % (reason, value), ctx=ctx, param=param)
-
     try:
-        vector = [float(component) for component in value.replace(",", " ").split()]
-    except ValueError:
-        raise refuse("expected three numbers as 'X,Y,Z'") from None
-    if len(vector) != 3:
-        raise refuse("expected three numbers as 'X,Y,Z', got %d" % len(vector)) from None
-    if not any(vector):
-        raise refuse("must not be the zero vector, it names a direction") from None
-    return vector
+        return option_values.vector(value)
+    except ValueError as e:
+        raise click.BadParameter(str(e), ctx=ctx, param=param) from None
 
 
 def turn_vector(ctx, param, value):
@@ -58,14 +52,9 @@ def turn_vector(ctx, param, value):
     if value is None:
         return None
     try:
-        vector = [float(component) for component in value.replace(",", " ").split()]
-    except ValueError:
-        raise click.BadParameter("expected 'X,Y,Z' or one number, got: %s" % value, ctx=ctx, param=param) from None
-    if len(vector) == 1:
-        return [0.0, 0.0, vector[0]]
-    if len(vector) != 3:
-        raise click.BadParameter("expected 'X,Y,Z' or one number, got: %s" % value, ctx=ctx, param=param)
-    return vector
+        return option_values.turn(value)
+    except ValueError as e:
+        raise click.BadParameter(str(e), ctx=ctx, param=param) from None
 
 
 _OPTIONS = (

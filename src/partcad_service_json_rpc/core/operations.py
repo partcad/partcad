@@ -7630,10 +7630,8 @@ def cae_render(session, params):
     fmt = params.get("format")
     if not fmt:
         raise JsonRpcError(USAGE_ERROR, "Name the type of file to render with '-t'")
-    resolved = _cae_runs(ctx, pc, params, doing="render")
-    if resolved is None:
-        return None
-    package, object_name, path, shape, _named_analyses, runs = resolved
+    # Every option read before anything is resolved or run: one that is not one
+    # is said first, whatever else the request would have found.
     options = _record_render_options(pc, params)
     section = _section(params)
     for key in ("at", "from", "to"):
@@ -7641,6 +7639,10 @@ def cae_render(session, params):
             raise JsonRpcError(
                 USAGE_ERROR, "'--%s' is a moment of a simulation's run; an analysis's result has none" % key
             )
+    resolved = _cae_runs(ctx, pc, params, doing="render")
+    if resolved is None:
+        return None
+    package, object_name, path, shape, _named_analyses, runs = resolved
 
     # Before anything runs: the render type of every run, and what it reads.
     planned = []
@@ -8182,6 +8184,9 @@ def qual_sim_render(session, params):
             raise JsonRpcError(
                 USAGE_ERROR, "'--%s' is of an analysis's result, which has fields; a simulation's run has none" % key
             )
+    # Read with every other option, before anything is resolved, so that one
+    # that is no section is said first; no run is cut (refused below).
+    cut = _section(params)
     # The camera: a run drawn from its poses is drawn from wherever it is asked
     # for, and a recording only from where it was recorded (refused below).
     camera = dict((key, options.pop(key)) for key in ("viewport_origin", "viewport_up", "turn") if key in options)
@@ -8256,6 +8261,14 @@ def qual_sim_render(session, params):
                 "%s: '%s' asks for %s, and the run is recorded from one viewpoint - %s - at one size: its pictures "
                 "are picked from what it recorded, not drawn again"
                 % (where, impl.format_name, ", ".join(asked), record_render.recording_viewpoint(seen)),
+            )
+        if cut and feeding:
+            # Drawn from its poses, a run is drawn whole: nothing cuts it, and a
+            # section said and dropped was a picture of something else.
+            raise JsonRpcError(
+                USAGE_ERROR,
+                "%s: a run drawn from its poses is drawn whole - '--section' cuts a design or an analysis's "
+                "result, not a simulation's run" % where,
             )
         used = _say_unread(pc, impl, dict(options, **camera) if feeding else options, where)
         planned[declaration.name] = (impl, impl_plugin, used, feeding)
@@ -11226,6 +11239,10 @@ def render_inline(session, params):
         render_opts["views"] = [single_view]
     visuals = _visuals(pc, params)
 
+    # Read with every other option, before the object is looked for: one that
+    # is not one is said first (review Q1 of stage 8 part A).
+    overlay = _overlay(session, params)
+    ignore_manufacturability = bool(params.get("ignore_manufacturability", False))
     # A document PartCAD writes itself rather than a script (a package's
     # README, an assembly's instruction book): the book of an assembly comes
     # back like any file; anything else is said in words, never attempted.
@@ -11243,8 +11260,6 @@ def render_inline(session, params):
     # command), and a tab shows the object it is asked to show - a package
     # with 'svg: {exclude: [sketches]}' still draws a sketch in the 2D tab.
 
-    overlay = _overlay(session, params)
-
     # Held through its descriptor from the moment it is made ('records.staging'):
     # what is listed and read back of it is what is in the directory made,
     # never what its path names by then.
@@ -11258,7 +11273,11 @@ def render_inline(session, params):
                 try:
                     book = asyncio.run(
                         ctx.get_project(package).render_assembly_guide_async(
-                            name, fmt, output_dir=str(directory), shape=shape
+                            name,
+                            fmt,
+                            output_dir=str(directory),
+                            shape=shape,
+                            ignore_manufacturability=ignore_manufacturability,
                         )
                     )
                 except AssemblyDocumentError as e:

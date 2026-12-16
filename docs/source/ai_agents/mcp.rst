@@ -289,13 +289,22 @@ measures a picture asks for.
 ``cae_render``, ``qual_sim_export`` and ``qual_sim_render``, each the daemon method of ``pc design export``, ``pc design
 render``, ``pc design cam``, ``pc cae export``, ``pc cae render``, ``pc qual sim export`` and ``pc qual sim render``
 with the parameters that command sends -- the camera, the cut, the look, the canvas and ``credit``, a video's
-``fps``, ``duration`` and ``preset``, a result's ``field``, ``range``, ``deformation``, ``legend`` and ``step``, a
-run's ``at``, ``start`` and ``end`` (``--from`` and ``--to``), where the command has them. Each is asked to send the
-files back, never to write on the daemon's machine (``cam.route`` with ``inline``): with a ``path`` -- a directory in
-the workspace, or for the two ``design_`` tools a file -- they are written there under the names ``pc`` writes
-them under, every name the daemon gives held to what a file may be called and every place to the workspace before
-anything is written; without one, a PNG or a JPEG comes back as the image and an SVG as text, and any other file
-asks for a path. A run that could not be made is named under ``failed``, and the result is then not ok. What file
+``fps``, ``duration``, ``speed`` and ``preset``, the links kept (``filter``), ``compound``, the overlays and
+``ports``, a result's ``field``, ``range``, ``deformation``, ``legend`` and ``step``, a run's ``at``, ``start`` and
+``end`` (``--from`` and ``--to``), where the command has them. A camera, a turn, a cut and a moment are taken as the
+command takes them, read by its own parser (``partcad_utils.option_values``), and as an agent writes them:
+``viewport_origin`` as ``[0, 0, 100]`` or ``"0,0,100"``, ``turn`` as ``30`` or ``[0, 0, 30]``, ``section`` as
+``{"z": [0, 5]}`` or ``"z=0:5"``; one that is not one is refused in the command's words before anything is asked.
+Each tool is asked to send the files back, never to write on the daemon's machine (``cam.route`` with ``inline``),
+which is why two options are not offered: ``pc design render --append`` carries on a video at an output path, and
+``pc design cam --materialize`` writes the part's own file, both on the daemon's side -- run the command for those.
+With a ``path`` -- a directory of the workspace, as ``-O`` is, created if need be -- the files are written there
+under the names ``pc`` writes them under, every name the daemon gives held to what a file may be called and every
+place to the workspace, again, before anything is written; a path that is a file, or lies under one, is refused
+before anything is asked. Without one, a PNG or a JPEG of at most 2048 pixels a side and 8 MB comes back as the
+image and an SVG as text; any other file, and a larger picture, asks for a path -- said, from what
+``output.formats`` lists of the type, before the daemon makes anything, as a type of the other verb is said to be
+the other tool's. A run that could not be made is named under ``failed``, and the result is then not ok. What file
 types a subject can be written as is the daemon's ``output.formats`` (through ``execute``): each type's name and
 what ``format`` takes for it, its nickname, the package whose script writes it, its verb, the extension written and
 the option groups it reads -- by name where the object's layers reach it, once per verb as those layers resolve

@@ -19,15 +19,15 @@ message rather than a round trip. The daemon checks the same things anyway: the
 editor extension does not come through this parser.
 """
 
-import math
-
 import rich_click as click
+
+from partcad_utils import option_values
 
 PANEL = "Cut"
 
 # The axes a section names; the twin of 'AXES' in 'partcad.shape_section', which
 # the client does not import.
-AXES = ("x", "y", "z")
+AXES = option_values.AXES
 
 HELP = (
     "Cut the object to a box before it is drawn, as AXIS=FROM:TO in millimetres in the frame of its root - "
@@ -37,38 +37,17 @@ HELP = (
 
 
 def parse_section(ctx, param, values):
-    """Read every '--section' into the mapping the daemon takes, or None when none was given."""
+    """Read every '--section' into the mapping the daemon takes, or None when none was given.
+
+    Read by 'partcad_utils.option_values', which the MCP server's tools read a
+    section with too.
+    """
     if not values:
         return None
-
-    def refuse(reason, given):
-        return click.BadParameter("%s: %s" % (reason, given), ctx=ctx, param=param)
-
-    section = {}
-    for value in values:
-        for item in value.split(","):
-            item = item.strip()
-            if not item:
-                continue
-            axis, equals, bounds = item.partition("=")
-            axis = axis.strip().lower()
-            if not equals or axis not in AXES:
-                raise refuse("expected AXIS=FROM:TO, the axis one of x, y and z", item)
-            low, colon, high = bounds.partition(":")
-            if not colon:
-                raise refuse("expected AXIS=FROM:TO, two numbers with a ':' between them", item)
-            try:
-                pair = [float(low), float(high)]
-            except ValueError:
-                raise refuse("expected AXIS=FROM:TO, two numbers with a ':' between them", item) from None
-            if not all(math.isfinite(bound) for bound in pair):
-                raise refuse("the bounds of a section are finite numbers", item)
-            if not pair[0] < pair[1]:
-                raise refuse("a section keeps what is between FROM and TO, so FROM is below TO", item)
-            if axis in section:
-                raise refuse("the axis %s is cut twice" % axis, item)
-            section[axis] = pair
-    return section or None
+    try:
+        return option_values.section(values)
+    except ValueError as e:
+        raise click.BadParameter(str(e), ctx=ctx, param=param) from None
 
 
 def cut_options(command):

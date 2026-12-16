@@ -266,6 +266,11 @@ neither the limit nor the conditions to make it pass unless the user asks.
 `pc --no-ansi qual test -f <analysis> :<part> 2>&1` runs every scenario as a
 check, which is what `/pc:qual-test` does.
 
+Through PartCAD's MCP server (`pc mcp`), `pc cae render` and `pc cae export` are the
+`cae_render` and `cae_export` tools, with the same options, and what a part's runs can be
+written as is `output.formats` with `subject: cae` (through `execute`) - which lists a video
+or a `vtu` only for a solver that hands over its values (`result: values`).
+
 ## 7. Show it in the IDE
 
 Where an IDE is watching, open the tab with your scenario selected; opening it

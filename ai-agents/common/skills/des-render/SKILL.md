@@ -19,6 +19,12 @@ Two commands do it:
 - **`pc adhoc render`** — a file that belongs to no package. PartCAD wraps it in
   a throwaway package, writes the picture, and deletes the package again.
 
+Through PartCAD's MCP server (`pc mcp`) the same command is the `design_render` tool:
+its parameters are the options below - `viewport_origin` as `[x, y, z]` or `"x,y,z"`, `turn`
+as one number or three, `section` as `{"z": [0, 5]}` or `"z=0:5"` - and with no `path` a PNG
+or a JPEG comes back as the picture. What an object can be rendered as is
+`output.formats` (through `execute`); a type of the export verb is `design_export`'s.
+
 ## 1. Work out which case you are in
 
 Do this before running anything. It is the same first step in `/pc:des-convert` and
