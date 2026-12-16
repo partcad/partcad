@@ -225,6 +225,64 @@ def test_text_is_not_promised_to_a_client_that_turned_the_drawing_off():
     assert [m.get("method") for m in messages if "method" in m] == ["log"]
 
 
+def _speak_and_work(session, params):
+    """A request that logs at every level, and runs a process with an action in it."""
+    say = session.emitter.emit
+    say("log", {"kind": "process_start", "op": "Inspect", "package": "//p", "item": "bracket"})
+    say("log", {"kind": "action_start", "op": "Render", "package": "//p", "item": "bracket"})
+    for levelno, levelname in ((logging.DEBUG, "DEBUG"), (logging.INFO, "INFO")):
+        say("log", {"kind": "log", "levelno": levelno, "levelname": levelname, "message": levelname.lower()})
+    for levelno, levelname in ((logging.WARNING, "WARNING"), (logging.ERROR, "ERROR")):
+        say("log", {"kind": "log", "levelno": levelno, "levelname": levelname, "message": levelname.lower()})
+    say("log", {"kind": "action_end", "op": "Render", "package": "//p", "item": "bracket"})
+    say("log", {"kind": "process_end", "op": "Inspect", "package": "//p", "item": "bracket"})
+    return {"said": True}
+
+
+def test_events_beside_the_drawing_are_the_progress_markers_and_the_warnings():
+    """What a client shows on its own besides the drawing: what is running, and what went wrong.
+
+    The VS Code extension draws the banners of the Digital Thread and its
+    notifications from these; the rest of the records are in the drawing, and
+    are not sent twice.
+    """
+    messages = _serve(
+        [
+            {"jsonrpc": "2.0", "id": 1, "method": "log.mode", "params": {"ansi": True, "text": True, "events": True}},
+            {"jsonrpc": "2.0", "id": 2, "method": "speak", "params": {}},
+        ],
+        _speak_and_work,
+    )
+    assert {"jsonrpc": "2.0", "id": 1, "result": {"ansi": True, "text": True, "events": True}} in messages
+
+    beside = [m["params"] for m in messages if m.get("method") == "log"]
+    assert [event["kind"] for event in beside] == [
+        "process_start",
+        "action_start",
+        "log",
+        "log",
+        "action_end",
+        "process_end",
+    ]
+    assert [event["levelname"] for event in beside if event["kind"] == "log"] == ["WARNING", "ERROR"]
+    # And the drawing still has every one of them, the info line included.
+    drawn = "".join(m["params"]["text"] for m in messages if m.get("method") == "terminal")
+    assert "info" in drawn and "warning" in drawn and "error" in drawn
+
+
+def test_events_are_not_promised_without_the_drawing():
+    """A connection that gets no drawing gets every structured event already: nothing to promise."""
+    messages = _serve(
+        [
+            {"jsonrpc": "2.0", "id": 1, "method": "log.mode", "params": {"ansi": False, "events": True}},
+            {"jsonrpc": "2.0", "id": 2, "method": "speak", "params": {}},
+        ],
+        _speak_and_work,
+    )
+    assert {"jsonrpc": "2.0", "id": 1, "result": {"ansi": False}} in messages
+    assert len([m for m in messages if m.get("method") == "log"]) == 8
+
+
 def test_the_mode_can_be_turned_back_off():
     messages = _serve(
         [

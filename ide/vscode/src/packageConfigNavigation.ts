@@ -24,10 +24,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { activity } from './common/activity';
+
 import { AssyReference, assyReferences, referencePattern } from './assyReferences';
 import { configReferences } from './configReferences';
 import { traceError } from './common/log/logging';
-import { notifyBriefly } from './common/notify';
 import { DEPENDENCIES_SECTION, SECTION_OF, Span, findDeclaration, isTemplated, sectionsOf } from './declarations';
 import {
     EDITABLE_SOURCES,
@@ -143,12 +144,12 @@ export async function goToDeclaration(row: RowLike, configOf: (pkg: string) => s
     }
     const file = configOf(where.pkg);
     if (file === undefined) {
-        void vscode.window.showWarningMessage(`PartCAD: it is not known where the partcad.yaml of ${where.pkg} is.`);
+        activity.warning(`It is not known where the partcad.yaml of ${where.pkg} is.`);
         return;
     }
     if (!fs.existsSync(file)) {
-        void vscode.window.showWarningMessage(
-            `PartCAD: ${file} is not on this machine (it is where the PartCAD daemon runs), so it cannot be opened here.`,
+        activity.warning(
+            `${file} is not on this machine (it is where the PartCAD daemon runs), so it cannot be opened here.`,
         );
         return;
     }
@@ -169,7 +170,7 @@ export async function goToDeclaration(row: RowLike, configOf: (pkg: string) => s
         editor.revealRange(new vscode.Range(at, at), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
     }
     if (found?.how !== 'declaration') {
-        void notifyBriefly(`PartCAD: ${notFound(where, found?.how)}`, 8000);
+        activity.info(notFound(where, found?.how));
     }
 }
 
@@ -365,9 +366,7 @@ export async function followObjectLink(host: LinkHost, link: ObjectLink): Promis
     }
     const current = await host.packageOfConfig(link.config);
     if (current === undefined) {
-        void vscode.window.showWarningMessage(
-            `PartCAD: no package PartCAD lists has ${link.config}, so what it names cannot be found.`,
-        );
+        activity.warning(`No package PartCAD lists has ${link.config}, so what it names cannot be found.`);
         return;
     }
     const [pkg, item] = resolveResourcePath(current, link.pattern);
@@ -377,7 +376,7 @@ export async function followObjectLink(host: LinkHost, link: ObjectLink): Promis
             ? await host.reveal(link.kind, '', pkg)
             : await host.reveal(link.kind, pkg, name);
     if (row === undefined) {
-        void vscode.window.showWarningMessage(
+        activity.warning(
             link.kind === ITEM_TYPE_PACKAGE
                 ? `PartCAD does not list the package ${pkg}.`
                 : `PartCAD does not list the ${link.kind} '${name}' in ${pkg}.`,
@@ -446,9 +445,7 @@ export interface LinkHost {
 function refusedWhileEditing(host: LinkHost): boolean {
     const editing = host.editing();
     if (editing !== undefined) {
-        void vscode.window.showWarningMessage(
-            `'${editing}' is still open in another application. Close it there first.`,
-        );
+        activity.warning(`'${editing}' is still open in another application. Close it there first.`);
     }
     return editing !== undefined;
 }
@@ -489,8 +486,8 @@ export async function followReference(host: LinkHost, reference: ReferenceLink):
     }
     const current = await host.packageOfFile(reference.file);
     if (current === undefined) {
-        void vscode.window.showWarningMessage(
-            `PartCAD: no package PartCAD lists has ${path.basename(reference.file)}, so '${reference.value}' cannot be found.`,
+        activity.warning(
+            `No package PartCAD lists has ${path.basename(reference.file)}, so '${reference.value}' cannot be found.`,
         );
         return;
     }
@@ -498,7 +495,7 @@ export async function followReference(host: LinkHost, reference: ReferenceLink):
     const name = item.split(';', 1)[0];
     const row = await host.reveal(reference.kind, pkg, name);
     if (row === undefined) {
-        void vscode.window.showWarningMessage(`PartCAD does not list the ${reference.kind} '${name}' in ${pkg}.`);
+        activity.warning(`PartCAD does not list the ${reference.kind} '${name}' in ${pkg}.`);
         return;
     }
     host.keepEditor();

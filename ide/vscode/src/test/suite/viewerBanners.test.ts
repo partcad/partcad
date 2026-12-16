@@ -3,35 +3,33 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The banners in the middle of the Digital Thread: work under way, said in one
-// place.
+// The banners in the middle of the Digital Thread: what PartCAD is doing, and
+// what went wrong, as the extension's one model holds it.
 //
-// A pane that waits puts a 'working' line where its answer will go, and the
-// banners say every such line that is on screen. These are the rules that make
-// that one place rather than a sixth: a line in a pane that is not on screen
-// says nothing, a line says it once however many panes wait for the same thing,
-// a banner goes when its line goes, and a banner stays put - its icon turning on
-// - while what its line says changes. The layer runs in the webview and this
-// suite in the extension host, so it is given the handful of DOM things it uses.
+// The host sends the model ('src/common/activity.ts'); this draws it: the
+// process on top, the longest-running actions under it, then the messages,
+// which are not modal - each has a '×', and goes when it expires. These are the
+// rules that keep it readable: the order, what each banner says, a banner kept
+// while its item is (so its icon goes on turning), and taken away with it. The
+// renderer runs in the webview and this suite in the extension host, so it is
+// given the handful of DOM things it uses.
 //
 
 import * as assert from 'assert';
 
 import {
-    BannerItem,
-    Banners,
-    CHECK_ICON,
+    ActivityBanners,
+    BannerSnapshot,
     ERROR_ICON,
     LOADING_ICON,
-    ModalBanners,
-    Notice,
+    LogMessage,
     WARNING_ICON,
     WORKING_CLASS,
-    bannerLines,
-    modalBanner,
-    noticeKey,
-    onScreen,
-    setNoticeSink,
+    actionMeta,
+    processMeta,
+    reportMessage,
+    setMessageSink,
+    workLabel,
 } from '../../webview/banners';
 import { placeholder, waitingLine, working } from '../../webview/dom';
 
@@ -122,10 +120,6 @@ class FakeElement {
         }
     }
 
-    public focus(): void {
-        fakeDocument.activeElement = this;
-    }
-
     /** Every element under this one with the class 'selector' names, in document order. */
     public querySelectorAll(selector: string): FakeElement[] {
         const className = selector.replace(/^\./, '');
@@ -141,35 +135,44 @@ class FakeElement {
     }
 }
 
-/** The document the banners are drawn into, as far as they read it: what makes elements, and what has the focus. */
-const fakeDocument: {
-    activeElement: FakeElement | null;
-    createElement: (tagName: string) => FakeElement;
-    createElementNS: (namespace: string, tagName: string) => FakeElement;
-} = {
-    activeElement: null,
+/** The document the banners are drawn into, as far as they read it. */
+const fakeDocument = {
     createElement: (tagName: string) => new FakeElement(tagName),
     createElementNS: (_namespace: string, tagName: string) => new FakeElement(tagName),
 };
 
-/** A body holding two panes, the second hidden, and the banner layer. */
-function page(): { body: FakeElement; first: FakeElement; second: FakeElement; layer: FakeElement } {
-    const body = new FakeElement('body');
-    body.root = true;
-    const first = body.appendChild(new FakeElement('div'));
-    const second = body.appendChild(new FakeElement('div'));
-    second.hidden = true;
-    const layer = body.appendChild(new FakeElement('div'));
-    return { body, first, second, layer };
-}
-
-/** What the banners say, in order: the text of each banner in the layer. */
+/** What each banner says, in order: its words, and after them what moves. */
 function said(layer: FakeElement): string[] {
-    return layer.children.map((banner) => banner.lastElementChild?.textContent ?? '');
+    return layer.children.map((banner) => banner.textContent);
 }
 
-function line(text: string): FakeElement {
-    return working(text) as unknown as FakeElement;
+/** A model with a process, two actions and one message, at a moment ten seconds into the process. */
+const START = 1_000_000;
+function snapshot(): BannerSnapshot {
+    return {
+        process: {
+            id: 'daemon:process',
+            op: 'Inspect',
+            target: '//pkg:bracket',
+            start: START,
+            running: 1,
+            total: 4,
+            percent: 75,
+        },
+        actions: [
+            { id: 'daemon:Render-//pkg:bracket', op: 'Render', target: '//pkg:bracket', start: START + 2000 },
+            { id: 'local:7', op: 'Load', target: '//pkg:bracket (2.30 MB)', start: START + 5000, percent: 45 },
+        ],
+        messages: [
+            {
+                id: 'message:3',
+                level: 'warning',
+                title: 'The result was not cut (x 0 to 5 mm)',
+                text: 'Nothing of the result lies inside this section',
+                expires: START + 20_000,
+            },
+        ],
+    };
 }
 
 suite('The banners in the middle of the Digital Thread', () => {
@@ -181,240 +184,136 @@ suite('The banners in the middle of the Digital Thread', () => {
         delete (globalThis as unknown as { document?: unknown }).document;
     });
 
-    test('work under way is a line of its own kind, and anything else a pane says is an ordinary one', () => {
+    test('a pane that waits keeps a working line, never drawn; anything else it says is an ordinary one', () => {
         const asking = working('Asking PartCAD…') as unknown as FakeElement;
         assert.strictEqual(asking.className, WORKING_CLASS);
         assert.strictEqual(asking.textContent, 'Asking PartCAD…');
-        // What a pane is handed to say while it waits: either, and each as it is.
         assert.strictEqual(waitingLine(asking as unknown as HTMLElement), asking as unknown as HTMLElement);
         const idle = waitingLine('Select this tab to render it.') as unknown as FakeElement;
         assert.strictEqual(idle.className, (placeholder('') as unknown as FakeElement).className);
         assert.strictEqual(idle.textContent, 'Select this tab to render it.');
     });
 
-    test('a line is on screen while it is in the document and nothing holding it is hidden', () => {
-        const { first, second } = page();
-        const shown = first.appendChild(line('Rendering…'));
-        const inHidden = second.appendChild(line('Asking PartCAD what this is made of…'));
-        const nested = first.appendChild(new FakeElement('div')).appendChild(line('Comparing…'));
-        const loose = line('Running the analysis…');
-
-        assert.strictEqual(onScreen(shown), true);
-        assert.strictEqual(onScreen(inHidden), false);
-        assert.strictEqual(onScreen(nested), true);
-        assert.strictEqual(onScreen(loose), false);
-
-        // A tab opened: its pane is no longer hidden, and its line is on screen.
-        second.hidden = false;
-        assert.strictEqual(onScreen(inHidden), true);
-        // Folded away inside a pane on screen is off screen too.
-        nested.parentElement!.hidden = true;
-        assert.strictEqual(onScreen(nested), false);
+    test('a process says its name, how far through its actions and how long; an action, its op in brackets', () => {
+        const model = snapshot();
+        assert.strictEqual(workLabel(model.process!, false), 'Inspect //pkg:bracket');
+        assert.strictEqual(processMeta(model.process!, START + 10_500), '75% (3 of 4) · 10s');
+        assert.strictEqual(workLabel(model.actions[0], true), '[Render] //pkg:bracket');
+        assert.strictEqual(actionMeta(model.actions[0], START + 10_500), '8s');
+        assert.strictEqual(actionMeta(model.actions[1], START + 10_500), '45% · 5s');
+        // Work of the extension's with nothing to name as a target is its op alone.
+        assert.strictEqual(
+            workLabel({ op: 'Converting bracket to STEP', target: '' }, true),
+            'Converting bracket to STEP',
+        );
+        assert.strictEqual(
+            processMeta({ ...model.process!, percent: undefined, total: 0, running: 0 }, START + 3000),
+            '3s',
+        );
     });
 
-    test('each line on screen, in document order, says what it says once, and an empty one nothing', () => {
-        const { first, second } = page();
-        const drawing = first.appendChild(line('Drawing the object again…'));
-        const materials = first.appendChild(line('Finding where each material is…'));
-        first.appendChild(line('Drawing the object again…'));
-        first.appendChild(line('   '));
-        second.appendChild(line('Asking PartCAD…'));
+    test('the process on top, the actions under it, the messages last; each with its icon', () => {
+        const layer = new FakeElement('div');
+        const banners = new ActivityBanners(
+            layer as unknown as HTMLElement,
+            () => undefined,
+            () => START + 10_500,
+        );
+        banners.show(snapshot());
 
-        assert.deepStrictEqual(bannerLines([...first.querySelectorAll('.working'), ...second.children]), [
-            drawing,
-            materials,
+        assert.deepStrictEqual(said(layer), [
+            'Inspect //pkg:bracket75% (3 of 4) · 10s',
+            '[Render] //pkg:bracket8s',
+            '[Load] //pkg:bracket (2.30 MB)45% · 5s',
+            'The result was not cut (x 0 to 5 mm)Nothing of the result lies inside this section×',
         ]);
-    });
+        assert.deepStrictEqual(
+            layer.children.map((banner) => banner.className),
+            [
+                'activity-banner process',
+                'activity-banner action',
+                'activity-banner action',
+                'activity-banner message warning',
+            ],
+        );
+        const iconOf = (banner: FakeElement) => banner.firstElementChild?.firstElementChild?.attributes.d;
+        assert.strictEqual(iconOf(layer.children[0]), LOADING_ICON);
+        assert.strictEqual(layer.children[0].firstElementChild?.attributes.class, 'activity-banner-icon spinning');
+        assert.strictEqual(iconOf(layer.children[3]), WARNING_ICON);
 
-    test('the layer draws a banner per line, with the turning icon, and takes it away with its line', () => {
-        const { body, first, second, layer } = page();
-        const banners = new Banners(layer as unknown as HTMLElement, body as unknown as HTMLElement);
-        const drawing = first.appendChild(line('Drawing the object again…'));
-        second.appendChild(line('Asking PartCAD how this is made…'));
-
-        banners.update();
-        assert.deepStrictEqual(said(layer), ['Drawing the object again…']);
-        const icon = layer.children[0].firstElementChild!;
-        assert.strictEqual(icon.attributes.class, 'progress-banner-icon');
-        assert.strictEqual(icon.firstElementChild?.attributes.d, LOADING_ICON);
-
-        // The other pane opened while it still waits: its banner joins, after.
-        second.hidden = false;
-        banners.update();
-        assert.deepStrictEqual(said(layer), ['Drawing the object again…', 'Asking PartCAD how this is made…']);
-
-        // The answer drawn over the line: its banner goes, and only it.
-        drawing.remove();
-        banners.update();
-        assert.deepStrictEqual(said(layer), ['Asking PartCAD how this is made…']);
-
-        second.textContent = '';
-        banners.update();
+        banners.show({ actions: [], messages: [] });
         assert.deepStrictEqual(said(layer), []);
     });
 
-    test('a banner stays itself while its line says more, so that its icon goes on turning', () => {
-        const { body, first, layer } = page();
-        const banners = new Banners(layer as unknown as HTMLElement, body as unknown as HTMLElement);
-        const loading = first.appendChild(line('Loading the model (2.30 MB): 0%…'));
-        banners.update();
-        const banner = layer.children[0];
-
-        loading.textContent = 'Loading the model (2.30 MB): 45%…';
-        first.insertBefore(line('Finding where each material is…'), loading);
-        banners.update();
-
-        assert.deepStrictEqual(said(layer), ['Finding where each material is…', 'Loading the model (2.30 MB): 45%…']);
-        assert.strictEqual(layer.children[1], banner);
-    });
-
-    test('an error or a refusal is said modally: the panel blocked, OK focused, and given back once OK is pressed', async () => {
-        const body = new FakeElement('body');
-        body.root = true;
-        const panel = body.appendChild(new FakeElement('div'));
-        const field = panel.appendChild(new FakeElement('input'));
-        const dialog = body.appendChild(new FakeElement('div'));
-        const backdrop = body.appendChild(new FakeElement('div'));
-        backdrop.hidden = true;
-        const stack = body.appendChild(new FakeElement('div'));
-        const layer = stack.appendChild(new FakeElement('div'));
-        const modal = new ModalBanners(
+    test('a banner stays itself while its item does - its icon goes on turning - and goes with it', () => {
+        const layer = new FakeElement('div');
+        let now = START + 10_500;
+        const banners = new ActivityBanners(
             layer as unknown as HTMLElement,
-            backdrop as unknown as HTMLElement,
-            body as unknown as HTMLElement,
-            [stack as unknown as HTMLElement],
+            () => undefined,
+            () => now,
         );
-        field.focus();
-        let closed = false;
+        banners.show(snapshot());
+        const [process, render, load] = layer.children;
 
-        const shown = modal.show({ title: 'The settings were not saved', text: 'PartCAD is not connected.' });
-        void shown.then(() => (closed = true));
+        // Further on: the load is at 60%, the render is done, an error has arrived.
+        now = START + 12_500;
+        const later = snapshot();
+        later.actions = [{ ...later.actions[1], percent: 60 }];
+        later.messages = [
+            ...later.messages,
+            { id: 'message:4', level: 'error', text: 'PartCAD is not connected.', expires: START + 22_000 },
+        ];
+        banners.show(later);
 
-        // Blocked: the backdrop takes the pointer, and everything but the banners is inert.
-        assert.strictEqual(modal.blocking, true);
-        assert.strictEqual(backdrop.hidden, false);
-        assert.deepStrictEqual([panel.inert, dialog.inert, stack.inert], [true, true, false]);
-        const banner = layer.children[0];
-        assert.strictEqual(banner.className, 'modal-banner error');
-        assert.strictEqual(banner.attributes.role, 'alertdialog');
-        assert.strictEqual(banner.firstElementChild?.firstElementChild?.attributes.d, ERROR_ICON);
-        assert.strictEqual(banner.textContent, 'The settings were not savedPartCAD is not connected.OK');
-        const ok = banner.lastElementChild!;
-        assert.strictEqual(fakeDocument.activeElement, ok);
-
-        // The same words again are said once; a refusal has the warning icon, and waits its turn.
-        void modal.show({ title: 'The settings were not saved', text: 'PartCAD is not connected.' });
-        void modal.show({ text: 'Nothing of the result lies inside this section', tone: 'refusal' });
-        assert.strictEqual(layer.children.length, 2);
-        assert.strictEqual(layer.children[1].className, 'modal-banner refusal');
-        assert.strictEqual(layer.children[1].firstElementChild?.firstElementChild?.attributes.d, WARNING_ICON);
-        assert.strictEqual(fakeDocument.activeElement, ok);
-
-        // Tab goes round the OKs, and no key gets past the banners to the panel's own handlers.
-        let reached = 0;
-        body.addEventListener('keydown', () => (reached += 1));
-        let prevented = false;
-        ok.dispatch('keydown', { key: 'Tab', shiftKey: false, preventDefault: () => (prevented = true) } as never);
-        assert.strictEqual(fakeDocument.activeElement, layer.children[1].lastElementChild);
-        assert.strictEqual(prevented, true);
-        ok.dispatch('keydown', { key: 'Escape', preventDefault: () => undefined } as never);
-        assert.strictEqual(reached, 0);
-        assert.strictEqual(layer.children.length, 2);
-
-        // OK: that banner goes; the block lasts while the other is up, and goes with it.
-        ok.dispatch('click');
-        await shown;
-        assert.strictEqual(closed, true);
-        assert.strictEqual(layer.children.length, 1);
-        assert.strictEqual(panel.inert, true);
-        layer.children[0].lastElementChild!.dispatch('click');
-        assert.strictEqual(modal.blocking, false);
-        assert.strictEqual(backdrop.hidden, true);
-        assert.deepStrictEqual([panel.inert, dialog.inert], [false, false]);
-        assert.strictEqual(fakeDocument.activeElement, field);
+        assert.strictEqual(layer.children[0], process);
+        assert.strictEqual(layer.children[1], load);
+        assert.ok(!layer.children.includes(render));
+        assert.deepStrictEqual(said(layer).slice(0, 2), [
+            'Inspect //pkg:bracket75% (3 of 4) · 12s',
+            '[Load] //pkg:bracket (2.30 MB)60% · 7s',
+        ]);
+        assert.strictEqual(layer.children[3].className, 'activity-banner message error');
+        assert.strictEqual(layer.children[3].firstElementChild?.firstElementChild?.attributes.d, ERROR_ICON);
+        assert.strictEqual(layer.children[3].attributes.role, 'alert');
+        banners.show({ actions: [], messages: [] });
     });
 
-    test('a notice goes where it is sent, and nowhere before anything says where', async () => {
-        await modalBanner({ text: 'dropped' });
-        const told: Notice[] = [];
-        const before = setNoticeSink((notice) => {
-            told.push(notice);
-            return Promise.resolve();
+    test("a message's '×' tells the host which one to take away; nothing is modal", () => {
+        const layer = new FakeElement('div');
+        const dismissed: string[] = [];
+        const banners = new ActivityBanners(layer as unknown as HTMLElement, (id) => dismissed.push(id));
+        banners.show({
+            actions: [],
+            messages: [
+                {
+                    id: 'message:9',
+                    level: 'warning',
+                    title: 'The revision was not made',
+                    text: 'Checks failed',
+                    details: ['✗ lint: bad', '✓ //:bracket: passed'],
+                    expires: START,
+                },
+            ],
         });
+        const banner = layer.children[0];
+        assert.strictEqual(
+            banner.textContent,
+            'The revision was not madeChecks failed✗ lint: bad✓ //:bracket: passed×',
+        );
+        banner.lastElementChild!.dispatch('click');
+        assert.deepStrictEqual(dismissed, ['message:9']);
+    });
+
+    test('a message a tab reports goes where it is sent, and nowhere before anything says where', () => {
+        reportMessage({ level: 'error', text: 'dropped' });
+        const told: LogMessage[] = [];
+        const before = setMessageSink((message) => told.push(message));
         try {
-            await modalBanner({ title: 'Nothing was staged', text: 'git failed' });
+            reportMessage({ level: 'error', title: 'Nothing was staged', text: 'git failed' });
         } finally {
-            setNoticeSink(before);
+            setMessageSink(before);
         }
-        assert.deepStrictEqual(told, [{ title: 'Nothing was staged', text: 'git failed' }]);
-        assert.notStrictEqual(noticeKey({ text: 'a' }), noticeKey({ text: 'a', tone: 'refusal' }));
-        assert.strictEqual(noticeKey({ text: 'a' }), noticeKey({ text: 'a', tone: 'error' }));
-    });
-
-    test('the host is told each banner it does not say itself, by an id that lasts as long as its line', () => {
-        const { body, first, layer } = page();
-        const told: BannerItem[][] = [];
-        const banners = new Banners(layer as unknown as HTMLElement, body as unknown as HTMLElement, (items) =>
-            told.push(items),
-        );
-        const loading = first.appendChild(line('Loading the model (2.30 MB): 0%…'));
-        const inspecting = body.appendChild(line('bracket: Inspecting the part…'));
-        inspecting.dataset.notified = 'host';
-        banners.update();
-        // Both drawn; only the panel's own told, since the host says the other in its own notification.
-        assert.deepStrictEqual(said(layer), ['Loading the model (2.30 MB): 0%…', 'bracket: Inspecting the part…']);
-        assert.strictEqual(told.length, 1);
-        assert.strictEqual(told[0].length, 1);
-        const id = told[0][0].id;
-        assert.deepStrictEqual(told[0], [{ id, text: 'Loading the model (2.30 MB): 0%…' }]);
-
-        // Nothing changed: nothing told. Its words changed: told, under the same id.
-        banners.update();
-        assert.strictEqual(told.length, 1);
-        loading.textContent = 'Loading the model (2.30 MB): 45%…';
-        banners.update();
-        assert.deepStrictEqual(told[1], [{ id, text: 'Loading the model (2.30 MB): 45%…' }]);
-
-        // Another line is another id; a line gone is gone from what is told.
-        const materials = first.appendChild(line('Finding where each material is…'));
-        banners.update();
-        assert.strictEqual(told[2].length, 2);
-        assert.notStrictEqual(told[2][1].id, id);
-        materials.remove();
-        loading.remove();
-        banners.update();
-        assert.deepStrictEqual(told[3], []);
-    });
-
-    test('a confirmation is a banner with a check that does not turn', () => {
-        const { body, layer } = page();
-        const banners = new Banners(layer as unknown as HTMLElement, body as unknown as HTMLElement);
-        const saved = body.appendChild(line('Saved /work/bracket.svg'));
-        saved.dataset.notified = 'host';
-        saved.dataset.icon = 'check';
-        banners.update();
-        assert.strictEqual(layer.children[0].className, 'progress-banner done');
-        assert.strictEqual(layer.children[0].firstElementChild?.firstElementChild?.attributes.d, CHECK_ICON);
-    });
-
-    test('a modal banner is told to the host to notify, unless the host said it already', () => {
-        const body = new FakeElement('body');
-        body.root = true;
-        const backdrop = body.appendChild(new FakeElement('div'));
-        const stack = body.appendChild(new FakeElement('div'));
-        const layer = stack.appendChild(new FakeElement('div'));
-        const shown: Notice[] = [];
-        const modal = new ModalBanners(
-            layer as unknown as HTMLElement,
-            backdrop as unknown as HTMLElement,
-            body as unknown as HTMLElement,
-            [stack as unknown as HTMLElement],
-            (notice) => shown.push(notice),
-        );
-        void modal.show({ title: 'Nothing was staged', text: 'git failed' });
-        void modal.show({ title: 'Nothing was staged', text: 'git failed' });
-        void modal.show({ text: 'Not a file of this package', tone: 'refusal' }, true);
-        assert.strictEqual(layer.children.length, 2);
-        assert.deepStrictEqual(shown, [{ title: 'Nothing was staged', text: 'git failed' }]);
+        assert.deepStrictEqual(told, [{ level: 'error', title: 'Nothing was staged', text: 'git failed' }]);
     });
 });

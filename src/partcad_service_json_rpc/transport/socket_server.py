@@ -44,7 +44,14 @@ from partcad_utils.workspace import LIVENESS_METHOD
 
 from ..config_restart import GRACE_SECONDS, SETTINGS_METHOD, Connections, settings_differ
 from ..core.cancellation import CANCEL_METHOD
-from ..core.events import TERMINAL, TERMINAL_TEXT, log_mode_result, terminal_params
+from ..core.events import (
+    EVENTS,
+    TERMINAL,
+    TERMINAL_TEXT,
+    forwarded_beside_drawing,
+    log_mode_result,
+    terminal_params,
+)
 from ..rpc.dispatcher import INVALID_PARAMS, Dispatcher, Handler
 from .dispatch import Dispatch, Job, Requests
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT, SocketWriter
@@ -190,6 +197,9 @@ class SocketServer:
         # Whether this client reads the drawing as text rather than base64
         # (see `events.terminal_params`); said with `log.mode`.
         as_text = [False]
+        # Whether it wants the progress markers and the warnings beside the
+        # drawing (see `events.EVENTS`); said with `log.mode` too.
+        beside = [False]
 
         def send(event, payload):
             try:
@@ -208,8 +218,11 @@ class SocketServer:
             if rendering is not None and event == "log":
                 # Rendered instead of forwarded. The renderer writes through
                 # `send` itself -- from the dispatch thread and from its own
-                # ticking thread -- so nothing is emitted here.
+                # ticking thread -- so nothing is emitted here; but what the
+                # client asked to have beside the drawing goes as it is too.
                 rendering.handle(payload)
+                if beside[0] and forwarded_beside_drawing(payload):
+                    send(event, payload)
                 return
             send(event, payload)
 
@@ -276,6 +289,7 @@ class SocketServer:
                         continue
                     wants_ansi = bool((params or {}).get("ansi"))
                     as_text[0] = bool((params or {}).get(TERMINAL_TEXT))
+                    beside[0] = bool((params or {}).get(EVENTS))
                     if wants_ansi and renderer[0] is None:
                         start_rendering()
                     elif not wants_ansi and renderer[0] is not None:
@@ -288,7 +302,7 @@ class SocketServer:
                                 {
                                     "jsonrpc": "2.0",
                                     "id": request["id"],
-                                    "result": log_mode_result(renderer[0] is not None, as_text[0]),
+                                    "result": log_mode_result(renderer[0] is not None, as_text[0], beside[0]),
                                 },
                             )
                     continue

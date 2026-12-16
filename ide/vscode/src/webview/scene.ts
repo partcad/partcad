@@ -23,8 +23,8 @@
 //     hemisphere white here rather than green - see below);
 //   * MeshPhongMaterial (double-sided here: a sketch is one face, and Part.js
 //     never has to draw one);
-//   * a readout of the model size and progress while it loads - said here by a
-//     banner, as everything the panel waits for is ('banners.ts').
+//   * a readout of the model size and progress while it loads - said here as an
+//     action of the extension's, with its percentage ('common/activity.ts').
 //
 // Two deliberate departures from Part.js, both forced by the webview: React and
 // react-three-fiber are not used (a lot of bundle for one canvas), and the
@@ -99,7 +99,7 @@ import { el, empty, working } from './dom';
 import { applyFinish, setFinishShown } from './finish';
 import { FROM_GLTF, MM_TO_M, TO_GLTF, placement, transformed } from './frames';
 import { GeometryCache, geometryCache } from './geometryCache';
-import { geometryMissing, reportError } from './host';
+import { geometryMissing, reportError, reportProgress } from './host';
 import { MaterialCluster, ShowMessage, ShowNode, TopologyFeature } from './messages';
 import { LABEL_DEFAULTS, LabelChoices } from './labels';
 import { LOOK_CHANGED, Look, SceneLight, SceneLook, linearOf, sceneLookOf } from './look';
@@ -156,29 +156,42 @@ const container = document.getElementById('viewer') as HTMLDivElement;
 const overlay = document.getElementById('overlay') as HTMLDivElement;
 
 /**
- * How much of a show's geometry is in, while it loads: a 'working' line in the
- * stage's container, which moves with the stage between the 3D and CAM panes,
- * and which a banner says while that pane is on screen ('banners.ts'). The
- * overlay is left to what is not under way: that nothing is shown yet, or that
- * the geometry could not be read.
+ * How much of a show's geometry is in, while it loads. Said to the host as work
+ * of this renderer's own - an action, with how far through it is - which shows
+ * it as every other action is: a banner over this panel, or a notification while
+ * the panel is off screen ('src/common/activity.ts'). And kept as a 'working'
+ * line in the stage's container, never drawn, for what reads the page (see
+ * 'working' in 'dom.ts'). The overlay is left to what is not under way: that
+ * nothing is shown yet, or that the geometry could not be read.
  */
 const loadingLine = working('');
 
+/** The id the host knows this renderer's loading by. */
+const LOADING_ID = 'model';
+
+/** What is loading, as the action says it: its object, and how big it is. */
+let loadingTarget = '';
+
 /** Say how far the geometry has loaded, or (undefined) that it is not loading any more. */
-function sayLoading(text: string | undefined): void {
-    if (text === undefined) {
-        loadingLine.remove();
+function sayLoading(percent: number | undefined, total = 0): void {
+    if (percent === undefined) {
+        if (loadingLine.parentElement !== null) {
+            loadingLine.remove();
+            reportProgress({ id: LOADING_ID, op: 'Load', target: loadingTarget, done: true });
+        }
         return;
     }
+    const text = loadingText(total, percent);
     if (loadingLine.textContent !== text) {
         loadingLine.textContent = text;
+        reportProgress({ id: LOADING_ID, op: 'Load', target: loadingTarget, percent });
     }
     if (loadingLine.parentElement !== container) {
         container.appendChild(loadingLine);
     }
 }
 
-/** What the banner says of a show's geometry as it loads: how big it is, and how much of it is in. */
+/** What the page says of a show's geometry as it loads: how big it is, and how much of it is in. */
 function loadingText(total: number, percent: number): string {
     return `Loading the model (${(total / 1048576.0).toFixed(2)} MB): ${percent}%…`;
 }
@@ -2262,7 +2275,7 @@ class Geometry {
             }
             bytes += entry.size ?? 0;
             const percent = total > 0 ? Math.round((bytes / total) * 100) : 100;
-            sayLoading(loadingText(total, percent));
+            sayLoading(percent, total);
         }
         if (missing.length > 0) {
             // Named, not sent, and not here: the host thought this renderer held
@@ -2535,7 +2548,8 @@ async function drawShow(message: ShowMessage): Promise<void> {
 
     const total = totalSize(object);
     overlay.style.display = 'none';
-    sayLoading(loadingText(total, 0));
+    loadingTarget = `${message.package ?? ''}:${message.name ?? ''} (${(total / 1048576.0).toFixed(2)} MB)`;
+    sayLoading(0, total);
 
     drawnBy.clear();
     flickering = undefined;

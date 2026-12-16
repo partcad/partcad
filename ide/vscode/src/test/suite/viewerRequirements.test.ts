@@ -17,7 +17,7 @@
 
 import * as assert from 'assert';
 
-import { Notice, setNoticeSink } from '../../webview/banners';
+import { LogMessage, setMessageSink } from '../../webview/banners';
 import { RequirementCheck, RequirementEdit, RequirementsData } from '../../webview/messages';
 import {
     LLM_HINT,
@@ -660,20 +660,23 @@ suite('The Requirements tab', () => {
             { op: 'add', requirement: 'physics', name: 'mass', text: true, replace: true, value: '>1' },
         ]);
 
-        // Said in a modal banner over the form, which keeps what was typed.
-        const notices: Notice[] = [];
-        const before = setNoticeSink((notice) => {
-            notices.push(notice);
-            return Promise.resolve();
+        // Said as an error, over the form, which keeps what was typed.
+        const notices: LogMessage[] = [];
+        const before = setMessageSink((message) => {
+            notices.push(message);
         });
         try {
             view.editFailed("The requirements would not read: mass: '>heavy'");
         } finally {
-            setNoticeSink(before);
+            setMessageSink(before);
         }
         assert.strictEqual(find(root, 'requirements-form').length, 1);
         assert.deepStrictEqual(notices, [
-            { title: 'The requirement was not changed', text: "The requirements would not read: mass: '>heavy'" },
+            {
+                level: 'error',
+                title: 'The requirement was not changed',
+                text: "The requirements would not read: mass: '>heavy'",
+            },
         ]);
         assert.deepStrictEqual(find(root, 'error'), []);
     });

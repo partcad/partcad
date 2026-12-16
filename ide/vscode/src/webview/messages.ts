@@ -13,7 +13,7 @@
 // anyway. So the renderer asks ('fetchTab') and the host answers ('tabData').
 //
 
-import type { BannerItem, Notice } from './banners';
+import type { BannerSnapshot, LogMessage } from './banners';
 import type { LookSettings } from './look';
 import type { SpaceMouseSettings } from './spacemouse';
 
@@ -765,60 +765,44 @@ export interface CommentsAnswerMessage {
 }
 
 /**
- * Host to renderer: an action taken in the panel - a rendered file saved, a
- * link followed, another object shown, a Build vs Buy choice kept - failed, or
- * was refused, on the host's side. Said as the panel's own failures are, in a
- * modal banner that blocks the panel until OK ('ModalBanners' in 'banners.ts').
+ * Host to renderer: what PartCAD is doing and what went wrong, as the extension's
+ * one model holds it ('src/common/activity.ts'): drawn as the banners in the
+ * middle of the panel ('ActivityBanners' in 'banners.ts').
  */
-export interface NoticeMessage {
-    type: 'notice';
-    notice: Notice;
-    /** Said in a notification by the host already, so not to be told back ('noticeShown'). */
-    notified?: boolean;
+export interface ActivityMessage {
+    type: 'activity';
+    snapshot: BannerSnapshot;
 }
 
 /**
- * Host to renderer: the host is waiting on the panel's behalf - an object being
- * inspected, a Save, a new revision - and says so in a notification: the panel
- * says it in a banner too, until 'workingDone' names the same 'id'. A 'done'
- * one is a confirmation ("Saved ..."), with a check rather than a turning icon,
- * which the host takes away after a few seconds.
+ * Renderer to host: work this renderer does itself, for the model - reading a
+ * model into the 3D view - by an 'id' of its own: how far through it is, until
+ * 'done'.
  */
-export interface WorkingMessage {
-    type: 'working';
-    id: number;
-    text: string;
+export interface ProgressMessage {
+    type: 'progress';
+    id: string;
+    op: string;
+    target: string;
+    percent?: number;
     done?: boolean;
 }
 
-/** Host to renderer: what 'WorkingMessage' said with this 'id' is over. */
-export interface WorkingDoneMessage {
-    type: 'workingDone';
-    id: number;
+/** Renderer to host: an action taken in the panel failed or was refused ('reportMessage' in 'banners.ts'). */
+export interface ReportMessage {
+    type: 'message';
+    message: LogMessage;
 }
 
-/**
- * Renderer to host: the banners the panel draws now that the host does not say
- * already, each by an id that lasts as long as it does - the host keeps a
- * progress notification up for each, saying the same, until it goes
- * ('Banners' in 'banners.ts').
- */
-export interface BannersMessage {
-    type: 'banners';
-    banners: BannerItem[];
-}
-
-/** Renderer to host: a modal banner was put up; the host says the same in an error or a warning notification. */
-export interface NoticeShownMessage {
-    type: 'noticeShown';
-    notice: Notice;
+/** Renderer to host: a message's '×' was pressed. */
+export interface DismissMessage {
+    type: 'dismissMessage';
+    id: string;
 }
 
 export type HostMessage =
     | StateRequestMessage
-    | NoticeMessage
-    | WorkingMessage
-    | WorkingDoneMessage
+    | ActivityMessage
     | SectionShownMessage
     | CamSavedMessage
     | RequirementEditedMessage

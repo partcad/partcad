@@ -75,10 +75,13 @@ TypeScript, and a second implementation of that footer is a second thing to keep
 runs it -- `partcad_utils.logging_ansi_render.AnsiEventRenderer`, one instance per connection -- and sends what
 it drew.
 
-`JsonRpcBackend` asks for that with `log.mode {"ansi": true, "text": true}` as soon as it connects. The service
-then sends `?/partcad/terminal` (written into the pty verbatim) **instead of** `?/partcad/log`, not as well as:
-the two carry the same information. The `?/partcad/log` handler stays as the fallback for a service too old to
-answer `log.mode`, and `rendersLogs` says which of the two is live. Each piece of the drawing arrives as a JSON
+`JsonRpcBackend` asks for that with `log.mode {"ansi": true, "text": true, "events": true}` as soon as it
+connects. The service then sends `?/partcad/terminal` (written into the pty verbatim) **instead of** the plain
+records on `?/partcad/log`, not as well as: the two carry the same information. What it still sends on
+`?/partcad/log` is what the drawing cannot give back -- the process and action markers and the records of WARNING
+or worse (`events`) -- which go into the activity model (see "Work under way, and what came of it" below) and are
+not printed. The handler printing every record stays as the fallback for a service too old to answer
+`log.mode`, and `rendersLogs` says which of the two is live. Each piece of the drawing arrives as a JSON
 string under `text`; a service from before `"text"` ignores it and sends the base64 of its UTF-8 under `line`
 instead, which is also what the service still sends an extension that did not ask, so `terminalText` reads both
 and the extension and the service can be updated in either order.
@@ -456,9 +459,8 @@ one request the sliders always used (`showSection` -> `partcad.showSection` -> `
 makes is drawn as what it makes (its hidden faces left out) -- at the box's level for a cut or molded part, and at
 the preview's for a print, every face of which is flat -- is `partcad.cam_view.representation`'s to decide: nothing
 here knows what a print is. While a drawing is out the body
-carries `busy` (a progress cursor everywhere) and a banner over the view says what is being drawn, with a notification
-saying the same (see "Work under way" below), and an error is said in a modal banner, which blocks the panel until OK,
-and in an error notification. The box starts as the first show of an object says, so a PartCAD that does
+carries `busy` (a progress cursor everywhere), the daemon's `Inspect` process says what is being drawn (see "Work
+under way, and what came of it" below), and an error is said as an error message of the same model. The box starts as the first show of an object says, so a PartCAD that does
 not send `extraDetails` leaves it disabled; it is kept, like the section, across shows of the same object.
 
 **The CAM tab is the 3D view of what a part's machine makes** (`cam.ts`, `CamView`; `docs/source/digital_thread/lifecycle/design_cam.rst`).
@@ -772,80 +774,83 @@ Geometry reaches the viewer already tessellated: `partcad` renders to binary glT
 as it is, so the extension never needs a CAD library. It used to hand live OCP objects to the third-party
 `OCP CAD Viewer` extension, which is why that dependency is gone.
 
-## Work under way, and what came of it: a banner in the Digital Thread, and a notification
+## Work under way, and what came of it: one model, in the logging layer's terms
 
-**What the extension shows of work under way, and of an action that failed, is said in two places and no others**,
-besides the optional `PartCAD` terminal view: the banners in the middle of the Digital Thread, and a notification --
-**both, for everything about the Digital Thread**, because whoever has gone to another editor no longer sees the
-panel. A muted line in the middle of a pane, a note under the sliders or under the tree, a readout over the canvas, a
-button relabelled "Staging…", a message in the status bar were each a place of its own, in a style of its own, and
-somebody watching the others missed it.
+**What PartCAD is doing and what went wrong is one model, `src/common/activity.ts`, in the terms of PartCAD's own
+logging layer** (`partcad_utils.logging`): the *process* -- one at a time, never nested ("Inspect //pkg:bracket") --
+the *actions* running inside it ("Render //pkg:bracket"), and messages at the logging levels, ERROR and WARNING
+(and INFO for what is said to the user on purpose). It is what the `PartCAD` terminal view's footer shows, kept for
+the rest of the editor, and it has three sources:
 
-- **What the Digital Thread waits for in order to draw is a banner, and a progress notification as long as the
-  banner is up** (`src/webview/banners.ts`, `src/viewer/bannerNotices.ts`): a show's geometry loading, a tab's data
-  asked for, a section cut or the object drawn again, an analysis, a simulation or the checks running, the comments
-  read, which face a click landed on. A pane that waits puts a `working` line (`src/webview/dom.ts`) where its answer
-  will go, and draws nothing there itself -- `.working` is never displayed. One `Banners` layer watches the document
-  (a `MutationObserver`: lines added and removed, their text, any `hidden`) and draws a banner for each working line
-  that is on screen, in document order, stacked in the middle of the panel, each with VS Code's turning `loading`
-  codicon (inlined as an SVG path: the panel loads nothing it does not carry). So the banner goes when the pane draws
-  its answer over the line, without anybody clearing it; a pane that is not on screen shows none -- which keeps every
-  show's questions about tabs nobody opened out of the middle of the 3D view -- and shows it once its tab is opened
-  while it still waits; two panes waiting for the same words say them once; and a line whose text changes (`45%` of
-  a model, then `46%`) keeps its banner, so the icon goes on turning. A banner fades in after a fifth of a second, so
-  that an answer that comes straight back flashes nothing, and the pointer goes through it. A working line inside
-  something that folds away is one that goes with it: the view panel keeps a cut's line beside its body rather than
-  in it (`ViewPanel.sectionWorking`), and the label boxes keep theirs beside the note that hides when it has nothing
-  to say. **A new wait is `working('...')`, put where the answer goes** -- never a `placeholder` with an ellipsis,
-  which is for what a pane says when it is *not* waiting ("Select this tab to...", "Nothing to show."). A view's
-  `setBusy` takes either (`Waiting`), and the line stays readable in the pane's DOM, which is what `pc ide state`, the
-  tests and `tests/ide`'s probe read.
+- **the daemon**, through the structured events it forwards beside the terminal drawing
+  (`log.mode {"events": true}`): every process and action marker, and every record of WARNING or worse;
+- **the daemon's explicit `?/partcad/error|warn|info` events**, which used to be popups;
+- **the extension itself**: `activity.process(...)` / `activity.action(...)` for work the daemon does not log --
+  downloading or updating PartCAD (`provision.ts`, with each stage it reports an action: `activity.stages`), a
+  conversion, a CAM Save, a requirement or a comment written, the 3D view reading a model (the webview reports
+  that with a percentage: `{type: 'progress'}`) -- and `activity.error/warning/info(...)` for every message the
+  extension has for the user that asks nothing of them. Work the daemon already logs as a process -- an
+  inspection, an export, a drawing again, every Operations change (`Stage`, `Revision` with its `Lint` and `Qual`
+  actions, `AddDep`, ...) -- is not said again by the extension.
 
-  The layer tells the host which banners it draws (`{type: 'banners'}`), each by an id that lasts as long as its
-  line, whenever that changes; `BannerNotices` keeps a progress notification up for each -- titled PartCAD, with the
-  banner's words as its message, brought up to date as they change -- and takes it down when the banner goes, or the
-  panel does, or its webview starts again (`ready`). A banner up for less than `BANNER_NOTICE_DELAY_MS` is never
-  notified, as it is never drawn. The panel being hidden behind another editor changes nothing in its document, so
-  the notifications stay for exactly as long as the work does.
-- **What the user started is a progress notification, and a banner while it runs**: inspecting an object from the
-  Explorer (the inspector's notification, with `PartcadInspector.onWorking`), and every change asked for in the panel
-  -- the CAM tab's Save, a requirement written or removed, a comment written, staging, a new revision (which says the
-  lint and the tests come first, `opsDoing`), a dependency declared, removed or updated -- through
-  `PartcadViewer.withPanelProgress`. The host says those itself, so it puts each in the panel as a line marked
-  `data-notified` (`PartcadViewer.working`, `{type: 'working'}`/`{type: 'workingDone'}`, outside every pane so it is
-  on screen whichever tab is), which the layer draws and does not tell back; a webview that starts again is sent them
-  again. The panel's controls only wait meanwhile, with no word of their own. Something an action in the panel says
-  once -- a rendered file saved, text copied for an agent -- is `PartcadViewer.confirm`: `notifyBriefly`
-  (`src/common/notify.ts`), a notification that goes by itself after a few seconds (VS Code has no information
-  message with a timeout, so it is a progress notification whose task is a wait, with its bar full), and a banner
-  with a still `check` codicon for as long. What has nothing to do with the panel -- exporting, converting,
-  downloading or updating PartCAD, a declaration not found from the editor -- is a notification alone: there is no
-  banner to put it in.
-- **What an action taken in the panel came to, when it failed or was refused, is a modal banner and an error
-  notification** (`ModalBanners` in `src/webview/banners.ts`): above the banners of work under way, VS Code's
-  `error` codicon for a failure or its `warning` one for what PartCAD would not do as asked (`tone: 'refusal'`, and a
-  warning notification), a title saying what was not done, the reason, optional detail lines, and **OK**. While one
-  is up a backdrop takes the pointer, every other child of the body is `inert`, no key gets past the banners to the
-  panel's own handlers, Tab goes round the OKs, the focus is put back on OK if a click takes it away (while the page
-  has the focus), and Escape does nothing: the panel is blocked until OK is pressed, and the focus then goes back
-  where it was. The same notice twice is said once, in both places. A tab says one with `modalBanner({...})`, a sink
-  `viewer.ts` points at the panel's `ModalBanners` (`setNoticeSink`, which a test points at a recorder), which tells
-  the host (`{type: 'noticeShown'}`) to say it in a notification too (`noticeWords`: one line, details after it). The
-  host says one with `PartcadViewer.tell`, which notifies and posts `{type: 'notice', notified: true}`, so the panel
-  does not tell it back; with no panel, the notification alone. The actions are every change listed above -- the CAM
-  Save, a requirement written or removed, a comment written, staging, a new revision (`revisionNotice`: the reason,
-  what to tick, and the checks when they failed; the form keeps only the box to tick), a dependency declared, removed
-  or updated, a form sent with something missing -- and a section let go, the Extra details box or a CAM setting
-  tried (the object not drawn again, or an analysis's result not cut, said once per cut: `toldCuts`), a click that
-  found no face or edge, files that could not be attached, the comment dialog refusing to close while it posts, a
-  rendered file not saved, a link or a file that cannot be opened here, another object that could not be shown, a
-  Build vs Buy choice not kept. None of them is said in the tab or under the sliders as well. What a *tab* shows of
-  an object is not an action's: a list that could not be had, or an analysis, a simulation or a check that failed, is
-  the tab's answer and stays in the tab.
+**Two presenters read it, and only one at a time, by whether the Digital Thread is on screen**
+(`PartcadViewer.threadVisible`, which `onDidChangeViewState` keeps current):
 
-What came of an action that worked and says more than "done" -- what a Save wrote, the revision made -- stays in the
-tab, where it is part of what the tab shows. The tooltip of a tab disabled until an answer comes ("Asking PartCAD how
-this is made…") explains the tab, and stays too.
+- **On screen: banners in the middle of the panel** (`src/webview/banners.ts`, `ActivityBanners`), drawn from the
+  snapshot the host posts (`{type: 'activity'}`, at most every 100 ms; the seconds tick in the webview). The process
+  on top, with how far through the actions it started it is -- `75% (9 of 12)`, the footer's `[ running / total ]`
+  -- and how long it has run; under it the up to four longest-running actions (`MAX_ACTIONS`), each with how long,
+  and how far where that is known; under those the messages. Every banner of work turns VS Code's `loading`
+  codicon (inlined as an SVG path: the panel loads nothing it does not carry) and fades in after a fifth of a
+  second, so that work over at once flashes nothing; a banner already up is kept, so its icon goes on turning.
+- **Off screen, or no panel: notifications** (`src/common/activityNotifications.ts`): a progress notification for
+  the process and one for each of the four actions, with the percentage in the bar where it is known and in the
+  words, each opened once the work has run `NOTIFY_AFTER_MS` (a run starts and ends hundreds of actions a second),
+  and one for each message, its bar full. All of them close the moment the Digital Thread is on screen again, and
+  open again when it is not.
+
+**Messages are not modal, and age.** Every one -- the daemon's WARNING and ERROR records included -- ages from the
+moment it is received (`MESSAGE_TTL_MS`), whether or not anything shows it; at most `MAX_MESSAGES` are shown at
+once, the next is shown when an earlier one expires or its `×` is pressed (`{type: 'dismissMessage'}`), and one that
+expires while it waits is not shown at all -- the terminal view and the log have it either way. The same words while
+they still wait or are shown are said once. A VS Code information message cannot be closed by the extension, so a
+message's notification is a progress notification whose task is its life.
+
+**A tab says that an action taken in it failed with `reportMessage({level, title, text, details})`** (`banners.ts`):
+`'error'` for what failed, `'warning'` for what PartCAD would not do as asked (a refused revision: `revisionNotice`,
+whose form keeps only the box to tick). It goes to the host (`{type: 'message'}`) and into the model -- one way in,
+the same two ways out. None of them is said in the tab or under the sliders as well. What a *tab* shows of an object
+-- a list that could not be had, an analysis, a simulation or a check that failed -- is the tab's answer and stays in
+the tab, and so does what an action that worked says beyond "done" (what a Save wrote, the revision made).
+
+**A pane that waits for its answer puts a `working(...)` line where the answer will go** (`src/webview/dom.ts`), and
+never draws it (`.working`): what the user is shown of the wait is the daemon's process and actions above. The line
+is there for what reads the pane instead of looking at it -- `pc ide state`, the tests, `tests/ide`'s probe, the
+screenshot script -- and drawing the answer over it is what ends the wait. Never a `placeholder` with an ellipsis,
+which is for what a pane says when it is *not* waiting ("Select this tab to...", "Nothing to show."); a view's
+`setBusy` takes either (`Waiting`).
+
+**Every source of a notification in this extension was looked at for whether it can go through this model**, and
+what cannot is what asks the user something:
+
+- *Progress*: the inspection (`PartcadInspector`) and the export (`PartcadExplorer.doExportItem`) are the daemon's
+  `Inspect` and `Export` processes and say nothing of their own; downloading and updating PartCAD and a
+  conversion are processes and actions of the extension's. Only "Open in…" keeps its `withProgress`, because its
+  Cancel button is how the user stops waiting for the other application.
+- *Messages that ask nothing*: every `showErrorMessage`/`showWarningMessage`/`showInformationMessage` with only
+  words (the Explorer, `partcad.yaml` navigation, the data folder, the commands not implemented yet, a failed
+  start or update) is `activity.error/warning/info`; so are the status bar messages there were (a declaration not
+  found, a file saved, text copied).
+- *What asks*: a choice or a modal confirmation stays a VS Code dialog, since a banner has nothing to answer with --
+  downloading PartCAD or finding an installed one, replacing an object that exists, converting, the data folder's
+  Keep / Choose, trusting the workspace, shell integration, installing the OpenSCAD extension, copying the details
+  of a package that would not load, picking a directory without the service in it, and the terminal's "Restart
+  PartCAD" / "Show Terminal". So does a failure while the extension deactivates, when nothing is left to present it.
+
+What the extension says is not in the terminal view: the service draws that view, and a line written beside its
+drawing desynchronises the footer. The output channel has it. Sending the extension's messages to the daemon's logger
+instead -- one place for every line -- would need a request answered by the reader thread, like `log.mode`, since one
+queued behind the request being served would say an error minutes late.
 
 ## Opening a workspace from the command line
 

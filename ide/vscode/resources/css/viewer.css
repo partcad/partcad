@@ -628,26 +628,23 @@ body {
 }
 
 /*
- * Work under way, said in one place: a banner per thing PartCAD is working on,
- * stacked in the middle of the panel, each with VS Code's turning progress icon
- * ('banners.ts'). The line a pane puts where its answer will go is what the
- * banner says, and is never drawn itself.
+ * What PartCAD is doing, and what went wrong ('banners.ts'): stacked in the
+ * middle of the panel, the process on top, then the up to four longest-running
+ * actions, each with VS Code's turning 'loading' codicon, then the messages -
+ * errors, warnings and what is said on purpose - each with its level's codicon
+ * and a '×'. Above everything the panel draws, the comment dialog and a video
+ * filling the panel included, and never in the way: the pointer goes through
+ * the stack, but for a message's '×' and words, which can be selected. A banner
+ * of work fades in a moment after it is put up, so that work that is over at
+ * once flashes nothing.
  *
- * Above everything the panel draws, the comment dialog and a video filling the
- * panel included, and never in the way: the pointer goes through to what is
- * under it. A banner fades in a moment after it is put up, so that an answer
- * that comes straight back does not flash one.
- *
- * Above those, in the same stack: what came of an action taken in the panel that
- * failed or was refused, a modal banner with OK. While one is up the backdrop
- * takes the pointer over the whole panel, and the rest of it is inert. Every
- * banner is said in a notification as well, for whoever is in another editor.
+ * What a pane waits for is kept in it as a 'working' line, which is never drawn.
  */
 .working {
     display: none !important;
 }
 
-.banner-stack {
+.activity-banners {
     position: fixed;
     top: 50%;
     left: 50%;
@@ -660,38 +657,15 @@ body {
     width: max-content;
     max-width: min(36rem, calc(100vw - 2rem));
     max-height: calc(100vh - 2rem);
+    overflow: hidden;
     pointer-events: none;
 }
 
-.progress-banners,
-.modal-banners {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    max-width: 100%;
-}
-
-.progress-banners:empty,
-.modal-banners:empty {
+.activity-banners:empty {
     display: none;
 }
 
-.modal-banners {
-    min-height: 0;
-    overflow-y: auto;
-    pointer-events: auto;
-}
-
-.banner-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 1095;
-    background: rgba(0, 0, 0, 0.35);
-}
-
-.progress-banner,
-.modal-banner {
+.activity-banner {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -708,28 +682,109 @@ body {
     line-height: 1.4;
 }
 
-.progress-banner {
-    animation: progress-banner-in 0.15s ease-out 0.2s both;
+.activity-banner.process,
+.activity-banner.action {
+    animation: activity-banner-in 0.15s ease-out 0.2s both;
 }
 
-.progress-banner-text {
+/* The process is the run; its actions are steps of it, said a little quieter. */
+.activity-banner.process {
+    font-weight: 600;
+}
+
+.activity-banner.action {
+    font-size: calc(var(--vscode-font-size) * 0.92);
+    padding: 4px 10px;
+}
+
+.activity-banner-text {
     overflow-wrap: anywhere;
     white-space: pre-line;
 }
 
-/* VS Code's own 'codicon-loading codicon-modifier-spin': the same turn, at the same pace. */
-.progress-banner-icon {
+.activity-banner-meta {
+    flex: none;
+    color: var(--vscode-descriptionForeground);
+    font-weight: normal;
+    font-variant-numeric: tabular-nums;
+}
+
+.activity-banner-icon {
     flex: none;
     width: 16px;
     height: 16px;
+    fill: currentColor;
+}
+
+/* VS Code's own 'codicon-loading codicon-modifier-spin': the same turn, at the same pace. */
+.activity-banner-icon.spinning {
     fill: var(--vscode-progressBar-background, currentColor);
     animation: codicon-spin 1s cubic-bezier(0.53, 0.21, 0.29, 0.67) infinite;
 }
 
-/* A confirmation ("Saved ..."): a check that stands still, in the colour of a test that passed. */
-.progress-banner.done .progress-banner-icon {
-    animation: none;
-    fill: var(--vscode-testing-iconPassed, var(--vscode-charts-green, #73c991));
+.activity-banner.message {
+    align-items: flex-start;
+    width: min(32rem, calc(100vw - 2rem));
+    pointer-events: auto;
+    animation: activity-banner-in 0.1s ease-out both;
+}
+
+.activity-banner.message .activity-banner-icon {
+    margin-top: 2px;
+}
+
+.activity-banner.error .activity-banner-icon {
+    fill: var(--vscode-notificationsErrorIcon-foreground, var(--vscode-errorForeground, #f14c4c));
+}
+
+.activity-banner.warning .activity-banner-icon {
+    fill: var(--vscode-notificationsWarningIcon-foreground, var(--vscode-editorWarning-foreground, #cca700));
+}
+
+.activity-banner.info .activity-banner-icon {
+    fill: var(--vscode-notificationsInfoIcon-foreground, var(--vscode-editorInfo-foreground, #3794ff));
+}
+
+.activity-banner-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.activity-banner-title {
+    font-weight: 600;
+}
+
+/* No bullets: a line says what it is itself ('✗ lint: bad'). */
+.activity-banner-details {
+    margin: 4px 0 0;
+    padding-left: 0.4em;
+    list-style: none;
+    white-space: pre-line;
+}
+
+.activity-banner-close {
+    flex: none;
+    align-self: flex-start;
+    padding: 0 4px;
+    color: inherit;
+    background: none;
+    border: none;
+    border-radius: 3px;
+    font-size: 1.2em;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.8;
+}
+
+.activity-banner-close:hover {
+    opacity: 1;
+    background: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
+}
+
+.activity-banner-close:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
 }
 
 @keyframes codicon-spin {
@@ -738,81 +793,13 @@ body {
     }
 }
 
-@keyframes progress-banner-in {
+@keyframes activity-banner-in {
     from {
         opacity: 0;
     }
     to {
         opacity: 1;
     }
-}
-
-/* An error or a refusal: its icon, what it says, and OK - wider, and at once. */
-.modal-banner {
-    align-items: flex-start;
-    gap: 10px;
-    width: min(32rem, calc(100vw - 2rem));
-    padding: 10px 12px;
-    animation: progress-banner-in 0.1s ease-out both;
-}
-
-.modal-banner-icon {
-    flex: none;
-    width: 16px;
-    height: 16px;
-    margin-top: 2px;
-    fill: var(--vscode-notificationsErrorIcon-foreground, var(--vscode-errorForeground, #f14c4c));
-}
-
-.modal-banner.refusal .modal-banner-icon {
-    fill: var(--vscode-notificationsWarningIcon-foreground, var(--vscode-editorWarning-foreground, #cca700));
-}
-
-.modal-banner-body {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-
-.modal-banner-title {
-    font-weight: 600;
-}
-
-.modal-banner-text {
-    white-space: pre-line;
-    user-select: text;
-}
-
-/* No bullets: a line says what it is itself ('✗ lint: bad'). */
-.modal-banner-details {
-    margin: 4px 0 0;
-    padding-left: 0.4em;
-    list-style: none;
-    white-space: pre-line;
-    user-select: text;
-}
-
-.modal-banner-ok {
-    flex: none;
-    align-self: flex-end;
-    min-width: 4em;
-    padding: 4px 12px;
-    color: var(--vscode-button-foreground);
-    background: var(--vscode-button-background);
-    border: 1px solid var(--vscode-button-border, transparent);
-    border-radius: 2px;
-    font-family: inherit;
-    font-size: inherit;
-    cursor: pointer;
-}
-
-.modal-banner-ok:hover {
-    background: var(--vscode-button-hoverBackground);
-}
-
-.modal-banner-ok:focus-visible {
-    outline: 1px solid var(--vscode-focusBorder);
-    outline-offset: 2px;
 }
 
 /* The loading readout, centered over the canvas the way drei's <Html center> is. */
@@ -3443,7 +3430,7 @@ input.switch:focus-visible {
 /*
  * While PartCAD is asked to draw the object again - a section let go, the "Extra
  * details" box changed, a setting tried on the CAM tab - the cursor says so over
- * the whole panel, and a banner says what is being drawn (see 'redraw' in
+ * the whole panel, and the daemon's Inspect process is shown over it (see 'redraw' in
  * 'viewer.ts'). Everywhere, including over a control that would otherwise show a
  * pointer: the answer is what is awaited, wherever the cursor is.
  */

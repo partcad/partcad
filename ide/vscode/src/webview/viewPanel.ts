@@ -212,9 +212,8 @@ export class ViewPanel {
     private readonly sectionReset = el('button', 'view-reset', 'Reset');
     private readonly sectionNote = el('div', 'view-note');
     /**
-     * Where a cut under way is put ('working'), said by a banner rather than
-     * under the sliders: beside what the panel folds away, not in it, so that
-     * the banner stays while the panel is folded.
+     * Where a cut under way is put ('working', never drawn): apart from the
+     * note under the sliders, which says only what came of a cut.
      */
     private readonly sectionWorking = el('div', 'view-working');
     private sectionWorkingLine: HTMLElement | undefined;
@@ -486,8 +485,8 @@ export class ViewPanel {
 
     /**
      * A line under the section sliders - why the last cut failed, or what of the
-     * object was drawn whole - or a cut under way ('working'), which a banner
-     * says, or nothing.
+     * object was drawn whole - or a cut under way ('working', never drawn), or
+     * nothing.
      */
     public setSectionNote(note: Waiting | undefined, error = false): void {
         this.notes.section = { text: note, error };

@@ -23,23 +23,24 @@
 // been, and every other tab goes on working.
 //
 
-import type { BannerItem, Notice } from './banners';
+import type { LogMessage } from './banners';
 import {
     AddCommentMessage,
     AttachFilesMessage,
-    BannersMessage,
     CancelTabMessage,
     CopyTextMessage,
+    DismissMessage,
     FetchCommentsMessage,
     FetchDetailsMessage,
     FetchFormatsMessage,
     FetchTabMessage,
     GeometryMissingMessage,
     LocateCommentMessage,
-    NoticeShownMessage,
     OpenFileMessage,
     OpenPackageMessage,
     OpsWriteMessage,
+    ProgressMessage,
+    ReportMessage,
     SaveCamMessage,
     EditRequirementMessage,
     SaveChoicesMessage,
@@ -143,16 +144,22 @@ export function askComments(
     vscode.postMessage(message);
 }
 
-/** Tell the host which banners the panel draws, for it to say each in a notification as well. */
-export function bannersChanged(banners: BannerItem[]): void {
-    const message: BannersMessage = { type: 'banners', banners };
-    vscode.postMessage(message);
+/** Tell the host how far work this renderer does itself has got, or that it is done, for the model. */
+export function reportProgress(message: Omit<ProgressMessage, 'type'>): void {
+    const sent: ProgressMessage = { type: 'progress', ...message };
+    vscode.postMessage(sent);
 }
 
-/** Tell the host a modal banner was put up, for it to say the same in a notification. */
-export function noticeShown(notice: Notice): void {
-    const message: NoticeShownMessage = { type: 'noticeShown', notice };
-    vscode.postMessage(message);
+/** Hand the host a message for the model: an action taken in the panel that failed or was refused. */
+export function sendMessage(message: LogMessage): void {
+    const sent: ReportMessage = { type: 'message', message };
+    vscode.postMessage(sent);
+}
+
+/** Tell the host a message's '×' was pressed. */
+export function dismissMessage(id: string): void {
+    const sent: DismissMessage = { type: 'dismissMessage', id };
+    vscode.postMessage(sent);
 }
 
 /** Ask the host to save what a render tab is showing, wherever the user says. */

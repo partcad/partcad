@@ -35,6 +35,8 @@ import { registerSpellingDictionary } from './spelling';
 import { registerWorkbenchRequests } from './workbenchRequest';
 import { changeDataFolder, offerDataFolder } from './dataFolder';
 import { PartcadViewer } from './viewer/PartcadViewer';
+import { activity } from './common/activity';
+import { ActivityNotifications } from './common/activityNotifications';
 import { PartcadViewerServer } from './viewer/PartcadViewerServer';
 import { ExplorerItemLike, collectIdeState } from './ideState';
 import * as PartcadItem from './PartcadItem';
@@ -143,14 +145,14 @@ async function declareObject(
                     },
                     'Replace',
                 )) === 'Replace',
-            reportFailure: (message) => vscode.window.showErrorMessage(`PartCAD: ${message}`),
+            reportFailure: async (message) => activity.error(message),
         },
     );
     // Said only where nothing was added: a request that got no answer may have
     // declared the object, whose file it then is.
     if (declared === 'refused' && created) {
-        void vscode.window.showInformationMessage(
-            `PartCAD: ${vscode.workspace.asRelativePath(created)} was written from a template for the object that ` +
+        activity.info(
+            `${vscode.workspace.asRelativePath(created)} was written from a template for the object that ` +
                 'was not added. It is left where it is: rename it and add it again, or delete it.',
         );
     }
@@ -294,6 +296,8 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
         serverName: string,
         outputChannel: vscode.LogOutputChannel,
     ) => {
+        // Whatever the backend being replaced was doing is no longer known.
+        activity.resetDaemon();
         lsClient = await restartBackend(serverId, serverName, outputChannel, context, lsClient).then(
             undefined,
             (err) => {
@@ -490,12 +494,13 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 lsClient.onNotification('?/partcad/stats', async ({ stats, version }) => {
                     await partcadContext?.setStats(stats, version);
                 }),
-                // In the terminal as well as in a popup. A popup is dismissed --
-                // or never noticed, with `partcad.showNotifications` turned down
-                // -- and then the only account of why something failed is gone.
-                // The failure this mattered for is activation: the Explorer can
-                // only say that starting PartCAD did not finish, and the reason
-                // it did not arrives here.
+                // In the terminal as well as in the activity model, which says
+                // it as a banner of the Digital Thread or, with that off screen,
+                // a notification - which ages and goes, and then the only account
+                // of why something failed is the terminal's. The failure this
+                // mattered for is activation: the Explorer can only say that
+                // starting PartCAD did not finish, and the reason it did not
+                // arrives here.
                 //
                 // Except when the service is drawing the display: these are
                 // logged on its side too, so echoing them here would print each
@@ -506,16 +511,16 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     if (!lsClient?.rendersLogs) {
                         showInTerminal(`ERROR: ${message}\r\n`);
                     }
-                    await vscode.window.showErrorMessage(message);
+                    activity.error(`${message}`);
                 }),
                 lsClient.onNotification('?/partcad/warn', async (message) => {
                     if (!lsClient?.rendersLogs) {
                         showInTerminal(`WARNING: ${message}\r\n`);
                     }
-                    await vscode.window.showWarningMessage(message);
+                    activity.warning(`${message}`);
                 }),
                 lsClient.onNotification('?/partcad/info', async (message) => {
-                    await vscode.window.showInformationMessage(message);
+                    activity.info(`${message}`);
                 }),
                 // What the service drew: colours, level prefixes and the
                 // multi-line progress footer, rendered by the same code the CLI
@@ -534,20 +539,21 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     const drawn = terminalText(message);
                     showInTerminal(drawn.replace(/\r?\n/g, '\r\n'));
                 }),
-                // The JSON-RPC service/daemon backend forwards structured log
-                // events (plain records and process/action markers) instead of
-                // pre-rendered ANSI. Render the log records as level-prefixed
-                // lines in the same terminal; the process/action markers only
-                // drive the CLI's ANSI progress footer, and the meaningful lines
-                // (including "DONE: ...") already arrive as 'log' records.
-                // The fallback, for a service too old to answer `log.mode`: it
-                // forwards structured records and the extension prints them
-                // plainly, without colour and without the progress footer. A
-                // service that renders for us sends `?/partcad/terminal`
-                // instead and never sends these, so this and the handler above
-                // do not both run.
+                // The structured log events: the process/action markers and the
+                // records. Every one goes into the activity model below. And a
+                // service too old to answer `log.mode` sends every record this
+                // way, which is printed plainly, without colour and without the
+                // progress footer; one that renders for us sends the drawing on
+                // `?/partcad/terminal` instead, and here only the markers and the
+                // warnings beside it, which are in the drawing already.
                 lsClient.onNotification('?/partcad/log', async (event: any) => {
-                    if (!event || event.kind !== 'log') {
+                    // What is running, and what went wrong, for the banners of
+                    // the Digital Thread and the notifications: every structured
+                    // event a service sends, whether it also draws the terminal
+                    // (then it sends only the markers and the warnings, beside
+                    // the drawing: `log.mode {"events": true}`) or not.
+                    activity.onDaemonEvent(event);
+                    if (!event || event.kind !== 'log' || lsClient?.rendersLogs) {
                         return;
                     }
 
@@ -761,7 +767,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 }
             } catch (e: any) {
                 traceError(`PartCAD update failed: ${e?.stack ?? e}`);
-                vscode.window.showErrorMessage(`Failed to update PartCAD: ${e?.message ?? e}`);
+                activity.error(`Failed to update PartCAD: ${e?.message ?? e}`);
             }
             await vscode.commands.executeCommand('setContext', 'partcad.beingInstalled', false);
             await handleRestartServer(serverId, serverName, outputChannel);
@@ -785,7 +791,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 await vscode.commands.executeCommand('setContext', 'partcad.beingLoaded', false);
                 await vscode.commands.executeCommand('partcad.initPackage', path);
             } else {
-                await vscode.window.showErrorMessage('Failed to locate the default package configuration file.');
+                activity.error('Failed to locate the default package configuration file.');
             }
         }),
         registerCommand(`partcad.promptInitPackageCustom`, async () => {
@@ -830,32 +836,26 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
         }),
         // TODO(clairbee): move package specific handlers of the commands to PartCADExplorer
         registerCommand(`partcad.importSketch`, async () => {
-            await vscode.window.showWarningMessage(
+            activity.warning(
                 'Import functionality is not yet implemented in VSCode UI. Please, edit `partcad.yaml` manually.',
             );
         }),
         registerCommand(`partcad.importPart`, async () => {
-            await vscode.window.showWarningMessage(
-                'Import functionality is not yet implemented in VSCode UI. Please, use command line.',
-            );
+            activity.warning('Import functionality is not yet implemented in VSCode UI. Please, use command line.');
         }),
         registerCommand(`partcad.importAssembly`, async () => {
-            await vscode.window.showWarningMessage(
-                'Import functionality is not yet implemented in VSCode UI. Please, use command line.',
-            );
+            activity.warning('Import functionality is not yet implemented in VSCode UI. Please, use command line.');
         }),
         registerCommand(`partcad.importScene`, async () => {
-            await vscode.window.showWarningMessage(
-                'Import functionality is not yet implemented in VSCode UI. Please, use command line.',
-            );
+            activity.warning('Import functionality is not yet implemented in VSCode UI. Please, use command line.');
         }),
         registerCommand(`partcad.addInterface`, async () => {
-            await vscode.window.showWarningMessage(
+            activity.warning(
                 'Adding interface is not yet implemented in VSCode UI. Please, edit `partcad.yaml` manually.',
             );
         }),
         registerCommand(`partcad.addSketch`, async () => {
-            await vscode.window.showWarningMessage(
+            activity.warning(
                 'Adding sketch is not yet implemented in VSCode UI. Please, edit `partcad.yaml` manually.',
             );
         }),
@@ -875,7 +875,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     wsUri = vscode.workspace.workspaceFolders[0].uri;
                 }
                 if (!wsUri) {
-                    await vscode.window.showWarningMessage('Failed to determine the workspace path');
+                    activity.warning('Failed to determine the workspace path');
                     return;
                 }
                 startUri = vscode.Uri.joinPath(wsUri, packagePath);
@@ -894,7 +894,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
             );
             const choice = picked ? partTypeChoice(picked.label) : undefined;
             if (!choice) {
-                await vscode.window.showWarningMessage('Part type was not selected');
+                activity.warning('Part type was not selected');
                 return;
             }
             const partType = choice.label;
@@ -922,7 +922,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 }
             }
             if (!uri) {
-                await vscode.window.showWarningMessage('File was not selected');
+                activity.warning('File was not selected');
                 return;
             }
 
@@ -982,7 +982,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                     wsUri = vscode.workspace.workspaceFolders[0].uri;
                 }
                 if (!wsUri) {
-                    await vscode.window.showWarningMessage('Failed to determine the package path');
+                    activity.warning('Failed to determine the package path');
                     return;
                 }
                 startUri = vscode.Uri.joinPath(wsUri, packagePath);
@@ -996,7 +996,7 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 password: false,
             });
             if (!assyName) {
-                await vscode.window.showWarningMessage('No assembly name provided.');
+                activity.warning('No assembly name provided.');
                 return;
             }
 
@@ -1069,7 +1069,7 @@ connect:
                     wsUri = vscode.workspace.workspaceFolders[0].uri;
                 }
                 if (!wsUri) {
-                    await vscode.window.showWarningMessage('Failed to determine the package path');
+                    activity.warning('Failed to determine the package path');
                     return;
                 }
                 startUri = vscode.Uri.joinPath(wsUri, packagePath);
@@ -1083,7 +1083,7 @@ connect:
                 password: false,
             });
             if (!sceneName) {
-                await vscode.window.showWarningMessage('No scene name provided.');
+                activity.warning('No scene name provided.');
                 return;
             }
 
@@ -1204,19 +1204,11 @@ location: [[100, 0, 0], [0, 0, 1], 0]
             }
             // Not while an object is open in another application: every
             // PartCAD command waits for it, and a click on a row would too.
-            // Said where the click was, in a modal banner over the panel.
             const editing = partcadExplorer?.editing;
             if (editing !== undefined) {
-                const notice = {
+                activity.warning(`'${editing}' is still open in another application. Close it there first.`, {
                     title: `${name} cannot be opened now`,
-                    text: `'${editing}' is still open in another application. Close it there first.`,
-                    tone: 'refusal' as const,
-                };
-                if (partcadViewer !== undefined) {
-                    partcadViewer.tell(notice);
-                } else {
-                    void vscode.window.showWarningMessage(notice.text);
-                }
+                });
                 return;
             }
             const row = await partcadExplorer?.reveal(PartcadItem.ITEM_TYPE_PACKAGE, '', name);
@@ -1416,7 +1408,14 @@ location: [[100, 0, 0], [0, 0, 1], 0]
      */
     partcadViewer = new PartcadViewer(context.extensionUri);
     partcadViewerServer = new PartcadViewerServer();
+    // What PartCAD is doing, and what went wrong, said in notifications while the
+    // Digital Thread is not on screen - and not while it is, where its banners
+    // say it ('common/activity.ts').
+    const viewer = partcadViewer;
+    const activityNotifications = new ActivityNotifications(activity, () => viewer.threadVisible);
     context.subscriptions.push(
+        activityNotifications,
+        { dispose: viewer.onVisibilityChange(() => activityNotifications.refresh()) },
         partcadViewer,
         partcadViewerServer,
         partcadViewerServer.onMessage((message) => partcadViewer?.handle(message)),
@@ -1455,8 +1454,6 @@ location: [[100, 0, 0], [0, 0, 1], 0]
 
     /* Instantiate the inspector */
     partcadInspector = new PartcadInspector(context.extensionUri);
-    // What it inspects is said in the Digital Thread too, while its notification is up.
-    partcadInspector.onWorking = (text) => partcadViewer?.working(text) ?? (() => undefined);
     context.subscriptions.push(vscode.window.registerWebviewViewProvider(PartcadInspector.viewType, partcadInspector));
 
     // `pc ide state`: what the three views show, asked over the viewer's socket.
@@ -1639,7 +1636,7 @@ export async function deactivate(): Promise<void> {
         await clientToStop.stop();
     } catch (error: any) {
         vscode.window.showErrorMessage(`Failed to deactivate extension: ${error}`);
-        // vscode.window.showErrorMessage(`Failed to deactivate extension: ${error.message}`);
+        // activity.error(`Failed to deactivate extension: ${error.message}`);
         throw error;
     }
 }

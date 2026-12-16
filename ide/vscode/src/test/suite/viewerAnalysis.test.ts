@@ -37,7 +37,7 @@ import {
     remeshChoices,
     uncutReason,
 } from '../../webview/analysis';
-import { Notice, setNoticeSink } from '../../webview/banners';
+import { LogMessage, setMessageSink } from '../../webview/banners';
 import { Waiting } from '../../webview/dom';
 import {
     ANALYSIS_TABS,
@@ -331,23 +331,22 @@ function panes(): Record<AnalysisTabId, HTMLElement> {
 
 const PART = { package: '//examples/feature_cae', kind: 'part' };
 
-/** What the modal banners were asked to say: a cut that could not be made is a slider let go that failed. */
-const notices: Notice[] = [];
+/** What the tab reported: a cut that could not be made is a slider let go that failed. */
+const notices: LogMessage[] = [];
 
 suite('Digital Thread Analysis tabs', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
-        setNoticeSink((notice) => {
-            notices.push(notice);
-            return Promise.resolve();
+        setMessageSink((message) => {
+            notices.push(message);
         });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
-        setNoticeSink(undefined);
+        setMessageSink(undefined);
     });
 
     test('a tab is enabled only where the part declares a scenario it lists', () => {
@@ -1256,12 +1255,12 @@ suite('Digital Thread Analysis tabs', () => {
         refused.analyses[0].section_error = 'Nothing of the result lies inside this section';
         const said = notices.length;
         view.showCut('fea', 'loaded', undefined, HALF, refused);
-        // In a modal banner, as a refusal, and nothing under the sliders.
+        // Reported as a warning - PartCAD refused - and nothing under the sliders.
         assert.deepStrictEqual(notices.slice(said), [
             {
                 title: 'The result was not cut (x 0 to 5 mm)',
                 text: 'Nothing of the result lies inside this section',
-                tone: 'refusal',
+                level: 'warning',
             },
         ]);
         assert.deepStrictEqual(notes[notes.length - 1], [undefined, false]);
@@ -1277,7 +1276,7 @@ suite('Digital Thread Analysis tabs', () => {
         assert.deepStrictEqual(notices[notices.length - 1], {
             title: 'The result was not cut (x 2 to 5 mm)',
             text: 'PartCAD is not connected.',
-            tone: 'error',
+            level: 'error',
         });
         // Nor the cut of the section the sliders have left.
         assert.strictEqual(result.cuts[result.cuts.length - 1], null);

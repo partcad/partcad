@@ -130,7 +130,7 @@ export function pluginChoices(configured: string | null | undefined): PackageCho
 type RunState =
     { state: 'running' } | { state: 'done'; run: SimulationRun | undefined } | { state: 'failed'; error: string };
 
-/** What a simulation's run says while it runs, wherever its answer will go: one run, one banner. */
+/** What a simulation's run says while it runs, in the 'working' line wherever its answer will go. */
 const RUNNING = 'Running the simulation… The first run takes a while: PartCAD installs the simulator it needs.';
 
 /** The folded views under the pictures, in the order their titles are drawn. */
@@ -547,7 +547,7 @@ export class SimulationView {
         }
         const state = this.runState(scenario.name);
         if (state === undefined || state.state === 'running') {
-            // Said as the run itself says it, so that one run is one banner.
+            // Said as the run itself says it.
             return working(RUNNING);
         }
         if (state.state === 'failed' || state.run === undefined || state.run.error) {

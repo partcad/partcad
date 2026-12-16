@@ -47,7 +47,7 @@
 //
 
 import { renderDependencies } from './dependencies';
-import { Notice, modalBanner } from './banners';
+import { LogMessage, reportMessage } from './banners';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { renderImpact } from './impact';
 import {
@@ -204,13 +204,13 @@ const REFUSAL_ADVICE: Partial<Record<string, string>> = {
 };
 
 /**
- * What the modal banner says of a new revision that was not made: why it was
- * refused and what can be done about it, with the checks that ran when they
- * failed - or, for anything but a refusal, the error.
+ * What is said of a new revision that was not made: a refusal is a warning -
+ * why, what can be done about it, and the checks that ran when they failed - and
+ * anything else an error.
  */
-export function revisionNotice(error: string, refusal: RevRefusal | undefined): Notice {
+export function revisionNotice(error: string, refusal: RevRefusal | undefined): LogMessage {
     if (refusal === undefined) {
-        return { title: 'No revision was made', text: error };
+        return { level: 'error', title: 'No revision was made', text: error };
     }
     const advice = REFUSAL_ADVICE[String(refusal.code)];
     const checks = refusal.code === 'checks-failed' ? (refusal.status?.checks ?? []) : [];
@@ -218,7 +218,7 @@ export function revisionNotice(error: string, refusal: RevRefusal | undefined): 
         title: 'The revision was not made',
         text: advice !== undefined ? `${error}\n${advice}` : error,
         details: checks.map((check) => `${check.passed ? '✓' : '✗'} ${check.summary}`),
-        tone: 'refusal',
+        level: 'warning',
     };
 }
 
@@ -623,7 +623,7 @@ export class RevisionsView {
             if (error !== undefined) {
                 this.note = undefined;
                 this.draw();
-                void modalBanner({ title: 'Nothing was staged', text: error });
+                reportMessage({ level: 'error', title: 'Nothing was staged', text: error });
                 return;
             }
             const staged = data as RevStageData;
@@ -653,10 +653,10 @@ export class RevisionsView {
         }
         if (!form.message.trim()) {
             this.draw();
-            void modalBanner({
+            reportMessage({
                 title: 'No revision was made',
                 text: 'A new revision needs a message.',
-                tone: 'refusal',
+                level: 'warning',
             });
             return;
         }
@@ -688,9 +688,9 @@ export class RevisionsView {
                 this.form = form;
                 form.sending = false;
                 if (error !== undefined) {
-                    // Said in a modal banner over the form, which keeps what was
+                    // Said as a message over the form, which keeps what was
                     // typed - and, for a refusal, what the user can agree to.
-                    void modalBanner(revisionNotice(error, refusal));
+                    reportMessage(revisionNotice(error, refusal));
                     if (refusal !== undefined) {
                         form.refused = { message: error, refusal };
                         if (refusal.code === 'index-changed') {
@@ -1102,8 +1102,8 @@ export class RevisionsView {
 
     /**
      * What the user can agree to before sending a refused revision again, where
-     * there is something to agree to: why it was refused was said in a modal
-     * banner ('revisionNotice').
+     * there is something to agree to: why it was refused was said in a
+     * message ('revisionNotice').
      */
     private refusalOf(form: RevisionForm, refusal: RevRefusal): HTMLElement | undefined {
         const box = el('div', 'revisions-refusal');

@@ -101,9 +101,9 @@ export const MARK_TITLE: Record<TestMark, string> = {
 const RUNNING_WHY = 'The geometry checks build the object, and the analyses and simulations run a solver.';
 
 /**
- * What a run of the checks says while it is under way, as one banner: the same
- * words from the list and from the page of a check still running, so that one
- * run is said once.
+ * What a run of the checks says while it is under way, in the 'working' lines of
+ * the list and of the page of a check still running - never drawn: the user sees
+ * the daemon's Qual process, and how far through its actions it is.
  */
 export function runningText(data: TestData): string {
     return `${summaryOf(data, true)} ${RUNNING_WHY}`;
@@ -317,8 +317,8 @@ export class TestView {
         if (data === undefined) {
             return;
         }
-        // While they run, how far they have got is work under way, and a banner
-        // says it; the summary is the counts once they are in.
+        // While they run the summary is a 'working' line, never drawn (the
+        // daemon's Qual process says how far it has got); the counts once they are in.
         empty(this.summary);
         this.summary.append(this.running ? working(runningText(data)) : summaryOf(data, false));
         this.runButton.textContent = 'Run again';

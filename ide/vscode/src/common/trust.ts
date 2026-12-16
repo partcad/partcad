@@ -21,6 +21,8 @@
 
 import * as vscode from 'vscode';
 
+import { activity } from './activity';
+
 import { traceError } from './log/logging';
 
 /** The editor's own command: the Workspace Trust editor, with its "Trust" button. */
@@ -118,7 +120,7 @@ export function registerUntrustedTerminalProfiles(
 export async function reportTrustedActivationFailure(error: unknown): Promise<void> {
     traceError(`PartCAD failed to start after the folder was trusted: ${error}`);
     await vscode.commands.executeCommand('setContext', 'partcad.failed', true);
-    vscode.window.showErrorMessage(`PartCAD failed to start: ${error}`);
+    activity.error(`PartCAD failed to start: ${error}`);
 }
 
 export interface TrustOptions {

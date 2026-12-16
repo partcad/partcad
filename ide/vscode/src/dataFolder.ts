@@ -27,6 +27,8 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { activity } from './common/activity';
+
 import { traceError } from './common/log/logging';
 import { getInternalStateDirFromSetting } from './common/settings';
 import { freeBytes, gigabytes, resolvedStateDir } from './common/stateDir';
@@ -133,11 +135,11 @@ export async function changeDataFolder(serverId: string, steps: DataFolderSteps)
                     }
                 });
         } else {
-            void vscode.window.showInformationMessage(done);
+            activity.info(done);
         }
     } catch (e) {
         traceError(`PartCAD: changing the data folder to ${directory} failed: ${e}`);
-        void vscode.window.showErrorMessage(`PartCAD could not keep its data in ${directory}: ${failureOf(e)}`);
+        activity.error(`PartCAD could not keep its data in ${directory}: ${failureOf(e)}`);
     } finally {
         await steps.restart();
     }

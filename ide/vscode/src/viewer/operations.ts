@@ -133,29 +133,3 @@ export function refusalOf(error: unknown): { code: string; status?: unknown } | 
     }
     return { code, status: (data as { status?: unknown }).status };
 }
-
-/**
- * What a change is doing, in a few words, for the notification that says it is
- * under way - the one place it is said: the tab's buttons only wait meanwhile.
- * A new revision runs the lint and the tests first, unless they were skipped,
- * and that is what takes the time.
- */
-export function opsDoing(method: string, name: string | null | undefined, params?: Record<string, unknown>): string {
-    const what = name ?? 'this';
-    switch (method) {
-        case 'ops.rev.stage':
-            return `staging the changes of ${what}`;
-        case 'ops.rev.new':
-            return params?.skipChecks
-                ? `making a revision of ${what}`
-                : `linting and testing what is staged, then making a revision of ${what}`;
-        case 'ops.deps.add':
-            return 'declaring a dependency';
-        case 'ops.deps.remove':
-            return 'removing a dependency';
-        case 'ops.deps.update':
-            return 'updating the dependencies';
-        default:
-            return 'changing it';
-    }
-}

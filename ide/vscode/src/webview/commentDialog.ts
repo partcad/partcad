@@ -16,8 +16,8 @@
 // are files of the package, which only the host can pick ('onAttach' asks it,
 // and 'addAttachments' is its answer). Posting hands the text and the files to
 // 'onPost' and waits ('setBusy') for the host to say it was written - the
-// dialog then closes - or why not, which a modal banner says over it while it
-// stays open with everything still typed ('banners.ts').
+// dialog then closes - or why not, which is said as an error while it
+// stays open with everything still typed ('reportMessage' in 'banners.ts').
 //
 // Escape cancels, as does the backdrop; Ctrl+Enter (Cmd+Enter) posts. None of
 // the three cancels while a comment is being written: what the host answers is
@@ -26,7 +26,7 @@
 // what is in it, and closing it gives the focus back to what had it.
 //
 
-import { modalBanner } from './banners';
+import { reportMessage } from './banners';
 import { CommentThread, renderComment } from './comments';
 import { el, empty, Waiting } from './dom';
 
@@ -225,8 +225,8 @@ export class CommentDialog {
     }
 
     /**
-     * A line beside the buttons: what went wrong, or what the dialog is waiting
-     * for - a 'working' line, which a banner says rather than the dialog.
+     * A line beside the buttons: what the dialog is waiting for - a 'working'
+     * line, never drawn - or nothing.
      */
     public setStatus(text: Waiting, failure = false): void {
         empty(this.status);
@@ -288,14 +288,14 @@ export class CommentDialog {
 
     /**
      * Escape, Cancel or the backdrop: close it, unless what is posted is still
-     * being written - which is a refusal, said in a modal banner over it.
+     * being written - which is a refusal, said as a warning.
      */
     private dismiss(): void {
         if (this.busy) {
-            void modalBanner({
+            reportMessage({
                 title: 'The dialog stays open',
                 text: 'The comment is still being written into partcad.yaml. The dialog closes once that is done, or says why not.',
-                tone: 'refusal',
+                level: 'warning',
             });
             return;
         }

@@ -162,13 +162,14 @@ export class Labels {
  * Every tab's boxes read and write the one 'Labels', so ticking one on the 3D
  * view ticks it on the 2D tab as well; and a line under them says what came of
  * the prices, the materials and the comments, on the tab that asks for them
- * itself ('setNote'), one line for each. While one is being asked for, that is
- * work under way, and a banner says it rather than the line.
+ * itself ('setNote'), one line for each. While one is being asked for, the
+ * line is a 'working' one, which is never drawn: what PartCAD is doing is said
+ * by the banners of the panel.
  */
 export class LabelBoxes {
     private readonly boxes = new Map<LabelKey, HTMLInputElement>();
     private readonly note: HTMLElement;
-    /** Where the boxes' work under way is put: never drawn, and said by the banners. */
+    /** Where the boxes' 'working' lines are put, apart from the note, which hides when it has nothing to say. */
     private readonly working: HTMLElement;
     private readonly notes = new Map<LabelKey, Waiting>();
 

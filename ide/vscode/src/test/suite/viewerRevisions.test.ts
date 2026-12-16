@@ -29,7 +29,7 @@ import {
     WORKTREE,
     groupOf,
 } from '../../webview/messages';
-import { Notice, setNoticeSink } from '../../webview/banners';
+import { LogMessage, setMessageSink } from '../../webview/banners';
 import { OpsAnswer, OpsSubject, OpsWritten } from '../../webview/operations';
 import {
     NOT_PUBLISHED,
@@ -250,23 +250,22 @@ function only(root: FakeElement, className: string): FakeElement {
     return found[0];
 }
 
-/** What the modal banners were asked to say, in order: a failed or refused change is said there, not in the tab. */
-const notices: Notice[] = [];
+/** What the tab reported, in order: a failed or refused change is an error or a warning of the model's, not a line in the tab. */
+const notices: LogMessage[] = [];
 
 suite('Digital Thread Operations: Revisions', () => {
     suiteSetup(() => {
         (globalThis as unknown as { document: unknown }).document = {
             createElement: (tag: string) => new FakeElement(tag),
         };
-        setNoticeSink((notice) => {
-            notices.push(notice);
-            return Promise.resolve();
+        setMessageSink((message) => {
+            notices.push(message);
         });
     });
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
-        setNoticeSink(undefined);
+        setMessageSink(undefined);
     });
 
     test('Revisions, Dependencies, Used By and Impact are the tabs of the Operations group, in that order', () => {
@@ -766,8 +765,8 @@ suite('Digital Thread Operations: Revisions', () => {
             error: 'Also staged, and would be in this revision: //sub',
             refusal: { code: 'others-staged', status: CHANGED },
         });
-        // Why, in a modal banner, as a refusal - and in the form, what can be agreed to.
-        assert.strictEqual(notices[notices.length - 1].tone, 'refusal');
+        // Why, as a warning - and in the form, what can be agreed to.
+        assert.strictEqual(notices[notices.length - 1].level, 'warning');
         assert.match(notices[notices.length - 1].text, /^Also staged, and would be in this revision: \/\/sub\n/);
         assert.ok(!root.text().includes('Also staged'));
         const include = only(root, 'revisions-include-others').children[0];
@@ -923,7 +922,7 @@ suite('Digital Thread Operations: Revisions', () => {
         assert.strictEqual(notices.length, said);
     });
 
-    test('a revision with no message, or one that failed, is said in a modal banner and the form is kept', () => {
+    test('a revision with no message, or one that failed, is reported and the form is kept', () => {
         const { root, view, written, reply } = pane();
         reply('ops.rev.list', HISTORY);
         reply('ops.rev.status', CHANGED);
@@ -938,7 +937,7 @@ suite('Digital Thread Operations: Revisions', () => {
         assert.deepStrictEqual(notices[notices.length - 1], {
             title: 'No revision was made',
             text: 'A new revision needs a message.',
-            tone: 'refusal',
+            level: 'warning',
         });
 
         message.value = 'Longer bracket';
@@ -946,6 +945,7 @@ suite('Digital Thread Operations: Revisions', () => {
         only(root, 'revisions-make').fire('click');
         written[0].answer({ error: 'git: index.lock exists' });
         assert.deepStrictEqual(notices[notices.length - 1], {
+            level: 'error',
             title: 'No revision was made',
             text: 'git: index.lock exists',
         });

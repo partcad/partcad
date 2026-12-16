@@ -38,7 +38,7 @@
 // test' runs; this file only draws the answer, and turns a form into a request.
 //
 
-import { modalBanner } from './banners';
+import { reportMessage } from './banners';
 import { el, empty, Waiting, waitingLine, working } from './dom';
 import {
     RequirementAddress,
@@ -776,12 +776,12 @@ export class RequirementsView {
         this.render();
     }
 
-    /** The change sent was refused: keep the form as it was typed, and say why, in a modal banner over it. */
+    /** The change sent was refused: keep the form as it was typed, and say why, as an error. */
     public editFailed(error: string): void {
         this.saving = false;
         this.note = undefined;
         this.render();
-        void modalBanner({ title: 'The requirement was not changed', text: error });
+        reportMessage({ level: 'error', title: 'The requirement was not changed', text: error });
     }
 
     private reset(): void {
@@ -830,7 +830,8 @@ export class RequirementsView {
         // First, and whatever follows it: a package's requirements, or that it
         // declares none, mean nothing to a reader who does not know where they apply.
         this.intro(data.kind);
-        // The verdicts on their way are work under way, and a banner says so.
+        // While the verdicts are on their way the line is a 'working' one, never
+        // drawn: the daemon's process says what it is doing.
         const said = summary(data, this.checking);
         this.root.appendChild(
             this.checking && !data.verified && data.requirements.length > 0 ? working(said) : el('p', 'subtitle', said),
@@ -915,7 +916,7 @@ export class RequirementsView {
                     // Not sent: what is missing, over the form, which keeps what was typed.
                     this.note = undefined;
                     this.render();
-                    void modalBanner({ title: 'Nothing was written', text: edit, tone: 'refusal' });
+                    reportMessage({ title: 'Nothing was written', text: edit, level: 'warning' });
                     return;
                 }
                 this.send(edit);

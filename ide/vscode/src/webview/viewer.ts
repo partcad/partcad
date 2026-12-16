@@ -113,7 +113,7 @@ import {
 } from './analysis';
 import { AssemblyView } from './assembly';
 import { panelBackground } from './background';
-import { Banners, ModalBanners, modalBanner, setNoticeSink } from './banners';
+import { ActivityBanners, reportMessage, setMessageSink } from './banners';
 import { renderBom } from './bom';
 import { BuildView } from './build';
 import { BvbResult, BvbView, THUMBNAIL_SIZE, visibleRows } from './bvb';
@@ -143,13 +143,12 @@ import { LabelBoxes, Labels, renderOptions } from './labels';
 import { LOOK_CHANGED } from './look';
 import {
     askComments as askHostComments,
-    bannersChanged,
     copyText,
+    dismissMessage,
     fetchDetails,
     fetchFormats,
     cancelTab,
     fetchTab,
-    noticeShown,
     openFile,
     openPackage,
     openSource,
@@ -160,6 +159,7 @@ import {
     editRequirement,
     saveChoices,
     saveRendered,
+    sendMessage,
     sendState,
     showObject,
     showSection,
@@ -294,47 +294,12 @@ const panes: Record<TabId, HTMLElement> = {
     impact: byId('pane-impact'),
 };
 
-// Work under way: a banner in the middle of the panel for every line a pane that
-// waits has put where its answer will go, while that pane is on screen - and a
-// notification for each, which the host keeps up for as long as the banner is,
-// for whoever has gone to another editor ('banners.ts').
-new Banners(byId('progress-banners'), document.body, (items) => bannersChanged(items)).watch();
-
-// And what came of an action taken here that failed or was refused: a modal
-// banner above those, blocking the rest of the panel until OK is pressed, and an
-// error or a warning notification saying the same.
-const modalBanners = new ModalBanners(
-    byId('modal-banners'),
-    byId('banner-backdrop'),
-    document.body,
-    [byId('banner-stack')],
-    (notice) => noticeShown(notice),
-);
-setNoticeSink((notice) => modalBanners.show(notice));
-
-/**
- * What the host waits for on the panel's behalf and says in a notification of
- * its own - an object inspected, a Save, a new revision - and its confirmations:
- * a line each, by the host's id, marked as said already so that the banners do
- * not tell it back. Outside every pane, so on screen whichever tab is.
- */
-const hostWorking = document.body.appendChild(el('div', 'host-working'));
-const hostLines = new Map<number, HTMLElement>();
-
-function onHostWorking(id: number, text: string | undefined, done = false): void {
-    hostLines.get(id)?.remove();
-    hostLines.delete(id);
-    if (text === undefined) {
-        return;
-    }
-    const line = working(text);
-    line.dataset.notified = 'host';
-    if (done) {
-        line.dataset.icon = 'check';
-    }
-    hostLines.set(id, line);
-    hostWorking.appendChild(line);
-}
+// What PartCAD is doing, and what went wrong - the extension's one model of it,
+// which the host sends - as banners in the middle of the panel ('banners.ts').
+// What a tab says of an action taken here that failed goes into that model, and
+// comes back as a banner (or, with this panel off screen, a notification).
+const activityBanners = new ActivityBanners(byId('activity-banners'), (id) => dismissMessage(id));
+setMessageSink((message) => sendMessage(message));
 
 /** The tabs whose panes are rebuilt from scratch on every show. */
 const DATA_TABS: TabId[] = ['bom', 'supply'];
@@ -1328,7 +1293,8 @@ function onLocated(token: number, data: CommentLocated | undefined, error: strin
         commentDraft.ref = undefined;
         dialog().setSubject(`On ${short}`, true);
         dialog().setStatus('');
-        void modalBanner({
+        reportMessage({
+            level: 'error',
             title: 'Which face or edge was clicked could not be found',
             text: `${error ?? 'PartCAD said nothing about it.'}\nThe comment is about ${short} as a whole.`,
         });
@@ -1373,7 +1339,11 @@ function onAdded(token: number, data: CommentAdded | undefined, error: string | 
     dialog().setBusy(false);
     if (error !== undefined || data === undefined || data === null) {
         // The dialog stays, with everything still typed, behind the banner.
-        void modalBanner({ title: 'The comment was not written', text: error ?? 'PartCAD said nothing about why.' });
+        reportMessage({
+            level: 'error',
+            title: 'The comment was not written',
+            text: error ?? 'PartCAD said nothing about why.',
+        });
         return;
     }
     dialog().close();
@@ -1390,7 +1360,7 @@ function onAttached(token: number, data: { files?: string[] } | undefined, error
         return;
     }
     if (error !== undefined) {
-        void modalBanner({ title: 'No files were attached', text: error });
+        reportMessage({ level: 'error', title: 'No files were attached', text: error });
         return;
     }
     dialog().setStatus('');
@@ -2028,10 +1998,11 @@ function onSectionShown(message: SectionShownMessage): void {
     if (message.error !== undefined) {
         // What was previewed was not made: the stage shows what it holds. A
         // slider let go, the box ticked or a setting tried is an action, and
-        // what came of it is said in a modal banner.
+        // what came of it is said as an error.
         scene?.previewSection(null);
         panel.setSectionNote(undefined);
-        void modalBanner({
+        reportMessage({
+            level: 'error',
             title: drawing.section
                 ? `The object was not cut (${describeSection(drawing.section)})`
                 : drawing.cam !== undefined
@@ -2131,7 +2102,7 @@ function onCamSaved(message: CamSavedMessage): void {
     camSaving = undefined;
     if (message.error !== undefined) {
         camView.setSaving(false);
-        void modalBanner({ title: 'The settings were not saved', text: message.error });
+        reportMessage({ level: 'error', title: 'The settings were not saved', text: message.error });
         return;
     }
     camView.saved(message.data ?? undefined);
@@ -4219,12 +4190,8 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         onSectionShown(message);
     } else if (message.type === 'camSaved') {
         onCamSaved(message);
-    } else if (message.type === 'notice') {
-        void modalBanners.show(message.notice, message.notified === true);
-    } else if (message.type === 'working') {
-        onHostWorking(message.id, message.text, message.done === true);
-    } else if (message.type === 'workingDone') {
-        onHostWorking(message.id, undefined);
+    } else if (message.type === 'activity') {
+        activityBanners.show(message.snapshot);
     } else if (message.type === 'requirementEdited') {
         onRequirementEdited(message);
     } else if (message.type === 'opsWritten') {

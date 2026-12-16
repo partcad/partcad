@@ -73,7 +73,7 @@
 // no WebGL, exercise everything here.
 //
 
-import { modalBanner } from './banners';
+import { reportMessage } from './banners';
 import { el, Waiting, working } from './dom';
 import {
     ANALYSES_ON,
@@ -367,7 +367,7 @@ export class AnalysisView {
     /**
      * The cuts whose failure has been said, by the key 'cuts' keeps them under:
      * a cut that could not be made is an action that failed - a slider let go -
-     * and is said once, in a modal banner, not each time the scenario is drawn.
+     * and is said once, as an error or a warning, not each time the scenario is drawn.
      */
     private readonly toldCuts = new Set<string>();
     /** The cut each run has out, by run (see 'key'), whatever section it is of: one at a time. */
@@ -1094,7 +1094,7 @@ export class AnalysisView {
         }
         if (cut.state !== 'running') {
             // Not cut, and not going to be: the whole result - as the 3D view
-            // draws an object it could not cut - and why, in a modal banner the
+            // draws an object it could not cut - and why, as a message the
             // first time it is drawn so: letting go of a slider is an action,
             // and this is what came of it. PartCAD saying there is nothing to
             // cut is a refusal rather than a failure.
@@ -1104,13 +1104,13 @@ export class AnalysisView {
             if (!this.toldCuts.has(key)) {
                 this.toldCuts.add(key);
                 const refused = cut.state !== 'failed' && Boolean(answer?.section_error);
-                void modalBanner({
+                reportMessage({
                     title: `The result was not cut (${describeSection(section)})`,
                     text:
                         cut.state === 'failed'
                             ? cut.error
                             : answer?.section_error || answer?.error || 'PartCAD sent no cut of this result.',
-                    tone: refused ? 'refusal' : 'error',
+                    level: refused ? 'warning' : 'error',
                 });
             }
             return;
