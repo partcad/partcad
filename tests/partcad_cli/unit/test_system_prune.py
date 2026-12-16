@@ -80,6 +80,10 @@ def state_dir(tmp_path, monkeypatch):
     state = tmp_path / "state"
     state.mkdir()
     monkeypatch.setattr(pc.user_config, "internal_state_dir", str(state))
+    # The command reads the variable again as it starts, over the attribute: a
+    # 'PC_INTERNAL_STATE_DIR' in the caller's environment would have it prune
+    # that directory instead of this one.
+    monkeypatch.setenv("PC_INTERNAL_STATE_DIR", str(state))
     return state
 
 
