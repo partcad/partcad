@@ -358,6 +358,13 @@ def sandbox_note(ctx, impl) -> str:
     return "\n" + note if note else ""
 
 
+# What a cached analysis says that has no model to hand back, and why (review K2).
+NO_MODEL_KEY = "__no_model__"
+# What a run's result had said of it, cached with the answer and said again from
+# there ('Shape._model_from_result_async').
+RESULT_NOTES_KEY = "__result_notes__"
+
+
 def _megabytes(size) -> str:
     """'size' bytes as a message says it: '60.0 MB'."""
     return "%.1f MB" % (float(size) / (1024 * 1024))
@@ -4708,53 +4715,115 @@ class Shape(ShapeConfiguration):
         )
         return result
 
-    def _model_from_result(self, record, final_filepath, allowable, analysis):
+    async def _model_from_result_async(
+        self, ctx, record, final_filepath, allowable, analysis, declared=False, notes=None
+    ):
         """Write the model of an analysis from the result its record holds, where there is one and the model is a '.glb'.
 
         None, or - for a result that cannot be read - the sentence why: the
         model the run wrote beside it, if it wrote one, is handed back instead,
         as a package that has not moved hands its back, and that is said once;
         where it wrote none, the caller's error says why there is no model.
+
+        Read and coloured by a drawing process, never here (review K1): the
+        result is copied into a staging directory and 'result_prepare.py' reads
+        it there ('cae.prepare_result_async'), under the bounds of whoever
+        asked. 'declared' is whether the implementation says it hands back its
+        result as values: one that says so and wrote only a model has that said
+        (review K5), rather than its model drawn as if it had never said it.
         """
+        prefix = "%s:%s: the %s run's result" % (self.project_name, self.name, analysis.upper())
+        # What is said of the result goes into 'notes' as well: cached with the
+        # answer, and said again from there, rather than copied out and read
+        # again by a drawing process on every hit of the cache.
+        notes = [] if notes is None else notes
+
+        def said(sentence):
+            pc_logging.warning(sentence)
+            notes.append(sentence)
+
         manifest = records.read(record)
-        data, unread = records.result_read(record, manifest)
-        if data is None and unread is not None:
-            # Named and not read - a link or a pipe at its name, larger than a
-            # result may be, a manifest that is none (review of stage 6, L7).
-            if not os.path.exists(final_filepath):
-                return unread
-            if not manifest.get("problem"):
-                # A manifest that is none is said where what the run kept is
-                # read, once: 'keeps nothing'.
-                pc_logging.warning(
-                    "%s:%s: the %s run's result is not used - %s - so the model it wrote beside it is handed back"
-                    % (self.project_name, self.name, analysis.upper(), unread)
+        omitted = manifest.get(records.OMITTED_KEY)
+        if isinstance(omitted, dict) and not os.path.exists(final_filepath):
+            # Not written for its size (review K2): the run is not lost for it -
+            # its record, its findings and what it kept are the answer.
+            size, limit = omitted.get("bytes"), omitted.get("limit")
+            return "omitted", (
+                "its result is %s, more than the %s a result may be - the 'resultMaxSize' setting "
+                "(PC_RESULT_MAX_SIZE) says how much - so it was not kept, and there is no model of it to hand back; "
+                "the findings and the files it kept are"
+                % (
+                    _megabytes(size) if isinstance(size, int) else "larger",
+                    _megabytes(limit) if isinstance(limit, int) else "most",
                 )
-            return None
-        if data is None:
-            return None
-        if os.path.exists(final_filepath):
-            # It wrote its own model beside the result, which is handed back
-            # as it was; a result it wrote that cannot be read is said.
-            problem = pc_cae.result_problem(data)
-            if problem is not None:
-                pc_logging.warning(
-                    "%s:%s: the %s run's result is not used - it cannot be read: %s - so the model it wrote beside "
-                    "it is handed back" % (self.project_name, self.name, analysis.upper(), problem)
-                )
-            return None
-        if not final_filepath.lower().endswith(".glb"):
-            return None
-        try:
-            model, problems = pc_cae.write_default_model(data, allowable=allowable)
-        except ValueError as e:
-            return str(e)
-        for problem in problems:
-            pc_logging.warning(
-                "%s:%s: the %s run's result: %s" % (self.project_name, self.name, analysis.upper(), problem)
             )
-        with open(final_filepath, "wb") as f:
-            f.write(model)
+        with records.staging("partcad-result-") as directory:
+            result_path, unread = records.result_copy(record, directory, manifest, limit=pc_cae.result_max_size(ctx))
+            if result_path is None and unread is not None:
+                # Named and not read - a link or a pipe at its name, larger than a
+                # result may be, a manifest that is none (review of stage 6, L7).
+                if not os.path.exists(final_filepath):
+                    return "unread", unread
+                if not manifest.get("problem"):
+                    # A manifest that is none is said where what the run kept is
+                    # read, once: 'keeps nothing'.
+                    said("%s is not used - %s - so the model it wrote beside it is handed back" % (prefix, unread))
+                return None
+            if result_path is None:
+                if declared and os.path.exists(final_filepath) and not manifest.get("problem"):
+                    said(
+                        "%s:%s: the %s implementation says it hands back its result as values ('result: values'), "
+                        "and this run wrote none - only a coloured model, which is handed back as it drew it, over "
+                        "the range it chose%s"
+                        % (
+                            self.project_name,
+                            self.name,
+                            analysis.upper(),
+                            (
+                                ": 'scale_to_allowable' was not passed to it, so its model is not drawn up to the "
+                                "allowable"
+                                if allowable
+                                else ""
+                            ),
+                        )
+                    )
+                return None
+            own = os.path.exists(final_filepath)
+            if not own and not final_filepath.lower().endswith(".glb"):
+                return None
+            target = os.path.join(directory, "check.json" if own else "model.glb")
+            try:
+                prepared = await pc_cae.prepare_result_async(
+                    ctx, self, "check" if own else "default", result_path, target, allowable=bool(allowable)
+                )
+            except Exception as e:  # pylint: disable=broad-except
+                if own:
+                    said("%s could not be read: %s" % (prefix, e))
+                    return None
+                return "undrawn", "its result could not be drawn: %s" % e
+            refused = prepared["unread"] or prepared["error"]
+            if own:
+                # It wrote its own model beside the result, which is handed back
+                # as it was; a result it wrote that cannot be read is said.
+                if refused is not None:
+                    said(
+                        "%s is not used - it cannot be read: %s - so the model it wrote beside it is handed back"
+                        % (prefix, refused)
+                    )
+                return None
+            if prepared["unread"] is not None:
+                return "unread", prepared["unread"]
+            if prepared["error"] is not None:
+                # Read, and not drawn - past what a drawing may hold or make,
+                # among the rest: the run is not lost for it (review K2).
+                return "undrawn", "its result could not be drawn: %s" % prepared["error"]
+            for problem in prepared["problems"] + list((prepared["scale"] or {}).get("problems") or ()):
+                said("%s: %s" % (prefix, problem))
+            handle = records.open_written(target)
+            if handle is None:
+                return "undrawn", "its result's drawing wrote no model"
+            with handle, open(final_filepath, "wb") as f:
+                shutil.copyfileobj(handle, f, records.COPY_PIECE)
         return None
 
     async def _analysis_run_async(
@@ -4876,6 +4945,10 @@ class Shape(ShapeConfiguration):
                     # coordinate system. 'fix' and 'load' above say what the user
                     # wrote; this says where it goes, which is what a solver needs.
                     request["boundary"] = boundary
+                    # How large the result may be written at: whoever asked's
+                    # 'resultMaxSize' (review K2). In the key: a result left out
+                    # for its size is solved again under a larger one.
+                    request[records.RESULT_MAX_KEY] = pc_cae.result_max_size(ctx)
                     # The range a picture is drawn over is the picture's, not the
                     # run's - for an implementation that hands back its result
                     # as values ('result: values'): no parameter of it, and in
@@ -4941,7 +5014,10 @@ class Shape(ShapeConfiguration):
                     # read back, it is put where this call asked for it.
                     held = os.path.basename(records.model_in(record, os.path.splitext(final_filepath)[1]))
                     result = await cache_artifacts.restore_async(cache, artifact, directory=record)
-                    cached = result is not None and records.is_kept_file(record, held)
+                    # A run with no model to hand back, and why ('NO_MODEL_KEY',
+                    # review K2): an answer, cached as one.
+                    modelless = result.get(NO_MODEL_KEY) if isinstance(result, dict) else None
+                    cached = result is not None and (records.is_kept_file(record, held) or bool(modelless))
                     if cached and result.pop(cache_artifacts.LEFT_OUT_KEY, False) and kept_files:
                         # Cached without the files it kept, which were too large
                         # for it: the model and the findings are the answer to
@@ -4951,10 +5027,11 @@ class Shape(ShapeConfiguration):
                             % (self.project_name, self.name, analysis.upper())
                         )
                         cached = False
-                    if cached:
+                    if cached and not modelless:
                         with records.open_kept(record, held) as model, open(final_filepath, "wb") as copy:
                             shutil.copyfileobj(model, copy)
-                    else:
+                    elif not cached:
+                        modelless = None
                         result = None
                         records.empty(record)
                         # Named once the key is worked out (above), so that where
@@ -4977,6 +5054,8 @@ class Shape(ShapeConfiguration):
                                 sandbox_note(ctx, impl),
                             )
                         )
+                    # What was said of the run's result, cached with it.
+                    notes = []
                     if record.still_there():
                         # A solver that wrote its result as values and no model of
                         # its own: the model an analysis hands back - what 'pc cae
@@ -4984,19 +5063,45 @@ class Shape(ShapeConfiguration):
                         # coloured by PartCAD from the record. One that wrote both
                         # hands back its own, and a result of it that cannot be
                         # read is said.
-                        result_unread = self._model_from_result(record, final_filepath, allowable, analysis)
+                        missing = None
+                        if cached:
+                            # Said as the run said it, from the cache: nothing of
+                            # the result is copied out or read again for it.
+                            notes = result.pop(RESULT_NOTES_KEY, None)
+                            notes = [n for n in notes if isinstance(n, str)] if isinstance(notes, list) else []
+                            for note in notes:
+                                pc_logging.warning(note)
+                        elif not modelless:
+                            missing = await self._model_from_result_async(
+                                ctx,
+                                record,
+                                final_filepath,
+                                allowable,
+                                analysis,
+                                declared=pc_cae.writes_result(impl),
+                                notes=notes,
+                            )
+                        if missing is not None and missing[0] == "unread":
+                            result_unread = missing[1]
+                        elif missing is not None and not os.path.exists(final_filepath):
+                            modelless = missing[1]
                     written = os.path.exists(final_filepath)
-                    if written and not cached and not record.still_there():
+                    if (written or modelless) and not cached and not record.still_there():
                         # The record is the implementation's to write, and the
                         # path it was handed no longer names the directory this
                         # run opened: whatever was written there is nobody's
                         # to cache or hand out.
                         swapped = True
                         self._record_was_swapped(options_project, format_name, analysis)
-                    elif written and not cached:
+                    elif (written or modelless) and not cached:
                         # The model goes in without following whatever is where
                         # it goes ('records.put'), into the directory opened.
-                        records.put(record, held, final_filepath)
+                        if written:
+                            records.put(record, held, final_filepath)
+                        else:
+                            # No model, and why: the record and the findings are
+                            # the answer (review K2), cached as one.
+                            result[NO_MODEL_KEY] = modelless
                         # Only an answer is remembered: everything that failed has
                         # raised by now (see 'partcad.cache_artifacts'). The model
                         # and the manifest always; what the run kept with them
@@ -5004,41 +5109,63 @@ class Shape(ShapeConfiguration):
                         stored = await cache_artifacts.store_async(
                             cache,
                             artifact,
-                            result,
+                            {**result, RESULT_NOTES_KEY: notes} if notes else result,
                             directory=record,
-                            essential=(held, records.MANIFEST, records.RESULT),
+                            essential=(
+                                (held, records.MANIFEST, records.RESULT)
+                                if written
+                                else (records.MANIFEST, records.RESULT)
+                            ),
                         )
                         # What was stored is the directory opened, wherever the
                         # path points; one swapped by now is handed out no more.
                         if not record.still_there():
                             swapped = True
                             self._record_was_swapped(options_project, format_name, analysis)
-                        if stored == cache_artifacts.PARTIAL:
+                        if stored == cache_artifacts.PARTIAL or stored is cache_artifacts.TOO_LARGE:
+                            # Said plainly, with the setting (review K2): what
+                            # of the run is not cached is solved again by each
+                            # command that needs it.
                             limit, setting = cache_artifacts.entry_limit(cache)
                             pc_logging.warning(
-                                "%s:%s: the %s run's record is %s, more than the %s a cache entry may be%s: the "
-                                "model and the findings are cached, and the files it kept are not - an export of "
-                                "one runs the analysis again"
+                                "%s:%s: the %s run's record is %s, more than the %s a cache entry may be%s: %s"
                                 % (
                                     self.project_name,
                                     self.name,
                                     analysis.upper(),
                                     _megabytes(cache_artifacts.directory_size(record)),
                                     _megabytes(limit),
-                                    " ('%s')" % setting if setting else "",
+                                    " (the '%s' setting)" % setting if setting else "",
+                                    (
+                                        "the model, the result and the findings are cached, and the files it kept "
+                                        "are not - every export of one of them solves it again"
+                                        if stored == cache_artifacts.PARTIAL
+                                        else "even its model and its result are, so nothing of it is cached - "
+                                        "every analysis, render and export of it solves it again"
+                                    ),
                                 )
                             )
                     # Read while the record is held open: once this block ends it
                     # is closed, unless whoever asked for the run holds it on.
                     # A record whose path was swapped keeps nothing to hand out.
-                    kept = {"kept": {}} if swapped or not written else records.read(record)
+                    kept = {"kept": {}} if swapped or not (written or modelless) else records.read(record)
                     declared_against = []
-                    if written and not cached and not swapped and not kept.get("problem"):
+                    if (written or modelless) and not cached and not swapped and not kept.get("problem"):
                         declared_against = records.kept_against_declared(
                             record, kept, records.kept_by(options_project, format_name, output.CAE)
                         )
 
-        if not written and result_unread is not None:
+        if not written and modelless:
+            # Solved, and nothing to draw of it: the run is not lost for that
+            # (review K2) - its findings, what it kept and its record are the
+            # answer, and why there is no model is said once.
+            result.pop(NO_MODEL_KEY, None)
+            pc_logging.warning(
+                "%s:%s: the %s run has no model to hand back: %s"
+                % (self.project_name, self.name, analysis.upper(), modelless)
+            )
+            final_filepath = None
+        elif not written and result_unread is not None:
             # A result that cannot be read and no model beside it: the findings
             # are the run's all the same, and the error says why there is none.
             output.report_messages(result, "%s:%s" % (self.project_name, self.name))
@@ -5049,7 +5176,7 @@ class Shape(ShapeConfiguration):
                 "%s produced no model for %s:%s: its result cannot be read - %s - and it wrote no model beside it"
                 % (analysis.upper(), self.project_name, self.name, result_unread)
             )
-        if not written:
+        if not written and not modelless:
             # The meta-wrapper reports what the script returned and does not look
             # at the path, so "success" alone is the script's word for it. This
             # result is handed to a caller that acts on 'filepath' -- the IDE
@@ -5080,7 +5207,10 @@ class Shape(ShapeConfiguration):
             "analysis": analysis,
             "implementation": "%s:%s" % (options_project.name, format_name),
             "filepath": final_filepath,
-            "extension": os.path.splitext(final_filepath)[1].lstrip("."),
+            "extension": os.path.splitext(final_filepath)[1].lstrip(".") if final_filepath else None,
+            # Why there is no model, where there is none (review K2): the run's
+            # result was larger than a result may be, or could not be drawn.
+            "no_model": modelless or None,
             "findings": pc_cae.normalize_findings(result.get("findings")),
             # What the part was remade as before it was meshed, by its full
             # name; None where it was meshed as it is.

@@ -203,7 +203,9 @@ def test_a_vtu_says_what_its_numbers_are_in_its_field_data():
     assert strings("length_unit") == ["mm"]
     assert strings("fields") == sorted(loaded.fields)
     assert strings("units") == [loaded.fields[n]["unit"] for n in sorted(loaded.fields)]
-    assert strings("quantities") == [cae_result.quantity_of(loaded.fields[n]) for n in sorted(loaded.fields)]
+    # What each array holds as written, not what a picture draws of it (review K9): a vector is no magnitude.
+    assert strings("quantities") == [loaded.fields[n]["quantity"] for n in sorted(loaded.fields)]
+    assert not any("(magnitude)" in q or "(von Mises equivalent)" in q for q in strings("quantities"))
     steps = loaded.step_numbers()
     assert numbers("step", "Int32") == steps
     said = {s["step"]: s for s in loaded.steps}
@@ -384,7 +386,9 @@ def test_a_field_or_a_step_the_result_has_not_is_refused_with_what_it_has():
     loaded = cae_result.load(modal_result().glb())
     with pytest.raises(cae_result.ResultError, match="no field 'strain'; it holds displacement, von_mises"):
         cae_result.choose(loaded, "strain")
-    with pytest.raises(cae_result.ResultError, match="no step or mode 7; it has Mode 1, 412 Hz, Mode 2, 1180 Hz"):
+    with pytest.raises(
+        cae_result.ResultError, match="no step or mode 7; it has 1 \\(Mode 1, 412 Hz\\), 2 \\(Mode 2, 1180 Hz\\)"
+    ):
         cae_result.choose(loaded, "von_mises", 7)
 
 
@@ -766,3 +770,89 @@ def test_a_video_s_frames_swing_a_mode_once_a_second_and_play_a_transient_in_ord
     playing = render_result.video_frames("steps", 0, [0, 5, 10], 25.0, 6)
     assert playing == [(0, None), (0, None), (5, None), (5, None), (10, None), (10, None)]
     assert render_result.video_frames("turn", 4, [4], 25.0, 3) == [(4, None)] * 3
+
+
+# --------------------------------------------------------------------------- #
+# What the writer takes is drawn: a fuzz of the draw, not only the load (K3)  #
+# --------------------------------------------------------------------------- #
+
+
+def _random_result(rng):
+    """A result as some solver might write one - degenerate, repeated, tiny or huge where the dice say - or None
+    where the writer refuses it, which is the writer doing its part."""
+    count = rng.randint(3, 12)
+    spread = rng.choice((1e-9, 1e-6, 1e-3, 1.0, 1e3, 1e6))
+    points = []
+    for k in range(count):
+        kind = rng.random()
+        if points and kind < 0.15:
+            points.append(rng.choice(points))
+        elif kind < 0.3:
+            t = rng.uniform(-1, 1) * spread
+            points.append((t, t, t))
+        else:
+            points.append(tuple(rng.uniform(-1, 1) * spread for _ in range(3)))
+    triangles = [tuple(rng.randrange(count) for _ in range(3)) for _ in range(rng.randint(1, 10))]
+    size = rng.choice((0.0, 1e-30, 1.0, 1e6, 1e30))
+    try:
+        result = record.Result(points, triangles)
+        steps = rng.choice((1, 1, 2))
+        for step in range(steps):
+            if steps > 1:
+                result.step(step, time=float(step))
+            constant = rng.random() < 0.2
+            result.field(
+                "von_mises",
+                [size if constant else rng.uniform(-1, 1) * size for _ in points],
+                unit="MPa",
+                step=step,
+            )
+            if rng.random() < 0.5:
+                result.field(
+                    "displacement",
+                    [tuple(rng.uniform(-1, 1) * size for _ in range(3)) for _ in points],
+                    unit="mm",
+                    kind="vector",
+                    step=step,
+                )
+        if rng.random() < 0.5:
+            result.limit("von_mises", threshold=rng.choice((1.0, size or 1.0)), peak=size, unit="MPa")
+        result.default("von_mises", rng.choice(("auto", "allowable")))
+        return result.glb()
+    except (ValueError, record.TooLarge):
+        return None
+
+
+def test_whatever_the_writer_takes_is_read_coloured_written_and_drawn(tmp_path):
+    """A fuzz found six results the writer took and the reader read clean that the draw then failed on - degenerate
+    triangles among them, 'There is no surface to draw the result on' and an unhandled error in the daemon. Every
+    result the writer takes is drawn here, the picture included; one that cannot be drawn is the writer's to refuse."""
+    import random
+
+    render_result, _raster_scene = _renderer()
+    rng = random.Random(20261216)
+    taken = drawn = 0
+    for case in range(160):
+        data = _random_result(rng)
+        if data is None:
+            continue
+        taken += 1
+        where = "case %d" % case
+        loaded = cae_result.load(data, name=where)
+        options = {
+            "field": rng.choice((None, "von_mises")),
+            "span": rng.choice((None, "auto", "allowable", "0:1")),
+            "deformation": rng.choice((None, 0.0, 10.0)) if "displacement" in loaded.fields else None,
+        }
+        model, scale = cae_result.coloured(loaded, **options)
+        assert scale["low"] <= scale["high"], (where, scale)
+        cae_result.vtu_bytes(loaded)
+        cae_result.video_plan(loaded)
+        path = tmp_path / ("model-%d.glb" % case)
+        path.write_bytes(model)
+        out = str(tmp_path / ("out-%d.png" % case))
+        answer = render_result.process(out, {"model": str(path), "size": "64x48", "credit": False})
+        assert answer["success"], (where, options, answer.get("exception"))
+        drawn += 1
+    # The dice took some past the writer, and the writer refused some.
+    assert 20 < taken < 160 and drawn == taken

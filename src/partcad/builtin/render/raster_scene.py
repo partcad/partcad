@@ -1563,7 +1563,16 @@ class Planes:
         return weights
 
 
-def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, select=None):
+class OverDrawn(ValueError):
+    """A picture whose triangles would be sampled more than 'max_samples' times: 'samples', how many."""
+
+    def __init__(self, samples, pixels):
+        super().__init__("its triangles would be drawn over each pixel %d times" % (samples // max(pixels, 1)))
+        self.samples = samples
+        self.layers = samples // max(pixels, 1)
+
+
+def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, select=None, max_samples=None):
     """Which triangle is nearest at each pixel, into 'owner' and 'zbuffer'.
 
     'sx' and 'sy' are (M, 3): each triangle's corners on the screen; 'planes' is
@@ -1604,6 +1613,9 @@ def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, s
     # At most what each triangle's box holds, to cut the work into pieces of a
     # bounded size.
     estimate = np.cumsum(rows * (right - left + 1)[selected].astype(np.int64))
+    if max_samples is not None and estimate[-1] > max_samples:
+        # Asked of the boxes before any pixel is drawn: what drawing would cost.
+        raise OverDrawn(int(estimate[-1]), width * height)
     cuts = np.unique(np.searchsorted(estimate, np.arange(CHUNK, estimate[-1], CHUNK)))
     edges = ((0, 1), (1, 2), (2, 0))
 
@@ -1924,7 +1936,7 @@ class ColouredMesh:
         self.sphere = float(np.linalg.norm(size)) / 2.0 or 1.0
 
 
-def draw_unlit(mesh, camera, turn, width, height, background=(0xFF, 0xFF, 0xFF), supersample=1):
+def draw_unlit(mesh, camera, turn, width, height, background=(0xFF, 0xFF, 0xFF), supersample=1, max_overdraw=None):
     """A picture of 'mesh', turned by 'turn', in its own colours: (height, width, 3) sRGB bytes.
 
     Nothing lights it, and nothing is tone mapped: every pixel of a triangle is
@@ -1934,7 +1946,8 @@ def draw_unlit(mesh, camera, turn, width, height, background=(0xFF, 0xFF, 0xFF),
     whichever side and whatever the viewpoint. Both sides of every triangle are
     drawn. 'supersample' draws it that many times larger each way and averages
     down, which smooths the edges and leaves a pixel wholly inside a face of one
-    colour that colour exactly.
+    colour that colour exactly. 'max_overdraw' is the most layers of triangles
+    it may draw over each pixel, asked before any is drawn (OverDrawn past it).
     """
     ss = max(1, int(supersample))
     big_w, big_h = int(width) * ss, int(height) * ss
@@ -1948,7 +1961,8 @@ def draw_unlit(mesh, camera, turn, width, height, background=(0xFF, 0xFF, 0xFF),
         sx, sy, depth = _project(mesh.points, basis, eye, big_w, big_h, camera)
         corners = mesh.corners
         planes = Planes(sx[corners], sy[corners], depth[corners], camera.perspective)
-        rasterize(sx[corners], sy[corners], planes, big_w, big_h, near, zbuffer, owner)
+        most = None if max_overdraw is None else int(max_overdraw) * big_w * big_h
+        rasterize(sx[corners], sy[corners], planes, big_w, big_h, near, zbuffer, owner, max_samples=most)
         covered, colors = _shade(owner, planes, big_w, mesh.colours[corners])
         image[covered] = np.clip(np.rint(colors), 0, 255).astype(np.uint8)
     frame = image.reshape(big_h, big_w, 3)

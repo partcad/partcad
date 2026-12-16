@@ -1,0 +1,153 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""What an analysis's result is drawn from, made where it is drawn and not in the daemon (review K1).
+
+The daemon reads nothing of a result but what this answers. Run in the
+sandbox a result's picture is drawn in, as a process of its own that ends when
+it is done, under the bounds 'draw_bound' enforces in it - what it may hold,
+how many triangles it may make, how many bytes it may write - it reads the
+record's 'result.glb' and, as 'prepare' asks:
+
+  - 'model': colours one field of one step over the range asked
+    ('cae_result.coloured') and writes the model to 'path' - what a picture
+    and a 'glb' are drawn from;
+  - 'default': the model coloured as the result says by default, or up to the
+    allowable ('cae_result.default_model') - what 'pc cae <analysis>' hands
+    back and the Analysis tabs read;
+  - 'plan': what a video of it shows ('cae_result.video_plan'), written to
+    'path' as JSON - the renderer colours it frame by frame itself;
+  - 'vtu': the result as a VTK grid ('cae_result.write_vtu'), written to 'path';
+  - 'check': nothing but whether it can be read.
+
+It answers with what the legend is composed from - the scale (the quantity,
+its unit, its ends, the limits and the ones not read) - and what of the result
+was left out, each a short sentence and few of them, or with why it cannot:
+'unread', the sentence why the result cannot be read (the model beside it, if
+there is one, is drawn instead), or 'error', why it cannot be drawn as asked -
+past a bound among them, said as one sentence naming the setting.
+"""
+
+import json
+import math
+import os
+import sys
+
+sys.path.append(os.path.dirname(__file__))
+import cae_result
+import cae_section
+import draw_bound
+import wrapper_common
+
+CACHE_VERSION = 1
+
+OPERATIONS = ("model", "default", "plan", "vtu", "check")
+
+# The most characters a sentence of the answer is: what the daemon is handed is a few lines.
+MAX_SAID = 400
+
+
+def process(path, request):
+    """Do what 'prepare' asks; answer '{"success": True, "prepared": {...}}' - a failure to draw is in what it says."""
+    draw_bound.configure(request.get("draw_limits"), address_limit=True)
+    try:
+        prepared = _process(path, request)
+    except draw_bound.Over as e:
+        prepared = {"error": _short(e)}
+    except MemoryError:
+        prepared = {"error": _short(draw_bound.from_memory_error())}
+    except Exception as e:
+        wrapper_common.handle_exception(e)
+        prepared = {"error": _short("the result cannot be drawn: %s" % wrapper_common.exception_to_str(e))}
+    # 'wrapper_export' hands on what it knows by name, and this by one. What it
+    # wrote is 'path' and nothing beside it ('files'), so that nothing of a
+    # staging directory is taken for an output of its own.
+    return {"success": True, "files": [], "prepared": prepared or {"error": "the result's drawing said nothing"}}
+
+
+def _short(sentence):
+    text = " ".join(str(sentence).split())
+    return text if len(text) <= MAX_SAID else text[: MAX_SAID - 3] + "..."
+
+
+def _process(path, request):
+    operation = request.get("prepare")
+    if operation not in OPERATIONS:
+        return {"error": "'prepare' is one of %s, not %r" % (", ".join(OPERATIONS), operation)}
+    source = request.get("result")
+    if not source or not os.path.isfile(source):
+        return {"unread": "the result is not there to read"}
+    most = request.get("max_bytes")
+    most = most if isinstance(most, int) and not isinstance(most, bool) and most > 0 else None
+    size = os.path.getsize(source)
+    if most is not None and size > most:
+        return {
+            "unread": "it is %d MB, more than the %d MB a result may be - the 'resultMaxSize' setting "
+            "(PC_RESULT_MAX_SIZE) says how much" % (-(-size // (1 << 20)), most >> 20),
+        }
+    draw_bound.memory(size, "reading this result")
+    with open(source, "rb") as f:
+        data = f.read()
+    try:
+        loaded = cae_result.load(data, max_bytes=most)
+    except cae_result.ResultError as e:
+        return {"unread": _short(e)}
+    except cae_section.CutError as e:
+        return {"unread": _short(e)}
+    answer = {"problems": [_short(p) for p in loaded.problems.said()]}
+    try:
+        if operation == "check":
+            _write(path, b"{}")
+            return answer
+        if operation == "vtu":
+            with open(path, "wb") as f:
+                answer["written"] = cae_result.write_vtu(loaded, f)
+            return answer
+        field, step, span, deformation = (
+            request.get("field"),
+            request.get("step"),
+            request.get("range"),
+            request.get("deformation"),
+        )
+        if operation == "plan":
+            plan = cae_result.video_plan(loaded, field, step, span, deformation)
+            answer["scale"] = _scale(plan["scale"])
+            _write(path, json.dumps({key: plan[key] for key in ("field", "step", "motion")}).encode())
+            return answer
+        if operation == "default":
+            model, scale = cae_result.default_model(loaded, allowable=bool(request.get("allowable")))
+        else:
+            model, scale = cae_result.coloured(loaded, field, step, span, deformation)
+        _write(path, model)
+        answer["scale"] = _scale(scale)
+        return answer
+    except cae_result.ResultError as e:
+        answer["error"] = _short(e)
+        return answer
+
+
+def _write(path, data):
+    draw_bound.written(len(data), "the model of this result")
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def _scale(scale):
+    """The scale as the daemon is handed it: numbers that are numbers, and sentences that are short."""
+
+    def plain(value, depth=0):
+        if isinstance(value, bool) or value is None:
+            return value
+        if isinstance(value, (int, float)):
+            return value if math.isfinite(value) else None
+        if isinstance(value, str):
+            return _short(value)
+        if isinstance(value, (list, tuple)) and depth < 3:
+            return [plain(v, depth + 1) for v in list(value)[: cae_result.MAX_LIMITS + 1]]
+        if isinstance(value, dict) and depth < 3:
+            return {str(k): plain(v, depth + 1) for k, v in list(value.items())[:32]}
+        return None
+
+    return plain(scale)

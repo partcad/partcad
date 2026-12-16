@@ -121,11 +121,50 @@ def test_an_array_is_read_as_an_array_of_the_file_s_bytes():
     assert list(loaded.points[:3]) == [0.0, 0.0, -0.0]
 
 
-def test_a_writer_refuses_a_result_larger_than_a_reader_reads(monkeypatch):
-    monkeypatch.setattr(record, "MAX_BYTES", 1024)
-    with pytest.raises(ValueError, match="A result is at most 0 MB"):
-        small_result().glb()
-    assert record.MAX_BYTES == 1024 and cae_result.MAX_BYTES == 64 << 20
+def test_a_writer_refuses_a_result_larger_than_a_reader_reads_naming_the_setting(monkeypatch):
+    with pytest.raises(record.TooLarge, match="A result is at most 0 MB") as refused:
+        small_result().glb(max_bytes=1024)
+    assert "the 'resultMaxSize' setting (PC_RESULT_MAX_SIZE)" in str(refused.value)
+    assert record.MAX_BYTES == cae_result.MAX_BYTES == 1 << 30
+
+
+def test_a_run_whose_result_is_too_large_keeps_its_record_saying_so(tmp_path):
+    """Review K2: the result was refused in 'write()' after the solve, and nothing of the run was kept."""
+    kept = record.Record({record.KEY: str(tmp_path / "rec"), record.MAX_BYTES_KEY: 1024})
+    points, triangles = plate()
+    kept.result(points, triangles).field("von_mises", [1.0] * len(points), unit="MPa")
+    (tmp_path / "job.inp").write_text("*NODE")
+    kept.keep("inp", str(tmp_path / "job.inp"))
+    written = kept.write()
+    assert written[record.OMITTED_KEY]["limit"] == 1024 and written[record.OMITTED_KEY]["bytes"] > 1024
+    assert record.RESULT_MANIFEST_KEY not in written and written["kept"] == {"inp": ["job.inp"]}
+    assert not (tmp_path / "rec" / record.RESULT).exists()
+    assert json.loads((tmp_path / "rec" / record.MANIFEST).read_text()) == written
+
+
+def test_a_surface_with_nothing_to_draw_is_refused_where_it_is_written_and_where_it_is_read():
+    """Review K3: written, read clean, and refused only when a picture of it was asked for."""
+    with pytest.raises(ValueError, match="no triangle with an area to draw"):
+        record.Result([(0.0, 0.0, 0.0), (1.0, 1.0, 1.0)], [(0, 0, 0), (1, 1, 1)])
+    with pytest.raises(ValueError, match="no triangle with an area to draw"):
+        record.Result([(0.0, 0.0, 0.0), (1.0, 1.0, 1.0), (2.0, 2.0, 2.0)], [(0, 1, 2)])
+    good = small_result().glb()
+
+    def flatten(document):
+        indices = document["meshes"][0]["primitives"][0]["indices"]
+        document["accessors"][indices]["count"] = 3
+
+    def collapse(data):
+        document, binary = cae_section.split(data)
+        flatten(document)
+        indices = document["accessors"][document["meshes"][0]["primitives"][0]["indices"]]
+        view = document["bufferViews"][indices["bufferView"]]
+        binary = bytearray(binary)
+        binary[view["byteOffset"] : view["byteOffset"] + 12] = b"\0" * 12
+        return cae_support.pack_glb(document, bytes(binary))
+
+    with pytest.raises(cae_result.ResultError, match="no triangle with an area to draw"):
+        cae_result.load(collapse(good))
 
 
 def test_a_file_larger_than_a_result_is_refused_by_its_length(monkeypatch):
@@ -135,13 +174,27 @@ def test_a_file_larger_than_a_result_is_refused_by_its_length(monkeypatch):
 
 
 # What reading and drawing a result make a process hold, measured in a process of its own: its peak resident size
-# before and after, against the file's size times the factor 'cae_result.MEMORY' states. The few megabytes an
-# interpreter's arenas move by are allowed besides.
+# before and after. Reading is held to LOAD times the file ('cae_result.MEMORY'); drawing to the bounds the drawing
+# process works under ('draw_bound'), which are set here as a request sets them. The few megabytes an interpreter's
+# arenas move by are allowed besides.
 _MEASURE = textwrap.dedent("""
-    import json, resource, sys
+    import json, resource, sys, time
     sys.path.insert(0, sys.argv[1])
-    import cae_result, record
+    import cae_result, draw_bound, record
+
+    def peak():
+        # The high-water mark of this process's own memory, in kilobytes: VmHWM, which starts afresh at exec -
+        # ru_maxrss keeps the parent's across fork and exec on Linux, which hid every growth under pytest's own.
+        try:
+            with open("/proc/self/status") as f:
+                for line in f:
+                    if line.startswith("VmHWM:"):
+                        return int(line.split()[1])
+        except OSError:
+            pass
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     n, noisy, what = int(sys.argv[2]), sys.argv[3] == "1", sys.argv[4]
+    bounds = json.loads(sys.argv[6])
     if what == "crafted":
         data = open(sys.argv[5], "rb").read()
     else:
@@ -160,27 +213,50 @@ _MEASURE = textwrap.dedent("""
         result.field("displacement", [(0.0, 0.0, p[0]) for p in points], unit="mm", kind="vector")
         data = result.glb()
         del result, points, triangles, values
-    base = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    base = peak()
+    held = draw_bound.held()
+    if "memory_above" in bounds:
+        bounds["memory"] = held + bounds.pop("memory_above")
+    draw_bound.configure(bounds)
+    started = time.monotonic()
+    loaded_at = None
     try:
         loaded = cae_result.load(data)
-        loaded_at = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        loaded_at = peak()
         cae_result.coloured(loaded, span=(0.0, 50.0) if noisy else None)
         outcome = "drawn"
-    except cae_result.ResultError as e:
-        loaded_at = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    except (cae_result.ResultError, draw_bound.Over) as e:
         outcome = str(e)
-    drawn_at = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    if loaded_at is None:
+        loaded_at = peak()
+    drawn_at = peak()
     print(json.dumps({"bytes": len(data), "load": (loaded_at - base) * 1024, "draw": (drawn_at - base) * 1024,
-                      "outcome": outcome}))
+                      "peak": drawn_at * 1024, "bound": draw_bound.limits["memory"],
+                      "seconds": time.monotonic() - started, "outcome": outcome}))
     """)
 
 # What an interpreter's peak moves by on its own over a few megabytes of work.
 _SLACK = 24 << 20
 
 
-def _measured(tmp_path, n=0, noisy=False, crafted=None):
+def _made(n, noisy):
+    """A result of n x n points as a solver writes one - made here, so that the process measuring it only reads it."""
+    points, triangles = plate(n)
+    result = record.Result(points, triangles)
+    if noisy:
+        values = [(-1000.0, 1000.0, 0.0, 50.0)[(i + 2 * j) % 4] for i in range(n) for j in range(n)]
+    else:
+        values = [1000.0 * p[0] + 10.0 * p[1] for p in points]
+    result.field("von_mises", values, unit="MPa")
+    result.field("displacement", [(0.0, 0.0, p[0]) for p in points], unit="mm", kind="vector")
+    return result.glb()
+
+
+def _measured(tmp_path, n=0, noisy=False, crafted=None, **bounds):
     if sys.platform not in ("linux", "darwin"):
         pytest.skip("the peak resident size is measured with getrusage, which this platform has not")
+    if crafted is None:
+        crafted = _made(n, noisy)
     path = tmp_path / "crafted.glb"
     if crafted is not None:
         path.write_bytes(crafted)
@@ -194,6 +270,7 @@ def _measured(tmp_path, n=0, noisy=False, crafted=None):
             "1" if noisy else "0",
             "crafted" if crafted else "made",
             str(path),
+            json.dumps(bounds),
         ],
         capture_output=True,
         text=True,
@@ -203,9 +280,111 @@ def _measured(tmp_path, n=0, noisy=False, crafted=None):
     found = json.loads(completed.stdout)
     if sys.platform == "darwin":
         # macOS says ru_maxrss in bytes, not kilobytes.
-        found["load"] /= 1024
-        found["draw"] /= 1024
+        for key in ("load", "draw", "peak"):
+            found[key] /= 1024
     return found
+
+
+class Craft:
+    """A result's glTF written by hand, as somebody else might write one: views, accessors and what is said."""
+
+    def __init__(self):
+        self.binary = bytearray()
+        self.views = []
+        self.accessors = []
+
+    def view(self, data, stride=None):
+        self.binary += b"\0" * (-len(self.binary) % 4)
+        view = {"buffer": 0, "byteOffset": len(self.binary), "byteLength": len(data)}
+        if stride is not None:
+            view["byteStride"] = stride
+        self.binary += data
+        self.views.append(view)
+        return len(self.views) - 1
+
+    def accessor(self, view, component, count, kind="SCALAR"):
+        self.accessors.append({"bufferView": view, "componentType": component, "count": count, "type": kind})
+        return len(self.accessors) - 1
+
+    def glb(self, position, indices, fields):
+        document = {
+            "asset": {"version": "2.0"},
+            "scene": 0,
+            "scenes": [{"nodes": [0]}],
+            "nodes": [{"mesh": 0}],
+            "meshes": [
+                {
+                    "primitives": [
+                        {
+                            "attributes": {"POSITION": position},
+                            "indices": indices,
+                            "mode": 4,
+                            "extras": {"partcad": {"result": {"version": 1, "fields": fields}}},
+                        }
+                    ]
+                }
+            ],
+            "buffers": [{"byteLength": len(self.binary)}],
+            "bufferViews": self.views,
+            "accessors": self.accessors,
+        }
+        return cae_support.pack_glb(document, bytes(self.binary))
+
+
+def _points(count):
+    """'count' points on a line of triangles, as float32 bytes, and triangles over them, as uint32 bytes."""
+    import struct
+
+    coordinates = []
+    for k in range(count):
+        coordinates += [k * 1e-3, (k % 2) * 1e-3, 0.0]
+    corners = []
+    for k in range(count - 2):
+        corners += [k, k + 1, k + 2]
+    return struct.pack("<%df" % len(coordinates), *coordinates), struct.pack("<%dI" % len(corners), *corners)
+
+
+def aliased_result(points=100_000, steps=10_000):
+    """K1 (a): one field whose 'steps' steps all name one accessor over one 400 KB view - read once, not 'steps' times."""
+    import struct
+
+    craft = Craft()
+    positions, corners = _points(points)
+    position = craft.accessor(craft.view(positions), 5126, points, "VEC3")
+    indices = craft.accessor(craft.view(corners), 5125, len(corners) // 4)
+    values = craft.accessor(craft.view(struct.pack("<%df" % points, *range(points))), 5126, points)
+    field = {"name": "von_mises", "kind": "scalar", "location": "point", "unit": "MPa",
+             "steps": {str(step): values for step in range(steps)}}  # fmt: skip
+    return craft.glb(position, indices, [field])
+
+
+def strided_index_result(megabytes=4):
+    """K1 (b): one-byte indices in a view that says a stride of two - which glTF forbids an index's view."""
+    import struct
+
+    craft = Craft()
+    count = megabytes << 19
+    positions = struct.pack("<9f", 0, 0, 0, 1e-3, 0, 0, 0, 1e-3, 0)
+    position = craft.accessor(craft.view(positions), 5126, 3, "VEC3")
+    corners = bytes([0, 0, 1, 0, 2, 0]) * (count // 3)
+    indices = craft.accessor(craft.view(corners, stride=2), 5121, (len(corners) // 2) // 3 * 3)
+    values = craft.accessor(craft.view(struct.pack("<3f", 0.0, 50.0, 100.0)), 5126, 3)
+    field = {"name": "von_mises", "kind": "scalar", "location": "point", "unit": "MPa", "steps": {"0": values}}
+    return craft.glb(position, indices, [field])
+
+
+def every_stop_result(triangles=1_000_000):
+    """K1 (c): honest uint32 indices over four points, the field crossing every stop of the scale on every edge."""
+    import struct
+
+    craft = Craft()
+    positions = struct.pack("<12f", 0, 0, 0, 1e-3, 0, 0, 0, 1e-3, 0, 1e-3, 1e-3, 0)
+    position = craft.accessor(craft.view(positions), 5126, 4, "VEC3")
+    corners = struct.pack("<6I", 0, 1, 2, 1, 3, 2) * (triangles // 2)
+    indices = craft.accessor(craft.view(corners), 5125, len(corners) // 4)
+    values = craft.accessor(craft.view(struct.pack("<4f", 0.0, 100.0, 100.0, 0.0)), 5126, 4)
+    field = {"name": "von_mises", "kind": "scalar", "location": "point", "unit": "MPa", "steps": {"0": values}}
+    return craft.glb(position, indices, [field])
 
 
 def test_a_few_bytes_saying_a_large_array_cost_nothing_to_refuse(tmp_path):
@@ -224,19 +403,60 @@ def test_a_few_bytes_saying_a_large_array_cost_nothing_to_refuse(tmp_path):
     assert found["draw"] < _SLACK
 
 
-def test_reading_and_drawing_an_honest_result_hold_what_cae_result_says(tmp_path):
-    """A result of 90,000 points, some 4 MB: read in at most LOAD times its bytes, drawn in at most DRAW times."""
+def test_reading_an_honest_result_holds_what_cae_result_says_and_drawing_it_fits_the_default_bound(tmp_path):
+    """A result of 90,000 points, some 4 MB: read in at most LOAD times its bytes, drawn under the default bounds."""
     found = _measured(tmp_path, n=300)
     assert found["outcome"] == "drawn"
     assert found["load"] <= cae_result.MEMORY["LOAD"] * found["bytes"] + _SLACK
-    assert found["draw"] <= cae_result.MEMORY["DRAW"] * found["bytes"] + _SLACK
+    assert found["peak"] <= found["bound"]
 
 
-def test_a_field_crossing_every_stop_on_every_edge_holds_no_more_than_the_worst_said(tmp_path):
-    """Every triangle cut at every stop of the scale - eighteen of one - still within DRAW_WORST times the file."""
-    found = _measured(tmp_path, n=200, noisy=True)
+def test_steps_naming_one_array_read_it_once(tmp_path):
+    """K1 (a): ten thousand steps naming one 400 KB array were read ten thousand times - four gigabytes."""
+    data = aliased_result()
+    found = _measured(tmp_path, crafted=data)
     assert found["outcome"] == "drawn"
-    assert found["draw"] <= cae_result.MEMORY["DRAW_WORST"] * found["bytes"] + _SLACK
+    assert found["load"] <= cae_result.MEMORY["LOAD"] * found["bytes"] + _SLACK
+
+
+def test_a_stride_on_the_view_of_indices_is_refused_at_no_cost(tmp_path):
+    """K1 (b): one-byte indices with 'byteStride: 2' were read an element at a time, at 142 times the file."""
+    found = _measured(tmp_path, crafted=strided_index_result())
+    assert "gives the view of its indices (array" in found["outcome"] and "glTF forbids" in found["outcome"]
+    assert found["draw"] < _SLACK + found["bytes"]
+
+
+def test_a_strided_view_of_points_is_read_by_slices_to_the_same_numbers():
+    """An interleaved view - each point followed by four bytes of something else - is read as its points are."""
+    import struct
+
+    points, triangles = plate(3)
+    flat = [c for point in points for c in point]
+    interleaved = b"".join(struct.pack("<3f", *point) + b"\xff\xff\xff\xff" for point in points)
+    craft = Craft()
+    position = craft.accessor(craft.view(interleaved, stride=16), 5126, len(points), "VEC3")
+    corners = struct.pack("<%dI" % (3 * len(triangles)), *[k for t in triangles for k in t])
+    indices = craft.accessor(craft.view(corners), 5125, 3 * len(triangles))
+    values = craft.accessor(craft.view(struct.pack("<%df" % len(points), *range(len(points)))), 5126, len(points))
+    field = {"name": "von_mises", "kind": "scalar", "location": "point", "unit": "MPa", "steps": {"0": values}}
+    loaded = cae_result.load(craft.glb(position, indices, [field]))
+    assert list(loaded.points) == pytest.approx(flat)
+
+
+def test_a_field_crossing_every_stop_is_refused_by_the_triangle_bound_naming_it_quickly(tmp_path):
+    """K1 (c): legal, honest indices over four points, every triangle cut into many: 300 s of silence before."""
+    found = _measured(tmp_path, crafted=every_stop_result(400_000), triangles=1_000_000)
+    assert "makes more than 1000000 triangles" in found["outcome"]
+    assert "the 'drawMaxTriangles' setting (PC_DRAW_MAX_TRIANGLES)" in found["outcome"]
+    assert found["seconds"] < 60
+
+
+def test_drawing_past_the_memory_bound_stops_there_naming_it(tmp_path):
+    """The drawing process holds no more than its bound (and what is checked between two asks): said, not swapped."""
+    found = _measured(tmp_path, n=200, noisy=True, memory_above=64 << 20)
+    assert "would hold more than" in found["outcome"]
+    assert "the 'drawMaxMemory' setting (PC_DRAW_MAX_MEMORY)" in found["outcome"]
+    assert found["peak"] <= found["bound"] + (64 << 20)
 
 
 # --------------------------------------------------------------------------- #
@@ -584,7 +804,9 @@ def test_a_step_asked_of_one_static_answer_says_it_is_one():
     timed = small_result()
     timed.step(0, time=0.0).step(1, time=0.5)
     timed.field("von_mises", [0.0] * 16, unit="MPa", step=1, quantity="von Mises stress")
-    with pytest.raises(cae_result.ResultError, match="has no step or mode 7; it has t = 0 s, t = 0.5 s"):
+    with pytest.raises(
+        cae_result.ResultError, match="has no step or mode 7; it has 0 \\(t = 0 s\\), 1 \\(t = 0.5 s\\)"
+    ):
         cae_result.choose(cae_result.load(timed.glb()), "von_mises", 7)
 
 

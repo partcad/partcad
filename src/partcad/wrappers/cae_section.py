@@ -298,8 +298,13 @@ def _moved_image(image, mime, view):
     return moved
 
 
-def read_accessor(document, buffers, index):
+def read_accessor(document, buffers, index, indices=False):
     """An accessor's values, flat - every component of every element, in order - and how many make an element.
+
+    With 'indices', the accessor is of indices - a primitive's, a volume's
+    corners - whose buffer view glTF forbids to say a 'byteStride': one that
+    says it is refused (review K1: a stride of two on one-byte indices was read
+    element by element, at a hundred and forty times the file).
 
     Whatever it is written as: any component type, interleaved or not, and a
     normalized integer read as the fraction it stands for - as an 'array', read
@@ -338,6 +343,11 @@ def read_accessor(document, buffers, index):
         offset = _whole(accessor.get("byteOffset", 0))
     except (KeyError, IndexError, TypeError, ValueError) as e:
         raise CutError("This result's glTF does not say where its array %s is: %s" % (index, e)) from None
+    if indices and view.get("byteStride") is not None:
+        raise CutError(
+            "This result's glTF gives the view of its indices (array %s) a stride, which glTF forbids an index's "
+            "view" % (index,)
+        )
     if stride < element:
         raise CutError("This result's glTF steps through its array %s by less than an element" % (index,))
     if view_offset + view_length > len(data):
@@ -346,10 +356,15 @@ def read_accessor(document, buffers, index):
         raise CutError("This result's glTF is shorter than its array %s says it is" % (index,))
     start = view_offset + offset
     window = memoryview(data)
-    if stride == element:
+    if stride == element or not count:
         raw = window[start : start + count * element]
     else:
-        raw = b"".join(window[at : at + element] for at in range(start, start + count * stride, stride))
+        # Interleaved: read by slices, a byte of every element at a time -
+        # 'element' slices of the view, not one object per element.
+        raw = bytearray(count * element)
+        end = start + (count - 1) * stride + 1
+        for k in range(element):
+            raw[k::element] = window[start + k : end + k : stride]
     values = array(_TYPECODES[code])
     values.frombytes(raw)
     if sys.byteorder != "little":

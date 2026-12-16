@@ -1693,25 +1693,125 @@ def result_module():
     return cae_result
 
 
-def result_problem(data: bytes):
-    """Why the result 'data' cannot be read, or None where it can: what a run that also wrote a model is told."""
-    cae_result = result_module()
+# Where a result is read (review K1): only in a process that draws, never in
+# the daemon. 'prepare_result_async' runs '//builtin/render's
+# 'result_prepare.py' in the sandbox a result's picture is drawn in, under the
+# bounds of whoever asked ('draw_limits'), and hands back what it answered -
+# the scale a legend is composed from and what of the result was left out, a
+# few short sentences - having written the model, the plan or the VTU at
+# 'path'. Nothing of the result's arrays reaches this process.
+PREPARED_KEYS = ("scale", "problems", "unread", "error", "written")
+
+# The most the answer may say: sentences, and how many.
+_MAX_SENTENCE = 400
+_MAX_SENTENCES = 40
+
+# A result larger than this is drawn inside a window the client is told of, as
+# a sandbox install is: drawing one is honestly long, and says nothing while it
+# lasts ('pc_logging.Timeout').
+DRAW_WINDOW_FROM = 8 << 20
+DRAW_WINDOW_SECONDS_PER_MB = 10.0
+DRAW_WINDOW_MIN_SECONDS = 600.0
+
+
+def draw_limits(ctx) -> dict:
+    """What a process drawing a result may hold, make and write, as whoever asked set them ('draw_bound')."""
+    from partcad_utils import user_config as pc_user_config
+
+    config = getattr(ctx, "user_config", None)
+    return {
+        "memory": int(getattr(config, "draw_max_memory", 0) or pc_user_config.DRAW_MAX_MEMORY),
+        "triangles": int(getattr(config, "draw_max_triangles", 0) or pc_user_config.DRAW_MAX_TRIANGLES),
+        "bytes": int(getattr(config, "draw_max_size", 0) or pc_user_config.DRAW_MAX_SIZE),
+        "overdraw": int(getattr(config, "draw_max_overdraw", 0) or pc_user_config.DRAW_MAX_OVERDRAW),
+    }
+
+
+def result_max_size(ctx) -> int:
+    """The largest a result may be, in bytes: 'resultMaxSize' (PC_RESULT_MAX_SIZE)."""
+    from partcad_utils import user_config as pc_user_config
+
+    config = getattr(ctx, "user_config", None)
+    return int(getattr(config, "result_max_size", 0) or pc_user_config.RESULT_MAX_SIZE)
+
+
+def _sentence(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = " ".join(value.split())
+    return text if len(text) <= _MAX_SENTENCE else text[: _MAX_SENTENCE - 3] + "..."
+
+
+def held_prepared(answer) -> dict:
+    """What a result's drawing process answered, held to what it may say: '{key: ...}' for PREPARED_KEYS.
+
+    Anything else in it, or anything that is not what it should be, is not
+    taken; an answer that is no answer is an 'error' that says so.
+    """
+    held = {key: None for key in PREPARED_KEYS}
+    held["problems"] = []
+    if not isinstance(answer, dict):
+        held["error"] = "the process drawing the result ended without an answer"
+        return held
+    if not answer.get("success", False):
+        held["error"] = _sentence(answer.get("exception")) or "the process drawing the result failed"
+        return held
+    answer = answer.get("prepared")
+    if not isinstance(answer, dict):
+        held["error"] = "the process drawing the result answered nothing of it"
+        return held
+    held["unread"] = _sentence(answer.get("unread"))
+    held["error"] = _sentence(answer.get("error"))
+    problems = answer.get("problems")
+    if isinstance(problems, list):
+        held["problems"] = [s for s in (_sentence(p) for p in problems[:_MAX_SENTENCES]) if s]
+    if isinstance(answer.get("scale"), dict):
+        held["scale"] = answer["scale"]
+    written = answer.get("written")
+    if isinstance(written, int) and not isinstance(written, bool) and written >= 0:
+        held["written"] = written
+    return held
+
+
+async def prepare_result_async(ctx, shape, operation: str, result_path: str, path: str, **asked) -> dict:
+    """Have a drawing process read the result at 'result_path' and do 'operation' with it: what it answered.
+
+    'operation' is one of 'result_prepare.OPERATIONS' - 'model', 'default',
+    'plan', 'vtu', 'check' - and what it writes is written at 'path'. 'asked'
+    is the field, step, range and deformation, or 'allowable'. The answer is
+    'held_prepared''s. Raises where the process could not be run, as any
+    render does: a scenario whose drawing failed, which its caller says.
+    """
+    from . import logging as pc_logging_
+    from . import output as pc_output
+    from . import record_render
+
+    impl = record_render.prepare_implementation(ctx)
+    script = await pc_output.materialize_script(ctx, impl)
+    request = {key: value for key, value in asked.items() if value is not None}
+    request["prepare"] = operation
+    request["result"] = os.path.abspath(result_path)
+    request[pc_output.INPUT_FILES_KEY] = ["result"]
+    request["draw_limits"] = draw_limits(ctx)
+    request["max_bytes"] = result_max_size(ctx)
     try:
-        cae_result.load(data)
-    except cae_result.ResultError as e:
-        return str(e)
-    return None
-
-
-# The model an analysis hands back where its implementation wrote a result
-# record and no model of its own: written by PartCAD from the record, in the
-# field and over the range the result says to show by default.
-def write_default_model(data: bytes, allowable: bool = False) -> tuple:
-    """'(bytes, problems)': the model coloured as the result 'data' says by default, or up to the allowable."""
-    cae_result = result_module()
-    loaded = cae_result.load(data)
-    model, scale = cae_result.default_model(loaded, allowable=allowable)
-    return model, list(loaded.problems) + list(scale.get("problems") or ())
+        size = os.path.getsize(result_path)
+    except OSError:
+        size = 0
+    seconds = None
+    if size > DRAW_WINDOW_FROM:
+        seconds = max(DRAW_WINDOW_MIN_SECONDS, DRAW_WINDOW_SECONDS_PER_MB * size / (1 << 20))
+    window = pc_logging_.Timeout(
+        seconds,
+        shape.project_name,
+        shape.name,
+        reason="drawing a result of %d MB" % -(-size // (1 << 20)) if seconds else None,
+    )
+    with window:
+        answer = await shape._run_implementation_async(  # pylint: disable=protected-access
+            ctx, impl, script, request, os.path.abspath(path)
+        )
+    return held_prepared(answer)
 
 
 async def cut_async(ctx, content: bytes, extension: Optional[str], section: dict, part: Optional[str] = None):

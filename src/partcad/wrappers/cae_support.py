@@ -113,6 +113,47 @@ def failed(exception):
     return {"success": False, "exception": str(exception)}
 
 
+# The limits whose number has to be above nought whoever asks ('numbers'): a
+# strength, a factor, a distance, a speed, a pressure drop, a flow and a
+# frequency of nought or less judge nothing - "against a yield strength of
+# -5e-06 MPa" ran the solver and found a verdict in it (review K6). A
+# temperature is not among them: a ceiling in degrees Celsius may be below
+# nought.
+ABOVE_NOUGHT = (
+    "yield_strength",
+    "safety_factor",
+    "max_displacement",
+    "max_velocity",
+    "max_pressure_drop",
+    "min_flow_rate",
+    "min_frequency",
+)
+
+
+def figures(value, digits=3):
+    """'value' to 'digits' significant figures as a person writes it - '2910', '0.0012', '157'.
+
+    The one way a number is written for a person, in a legend and in a finding
+    alike (review K10: a finding said "2.91e+03 MPa" where the legend beside it
+    said 2910 MPa). '%.3g' wrote 2910 as '2.91e+03' (review of stage 6, L9): an
+    exponent is written only past what a number is written without one, under
+    0.0001 or from a thousand million on ('1.2e-06', '3.4e+11'). Trailing zeros
+    are dropped, as '%g' drops them. 'cae_result.figures' is this.
+    """
+    value = float(value)
+    if not math.isfinite(value):
+        return str(value)
+    if value == 0:
+        return "0"
+    if not 1e-4 <= abs(value) < 1e9:
+        return "%.*g" % (digits, value)
+    places = digits - 1 - math.floor(math.log10(abs(value)))
+    rounded = round(value, places)
+    if places <= 0:
+        return "%d" % rounded
+    return ("%.*f" % (places, rounded)).rstrip("0").rstrip(".")
+
+
 def numbers(request, required=(), optional=(), positive=()):
     """'request' with the limits it names as numbers: converted once, up front, or refused naming the one that is not.
 
@@ -126,8 +167,10 @@ def numbers(request, required=(), optional=(), positive=()):
     traceback from the comparison - NaN among them ('.nan', "nan"), which every
     comparison answers no to and so judges nothing, and an infinity, which is
     no limit either. 'positive' are keys whose number has to be above nought: a
-    safety factor of 0 or less is no factor a stress can be held to.
+    safety factor of 0 or less is no factor a stress can be held to - and so
+    are ABOVE_NOUGHT's, whichever package asks.
     """
+    positive = tuple(positive) + ABOVE_NOUGHT
     converted = dict(request)
     for key, default in required:
         value = request.get(key, default)
@@ -169,6 +212,13 @@ def _number(key, value, remedy, positive=False):
 # is not the solver in one place: what it keeps for an export (see 'record').
 from record import Record  # noqa: E402,F401  (re-exported for implementations)
 from record import limit_held  # noqa: E402
+
+try:
+    # What a drawing of a result may make and hold, where this is the process
+    # drawing one ('draw_bound', review K1); a solver's process asks nothing.
+    import draw_bound  # noqa: E402
+except ImportError:  # pragma: no cover - a copy of this module without its neighbours
+    draw_bound = None
 
 # A finding's severity, as every solver package spells it and as PartCAD ranks
 # and prints it ('partcad.cae.findings_report', the IDE's badges).
@@ -272,8 +322,8 @@ def yields(peak_stress, yield_strength, at=None):
         return None
     return verdict(
         ERROR,
-        "The part yields under this load: peak stress %.3g MPa against a yield strength of %.3g MPa."
-        % (peak / 1e6, strength / 1e6),
+        "The part yields under this load: peak stress %s MPa against a yield strength of %s MPa."
+        % (figures(peak / 1e6), figures(strength / 1e6)),
         "peak von Mises stress",
         "yield_strength",
         kind="yield",
@@ -307,8 +357,8 @@ def safety_factor(peak_stress, yield_strength, required, at=None):
         return None
     return verdict(
         WARNING,
-        "The part does not reach the safety factor of %.2f: peak stress %.3g MPa against an allowable %.3g MPa."
-        % (factor, peak / 1e6, held_to / 1e6),
+        "The part does not reach the safety factor of %s: peak stress %s MPa against an allowable %s MPa."
+        % (figures(factor), figures(peak / 1e6), figures(held_to / 1e6)),
         "peak von Mises stress",
         "safety_factor",
         kind="safety_factor",
@@ -338,7 +388,7 @@ def displacement(peak_mm, limit_mm, at=None):
         return None
     return verdict(
         WARNING,
-        "The part moves %.3g mm under this load, past the %.3g mm it is allowed." % (peak, limit),
+        "The part moves %s mm under this load, past the %s mm it is allowed." % (figures(peak), figures(limit)),
         "peak displacement",
         "max_displacement",
         kind="displacement",
@@ -360,7 +410,7 @@ def temperature(hottest_c, limit_c, at=None):
         return None
     return verdict(
         WARNING,
-        "The part reaches %.4g C, past the %.4g C it may." % (peak, limit),
+        "The part reaches %s C, past the %s C it may." % (figures(peak, 4), figures(limit, 4)),
         "hottest point",
         "max_temperature",
         kind="temperature",
@@ -382,8 +432,8 @@ def frequency(lowest_hz, minimum_hz):
         return None
     return verdict(
         WARNING,
-        "The part's first natural frequency is %.4g Hz, under the %.4g Hz it has to stay above: it will resonate "
-        "with anything driving it near that." % (lowest, minimum),
+        "The part's first natural frequency is %s Hz, under the %s Hz it has to stay above: it will resonate "
+        "with anything driving it near that." % (figures(lowest, 4), figures(minimum, 4)),
         "first natural frequency",
         "min_frequency",
         kind="frequency",
@@ -410,8 +460,8 @@ def velocity(peak_speed, limit, meant_to_hold=False, at=None):
         return None
     return verdict(
         WARNING,
-        "The flow reaches %.3g m/s, past the %.3g m/s %s."
-        % (peak, allowed, "this geometry is meant to hold" if meant_to_hold else "it is allowed"),
+        "The flow reaches %s m/s, past the %s m/s %s."
+        % (figures(peak), figures(allowed), "this geometry is meant to hold" if meant_to_hold else "it is allowed"),
         where,
         "max_velocity",
         kind="velocity",
@@ -433,7 +483,7 @@ def pressure_drop(drop_pa, limit_pa):
         return None
     return verdict(
         WARNING,
-        "The pressure drop across the part is %.3g Pa, past the %.3g Pa allowed." % (drop, limit),
+        "The pressure drop across the part is %s Pa, past the %s Pa allowed." % (figures(drop), figures(limit)),
         "pressure drop",
         "max_pressure_drop",
         kind="pressure_drop",
@@ -454,7 +504,7 @@ def flow_rate(flow, minimum):
         return None
     return verdict(
         WARNING,
-        "The part passes %.4g m^3/s, short of the %.4g m^3/s it has to." % (passed, least),
+        "The part passes %s m^3/s, short of the %s m^3/s it has to." % (figures(passed, 4), figures(least, 4)),
         "flow rate",
         "min_flow_rate",
         kind="flow_rate",
@@ -843,8 +893,9 @@ def prepare(request):
             if index in missed and covered:
                 warnings.append(
                     "The sketch of port '%s' lies on no surface of the part, so the condition on it is applied to "
-                    "the surface within %.3g mm of the port instead (%.3g mm^2): check that the port's frame puts "
-                    "the sketch on a face, Z out of it" % (name, radius, sum(areas[k] for k in covered))
+                    "the surface within %s mm of the port instead (%s mm^2): check that the port's frame puts "
+                    "the sketch on a face, Z out of it"
+                    % (name, figures(radius), figures(sum(areas[k] for k in covered)))
                 )
             elif not covered:
                 warnings.append(
@@ -1412,7 +1463,9 @@ def split_at_levels(points, triangles, values, levels):
         return kept
 
     result = []
-    for triangle in triangles:
+    for counted, triangle in enumerate(triangles):
+        if draw_bound is not None and counted % 4096 == 0:
+            draw_bound.triangles(len(result))
         polygon = [int(k) for k in triangle]
         corner = [values[k] for k in polygon]
         spanned = [level for level in levels if min(corner) < level < max(corner)]
@@ -1429,6 +1482,8 @@ def split_at_levels(points, triangles, values, levels):
             distinct = [k for n, k in enumerate(piece) if k != piece[n - 1]]
             for n in range(1, len(distinct) - 1):
                 result.append((distinct[0], distinct[n], distinct[n + 1]))
+    if draw_bound is not None:
+        draw_bound.triangles(len(result))
     return points, result, values
 
 
@@ -1510,6 +1565,9 @@ def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corner
     del triangles
     if not positions or not indices:
         raise ToolFailed("There is no surface to draw the result on")
+    if draw_bound is not None:
+        # What the file will be, asked before it is packed: its points, colours and indices.
+        draw_bound.written(len(positions) * 4 + len(colours) * 4 + len(indices) * 4, "the model of this result")
     colour_bytes = bytes(component for colour in colours for component in colour)
     count_colours = len(colours)
     del colours

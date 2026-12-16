@@ -60,6 +60,7 @@ import numpy as np
 sys.path.append(os.path.dirname(__file__))
 import cae_result
 import cae_section
+import draw_bound
 import legend
 import raster_scene
 import render_raster
@@ -332,12 +333,18 @@ def process(path, request):
         return {"success": False, "exception": "The picture of the result cannot be made as asked: %s" % e}
     except (cae_section.CutError, cae_result.ResultError) as e:
         return {"success": False, "exception": "The result cannot be read: %s" % e}
+    except draw_bound.Over as e:
+        return {"success": False, "exception": str(e)}
+    except MemoryError:
+        return {"success": False, "exception": str(draw_bound.from_memory_error())}
     except Exception as e:
         wrapper_common.handle_exception(e)
         return {"success": False, "exception": wrapper_common.exception_to_str(e)}
 
 
 def _process(path, request):
+    # Drawn under what whoever asked lets a drawing hold and make ('draw_bound', review K1).
+    draw_bound.configure(request.get("draw_limits"))
     fmt = str(request.get("output_format") or "png").lower()
     if fmt not in FORMATS:
         raise OptionError("'output_format' is one of %s, not %r" % (", ".join(FORMATS), fmt))
@@ -363,9 +370,7 @@ def _process(path, request):
     composer = Composer(request, width, height, scale_of(content, extension))
     mesh = raster_scene.ColouredMesh(points, corners, colours)
     shaded, camera, view_w, view_h = composer.camera(mesh.sphere)
-    view = raster_scene.draw_unlit(
-        mesh, camera, raster_scene.rotation(shaded.turn), view_w, view_h, composer.background, shaded.antialias
-    )
+    view = _unlit(mesh, camera, raster_scene.rotation(shaded.turn), view_w, view_h, composer, shaded)
     drawn = legend.Drawn()
     image = composer.compose(view, drawn=drawn)
     options = {}
@@ -454,6 +459,23 @@ class Composer:
         return image
 
 
+def _unlit(mesh, camera, turn, width, height, composer, shaded):
+    """'raster_scene.draw_unlit' under the overdraw bound ('draw_bound'): past it, the sentence naming the setting."""
+    try:
+        return raster_scene.draw_unlit(
+            mesh,
+            camera,
+            turn,
+            width,
+            height,
+            composer.background,
+            shaded.antialias,
+            max_overdraw=draw_bound.limits["overdraw"],
+        )
+    except raster_scene.OverDrawn as e:
+        raise draw_bound.overdrawn(e.layers) from None
+
+
 def _video(path, request):
     """A video of a result, drawn from its values frame by frame: a mode swinging, a transient's steps, or a turn.
 
@@ -474,8 +496,11 @@ def _video(path, request):
     source = request.get("result")
     if not source or not os.path.isfile(source):
         raise OptionError("the result is not there to draw: %r" % (source,))
+    most = request.get("max_bytes")
+    most = most if isinstance(most, int) and not isinstance(most, bool) and most > 0 else None
+    draw_bound.memory(os.path.getsize(source), "reading this result")
     with open(source, "rb") as f:
-        loaded = cae_result.load(f.read())
+        loaded = cae_result.load(f.read(), max_bytes=most)
     # What the video shows, worked out as PartCAD worked it out for the legend it composed ('cae_result.video_plan').
     plan = cae_result.video_plan(loaded, request.get("field"), request.get("step"), request.get("range"))
     field, step, span, motion = plan["field"], plan["step"], plan["span"], plan["motion"]
@@ -529,9 +554,7 @@ def _video(path, request):
             turn = start
             if motion == "turn":
                 turn = (start[0], start[1], start[2] + 360.0 * index / count)
-            view = raster_scene.draw_unlit(
-                mesh, camera, raster_scene.rotation(turn), view_w, view_h, composer.background, shaded.antialias
-            )
+            view = _unlit(mesh, camera, raster_scene.rotation(turn), view_w, view_h, composer, shaded)
             yield np.asarray(composer.compose(view, step=said.get("step")), dtype=np.uint8)
 
     directory = os.path.dirname(os.path.abspath(path))

@@ -6213,7 +6213,12 @@ def cae_analyze(session, params):
             # Nothing on screen to cut any more: the result before it is not this run's.
             _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
             continue
-        if params.get("inline"):
+        if params.get("inline") and entry.get("filepath") is None and content is None:
+            # Solved, with no model to hand back - why was said (review K2): the
+            # findings are the answer, and there is nothing on screen to cut.
+            _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
+            entry["content"] = None
+        elif params.get("inline"):
             try:
                 if content is None:
                     with open(entry["filepath"], "rb") as f:
@@ -6252,7 +6257,10 @@ def cae_analyze(session, params):
                         scenario=named,
                     )
                 )
-            pc.logging.info("%s model: %s" % (pc.cae.titled(analysis, named), entry["filepath"]))
+            if entry.get("filepath"):
+                pc.logging.info("%s model: %s" % (pc.cae.titled(analysis, named), entry["filepath"]))
+            else:
+                pc.logging.info("%s model: none - %s" % (pc.cae.titled(analysis, named), entry.get("no_model")))
 
     failed = [entry for entry in entries if entry["error"] is not None]
     findings = [dict(finding, scenario=entry["scenario"]) for entry in entries for finding in entry["findings"]]
@@ -6831,39 +6839,49 @@ _FAILED = object()
 # it keeps one.
 WRITTEN_FROM_RESULT = ("vtu",)
 
-# The fewest bytes a number takes in a VTU written as text - a digit and a
-# space: a result that would be over the export's budget even so is refused
-# before it is written, and one that is written is held to it by its size.
-_VTU_BYTES_PER_NUMBER = 2
 
+def _written_from_result(ctx, pc, shape, record, manifest, fmt, stem, model, where, budget):
+    """'fmt' written from the result 'record' holds, as an export's entry; None where it holds none, '_FAILED' on a refusal said.
 
-def _written_from_result(pc, record, manifest, fmt, stem, model, where, budget):
-    """'fmt' written from the result 'record' holds, as an export's entry; None where it holds none, '_FAILED' on a refusal said."""
-    data, unread = pc.records.result_read(record, manifest)
-    if data is None and unread is not None:
-        pc.logging.error("%s: the run's result cannot be written as '%s': %s" % (where, fmt, unread))
-        return _FAILED
-    if data is None:
-        return None
-    cae_result = pc.cae.result_module()
-    try:
-        loaded = cae_result.load(data)
-    except cae_result.ResultError as e:
-        pc.logging.error("%s: the run's result cannot be written as '%s': %s" % (where, fmt, e))
-        return _FAILED
-    for problem in loaded.problems:
-        pc.logging.warning("%s: the run's result: %s" % (where, problem))
-    numbers = len(loaded.points) + len(loaded.cells or loaded.triangles) * 2
-    numbers += sum(len(values) for found in loaded.fields.values() for values in found["steps"].values())
-    # Asked before it is written, of the fewest bytes it can be, so that one
-    # that cannot fit is not written and is said to be at least that; and then
-    # of the file written, before any of it is handed out.
-    _over_budget(
-        budget, numbers * _VTU_BYTES_PER_NUMBER, where, "a VTU of the result", at_least=True, then="it is not written"
-    )
-    content = cae_result.vtu_bytes(loaded)
-    _over_budget(budget, len(content), where, "a VTU of the result", then="it is not handed out")
-    budget.used += len(content)
+    Written by a drawing process, not here (review K1): the result is copied
+    into a staging directory, the process writes the VTU beside it - a step at
+    a time, and no more bytes than the request has left to hand out, nor than
+    a drawing may write ('drawMaxSize') - and its size is asked of the file
+    system before anything of it is read into the answer.
+    """
+    with pc.records.staging("partcad-vtu-") as directory:
+        result_path, unread = pc.records.result_copy(record, directory, manifest, limit=pc.cae.result_max_size(ctx))
+        if result_path is None and unread is not None:
+            pc.logging.error("%s: the run's result cannot be written as '%s': %s" % (where, fmt, unread))
+            return _FAILED
+        if result_path is None:
+            return None
+        target = os.path.join(directory, "result.%s" % fmt)
+        try:
+            prepared = asyncio.run(pc.cae.prepare_result_async(ctx, shape, fmt, result_path, target))
+        except Exception as e:  # pylint: disable=broad-except
+            pc.logging.error("%s: the run's result cannot be written as '%s': %s" % (where, fmt, e))
+            return _FAILED
+        for problem in prepared["problems"]:
+            pc.logging.warning("%s: the run's result: %s" % (where, problem))
+        refused = prepared["unread"] or prepared["error"]
+        if refused is not None:
+            pc.logging.error("%s: the run's result cannot be written as '%s': %s" % (where, fmt, refused))
+            return _FAILED
+        # Handed out from the descriptor opened now, read as the answer is
+        # written ('_handed_out'): never whole in this process's memory.
+        content = _handed_out(target)
+        if content is None:
+            pc.logging.error("%s: the run's result was written as no '%s'" % (where, fmt))
+            return _FAILED
+        size = len(content) if isinstance(content, bytes) else content.size
+        try:
+            _over_budget(budget, size, where, "a VTU of the result", then="it is not handed out")
+        except JsonRpcError:
+            if not isinstance(content, bytes):
+                content.close()
+            raise
+    budget.used += size
     answer = {"stem": stem, "whole": False, "files": [{"name": "result.%s" % fmt, "content": content}]}
     if model:
         answer["model"] = model
@@ -6888,7 +6906,9 @@ def _cae_export_run(ctx, pc, shape, path, analysis, scenario, params, impl_param
     answer = _exported_run(pc, record, layout, "%s: %s" % (path, named), budget) if layout else None
     if answer is None and not kept and fmt in WRITTEN_FROM_RESULT:
         # The solver keeps none: written by PartCAD from the result its record holds.
-        answer = _written_from_result(pc, record, manifest, fmt, stem, model, "%s: %s" % (path, named), budget)
+        answer = _written_from_result(
+            ctx, pc, shape, record, manifest, fmt, stem, model, "%s: %s" % (path, named), budget
+        )
         if answer is _FAILED:
             return _FAILED
     # Asked again once everything is read: a path swapped meanwhile is a record
@@ -7567,7 +7587,9 @@ def cae_render(session, params):
                     # (a video). A record that holds a coloured model only is
                     # drawn as that model is.
                     asked = _result_asked(pc, used, impl, entry)
-                    drawn = _result_drawn(pc, record, asked, impl, directory, where, budget, section is not None)
+                    drawn = _result_drawn(
+                        ctx, pc, shape, record, asked, impl, directory, where, budget, section is not None
+                    )
                     if drawn is False:
                         failed.append(where)
                         continue
@@ -7642,6 +7664,10 @@ def cae_render(session, params):
                     scale=scale,
                 )
                 request["model_extension"] = extension
+                # What the renderer may hold, make and draw, as whoever asked set
+                # it ('draw_bound', review K1) - a video reads the result itself.
+                request["draw_limits"] = pc.cae.draw_limits(ctx)
+                request["max_bytes"] = pc.cae.result_max_size(ctx)
                 if scale is not None:
                     # What the colour bar says: the quantity, its unit, its ends
                     # and the limit marked on it ('cae_result.coloured').
@@ -7661,6 +7687,15 @@ def cae_render(session, params):
                 answer["files"][0]["name"] = "render.%s" % out_ext
                 exports.append(answer)
                 pc.logging.info("%s: %s.%s" % (where, stem, out_ext))
+            except JsonRpcError:
+                # What the request may hand out, said once for all of it.
+                raise
+            except Exception as e:  # pylint: disable=broad-except
+                # Whatever was raised drawing this scenario is this scenario's
+                # failure, said with its name, and the others are drawn (review
+                # K3: one 'ToolFailed' failed the whole request, naming none).
+                pc.logging.error("%s: it could not be drawn: %s" % (where, e))
+                failed.append(where)
             finally:
                 pc.records.remove_staging(directory)
     return {
@@ -7692,63 +7727,70 @@ def _result_asked(pc, used, impl, entry) -> dict:
     return asked
 
 
-def _result_drawn(pc, record, used, impl, directory, where, budget, cut):
+def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, budget, cut):
     """What a result the record holds as values is drawn from: '(model, extension, scale, result, content)'.
 
     None where the record holds no result - a solver that wrote a coloured
     model only - and False where it holds one that cannot be drawn as asked,
-    which is said. For a picture or a 'glb' the model is the field coloured here
-    ('cae_result.coloured'), written into 'directory' - or, to be 'cut', its
-    bytes as 'content'; for a video the result itself is copied there, for the
-    renderer to colour frame by frame, and the scale is the one the renderer
-    plans the video by ('cae_result.video_plan') - each the scale the legend is
-    composed from.
+    which is said. Nothing of the result is read here (review K1): it is copied
+    into 'directory' and a drawing process reads it ('cae.prepare_result_async')
+    - for a picture or a 'glb' it colours the field asked and writes the model
+    there (or, to be 'cut', its bytes are read back as 'content', within the
+    request's budget); for a video it plans it ('cae_result.video_plan') and the
+    renderer colours it frame by frame. What comes back here is the scale the
+    legend is composed from, and what of the result was left out.
     """
-    data, unread = pc.records.result_read(record)
-    if data is None:
+    result_path, unread = pc.records.result_copy(record, directory, limit=pc.cae.result_max_size(ctx))
+    if result_path is None:
         # One named and not read is drawn as one that cannot be read is
         # ('_Unread'): from the model beside it, the run having said why.
         return None if unread is None else _Unread(unread)
-    _over_budget(_ExportBudget(budget.limit, budget.whose), len(data), where, "a result")
-    cae_result = pc.cae.result_module()
+    video = str(impl.parameters.get("output_format") or "").lower() == "video"
+    target = os.path.join(directory, "plan.json" if video else "model.glb")
     try:
-        loaded = cae_result.load(data)
-    except cae_result.ResultError as e:
+        prepared = asyncio.run(
+            pc.cae.prepare_result_async(
+                ctx,
+                shape,
+                "plan" if video else "model",
+                result_path,
+                target,
+                field=used.get("field"),
+                step=used.get("step"),
+                range=used.get("range"),
+                deformation=used.get("deformation"),
+            )
+        )
+    except Exception as e:  # pylint: disable=broad-except
+        pc.logging.error("%s: the result could not be drawn: %s" % (where, e))
+        return False
+    if prepared["unread"] is not None:
         # Drawn as a package that has not moved is - from the model beside it,
         # where there is one - as 'pc cae fea' hands that back ('_Unread').
-        return _Unread(str(e))
-    for problem in loaded.problems:
+        return _Unread(prepared["unread"])
+    for problem in prepared["problems"]:
         pc.logging.warning("%s: the run's result: %s" % (where, problem))
-    if str(impl.parameters.get("output_format") or "").lower() == "video":
-        try:
-            # Asked before the renderer starts, so that a field or a step the
-            # result has not is refused here, with what it has - and planned as
-            # the renderer plans it, so that the legend composed from its scale
-            # says what a picture of the same field, range and step does.
-            plan = cae_result.video_plan(
-                loaded, used.get("field"), used.get("step"), used.get("range"), used.get("deformation")
-            )
-        except cae_result.ResultError as e:
-            pc.logging.error("%s: %s" % (where, e))
-            return False
-        result_path = os.path.join(directory, cae_result.RESULT)
-        with pc.records.create_in(directory, cae_result.RESULT) as f:
-            f.write(data)
-        return None, "glb", plan["scale"], result_path, None
-    try:
-        model, scale = cae_result.coloured(
-            loaded, used.get("field"), used.get("step"), used.get("range"), used.get("deformation")
-        )
-    except cae_result.ResultError as e:
-        pc.logging.error("%s: %s" % (where, e))
+    if prepared["error"] is not None or prepared["scale"] is None:
+        pc.logging.error("%s: %s" % (where, prepared["error"] or "the result's drawing said nothing of its scale"))
         return False
+    scale = prepared["scale"]
     for problem in scale.get("problems") or ():
         pc.logging.warning("%s: %s" % (where, problem))
-    model_path = os.path.join(directory, "model.glb")
+    if video:
+        return None, "glb", scale, result_path, None
+    model_path = target
     if cut:
-        return model_path, "glb", scale, None, model
-    with pc.records.create_in(directory, "model.glb") as f:
-        f.write(model)
+        # Cut in memory: no more of it than the request may hand out, asked
+        # before it is read.
+        handle = pc.records.open_written(model_path)
+        if handle is None:
+            pc.logging.error("%s: the result's drawing wrote no model" % where)
+            return False
+        with handle:
+            size = pc.records.size_of(handle)
+            _over_budget(_ExportBudget(budget.limit, budget.whose), size, where, "a cut")
+            content = handle.read(size + 1)
+        return model_path, "glb", scale, None, content
     return model_path, "glb", scale, None, None
 
 

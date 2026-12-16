@@ -86,8 +86,10 @@ class Solver:
 
     async def run(self, _ctx, impl, _script, request, final_filepath):
         self.runs.append(impl.format_name)
-        with open(final_filepath, "w") as f:
-            f.write("model of run %d" % len(self.runs))
+        with open(final_filepath, "wb") as f:
+            f.write(b"model of run %d" % len(self.runs))
+            # A model larger than a cache entry, where a test asks for one.
+            f.write(os.urandom(getattr(self, "model_padding", 0)))
         kept = record.Record(request)
         # What each run keeps, in the order the runs are made, where a test
         # needs runs of one export that keep differently.
@@ -702,9 +704,11 @@ def test_a_record_too_large_for_the_cache_keeps_the_analysis_cached_and_says_so(
         operations.cae_analyze(session, analyse)
     (said,) = [line for line in caplog.messages if "a cache entry may be" in line]
     assert (
-        "the FEA run's record is 0.3 MB, more than the 0.1 MB a cache entry may be ('cacheFilesMaxEntrySize')" in said
+        "the FEA run's record is 0.3 MB, more than the 0.1 MB a cache entry may be "
+        "(the 'cacheFilesMaxEntrySize' setting)" in said
     )
-    assert "an export of one runs the analysis again" in said
+    assert "the model, the result and the findings are cached" in said
+    assert "every export of one of them solves it again" in said
 
     # The analysis itself is the cache's answer from now on ...
     again = operations.cae_analyze(session, analyse)
@@ -715,6 +719,46 @@ def test_a_record_too_large_for_the_cache_keeps_the_analysis_cached_and_says_so(
     answer = _export(session, format="inp", scenario="loaded")
     assert fake.runs == ["fea", "fea"]
     assert len(_written(answer, "inp")["bracket.fea.loaded.inp"]) > 256 * 1024
+
+
+def test_a_record_whose_model_alone_is_too_large_for_the_cache_says_every_command_solves_it_again(
+    solver, monkeypatch, tmp_path, caplog
+):
+    """Review K2: a record over 'cacheFilesMaxEntrySize' whose essential part is too was cached as nothing, said at
+    DEBUG only - and every render of it solved it again with no word why."""
+    import logging
+    import types
+
+    from partcad.cache import Cache
+
+    root, fake = solver
+    fake.model_padding = 256 * 1024
+    session = _session(root, monkeypatch)
+    session.partcad_ctx.cache_artifacts = Cache(
+        "artifacts",
+        types.SimpleNamespace(
+            cache=True,
+            internal_state_dir=str(tmp_path / "cache-state"),
+            cache_min_entry_size=1,
+            cache_max_entry_size=64 * 1024,
+        ),
+    )
+    analyse = {"object": "bracket", "analysis": "fea", "scenario": "loaded"}
+
+    with caplog.at_level(logging.WARNING):
+        operations.cae_analyze(session, analyse)
+    (said,) = [line for line in caplog.messages if "a cache entry may be" in line]
+    assert (
+        "the FEA run's record is 0.3 MB, more than the 0.1 MB a cache entry may be "
+        "(the 'cacheFilesMaxEntrySize' setting)" in said
+    )
+    assert "nothing of it is cached - every analysis, render and export of it solves it again" in said
+    # As it says: asked again, it is solved again, and said again.
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        operations.cae_analyze(session, analyse)
+    assert fake.runs == ["fea", "fea"]
+    assert len([line for line in caplog.messages if "a cache entry may be" in line]) == 1
 
 
 # --- The surviving mutants of the review of stage 3 part A (P12) --------------------

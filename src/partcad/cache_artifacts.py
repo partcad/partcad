@@ -152,6 +152,25 @@ LEFT_OUT_KEY = "__directory_left_out__"
 # What 'store_async' answers when it stored only the essential files.
 PARTIAL = "partial"
 
+
+class _NotStored:
+    """A 'store_async' answer that is no entry - false, as every other one is - and says why."""
+
+    def __init__(self, why: str) -> None:
+        self.why = why
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __repr__(self) -> str:
+        return "<not stored: %s>" % self.why
+
+
+# What 'store_async' answers when even the essential files were too large for
+# every tier: nothing of the answer is cached, and whoever asks again runs again
+# - which its caller says, naming the setting (review K2).
+TOO_LARGE = _NotStored("too large")
+
 # Stands for the directory a run wrote into, inside a stored result.
 DIRECTORY_PLACEHOLDER = "@@partcad-artifact-directory@@"
 
@@ -935,7 +954,8 @@ async def store_async(
     'essential' names the files of 'directory' the answer cannot be without: an
     entry too large for every tier is then stored again with only those, and
     the result marked as missing the rest ('LEFT_OUT_KEY') - and PARTIAL is
-    answered, for the caller to say so. An analysis's record is the case: the
+    answered, for the caller to say so; where even those are too large,
+    TOO_LARGE, which is false like every answer that stored nothing. An analysis's record is the case: the
     model and the manifest are its answer, and the solver's kept files beside
     them can be far larger than a tier takes; an answer that is too large for
     the cache because of what it keeps for an export is still an answer.
@@ -954,6 +974,9 @@ async def store_async(
             return False
         try:
             data = _pack({**result, LEFT_OUT_KEY: True}, files or {}, directory, limit, only=set(essential))
+        except _TooLarge:
+            pc_logging.debug("The essential part of the result of %s is larger than any cache tier takes" % hash.name)
+            return TOO_LARGE
         except Exception as e:
             pc_logging.debug("The essential part of the result of %s cannot be cached either: %s" % (hash.name, e))
             return False
@@ -971,6 +994,9 @@ async def store_async(
         try:
             data = _pack({**result, LEFT_OUT_KEY: True}, files or {}, directory, limit, only=set(essential))
             stored = PARTIAL
+        except _TooLarge:
+            pc_logging.debug("The essential part of the result of %s is larger than any cache tier takes" % hash.name)
+            return TOO_LARGE
         except Exception as e:
             pc_logging.debug("The essential part of the result of %s cannot be cached either: %s" % (hash.name, e))
             return False

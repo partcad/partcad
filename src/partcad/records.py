@@ -223,9 +223,18 @@ MANIFEST_VERSIONS = (1,)
 RESULT = "result.glb"
 RESULT_KEY = "result"
 
-# How large a result may be read at: what PartCAD's reader reads ('cae_result.MAX_BYTES', which a test holds this
-# to) - a result past it was read whole into the daemon's memory only to be refused.
-RESULT_LIMIT = 64 << 20
+# How large a result may be, unless whoever asked says another ('resultMaxSize', PC_RESULT_MAX_SIZE): what
+# PartCAD's reader reads by default ('cae_result.MAX_BYTES', which a test holds this to). Nothing of it is read
+# here: a result is copied, a piece at a time, to the process that draws it ('result_copy', review K1).
+RESULT_LIMIT = 1 << 30
+
+# The pieces a kept file is copied in: never the whole of it in this process's memory.
+COPY_PIECE = 1 << 20
+
+# Where a run's request says how large its result may be written ('record.MAX_BYTES_KEY'), and what a manifest says of
+# a result not written for its size ('record.OMITTED_KEY'): '{"bytes", "limit"}' (review K2).
+RESULT_MAX_KEY = "result_max_size"
+OMITTED_KEY = "result_omitted"
 
 
 def _manifest_problem(manifest):
@@ -1780,28 +1789,35 @@ def remove_empty_records_directory(path) -> None:
         pass
 
 
-def result_of(record, manifest=None):
-    """The bytes of the result a record holds ('RESULT'), read through no link; None where it holds none or one unread.
+def result_copy(record, directory, manifest=None, limit=None):
+    """Copy the result a record holds ('RESULT') into the directory held 'directory': '(path, None)', or '(None, why)'.
 
-    'result_read' says why a result is not read.
+    What a result is drawn from: it is read only by the process that draws it
+    (review K1), so here it is copied, a piece at a time, and never read into
+    this process's memory - the daemon's. '(None, None)' for a record whose
+    manifest names no result - a solver that wrote a coloured model only, one
+    from before results. A reason, for the caller to say once, for one whose
+    manifest is no manifest (a result named '../../etc/passwd' among what it
+    says), and for a result that is not a regular file reached through no link
+    - a link, a named pipe, a directory left at its name - or is larger than
+    'limit' (RESULT_LIMIT unless said), which is not copied.
     """
-    return result_read(record, manifest)[0]
-
-
-def result_read(record, manifest=None):
-    """'(bytes, None)' of the result a record holds ('RESULT'), '(None, None)' where it holds none, '(None, why)'.
-
-    None and no reason for a record whose manifest names no result - a solver
-    that wrote a coloured model only, one from before results. A reason, for
-    the caller to say once, for one whose manifest is no manifest (a result
-    named '../../etc/passwd' among what it says), and for a result that is not
-    a regular file reached through no link - a link, a named pipe, a directory
-    left at its name - or is larger than RESULT_LIMIT, which is not read. These
-    were refused and said nothing (review of stage 6, L7).
-    """
+    limit = limit or RESULT_LIMIT
     manifest = read(record) if manifest is None else manifest
     if manifest.get("problem"):
         return None, "its record's %s" % manifest["problem"].removeprefix("its ")
+    omitted = manifest.get(OMITTED_KEY)
+    if manifest.get(RESULT_KEY) != RESULT and isinstance(omitted, dict):
+        # Not written for its size (review K2): nothing to read, and why.
+        size, most = omitted.get("bytes"), omitted.get("limit")
+        return None, (
+            "its result was %s, more than the %s a result may be - the 'resultMaxSize' setting "
+            "(PC_RESULT_MAX_SIZE) says how much - so it was not kept"
+            % (
+                "%d MB" % -(-size // (1 << 20)) if isinstance(size, int) and not isinstance(size, bool) else "larger",
+                "%d MB" % (most >> 20) if isinstance(most, int) and not isinstance(most, bool) else "most",
+            )
+        )
     if manifest.get(RESULT_KEY) != RESULT:
         return None, None
     handle = open_kept(record, RESULT)
@@ -1809,13 +1825,18 @@ def result_read(record, manifest=None):
         return None, "its '%s' is not a regular file reached through no link: nothing there is read" % RESULT
     with handle:
         size = size_of(handle)
-        if size > RESULT_LIMIT:
-            return None, "its '%s' is %d MB, more than the %d MB a result may be: it is not read" % (
-                RESULT,
-                -(-size // (1 << 20)),
-                RESULT_LIMIT >> 20,
+        if size > limit:
+            return None, (
+                "its '%s' is %d MB, more than the %d MB a result may be - the 'resultMaxSize' setting "
+                "(PC_RESULT_MAX_SIZE) says how much: it is not read" % (RESULT, -(-size // (1 << 20)), limit >> 20)
             )
-        data = handle.read(RESULT_LIMIT + 1)
-    if len(data) > RESULT_LIMIT:
-        return None, "its '%s' grew past the %d MB a result may be as it was read" % (RESULT, RESULT_LIMIT >> 20)
-    return data, None
+        copied = 0
+        with create_in(directory, RESULT) as out:
+            for block in iter(lambda: handle.read(COPY_PIECE), b""):
+                copied += len(block)
+                if copied > limit:
+                    break
+                out.write(block)
+    if copied > limit:
+        return None, "its '%s' grew past the %d MB a result may be as it was read" % (RESULT, limit >> 20)
+    return os.path.join(directory, RESULT), None

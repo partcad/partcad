@@ -30,9 +30,11 @@ import math
 import re
 import struct
 from array import array
+from collections.abc import Mapping
 
 import cae_section
 import cae_support
+import draw_bound
 import record
 
 # The result's file in a record, and where in it what it holds is said: twins of 'record.RESULT' and the rest.
@@ -54,18 +56,23 @@ MAX_STEPS = 10_000
 MAX_LIMITS = 64
 MAX_TEXT = 80
 
-# How large a result's file may be read at ('record.MAX_BYTES'): far past what a solver of a part writes - the
-# example cantilever's is 15 KB, a surface of a million points with three fields some 60 MB.
-MAX_BYTES = 64 << 20
+# How large a result's file may be read at, unless whoever asks says another ('resultMaxSize', handed to the
+# drawing process): a million points with ten steps of three fields is some 400 MB, as CalculiX writes one.
+MAX_BYTES = 1 << 30
 
-# What a result costs the process that reads it, in its file's bytes, and what the tests hold it to
-# ('test_cae_result_reader.py'). Every array is read from the file's own bytes and checked to lie inside it before
-# anything is allocated ('cae_section.read_accessor'), so a few bytes cannot say a large array: reading one holds
-# at most LOAD times the file. Drawing one holds DRAW times it for a field that varies as a solver's does; the
-# triangles are cut at the colour scale's stops, so a field crafted to cross every stop on every edge - no solver's
-# - makes up to eighteen triangles of one and costs up to DRAW_WORST times. With 'MAX_BYTES', that bounds what a
-# result can make the daemon hold.
-MEMORY = {"LOAD": 3, "DRAW": 25, "DRAW_WORST": 120}
+# Where a result is read, and what it costs (review K1). Only a process that draws reads one - never the daemon,
+# which is answered what the legend needs - and it works under the bounds 'draw_bound' enforces in it: what it may
+# hold, how many triangles it may make, how many bytes it may write. Every array is read from the file's own bytes
+# and checked to lie inside it before anything is allocated ('cae_section.read_accessor'), and read once however
+# many steps name it, when it is first asked for: so reading a result holds at most LOAD times its file - its bytes,
+# and its arrays, of which a narrow type read as a wider one is the most (a byte read as a float, four) - and every
+# step of a field is not held at once. Drawing one costs more, as many times its surface as the triangles are cut
+# at the colour scale's stops - a field crafted to cross every stop on every edge cuts one into eighteen - which is
+# what the triangle bound is for. What the tests hold it to: 'test_cae_result_reader.py'.
+MEMORY = {"LOAD": 5}
+
+# The most sentences of what was left out a result is said with: the rest are counted ('_Said').
+MAX_SAID = 32
 
 # A length unit a displacement may be in, in metres: what a deformation is drawn by.
 LENGTHS = {"m": 1.0, "cm": 1e-2, "mm": 1e-3, "um": 1e-6, "µm": 1e-6, "in": 0.0254}
@@ -83,11 +90,106 @@ class ResultError(ValueError):
     """A result that is not one PartCAD reads, or a picture of it that cannot be made as asked: the sentence says which."""
 
 
+class _Said(list):
+    """Sentences of what was left out, at most MAX_SAID of them: the rest are counted, and said as one sentence."""
+
+    def __init__(self):
+        super().__init__()
+        self.unsaid = 0
+
+    def append(self, sentence):
+        if len(self) < MAX_SAID:
+            super().append(sentence)
+        else:
+            self.unsaid += 1
+
+    def said(self):
+        """Every sentence kept, and one for the rest."""
+        return list(self) + (["and %d more like these" % self.unsaid] if self.unsaid else [])
+
+
+class _Arrays:
+    """A result's arrays, each read from its file once, when it is first asked for - and kept while they fit.
+
+    However many steps name one accessor, it is read once (review K1: five
+    thousand steps naming one were read five thousand times, at five hundred
+    times the file). Before an array is read, the memory it will take is asked
+    of the drawing process's bound ('draw_bound.memory'); what is kept is at
+    most a quarter of that bound, the oldest let go first, so that drawing
+    every step of a transient holds one step at a time and not all of them.
+    """
+
+    def __init__(self, document, binary):
+        self.document = document
+        self.binary = binary
+        self.kept = {}
+        self.kept_bytes = 0
+
+    def read(self, index, code, what, limit, indices=False):
+        key = (index, code)
+        if key in self.kept:
+            return self.kept[key]
+        if not _index(index):
+            raise ResultError("its %s are not an array it holds: %r is no index of one" % (what, index))
+        try:
+            accessor = self.document["accessors"][index]
+            count = int(accessor["count"]) * cae_section._WIDTHS[accessor["type"]]  # pylint: disable=protected-access
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise ResultError("its %s are not an array it holds: %s" % (what, e)) from None
+        if count > limit:
+            raise ResultError("its %s are %d numbers, more than a result holds (%d)" % (what, count, limit))
+        draw_bound.memory(count * array(code).itemsize, "reading this result")
+        try:
+            values, _width = cae_section.read_accessor(self.document, [self.binary], index, indices=indices)
+        except cae_section.CutError as e:
+            raise ResultError("its %s cannot be read: %s" % (what, e)) from None
+        # Already an array of the file's bytes; turned into another only where
+        # the file wrote a narrower type than the one it is read as.
+        if not (values.itemsize == array(code).itemsize and values.typecode in (code, "L")):
+            values = array(code, values)
+        size = len(values) * values.itemsize
+        cap = draw_bound.limits["memory"] // 4
+        while self.kept and self.kept_bytes + size > cap:
+            oldest = next(iter(self.kept))
+            gone = self.kept.pop(oldest)
+            self.kept_bytes -= len(gone) * gone.itemsize
+        if size <= cap:
+            self.kept[key] = values
+            self.kept_bytes += size
+        return values
+
+
+class _Steps(Mapping):
+    """A field's steps, '{step: values}', each step's values read when it is asked for ('_Arrays').
+
+    What is in it was read once as the result was loaded and is a step's
+    worth of finite numbers; a step that was not is not in it.
+    """
+
+    def __init__(self, arrays, name, accessors):
+        self._arrays = arrays
+        self._name = name
+        self._accessors = accessors
+
+    def __getitem__(self, step):
+        return self._arrays.read(self._accessors[step], "f", "field '%s'" % self._name, 1 << 62)
+
+    def __iter__(self):
+        return iter(self._accessors)
+
+    def __len__(self):
+        return len(self._accessors)
+
+    def __contains__(self, step):
+        return step in self._accessors
+
+
 class Loaded:
     """A result as read: its surface in the glTF's frame (metres, Y up), its fields, steps and limits, and what was refused.
 
     'problems' is what of it was left out - a field that is not one, a limit
-    that is not - each a sentence, for the caller to say once.
+    that is not - each a sentence, for the caller to say once: at most
+    MAX_SAID of them, and how many more ('_Said').
     """
 
     def __init__(self):
@@ -99,9 +201,9 @@ class Loaded:
         self.steps = []
         self.limits = []
         self.default = None
-        self.problems = []
+        self.problems = _Said()
         # The limits the record holds that are not read, each a sentence - a legend says them ('scale_of').
-        self.unread_limits = []
+        self.unread_limits = _Said()
 
     @property
     def count(self):
@@ -135,7 +237,7 @@ def _said(document):
     return partcad.get(RESULT_KEY) if isinstance(partcad, dict) else None
 
 
-def load(data, name=None) -> Loaded:
+def load(data, name=None, max_bytes=None) -> Loaded:
     """A result record's glTF, read and held to what one may be: a 'Loaded', or ResultError saying why not.
 
     Every key is checked for its type where it is read; and this is the one
@@ -146,20 +248,27 @@ def load(data, name=None) -> Loaded:
     result that cannot be read is that one scenario failing, said.
     """
     try:
-        return _load(data)
+        return _load(data, max_bytes)
     except ResultError as e:
         if name:
             raise ResultError("%s: %s" % (name, e)) from None
         raise
+    except draw_bound.Over:
+        # Read as far as the drawing process may hold, and no further: a
+        # sentence naming the bound, which is no fault of the file's.
+        raise
+    except MemoryError:
+        raise draw_bound.from_memory_error("reading this result") from None
     except (TypeError, KeyError, IndexError, ValueError, AttributeError, OverflowError, RecursionError) as e:
         said = "%s cannot be read: %s" % (name or "this result", type(e).__name__)
         detail = str(e)[:MAX_TEXT]
         raise ResultError(said + (" (%s)" % detail if detail else "")) from None
 
 
-def _load(data) -> Loaded:
-    if len(data) > MAX_BYTES:
-        raise ResultError("a result is at most %d bytes, and this one is %d" % (MAX_BYTES, len(data)))
+def _load(data, max_bytes=None) -> Loaded:
+    most = max_bytes or MAX_BYTES
+    if len(data) > most:
+        raise ResultError("a result is at most %d bytes, and this one is %d" % (most, len(data)))
     try:
         document, binary = cae_section.split(data)
     except cae_section.CutError as e:
@@ -171,28 +280,10 @@ def _load(data) -> Loaded:
         raise ResultError("this result is of layout %r, which this PartCAD does not read" % (said.get("version"),))
     primitive = cae_section._primitive(document)  # pylint: disable=protected-access
     loaded = Loaded()
+    arrays = _Arrays(document, binary)
 
-    def numbers(index, code, what, limit):
-        if not _index(index):
-            raise ResultError("its %s are not an array it holds: %r is no index of one" % (what, index))
-        try:
-            accessor = document["accessors"][index]
-            count = int(accessor["count"]) * cae_section._WIDTHS[accessor["type"]]  # pylint: disable=protected-access
-        except (KeyError, IndexError, TypeError, ValueError) as e:
-            raise ResultError("its %s are not an array it holds: %s" % (what, e)) from None
-        if count > limit:
-            raise ResultError("its %s are %d numbers, more than a result holds (%d)" % (what, count, limit))
-        try:
-            values, _width = cae_section.read_accessor(document, [binary], index)
-        except cae_section.CutError as e:
-            raise ResultError("its %s cannot be read: %s" % (what, e)) from None
-        # Already an array of the file's bytes; turned into another only where
-        # the file wrote a narrower type than the one it is read as.
-        return (
-            values
-            if values.itemsize == array(code).itemsize and values.typecode in (code, "L")
-            else array(code, values)
-        )
+    def numbers(index, code, what, limit, indices=False):
+        return arrays.read(index, code, what, limit, indices=indices)
 
     attributes = (primitive or {}).get("attributes") or {}
     if not isinstance(attributes, dict) or "POSITION" not in attributes or primitive.get("indices") is None:
@@ -200,13 +291,16 @@ def _load(data) -> Loaded:
     loaded.points = numbers(attributes["POSITION"], "f", "points", 3 * MAX_POINTS)
     if not loaded.points or len(loaded.points) % 3 or not all(math.isfinite(v) for v in loaded.points):
         raise ResultError("its points are not three finite numbers each")
-    loaded.triangles = numbers(primitive["indices"], "I", "triangles", 3 * 4 * MAX_POINTS)
+    loaded.triangles = numbers(primitive["indices"], "I", "triangles", 3 * 4 * MAX_POINTS, indices=True)
     if not loaded.triangles or len(loaded.triangles) % 3 or max(loaded.triangles) >= loaded.count:
         raise ResultError("its triangles are not three indices of its points each")
+    if not record.drawable(loaded.points, loaded.triangles):
+        # Read clean and refused only when drawn, before (review K3).
+        raise ResultError("its surface has no triangle with an area to draw")
     if said.get("cells") is not None:
         corners = said.get("corners")
         try:
-            cells = numbers(said["cells"], "I", "cells", 8 * 6 * MAX_POINTS)
+            cells = numbers(said["cells"], "I", "cells", 8 * 6 * MAX_POINTS, indices=True)
         except ResultError as e:
             loaded.problems.append("its volume is left out (%s): it is drawn as its surface" % e)
             cells = None
@@ -238,24 +332,36 @@ def _load(data) -> Loaded:
                 "field '%s' has %d steps; a result holds at most %d, and the first %d are read"
                 % (name, len(found["steps"]), MAX_STEPS, MAX_STEPS)
             )
+        # Each array is read and held to what a step is once, however many
+        # steps name it; and let go again unless it fits beside the others.
+        verdicts = {}
         for step, index in list(found["steps"].items())[:MAX_STEPS]:
-            try:
-                values = numbers(index, "f", "field '%s'" % name, per * width)
-            except ResultError as e:
-                loaded.problems.append(str(e))
-                continue
-            if len(values) != per * width:
-                loaded.problems.append(
-                    "field '%s' at step %s has %d numbers, not the %d a %s per %s is: left out"
-                    % (name, step, len(values), per * width, found["kind"], found["location"])
-                )
-                continue
-            if not all(math.isfinite(v) for v in values):
-                loaded.problems.append(
-                    "field '%s' at step %s holds a value that is not a finite number: left out" % (name, step)
-                )
-                continue
-            steps[int(step)] = values
+            key = index if _index(index) else repr(index)
+            if key not in verdicts:
+                try:
+                    values = numbers(index, "f", "field '%s'" % name, per * width)
+                except ResultError as e:
+                    verdicts[key] = str(e)
+                else:
+                    if len(values) != per * width:
+                        verdicts[key] = "has %d numbers, not the %d a %s per %s is: left out" % (
+                            len(values),
+                            per * width,
+                            found["kind"],
+                            found["location"],
+                        )
+                    elif not all(math.isfinite(v) for v in values):
+                        verdicts[key] = "holds a value that is not a finite number: left out"
+                    else:
+                        verdicts[key] = None
+                    del values
+            verdict = verdicts[key]
+            if verdict is None:
+                steps[int(step)] = index
+            elif verdict.startswith("its "):
+                loaded.problems.append(verdict)
+            else:
+                loaded.problems.append("field '%s' at step %s %s" % (name, step, verdict))
         if not steps:
             continue
         loaded.fields[name] = {
@@ -265,7 +371,7 @@ def _load(data) -> Loaded:
             "kind": found["kind"],
             "location": found["location"],
             "components": width,
-            "steps": steps,
+            "steps": _Steps(arrays, name, steps),
         }
     if len(fields) > MAX_FIELDS:
         loaded.problems.append("it holds %d fields; the first %d are read" % (len(fields), MAX_FIELDS))
@@ -429,26 +535,8 @@ def parse_range(value):
     return chosen
 
 
-def figures(value, digits=3):
-    """'value' to 'digits' significant figures as a person writes it - '2910', '0.0012', '157' - for a legend.
-
-    '%.3g' wrote 2910 MPa as '2.91e+03 MPa' (review of stage 6, L9): an exponent
-    is written only past what a number is written without one, under 0.0001
-    or from a thousand million on ('1.2e-06', '3.4e+11'). Trailing zeros are
-    dropped, as '%g' drops them.
-    """
-    value = float(value)
-    if not math.isfinite(value):
-        return str(value)
-    if value == 0:
-        return "0"
-    if not 1e-4 <= abs(value) < 1e9:
-        return "%.*g" % (digits, value)
-    places = digits - 1 - math.floor(math.log10(abs(value)))
-    rounded = round(value, places)
-    if places <= 0:
-        return "%d" % rounded
-    return ("%.*f" % (places, rounded)).rstrip("0").rstrip(".")
+# How a number is written for a person: the one way, a legend's and a finding's ('cae_support.figures', review K10).
+figures = cae_support.figures
 
 
 def describe_step(loaded, step):
@@ -466,13 +554,26 @@ def describe_step(loaded, step):
     return None
 
 
+def steps_taken(loaded, steps):
+    """The steps 'steps' as '--step' takes them, each with what it is: "1 (t = 0.5 s), 2 (t = 1 s)" (review K9).
+
+    A mode is asked for by its number, and a step by its own; what it is -
+    its time, its mode and frequency - beside it, where the result says.
+    """
+    said = {s["step"]: s for s in loaded.steps}
+    texts = []
+    for step in sorted(steps):
+        number = said.get(step, {}).get("mode", step)
+        described = describe_step(loaded, step)
+        texts.append("%d (%s)" % (number, described) if described and described != "Step %d" % step else str(number))
+    return ", ".join(texts)
+
+
 def scalars(loaded, name, step):
     """One number per element of field 'name' at 'step': itself, a vector's magnitude, a tensor's von Mises equivalent."""
     found = loaded.field(name)
     if step not in found["steps"]:
-        raise ResultError(
-            "field '%s' has no step %d; it has %s" % (name, step, ", ".join(str(s) for s in sorted(found["steps"])))
-        )
+        raise ResultError("field '%s' has no step %d; it has %s" % (name, step, steps_taken(loaded, found["steps"])))
     return record.drawn_values(found["steps"][step], found["components"])
 
 
@@ -527,8 +628,7 @@ def choose(loaded, field=None, step=None, span=None):
             )
         if not moded:
             raise ResultError(
-                "field '%s' has no step or mode %d; it has %s"
-                % (field, step, ", ".join(describe_step(loaded, s) or str(s) for s in steps))
+                "field '%s' has no step or mode %d; it has %s" % (field, step, steps_taken(loaded, steps))
             )
         step = moded[0]
     if span is None:
@@ -629,7 +729,7 @@ def _scaled(loaded, field, step, span, deformation, phase):
         shown=shown,
         problems=problems,
         limits=[dict(limit) for limit in loaded.limits],
-        unread_limits=list(loaded.unread_limits),
+        unread_limits=loaded.unread_limits.said(),
     )
     drawn = {"said": said, "found": found, "step": step, "values": values, "swing": swing, "moved": moved}
     return scale, drawn
@@ -716,14 +816,18 @@ def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=N
         values = [v for v in values for _ in range(3)]
         triangles = [(3 * k, 3 * k + 1, 3 * k + 2) for k in range(len(triangles))]
         cells = corners = None
-    if surface:
-        points, triangles, _values, colours, _low, _high = cae_support.coloured_surface(
-            part, triangles, values, low, high
+    try:
+        if surface:
+            points, triangles, _values, colours, _low, _high = cae_support.coloured_surface(
+                part, triangles, values, low, high
+            )
+            return (points, triangles, colours), scale
+        data = cae_support.glb_bytes(
+            part, triangles, values, low=low, high=high, cells=cells, corners=corners, section=section, field=said
         )
-        return (points, triangles, colours), scale
-    data = cae_support.glb_bytes(
-        part, triangles, values, low=low, high=high, cells=cells, corners=corners, section=section, field=said
-    )
+    except cae_support.ToolFailed as e:
+        # What the drawing could not do is this result's to say, as a sentence (review K3).
+        raise ResultError(str(e)) from None
     return data, scale
 
 
@@ -733,7 +837,17 @@ def default_model(loaded, allowable=False):
 
 
 def vtu_bytes(loaded) -> bytes:
-    """The result as a VTK unstructured grid ('.vtu', ASCII): its volume or surface, and every field at every step.
+    """The result as a VTK unstructured grid ('.vtu', ASCII), as bytes: what 'write_vtu' writes."""
+    import io
+
+    out = io.BytesIO()
+    write_vtu(loaded, out)
+    return out.getvalue()
+
+
+def write_vtu(loaded, out) -> int:
+    """Write the result to 'out' as a VTK unstructured grid ('.vtu', ASCII): its volume or surface, every field at
+    every step. Returns how many bytes it wrote.
 
     Points in millimetres in the part's frame (Z up) - the unit a displacement
     is in, so that ParaView's Warp By Vector moves the part by what it moved
@@ -747,66 +861,103 @@ def vtu_bytes(loaded) -> bytes:
     points' length unit, each field's quantity and unit, and for every step its
     number and - where the result says them - its time, its mode and its
     frequency, in the order of the '<field>_step<N>' arrays.
+
+    Written as it goes, a step at a time, each read when it is written (review
+    K1): never the whole file, nor every step, in memory at once - and never
+    more bytes than the drawing process may write ('draw_bound.written').
     """
+    # The fewest bytes it can be - a digit and a space a number - asked before
+    # any of it is written: one past what a drawing may write is refused at once.
+    numbers_count = len(loaded.points) + len(loaded.cells if loaded.cells is not None else loaded.triangles) * 2
+    for found in loaded.fields.values():
+        per = loaded.count if found["location"] == "point" else len(loaded.triangles) // 3
+        numbers_count += len(found["steps"]) * per * found["components"]
+    if numbers_count * 2 > draw_bound.limits["bytes"]:
+        raise draw_bound.Over(
+            "a VTU of this result would be at least %s, more than the %s a drawing of a result writes - %s says "
+            "how much"
+            % (
+                draw_bound.size(numbers_count * 2),
+                draw_bound.size(draw_bound.limits["bytes"]),
+                draw_bound.said("bytes"),
+            )
+        )
+    count = [0]
+
+    def put(text):
+        data = text.encode("ascii")
+        count[0] += len(data)
+        draw_bound.written(count[0], "a VTU of this result")
+        out.write(data)
+
+    def numbers(texts, per_line=8192):
+        """A long run of numbers, space separated, written a few thousand at a time."""
+        line = []
+        first = True
+        for text in texts:
+            line.append(text)
+            if len(line) == per_line:
+                put(("" if first else " ") + " ".join(line))
+                first, line = False, []
+        if line:
+            put(("" if first else " ") + " ".join(line))
+        put("\n")
+
     per_face = any(f["location"] == "face" for f in loaded.fields.values())
     mm = 1.0 / LENGTHS["mm"]
-    points = [
-        (loaded.points[k] * mm, -loaded.points[k + 2] * mm, loaded.points[k + 1] * mm)
-        for k in range(0, len(loaded.points), 3)
-    ]
+    flat = loaded.points
+    count_points = len(flat) // 3
     if loaded.cells is not None and not per_face:
         corners = loaded.corners
-        connectivity = list(loaded.cells)
+        connectivity = loaded.cells
         kind = {4: 10, 5: 14, 6: 13, 8: 12}[corners]
     else:
         corners = 3
-        connectivity = list(loaded.triangles)
+        connectivity = loaded.triangles
         kind = 5
     cells = len(connectivity) // corners
-    out = [
+    head = [
         '<?xml version="1.0"?>',
         '<VTKFile type="UnstructuredGrid" version="1.0" byte_order="LittleEndian">',
         "<UnstructuredGrid>",
     ]
-    out += _vtu_field_data(loaded)
-    out += [
-        '<Piece NumberOfPoints="%d" NumberOfCells="%d">' % (len(points), cells),
+    head += _vtu_field_data(loaded)
+    head += [
+        '<Piece NumberOfPoints="%d" NumberOfCells="%d">' % (count_points, cells),
         "<Points>",
         '<DataArray type="Float64" NumberOfComponents="3" format="ascii">',
-        " ".join("%.9g %.9g %.9g" % p for p in points),
-        "</DataArray>",
-        "</Points>",
-        "<Cells>",
-        '<DataArray type="Int64" Name="connectivity" format="ascii">',
-        " ".join(str(k) for k in connectivity),
-        "</DataArray>",
-        '<DataArray type="Int64" Name="offsets" format="ascii">',
-        " ".join(str(corners * (k + 1)) for k in range(cells)),
-        "</DataArray>",
-        '<DataArray type="UInt8" Name="types" format="ascii">',
-        " ".join([str(kind)] * cells),
-        "</DataArray>",
-        "</Cells>",
     ]
+    put("\n".join(head) + "\n")
+    numbers("%.9g %.9g %.9g" % (flat[k] * mm, -flat[k + 2] * mm, flat[k + 1] * mm) for k in range(0, len(flat), 3))
+    put("</DataArray>\n</Points>\n<Cells>\n")
+    put('<DataArray type="Int64" Name="connectivity" format="ascii">\n')
+    numbers(str(k) for k in connectivity)
+    put("</DataArray>\n")
+    put('<DataArray type="Int64" Name="offsets" format="ascii">\n')
+    numbers(str(corners * (k + 1)) for k in range(cells))
+    put("</DataArray>\n")
+    put('<DataArray type="UInt8" Name="types" format="ascii">\n')
+    numbers(str(kind) for _ in range(cells))
+    put("</DataArray>\n</Cells>\n")
     several = len(loaded.step_numbers()) > 1
     for location, tag in (("point", "PointData"), ("face", "CellData")):
-        arrays = []
-        for name in sorted(loaded.fields):
+        names = [name for name in sorted(loaded.fields) if loaded.fields[name]["location"] == location]
+        if not names:
+            continue
+        put("<%s>\n" % tag)
+        for name in names:
             found = loaded.fields[name]
-            if found["location"] != location:
-                continue
-            for step, values in sorted(found["steps"].items()):
+            for step in sorted(found["steps"]):
                 label = "%s_step%d" % (name, step) if several else name
-                arrays.append(
-                    '<DataArray type="Float64" Name="%s" NumberOfComponents="%d" format="ascii">'
+                put(
+                    '<DataArray type="Float64" Name="%s" NumberOfComponents="%d" format="ascii">\n'
                     % (label, found["components"])
                 )
-                arrays.append(" ".join("%.9g" % v for v in _part_frame(values, found["kind"])))
-                arrays.append("</DataArray>")
-        if arrays:
-            out += ["<%s>" % tag] + arrays + ["</%s>" % tag]
-    out += ["</Piece>", "</UnstructuredGrid>", "</VTKFile>", ""]
-    return "\n".join(out).encode("ascii")
+                numbers("%.9g" % v for v in _part_frame(found["steps"][step], found["kind"]))
+                put("</DataArray>\n")
+        put("</%s>\n" % tag)
+    put("</Piece>\n</UnstructuredGrid>\n</VTKFile>\n")
+    return count[0]
 
 
 def _vtu_strings(name, texts):
@@ -833,7 +984,10 @@ def _vtu_field_data(loaded):
     out = ["<FieldData>"]
     out += _vtu_strings("length_unit", ["mm"])
     out += _vtu_strings("fields", names)
-    out += _vtu_strings("quantities", [quantity_of(loaded.fields[n]) for n in names])
+    # What each array holds as written - a vector's three components, a
+    # tensor's six - and not what a picture draws of it (review K9: it said
+    # "(magnitude)" of an array of vectors).
+    out += _vtu_strings("quantities", [loaded.fields[n]["quantity"] for n in names])
     out += _vtu_strings("units", [loaded.fields[n]["unit"] for n in names])
     steps = loaded.step_numbers()
     said = {s["step"]: s for s in loaded.steps}

@@ -347,13 +347,28 @@ def test_a_vtu_is_written_from_the_result_where_the_solver_keeps_none(valued):
     assert fake.runs == 1
 
 
-def test_a_vtu_over_the_budget_is_refused_before_it_is_written(valued, monkeypatch):
+def test_a_vtu_over_the_budget_is_refused_by_its_size_before_the_daemon_reads_it(valued, monkeypatch):
+    """Review K1: the VTU is written by the process that draws, within 'drawMaxSize', and the daemon asks its size
+    of the file system before any of it is read into the answer - it no longer reads the result to estimate one."""
     session, _fake, _renders = valued
     monkeypatch.setattr(operations, "_export_budget", lambda ctx: operations._ExportBudget(100, "a test's limit"))
     with pytest.raises(JsonRpcError, match="more than the 100 bytes a VTU of the result may hand out") as refused:
         _export(session, format="vtu")
-    # The fewest bytes it can be, said as that - not a size the file is (review of stage 6, L6).
-    assert "the file to hand out is at least " in str(refused.value) and "it is not written" in str(refused.value)
+    assert "the file to hand out is " in str(refused.value) and "it is not handed out" in str(refused.value)
+
+
+def test_a_vtu_past_what_a_drawing_may_write_is_refused_naming_the_setting(valued, monkeypatch, caplog):
+    session, fake, _renders = valued
+    # Solved and cached first, with room to draw its model; then written as a VTU in less room than it takes.
+    assert _export(session, format="vtu")["failed"] == []
+    monkeypatch.setattr(session.partcad_ctx.user_config, "draw_max_size", 100, raising=False)
+    with caplog.at_level(logging.ERROR):
+        answer = _export(session, format="vtu")
+    assert fake.runs == 1
+    assert answer["exports"] == [] and answer["failed"]
+    said = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert any("a VTU of this result would be at least " in s and "more than the 100 bytes a drawing of a result writes"
+               in s and "'drawMaxSize' setting (PC_DRAW_MAX_SIZE)" in s for s in said), said  # fmt: skip
 
 
 def test_a_vtu_over_the_budget_once_written_is_refused_by_the_size_it_is(valued, monkeypatch):
@@ -556,6 +571,45 @@ def test_a_result_that_cannot_be_read_fails_its_own_scenario_and_the_others_are_
     # Failed as 'pc cae fea' fails it: no model, and the error says why.
     assert "result cannot be read" in caplog.text and "layout 99" in caplog.text
     assert "no model beside it" in caplog.text
+
+
+def test_whatever_is_raised_drawing_one_scenario_fails_that_one_named_and_the_others_are_drawn(
+    solver, answers, caplog, monkeypatch
+):
+    """Review K3: one 'ToolFailed' raised drawing a scenario failed the whole request, naming none of them.
+
+    Raised here where nothing caught it before - copying the result out of the
+    record - and of a kind PartCAD does not make, so that it is the request's
+    own catch that keeps it to its scenario."""
+    session, fake, _renders = solver
+    _solving(fake, monkeypatch, model=False, spoiled=lambda run: False)
+
+    class Strange(Exception):
+        pass
+
+    copy = partcad.records.result_copy
+    calls = []
+
+    def result_copy(record, directory, *args, **kwargs):
+        calls.append(record)
+        if len(calls) == 2:
+            raise Strange("the second copy went wrong")
+        return copy(record, directory, *args, **kwargs)
+
+    # Solved first, so that the copies counted are the drawings' own (the
+    # analysis copies its result out too, to colour the model it hands back).
+    assert len(_render(session, format="png", credit=False)["exports"]) == 3
+    solved = fake.runs
+    monkeypatch.setattr(partcad.records, "result_copy", result_copy)
+    with caplog.at_level(logging.WARNING):
+        answer = _render(session, format="png", credit=False)
+    assert len(calls) == 3 and fake.runs == solved
+    assert len(answer["exports"]) == 2 and len(answer["failed"]) == 1
+    named = answer["failed"][0]
+    said = [r.getMessage() for r in caplog.records if "could not be drawn" in r.getMessage()]
+    assert len(said) == 1 and said[0].startswith(named) and "the second copy went wrong" in said[0]
+    # The other two are the ones drawn.
+    assert all(named not in export["files"][0]["path"] for export in answer["exports"] if "path" in export["files"][0])
 
 
 def test_render_draws_the_model_beside_a_result_it_cannot_read_and_says_why_once(solver, answers, caplog, monkeypatch):
@@ -764,6 +818,58 @@ def test_a_package_that_has_moved_draws_the_range_scale_to_allowable_asked_in_bo
     )
     assert answers[-1]["request"]["scale"]["range"] == "auto"
     assert fake.runs == 1
+
+
+def test_scale_to_allowable_on_the_command_line_of_a_package_that_no_longer_declares_it_is_taken_as_the_range(
+    valued, answers, caplog, monkeypatch
+):
+    """Review K5: the six packages declare it no more, and '-I scale_to_allowable=true' - a command line that worked
+    last release - was refused, "declares no parameter" (exit 1; 'pc cae render' exit 2)."""
+    from partcad import implementation_parameters
+
+    session, fake, _renders = valued
+    monkeypatch.setattr(pc_cae, "_TOLD_SCALE", set())
+    project = session.partcad_ctx.get_project("//")
+    declared = implementation_parameters.declarations(project, "fea")
+    assert declared["scale_to_allowable"][implementation_parameters.PARTCAD] is True
+    with caplog.at_level(logging.WARNING):
+        _analyze(session, impl_params=["scale_to_allowable=true"])
+        _render(session, format="png", scenario="loaded", credit=False, impl_params=["scale_to_allowable=true"])
+    said = cae_section.extras_of(_coloured(_model_beside())[0])["field"]
+    assert (said["range"], said["low"], said["high"]) == ("allowable", 0.0, 250.0)
+    scale = answers[-1]["request"]["scale"]
+    assert (scale["range"], scale["high"]) == ("allowable", 250.0)
+    # Never the solver's, and said once for both commands.
+    assert all("scale_to_allowable" not in request for request in fake.requests)
+    assert caplog.text.count("'scale_to_allowable' is no parameter of a solver any more") == 1
+    assert fake.runs == 1
+
+
+def test_scale_to_allowable_is_listed_only_for_an_implementation_that_hands_back_values(solver):
+    """A package that has not moved declares its own, or none: PartCAD adds it to no other."""
+    from partcad import implementation_parameters
+
+    session, _fake, _renders = solver
+    project = session.partcad_ctx.get_project("//")
+    assert "scale_to_allowable" not in implementation_parameters.declarations(project, "fea")
+
+
+def test_a_package_that_declares_values_and_writes_only_a_model_says_so(valued, caplog, monkeypatch):
+    """Review K5: drawn 0..200 where the undeclared twin drew 0..400, and nothing said why."""
+    session, fake, _renders = valued
+    fake.result = None  # The fixture's own run: a coloured model, and no result.
+    with caplog.at_level(logging.WARNING):
+        _analyze(session, impl_params=["scale_to_allowable=true"])
+    said = [r.getMessage() for r in caplog.records if "says it hands back its result as values" in r.getMessage()]
+    assert len(said) == 1
+    assert "this run wrote none - only a coloured model, which is handed back as it drew it" in said[0]
+    assert "'scale_to_allowable' was not passed to it, so its model is not drawn up to the allowable" in said[0]
+    assert _model_beside() == fake.glb
+    # From the cache: said again, once, and nothing of the record read again for it.
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        _analyze(session, impl_params=["scale_to_allowable=true"])
+    assert len([r for r in caplog.records if "says it hands back its result as values" in r.getMessage()]) == 1
 
 
 def test_a_range_a_render_type_declares_draws_the_picture_as_it_does_the_video(valued, answers, monkeypatch):

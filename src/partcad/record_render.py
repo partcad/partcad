@@ -81,7 +81,7 @@ VIEW_FIELDS = output.OPTION_GROUPS["camera"] + (
 
 # The fields of a request that name the files it is drawn from, carried for a
 # sandbox that is sent files rather than sharing them (see 'request_paths').
-INPUT_KEYS = ("model", "before", "after", "video", "poses")
+INPUT_KEYS = ("model", "result", "before", "after", "video", "poses")
 
 # What a render of a run drawn from its poses is handed besides its inputs, and
 # no part of its key: the scene's geometry, which the run's key stands for.
@@ -160,6 +160,18 @@ class RecordImplementation(output.Implementation):
 def builtin(ctx):
     """The built-in package of renders, whose '<domain>: render:' every record's file type is layered over."""
     return ctx.get_project(output.BUILTIN_PACKAGES[RENDER])
+
+
+# The script a result is read by where it is drawn - never in the daemon
+# (review K1): what 'partcad.cae.prepare_result_async' runs. No file type of
+# anybody's, so nothing layers over it; the built-in package's own sandbox.
+PREPARE_SCRIPT = "result_prepare.py"
+PREPARE_TYPE = "result"
+
+
+def prepare_implementation(ctx) -> RecordImplementation:
+    """The implementation a result is read, coloured, planned and written by, in its drawing process."""
+    return RecordImplementation(CAE, PREPARE_TYPE, {"path": PREPARE_SCRIPT}, builtin(ctx), verb=RENDER)
 
 
 def layers(

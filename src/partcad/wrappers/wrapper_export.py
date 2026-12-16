@@ -504,6 +504,11 @@ def process(script, path, request):
     # 'printability' is a printer's route's, asked for by name: where the
     # print hangs over air, spans a gap or is thinner than a line, with the
     # regions as shapes (see 'Shape.printability_async').
+    #
+    # 'prepared' is what a drawing process answers of a result it read
+    # ('result_prepare.py', review K1): the scale a legend is composed from, what
+    # of the result was left out, or why it cannot be read or drawn - the only
+    # thing of a result the daemon is handed.
     for key in (
         "warnings",
         "notes",
@@ -520,6 +525,7 @@ def process(script, path, request):
         "drawn",
         "run_error",
         "printability",
+        "prepared",
     ):
         if output.get(key):
             result[key] = output[key]

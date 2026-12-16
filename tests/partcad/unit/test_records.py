@@ -199,7 +199,8 @@ def test_the_safety_factor_is_judged_only_where_the_part_does_not_yield():
 
     assert missed["severity"] == "warning" and missed["limit"] == "safety_factor"
     assert missed["message"] == (
-        "The part does not reach the safety factor of 1.50: peak stress 200 MPa against an allowable 167 MPa."
+        # Written as the legend writes a number ('cae_support.figures', review K10): it said "1.50".
+        "The part does not reach the safety factor of 1.5: peak stress 200 MPa against an allowable 167 MPa."
     )
     assert yielded["limit"] == "yield_strength"
     assert cae_support.stress(100e6, 250e6, 1.5) == []
@@ -542,50 +543,70 @@ def _naming_a_result(directory, result=records.RESULT):
     (directory / records.MANIFEST).write_text(json.dumps({"version": 1, "kept": {}, records.RESULT_KEY: result}))
 
 
-def test_a_result_is_read_and_one_not_named_is_none_without_a_word(tmp_path):
-    _naming_a_result(tmp_path)
-    (tmp_path / records.RESULT).write_bytes(b"glTF")
-    assert records.result_read(str(tmp_path)) == (b"glTF", None)
-    (tmp_path / records.MANIFEST).write_text(json.dumps({"version": 1, "kept": {}}))
-    assert records.result_read(str(tmp_path)) == (None, None)
+def _copied(tmp_path, **kwargs):
+    """'records.result_copy' of the record at 'tmp_path' into a staging directory beside it: '(bytes or None, why)'."""
+    with records.staging("test-result-", directory=str(tmp_path.parent)) as directory:
+        path, why = records.result_copy(str(tmp_path), directory, **kwargs)
+        if path is None:
+            return None, why
+        with open(path, "rb") as f:
+            return f.read(), why
+
+
+def test_a_result_is_copied_and_one_not_named_is_none_without_a_word(tmp_path):
+    """Review K1: the result is copied to the process that draws it, never read into the daemon's memory."""
+    record = tmp_path / "record"
+    record.mkdir()
+    _naming_a_result(record)
+    (record / records.RESULT).write_bytes(b"glTF" * (records.COPY_PIECE // 2))
+    assert _copied(record) == (b"glTF" * (records.COPY_PIECE // 2), None)
+    (record / records.MANIFEST).write_text(json.dumps({"version": 1, "kept": {}}))
+    assert _copied(record) == (None, None)
 
 
 @pytest.mark.parametrize("what", ["link", "pipe", "directory"])
-def test_a_result_that_is_no_regular_file_is_said_and_not_read(tmp_path, what):
-    _naming_a_result(tmp_path)
-    at = tmp_path / records.RESULT
+def test_a_result_that_is_no_regular_file_is_said_and_not_copied(tmp_path, what):
+    record = tmp_path / "record"
+    record.mkdir()
+    _naming_a_result(record)
+    at = record / records.RESULT
     if what == "link":
-        (tmp_path / "elsewhere.glb").write_bytes(b"glTF")
-        at.symlink_to(tmp_path / "elsewhere.glb")
+        (record / "elsewhere.glb").write_bytes(b"glTF")
+        at.symlink_to(record / "elsewhere.glb")
     elif what == "pipe":
         if not hasattr(os, "mkfifo"):
             pytest.skip("no named pipes here")
         os.mkfifo(at)
     else:
         at.mkdir()
-    data, why = records.result_read(str(tmp_path))
+    data, why = _copied(record)
     assert data is None and "is not a regular file reached through no link" in why
 
 
-def test_a_result_larger_than_a_result_may_be_is_said_and_not_read(tmp_path, monkeypatch):
-    _naming_a_result(tmp_path)
-    (tmp_path / records.RESULT).write_bytes(b"x" * 3000)
-    monkeypatch.setattr(records, "RESULT_LIMIT", 2048)
-    data, why = records.result_read(str(tmp_path))
-    assert data is None and "more than the 0 MB a result may be" in why
+def test_a_result_larger_than_a_result_may_be_is_said_naming_the_setting_and_not_copied(tmp_path):
+    record = tmp_path / "record"
+    record.mkdir()
+    _naming_a_result(record)
+    (record / records.RESULT).write_bytes(b"x" * (3 << 20))
+    data, why = _copied(record, limit=2 << 20)
+    assert data is None and "is 3 MB, more than the 2 MB a result may be" in why
+    assert "the 'resultMaxSize' setting (PC_RESULT_MAX_SIZE)" in why
 
 
 def test_a_manifest_naming_its_result_out_of_the_record_is_said(tmp_path):
-    _naming_a_result(tmp_path, "../../etc/passwd")
-    data, why = records.result_read(str(tmp_path))
+    record = tmp_path / "record"
+    record.mkdir()
+    _naming_a_result(record, "../../etc/passwd")
+    data, why = _copied(record)
     assert data is None and "names its result '../../etc/passwd'" in why
 
 
-def test_a_record_reads_no_more_of_a_result_than_the_reader_reads():
-    """A result past what 'cae_result' reads was read whole into the daemon's memory, only to be refused."""
+def test_a_record_copies_no_more_of_a_result_than_the_reader_reads_by_default():
+    """The default limit is the reader's, and the setting's: 'resultMaxSize' (review K2)."""
     import partcad.cae as pc_cae
+    from partcad_utils import user_config
 
-    assert records.RESULT_LIMIT == pc_cae.result_module().MAX_BYTES
+    assert records.RESULT_LIMIT == pc_cae.result_module().MAX_BYTES == user_config.RESULT_MAX_SIZE
 
 
 def test_a_held_output_directory_is_not_still_there_once_another_real_directory_is_in_its_place(tmp_path):

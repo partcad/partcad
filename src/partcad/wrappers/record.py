@@ -119,9 +119,14 @@ NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 
 # The most of each a result holds: past these it was not written by a solver.
 MAX_POINTS = 20_000_000
-# How large a result's file may be: what PartCAD's reader reads ('cae_result.MAX_BYTES', which says what drawing one
-# costs), and so what a writer may write.
-MAX_BYTES = 64 << 20
+# How large a result's file may be unless the request says ('MAX_BYTES_KEY', whoever asked's 'resultMaxSize'): what
+# PartCAD's reader reads by default ('cae_result.MAX_BYTES'). A result past it is not written, and the run is not
+# lost for it (review K2): its record is written without it, saying how large it was ('OMITTED_KEY').
+MAX_BYTES = 1 << 30
+# Where the request says it, in bytes ('partcad.cae.result_max_size').
+MAX_BYTES_KEY = "result_max_size"
+# What a manifest says of a result that was not written for its size: '{"bytes": ..., "limit": ...}'.
+OMITTED_KEY = "result_omitted"
 MAX_FIELDS = 64
 MAX_STEPS = 10_000
 # The numbers a step or a mode may have: from nought, six figures at most.
@@ -167,6 +172,32 @@ def drawn_values(flat, width):
         math.sqrt(0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3.0 * (xy * xy + yz * yz + zx * zx))
         for xx, yy, zz, xy, yz, zx in zip(*(flat[k::6] for k in range(6)))
     ]
+
+
+def drawable(points, flat):
+    """Whether the triangles 'flat' (three indices each) of 'points' have one with an area: what a picture is drawn of.
+
+    'points' is a list of (x, y, z), or a flat sequence of x, y, z. The test of
+    a writer and of a reader alike ('cae_result.load'), so that what is
+    written can be drawn and what cannot is said where it is read.
+    """
+    flat_points = isinstance(points, (list, tuple)) and points and not isinstance(points[0], (list, tuple))
+    flat_points = flat_points or not isinstance(points, (list, tuple))
+
+    def at(k):
+        if flat_points:
+            return points[3 * k], points[3 * k + 1], points[3 * k + 2]
+        return points[k]
+
+    for n in range(0, len(flat) - 2, 3):
+        a, b, c = flat[n], flat[n + 1], flat[n + 2]
+        if a == b or b == c or a == c:
+            continue
+        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = at(a), at(b), at(c)
+        ux, uy, uz, vx, vy, vz = bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az
+        if (uy * vz - uz * vy) or (uz * vx - ux * vz) or (ux * vy - uy * vx):
+            return True
+    return False
 
 
 def contradiction(limit, field=None):
@@ -249,6 +280,11 @@ class Record:
         self.sources = {}
         # What the solver worked out, as values ('result'): written with the manifest.
         self.solved = None
+        # The largest it may be written at: whoever asked says ('MAX_BYTES_KEY').
+        asked = (request or {}).get(MAX_BYTES_KEY)
+        self.max_bytes = asked if isinstance(asked, int) and not isinstance(asked, bool) and asked > 0 else MAX_BYTES
+        # What the manifest says of a result not written for its size ('OMITTED_KEY').
+        self.omitted = None
 
     def result(self, points, triangles, cells=None, corners=None):
         """The result of this run, to put its fields, steps and limits in ('Result'): written by 'write'.
@@ -323,7 +359,9 @@ class Record:
     def manifest(self) -> dict:
         """What 'write' writes: the layout's version and every kept type, with its files in the order kept."""
         written = {"version": VERSION, "kept": {kind: list(names) for kind, names in self.kept.items()}}
-        if self.solved is not None:
+        if self.omitted is not None:
+            written[OMITTED_KEY] = dict(self.omitted)
+        elif self.solved is not None:
             written[RESULT_MANIFEST_KEY] = RESULT
         return written
 
@@ -331,14 +369,37 @@ class Record:
         """Write the result, if there is one, and the manifest into the record; the manifest, or None with no record."""
         if self.directory is None:
             return None
-        written = self.manifest()
         os.makedirs(self.directory, exist_ok=True)
+        data = None
+        self.omitted = None
         if self.solved is not None:
+            try:
+                data = self.solved.glb(self.max_bytes)
+            except TooLarge as e:
+                # The run is not lost for the size of its result (review K2):
+                # what else it kept, its findings and this, which says why
+                # there is no result to draw, are written all the same.
+                self.omitted = {"bytes": e.size, "limit": e.limit}
+        written = self.manifest()
+        if data is not None:
             with open(os.path.join(self.directory, RESULT), "wb") as f:
-                f.write(self.solved.glb())
+                f.write(data)
+            del data
         with open(os.path.join(self.directory, MANIFEST), "w", encoding="utf-8") as f:
             json.dump(written, f, indent=2, sort_keys=True)
         return written
+
+
+class TooLarge(ValueError):
+    """A result larger than it may be written at: 'size' and 'limit', in bytes, and a sentence saying both."""
+
+    def __init__(self, size, limit):
+        super().__init__(
+            "A result is at most %d MB, and this one is %.1f MB - the 'resultMaxSize' setting (PC_RESULT_MAX_SIZE) "
+            "says how much: mesh it coarser, keep fewer steps, or raise the setting" % (limit >> 20, size / (1 << 20))
+        )
+        self.size = size
+        self.limit = limit
 
 
 class Result:
@@ -357,6 +418,13 @@ class Result:
         flat = [int(k) for triangle in triangles for k in triangle]
         if not flat or len(flat) % 3 or min(flat) < 0 or max(flat) >= len(points):
             raise ValueError("A result's triangles are three indices of its points each, and there is one at least")
+        if not drawable(points, flat):
+            # What cannot be drawn is not written (review K3): it was written,
+            # read clean, and failed only when a picture of it was asked for.
+            raise ValueError(
+                "A result's surface has no triangle with an area to draw: every one of its triangles has two corners "
+                "at one point, or all three on a line"
+            )
         self.points = points
         self.triangles = flat
         self.cells = None
@@ -518,8 +586,12 @@ class Result:
         self.chosen = {"field": field, "range": range}
         return self
 
-    def glb(self) -> bytes:
-        """The result as the bytes of a binary glTF: the surface, and every field an array of its own (see the module)."""
+    def glb(self, max_bytes=None) -> bytes:
+        """The result as the bytes of a binary glTF: the surface, and every field an array of its own (see the module).
+
+        Raises TooLarge past 'max_bytes' (MAX_BYTES unless said): a ValueError
+        that says its size, the limit and the setting.
+        """
         if self.chosen is not None and not any(f["name"] == self.chosen["field"] for f in self.fields):
             raise ValueError("The default field '%s' is not one this result holds" % self.chosen["field"])
         held = {f["name"]: f for f in self.fields}
@@ -626,11 +698,9 @@ class Result:
         header = json.dumps(document, separators=(",", ":")).encode()
         header += b" " * (-len(header) % 4)
         total = 12 + 8 + len(header) + 8 + len(binary)
-        if total > MAX_BYTES:
-            raise ValueError(
-                "A result is at most %d MB, and this one is %.1f MB: mesh it coarser, or keep fewer steps"
-                % (MAX_BYTES >> 20, total / (1 << 20))
-            )
+        limit = max_bytes or MAX_BYTES
+        if total > limit:
+            raise TooLarge(total, limit)
         return b"".join(
             (
                 struct.pack("<4sII", b"glTF", 2, total),

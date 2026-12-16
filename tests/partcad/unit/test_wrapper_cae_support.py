@@ -496,5 +496,16 @@ def test_an_optional_limit_that_is_null_is_no_limit_and_one_that_is_nan_is_refus
     import cae_support
 
     assert cae_support.numbers({"max_displacement": None}, optional=("max_displacement",)) == {"max_displacement": None}
+    assert cae_support.numbers({"max_temperature": -10}, optional=("max_temperature",))["max_temperature"] == -10.0
     with pytest.raises(cae_support.Misconfigured, match="leave 'max_displacement' out for no such limit"):
         cae_support.numbers({"max_displacement": float("nan")}, optional=("max_displacement",))
+
+
+@pytest.mark.parametrize("key", cae_support.ABOVE_NOUGHT)
+@pytest.mark.parametrize("value", [-5, 0, "-1", 0.0])
+def test_a_limit_of_nought_or_less_is_refused_before_anything_is_meshed_whoever_asks(key, value):
+    """Review K6: 'yield_strength=-5' ran ccx and found "against a yield strength of -5e-06 MPa"."""
+    with pytest.raises(cae_support.Misconfigured, match="is not a number above 0"):
+        cae_support.numbers({key: value}, optional=(key,))
+    with pytest.raises(cae_support.Misconfigured, match="is not a number above 0"):
+        cae_support.numbers({key: value}, required=((key, 1.0),))

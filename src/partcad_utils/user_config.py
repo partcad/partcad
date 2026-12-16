@@ -570,6 +570,11 @@ OPTION_KEYS = (
     "cacheDependenciesIgnore",
     "cacheBypass",
     "exportMaxSize",
+    "resultMaxSize",
+    "drawMaxMemory",
+    "drawMaxTriangles",
+    "drawMaxSize",
+    "drawMaxOverdraw",
     "fileFingerprintSampleSize",
     "pythonSandbox",
     "pythonSandboxZygote",
@@ -706,6 +711,18 @@ FILE_FINGERPRINT_SAMPLE_SIZE = 64 * 1024
 
 # The default of 'exportMaxSize'.
 EXPORT_MAX_SIZE = 2 * 1024 * 1024 * 1024
+
+# The default of 'resultMaxSize': a million points with ten steps of three
+# fields, as CalculiX writes one, is some 400 MB.
+RESULT_MAX_SIZE = 1024 * 1024 * 1024
+
+# The defaults of what a process drawing a result may hold, make and write
+# ('drawMaxMemory', 'drawMaxTriangles', 'drawMaxSize'): the twins of
+# 'draw_bound.SETTINGS' in the wrappers, which a test holds to these.
+DRAW_MAX_MEMORY = 4 * 1024 * 1024 * 1024
+DRAW_MAX_TRIANGLES = 20_000_000
+DRAW_MAX_SIZE = 1024 * 1024 * 1024
+DRAW_MAX_OVERDRAW = 64
 
 
 def positive_int_or(value, default):
@@ -1103,6 +1120,11 @@ class UserConfig(vyper.Vyper):
         # What one 'pc cae export' or 'pc qual sim export' may hand out, in
         # bytes: the daemon reads the files into its memory to send them.
         self.set_default("exportMaxSize", EXPORT_MAX_SIZE)
+        self.set_default("resultMaxSize", RESULT_MAX_SIZE)
+        self.set_default("drawMaxMemory", DRAW_MAX_MEMORY)
+        self.set_default("drawMaxTriangles", DRAW_MAX_TRIANGLES)
+        self.set_default("drawMaxSize", DRAW_MAX_SIZE)
+        self.set_default("drawMaxOverdraw", DRAW_MAX_OVERDRAW)
         # How long a shape has to have taken to build before a tier keeps it,
         # in seconds (see 'Shape.get_wrapped', 'CacheBackend.min_build_seconds').
         # Below it, reading the entry back costs about what building it again
@@ -1306,6 +1328,56 @@ class UserConfig(vyper.Vyper):
         # default: 2*1024*1024*1024 (2GB)
         self.bind_env("exportMaxSize", "PC_EXPORT_MAX_SIZE")
         self.export_max_size = positive_int_or(self.get("exportMaxSize"), EXPORT_MAX_SIZE)
+
+        # option: resultMaxSize
+        # description: the largest an analysis's result ('result.glb' in its
+        #              record) may be, in bytes. A solver's run whose result is
+        #              larger is not lost: its record is kept with what else it
+        #              kept and its findings, and the result is said once with
+        #              its size and this limit; it is not read or drawn.
+        # values: >0
+        # default: 1024*1024*1024 (1GB)
+        self.bind_env("resultMaxSize", "PC_RESULT_MAX_SIZE")
+        self.result_max_size = positive_int_or(self.get("resultMaxSize"), RESULT_MAX_SIZE)
+
+        # option: drawMaxMemory
+        # description: the most a process drawing an analysis's result may hold,
+        #              in bytes - the process that reads it, colours it, cuts it
+        #              and writes its picture, model or VTU, which is never the
+        #              daemon. Past it, the drawing stops and says so in one
+        #              sentence naming this setting.
+        # values: >0
+        # default: 4*1024*1024*1024 (4GB)
+        self.bind_env("drawMaxMemory", "PC_DRAW_MAX_MEMORY")
+        self.draw_max_memory = positive_int_or(self.get("drawMaxMemory"), DRAW_MAX_MEMORY)
+
+        # option: drawMaxTriangles
+        # description: the most triangles a drawing of an analysis's result may
+        #              make, its triangles cut at the colour scale's stops.
+        # values: >0
+        # default: 20000000
+        self.bind_env("drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES")
+        self.draw_max_triangles = positive_int_or(self.get("drawMaxTriangles"), DRAW_MAX_TRIANGLES)
+
+        # option: drawMaxSize
+        # description: the most bytes a drawing of an analysis's result may
+        #              write: the coloured model, the VTU.
+        # values: >0
+        # default: 1024*1024*1024 (1GB)
+        self.bind_env("drawMaxSize", "PC_DRAW_MAX_SIZE")
+        self.draw_max_size = positive_int_or(self.get("drawMaxSize"), DRAW_MAX_SIZE)
+
+        # option: drawMaxOverdraw
+        # description: the most layers of triangles a picture of an analysis's
+        #              result may draw over each of its pixels, asked before any
+        #              is drawn. A surface is two or three deep wherever it is
+        #              looked at; a result whose triangles pile up over the
+        #              picture is refused in one sentence rather than drawn for
+        #              minutes.
+        # values: >0
+        # default: 64
+        self.bind_env("drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW")
+        self.draw_max_overdraw = positive_int_or(self.get("drawMaxOverdraw"), DRAW_MAX_OVERDRAW)
 
         # option: cacheFilesMinEntrySize
         # description: the minimum size of a single file cache entry (except test results) in bytes
