@@ -32,6 +32,7 @@ from ...look import BACKGROUND
 from ...moment import step_options, step_params
 from ...parameters import param_option, param_params
 from ...service import run
+from ...video import result_video_options, result_video_params
 from ...viewport import camera_options, camera_params
 
 
@@ -99,6 +100,7 @@ from ...viewport import camera_options, camera_params
 @NO_CREDIT
 @field_data_options
 @step_options
+@result_video_options
 @param_option
 @impl_param_option
 @click.argument("object", type=str, required=True)  # The part whose analysis to render
@@ -126,6 +128,7 @@ def cli(cli_ctx, fea, dynamic, thermal, cfd, package, filter_name, implementatio
         **cut_params(kwargs),
         **data_params(kwargs),
         **step_params(kwargs),
+        **result_video_params(kwargs),
         **credit_params(kwargs.pop("no_credit")),
         **param_params(params),
         **impl_param_params(impl_params),

@@ -1429,7 +1429,10 @@ Object commands
     range, and said.
   * ``--deformation <factor>`` -- the surface moved by its displacement times the factor, which the legend says.
   * ``--step <n>`` -- the step drawn, or a mode by its number; its frequency is in the legend. A video of a mode
-    is that mode swinging.
+    is that mode swinging. A result of one static answer has no steps to ask for, and says so.
+  * ``--fps``, ``--duration``, ``--preset`` -- a video's frames a second (25 by default), its length in seconds
+    (4 by default: a mode swings once a second, a transient's steps play over all of it, one step turns once)
+    and its encoder's preset.
 
   ::
 
@@ -1438,6 +1441,7 @@ Object commands
       pc cae render --fea -f loaded -t png --field von_mises --range 0:200 --deformation 50 :bracket
       pc cae render --fea -f loaded -t png --range allowable :bracket  # red at what the part is held to
       pc cae render --dynamic -t webm --step 3 :bracket              # the third mode, swinging
+      pc cae render --thermal -t mp4 --duration 10 --fps 30 :bracket # a transient, its steps over ten seconds
       pc cae render --fea -f loaded -t glb :bracket                  # the coloured model itself
 
   ``png`` and ``jpeg`` are **the result with its legend** beside it (5.1 of the design record): what it is of

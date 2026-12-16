@@ -856,3 +856,23 @@ def test_sim_export_writes_the_trajectory_it_is_answered_with(answered, tmp_path
     assert result.exit_code == 0, result.output
     assert answered.calls[0]["params"]["format"] == "csv"
     assert (tmp_path / "block.sinks.csv").read_bytes() == b"time_s,frame,body\n"
+
+
+def test_cae_render_hands_a_video_its_frames_a_second_its_length_and_its_preset(rendered, tmp_path):
+    """The table of 7.2 gives '--fps' and '--duration' to 'pc cae render', and neither existed (review of stage 6, L5)."""
+    result = _invoke(
+        "cae", "render", "--fea", "-t", "webm", "--fps", "10", "--duration", "2", "--preset", "fast", "-O",
+        str(tmp_path), ":b",
+    )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    params = rendered.calls[0]["params"]
+    assert (params["fps"], params["duration"], params["preset"]) == (10.0, 2.0, "fast")
+
+
+@pytest.mark.parametrize("args", [["--fps", "0"], ["--fps", "500"], ["--duration", "0"], ["--duration", "601"]])
+def test_cae_render_refuses_a_video_it_cannot_make_before_the_daemon(rendered, args):
+    result = _invoke("cae", "render", "--fea", "-t", "webm", *args, ":b")
+
+    assert result.exit_code == 2, result.output
+    assert rendered.calls == []

@@ -968,9 +968,17 @@ gains a group by a decorator and cannot spell it differently. Each option is als
 | canvas | `--size`, `--quality`, `--reproducible`, `--no-credit` (new) | | yes | | yes | | yes |
 | overlays | `--with-ports`, `--with-interfaces`, callouts | | yes | | conditions, findings | | |
 | data | `--field`, `--range`, `--colormap`, `--deformation`, `--no-legend` | | | | yes | | `--no-legend` |
-| moment | `--at`, `--step` | | | `--step` | yes | `--at` | `--at` |
-| video | `--fps`, `--duration`, `--speed`, `--from`, `--to`, `--playback`, `--preset`, `--append` | | yes | | yes | | yes |
+| moment | `--at`, `--step` | | | | `--step` | `--at` | `--at` |
+| video | `--fps`, `--duration`, `--speed`, `--from`, `--to`, `--playback`, `--preset`, `--append` | | yes | | `--fps --duration --preset` | | yes |
 | documents | `--ignore-manufacturability` | | yes | | | | |
+
+Two cells of the table as first written promised what nothing built, and the review of stage 6 found both (L5).
+`pc cae export` has no `--step`: what it writes is a file the solver kept, byte for byte, which has no step for
+PartCAD to choose, or a VTU of every field at every step, between which ParaView chooses - a step is a picture's
+to pick. `pc cae render`'s video options were missing and are built (`video.result_video_options`): `--fps`,
+`--duration` and `--preset`, the three a video of a result reads. A result's video turns once, swings once a second
+or plays its steps over the whole of it, so `--speed`, `--from`, `--to`, `--playback` and `--append` have nothing
+to say to it, and it has none of them.
 
 `documents` is not a group of fields: it is the one option `pc render` had that is no field of a file type but of
 the README and the instruction book a render writes beside its files, which no script writes. It is a module like

@@ -86,6 +86,49 @@ _OPTIONS = (STYLE, SIZE, BACKGROUND, *_VIDEO, QUALITY)
 _PICTURE_OPTIONS = (STYLE, SIZE, BACKGROUND, QUALITY)
 
 
+# A video of an analysis's result ('pc cae render -t webm'): how many frames a
+# second and how long - a mode swings once a second, a transient's steps play
+# over the whole of it, one step turns once - and the encoder's preset. The
+# twins of 'VIDEO_FPS', 'VIDEO_SECONDS', 'MAX_VIDEO_FPS' and 'MAX_VIDEO_SECONDS'
+# in '//builtin/render/render_result.py', which reads them.
+_RESULT_VIDEO = (
+    click.option(
+        "--fps",
+        help="Frames a second of a video of the result (25 by default, at most 120)",
+        type=click.FloatRange(min=1, max=120),
+        show_envvar=True,
+    ),
+    click.option(
+        "--duration",
+        help=(
+            "How many seconds long a video of the result is (4 by default, at most 600): a mode swings once a "
+            "second, a transient's steps play over all of it, a single step turns once"
+        ),
+        type=click.FloatRange(min=0, max=600, min_open=True),
+        show_envvar=True,
+    ),
+    click.option(
+        "--preset",
+        help="How long a video's encoding takes against how large it comes out ('medium' by default)",
+        type=click.Choice(PRESETS),
+        show_envvar=True,
+    ),
+)
+
+
+def result_video_options(command):
+    """Add '--fps', '--duration' and '--preset' for a video of a result, in a panel of their own."""
+    command = click.option_panel(PANEL, options=["--fps", "--duration", "--preset"])(command)
+    for option in reversed(_RESULT_VIDEO):
+        command = option(command)
+    return command
+
+
+def result_video_params(kwargs: dict) -> dict:
+    """Those three as JSON-RPC params, taken out of a command's keyword arguments."""
+    return {key: kwargs.pop(key) for key in ("fps", "duration", "preset")}
+
+
 def video_group_options(command):
     """Add the group to a command: '--fps', '--duration', '--speed', '--append' and '--preset'."""
     command = click.option_panel(PANEL, options=["--fps", "--duration", "--speed", "--append", "--preset"])(command)
