@@ -124,6 +124,7 @@ def test_a_design_lists_the_built_in_types_and_its_own_package_s_by_name(designe
         "extension": "pdf",
         # Whole groups by name, and a field of a group read only in part by its own.
         "reads": ["camera", "canvas", "style"],
+        "excluded": False,
     }
     step = listed[("export", "step")]
     assert (step["package"], step["extension"], step["reads"]) == ("//builtin/export", "step", [])
@@ -153,8 +154,10 @@ def test_an_object_s_own_types_are_listed_by_name_for_it_and_for_nothing_else(de
     listed = _by_type(_formats(designed, object="cube"))
     label = listed[("render", "label")]
     assert (label["package"], label["extension"], label["desc"]) == ("//", "label.svg", "The cube's label")
+    # Named another package's script: listed under the package whose script
+    # runs, as the layering resolves it (review Q4).
     drawing = listed[("render", "drawing")]
-    assert (drawing["package"], drawing["extension"]) == ("//", "drawing.svg")
+    assert (drawing["package"], drawing["extension"]) == ("//builtin/draft", "drawing.svg")
     # The package asked about, with no object, lists none of the object's.
     package_wide = _by_type(_formats(designed))
     assert ("render", "label") not in package_wide and ("render", "drawing") not in package_wide
@@ -341,3 +344,249 @@ def test_inline_beside_what_writes_on_the_daemon_s_machine_is_refused(routed, be
         operations.cam_route(session, {"object": "cube", "inline": True, **beside})
     assert refused.value.code == INVALID_PARAMS and "ask for one or the other" in str(refused.value)
     assert told == []
+
+
+# Review Q2-Q5 and Q14 of stage 8 part A: what is listed is what is written,
+# once, under a label no other entry has - and nothing is fetched to say so.
+
+
+def _labels(answer):
+    return ["%s (%s)" % (entry["nickname"], entry["package"]) for entry in answer["formats"]]
+
+
+def _workspace(tmp_path, monkeypatch, package, files=None):
+    (tmp_path / "partcad.yaml").write_text(package, encoding="utf-8")
+    (tmp_path / "cube.step").write_text("ISO-10303-21; cube", encoding="utf-8")
+    for name, text in (files or {}).items():
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.Context(str(tmp_path))
+    return session
+
+
+def _nothing_fetched_or_started(monkeypatch):
+    """Fail the test if a package is cloned or downloaded, or any process is started, while the types are listed."""
+    import subprocess
+
+    from partcad import project_factory_git, project_factory_tar
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("output.formats fetched a package or started a process")
+
+    monkeypatch.setattr(project_factory_git, "ProjectFactoryGit", refuse)
+    monkeypatch.setattr(project_factory_tar, "ProjectFactoryTar", refuse)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+
+
+REMOTE = """\
+name: //
+dependencies:
+  remote:
+    type: git
+    url: https://example.invalid/remote.git
+parts:
+  bracket:
+    type: step
+    path: cube.step
+    fea:
+      loaded:
+        implementation: //remote/solver:fea
+        fix: [m3-screw]
+        load: {hook: 5 kg}
+"""
+
+
+def test_q2_a_package_it_would_have_to_fetch_is_named_rather_than_fetched(tmp_path, monkeypatch):
+    session = _workspace(tmp_path, monkeypatch, REMOTE)
+    _nothing_fetched_or_started(monkeypatch)
+    _built_nothing(monkeypatch)
+
+    # An object of a package that is not loaded: nothing of it can be known.
+    answer = _formats(session, object="//remote:thing")
+    assert (answer["formats"], answer["not_loaded"]) == ([], ["//remote"])
+
+    # An analysis whose solver is not loaded: what PartCAD draws of any result
+    # is listed, and nothing that depends on what the solver declares - what it
+    # keeps, a file written from its values, a video drawn from its fields.
+    answer = _formats(session, subject="cae", object="bracket")
+    assert answer["not_loaded"] == ["//remote"]
+    listed = {(entry["verb"], entry["type"]) for entry in answer["formats"]}
+    assert listed == {("render", "png"), ("render", "jpeg"), ("render", "glb")}, listed
+
+    # What the design of a local object lists needs nothing fetched, and says so.
+    assert _formats(session, object="bracket")["not_loaded"] == []
+
+
+VIDEOS = ("mp4", "webm", "ogv", "avi")
+
+
+@pytest.mark.parametrize("values", [False, True])
+def test_q3_a_video_of_a_result_is_listed_only_for_a_solver_that_hands_over_values(solver, monkeypatch, values):
+    root, _fake = solver
+    if values:
+        package = (root / "partcad.yaml").read_text()
+        (root / "partcad.yaml").write_text(
+            package.replace("    keeps: [inp, case]\n", "    keeps: [inp, case]\n    result: values\n", 1)
+        )
+    session = exports._session(root, monkeypatch)
+    listed = _by_type(_formats(session, subject="cae", object="bracket", analyses=["fea"]))
+    for video in VIDEOS:
+        # 'cae.render' refuses a video of a coloured model: "drawn from its fields".
+        assert (("render", video) in listed) == values, video
+    assert ("render", "png") in listed and ("render", "glb") in listed
+
+
+def test_q3_a_feed_s_types_are_listed_only_for_a_plugin_that_hands_poses_over(simulated):
+    listed = _by_type(_formats(simulated, subject="simulation", object="block"))
+    # The stub hands over no poses: a trajectory and a 3D video are made of them.
+    assert ("export", "csv") not in listed and ("render", "glb") not in listed
+    assert ("render", "png") in listed
+
+    package = os.path.join(simulated.partcad_ctx.root_path, "partcad.yaml")
+    with open(package, encoding="utf-8") as f:
+        text = f.read()
+    with open(package, "w", encoding="utf-8") as f:
+        f.write(text.replace("    keeps: [mjcf]\n", "    keeps: [mjcf]\n    feed: poses\n", 1))
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.Context(os.path.dirname(package))
+    listed = _by_type(_formats(session, subject="simulation", object="block"))
+    assert ("export", "csv") in listed and ("render", "glb") in listed
+
+
+def test_q3_an_object_that_declares_no_simulation_or_no_cam_is_refused_in_words(designed, simulated):
+    with pytest.raises(JsonRpcError) as refused:
+        _formats(designed, subject="simulation", object="cube")
+    assert "//:cube declares no simulation ('qual: sim:')" in str(refused.value)
+    with pytest.raises(JsonRpcError) as refused:
+        _formats(designed, subject="cam", object="cube")
+    assert "says nothing about being cut, so there is nothing to route" in str(refused.value)
+
+
+ASSEMBLED = DESIGN.replace(
+    "dependencies:\n",
+    "assemblies:\n  pair:\n    type: assy\n    path: pair.assy\ndependencies:\n",
+    1,
+)
+
+
+def test_q3_documents_are_listed_for_what_they_are_the_documents_of(tmp_path, monkeypatch):
+    session = _workspace(
+        tmp_path,
+        monkeypatch,
+        ASSEMBLED,
+        {"pair.assy": "links:\n  - part: cube\n", "other/partcad.yaml": OTHER},
+    )
+    _built_nothing(monkeypatch)
+
+    package = _by_type(_formats(session))
+    assert package[("render", "readme")]["nickname"] == "README"
+    assert ("render", "pdf") not in package
+
+    pair = _by_type(_formats(session, object="pair"))
+    assert ("render", "readme") not in pair
+    assert pair[("render", "pdf")]["nickname"] == "Assembly instructions, PDF"
+    assert pair[("render", "html")]["nickname"] == "Assembly instructions, HTML"
+
+    cube = _by_type(_formats(session, object="cube"))
+    assert not {("render", "readme"), ("render", "pdf"), ("render", "html")} & set(cube)
+
+
+def test_q3_a_document_that_cannot_come_inline_is_refused_in_words(designed):
+    for fmt in ("readme", "pdf"):
+        with pytest.raises(JsonRpcError) as refused:
+            operations.render_inline(designed, {"object": "cube", "format": fmt, "inline": True})
+        assert refused.value.code != -32603, fmt
+        said = str(refused.value)
+        assert ("package's document" in said) if fmt == "readme" else ("assembly's instruction book" in said)
+
+
+EXCLUDING = DESIGN.replace("render:\n  sheet:\n", "render:\n  dxf:\n    exclude: [parts]\n  sheet:\n", 1)
+
+
+def test_q3_a_type_the_package_excludes_for_the_kind_is_listed_and_marked(tmp_path, monkeypatch):
+    session = _workspace(tmp_path, monkeypatch, EXCLUDING, {"other/partcad.yaml": OTHER})
+    listed = _by_type(_formats(session, object="cube"))
+    assert listed[("render", "dxf")]["excluded"] is True
+    assert listed[("render", "//builtin/draft:dxf")]["excluded"] is True
+    # Another type, and the export of the same name, are not.
+    assert listed[("render", "png")]["excluded"] is False
+    assert listed[("export", "dxf")]["excluded"] is False
+
+
+def test_q4_another_package_is_listed_only_for_a_type_it_implements(tmp_path, monkeypatch):
+    tuning = OTHER.replace("render:\n", "render:\n  svg:\n    width: 120\n  jpeg:\n    quality: 50\n", 1)
+    session = _workspace(tmp_path, monkeypatch, DESIGN, {"other/partcad.yaml": tuning})
+    session.partcad_ctx.get_project("//other")
+    types = {entry["type"] for entry in _formats(session, object="cube")["formats"]}
+    assert "//other:poster" in types and "//other:deck" in types
+    assert not {"//other:svg", "//other:jpeg", "//other:readme"} & types
+    jpeg = _by_type(_formats(session, object="cube"))[("render", "jpeg")]
+    # The extension written, not the type's name.
+    assert jpeg["extension"] == "jpg"
+
+
+NAMED = DESIGN.replace(
+    "render:\n  sheet:\n", "render:\n  svg:\n    package: //other\n    path: poster.py\n  sheet:\n", 1
+)
+
+
+def test_q4_one_entry_per_type_and_verb_the_one_the_layering_resolves(tmp_path, monkeypatch):
+    session = _workspace(tmp_path, monkeypatch, NAMED, {"other/partcad.yaml": OTHER})
+    answer = _formats(session, object="cube")
+    svgs = [entry for entry in answer["formats"] if (entry["verb"], entry["type"]) == ("render", "svg")]
+    # '-t svg' and '-t //builtin/render:svg' both write //other's script for
+    # this object: one entry, under //other - not //builtin/render's beside it.
+    assert [entry["package"] for entry in svgs] == ["//other"]
+    keys = [(entry["verb"], entry["type"]) for entry in answer["formats"]]
+    assert len(keys) == len(set(keys))
+
+
+SAME_NICKNAME = DESIGN.replace(
+    "        desc: The cube's label\n", "        desc: The cube's label\n        nickname: Shop sheet\n", 1
+)
+
+
+def test_q4_every_entry_has_a_nickname_and_no_two_read_the_same(tmp_path, monkeypatch):
+    session = _workspace(tmp_path, monkeypatch, SAME_NICKNAME, {"other/partcad.yaml": OTHER})
+    session.partcad_ctx.get_project("//other")
+    for params in ({"object": "cube"}, {}, {"subject": "cam"}):
+        answer = _formats(session, **params)
+        assert all(entry["nickname"] for entry in answer["formats"])
+        labels = _labels(answer)
+        assert len(labels) == len(set(labels)), [label for label in labels if labels.count(label) > 1]
+    listed = _by_type(_formats(session, object="cube"))
+    # Two "Shop sheet (//)": each told apart by its type's name.
+    assert listed[("render", "sheet")]["nickname"] == "Shop sheet, sheet"
+    assert listed[("render", "label")]["nickname"] == "Shop sheet, label"
+    # The two SVGs of //builtin/render are two types, said so by their nicknames.
+    assert listed[("export", "svg")]["nickname"] == "SVG drawing"
+    assert listed[("render", "svg")]["nickname"] == "SVG"
+
+
+def test_q5_a_package_that_cannot_be_loaded_is_refused_in_words(tmp_path, monkeypatch):
+    session = _workspace(tmp_path, monkeypatch, DESIGN, {"broken/partcad.yaml": "parts: [unclosed\n"})
+    for params in ({"package": "//broken"}, {"package": "//broken", "object": "thing"}):
+        with pytest.raises(JsonRpcError) as refused:
+            _formats(session, **params)
+        assert refused.value.code != -32603, params
+        said = str(refused.value)
+        assert "The package //broken could not be loaded" in said, params
+        assert "is not valid YAML (line 1, column 17" in said, said
+
+
+def test_q14_the_kind_said_is_checked_and_the_verb_s_refusal_names_the_subject_s_verbs(designed):
+    with pytest.raises(JsonRpcError) as refused:
+        _formats(designed, object="cube", kind="assembly")
+    assert "//:cube is a part, not an assembly" in str(refused.value)
+    with pytest.raises(JsonRpcError) as refused:
+        _formats(designed, verb="cam")
+    assert "'verb' of the subject 'design' is 'export' or 'render', not 'cam'" in str(refused.value)
+    with pytest.raises(JsonRpcError) as refused:
+        _formats(designed, subject="cam", verb="export")
+    assert "'verb' of the subject 'cam' is 'cam', not 'export'" in str(refused.value)
+    assert _formats(designed, subject="cam", verb="cam")["formats"]

@@ -15,6 +15,7 @@ silently no-op when none is loaded, exactly as the legacy server did.
 
 import asyncio
 import atexit
+import collections
 import hashlib
 import math
 import os
@@ -6846,7 +6847,7 @@ def cae_export(session, params):
     return {"object": path, "format": fmt, "exports": exports, "failed": failed}
 
 
-def _cae_runs(ctx, pc, params, doing="export"):
+def _cae_runs(ctx, pc, params, doing="export", unloaded=None):
     """The runs a 'cae.export' or a 'cae.render' is about, each resolved before anything runs; None without a context.
 
     '(package, object name, path, shape, analyses named, runs)', a run being
@@ -6855,6 +6856,10 @@ def _cae_runs(ctx, pc, params, doing="export"):
     them), narrowed to 'scenario', with who answers it - resolved as 'pc cae
     <analysis>' resolves it, and refused with the same sentence - and the
     parameters '-I' gives it, checked against its declaration.
+
+    'unloaded' is the list 'without_fetching()' names a package it did not
+    fetch in ('output.formats'): a run whose implementation is one of them has
+    the project None, rather than being refused.
     """
     from partcad import implementation_parameters
 
@@ -6898,6 +6903,7 @@ def _cae_runs(ctx, pc, params, doing="export"):
     found = []
     for analysis, scenario, impl_params in runs:
         named = pc.cae.titled(analysis, None if scenario.legacy else scenario.name)
+        before = len(unloaded) if unloaded is not None else 0
         try:
             project, format_name = shape._analysis_implementation(
                 ctx, analysis, params.get("implementation") or None, declared=scenario.implementation
@@ -6906,6 +6912,9 @@ def _cae_runs(ctx, pc, params, doing="export"):
             # implementation is refused with the sentence that command says.
             shape.analysis_getopts(ctx, analysis, format_name, ctx.get_project(package), None, project, None, scenario)
         except Exception as e:  # pylint: disable=broad-except
+            if unloaded is not None and len(unloaded) > before:
+                found.append((analysis, scenario, impl_params, named, None, None))
+                continue
             raise JsonRpcError(USAGE_ERROR, "%s: %s: %s" % (path, named, e))
         who = "'%s:%s'" % (project.name, format_name)
         if impl_params:
@@ -10495,31 +10504,44 @@ def render_formats(session, params):
     return {"package": project.name, "formats": formats}
 
 
-# The subjects 'output.formats' answers for, by the commands that write them.
+# The subjects 'output.formats' answers for, by the commands that write them,
+# and the verbs each one's types are of.
 FORMATS_SUBJECTS = ("design", "cae", "simulation", "cam")
+_FORMATS_VERBS = {"design": ("export", "render"), "cae": ("export", "render"), "simulation": ("export", "render")}
 
 
 def output_formats(session, params):
-    """Every file type the context can write for a subject, from declarations, building nothing (section 9).
+    """Every file type the context can write for a subject, from declarations, building and fetching nothing (section 9).
 
     What "Save to ..." lists, and what an agent asks before it names a type:
     each entry is a file type - ``name``; ``type``, what a command's ``-t``
-    takes for it (the name, or ``<package>:<name>`` where the subject's own
-    layers do not reach it); ``nickname`` and ``desc`` where it says them;
-    ``package``, who declares it; ``verb``, ``export`` or ``render`` (``cam`` for
-    a route); ``extension``; and ``reads``, the option groups it reads - and
-    fields outside a whole group - or null for a type that says nothing and
-    reads whatever it is handed.
+    takes for it (the name, or ``<package>:<name>`` for a type another package
+    implements); ``nickname`` (made from the name where nothing declares one)
+    and ``desc``; ``package``, whose script writes it for this subject, as the
+    layering resolves it (null for what PartCAD writes itself: a document, a
+    run's state, a file written from a result); ``verb``, ``export`` or
+    ``render`` (``cam`` for a route); ``extension``, the one written; ``reads``,
+    the option groups it reads - and fields outside a whole group - or null for
+    a type that says nothing; and ``excluded``, true where the object's own
+    layers leave its kind out of the type (the command line refuses it; a tab's
+    render does not ask). One entry per ``type`` and verb, and no two of one
+    answer make the same ``<nickname> (<package>)``: the type's name is added
+    to a nickname where two would.
 
     ``subject`` is ``design`` (the default: ``pc design export|render``),
     ``cae`` (``pc cae export|render``: ``object`` and its ``analyses``,
     ``scenario`` and ``implementation``, resolved as those commands resolve
     them - who runs each scenario, and so what it keeps), ``simulation`` (``pc
     qual sim export|render``: ``object``, ``filter``, ``plugin``) or ``cam``
-    (``pc design cam``). ``verb`` keeps only the types of one verb. Nothing is
-    built, run or read beyond the declarations of the packages this context
-    has loaded - so a package it has not loaded is not listed, and a typed
-    ``<package>:<type>`` still reaches it. ``render.formats``, which answers
+    (``pc design cam``). ``verb`` keeps only the types of one verb.
+
+    Nothing is built, run, fetched or started: it reads what the context has
+    loaded, and a local package from its folder (``partcad.context.without_fetching``).
+    A package it would have to fetch is not, and is named under
+    ``not_loaded``: what does not depend on it is listed, and what does is not
+    - so that a caller can say "run it, or load it, to list its types". A
+    package that cannot be loaded, and an object that is not there or not of
+    the ``kind`` said, are refused in words. ``render.formats``, which answers
     for one package's ``render:`` section, stays as it is.
     """
     ctx = _ctx(session, params)
@@ -10529,101 +10551,87 @@ def output_formats(session, params):
     subject = params.get("subject") or "design"
     if subject not in FORMATS_SUBJECTS:
         raise JsonRpcError(INVALID_PARAMS, "'subject' is one of %s, not %r" % (", ".join(FORMATS_SUBJECTS), subject))
+    verbs = _FORMATS_VERBS.get(subject, (pc.output.CAM,))
     verb = params.get("verb")
-    if verb is not None and verb not in (pc.output.EXPORT, pc.output.RENDER, pc.output.CAM):
-        raise JsonRpcError(INVALID_PARAMS, "'verb' is 'export' or 'render', not %r" % (verb,))
+    if verb is not None and verb not in verbs:
+        raise JsonRpcError(
+            INVALID_PARAMS,
+            "'verb' of the subject '%s' is %s, not %r" % (subject, " or ".join("'%s'" % v for v in verbs), verb),
+        )
     listed = _FormatList(pc)
-    if subject == "cae":
-        _cae_formats(ctx, pc, params, listed)
-    elif subject == "simulation":
-        _simulation_formats(ctx, pc, params, listed)
-    else:
-        # The package whose own types reach the subject by their names: the
-        # object's, which is one of its layers, or the package asked about.
-        own = ctx.resolve_package_path(params.get("package") or ".")
-        declared_by_object = {}
-        if params.get("object"):
-            # Named, so it has to be there: its declaration is read, never built.
-            resolved = _resolve_object(ctx, pc, params)
-            if resolved is None:
-                return None
-            own = resolved[0]
-            kind = _kind_of(ctx, own, resolved[1], params.get("kind"))
-            if kind is None:
-                raise JsonRpcError(USAGE_ERROR, "%s is not found" % _qualified(own, resolved[1]))
-            # The object's own sections are a layer too (review M1): a type
-            # declared there alone is reached by its name, for this object.
-            config = ctx.get_project(own).object_config(kind, resolved[1])
-            declared_by_object = config if isinstance(config, dict) else {}
-        sections = (pc.output.CAM,) if subject == "cam" else (pc.output.EXPORT, pc.output.RENDER)
-        for section in sections:
-            _section_formats(ctx, pc, section, section, listed, own, declared_by_object.get(section))
-    formats = [entry for entry in listed.entries if verb is None or entry["verb"] == verb]
-    return {"subject": subject, "formats": formats}
+    with pc.context.without_fetching() as not_loaded:
+        if subject == "cae":
+            _cae_formats(ctx, pc, params, listed, not_loaded)
+        elif subject == "simulation":
+            _simulation_formats(ctx, pc, params, listed, not_loaded)
+        else:
+            _design_formats(ctx, pc, params, subject, listed, not_loaded)
+    formats = [entry for entry in listed.finished() if verb is None or entry["verb"] == verb]
+    return {"subject": subject, "formats": formats, "not_loaded": list(dict.fromkeys(not_loaded))}
 
 
 class _FormatList:
-    """The entries 'output.formats' answers, each type once by who declares it and in which verb."""
+    """The entries 'output.formats' answers: one per type and verb, each with a nickname no other entry's matches."""
 
     def __init__(self, pc):
         self.pc = pc
         self.entries = []
         self.seen = set()
 
-    def reads(self, declared):
-        """A 'reads:' as the groups it reads whole and the fields outside them; None for one that says nothing."""
-        fields = self.pc.output.option_reads(declared)
+    def groups(self, fields):
+        """Fields read, as the groups read whole and the fields outside them; None for a type that says nothing."""
         if fields is None:
             return None
         groups = [group for group, members in self.pc.output.OPTION_GROUPS.items() if set(members) <= fields]
         covered = {field for group in groups for field in self.pc.output.OPTION_GROUPS[group]}
         return groups + sorted(fields - covered)
 
-    def add(self, name, package, verb, declaration=None, own=True, reads=False, **extra):
+    def reads(self, declared):
+        """A 'reads:' as 'groups' answers it."""
+        return self.groups(self.pc.output.option_reads(declared))
+
+    def add(self, name, package, verb, declaration=None, typed=None, reads=False, extension=None, **extra):
+        """List '-t <typed>' of 'verb' once; 'declaration' gives what is said of it, 'reads' False reads it from there."""
         name = str(name)
-        key = (package, verb, name)
-        if key in self.seen:
+        typed = typed or name
+        if (verb, typed) in self.seen:
             return
-        self.seen.add(key)
+        self.seen.add((verb, typed))
         declaration = declaration if isinstance(declaration, dict) else {}
         nickname = declaration.get(self.pc.output.NICKNAME_KEY)
         desc = declaration.get("desc")
         entry = {
             "name": name,
-            "type": name if own or not package else "%s:%s" % (package, name),
-            "nickname": nickname if isinstance(nickname, str) else None,
+            "type": typed,
+            "nickname": nickname if isinstance(nickname, str) and nickname.strip() else name.upper(),
             "desc": desc if isinstance(desc, str) else None,
             "package": package,
             "verb": verb,
-            "extension": str(declaration.get("extension") or name),
+            "extension": str(extension or declaration.get("extension") or name),
             "reads": self.reads(declaration.get(self.pc.output.READS_KEY)) if reads is False else reads,
+            "excluded": False,
         }
         entry.update(extra)
         self.entries.append(entry)
 
-    def tune(self, name, package, verb, declaration):
-        """Fold a tuning of 'package''s type into its entry: True where there was one to fold it into.
+    def finished(self):
+        """The entries, a nickname widened by the type's name - then by the verb - where two would read the same."""
 
-        A layer of the subject's own - its package, the object - that names no
-        script for a type the built-in package implements tunes that type:
-        '-t svg' reaches the one type, tuned, so it is one entry, which takes
-        the tuning's extension, nickname and description where it gives them.
-        Listed apart, "Save to ..." offered two SVGs that are one.
-        """
-        if not isinstance(declaration, dict) or declaration.get("path") or declaration.get("package"):
-            return False
+        def label(entry):
+            return (entry["nickname"], entry["package"])
+
+        for widen in (lambda entry: entry["name"], lambda entry: entry["verb"]):
+            counts = collections.Counter(label(entry) for entry in self.entries)
+            for entry in self.entries:
+                if counts[label(entry)] > 1:
+                    entry["nickname"] = "%s, %s" % (entry["nickname"], widen(entry))
+        counts = collections.Counter(label(entry) for entry in self.entries)
+        numbered = collections.Counter()
         for entry in self.entries:
-            if (entry["package"], entry["verb"], entry["name"]) != (package, verb, str(name)):
-                continue
-            nickname, desc = declaration.get(self.pc.output.NICKNAME_KEY), declaration.get("desc")
-            if declaration.get("extension"):
-                entry["extension"] = str(declaration["extension"])
-            if isinstance(nickname, str):
-                entry["nickname"] = nickname
-            if isinstance(desc, str):
-                entry["desc"] = desc
-            return True
-        return False
+            if counts[label(entry)] > 1:
+                numbered[label(entry)] += 1
+                entry["nickname"] = "%s (%d)" % (entry["nickname"], numbered[label(entry)])
+        return self.entries
 
 
 def _loaded_projects(ctx):
@@ -10631,127 +10639,360 @@ def _loaded_projects(ctx):
     return [project for _, project in sorted(ctx.projects.items()) if project is not None]
 
 
-def _section_formats(ctx, pc, section, verb, listed, own=None, by_object=None):
-    """The types of a design's 'section' (or 'cam:'): the built-in ones, the object's own ('by_object'), then every
-    loaded package's own - those of 'own', the subject's package, by their names - and the drawing's."""
-    builtin = pc.output.BUILTIN_PACKAGES.get(section)
-    for name, declaration in sorted(pc.output.builtin_formats(ctx, section).items()):
-        listed.add(name, builtin, verb, declaration)
-    if isinstance(by_object, dict):
-        for name in pc.output.format_names(by_object):
-            declaration = by_object.get(name)
-            if isinstance(declaration, dict) and declaration.get("package"):
-                # A type of the object's that names another package's script:
-                # what that package declares of it is its base (review M5).
-                named = ctx.get_project(declaration["package"])
-                base = (named.config_obj.get(section) or {}).get(name) if named is not None else None
-                if isinstance(base, dict):
-                    declaration = {**base, **declaration}
-            if not listed.tune(name, builtin, verb, declaration):
-                listed.add(name, own, verb, declaration)
-    if section == pc.output.RENDER:
+def _formats_package(ctx, pc, path, not_loaded):
+    """The package a listing is about, had without fetching it: None where it would have to be (it is then named).
+
+    One that cannot be loaded - a 'partcad.yaml' that does not parse, a
+    package that is not there - is refused in words, rather than listed for as
+    if it declared nothing.
+    """
+    before = len(not_loaded)
+    try:
+        project = ctx.get_project(path)
+    except Exception as e:  # pylint: disable=broad-except
+        raise JsonRpcError(USAGE_ERROR, "The package %s could not be loaded: %s" % (path, _load_problem(e))) from e
+    if project is None:
+        if len(not_loaded) > before:
+            return None
+        raise JsonRpcError(USAGE_ERROR, "The package %s is not found. Is it imported by this workspace?" % path)
+    if getattr(project, "broken", False):
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "The package %s could not be loaded: its 'partcad.yaml' could not be read, as the log above says. "
+            "Fix it, and its file types are listed" % project.name,
+        )
+    return project
+
+
+def _load_problem(error) -> str:
+    """Why a package did not load, in a sentence: where its 'partcad.yaml' stops being YAML, or what was raised."""
+    mark = getattr(error, "problem_mark", None)
+    if isinstance(error, yaml.YAMLError) and mark is not None:
+        return "its 'partcad.yaml' is not valid YAML (line %d, column %d: %s)" % (
+            mark.line + 1,
+            mark.column + 1,
+            getattr(error, "problem", None) or "it does not parse",
+        )
+    return str(error) or type(error).__name__
+
+
+def _formats_object(ctx, pc, params, not_loaded, kinds=None):
+    """The object a listing is about, from its declaration: '(package project, name, kind, declaration)', or None.
+
+    None where its package would have to be fetched (named in 'not_loaded').
+    One that is not there, or is not of the 'kind' said, is refused in words.
+    """
+    _refuse_recursion(params)
+    selected = ctx.resolve_package_path(params.get("package") or ".")
+    package, name = pc.utils.resolve_resource_path(selected, _assigned_name(params, params["object"]))
+    project = _formats_package(ctx, pc, package, not_loaded)
+    if project is None:
+        return None
+    path = _qualified(project.name, name)
+    found = project.object_kind(name, kinds)
+    said = params.get("kind")
+    if found is None:
+        raise JsonRpcError(USAGE_ERROR, "%s is not found" % path)
+    if said is not None and said != found:
+        raise JsonRpcError(USAGE_ERROR, "%s is %s %s, not %s %s" % (path, _article(found), found, _article(said), said))
+    declaration = project.object_config(found, name)
+    return project, name, found, declaration if isinstance(declaration, dict) else {}
+
+
+# The plural a kind of object is excluded by ('exclude: [parts]').
+_KIND_PLURALS = {"part": "parts", "assembly": "assemblies", "scene": "scenes", "sketch": "sketches"}
+
+# What PartCAD writes itself rather than a script, for the subject it is the
+# document of: a package's README, and an assembly's instruction book.
+_DOCUMENTS = {
+    "readme": ("package", "README", "The package's document"),
+    "pdf": ("assembly", "Assembly instructions, PDF", "The assembly's instruction book"),
+    "html": ("assembly", "Assembly instructions, HTML", "The assembly's instruction book"),
+}
+
+
+def _design_layers(ctx, pc, name, verb, layers):
+    """Every layer of '-t <name>' of 'verb' that declares it, the built-in package's first: '[(project, entry)]'."""
+    builtin = pc.output.builtin_project(ctx, verb, name)
+    found = []
+    for project, config_obj in ([(builtin, builtin.config_obj)] if builtin is not None else []) + list(layers):
+        if project is None or not isinstance(config_obj, dict):
+            continue
+        for section_name in pc.output.config_sections(verb, name, verb, project.name):
+            section_obj = config_obj.get(section_name)
+            if isinstance(section_obj, dict) and name in section_obj:
+                found.append((project, pc.output.stamp(pc.output.normalize(section_obj[name]), project.name)))
+    return found
+
+
+def _design_type(ctx, pc, listed, name, verb, layers, kind, typed=None):
+    """List '-t <typed>' of 'verb' as the layering resolves it for the subject, if anything implements it.
+
+    The package is the one whose script runs ('Shape._output_layers': the top
+    layer naming a 'path'), what is said of the type is every layer merged,
+    the extension the one written ('Shape.render_async'), and 'excluded' whether
+    a layer leaves the subject's kind out ('Shape.output_exclusions').
+    """
+    stack = _design_layers(ctx, pc, name, verb, layers)
+    merged = {}
+    for _project, entry in stack:
+        merged = pc.output.merge(merged, entry)
+    implementing = pc.output.implementation_key(ctx, merged)
+    if implementing is None:
+        return None
+    plural = _KIND_PLURALS.get(kind)
+    excluded = plural is not None and any(plural in (entry.get("exclude") or []) for _project, entry in stack)
+    shape_module = pc.shape
+    extension = merged.get("extension") or (
+        shape_module.RENDER_EXTENSION_MAPPING.get(name)
+        or shape_module.PART_EXTENSION_MAPPING.get(name)
+        or shape_module.SKETCH_EXTENSION_MAPPING.get(name, name)
+    )
+    reads = pc.output.declared_reads(ctx, name, layers, None, verb=verb) if verb != pc.output.CAM else None
+    listed.add(
+        name,
+        implementing[0],
+        verb,
+        merged,
+        typed=typed,
+        reads=listed.groups(reads),
+        extension=extension,
+        excluded=excluded,
+    )
+    return implementing[0]
+
+
+def _design_formats(ctx, pc, params, subject, listed, not_loaded):
+    """The types of a design ('cam': its routes): the subject's own, by name as the layering resolves each, then the
+    drawing's and every loaded package's that implements one (gives it a script), by '<package>:<type>'."""
+    kind = None
+    if params.get("object"):
+        found = _formats_object(ctx, pc, params, not_loaded, ("part", "assembly", "scene", "sketch"))
+        if found is None:
+            return
+        project, name, kind, declaration = found
+        layers = [(project, project.config_obj), (project, declaration)]
+        if subject == "cam" and not isinstance(declaration.get(pc.output.CAM), dict):
+            raise JsonRpcError(
+                USAGE_ERROR,
+                "%s says nothing about being cut, so there is nothing to route" % _qualified(project.name, name),
+            )
+    else:
+        project = _formats_package(ctx, pc, ctx.resolve_package_path(params.get("package") or "."), not_loaded)
+        layers = [(project, project.config_obj)] if project is not None else []
+    verbs = (pc.output.CAM,) if subject == "cam" else (pc.output.EXPORT, pc.output.RENDER)
+    configs = [config for _project, config in reversed(layers)]
+
+    names = set()
+    for verb in verbs:
+        names.update(pc.output.builtin_formats(ctx, verb))
+        for _project, config in layers:
+            names.update(pc.output.format_names(config.get(verb)))
+    for verb in verbs:
+        for name in sorted(names):
+            if verb != pc.output.CAM:
+                if pc.output.type_section(ctx, name, configs, None, verb) != verb:
+                    continue
+                document = _DOCUMENTS.get(name)
+                if document is not None and not any(pc.output.gives_script(config, name) for config in configs):
+                    continue  # PartCAD's own document, listed below for what it is the document of
+            _design_type(ctx, pc, listed, name, verb, layers, kind)
+
+    if subject == "cam":
+        return
+    for name, (of, nickname, desc) in _DOCUMENTS.items():
+        if (of == "package" and kind is None and project is not None) or of == kind:
+            if not any(pc.output.gives_script(config, name) for config in configs):
+                listed.add(name, None, pc.output.RENDER, {"nickname": nickname, "desc": desc}, reads=None)
+
+    own = project.name if project is not None else None
+    draft = ctx.get_project(pc.output.BUILTIN_DRAFT_PACKAGE)
+    if draft is not None and kind in (None, "part", "assembly", "sketch"):
         # PartCAD's own drawing sheet, reached by its package's name whatever
         # the subject declares ('//builtin/draft:pdf').
-        draft = ctx.get_project(pc.output.BUILTIN_DRAFT_PACKAGE)
-        declared = draft.config_obj.get(section) if draft is not None else None
-        for name in pc.output.format_names(declared if isinstance(declared, dict) else {}):
-            listed.add(name, draft.name, verb, declared.get(name), own=False)
-    for project in _loaded_projects(ctx):
-        if project.name in pc.output.BUILTIN_PATHS:
+        for name in pc.output.format_names(draft.config_obj.get(pc.output.RENDER)):
+            _design_type(
+                ctx,
+                pc,
+                listed,
+                name,
+                pc.output.RENDER,
+                [(draft, draft.config_obj)] + layers,
+                kind,
+                typed="%s:%s" % (draft.name, name),
+            )
+    for other in _loaded_projects(ctx):
+        if other.name in pc.output.BUILTIN_PATHS or other.name == own or getattr(other, "broken", False):
             continue
-        declared = project.config_obj.get(section) if isinstance(project.config_obj, dict) else None
-        if not isinstance(declared, dict):
-            continue
-        for name in pc.output.format_names(declared):
-            if project.name == own and listed.tune(name, builtin, verb, declared.get(name)):
-                continue
-            listed.add(name, project.name, verb, declared.get(name), own=project.name == own)
+        for section in verbs:
+            declared = other.config_obj.get(section) if isinstance(other.config_obj, dict) else None
+            for name in pc.output.format_names(declared if isinstance(declared, dict) else {}):
+                if not _implements(ctx, pc, other, declared.get(name)):
+                    continue  # a tuning of somebody else's type, or of its script: nothing of its own
+                verb = pc.output.type_section(ctx, name, (), other, section)
+                stack = [(other, other.config_obj)] + layers
+                implementing = pc.output.implementing_layer(ctx, name, verb, stack[1:], other, verb)[0]
+                if getattr(implementing, "name", None) != other.name:
+                    continue  # the subject's own layers name another script for it: '-t <name>' is that one
+                _design_type(ctx, pc, listed, name, verb, stack, kind, typed="%s:%s" % (other.name, name))
 
 
-def _record_formats(ctx, pc, domain, shape, declaration, impl_project, impl_name, analysis, listed):
-    """The types a record of 'domain' is written as: each verb's, from the layers that reach it, then every loaded
-    package's '<domain>: <verb>:' (reached by '<package>:<type>')."""
+def _implements(ctx, pc, project, declaration) -> bool:
+    """Whether 'project' implements a type by 'declaration': gives it a script of its own.
+
+    Not a tuning of a type somebody else implements, and not a configuration
+    of another package's script ('package: //pub/feature/render/draftwright')
+    - that one is listed once, under the package whose script it is.
+    """
+    entry = pc.output.normalize(declaration)
+    if not isinstance(entry, dict) or not entry.get("path"):
+        return False
+    implementing = pc.output.implementation_key(ctx, pc.output.stamp(entry, project.name))
+    return implementing is not None and implementing[0] == project.name
+
+
+def _record_formats(ctx, pc, domain, shape, declaration, impl_project, impl_name, analysis, listed, writable):
+    """The types a record of 'domain' is written as, each as its layers resolve it and only where 'writable' says
+    the declarations let it be; then every loaded package's that implements one, by '<package>:<type>'."""
     from partcad import record_render
 
-    builtin = record_render.builtin(ctx)
+    found = {"impl_project": impl_project, "impl_name": impl_name, "analysis": analysis}
     for verb in (record_render.EXPORT, record_render.RENDER):
-        own = record_render.formats(
-            ctx,
-            domain,
-            shape=shape,
-            declaration=declaration,
-            impl_project=impl_project,
-            impl_name=impl_name,
-            analysis=analysis,
-            verb=verb,
-        )
-        for name in own:
-            # Described by the first layer that declares it, bottom up.
-            found, owner = None, None
-            for project in (builtin, impl_project, ctx.get_project(shape.project_name) if shape else None):
-                section = record_render.section(getattr(project, "config_obj", None), domain, verb)
-                if name in section:
-                    found, owner = section.get(name), project.name
-                    break
-            if owner is None:
-                owner = getattr(impl_project, "name", None) or (shape.project_name if shape else None)
-            listed.add(name, owner, verb, found)
+        for name in record_render.formats(ctx, domain, shape=shape, declaration=declaration, verb=verb, **found):
+            try:
+                impl = record_render.getopts(ctx, domain, name, shape, declaration, verb=verb, **found)
+            except record_render.RenderError:
+                continue  # declared, and no script writes it
+            if not writable(name, impl):
+                continue
+            own = record_render.section(impl.project.config_obj, domain, verb).get(name)
+            listed.add(
+                name,
+                impl.project.name,
+                verb,
+                impl.config,
+                reads=listed.reads((own or {}).get(pc.output.READS_KEY) if isinstance(own, dict) else None),
+                extension=impl.extension(name),
+            )
         for project in _loaded_projects(ctx):
+            if project.name in pc.output.BUILTIN_PATHS or getattr(project, "broken", False):
+                continue
             section = record_render.section(project.config_obj, domain, verb)
             for name in pc.output.format_names(section):
-                if name not in own:
-                    listed.add(name, project.name, verb, section.get(name), own=False)
+                entry = pc.output.normalize(section.get(name))
+                if not _implements(ctx, pc, project, entry):
+                    continue
+                try:
+                    impl = record_render.getopts(
+                        ctx, domain, name, shape, declaration, verb=verb, named_project=project, **found
+                    )
+                except record_render.RenderError:
+                    continue
+                if impl.project is not project or not writable(name, impl):
+                    continue
+                listed.add(
+                    name,
+                    project.name,
+                    verb,
+                    impl.config,
+                    typed="%s:%s" % (project.name, name),
+                    reads=listed.reads(entry.get(pc.output.READS_KEY)),
+                    extension=impl.extension(name),
+                )
 
 
-def _cae_formats(ctx, pc, params, listed):
+def _cae_formats(ctx, pc, params, listed, not_loaded):
     """'output.formats' of an analysis: what each scenario's implementation keeps, what PartCAD writes from a result,
-    and the record's render and export types."""
-    found = _cae_runs(ctx, pc, params, doing="list")
+    and the record's render and export types - each where the implementation's declaration says it can be."""
+    if params.get("object"):
+        package = ctx.resolve_package_path(params.get("package") or ".")
+        owner = pc.utils.resolve_resource_path(package, params["object"])[0]
+        if _formats_package(ctx, pc, owner, not_loaded) is None:
+            return
+    found = _cae_runs(ctx, pc, params, doing="list", unloaded=not_loaded)
     if found is None:
         return
     _package, _object_name, _path, shape, _named, runs = found
     for analysis, scenario, _impl_params, _named_run, project, format_name in runs:
+        if project is None:
+            # Its implementation would have to be fetched: what PartCAD draws of
+            # any result is still listed, and nothing that depends on what the
+            # implementation says it hands over.
+            def writable(name, impl):
+                return str(impl.parameters.get("output_format") or "") in ("png", "jpeg", "glb")
+
+            _record_formats(ctx, pc, pc.output.CAE, shape, scenario.config, None, None, analysis, listed, writable)
+            continue
         declared = pc.records.declaration(project, format_name, pc.output.CAE)
+        values = isinstance(declared, dict) and declared.get(pc.output.RESULT_DECLARED_KEY) == pc.output.RESULT_VALUES
         for kind, kept in sorted(pc.records.kept_declared(declared).items()):
             listed.add(
                 kind, project.name, pc.output.EXPORT, kept if isinstance(kept, dict) else None, reads=[], kept=True
             )
-        if isinstance(declared, dict) and declared.get(pc.output.RESULT_DECLARED_KEY) == pc.output.RESULT_VALUES:
+        if values:
             # Written by PartCAD from the result, for an implementation that
             # says it hands one over ('result: values'): of one that hands over
-            # a coloured model there is nothing to write it from, and the run
-            # refuses it - as the index's CalculiX was, listed and then refused.
+            # a coloured model there is nothing to write it from.
             for kind in WRITTEN_FROM_RESULT:
                 listed.add(kind, None, pc.output.EXPORT, {"desc": "Written by PartCAD from the run's result"}, reads=[])
-        _record_formats(ctx, pc, pc.output.CAE, shape, scenario.config, project, format_name, analysis, listed)
+
+        def writable(name, impl, values=values):
+            # A video of a result is drawn from its fields, frame by frame: of
+            # a coloured model there are none ('cae.render' refuses it).
+            return values or str(impl.parameters.get("output_format") or "") != "video"
+
+        _record_formats(
+            ctx, pc, pc.output.CAE, shape, scenario.config, project, format_name, analysis, listed, writable
+        )
 
 
-def _simulation_formats(ctx, pc, params, listed):
-    """'output.formats' of a simulation: the states every run has, what each plugin keeps, and the record's types."""
+def _simulation_formats(ctx, pc, params, listed, not_loaded):
+    """'output.formats' of a simulation: the states every run has, what each plugin keeps, and the record's types -
+    a feed's only where the plugin says it hands one over ('feed: poses')."""
     from partcad import simulation as pc_simulation
     from partcad_utils import simulation_state
 
     _, named, _ = _request(params)
     if not named:
         raise JsonRpcError(USAGE_ERROR, "Name the object whose simulation's file types to list")
-    resolved = _resolve_object(ctx, pc, params)
-    if resolved is None:
+    found = _formats_object(ctx, pc, params, not_loaded, _SIMULATED)
+    if found is None:
         return
-    package, object_name = resolved
-    project = ctx.get_project(package)
-    kind = _kind_of(ctx, package, object_name, params.get("kind"), _SIMULATED) or "part"
+    project, object_name, kind, _declaration = found
     shape = {"assembly": project.get_assembly, "scene": project.get_scene}.get(kind, project.get_part)(object_name)
+    path = _qualified(project.name, object_name)
     if shape is None:
-        raise JsonRpcError(USAGE_ERROR, "%s is not found" % _qualified(package, object_name))
+        raise JsonRpcError(USAGE_ERROR, "%s is not found" % path)
+    declarations = [
+        declaration
+        for declaration in pc_simulation.of_shape(shape)
+        if not params.get("filter") or declaration.name.startswith(params["filter"])
+    ]
+    if not declarations:
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "%s declares no simulation ('qual: sim:')%s"
+            % (path, " matching '%s'" % params["filter"] if params.get("filter") else ""),
+        )
     for state in simulation_state.FORMATS:
         listed.add(state, None, pc.output.EXPORT, {"desc": "The state a run started from or ended at"}, reads=["at"])
-    for declaration in pc_simulation.of_shape(shape):
-        if params.get("filter") and not declaration.name.startswith(params["filter"]):
-            continue
+    for declaration in declarations:
+        before = len(not_loaded)
         try:
             impl = pc_simulation.plugin_of(ctx, shape, declaration, params.get("plugin") or None)
         except Exception as e:  # pylint: disable=broad-except
-            raise JsonRpcError(USAGE_ERROR, "%s: %s" % (declaration.name, e))
+            if len(not_loaded) > before:
+                impl = None
+            else:
+                raise JsonRpcError(USAGE_ERROR, "%s: %s" % (declaration.name, e))
+        if impl is None:
+            # Its plugin would have to be fetched: what PartCAD draws of any run
+            # from its pictures still is; what depends on the plugin is not.
+            def writable(name, record_impl):
+                return str(record_impl.parameters.get("output_format") or "") in ("png", "jpeg")
+
+            _record_formats(ctx, pc, pc.output.SIMULATE, shape, declaration.config, None, None, None, listed, writable)
+            continue
         declared = pc.records.declaration(impl.project, impl.format_name, pc.output.SIMULATE)
         for kept_kind, kept in sorted(pc.records.kept_declared(declared).items()):
             listed.add(
@@ -10762,8 +11003,25 @@ def _simulation_formats(ctx, pc, params, listed):
                 reads=[],
                 kept=True,
             )
+        poses = pc_simulation.feed_of(impl) == "poses"
+
+        def writable(name, record_impl, poses=poses):
+            # A trajectory and a 3D video are made of the poses a plugin hands
+            # over; a recording is pictures from one viewpoint ('qual.sim.export'
+            # and 'qual.sim.render' refuse both without a 'feed: poses').
+            return poses or str(record_impl.parameters.get("output_format") or "") not in ("trajectory", "glb")
+
         _record_formats(
-            ctx, pc, pc.output.SIMULATE, shape, declaration.config, impl.project, impl.format_name, None, listed
+            ctx,
+            pc,
+            pc.output.SIMULATE,
+            shape,
+            declaration.config,
+            impl.project,
+            impl.format_name,
+            None,
+            listed,
+            writable,
         )
 
 
@@ -10968,6 +11226,11 @@ def render_inline(session, params):
         render_opts["views"] = [single_view]
     visuals = _visuals(pc, params)
 
+    # A document PartCAD writes itself rather than a script (a package's
+    # README, an assembly's instruction book): the book of an assembly comes
+    # back like any file; anything else is said in words, never attempted.
+    document = _inline_document(pc, ctx, fmt, package, name, kind, options_package)
+
     if kind in ("assembly", "scene"):
         # Phase one of an assembly build, as for every other request that ends
         # in one: see '_stage_named_object'.
@@ -10988,22 +11251,37 @@ def render_inline(session, params):
     directory = pc.records.make_staging("partcad-render-")
     try:
         with pc.logging.Process("Render", package, name):
-            results = asyncio.run(
-                shape.render_async(
-                    ctx,
-                    fmt,
-                    output_dir=directory,
-                    options_package=options_package,
-                    overlay=overlay,
-                    link_filter=link_filter,
-                    section=section,
-                    compound=compound,
-                    visuals=visuals,
-                    **({"verb": verb} if verb else {}),
-                    **({"as_export": True} if as_export else {}),
-                    **render_opts,
+            if document:
+                from partcad.exception import AssemblyDocumentError
+
+                results = None
+                try:
+                    book = asyncio.run(
+                        ctx.get_project(package).render_assembly_guide_async(
+                            name, fmt, output_dir=str(directory), shape=shape
+                        )
+                    )
+                except AssemblyDocumentError as e:
+                    raise JsonRpcError(USAGE_ERROR, str(e)) from e
+                if book is None:
+                    raise JsonRpcError(USAGE_ERROR, "Assembly %s is not found" % path)
+            else:
+                results = asyncio.run(
+                    shape.render_async(
+                        ctx,
+                        fmt,
+                        output_dir=directory,
+                        options_package=options_package,
+                        overlay=overlay,
+                        link_filter=link_filter,
+                        section=section,
+                        compound=compound,
+                        visuals=visuals,
+                        **({"verb": verb} if verb else {}),
+                        **({"as_export": True} if as_export else {}),
+                        **render_opts,
+                    )
                 )
-            )
         # Found rather than predicted: which extension a file type writes, and
         # under which name, is the implementation's configuration to decide.
         # Every file the type wrote is answered with (specification 9): a glTF
@@ -11015,7 +11293,11 @@ def render_inline(session, params):
         )
         if not written:
             raise JsonRpcError(USAGE_ERROR, "No %s file was produced for %s; the log says why." % (fmt, path))
-        filepath = _inline_main_file(pc, ctx, shape, fmt, options_package, directory, verb, written)
+        filepath = (
+            os.path.join(str(directory), os.path.relpath(book, str(directory)))
+            if document
+            else _inline_main_file(pc, ctx, shape, fmt, options_package, directory, verb, written)
+        )
         # Held to the request's budget as every export and render is: one budget
         # for everything a method hands out, asked of the file system first.
         sizes = {}
@@ -11071,6 +11353,40 @@ def render_inline(session, params):
         "section": section,
         **({"warnings": warnings} if warnings else {}),
     }
+
+
+def _inline_document(pc, ctx, fmt, package, name, kind, options_package) -> bool:
+    """Whether 'fmt' is a document PartCAD writes itself that comes back inline: True for an assembly's book.
+
+    False for any type a script writes - a package may take 'pdf' over for a
+    drawing of its own. A package's README is refused in words, and so is an
+    instruction book of anything but an assembly: neither is a file of this
+    object, and asked inline they used to end in an internal error.
+    """
+    if fmt not in pc.output.NON_WRAPPER_FORMATS:
+        return False
+    project = ctx.get_project(package)
+    configs = [getattr(project, "config_obj", None)]
+    if project is not None:
+        configs.append(project.object_config(kind, name))
+    if options_package:
+        configs.append(getattr(ctx.get_project(options_package), "config_obj", None))
+    if any(pc.output.gives_script(config, fmt) for config in configs):
+        return False
+    path = _qualified(package, name)
+    if fmt in ("readme", "markdown"):
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "'%s' is a package's document, not a file of %s: 'pc design render -t readme' writes it into the "
+            "package, and it does not come back as one object's file" % (fmt, path),
+        )
+    if kind != "assembly":
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "'%s' is an assembly's instruction book, and %s is %s %s: PartCAD's own drawing of it as a PDF is "
+            "'//builtin/draft:pdf'" % (fmt, path, _article(kind), kind),
+        )
+    return True
 
 
 def _inline_main_file(pc, ctx, shape, fmt, options_package, directory, verb, written):

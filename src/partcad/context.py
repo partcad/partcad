@@ -7,6 +7,8 @@
 # Licensed under Apache License, Version 2.0.
 
 import asyncio
+import contextlib
+import contextvars
 import copy
 import os
 import socket
@@ -40,6 +42,37 @@ from .qual.registry import builtin as all_tests
 from .sync_threads import threadpool_manager
 from .user_config import UserConfig
 from .utils import *
+
+# The packages a request asked for that would have had to be fetched, while it
+# runs 'without_fetching()'; None outside one.
+_NOT_FETCHED: contextvars.ContextVar = contextvars.ContextVar("partcad_not_fetched", default=None)
+
+# The import types read from this machine: a folder, by its 'partcad.yaml'.
+# Everything else - 'git', 'tar', 'external' (a repository plugin) - is
+# fetched, or runs something, to be loaded.
+LOCAL_IMPORT_TYPES = frozenset({None, "local"})
+
+
+@contextlib.contextmanager
+def without_fetching():
+    """Within it, a package is had only if it is loaded, or is a folder on this machine: nothing is fetched or run.
+
+    What a question about declarations asks under - 'output.formats', which
+    "Save to ..." asks every time the dialog opens (docs/design/export-and-
+    render.md, section 9): it reads what the context has, and a package it
+    would have to clone, download or ask a repository plugin for is not loaded
+    but named, in the list this yields, each time it is asked for. Everything that
+    resolves a package goes through 'Context.import_project', which is where it
+    is held, so no caller can fetch past it. Per request (a context variable),
+    so that another request of the same daemon loads what it needs meanwhile.
+    """
+    refused: list = []
+    token = _NOT_FETCHED.set(refused)
+    try:
+        yield refused
+    finally:
+        _NOT_FETCHED.reset(token)
+
 
 # What makes a package worth listing to a user interface: the kinds of object it
 # would have something to show for. Named once because two things read it and
@@ -828,6 +861,14 @@ class Context:
 
     def _import_project_locked(self, parent, project_import_config, name):
         """The body of 'import_project', with the package marked as loading."""
+
+        refused = _NOT_FETCHED.get()
+        if refused is not None and project_import_config.get("type") not in LOCAL_IMPORT_TYPES:
+            # Asked under 'without_fetching()': named rather than fetched - each
+            # time, so that a caller can tell that its own lookup was the one.
+            refused.append(name)
+            pc_logging.debug("Not fetching %s: the request reads only what is loaded" % name)
+            return None
 
         # Depending on the project type, use different factories
         if "type" not in project_import_config or project_import_config["type"] == "local":

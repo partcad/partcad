@@ -1347,7 +1347,8 @@ Method names mirror the commands, as the registry says they do:
 - `inline` returns **every** file a type wrote, not the newest one: a URDF and its meshes, a glTF and its `.bin`, a
   solver's case directory.
 - `output.formats` is what "Save to ..." lists ([section 10](#10-the-digital-thread)). It reads declarations and
-  builds nothing, so it is asked whenever the dialog opens. `render.formats`, which answers for one package, stays.
+  builds, fetches and starts nothing, so it is asked whenever the dialog opens. `render.formats`, which answers for
+  one package, stays.
 - `live: true` on a render asks for the feed's events ([4.3](#43-a-feed-is-live-and-its-frames-live-in-the-cache)).
 - Built in stage 1: `verb` and `section` on `render.objects`, each sent only when it says something, so that `pc
   render`, `pc export` and every older client are answered as they were. None of the six method names of the table
@@ -1409,6 +1410,34 @@ Method names mirror the commands, as the registry says they do:
   `path` held to the workspace by the names `pc` writes them under, or - with no `path` - shows a PNG or a JPEG as
   the image and an SVG as text and asks for a path for anything else. A path is checked before anything is asked of
   the daemon. `render` gains `credit`; it and `export` are described as what they are and kept for a release.
+- Corrected in the review of stage 8 part A (Q2-Q5, Q14). `output.formats` lists what is written, once, and nothing
+  is fetched to say so:
+  - **Nothing is fetched or started.** It runs under `partcad.context.without_fetching()`: a package is had if it is
+    loaded or is a folder on this machine, and one that would have to be cloned, downloaded or asked of a repository
+    plugin is not loaded but named, under `not_loaded`. What depends on it is not listed and what does not is: an
+    object of a package not loaded lists nothing; a scenario whose solver is not loaded lists the record's pictures
+    (`png`, `jpeg`, `glb`) and nothing of the solver's (its keeps, `vtu`, a video); a simulation whose plugin is not
+    loaded, its states and its pictures. (Found: a fresh state directory cloned the index, CalculiX and Elmer to list
+    an analysis's types.)
+  - **Only what can be written is listed.** A video of a result only for a solver that says `result: values` (it is
+    drawn from the fields), a type written from a result likewise; a trajectory (`csv`) and a 3D video (`glb`) of a
+    run only for a plugin that says `feed: poses`. A simulation of an object that declares none, and a route of an
+    object with no `cam:`, are refused in words. Documents are listed for what they are the documents of: `readme`
+    for a package asked with no object, `pdf` and `html` (the instruction book) for an assembly - and
+    `render.inline` writes an assembly's book and hands it back, and refuses any other document in words.
+  - **One entry per type and verb: the one the layering resolves for this subject**, under the package whose
+    script runs (`Shape._output_layers`: the top layer naming a `path`), with every layer merged for what is said of
+    it and the extension the one written (`jpeg` is `.jpg`). Another package is listed as `<package>:<type>` only
+    for a type it implements - gives a script of its own: not one it tunes, nor one that configures another
+    package's script. A type the subject's own layers leave its kind out of stays listed, with `excluded: true`: the
+    command line refuses it (`Project._excludes`), a tab's render asks no exclusion.
+  - **Every entry has a nickname** - the declared one, or the type's name in capitals - and no two entries of one
+    answer make the same `<nickname> (<package>)`, which is what the dialog shows: where two would, the type's name
+    is added (`Shop sheet, sheet`), then the verb. `svg` and `dxf` are two entries each, the export (`SVG drawing`)
+    and the render (`SVG`): two types under one name (decision 9).
+  - **Refusals are words.** A package that cannot be loaded - a `partcad.yaml` that does not parse, said with its
+    line and column - and an object that is not there or not of the `kind` said; a `verb` that is not one of the
+    subject's, said as the subject's.
 
 ## 10. The Digital Thread
 

@@ -297,10 +297,15 @@ them under, every name the daemon gives held to what a file may be called and ev
 anything is written; without one, a PNG or a JPEG comes back as the image and an SVG as text, and any other file
 asks for a path. A run that could not be made is named under ``failed``, and the result is then not ok. What file
 types a subject can be written as is the daemon's ``output.formats`` (through ``execute``): each type's name and
-what ``format`` takes for it, its nickname, its package, its verb, its extension and the option groups it reads --
-by name where the object's layers reach it (the built-in package, its package, its own section), as
-``//builtin/draft:pdf`` for PartCAD's drawing sheet, and as ``<package>:<type>`` for any other package's, which
-``options_package`` (``-e``) reaches too.
+what ``format`` takes for it, its nickname, the package whose script writes it, its verb, the extension written and
+the option groups it reads -- by name where the object's layers reach it, once per verb as those layers resolve
+it, as ``//builtin/draft:pdf`` for PartCAD's drawing sheet, and as ``<package>:<type>`` for another package's that
+implements it, which ``options_package`` (``-e``) reaches too. ``svg`` and ``dxf`` are two entries each: the export
+(``SVG drawing``) and the render (``SVG``). A type the object's package leaves its kind out of is listed with
+``excluded: true``, since ``pc`` refuses it. Only what can be written is listed -- a video of a result for a solver
+that hands over values, a trajectory for a plugin that hands over poses -- and nothing is fetched to say so: a
+package it would have to fetch is named under ``not_loaded``, and what depends on it is left out, so run the
+command, or load the package, to list its types.
 
 ``render`` and ``export`` stay as they are for a release: ``render`` is ``design_render`` without a path, and
 ``export`` is ``pc export`` -- any type of either section, as the object's data -- where ``design_export`` is held to
