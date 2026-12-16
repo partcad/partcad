@@ -539,6 +539,19 @@ export async function filled(page, selector, timeout = 900000) {
 }
 
 /** Where the 3D view is drawn, on the page. */
+/**
+ * Hide the 3D view's floating "Save to ..." button, for a picture cut to what is
+ * drawn (see 'trimmed'): it is a picture of geometry, and the button is not
+ * what it shows - every picture of the whole tab keeps it.
+ */
+export async function hideSave(page) {
+    await (await viewer(page)).evaluate(() => {
+        for (const button of document.querySelectorAll('.view-save')) {
+            button.style.visibility = 'hidden';
+        }
+    });
+}
+
 export async function canvas(page) {
     return await (await viewer(page)).locator('#viewer').boundingBox();
 }

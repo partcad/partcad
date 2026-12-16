@@ -44,6 +44,7 @@ import {
     terminal,
     terminalShows,
     tidy,
+    hideSave,
     trimmed,
     viewer,
     viewPanel,
@@ -627,6 +628,7 @@ const SHOTS = {
             await openViewer(page);
             await layout(page, { editor: 300 });
             await showStill(page, 'm3', 2);
+            await hideSave(page);
             await tidy(page);
             await shot(page, out('interface-m3'), await trimmed(page, await canvas(page)));
         });
@@ -647,6 +649,7 @@ const SHOTS = {
             // Seen end on, the motor is a small square in a view framed for
             // all 60 mm of its length.
             await zoom(page, 1.9);
+            await hideSave(page);
             await tidy(page);
             // Both pictures cut to the motor, so that the second one is the
             // first one without it.
