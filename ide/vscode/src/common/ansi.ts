@@ -46,9 +46,13 @@ export interface AnsiSpan {
     style: AnsiStyle;
 }
 
-// One escape sequence of any kind: CSI ('ESC [' parameters, intermediates, a
-// final byte), OSC ('ESC ]' up to BEL or 'ESC \'), or any other two-byte one.
-const ESCAPE = /\x1b\[([0-?]*)[ -/]*([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[@-Z\\-_]?/g;
+// One escape sequence of any kind, whole: CSI ('ESC [' parameters,
+// intermediates, a final byte); OSC ('ESC ]'), and DCS, SOS, PM and APC ('ESC P',
+// 'ESC X', 'ESC ^', 'ESC _'), each a string up to BEL or 'ESC \'; one with
+// intermediates before its final byte ('ESC ( B', the charset 'tput sgr0' ends
+// with); and any other two-byte one ('ESC 7', 'ESC c'). Taking only the 'ESC'
+// of one would leave the rest of it in the text, as '(B' or a DCS's payload.
+const ESCAPE = /\x1b\[([0-?]*)[ -/]*([@-~])|\x1b[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[ -/]+[0-~]?|\x1b[0-~]?/g;
 
 /** Whether a text carries any escape sequence at all: most do not, and are shown as they are. */
 export function hasAnsi(text: string): boolean {

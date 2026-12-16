@@ -65,6 +65,20 @@ suite('ANSI codes in a log message', () => {
         assert.deepStrictEqual(parseAnsi(text), [{ text: 'Done see the docs', style: {} }]);
     });
 
+    test('a sequence is taken out whole: a charset, a device control string, a lone escape', () => {
+        // 'tput sgr0' writes the charset before the reset, and both go.
+        assert.deepStrictEqual(parseAnsi('\x1b[1mbold\x1b(B\x1b[m plain'), [
+            { text: 'bold', style: { bold: true } },
+            { text: ' plain', style: {} },
+        ] as AnsiSpan[]);
+        assert.strictEqual(stripAnsi('\x1b(Btext'), 'text');
+        assert.strictEqual(stripAnsi('\x1b#8aligned'), 'aligned');
+        assert.strictEqual(stripAnsi('\x1bPpayload\x1b\\text'), 'text');
+        assert.strictEqual(stripAnsi('\x1b_app\x07after'), 'after');
+        assert.strictEqual(stripAnsi('\x1b7saved\x1b8\x1bc'), 'saved');
+        assert.strictEqual(stripAnsi('cut off\x1b'), 'cut off');
+    });
+
     test('a colour is the theme terminal colour for the 16, and what it is for the rest', () => {
         assert.strictEqual(cssColor({ index: 1 }), 'var(--vscode-terminal-ansiRed, #cd3131)');
         assert.strictEqual(cssColor({ index: 15 }), 'var(--vscode-terminal-ansiBrightWhite, #e5e5e5)');

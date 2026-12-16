@@ -902,11 +902,11 @@ body {
     }
 }
 
-/* Nothing turns or crosses for whoever asked for less motion: the bar still says how far, and the words what. */
+/* Nothing turns or crosses for whoever asked for less motion: the bar still says how far, and the words what.
+   The card's fade stays: it moves nothing, and its delay is what keeps work over at once from flashing. */
 @media (prefers-reduced-motion: reduce) {
     .activity-heading-icon.spinning,
-    .activity-progress[data-mode='indeterminate'] .activity-progress-bar,
-    .activity-banners {
+    .activity-progress[data-mode='indeterminate'] .activity-progress-bar {
         animation: none;
     }
 }
@@ -2339,6 +2339,11 @@ a {
    few lines as the pane's width allows, above the model they explain. */
 .cae-results {
     flex: none;
+    /* Its own height for a few numbers; a long list - many natural
+       frequencies, an implementation's own numbers - scrolls rather than
+       leaving the model no room. */
+    max-height: 30%;
+    overflow-y: auto;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--vscode-panel-border, transparent);
 }
