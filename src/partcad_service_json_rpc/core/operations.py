@@ -6384,9 +6384,15 @@ _HOLDING = weakref.WeakSet()
 
 
 def _release_held_models() -> None:
+    sessions = list(_HOLDING)
+    if not sessions:
+        # Nothing held - and nothing to import at exit: the process that only
+        # started the daemon ends here too, with no PartCAD loaded, and an
+        # import while the interpreter shuts down fails noisily (review N11).
+        return
     import partcad as pc
 
-    for session in list(_HOLDING):
+    for session in sessions:
         with session.cae_results_lock:
             kept = list(session.cae_results.values())
             session.cae_results.clear()

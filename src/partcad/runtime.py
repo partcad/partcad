@@ -269,7 +269,24 @@ async def communicate(p, stdin: bytes, timeout=None):
     except BaseException:
         if p.returncode is None:
             kill_process_tree(p, owner=owner)
+            await _reaped(p)
         raise
+
+
+# How long a child killed on the way out is waited for, to be reaped ('_reaped').
+REAP_SECONDS = 5.0
+
+
+async def _reaped(p) -> None:
+    """Wait for 'p', killed, to be reaped by the loop's child watcher - for 'REAP_SECONDS' at most. Never raises.
+
+    The watcher reaps it only while the loop runs, and a request is served by
+    a loop of its own ('asyncio.run'), which a cancelled run is the end of: a
+    child that exited as the loop closed was reaped by nobody, and stayed
+    defunct under the daemon for as long as the daemon lived (review N11).
+    """
+    with contextlib.suppress(BaseException):
+        await asyncio.wait_for(asyncio.shield(p.wait()), REAP_SECONDS)
 
 
 class OutputCapture:

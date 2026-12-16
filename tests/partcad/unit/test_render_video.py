@@ -1383,9 +1383,50 @@ def test_a_gstreamer_stopped_after_its_error_leaves_nothing_behind(tmp_path, mon
     said = str(raised.value)
     assert "did not exit within 0.5s of saying so, and was stopped" in said
     scratch = re.search(r"scratch=(.+)", said).group(1).strip()
-    assert os.path.basename(scratch).startswith("partcad-gstreamer-")
+    # Beside the file it was writing (review N11), and gone with what was in it.
+    assert os.path.basename(scratch).startswith(".partcad-gstreamer-")
+    assert os.path.dirname(scratch) == str(tmp_path)
     assert not os.path.exists(scratch)
     assert sorted(os.listdir(tmp_path)) == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a process group is killed as the daemon kills a cancelled run's")
+def test_a_renderer_killed_leaves_what_its_encoder_wrote_beside_its_output_and_nowhere_else(tmp_path):
+    """Review N11: a cancelled or timed-out video - its whole process group killed - left the muxer's file in a
+    directory of the system's own, each time. It is beside the output, which whoever asked for it removes."""
+    import signal
+    import subprocess
+    import textwrap
+    import time
+
+    told = tmp_path / "scratch.txt"
+    out = tmp_path / "out"
+    out.mkdir()
+    script = textwrap.dedent("""
+        import sys
+        sys.path[:0] = [%r]
+        import video_encode
+        writes = (
+            "import os, tempfile, time\\n"
+            "handle, path = tempfile.mkstemp(prefix='qtmux')\\n"
+            "open(%r, 'w').write(os.path.dirname(path))\\n"
+            "time.sleep(60)\\n"
+        )
+        video_encode.Pipeline.argv = lambda self: [sys.executable, "-c", writes]
+        video_encode.Pipeline(%r, "mp4", 16, 16, 10).run(iter(lambda: __import__("time").sleep(60), 1))
+        """ % (os.path.dirname(video_encode.__file__), str(told), str(out / "turn.mp4")))
+    renderer = subprocess.Popen([sys.executable, "-c", script], start_new_session=True)
+    try:
+        deadline = time.monotonic() + 60
+        while not told.exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert told.exists(), "the encoder never started"
+    finally:
+        os.killpg(renderer.pid, signal.SIGKILL)
+        renderer.wait()
+    scratch = told.read_text()
+    assert os.path.dirname(scratch) == str(out) and os.path.basename(scratch).startswith(".partcad-gstreamer-")
+    assert any(name.startswith("qtmux") for name in os.listdir(scratch))
 
 
 def test_a_gstreamer_still_working_is_left_alone(tmp_path):

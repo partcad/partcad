@@ -1153,7 +1153,12 @@ class Pipeline:
         written = [0, 0]
         broken = False
         diagnosis = ""
-        scratch = tempfile.mkdtemp(prefix="partcad-gstreamer-")
+        # Beside the file it writes rather than in the system's temporary
+        # directory: a renderer killed - a cancelled or timed-out video, its
+        # whole process group - removes nothing, and what it left goes with
+        # the directory its output was being written to, which whoever asked
+        # for it removes (review N11: one was left in /tmp each time).
+        scratch = tempfile.mkdtemp(prefix=".partcad-gstreamer-", dir=os.path.dirname(os.path.abspath(self.output)))
         try:
             with open(errors_path, "wb") as errors:
                 # Its own output to files of its own, never to the pipes of the
@@ -1315,7 +1320,9 @@ def scratch_environment(directory, environ):
     removes it when the pipeline is shut down - which a GStreamer that has to
     be stopped ('ERROR_GRACE') never is: it left one behind in the system's
     temporary directory each time. In a directory of its own, removed after
-    the write however it ended, whatever it leaves goes with it.
+    the write however it ended, whatever it leaves goes with it - and that
+    directory is beside the file written ('Pipeline.run'), so that a renderer
+    killed before it could remove it leaves it where its output was.
     """
     environ = dict(environ)
     for name in TEMPORARY_VARIABLES:

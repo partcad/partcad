@@ -465,6 +465,57 @@ def test_a_sandbox_whose_base_install_failed_is_not_taken_for_provisioned(python
 # --------------------------------------------------------------------------- #
 
 
+_CANCELLED_ON_THE_WAY_OUT = """
+import asyncio, contextlib, os, sys
+from partcad import runtime
+
+started = []
+
+async def run():
+    p = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", "import time; time.sleep(60)",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
+    )
+    started.append(p.pid)
+    await runtime.communicate(p, b"")
+
+async def cancelled():
+    task = asyncio.ensure_future(run())
+    while not started:
+        await asyncio.sleep(0.05)
+    await asyncio.sleep(0.3)
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+asyncio.run(cancelled())
+# As a daemon goes on after a request: nothing of that loop runs any more.
+import time
+time.sleep(1.0)
+stat = "/proc/%d/stat" % started[0]
+print(open(stat).read().rsplit(")", 1)[1].split()[0] if os.path.exists(stat) else "gone")
+"""
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="a process's state is read from /proc")
+def test_a_run_cancelled_on_the_way_out_of_its_loop_leaves_no_defunct_child():
+    """Review N11: a request is served by a loop of its own, and a cancelled run is the end of it. The child was
+    killed and left to the loop's child watcher, which reaps only while the loop runs - so it stayed defunct under
+    the daemon for as long as the daemon lived. In an interpreter of its own, as the daemon's is: one that has run
+    other tests may reap its children another way."""
+    src = os.path.dirname(os.path.dirname(os.path.abspath(pc_runtime.__file__)))
+    completed = subprocess.run(
+        [sys.executable, "-c", _CANCELLED_ON_THE_WAY_OUT],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=dict(os.environ, PYTHONPATH=src, PC_TELEMETRY_TYPE="none"),
+    )
+    assert completed.returncode == 0, completed.stderr[-3000:]
+    assert completed.stdout.strip().splitlines()[-1] in ("gone", "S", "R"), completed.stdout
+
+
 @posix
 def test_the_container_service_answers_for_a_command_that_died(pids):
     """The same wait, one level down: the service in every container ran its command the same way.
