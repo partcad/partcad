@@ -12,7 +12,7 @@ import math
 import re
 
 from partcad_utils import expr
-from partcad_utils.parameters import parameter_value
+from partcad_utils.parameters import parameter_value, value_as_written
 
 from . import cam as pc_cam
 from . import logging as pc_logging
@@ -539,22 +539,6 @@ SKIPPED_MARK = "manufacturingSkipped"
 _WORKED_OUT = _OWN_NAMES + ("requirements",)
 
 
-def _written_value(value):
-    """A parameter value as an instance's name spells it ('96'), as the number or truth it is."""
-    value = parameter_value(value)
-    if not isinstance(value, str):
-        return value
-    text = value.strip()
-    if text.lower() in ("true", "false"):
-        return text.lower() == "true"
-    for kind in (int, float):
-        try:
-            return kind(text)
-        except ValueError:
-            pass
-    return value
-
-
 def instance_values(config: dict) -> dict:
     """The values a part's 'manufacturing:' is worked out over, before it is made.
 
@@ -566,7 +550,7 @@ def instance_values(config: dict) -> dict:
     given = config.get("with") if isinstance(config, dict) else None
     if isinstance(given, dict):
         for name, value in given.items():
-            values[name] = _written_value(value)
+            values[name] = value_as_written(value)
     return values
 
 

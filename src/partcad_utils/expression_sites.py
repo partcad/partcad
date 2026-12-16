@@ -60,7 +60,7 @@ import copy
 import typing
 
 from . import expr
-from .parameters import has_value, is_movement_parameter, normalize_parameters, parameter_value
+from .parameters import has_value, is_movement_parameter, normalize_parameters, parameter_value, value_as_written
 
 # The sections of an interface's declaration that '%...%' expressions are
 # resolved in ('Interface.EXPRESSION_SECTIONS' is this).
@@ -266,8 +266,10 @@ def _shape(kind: str, section: str, name: str, config: dict):
         if values:
             yield from fields(SHAPE_SECTIONS, values)
         # Its manufacturing over what it declares and then what its 'with'
-        # hands on, as 'part_config_manufacturing.instance_values' works it out.
-        yield from _manufacturing(kind, section, name, config, {**_values(config.get("parameters")), **values})
+        # hands on, read as 'part_config_manufacturing.instance_values' reads
+        # it: a quoted "false" is false there, where a port takes it as text.
+        written = {param: value_as_written(value) for param, value in given.items()} if isinstance(given, dict) else {}
+        yield from _manufacturing(kind, section, name, config, {**_values(config.get("parameters")), **written})
         return
 
     values = _values(config.get("parameters"))

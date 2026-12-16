@@ -401,6 +401,21 @@ def test_lint_works_out_a_reference_s_skip_over_what_it_declares_and_its_with():
     assert site.values == {"width": 48, "length": 72}
 
 
+def test_lint_reads_a_reference_s_with_as_partcad_does_when_it_works_out_the_skip():
+    """A quoted "false" in 'with' is false to both, and the build skips the part for it."""
+    config = {
+        "type": "alias",
+        "source": ":plywood",
+        "with": {"enabled": "false", "length": "96"},
+        "manufacturing": {"source": ":sheet", "skip": "%not enabled and length >= 96%"},
+    }
+
+    (site,) = list(expression_sites.sites({"parts": {"top": config}}))
+
+    assert site.values == pcm.instance_values(config) == {"enabled": False, "length": 96}
+    assert pcm.skip_of(config["manufacturing"], site.values, "//skip:top") is True
+
+
 def test_a_skipped_part_is_offered_every_way_its_source_is(tmp_path):
     """Its source's own record and every alias of it, so a store that sells it under another SKU can be chosen."""
     from partcad import procurement
