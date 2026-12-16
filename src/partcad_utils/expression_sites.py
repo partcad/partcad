@@ -115,6 +115,12 @@ TRANSFORM_KEYS = ("offset", "scale")
 # A part's reference to the part it is drawn as ('partcad.visual.VISUAL_KEY').
 VISUAL_KEY = "visual"
 
+# The fields of a part's 'manufacturing:' worked out over its parameters: the
+# part it is made from, and whether it is made at all
+# ('partcad.part_config_manufacturing.resolved_source' and 'skip_of').
+MANUFACTURING_KEY = "manufacturing"
+MANUFACTURING_FIELDS = ("source", "skip")
+
 # The dimensions of a 'basic' part and a 'basic' sketch
 # ('partcad.basic_shapes.PART_KEYS' and 'SKETCH_KEYS').
 BASIC_PART_KEYS = ("cuboid", "cylinder")
@@ -259,6 +265,7 @@ def _shape(kind: str, section: str, name: str, config: dict):
         values = {param: _as_written(value) for param, value in given.items()} if isinstance(given, dict) else {}
         if values:
             yield from fields(SHAPE_SECTIONS, values)
+        yield from _manufacturing(kind, section, name, config, values)
         return
 
     values = _values(config.get("parameters"))
@@ -266,6 +273,7 @@ def _shape(kind: str, section: str, name: str, config: dict):
         yield from fields(SHAPE_SECTIONS, values)
     yield from fields(TRANSFORM_KEYS, values)
     yield from _requirements(kind, section, name, config, values)
+    yield from _manufacturing(kind, section, name, config, values)
     if kind == "part":
         yield from fields((VISUAL_KEY,), values)
         if object_type == "basic" and values:
@@ -276,6 +284,22 @@ def _shape(kind: str, section: str, name: str, config: dict):
         yield from fields(BASIC_SKETCH_KEYS, values)
     elif kind == "scene" and object_type == "walls":
         yield from fields(WALLS_SCENE_FIELDS, values)
+
+
+def _manufacturing(kind: str, section: str, name: str, config: dict, values: dict):
+    """A part's 'manufacturing:' 'source' and 'skip', where either says '%...%' (see 'MANUFACTURING_FIELDS').
+
+    A reference's escapes are not expressions, as they are not where PartCAD
+    works the source out.
+    """
+    manufacturing = config.get(MANUFACTURING_KEY)
+    if kind != "part" or not isinstance(manufacturing, dict):
+        return
+    for key in MANUFACTURING_FIELDS:
+        if key in manufacturing:
+            yield from _strings(
+                kind, name, (section, name, MANUFACTURING_KEY, key), manufacturing[key], values, hide=key == "source"
+            )
 
 
 def _requirements(kind: str, section: str, name: str, config: dict, values: dict):

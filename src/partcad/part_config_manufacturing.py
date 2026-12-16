@@ -11,10 +11,12 @@ import json
 import math
 import re
 
+from partcad_utils import expr
 from partcad_utils.parameters import parameter_value
 
 from . import cam as pc_cam
 from . import logging as pc_logging
+from . import privacy
 
 METHOD_NONE: None = None
 # Note: The assigned numbers are used in APIs and must never change unless the old method is deprecated.
@@ -147,8 +149,9 @@ SUBTRACTIVE_REQUIRED = ("source",)
 # part names.
 ADDITIVE_REQUIRED: tuple = ()
 
-# The keys an `additive` section holds besides a process' subsection.
-_ADDITIVE_SECTION_KEYS = ("method", "source")
+# The keys an `additive` section holds besides a process' subsection: and
+# 'skip' ('SKIP_KEY'), whether the part is made at all, which every section may say.
+_ADDITIVE_SECTION_KEYS = ("method", "source", "skip")
 
 # The machines an `additive` part may be printed on, each named by adding its
 # own subsection -- the way a subtractive part names its machine, and for the
@@ -407,8 +410,8 @@ def machine_keys(kind: str) -> tuple:
 SHARED_JOB_KEYS = tuple(pc_cam.KEYS)
 
 # What the section holds besides a job and a machine: what is being described
-# rather than how it is cut.
-_SECTION_KEYS = ("method", "source", "instructions")
+# rather than how it is cut, and whether it is cut at all ('SKIP_KEY').
+_SECTION_KEYS = ("method", "source", "instructions", "skip")
 
 # The axis names a 'toolAxis:' may be written as, and the unit vector each
 # means. Written as a name rather than as three numbers because these are the
@@ -478,6 +481,173 @@ def parameter_values(final_config: dict) -> dict:
     for name, declaration in (final_config.get("parameters") or {}).items():
         values[name] = parameter_value(declaration)
     return values
+
+
+# Whether the part is worked on at all. True, or an expression over the part's
+# own parameters that comes to it ('%length >= 96%'), makes the part what its
+# 'source' is, unworked: an instance whose every cut would take nothing off --
+# a desk top as long as the sheet it is cut from -- is the stock itself rather
+# than a cut nobody makes. PartCAD then instantiates it as a reference to its
+# source ('instead_of_skipped').
+SKIP_KEY = "skip"
+assert SKIP_KEY in _SECTION_KEYS and SKIP_KEY in _ADDITIVE_SECTION_KEYS
+
+# What a part stops being when it is skipped, and keeps being: it keeps what it
+# says about its place in a design -- its description, the names it gives its
+# source's ports and the interfaces it implements, its analyses, its
+# qualification, its requirements, its other names, whether it is private --
+# and leaves how it was to be made behind, since it is not made.
+SKIPPED_KEEPS = (
+    "name",
+    "orig_name",
+    "desc",
+    "comments",
+    "url",
+    "aliases",
+    "map",
+    "implements",
+    "ports",
+    "cae",
+    # Its analyses, each under its own key ('partcad.cae.ANALYSES', which a
+    # test holds these to; that module is not imported here, to keep this one
+    # light).
+    "fea",
+    "dynamic",
+    "thermal",
+    "cfd",
+    "qual",
+    "requirements",
+    privacy.PRIVATE_KEY,
+)
+
+# What a skipped part gives of its own that an alias cannot carry, so that it
+# is an enrich of its source instead: an alias is the object it names under
+# another name, and an enrich is what gives that object names of its own
+# ('project.ALIAS_TAKES_NO_MAP'), or interfaces placed by the part's values.
+_OWN_NAMES = ("map", "implements", "ports")
+
+# What the reference a skipped part is instead carries to say so: written by
+# 'instead_of_skipped' and never declared. An enrich it is, for the names it
+# keeps, is its source all the same, and is bought as that is
+# ('procurement.named_by_alias').
+SKIPPED_MARK = "manufacturingSkipped"
+
+# What of what it keeps a part works out over its own parameters
+# ('expression_sites.SHAPE_SECTIONS', and its requirements). A reference places
+# its own with what its 'with' hands on, and a skipped part has none left: so
+# they are worked out before it becomes one, over the values it was made with.
+_WORKED_OUT = _OWN_NAMES + ("requirements",)
+
+
+def _written_value(value):
+    """A parameter value as an instance's name spells it ('96'), as the number or truth it is."""
+    value = parameter_value(value)
+    if not isinstance(value, str):
+        return value
+    text = value.strip()
+    if text.lower() in ("true", "false"):
+        return text.lower() == "true"
+    for kind in (int, float):
+        try:
+            return kind(text)
+        except ValueError:
+            pass
+    return value
+
+
+def instance_values(config: dict) -> dict:
+    """The values a part's 'manufacturing:' is worked out over, before it is made.
+
+    Its own parameters, and for an alias or an enrich, which declares none of
+    its own, what its 'with' hands on: the values that make this instance of
+    it. Read as written, so that 'top;length=96' is 96 and not '96'.
+    """
+    values = parameter_values(config)
+    given = config.get("with") if isinstance(config, dict) else None
+    if isinstance(given, dict):
+        for name, value in given.items():
+            values[name] = _written_value(value)
+    return values
+
+
+def resolved_source(manufacturing_config: dict, values: dict, where: str = ""):
+    """The 'source' a 'manufacturing:' section names, with its '%...%' expressions worked out over 'values'.
+
+    So a part made from another instance of a parametric part names the one it
+    needs: ':top-strip;width=%width%' is the strip as wide as this part. An
+    escape of a character a reference reserves is not an expression.
+    """
+    source = manufacturing_config.get("source") if isinstance(manufacturing_config, dict) else None
+    if not isinstance(source, str) or "%" not in source:
+        return source
+    return expr.show_escapes(expr.resolve(expr.hide_escapes(source), values, where))
+
+
+def skip_of(manufacturing_config: dict, values: dict, where: str = "") -> bool:
+    """Whether a 'manufacturing:' section says its part is not worked on ('SKIP_KEY').
+
+    True or false, or a '%...%' expression over 'values' that comes to one. Any
+    other answer -- an expression that cannot be worked out, a number -- is
+    reported, and the part is made as declared: a section that cannot say it
+    skips does not.
+    """
+    if not isinstance(manufacturing_config, dict) or SKIP_KEY not in manufacturing_config:
+        return False
+    value = manufacturing_config[SKIP_KEY]
+    if isinstance(value, str):
+        value = expr.resolve(value, values, where)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+        return value.strip().lower() == "true"
+    pc_logging.error(
+        "%s'manufacturing: %s' is %r, which is neither true nor false; the part is made as declared"
+        % (where + ": " if where else "", SKIP_KEY, value)
+    )
+    return False
+
+
+def instead_of_skipped(config: dict) -> dict:
+    """'config', or the reference to its source it is instead where its 'manufacturing:' skips it.
+
+    A part whose 'manufacturing: skip' is true is not worked on: it is its
+    source as that comes, and is instantiated as an alias of it -- its geometry,
+    its CMF, its cache entry and how it is bought are its source's -- or, where
+    it gives names or interfaces of its own (a 'map:', 'implements:' or
+    'ports:'), as an enrich of it, which is the alias with those names. It keeps
+    what 'SKIPPED_KEEPS' lists and nothing it was to be made by: not its
+    'manufacturing:', whose cuts would take nothing off what is already the
+    part, nor its own type, parameters or 'with'. What it keeps that is placed
+    by its parameters -- an interface at '%length * 25.4 - 95.25%' -- is worked
+    out first, over the values it was made with ('_WORKED_OUT'): a reference
+    places those with its 'with', and it has none left. A skip with no source
+    to be is reported, and the part is made as declared.
+    """
+    if not isinstance(config, dict):
+        return config
+    section = config.get("manufacturing")
+    if not isinstance(section, dict) or SKIP_KEY not in section:
+        return config
+    where = str(config.get("name") or "")
+    values = instance_values(config)
+    if not skip_of(section, values, where):
+        return config
+    source = resolved_source(section, values, where)
+    if not isinstance(source, str) or not source.strip():
+        pc_logging.error(
+            "%s: 'manufacturing: %s' is true, and the section names no 'source' for the part to be instead; "
+            "it is made as declared" % (where, SKIP_KEY)
+        )
+        return config
+    replaced = {key: config[key] for key in SKIPPED_KEEPS if key in config}
+    for key in _WORKED_OUT:
+        if key in replaced:
+            replaced[key] = expr.resolve(replaced[key], values, where)
+    replaced["type"] = "enrich" if any(key in config for key in _OWN_NAMES) else "alias"
+    replaced["source"] = source.strip()
+    replaced[SKIPPED_MARK] = True
+    pc_logging.debug("%s: skipped, and is %s of %s" % (where, replaced["type"], replaced["source"]))
+    return replaced
 
 
 def _substitute(value, parameters: dict, what: str):
@@ -1006,7 +1176,16 @@ class PartConfigManufacturing:
             pc_logging.error(
                 f"Unknown manufacturing method '{method_string}'. Supported methods: {list(METHOD_NAMES)}."
             )
-        self.source = manufacturing_config.get("source", None)
+        # What a cut's '$name' refers to: the part's own parameter values, as
+        # this instance of it was made with. And what 'source' and 'skip' are
+        # worked out over, where they say '%...%'.
+        self.parameters = parameter_values(final_config)
+        where = str(final_config.get("name") or "")
+        self.source = resolved_source(manufacturing_config, self.parameters, where)
+        # Whether the part is worked on at all (see 'SKIP_KEY'). One that is not
+        # is instantiated as a reference to its source and carries no section,
+        # so this is read only of a declaration as written.
+        self.skip = skip_of(manufacturing_config, self.parameters, where)
         self.instructions = manufacturing_config.get("instructions", None)
         self.machine_error: str | None = None
         # Every machine this part could be made on, by kind. Several is not a
@@ -1020,9 +1199,6 @@ class PartConfigManufacturing:
         # here is parsed once per machine it reaches rather than once for a
         # machine nobody chose.
         self.job: dict = {}
-        # What a cut's '$name' refers to: the part's own parameter values, as
-        # this instance of it was made with.
-        self.parameters = parameter_values(final_config)
         if self.method == METHOD_ADDITIVE:
             self._read_designed(manufacturing_config, PRINTERS, "printer")
         elif self.method == METHOD_FORMING:

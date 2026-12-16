@@ -60,7 +60,7 @@ import threading
 
 from . import logging as pc_logging
 from .part_config import PartConfiguration
-from .part_config_manufacturing import METHOD_ADDITIVE, METHOD_FORMING, method_name
+from .part_config_manufacturing import METHOD_ADDITIVE, METHOD_FORMING, SKIPPED_MARK, method_name
 from .shape_config_store import STORE_PROPERTIES, ShapeConfigStore
 from .utils import resolve_resource_path
 
@@ -81,14 +81,16 @@ def is_bought(part, ctx=None) -> bool:
     return bool(offers(part, ctx))
 
 
-def offers(part, ctx=None) -> list:
+def offers(part, ctx=None, _depth=0) -> list:
     """The ways to order one 'part', as '(name, ShapeConfigStore)' pairs, fewest items per SKU first.
 
     The part's own record when it has one, and nothing else: what a part says
     it is bought as is what it is bought as. Otherwise every alias of it that
     is loaded and names a vendor and an SKU of its own (see 'alias_offers'),
-    each with its own pack size; [] when there is none, and the part is not
-    bought.
+    each with its own pack size. And where there is none and the part is itself
+    a plain alias -- the object it names under another name, a part whose
+    manufacturing is skipped among them ('named_by_alias') -- the ways to order
+    what it names. [] when there is none of these, and the part is not bought.
     """
     name = "%s:%s" % (part.project_name, part.name)
     own = part.get_store_data()
@@ -96,7 +98,45 @@ def offers(part, ctx=None) -> list:
         return [(name, own)]
     if ctx is None or not hasattr(ctx, "projects"):
         return []
-    return alias_offers(ctx, name)
+    found = alias_offers(ctx, name)
+    if not found and _depth < MAX_ALIAS_DEPTH:
+        named = named_by_alias(part, ctx)
+        if named is not None:
+            found = offers(named, ctx, _depth + 1)
+    return found
+
+
+def named_by_alias(part, ctx):
+    """The part a plain alias names, or None for any other part.
+
+    An alias is the object it names under another name, so what orders that
+    object orders it: a sheet ripped to the width of the sheet is the sheet
+    ('manufacturing: skip'), and is bought as the stores sell the sheet. So is
+    the enrich a skipped part is where it keeps names of its own. Not an alias
+    that moves or scales what it names, which is then another object.
+    Looked up quietly: one whose source cannot be found is not bought by it.
+    """
+    config = getattr(part, "config", None)
+    if not isinstance(config, dict):
+        return None
+    # An enrich gives what it names names of its own, and is another object:
+    # unless it is a part whose manufacturing is skipped, which is its source
+    # with the names it keeps.
+    skipped = config.get("type") == "enrich" and config.get(SKIPPED_MARK)
+    if config.get("type") != "alias" and not skipped:
+        return None
+    if any(key in config for key in ("offset", "scale")):
+        return None
+    source = config.get("source_resolved") or config.get("source")
+    if not isinstance(source, str) or not source or ctx is None:
+        return None
+    try:
+        package, object_name = resolve_resource_path(part.project_name, source)
+        project = ctx.get_project(package)
+        return project.get_part(object_name, quiet=True) if project is not None else None
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The source '%s' of the alias '%s' is not found: %s" % (source, part.name, e))
+        return None
 
 
 def alternatives(part, ctx=None) -> list:
@@ -115,6 +155,11 @@ def alternatives(part, ctx=None) -> list:
     found = [(name, own)] if own.is_purchasable else []
     if ctx is not None and hasattr(ctx, "projects"):
         found += [offer for offer in alias_offers(ctx, name) if offer[0] != name]
+        if not found:
+            # A plain alias is what it names, and is ordered as that is (see 'offers').
+            named = named_by_alias(part, ctx)
+            if named is not None:
+                found = list(offers(named, ctx, 1))
     return found
 
 
