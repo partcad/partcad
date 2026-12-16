@@ -752,3 +752,17 @@ def test_a_bound_that_is_none_is_refused_where_it_is_put():
     points, triangles = beam(segments=1)
     with pytest.raises(ValueError, match="bound is one of upper, lower"):
         record.Result(points, triangles).limit("t", threshold=1, peak=0, unit="K", bound="sideways")
+
+
+def test_a_video_s_frames_swing_a_mode_once_a_second_and_play_a_transient_in_order():
+    """The reviewer's mutants M26 (two swings a second) and M27 (a transient's steps backwards) both survived."""
+    render_result, _raster_scene = _renderer()
+    swinging = render_result.video_frames("oscillate", 2, [1, 2, 3], 25.0, 50)
+    assert {step for step, _phase in swinging} == {2}
+    # Round once a second: a quarter of a second in, a quarter of the way round.
+    assert swinging[0][1] == 0.0
+    assert swinging[25][1] == pytest.approx(2.0 * math.pi)
+    assert math.sin(swinging[6][1]) == pytest.approx(math.sin(2.0 * math.pi * 6 / 25))
+    playing = render_result.video_frames("steps", 0, [0, 5, 10], 25.0, 6)
+    assert playing == [(0, None), (0, None), (5, None), (5, None), (10, None), (10, None)]
+    assert render_result.video_frames("turn", 4, [4], 25.0, 3) == [(4, None)] * 3

@@ -495,13 +495,7 @@ def _video(path, request):
             notes.append(
                 "this mode holds no displacement in a length unit, so it swings in its colours alone, not in its shape"
             )
-    steps = loaded.step_numbers(field)
-    if motion == "oscillate":
-        frames = [(step, 2.0 * math.pi * SWINGS_PER_SECOND * k / fps) for k in range(count)]
-    elif motion == "steps":
-        frames = [(steps[min(len(steps) - 1, k * len(steps) // count)], None) for k in range(count)]
-    else:
-        frames = [(step, None)] * count
+    frames = video_frames(motion, step, loaded.step_numbers(field), fps, count)
     relabel = plan["scale"]["range"]
 
     def surface(each, phase):
@@ -577,6 +571,22 @@ def _video(path, request):
 
 # How a video of a field moves: the reader's, which plans the video ('cae_result.video_plan').
 motion_of = cae_result.motion_of
+
+
+def video_frames(motion, step, steps, fps, count):
+    """'(step, phase)' of each of a video's 'count' frames at 'fps' (4.1).
+
+    A mode swings SWINGS_PER_SECOND times a second - its phase, in radians,
+    going round once a swing; a transient plays its 'steps' in order, first to
+    last, each for as many frames as it takes for all of them to fill the
+    video; and one step turns, the same step in every frame (the turn is the
+    camera's). No phase but a swing's.
+    """
+    if motion == "oscillate":
+        return [(step, 2.0 * math.pi * SWINGS_PER_SECOND * k / fps) for k in range(count)]
+    if motion == "steps":
+        return [(steps[min(len(steps) - 1, k * len(steps) // count)], None) for k in range(count)]
+    return [(step, None)] * count
 
 
 def mode_factor(loaded, step):

@@ -586,3 +586,18 @@ def test_a_record_reads_no_more_of_a_result_than_the_reader_reads():
     import partcad.cae as pc_cae
 
     assert records.RESULT_LIMIT == pc_cae.result_module().MAX_BYTES
+
+
+def test_a_held_output_directory_is_not_still_there_once_another_real_directory_is_in_its_place(tmp_path):
+    """The reviewer's mutant M16 (the identity check answering True) survived: a link swapped in fails to open
+    anyway, so only a real directory in the place of the one held tells the two apart."""
+    out = tmp_path / "out"
+    with records.held_output(str(out)) as held:
+        assert held.still_there()
+        os.rename(out, tmp_path / "away")
+        out.mkdir()
+        assert not held.still_there()
+        # And the one held is what is read through, wherever the path points now.
+        os.rename(out, tmp_path / "other")
+        os.rename(tmp_path / "away", out)
+        assert held.still_there()

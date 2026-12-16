@@ -15,6 +15,7 @@ many numbers it holds.
 """
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -600,3 +601,36 @@ def test_steps_past_what_a_result_holds_are_said_not_dropped_without_a_word():
     assert len(loaded.field("von_mises")["steps"]) == cae_result.MAX_STEPS
     assert any("has 10002 steps; a result holds at most 10000" in p for p in loaded.problems)
     assert any("says what 10002 steps are" in p for p in loaded.problems)
+
+
+def _mode(n=4):
+    """A result of one mode, 10 Hz: von Mises rising across the plate, and a displacement of 1 mm along Z everywhere."""
+    points, triangles = plate(n)
+    result = record.Result(points, triangles)
+    result.step(1, mode=1, frequency=10.0)
+    result.field("von_mises", [100.0 * (k + 1) for k in range(len(points))], unit="MPa", step=1)
+    result.field("displacement", [(0.0, 0.0, 1.0)] * len(points), unit="mm", kind="vector", step=1)
+    return cae_result.load(result.glb()), points
+
+
+def test_a_frame_of_a_swing_colours_the_mode_scaled_by_its_sine_over_the_whole_swing():
+    """The reviewer's mutant M19 (a mode's field not scaled by the swing) survived."""
+    loaded, _points = _mode()
+    whole = cae_result.scalars(loaded, "von_mises", 1)
+    scale, drawn = cae_result._scaled(loaded, "von_mises", 1, None, None, math.pi / 6)
+    assert drawn["values"] == pytest.approx([0.5 * v for v in whole])
+    # On the scale of the widest of the swing, or every frame would be all of it.
+    assert (scale["low"], scale["high"]) == (min(whole), max(whole))
+
+
+@pytest.mark.parametrize("phase, moved_mm", [(math.pi / 2, 1.0), (math.pi / 6, 0.5), (-math.pi / 2, -1.0)])
+def test_a_frame_of_a_swing_moves_the_part_by_the_deformation_times_the_sine(phase, moved_mm):
+    """The reviewer's mutant M25 (half the amplitude) survived: at the top of the swing it moves all of it."""
+    loaded, points = _mode()
+    (drawn, _triangles, _colours), _scale = cae_result.coloured(
+        loaded, "displacement", 1, None, deformation=1.0, phase=phase, surface=True
+    )
+    # The displacement is the same everywhere: one colour, no triangle cut, the points in their order.
+    for (x, y, z), (px, py, pz) in zip(drawn, points):
+        assert (x, y) == pytest.approx((px, py), abs=1e-9)
+        assert z - pz == pytest.approx(moved_mm * 1e-3, rel=1e-5)
