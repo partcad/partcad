@@ -63,6 +63,7 @@ from . import (
     output,
     package_versions,
     part_config,
+    part_config_manufacturing,
 )
 from . import part_factory_alias as pfa
 from . import (
@@ -206,6 +207,19 @@ ALIAS_TAKES_NO_MAP = (
     "an alias is the object it names under another name and takes no 'map:'; "
     "to give it names of its own, declare it 'type: enrich' with the same 'source'"
 )
+
+
+def unless_skipped(factory_name: str, config):
+    """'config', or the reference to its source that a part whose manufacturing is skipped is instead.
+
+    Asked by every path that hands a part's declaration to 'factory.instantiate'
+    -- a name, a parametrized name, an instance the package resolved itself --
+    so that 'top;length=96' is its stock for the same reason 'top' would be. See
+    'part_config_manufacturing.instead_of_skipped'.
+    """
+    if factory_name != "part":
+        return config
+    return part_config_manufacturing.instead_of_skipped(config)
 
 
 def refuse_a_mapped_alias(config) -> None:
@@ -2916,6 +2930,7 @@ class Project(project_config.Configuration):
         # names of its own for what that object has are an enrich's to give.
         # Refused here, for every kind of object, so that each caller reports it
         # as the object it is ('record_broken_object').
+        config = unless_skipped(factory_name, config)
         refuse_a_mapped_alias(config)
         factory.instantiate(factory_name, config["type"], self.ctx, source_project, self, config)
 
@@ -3449,6 +3464,7 @@ class Project(project_config.Configuration):
             config["orig_name"] = base_object_name
             if factory_name in LAZY_OBJECT_KINDS and "manufacturable" not in config:
                 config["manufacturable"] = self.is_manufacturable
+            config = unless_skipped(factory_name, config)
             refuse_a_mapped_alias(config)
             factory.instantiate(factory_name, config["type"], self.ctx, self, self, config)
         except Exception as e:
@@ -3655,7 +3671,15 @@ class Project(project_config.Configuration):
             # As the package declares it, not as making the object without
             # these parameters left it (see '_remember_declared_properties').
             self._restore_declared_properties(factory_name, base_object_name, config)
-            declare_object_type_parameters(factory_name, config, params)
+            # A reference declares no parameters to apply the values to: it hands
+            # them on in 'with' (below), and the object at the end of the chain
+            # declares the object-type ones it is given when it is parametrized
+            # in turn. Declared here instead, a 'material' an enrich of a part is
+            # asked for became a 'parameters:' of the enrich, which it ignores
+            # ('enrich.ENRICH_IGNORED_PROPERTIES'), and never reached the part
+            # that records what it is made of.
+            if config.get("type") not in PARAMETER_PASSING_TYPES:
+                declare_object_type_parameters(factory_name, config, params)
             if ("parameters" not in config or config["parameters"] is None) and (
                 config["type"] not in PARAMETER_PASSING_TYPES
             ):
@@ -3672,8 +3696,13 @@ class Project(project_config.Configuration):
             config = config_class.normalize(result_name, config, full_object_name, self.ctx.user_config)
             config["orig_name"] = base_object_name
 
-            # Fill in the parameter values
-            if "parameters" in config and config["parameters"] is not None:
+            # Fill in the parameter values: a reference's into its 'with', whatever
+            # else it declares, and an object's own into its 'parameters'.
+            if (
+                config["type"] not in PARAMETER_PASSING_TYPES
+                and "parameters" in config
+                and config["parameters"] is not None
+            ):
                 # Filling "parameters"
                 try:
                     pc_config.apply_parameter_values(config["parameters"], params, result_name, package_name=self.name)
@@ -3697,6 +3726,7 @@ class Project(project_config.Configuration):
             #     % pformat(config)
             # )
             try:
+                config = unless_skipped(factory_name, config)
                 refuse_a_mapped_alias(config)
                 factory.instantiate(factory_name, config["type"], self.ctx, self, self, config)
             except Exception as e:

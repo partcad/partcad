@@ -47,7 +47,8 @@
 //
 
 import { renderDependencies } from './dependencies';
-import { el, empty, placeholder } from './dom';
+import { LogMessage, reportMessage } from './banners';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { renderImpact } from './impact';
 import {
     CompareRow,
@@ -189,7 +190,36 @@ interface RevisionForm {
     sending: boolean;
     /** Why the daemon would not make it, in its words, and which reason. */
     refused?: { message: string; refusal: RevRefusal };
-    error?: string;
+}
+
+/** What the user can do about each refusal of a new revision, after why. */
+const REFUSAL_ADVICE: Partial<Record<string, string>> = {
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'others-staged': "Tick 'Include them in this revision' to make it with them.",
+    warnings: "Tick 'Make it anyway' to make it all the same.",
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'checks-failed': "Fix what failed, or tick 'Skip lint and tests' to make it anyway.",
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    'index-changed': 'What is staged has been read again: look at it, and make the revision again.',
+};
+
+/**
+ * What is said of a new revision that was not made: a refusal is a warning -
+ * why, what can be done about it, and the checks that ran when they failed - and
+ * anything else an error.
+ */
+export function revisionNotice(error: string, refusal: RevRefusal | undefined): LogMessage {
+    if (refusal === undefined) {
+        return { level: 'error', title: 'No revision was made', text: error };
+    }
+    const advice = REFUSAL_ADVICE[String(refusal.code)];
+    const checks = refusal.code === 'checks-failed' ? (refusal.status?.checks ?? []) : [];
+    return {
+        title: 'The revision was not made',
+        text: advice !== undefined ? `${error}\n${advice}` : error,
+        details: checks.map((check) => `${check.passed ? '✓' : '✗'} ${check.summary}`),
+        level: 'warning',
+    };
 }
 
 export class RevisionsView {
@@ -245,7 +275,7 @@ export class RevisionsView {
     }
 
     /** Forget everything about the last object, and say 'text' where the page goes. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.subject = undefined;
         this.history = undefined;
         this.moreError = undefined;
@@ -262,7 +292,7 @@ export class RevisionsView {
         empty(this.details);
         empty(this.content);
         this.comparison = undefined;
-        this.content.appendChild(placeholder(text));
+        this.content.appendChild(waitingLine(text));
     }
 
     public showError(text: string): void {
@@ -273,7 +303,7 @@ export class RevisionsView {
 
     /** The tab has been opened on 'subject': ask for its revisions and for what is not committed. */
     public start(subject: OpsSubject): void {
-        this.setBusy(`Asking PartCAD for the revisions of ${thisSubject(subject)}…`);
+        this.setBusy(working(`Asking PartCAD for the revisions of ${thisSubject(subject)}…`));
         this.subject = subject;
         this.askList();
         this.askStatus();
@@ -591,8 +621,9 @@ export class RevisionsView {
                 return;
             }
             if (error !== undefined) {
-                this.note = { text: error, error: true };
+                this.note = undefined;
                 this.draw();
+                reportMessage({ level: 'error', title: 'Nothing was staged', text: error });
                 return;
             }
             const staged = data as RevStageData;
@@ -621,12 +652,15 @@ export class RevisionsView {
             return;
         }
         if (!form.message.trim()) {
-            form.error = 'A new revision needs a message.';
             this.draw();
+            reportMessage({
+                title: 'No revision was made',
+                text: 'A new revision needs a message.',
+                level: 'warning',
+            });
             return;
         }
         form.sending = true;
-        form.error = undefined;
         // What the user agreed to stays ticked; why it was refused is for the
         // attempt it was said about.
         form.refused = undefined;
@@ -654,6 +688,9 @@ export class RevisionsView {
                 this.form = form;
                 form.sending = false;
                 if (error !== undefined) {
+                    // Said as a message over the form, which keeps what was
+                    // typed - and, for a refusal, what the user can agree to.
+                    reportMessage(revisionNotice(error, refusal));
                     if (refusal !== undefined) {
                         form.refused = { message: error, refusal };
                         if (refusal.code === 'index-changed') {
@@ -666,8 +703,6 @@ export class RevisionsView {
                             this.forgetStates();
                             this.askStatus(() => this.refreshSelected());
                         }
-                    } else {
-                        form.error = error;
                     }
                     if (restored && this.selected !== STAGED && this.rows().includes(STAGED)) {
                         // Started over on another row meanwhile: the form is STAGED's.
@@ -829,8 +864,10 @@ export class RevisionsView {
             );
             if (row === WORKTREE) {
                 const stage = this.header.appendChild(
+                    // While it stages the button waits, and the host's
+                    // notification says what is being staged.
                     button(
-                        this.staging ? 'Staging…' : 'Stage all',
+                        'Stage all',
                         'small revisions-stage',
                         `Stage every change of ${thisSubject(this.subject)} that is not staged yet (pc ops rev stage)`,
                         () => this.stage(),
@@ -956,7 +993,7 @@ export class RevisionsView {
         const answer = states === undefined ? undefined : this.compared.get(`${states.from}..${states.to}`);
         if (answer === undefined || answer === 'pending') {
             host.appendChild(
-                placeholder(
+                working(
                     `Comparing ${this.labelOf(row)} with ${this.mode === 'change' ? 'what came before it' : 'the files on disk'}…`,
                 ),
             );
@@ -974,7 +1011,7 @@ export class RevisionsView {
         const history = this.history;
         const what = thisSubject(this.subject);
         if (history === undefined || history === 'pending' || this.status === 'pending') {
-            return [placeholder(`Asking PartCAD for the revisions of ${what}…`)];
+            return [working(`Asking PartCAD for the revisions of ${what}…`)];
         }
         if ('error' in history) {
             return [el('p', 'error', history.error)];
@@ -1037,16 +1074,16 @@ export class RevisionsView {
                     `${status.branch ? `. On ${status.branch}` : status.detached ? '. On no branch: HEAD is detached' : ''}.`,
             ),
         );
-        if (form.refused !== undefined) {
-            box.appendChild(this.refusalOf(form, form.refused.message, form.refused.refusal));
-        }
-        if (form.error !== undefined) {
-            box.appendChild(el('p', 'requirements-note error', form.error));
+        const agree = form.refused === undefined ? undefined : this.refusalOf(form, form.refused.refusal);
+        if (agree !== undefined) {
+            box.appendChild(agree);
         }
         const buttons = box.appendChild(el('div', 'requirements-buttons'));
         const make = buttons.appendChild(
+            // While it is made the button waits, and the host's notification
+            // says what is being done: the lint and the tests first, unless skipped.
             button(
-                form.sending ? (form.skipChecks ? 'Making it…' : 'Running lint and tests…') : 'Make revision',
+                'Make revision',
                 'revisions-make',
                 form.skipChecks ? 'Commit what is staged' : 'Lint what is staged and test what changed, then commit it',
                 () => this.makeRevision(),
@@ -1063,11 +1100,14 @@ export class RevisionsView {
         return box;
     }
 
-    /** Why the daemon would not make the revision, and what the user can agree to before sending it again. */
-    private refusalOf(form: RevisionForm, message: string, refusal: RevRefusal): HTMLElement {
+    /**
+     * What the user can agree to before sending a refused revision again, where
+     * there is something to agree to: why it was refused was said in a
+     * message ('revisionNotice').
+     */
+    private refusalOf(form: RevisionForm, refusal: RevRefusal): HTMLElement | undefined {
         const box = el('div', 'revisions-refusal');
         box.dataset.code = String(refusal.code);
-        box.appendChild(el('p', 'requirements-note error', message));
         if (refusal.code === 'others-staged') {
             box.appendChild(
                 this.checkbox(
@@ -1082,28 +1122,8 @@ export class RevisionsView {
             box.appendChild(
                 this.checkbox('Make it anyway', 'revisions-yes', form.yes, form.sending, (on) => (form.yes = on)),
             );
-        } else if (refusal.code === 'checks-failed') {
-            const checks = refusal.status?.checks ?? [];
-            if (checks.length > 0) {
-                const list = box.appendChild(el('ul', 'revisions-checks'));
-                for (const check of checks) {
-                    const item = list.appendChild(el('li', check.passed ? 'passed' : 'failed'));
-                    const mark = item.appendChild(el('span', 'revisions-check-mark', check.passed ? '✓' : '✗'));
-                    mark.setAttribute('aria-label', check.passed ? 'passed' : 'failed');
-                    item.appendChild(el('span', undefined, ` ${check.summary}`));
-                }
-            }
-            box.appendChild(
-                el('p', 'requirements-note', "Fix what failed, or tick 'Skip lint and tests' to make it anyway."),
-            );
-        } else if (refusal.code === 'index-changed') {
-            box.appendChild(
-                el(
-                    'p',
-                    'requirements-note',
-                    'What is staged has been read again: look at it, and make the revision again.',
-                ),
-            );
+        } else {
+            return undefined;
         }
         return box;
     }
@@ -1189,7 +1209,7 @@ export class RevisionsView {
         const answer = this.folded.get(`${this.detail}:${row}`);
         if (answer === undefined || answer === 'pending') {
             view.appendChild(
-                placeholder(
+                working(
                     this.detail === 'deps'
                         ? `Asking PartCAD what ${what} depended on at ${at}…`
                         : this.detail === 'usedBy'

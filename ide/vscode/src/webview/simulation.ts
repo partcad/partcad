@@ -55,7 +55,7 @@
 //
 
 import { ObjectUrls } from './blobs';
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import {
     SIMULATION_PLUGINS,
     SimulationImage,
@@ -129,6 +129,9 @@ export function pluginChoices(configured: string | null | undefined): PackageCho
 /** What is known about one simulation of the object on screen. */
 type RunState =
     { state: 'running' } | { state: 'done'; run: SimulationRun | undefined } | { state: 'failed'; error: string };
+
+/** What a simulation's run says while it runs, in the 'working' line wherever its answer will go. */
+const RUNNING = 'Running the simulation… The first run takes a while: PartCAD installs the simulator it needs.';
 
 /** The folded views under the pictures, in the order their titles are drawn. */
 export type SimulationDetail = 'criteria' | 'before' | 'after';
@@ -323,7 +326,7 @@ export class SimulationView {
     }
 
     /** Nothing to list: a different object, or one still being asked about. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.scenarios = [];
         this.selected = undefined;
         this.runs.clear();
@@ -332,7 +335,7 @@ export class SimulationView {
         this.list.draw([], undefined);
         this.list.element.hidden = true;
         this.toolbar.hidden = true;
-        this.showMain(placeholder(text));
+        this.showMain(waitingLine(text));
     }
 
     public showError(message: string): void {
@@ -462,11 +465,7 @@ export class SimulationView {
                 : this.viewpoint,
         );
         if (state === undefined || state.state === 'running') {
-            body.appendChild(
-                placeholder(
-                    'Running the simulation… The first run takes a while: PartCAD installs the simulator it needs.',
-                ),
-            );
+            body.appendChild(working(RUNNING));
         } else if (state.state === 'failed') {
             body.appendChild(el('p', 'error', state.error));
         } else if (state.run === undefined) {
@@ -548,7 +547,8 @@ export class SimulationView {
         }
         const state = this.runState(scenario.name);
         if (state === undefined || state.state === 'running') {
-            return placeholder('Running the simulation…');
+            // Said as the run itself says it.
+            return working(RUNNING);
         }
         if (state.state === 'failed' || state.run === undefined || state.run.error) {
             return placeholder(`Nothing to show: the simulation did not run, so there is no '${detail}'.`);

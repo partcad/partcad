@@ -38,7 +38,7 @@
 
 import { ObjectUrls } from './blobs';
 import { CMF_COLUMNS, cmfColumns } from './cmf';
-import { el, empty, placeholder } from './dom';
+import { el, empty, Waiting, waitingLine } from './dom';
 import { BvbData, CmfInfo, Choices, ItemDetails, TreeNode } from './messages';
 
 export type Choice = 'build' | 'buy';
@@ -373,13 +373,13 @@ export class BvbView {
     }
 
     /** Forget the object on screen, and say what the pane is waiting for. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.data = undefined;
         this.result = undefined;
         this.details.clear();
         this.urls.revoke();
         this.asked.clear();
-        this.reset().appendChild(placeholder(text));
+        this.reset().appendChild(waitingLine(text));
     }
 
     public showError(message: string): void {

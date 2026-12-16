@@ -134,6 +134,41 @@ PartCAD carries it to the ``validation:`` expression and reads none of it --
 except ``warnings`` and ``notes``, lists of sentences logged as ``WARNING`` and
 ``INFO``: a summary of the run is a note.
 
+**What it can do.** Before a run that is not answered from the cache, PartCAD asks
+the plugin what it can do, the way it asks a provider for its capabilities: the
+script is run with ``request`` holding the plugin's declared parameters and
+``"api": "caps"`` -- no scene, no subject -- and answers with what it can, under
+``caps``, instead of ``before`` and ``after``:
+
+.. code-block:: python
+
+  def process(path, request):
+      if request.get("api") == "caps":
+          return {"success": True, "caps": {"friction": ["part", "face", "direction"]}}
+      ...
+
+The answer is remembered for as long as the context lives, so it is asked once
+per plugin release. One capability is read so far: ``friction``, how finely the
+engine applies friction. Every engine applies one per part. ``face`` is a
+plugin whose engine applies friction to one collision element at a time, and
+whose exporter writes a collision element per friction. ``direction`` is one
+whose engine also applies a second coefficient across the direction the first
+applies along.
+
+The exporter reads a part's friction per face as its ``faceFriction`` property:
+one ``[along, across, direction]`` per face, in ``TopExp::MapShapes`` order. It is
+among the properties PartCAD resolves for an export, so the file type the plugin
+reads has to declare ``properties: true`` (see :ref:`properties`), as a format
+that states a mass or a friction does; one that does not is handed no friction
+at all.
+``direction`` is the angle of the face's lay, by the convention of
+:ref:`cmf-friction` (the ``lay`` module turns it into a vector), or ``null`` for
+a face that grips alike every way. Without ``direction`` in the plugin's
+capabilities, each face comes with its lower figure both ways. Any other plugin,
+including one that takes the request for a run and fails, gets one friction
+per part, and the run warns about the parts that lose their faces' figures that
+way (see :ref:`sim-engines`).
+
 A parameter is declared as a default (``duration: 10.0``) or, to say what it is
 and what it may be, in the long form under ``parameters:`` that an analysis
 implementation's take (see :ref:`cae-section`); the script is handed each

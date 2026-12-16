@@ -159,7 +159,13 @@ def design(config) -> typing.Optional[str]:
     section = config.get("manufacturing")
     if not isinstance(section, dict) or section.get("method") not in ("additive", "forming"):
         return None
-    value = section.get("source")
+    # With its '%...%' worked out over the part's own parameters, as every
+    # reader of the section works it out ('part_config_manufacturing').
+    from . import part_config_manufacturing
+
+    value = part_config_manufacturing.resolved_source(
+        section, part_config_manufacturing.parameter_values(config), str(config.get("name") or "")
+    )
     if not isinstance(value, str) or not value.strip():
         return None
     if section.get("method") == "forming":

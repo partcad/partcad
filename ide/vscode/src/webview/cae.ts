@@ -63,7 +63,7 @@ import {
     poleOf,
     readViewpoint,
 } from './cameraView';
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LOOK_CHANGED } from './look';
 import { ANALYSIS_LABELS, CaeData, CaeFinding, isAnalysis } from './messages';
@@ -878,14 +878,14 @@ export class CaeResult implements CaeResultView {
     constructor(host: HTMLElement) {
         host.appendChild(this.model);
         host.appendChild(this.findings);
-        this.setBusy('Waiting for PartCAD…');
+        this.setBusy(working('Waiting for PartCAD…'));
     }
 
     /** The pane while the solver is running, which is not a quick thing. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.showFindings([]);
         this.clearModel();
-        this.model.appendChild(placeholder(text));
+        this.model.appendChild(waitingLine(text));
     }
 
     /** A refusal, which for these tabs is usually the answer itself. */

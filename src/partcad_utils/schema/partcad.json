@@ -537,7 +537,29 @@
                 },
                 "mu": {
                   "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
-                  "description": "Coefficient of sliding friction, dimensionless. The same number SDFormat states as '<friction><ode><mu>', URDF as '<gazebo><mu1>' and MJCF as the first 'friction' component; a part made of this material gets it unless it states a 'friction' of its own"
+                  "description": "Coefficient of sliding friction, dimensionless. The same number SDFormat states as '<friction><ode><mu>', URDF as '<gazebo><mu1>' and MJCF as the first 'friction' component; a part made of this material gets it unless it states a 'friction' of its own, or is in a finish 'friction' lists"
+                },
+                "friction": {
+                  "type": "object",
+                  "description": "How a surface of this material grips in each finish it can be given, by the finish's reference: a finish of this or another package ('<package>:<name>', ':<name>' or '<name>'), naming parameter values where the figures hold for those alone (':sanded;grit=120'). A face is given the entry of its finish that names the most of the face's own values, and an entry that names none holds for every instance. The package that introduces a material says how it grips: a finish says what was done to a surface, the material what that leaves",
+                  "patternProperties": {
+                    "^\\S(?:.*\\S)?$": {
+                      "type": "object",
+                      "properties": {
+                        "along": {
+                          "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
+                          "description": "Coefficient of sliding friction along the lay of the surface - the grain of timber, the lay of a machined surface - which the finish's 'direction' parameter gives the angle of on each face. Dimensionless"
+                        },
+                        "across": {
+                          "oneOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/definitions/expression" }],
+                          "description": "Coefficient of sliding friction across the lay, at right angles to 'along'. The same as 'along' for a surface that has no lay"
+                        }
+                      },
+                      "required": ["along", "across"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
                 },
                 "ior": {
                   "oneOf": [{ "type": "number", "minimum": 1 }, { "$ref": "#/definitions/expression" }],
@@ -2058,6 +2080,7 @@
     "interface-movement-body": {
       "type": "object",
       "properties": {
+        "desc": { "type": "string", "description": "What the freedom is, in words: which way it moves or turns, and what a connection setting it means by it" },
         "min": { "$ref": "#/definitions/number-or-expression" },
         "max": { "$ref": "#/definitions/number-or-expression" },
         "default": { "$ref": "#/definitions/number-or-expression" },
@@ -2075,6 +2098,7 @@
       "description": "One freedom-of-movement parameter under a name PartCAD does not know the axis of. The same as 'interface-movement-body' except that 'dir' is not optional: moveX/moveY/moveZ and turnX/turnY/turnZ carry their axis in the name, and anything else has to state it. It is also why a custom name has no short form - '[min, max, default]' has nowhere to put a direction.",
       "type": "object",
       "properties": {
+        "desc": { "type": "string", "description": "What the freedom is, in words: which way it moves or turns, and what a connection setting it means by it" },
         "min": { "$ref": "#/definitions/number-or-expression" },
         "max": { "$ref": "#/definitions/number-or-expression" },
         "default": { "$ref": "#/definitions/number-or-expression" },
@@ -2801,7 +2825,11 @@
                     "source": {
                       "type": "string",
                       "minLength": 1,
-                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Named by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes; and by 'subtractive' -- and 'engraving' and 'etching', which are 'subtractive' -- where it is the stock the part is cut out of. 'pc qual test' fails a part of either that is built here and names none. A stock is used only to build, so a part that is bought may name none: by its SKU, or made to order from a manufacturer that would make it, which makes it from its own. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other."
+                      "description": "The part that goes into the process, for a method that works on one rather than on stock. Named by 'sheet_metal', where it is the flat piece that is bent -- itself manufactured, and expected to be cut by a subtractive process that gives it its outline and its holes; and by 'subtractive' -- and 'engraving' and 'etching', which are 'subtractive' -- where it is the stock the part is cut out of. 'pc qual test' fails a part of either that is built here and names none. A stock is used only to build, so a part that is bought may name none: by its SKU, or made to order from a manufacturer that would make it, which makes it from its own. Optional for 'additive', where it is the design -- the solid the designer had in mind, which is what is printed and, unless the part names a 'visual:' of its own, what a picture of it draws -- rather than anything that goes into the printer; and for 'forming', where it is the mold's cavity, drawn the same way. A part whose geometry is what its machine makes needs no 'type:' of its own: a print or a molding that names one, or a cut that names its stock and its 'instructions:'. It is then kept as '<name>.brep' once 'pc cam --materialize' writes it, or as a 'step' or 'sdf' file where 'type:' says so, and made on demand until then. A reference, resolved against this package like any other, in which '%...%' is an expression over the part's own parameters: ':top-strip;width=%width%' is the strip as wide as this part."
+                    },
+                    "skip": {
+                      "oneOf": [{ "type": "boolean" }, { "$ref": "#/definitions/expression" }],
+                      "description": "Whether the part is not worked on at all, and is its 'source' as that comes: true, or a '%...%' expression over the part's own parameters that comes to it ('%length >= 96%'). For an instance every cut of which would take nothing off -- a top as long as the sheet it is cut from -- which is the stock rather than a cut nobody makes. Such an instance is an alias of its 'source' -- or an enrich of it, where the part gives names or interfaces of its own ('map:', 'implements:', 'ports:') -- with its description, those names, its analyses, its qualification and its requirements, and nothing of how it was to be made"
                     },
                     "instructions": {
                       "type": "string",

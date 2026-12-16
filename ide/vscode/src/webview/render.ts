@@ -38,7 +38,7 @@
 // the user where to save it; all this side says is "save what this tab shows".
 //
 
-import { el, empty, placeholder } from './dom';
+import { el, empty, placeholder, Waiting, waitingLine } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LabelBoxes, Labels, RENDER_LABEL_BOXES } from './labels';
 import { RenderData } from './messages';
@@ -176,9 +176,9 @@ export class RenderView {
     }
 
     /** While a render is on its way, which can be a while. */
-    public setBusy(text: string): void {
+    public setBusy(text: Waiting): void {
         this.clear();
-        this.body.appendChild(placeholder(text));
+        this.body.appendChild(waitingLine(text));
     }
 
     public showError(message: string): void {

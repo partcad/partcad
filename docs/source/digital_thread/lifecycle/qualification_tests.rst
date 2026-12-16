@@ -310,7 +310,7 @@ Anything but a part, a part made by another method, and a subtractive part that 
 When it fails
 ^^^^^^^^^^^^^
 
-* ``Cut #N (...) takes nothing off the stock``: the length is longer than the stock, or the axis points away from it.
+* ``Cut #N (...) takes nothing off the stock``: the length is longer than the stock, or the axis points away from it -- or, for one instance of a parametric part, the part is as big as its stock there, and ``manufacturing: skip:`` says that instance is the stock (``skip: "%length >= 96%"``).
 * ``Cutting the stock '...' at ... does not make it: ...``: the cuts leave too much or too little; correct the lengths or the axes.
 
 Settings

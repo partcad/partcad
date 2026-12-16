@@ -31,9 +31,12 @@ them under 'colors:', 'materials:' and 'finishes:', addresses each as
 
 A material adds its physical facts (see 'material.py') - its refractive index
 ('ior') and how much light it lets through as it comes ('transmission') among
-them - and may claim a colour for its natural surface ('color:'); a finish adds
-nothing PartCAD computes with. A colour's display may also be an image - a texture its surfaces are drawn
-with - which is 'partcad.cmf_texture''s to read.
+them - and may claim a colour for its natural surface ('color:'), and how a
+surface of it grips in each finish it can be given ('friction:', see
+'Material.friction'); a finish adds nothing PartCAD computes with, beyond the
+'direction' of its lay on a face, a parameter. A colour's display may also be
+an image - a texture its surfaces are drawn with - which is
+'partcad.cmf_texture''s to read.
 
 A reference to a declaration is canonicalised before it becomes part of an
 item's name ('canonical'): its aliases followed, a relative reference made
@@ -479,9 +482,9 @@ def enriched(kind: str, own: dict, source) -> tuple:
 
     Every field 'source' has but those 'ENRICH_EXCLUDED' names, with the
     references among them made absolute against the source's package - a
-    material's 'color' claim, and a 'display' naming a colour - so that they
-    go on naming what they named where the enrich is; then everything 'own'
-    states, which wins. 'display inherited' says the display came from the
+    material's 'color' claim, the finishes its 'friction' table names, and a
+    'display' naming a colour - so that they go on naming what they named
+    where the enrich is; then everything 'own' states, which wins. 'display inherited' says the display came from the
     source, so that an image it names is read where the source keeps it.
     """
     inherited = {key: copy.deepcopy(value) for key, value in source.config.items() if key not in ENRICH_EXCLUDED}
@@ -492,6 +495,12 @@ def enriched(kind: str, own: dict, source) -> tuple:
     display = inherited.get("display")
     if kind != "finish" and isinstance(display, str) and display.strip() and css_color.parse(display) is None:
         inherited["display"] = _absolute(display.strip(), package)
+    friction = inherited.get("friction")
+    if kind == "material" and isinstance(friction, dict):
+        inherited["friction"] = {
+            _absolute(finish.strip(), package) if isinstance(finish, str) else finish: entry
+            for finish, entry in friction.items()
+        }
     configuration = dict(inherited)
     configuration.update(own)
     return configuration, "display" in inherited and "display" not in own
@@ -1233,10 +1242,11 @@ def export_facts(ctx, envelope, relative_to: str = "") -> dict:
     '{kind: {reference: facts}}' over every reference the CMF summaries in
     'envelope' name, as each payload's section names it: each declaration's
     'name' and 'description' - a material's 'full' name, else its 'formal'
-    one, else its 'desc' - and a material's 'density' in kg/m^3 where it states
-    one. Read off the summaries recorded with the geometry, so nothing is
-    decoded; a reference nothing declares is left out, and the export writes it
-    by its reference alone. Plain data, for the sandbox.
+    one, else its 'desc' - a material's 'density' in kg/m^3 where it states
+    one, and the 'friction' a material states ('mu'). Read off the
+    summaries recorded with the geometry, so nothing is decoded; a reference
+    nothing declares is left out, and the export writes it by its reference
+    alone. Plain data, for the sandbox.
     """
     from . import shape_envelope
 
@@ -1274,6 +1284,9 @@ def export_facts(ctx, envelope, relative_to: str = "") -> dict:
             density = getattr(declaration, "density", None)
             if density is not None:
                 entry["density"] = float(density)
+            mu = getattr(declaration, "mu", None)
+            if mu is not None:
+                entry["friction"] = float(mu)
             facts.setdefault(SECTIONS[kind], {})[reference] = entry
     return facts
 

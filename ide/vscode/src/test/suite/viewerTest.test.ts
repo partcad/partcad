@@ -385,7 +385,11 @@ suite('The Qualification tabs', () => {
 
         view.show(data(true), true);
         view.select('cad');
-        assert.ok(find(root, 'test-page')[0].text.includes('Running…'));
+        // Said by a banner, as the list says it: one run, one banner.
+        const running = find(find(root, 'test-page')[0], 'working');
+        assert.strictEqual(running.length, 1);
+        assert.ok(running[0].text.startsWith('Running 2 of 3 checks…'), running[0].text);
+        assert.strictEqual(find(find(root, 'test-list')[0], 'working')[0].text, running[0].text);
         assert.strictEqual((find(root, 'test-run')[0] as FakeElement).disabled, true);
 
         view.show(data(), false);

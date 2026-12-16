@@ -76,6 +76,18 @@ is not an answer, fails as 'SimulationCrash', carrying the end of what it wrote
 to standard error. Neither is ever a hang, and neither is cached: only a run
 that answered is.
 
+**What a plugin can do.** Before a run that is not answered from the cache, the
+plugin is asked what it can do -- its 'caps' api, the way a provider is asked
+for its own (see 'plugin_caps_async') -- and the answer decides how the scene is
+written for it. One question is asked today: whether its engine applies friction
+face by face, which is what lets every face of a part grip with its own
+finish's (see 'partcad.face_friction'). A plugin that says so is handed a part
+whose faces are finished one by one with a friction per face; any other -- one
+that says it applies one per part, and one that does not answer, as every
+plugin written before the question does not -- is handed one per part, as every
+plugin always was, and the run warns about the parts given one figure where
+their faces' finishes state several.
+
 What is deliberately *not* here: PartCAD does not know what a simulation
 result means. It exports the scene, starts the plugin, hands the two objects the
 plugin produced to the expression the package wrote, and reports what the
@@ -90,13 +102,16 @@ import hashlib
 import os
 import re
 import shutil
+import tempfile
 import typing
 
 from partcad_utils import timeouts
 
 from . import cache_artifacts
 from . import logging as pc_logging
-from . import output, shape_envelope, source_key
+from . import output
+from . import physics as pc_physics
+from . import shape_envelope, source_key
 from . import validation as pc_validation
 from . import wrapper
 from .process_crash import describe_exit_code
@@ -244,6 +259,37 @@ TIMEOUT_GRACE = 30.0
 # of it, which is where a traceback ends and a crash says what killed it.
 STDERR_TAIL_LINES = 30
 STDERR_TAIL_CHARACTERS = 4000
+
+
+# The request key a simulation plugin is asked which api of its own to answer
+# under, and the one api asked so far beside the run itself: 'caps', what it can
+# do -- the word a provider's capabilities are asked for with (see
+# 'plugin_provider.Provider.get_caps'). A request without it is a run.
+# 'wrapper_simulate.API_KEY' and 'wrapper_simulate.CAPS_API' are their twins.
+API_KEY = "api"
+CAPS_API = "caps"
+
+# The answer's key the capabilities are under: '{"success": true, "caps": {...}}'.
+# 'wrapper_simulate.CAPS_KEY' is its twin.
+CAPS_KEY = "caps"
+
+# How long, in wall-clock seconds, a plugin is given to say what it can do. An
+# answer is a dictionary written out of a script, which is a second; this is
+# for a plugin written before the question, which takes the request for a run,
+# and fails on the scene it is not given -- or, for one that starts something
+# first, is stopped -- and is then taken to say nothing.
+CAPS_TIMEOUT = 60.0
+
+# What a plugin's capabilities say about friction: how finely its engine applies
+# it. A part is every engine's; 'face' is an engine that applies friction to one
+# collision element at a time, and 'direction' one that also takes two
+# coefficients and a direction to apply the first along. '{"friction": ["part",
+# "face", "direction"]}' is a plugin handed a friction per face along and
+# across its lay (see 'output.FACE_FRICTION_KEY').
+FRICTION_CAP = "friction"
+FRICTION_PER_PART = "part"
+FRICTION_PER_FACE = "face"
+FRICTION_DIRECTION = "direction"
 
 
 class SimulationTimeout(Exception):
@@ -935,12 +981,40 @@ async def run_async(
             if result.result is None:
                 # Whatever a failed restore managed to write is not this run's.
                 _empty(directory)
-                scene_file = await _export_scene_async(ctx, scene, impl, directory)
+                # What the plugin can do decides how the scene is written for
+                # it. Asked only here, where the plugin is about to run anyway:
+                # an answer read back from the cache was given to a scene
+                # written by the answer the same plugin script gives, and the
+                # script is part of what the cache key covers.
+                caps = await plugin_caps_async(ctx, impl)
+                written = []
+                scene_file = await _export_scene_async(
+                    ctx,
+                    scene,
+                    impl,
+                    directory,
+                    by_face=friction_per_face(caps),
+                    by_direction=friction_per_direction(caps),
+                    warnings=written,
+                )
                 result.result = await _run_plugin_async(
                     ctx, impl, directory, scene_file, declaration, object_name, kind, snapshot=snapshot, video=video
                 )
-                # Only an answer is remembered: a run that failed raised above.
-                await cache_artifacts.store_async(cache, artifact, result.result, directory=directory)
+                for warning in written:
+                    # With the plugin's own warnings, so that each is kept with
+                    # the answer and shown wherever they are.
+                    pc_logging.warning("%s: %s" % (declaration.name, warning))
+                if written:
+                    result.result[output.WARNINGS_KEY] = output.messages(result.result, output.WARNINGS_KEY) + written
+                if getattr(caps, "confirmed", True):
+                    # Only an answer is remembered: a run that failed raised above.
+                    await cache_artifacts.store_async(cache, artifact, result.result, directory=directory)
+                else:
+                    # Run for less than its plugin may take, because the plugin
+                    # could not be asked: neither this answer nor a verdict on
+                    # it is remembered ('SimTest' keeps none of a run with no
+                    # key), and the next run asks again.
+                    result.artifact_key = None
             # Restored or run, the pictures and the video are files in the
             # directory now.
             result.snapshots = collect_snapshots(directory, result.result, object_name, declaration.name)
@@ -1129,7 +1203,9 @@ async def _artifact_hash(ctx, scene, impl, declaration, subject: str, kind: str,
         return None
 
 
-async def _export_scene_async(ctx, scene, impl, directory: str) -> str:
+async def _export_scene_async(
+    ctx, scene, impl, directory: str, by_face: bool = False, by_direction: bool = False, warnings=None
+) -> str:
     """Write the scene out in the format the plugin reads, and return the file.
 
     The plugin's own declaration decides both halves: ``format:`` says which
@@ -1137,6 +1213,13 @@ async def _export_scene_async(ctx, scene, impl, directory: str) -> str:
     a physics simulation means "every body free to move", the opposite of what a
     scene means on its own. A plugin is the only thing that knows that, which is
     why it says so rather than PartCAD assuming it.
+
+    'by_face' and 'by_direction' are what the plugin's capabilities say of
+    friction (see 'friction_per_face'): whether every part is handed a
+    friction per face, and whether along and across its lay. Where it is handed
+    less than its faces say, what the run is to warn of the parts that lose
+    their faces' figures is appended to 'warnings' -- worked out here, over the
+    tree the export has just built.
     """
     format_name, export_impl, scene_project = _scene_export(ctx, scene, impl, directory)
     path = os.path.join(directory, "scene." + export_impl.extension(format_name))
@@ -1146,6 +1229,10 @@ async def _export_scene_async(ctx, scene, impl, directory: str) -> str:
     # 'partcad.visual'. The simulation's to say rather than a plugin's: it is
     # what makes the scene one a physics engine can run.
     options["outsides"] = True
+    # The plugin's capabilities, not its 'formatOptions', say whether its
+    # engine applies friction face by face; see 'plugin_caps_async'.
+    options[output.FACE_FRICTION_KEY] = bool(by_face)
+    options[output.FACE_FRICTION_DIRECTION_KEY] = bool(by_face and by_direction)
     await scene.render_async(
         ctx,
         format_name,
@@ -1156,6 +1243,10 @@ async def _export_scene_async(ctx, scene, impl, directory: str) -> str:
     )
     if not os.path.isfile(path):
         raise Exception("The scene was not written to %s as '%s'" % (path, format_name))
+    if not (by_face and by_direction) and warnings is not None:
+        warning = await friction_warning_async(ctx, scene, impl, by_face=bool(by_face))
+        if warning:
+            warnings.append(warning)
     return path
 
 
@@ -1297,6 +1388,196 @@ def _beginning(response) -> str:
     return response.strip()[:200]
 
 
+def _friction_caps(caps) -> list:
+    """What capabilities say of friction, as a list."""
+    if not isinstance(caps, dict):
+        return []
+    granularities = caps.get(FRICTION_CAP)
+    if isinstance(granularities, str):
+        granularities = [granularities]
+    return list(granularities) if isinstance(granularities, (list, tuple)) else []
+
+
+def friction_per_face(caps) -> bool:
+    """Whether capabilities say the plugin's engine applies friction face by face."""
+    return FRICTION_PER_FACE in _friction_caps(caps)
+
+
+def friction_per_direction(caps) -> bool:
+    """Whether capabilities say the plugin's engine applies two coefficients, along a direction and across it."""
+    return FRICTION_DIRECTION in _friction_caps(caps)
+
+
+class Capabilities(dict):
+    """What a plugin says it can do, and whether it said so ('confirmed').
+
+    Unconfirmed is no answer at all -- the sandbox did not start, the query was
+    stopped on its budget, the wrapper ended without one -- which is the
+    machine rather than the plugin: the run that asked goes on with what every
+    plugin can do, is not remembered (see 'run_async'), and the next one asks
+    again. A plugin that answers, or fails on the question as one written
+    before it does, has said what it can do.
+    """
+
+    confirmed = True
+
+    def __init__(self, caps=None, confirmed=True):
+        super().__init__(caps or {})
+        self.confirmed = confirmed
+
+
+def _caps_memo(ctx) -> dict:
+    """The answers 'plugin_caps_async' remembers for the life of 'ctx'."""
+    memo = getattr(ctx, "_simulation_caps", None)
+    if memo is None:
+        memo = {}
+        try:
+            ctx._simulation_caps = memo
+        except AttributeError:
+            pass
+    return memo
+
+
+async def plugin_caps_async(ctx, impl) -> dict:
+    """What a simulation plugin says it can do: its 'caps' api, asked once and remembered.
+
+    The way a provider is asked (see 'plugin_provider.Provider.get_caps'): the
+    plugin's script is run with '{"api": "caps"}' and the parameters its
+    package declares for it -- not those of any one run, since what a plugin
+    can do is the plugin's, as a provider's is -- through the wrapper every run
+    goes through, in the sandbox a run would be; it
+    answers '{"success": true, "caps": {...}}' (see 'wrappers/wrapper_simulate').
+    What the capabilities say is the plugin's vocabulary, read by the questions
+    PartCAD asks of it -- 'friction_per_face' is the one so far.
+
+    Remembered for the life of 'ctx' by the plugin, its script's content, what
+    the script imports from its package, its declared environment and what it
+    was asked with, so a warm daemon asks once per plugin release. Never
+    raises: a plugin that fails on the question -- every plugin written before
+    it, which takes the request for a run and fails on the scene it is not
+    given -- can do nothing more than every plugin always could, which is
+    '{}', and that is remembered too. One that could not be asked at all is
+    '{}' unconfirmed ('Capabilities'), and is not.
+    """
+    plugin_name = "%s:%s" % (impl.project.name, impl.format_name) if impl.project is not None else impl.format_name
+    request = dict(impl.parameters)
+    request.update({API_KEY: CAPS_API, TIMEOUT_KEY: CAPS_TIMEOUT})
+    try:
+        script = await output.materialize_script(ctx, impl)
+        with open(script, "rb") as handle:
+            digest = hashlib.sha256(handle.read()).hexdigest()
+        key = (
+            plugin_name,
+            digest,
+            # What the script imports from its package, and the environment it
+            # is declared to run in: a helper that changes what it answers is
+            # another answer, as it is another run (see '_artifact_hash').
+            repr(impl.source_cache_key()),
+            repr(impl.environment_cache_key()),
+            repr(sorted((str(k), repr(v)) for k, v in request.items())),
+        )
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The simulation plugin %s cannot be asked what it can do: %s" % (plugin_name, e))
+        return Capabilities(confirmed=False)
+    memo = _caps_memo(ctx)
+    if key in memo:
+        return Capabilities(memo[key])
+
+    caps = {}
+    confirmed = False
+    directory = tempfile.mkdtemp(prefix="partcad-sim-caps-")
+    try:
+        runtime, session = await _plugin_runtime_async(ctx, impl)
+        command = [
+            wrapper.get("simulate.py"),
+            directory,
+            os.path.abspath(impl.project.config_dir),
+            os.path.abspath(script),
+        ]
+        exitcode, response_serialized, errors = await runtime.run_async(
+            command,
+            shape_envelope.serialize(request),
+            session=session,
+            timeout=CAPS_TIMEOUT + TIMEOUT_GRACE,
+        )
+        try:
+            answer = read_answer(response_serialized)
+        except ValueError:
+            answer = None
+        if isinstance(answer, dict) and answer.get("success") and isinstance(answer.get(CAPS_KEY), dict):
+            caps, confirmed = answer[CAPS_KEY], True
+            pc_logging.debug("The simulation plugin %s can do: %s" % (plugin_name, caps))
+        elif isinstance(answer, dict) and not answer.get(TIMED_OUT_KEY):
+            # The wrapper answered for the plugin, which failed on the question
+            # or answered something else: a plugin written before it. That is
+            # what it can do.
+            confirmed = True
+            pc_logging.debug(
+                "The simulation plugin %s does not say what it can do: %s"
+                % (plugin_name, answer.get("exception") or "it answered no 'caps'")
+            )
+        else:
+            pc_logging.debug(
+                "The simulation plugin %s gave no answer to what it can do (exit %s), and is asked again next time: %s"
+                % (plugin_name, exitcode, stderr_tail(errors) or "nothing said")
+            )
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug(
+            "The simulation plugin %s could not be asked what it can do, and is asked again next time: %s"
+            % (plugin_name, e)
+        )
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+    if confirmed:
+        memo[key] = dict(caps)
+    return Capabilities(caps, confirmed=confirmed)
+
+
+async def friction_warning_async(ctx, scene, impl, by_face: bool = False) -> typing.Optional[str]:
+    """What a run warns about the parts its plugin gives less than their faces' figures.
+
+    'by_face' is a plugin that applies friction face by face but in no
+    direction; otherwise it applies one per part.
+
+    None when there are none, and when the scene cannot be asked. Asked once
+    the scene has been exported, so its tree is the one the export built.
+    """
+    plugin_name = "%s:%s" % (impl.project.name, impl.format_name) if impl.project is not None else impl.format_name
+    try:
+        tree = await scene.get_wrapped(ctx)
+        parts = pc_physics.friction_disagreements(ctx, tree, by_face=by_face)
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug(
+            "The parts of %s:%s were not asked about their finishes: %s" % (scene.project_name, scene.name, e)
+        )
+        return None
+    from . import face_friction
+
+    return face_friction.warning(plugin_name, parts, by_face=by_face)
+
+
+async def _plugin_runtime_async(ctx, impl):
+    """(runtime, session) a plugin runs in: its sandbox, prepared, with its requirements installed."""
+    # The image the plugin names, as for an export or a render implementation
+    # (see 'Shape._run_implementation_locked'): a simulator that is not a wheel
+    # - Gazebo - can only arrive in a sandbox built from an image that carries
+    # it.
+    #
+    # Not held down to the CAD ceiling: the scene goes in as a file and JSON
+    # comes out, so the wrapper never imports OCP (see 'wrapper_simulate').
+    runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image, cad=False)
+    # In a layer over the sandbox's own environment, as an output
+    # implementation's are (see 'Shape._run_implementation_locked').
+    session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
+    await runtime.prepare_for_package(impl.project, session=session)
+    # One at a time rather than with asyncio.gather(), for the reason
+    # 'Shape._run_implementation_locked' installs them that way: the order a
+    # package declares its requirements in is part of what it declared.
+    for dep in impl.python_requirements:
+        await runtime.ensure_async(dep, session=session)
+    return runtime, session
+
+
 async def _run_plugin_async(
     ctx, impl, directory: str, scene_file: str, declaration, subject: str, kind: str, snapshot=None, video=None
 ) -> dict:
@@ -1333,23 +1614,7 @@ async def _run_plugin_async(
         # The video to record of the whole run; see 'video_request'.
         request["video"] = video
 
-    # The image the plugin names, as for an export or a render implementation
-    # (see 'Shape._run_implementation_locked'): a simulator that is not a wheel
-    # - Gazebo - can only arrive in a sandbox built from an image that carries
-    # it.
-    #
-    # Not held down to the CAD ceiling: the scene goes in as a file and JSON
-    # comes out, so the wrapper never imports OCP (see 'wrapper_simulate').
-    runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image, cad=False)
-    # In a layer over the sandbox's own environment, as an output
-    # implementation's are (see 'Shape._run_implementation_locked').
-    session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
-    await runtime.prepare_for_package(impl.project, session=session)
-    # One at a time rather than with asyncio.gather(), for the reason
-    # 'Shape._run_implementation_locked' installs them that way: the order a
-    # package declares its requirements in is part of what it declared.
-    for dep in impl.python_requirements:
-        await runtime.ensure_async(dep, session=session)
+    runtime, session = await _plugin_runtime_async(ctx, impl)
 
     command = [
         wrapper.get("simulate.py"),

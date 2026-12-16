@@ -100,6 +100,27 @@ is played. A plugin draws it inside the run's budget, below, and one that would
 not finish it in time is better off giving it up, with a warning, than losing
 the run's answer to the watchdog.
 
+**What it can do.** A request carrying ``"api": "caps"`` is not a run: PartCAD
+is asking what the plugin can do, the way it asks a provider (see
+'partcad.simulation.plugin_caps_async'), and the plugin answers with what it
+can, under ``caps``, and nothing else::
+
+    if request.get("api") == "caps":
+        output = {"success": True, "caps": {"friction": ["part", "face", "direction"]}}
+
+There is no scene file, no snapshot and no video in such a request -- its
+parameters and its budget are all it carries -- and ``before`` and ``after``
+are not asked of the answer. One capability is read so far: how finely the
+plugin's engine applies friction, under ``friction``. Every engine applies one
+per part. One that also applies one per collision element, and whose exporter
+writes a collision element per friction, says ``"face"``, and PartCAD hands it
+a friction per face, by each face's material and finish (see
+'partcad.face_friction'); one that also applies two coefficients along a
+direction and across it says ``"direction"``, and each face comes with both
+and the angle of its lay ('lay.py'). A plugin written before the question
+takes the request for a run, fails on the scene it is not given, and is taken
+to say nothing -- which is what it could do.
+
 Both '__file__' and the run name '__partcad_simulate__' are set on the script,
 so it can gate any top-level work ("if __name__ == '__partcad_simulate__':")
 and remain importable by its siblings.
@@ -154,6 +175,14 @@ SCRIPT_ARGUMENT = 3
 # own, and is passed through untouched.
 REQUIRED_KEYS = ("before", "after")
 
+# The request's key for which api of the plugin is asked, and the one asked
+# beside a run: what it can do. Its answer carries CAPS_KEY instead of
+# REQUIRED_KEYS. 'partcad.simulation.API_KEY', 'CAPS_API' and 'CAPS_KEY' are
+# their twins.
+API_KEY = "api"
+CAPS_API = "caps"
+CAPS_KEY = "caps"
+
 # The request's key for the run's budget, in wall-clock seconds; see the
 # docstring above. 'partcad.simulation.TIMEOUT_KEY' is its twin.
 TIMEOUT_KEY = "timeout"
@@ -172,7 +201,19 @@ def _failed(exception):
     return {"success": False, "exception": wrapper_common.exception_to_str(exception)}
 
 
+def required_keys(request):
+    """What the answer to 'request' has to carry as objects: a run's 'before' and 'after', or what it can do."""
+    if isinstance(request, dict) and request.get(API_KEY) == CAPS_API:
+        return (CAPS_KEY,)
+    return REQUIRED_KEYS
+
+
 def process(script, path, request):
+    # A plugin asked what it can do that fails is one written before the
+    # question, taking it for a run: expected, and answered as such, but not an
+    # error to write out -- whatever reaches standard error is logged as a
+    # warning by the runtime, every time PartCAD asks.
+    asked_caps = required_keys(request) != REQUIRED_KEYS
     try:
         result = runpy.run_path(
             script,
@@ -180,7 +221,8 @@ def process(script, path, request):
             run_name="__partcad_simulate__",
         )
     except Exception as e:
-        wrapper_common.handle_exception(e, script)
+        if not asked_caps:
+            wrapper_common.handle_exception(e, script)
         return _failed(e)
 
     output = result.get("output")
@@ -193,7 +235,8 @@ def process(script, path, request):
         try:
             output = entry_point(path, request)
         except Exception as e:
-            wrapper_common.handle_exception(e, script)
+            if not asked_caps:
+                wrapper_common.handle_exception(e, script)
             return _failed(e)
 
     if not isinstance(output, dict):
@@ -204,8 +247,9 @@ def process(script, path, request):
     # consistent shapes.
     exception = wrapper_common.exception_to_str(output.get("exception"))
     succeeded = bool(output.get("success")) and exception is None
+    required = required_keys(request)
     if succeeded:
-        missing = [key for key in REQUIRED_KEYS if not isinstance(output.get(key), dict)]
+        missing = [key for key in required if not isinstance(output.get(key), dict)]
         if missing:
             # Reported here rather than left to the validation expression, which
             # would fail with a NameError that says nothing about whose fault it
@@ -213,10 +257,11 @@ def process(script, path, request):
             # simulation as far as PartCAD is concerned.
             return _failed(
                 Exception(
-                    "%s: a simulation result must carry '%s' as objects; %s"
+                    "%s: %s must carry '%s' as objects; %s"
                     % (
                         os.path.basename(script),
-                        "' and '".join(REQUIRED_KEYS),
+                        "an answer to what it can do" if required != REQUIRED_KEYS else "a simulation result",
+                        "' and '".join(required),
                         ", ".join("'%s' is missing or is not one" % key for key in missing),
                     )
                 )

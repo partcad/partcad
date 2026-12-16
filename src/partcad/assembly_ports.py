@@ -329,6 +329,19 @@ def _match_interface(available: dict, interface_name: str, item) -> str:
         if qualified in available:
             return qualified
 
+    # An interface built from parameters is implemented under the name it was
+    # built with ('cuboid;x=88.9,y=743.7,z=88.9'), which a map naming a node of
+    # any size cannot spell: the bare name stands for the one parametrization
+    # the node implements, as it does in a connection ('implemented_name').
+    with_ports = getattr(item, "with_ports", None)
+    if with_ports is not None and ";" not in interface_name:
+        for spelling in (interface_name, qualified if project_name is not None else None):
+            if spelling is None:
+                continue
+            built = with_ports.implemented_name(spelling)
+            if built is not None and built in available:
+                return built
+
     short = shape_ports.short_interface_name(interface_name)
     matched = [name for name in available if shape_ports.short_interface_name(name) == short]
     if len(matched) == 1:

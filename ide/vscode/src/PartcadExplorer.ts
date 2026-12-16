@@ -11,6 +11,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { activity } from './common/activity';
+
 import { traceError } from './common/log/logging';
 import {
     EditingBanner,
@@ -241,15 +243,11 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         // is a fact about KiCad rather than about this tree.
         const path = item?.config?.item_path ?? item?.itemPath;
         if (path === undefined) {
-            await vscode.window.showWarningMessage(
-                `'${item?.name}' has no file of its own to open in another application.`,
-            );
+            activity.warning(`'${item?.name}' has no file of its own to open in another application.`);
             return;
         }
         if (this.editing !== undefined) {
-            await vscode.window.showWarningMessage(
-                `'${this.editing}' is still open in another application. Close it there first.`,
-            );
+            activity.warning(`'${this.editing}' is still open in another application. Close it there first.`);
             return;
         }
         const application = APPLICATION_NAMES[tool] ?? tool;
@@ -320,8 +318,11 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
             this.editing = undefined;
         }
 
+        // What asks nothing of the user goes through the logging layer's levels
+        // (common/activity.ts); what offers the details stays a dialog, since a
+        // banner has nothing to answer with.
         if (failed && stop.signal.aborted) {
-            await vscode.window.showWarningMessage(stoppedMessage(item.name, application, stoppedDownloading));
+            activity.warning(stoppedMessage(item.name, application, stoppedDownloading));
         } else if (failed) {
             // `OpenFailed` carries everything known; anything else -- no `pc` to
             // run at all -- has only its message.
@@ -339,7 +340,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
             if (outcomeIsWarning(outcome)) {
                 await showWithDetails('warning', message, message, outcomeDetails(outcome));
             } else {
-                await vscode.window.showInformationMessage(message);
+                activity.info(message);
             }
         }
     }
@@ -1052,99 +1053,93 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         const itemName = item.name;
         const params = item.params;
 
-        await vscode.window.withProgress(
-            {
-                location: vscode.ProgressLocation.Notification,
-                title: `${itemName}`,
-                cancellable: false,
-            },
-            (progress, _token) => {
-                progress.report({ message: 'Exporting...', increment: 10 });
+        // What the daemon does meanwhile is its Export process, which the activity
+        // model shows - a banner of the Digital Thread, or with that off screen a
+        // notification ('common/activity.ts') - and nothing here says it again.
+        await (() => {
+            const process = new Promise((resolve, reject) => {
+                if (this._exportResolve) {
+                    this._exportResolve(undefined);
+                }
+                this._exportResolve = resolve;
 
-                const process = new Promise((resolve, reject) => {
-                    if (this._exportResolve) {
-                        this._exportResolve(undefined);
-                    }
-                    this._exportResolve = resolve;
+                // TODO(clairbee): use the package path, instead of the workspace root
 
-                    // TODO(clairbee): use the package path, instead of the workspace root
+                let uri = undefined;
+                if (item.dir) {
+                    uri = vscode.Uri.file(item.dir);
+                }
 
-                    let uri = undefined;
-                    if (item.dir) {
-                        uri = vscode.Uri.file(item.dir);
-                    }
-
-                    let filters: { [name: string]: string[] } = {};
-                    filters[displayString] = [fileExt];
-                    vscode.window
-                        .showSaveDialog({
-                            title: 'Select the output filename',
-                            filters: filters,
-                            defaultUri: uri,
-                        })
-                        .then(
-                            (uri: vscode.Uri | undefined) => {
-                                if (!uri) {
-                                    // Do NOT wait for an outside call of this._showResolve()
-                                    reject();
-
-                                    return new Promise((_resolve, reject) => {
-                                        reject();
-                                    });
-                                }
-
-                                const path = uri.fsPath;
-                                if (itemType === ITEM_TYPE_PART) {
-                                    return vscode.commands.executeCommand(
-                                        'partcad.exportPart',
-                                        exportType,
-                                        path,
-                                        itemPkg,
-                                        itemName,
-                                        params,
-                                    );
-                                } else if (itemType === ITEM_TYPE_ASSEMBLY) {
-                                    return vscode.commands.executeCommand(
-                                        'partcad.exportAssembly',
-                                        exportType,
-                                        path,
-                                        itemPkg,
-                                        itemName,
-                                        params,
-                                    );
-                                } else if (itemType === ITEM_TYPE_SCENE) {
-                                    return vscode.commands.executeCommand(
-                                        'partcad.exportScene',
-                                        exportType,
-                                        path,
-                                        itemPkg,
-                                        itemName,
-                                        params,
-                                    );
-                                } else {
-                                    // Do NOT wait for an outside call of this._showResolve()
-                                    reject();
-
-                                    return new Promise((_resolve, reject) => {
-                                        reject();
-                                    });
-                                }
-                            },
-                            () => {},
-                        )
-                        .then(
-                            () => {
-                                // Wait for an outside call of this._showResolve()
-                            },
-                            () => {
+                let filters: { [name: string]: string[] } = {};
+                filters[displayString] = [fileExt];
+                vscode.window
+                    .showSaveDialog({
+                        title: 'Select the output filename',
+                        filters: filters,
+                        defaultUri: uri,
+                    })
+                    .then(
+                        (uri: vscode.Uri | undefined) => {
+                            if (!uri) {
+                                // Do NOT wait for an outside call of this._showResolve()
                                 reject();
-                            },
-                        );
-                });
 
-                return process;
-            },
-        );
+                                return new Promise((_resolve, reject) => {
+                                    reject();
+                                });
+                            }
+
+                            const path = uri.fsPath;
+                            if (itemType === ITEM_TYPE_PART) {
+                                return vscode.commands.executeCommand(
+                                    'partcad.exportPart',
+                                    exportType,
+                                    path,
+                                    itemPkg,
+                                    itemName,
+                                    params,
+                                );
+                            } else if (itemType === ITEM_TYPE_ASSEMBLY) {
+                                return vscode.commands.executeCommand(
+                                    'partcad.exportAssembly',
+                                    exportType,
+                                    path,
+                                    itemPkg,
+                                    itemName,
+                                    params,
+                                );
+                            } else if (itemType === ITEM_TYPE_SCENE) {
+                                return vscode.commands.executeCommand(
+                                    'partcad.exportScene',
+                                    exportType,
+                                    path,
+                                    itemPkg,
+                                    itemName,
+                                    params,
+                                );
+                            } else {
+                                // Do NOT wait for an outside call of this._showResolve()
+                                reject();
+
+                                return new Promise((_resolve, reject) => {
+                                    reject();
+                                });
+                            }
+                        },
+                        () => {},
+                    )
+                    .then(
+                        () => {
+                            // Wait for an outside call of this._showResolve()
+                        },
+                        () => {
+                            reject();
+                        },
+                    );
+            });
+
+            return process;
+        })();
     }
 
     private _exportResolve?: (value: any) => void;

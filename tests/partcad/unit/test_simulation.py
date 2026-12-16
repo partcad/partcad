@@ -23,6 +23,11 @@ import partcad as pc
 from partcad import output, shape, simulation
 
 
+async def says_nothing_of_what_it_can_do(_ctx, _impl):
+    """A stubbed plugin's capabilities: none, as a plugin written before it was asked them answers."""
+    return {}
+
+
 def declaration(**config):
     return simulation.SimulationDeclaration("check", config)
 
@@ -392,7 +397,7 @@ def test_the_built_in_scene_with_no_subject_is_empty_rather_than_broken(ctx):
 
 
 def stub_run(monkeypatch, result):
-    async def export(_ctx, _scene, _impl, directory):
+    async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.xml")
 
     async def run(_ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
@@ -400,6 +405,7 @@ def stub_run(monkeypatch, result):
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
     monkeypatch.setattr(simulation, "_run_plugin_async", run)
+    monkeypatch.setattr(simulation, "plugin_caps_async", says_nothing_of_what_it_can_do)
 
 
 def test_a_run_reports_the_verdict_and_what_the_plugin_said(package, monkeypatch):
@@ -434,6 +440,7 @@ def test_a_run_that_could_not_happen_reports_why_rather_than_a_verdict(package, 
         raise Exception("the sandbox would not start")
 
     monkeypatch.setattr(simulation, "_export_scene_async", explode)
+    monkeypatch.setattr(simulation, "plugin_caps_async", says_nothing_of_what_it_can_do)
     (entry,) = simulation.of_shape(part)
 
     result = asyncio.run(simulation.run_async(context, part, "part", entry))
@@ -601,7 +608,7 @@ def test_a_run_asks_for_pictures_and_reports_the_ones_it_got(package, monkeypatc
     context, part = package
     asked = {}
 
-    async def export(_ctx, _scene, _impl, directory):
+    async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.xml")
 
     async def run(_ctx, _impl, directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
@@ -613,6 +620,7 @@ def test_a_run_asks_for_pictures_and_reports_the_ones_it_got(package, monkeypatc
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
     monkeypatch.setattr(simulation, "_run_plugin_async", run)
+    monkeypatch.setattr(simulation, "plugin_caps_async", says_nothing_of_what_it_can_do)
     (entry,) = simulation.of_shape(part)
 
     result = asyncio.run(simulation.run_async(context, part, "part", entry))
@@ -737,7 +745,7 @@ def test_a_run_asks_for_a_video_and_reports_the_one_it_got(package, monkeypatch)
     monkeypatch.setattr(context.user_config, "simulation_video_resolution", "480p")
     asked = {}
 
-    async def export(_ctx, _scene, _impl, directory):
+    async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.xml")
 
     async def run(_ctx, _impl, directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
@@ -748,6 +756,7 @@ def test_a_run_asks_for_a_video_and_reports_the_one_it_got(package, monkeypatch)
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
     monkeypatch.setattr(simulation, "_run_plugin_async", run)
+    monkeypatch.setattr(simulation, "plugin_caps_async", says_nothing_of_what_it_can_do)
     (entry,) = simulation.of_shape(part)
 
     result = asyncio.run(simulation.run_async(context, part, "part", entry))
@@ -764,7 +773,7 @@ def test_a_machine_that_wants_no_video_asks_for_none(package, monkeypatch):
     monkeypatch.setattr(context.user_config, "simulation_video_resolution", "none")
     asked = {}
 
-    async def export(_ctx, _scene, _impl, directory):
+    async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.xml")
 
     async def run(_ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
@@ -773,6 +782,7 @@ def test_a_machine_that_wants_no_video_asks_for_none(package, monkeypatch):
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
     monkeypatch.setattr(simulation, "_run_plugin_async", run)
+    monkeypatch.setattr(simulation, "plugin_caps_async", says_nothing_of_what_it_can_do)
     (entry,) = simulation.of_shape(part)
 
     result = asyncio.run(simulation.run_async(context, part, "part", entry))

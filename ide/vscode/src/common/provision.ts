@@ -20,6 +20,8 @@ import * as path from 'path';
 import * as tls from 'tls';
 import * as vscode from 'vscode';
 
+import { activity } from './activity';
+
 // HTTP header names are not camelCase; that is not a code-style choice.
 /* eslint-disable @typescript-eslint/naming-convention */
 
@@ -585,18 +587,21 @@ export async function ensureServiceExecutable(
         return { kind: 'none' };
     }
 
-    const downloaded = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: 'Downloading PartCAD', cancellable: false },
-        async (progress) => {
-            try {
-                return await downloadAndExtract(context, serverId, progress);
-            } catch (e: any) {
-                traceError(`PartCAD service download failed: ${e?.stack ?? e}`);
-                vscode.window.showErrorMessage(`Failed to download PartCAD: ${e?.message ?? e}`);
-                return undefined;
-            }
-        },
-    );
+    // A process of the extension's own, each stage it reports an action in it
+    // ('common/activity.ts'): a notification while the Digital Thread is not on
+    // screen, which it is not yet, with no PartCAD to show anything.
+    const downloaded = await activity.process('Download', 'PartCAD', async () => {
+        const stages = activity.stages('PartCAD');
+        try {
+            return await downloadAndExtract(context, serverId, stages);
+        } catch (e: any) {
+            traceError(`PartCAD service download failed: ${e?.stack ?? e}`);
+            activity.error(`Failed to download PartCAD: ${e?.message ?? e}`);
+            return undefined;
+        } finally {
+            stages.end();
+        }
+    });
     return downloaded ? { kind: 'ready', execPath: downloaded } : { kind: 'none' };
 }
 
@@ -651,9 +656,8 @@ export async function updateServiceBundle(
         // while the one holding these files stays up.
         const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
         try {
-            await vscode.window.withProgress(
-                { location: vscode.ProgressLocation.Notification, title: 'Updating PartCAD', cancellable: false },
-                async () => runStreaming(cli, ['--no-ansi', 'upgrade'], outputChannel, { cwd, env }),
+            await activity.process('Update', 'PartCAD', () =>
+                runStreaming(cli, ['--no-ansi', 'upgrade'], outputChannel, { cwd, env }),
             );
             // Whether anything was installed is a question about the filesystem,
             // not about the command's output: an update lands in a directory
@@ -678,18 +682,18 @@ export async function updateServiceBundle(
 
 /** Download and install the latest release, without asking first. */
 function downloadLatest(context: vscode.ExtensionContext, serverId: string): Thenable<string | undefined> {
-    return vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: 'Updating PartCAD', cancellable: false },
-        async (progress) => {
-            try {
-                return await downloadAndExtract(context, serverId, progress);
-            } catch (e: any) {
-                traceError(`PartCAD service download failed: ${e?.stack ?? e}`);
-                vscode.window.showErrorMessage(`Failed to update PartCAD: ${e?.message ?? e}`);
-                return undefined;
-            }
-        },
-    );
+    return activity.process('Update', 'PartCAD', async () => {
+        const stages = activity.stages('PartCAD');
+        try {
+            return await downloadAndExtract(context, serverId, stages);
+        } catch (e: any) {
+            traceError(`PartCAD service download failed: ${e?.stack ?? e}`);
+            activity.error(`Failed to update PartCAD: ${e?.message ?? e}`);
+            return undefined;
+        } finally {
+            stages.end();
+        }
+    });
 }
 
 /** Run a command, streaming both its streams to the channel, and return stdout. */

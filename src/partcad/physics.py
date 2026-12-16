@@ -26,7 +26,11 @@ One order, for every value, and the same everywhere:
   inertia        stated, else the solid's, scaled to the mass above - so a part
                  that states its mass and nothing else turns the way its solid
                  says it does, at the weight it says it is
-  friction       stated, else the material's 'mu'
+  friction       stated, else the lower of the two figures the material
+                 lists for the finish the part as a whole is given, else the
+                 material's 'mu' - and, for an export that asks for it, a
+                 friction per face by each face's material and finish (see
+                 'partcad.face_friction')
   volume         measured, never stated: what the solid encloses, in mm^3. Not a
                  property any format writes - it is what a body displaces of
                  the fluid a scene is filled with, which is how a simulation
@@ -65,6 +69,7 @@ import math
 import os
 import sys
 
+from . import face_friction
 from . import logging as pc_logging
 from . import material as pc_material
 from . import shape_envelope
@@ -174,7 +179,7 @@ def _noise_floor(key, value):
     return 0.0
 
 
-def resolve(stated=None, material=None, material_name=None, measurements=None, fallback=None):
+def resolve(stated=None, material=None, material_name=None, measurements=None, fallback=None, finish=None):
     """A shape's physics, every value with where it came from: (physics, sources).
 
     'stated' is the shape's own 'physics'. 'material' is the Material it is made
@@ -183,7 +188,8 @@ def resolve(stated=None, material=None, material_name=None, measurements=None, f
     what a mass, a centre of mass and an inertia are derived from. 'fallback' is
     the density an export weighs a part at that has none of its own, as a
     (value, source) pair; None for every reader that should rather say it does
-    not know.
+    not know. 'finish' is how the shape as a whole grips in the finish it is
+    given, as its material lists it, as a (friction, source) pair, or None.
 
     'physics' is a PartCAD physics dict - the stated values as they were stated,
     and what was lent or derived under the same names and in the same units.
@@ -194,17 +200,20 @@ def resolve(stated=None, material=None, material_name=None, measurements=None, f
     ask goes through instead is '_derived_async()', which keeps the derived half
     of this in the cache.
     """
-    physics, sources = _declared(stated, material, material_name, fallback)
+    physics, sources = _declared(stated, material, material_name, fallback, finish)
     derived, derived_sources, _volume = _derive(physics, measurements)
     physics.update(derived)
     sources.update(derived_sources)
     return physics, sources
 
 
-def _declared(stated, material, material_name, fallback):
+def _declared(stated, material, material_name, fallback, finish=None):
     """What a shape's physics is before anything is derived: (physics, sources).
 
-    What it states, what its material lends, and an export's fallback density.
+    What it states, how it grips in its finish ('finish', a (friction, source)
+    pair: what its material lists for the finish the shape as a whole is
+    given, which says more than the material's own 'mu'), what its material
+    lends, and an export's fallback density.
     All of it is read off declarations, so it needs no geometry - which is what
     lets the key of a cached derivation be worked out before the geometry is
     asked for (see '_derived_hash()').
@@ -222,6 +231,10 @@ def _declared(stated, material, material_name, fallback):
         pc_logging.warning("Ignoring the stated density %r, which is not a positive number" % (physics["density"],))
         del physics["density"]
         del sources["density"]
+
+    if finish is not None and finish[0] is not None and "friction" not in physics:
+        physics["friction"] = float(finish[0])
+        sources["friction"] = finish[1]
 
     if material is not None:
         lent = "the material %s" % (material_name or material.name)
@@ -354,6 +367,7 @@ class _Materials:
         self.found = {}
         self.parts = {}
         self.leaves = {}
+        self.surfaces = face_friction.Surfaces(ctx)
 
     async def part(self, name):
         """The part a leaf of a tree is named after, or None.
@@ -389,7 +403,12 @@ class _Materials:
 
 
 def _node_inputs(node, materials):
-    """(stated, material, material_name, measurements) of one envelope of a tree."""
+    """(stated, material, material_name, measurements, finish) of one envelope of a tree.
+
+    'finish' is the (friction, source) of the shape as a whole in the finish it
+    is given, where its material lists that finish, else None (see
+    'face_friction.own_surface').
+    """
     properties = node.get(shape_envelope.KEY_PROPERTIES) or {}
     if not isinstance(properties, dict):
         properties = {}
@@ -401,13 +420,30 @@ def _node_inputs(node, materials):
     metadata = node.get(shape_envelope.KEY_METADATA)
     measurements = shape_envelope.metadata_section(metadata, shape_envelope.METADATA_MEASUREMENTS)
     stated = properties.get("physics") if isinstance(properties.get("physics"), dict) else None
-    return stated, material, material_name, measurements
+    finish = None
+    if materials.ctx is not None:
+        surface = face_friction.own_surface(node, materials.surfaces, material_name)
+        if surface is not None:
+            finish = (surface.lower, surface_source(surface))
+    return stated, material, material_name, measurements, finish
+
+
+def surface_source(surface) -> str:
+    """Where a part's one friction came from, when it is its material's figure for its finish."""
+    if surface.along == surface.across:
+        return "the material %s in the finish %s" % (surface.material, surface.finish)
+    return "the material %s in the finish %s, the lower of %g along and %g across" % (
+        surface.material,
+        surface.finish,
+        surface.along,
+        surface.across,
+    )
 
 
 def _of_node(node, materials, fallback=None):
     """resolve() for one envelope of a tree, with its material looked up by its owner."""
-    stated, material, material_name, measurements = _node_inputs(node, materials)
-    return resolve(stated, material, material_name, measurements, fallback)
+    stated, material, material_name, measurements, finish = _node_inputs(node, materials)
+    return resolve(stated, material, material_name, measurements, fallback, finish)
 
 
 async def _leaf_async(node, materials, fallback=None):
@@ -423,8 +459,8 @@ async def _leaf_async(node, materials, fallback=None):
     if name and memo in materials.leaves:
         physics, sources, volume = materials.leaves[memo]
         return dict(physics), dict(sources), volume
-    stated, material, material_name, measurements = _node_inputs(node, materials)
-    physics, sources = _declared(stated, material, material_name, fallback)
+    stated, material, material_name, measurements, finish = _node_inputs(node, materials)
+    physics, sources = _declared(stated, material, material_name, fallback, finish)
 
     async def measure():
         return measurements
@@ -503,22 +539,68 @@ def physics_by_shape(ctx, request, fallback=None):
     return facts
 
 
-async def physics_by_shape_async(ctx, request, fallback=None):
+async def physics_by_shape_async(ctx, request, fallback=None, by_face=False, by_direction=False):
     """'physics_by_shape()', with every leaf's derived values cached (see '_derived_async()').
 
     What an export is handed, so that it reads the very values 'pc info'
     reports for the same parts, from the same cache entries.
+
+    'by_face' adds a friction per face (face_friction.KEY) to every part some
+    of whose faces grip with something other than the part's own 'friction',
+    by their material and finish - for an export that asked for it (see
+    'output.FACE_FRICTION_KEY'); 'by_direction' hands each face both of its
+    figures and the angle of its lay rather than the lower both ways. Never to
+    a part that states its friction: what a part says about itself is what it
+    is, on every face.
     """
     materials = _Materials(ctx)
     facts = {}
     for node, is_shape in _envelopes(request):
         if is_shape:
-            resolved, _sources, _volume = await _leaf_async(node, materials, fallback)
+            resolved, sources, _volume = await _leaf_async(node, materials, fallback)
+            if by_face and sources.get("friction") != STATED:
+                faces = face_friction.per_face(
+                    node, materials.surfaces, _node_inputs(node, materials)[2], resolved.get("friction"), by_direction
+                )
+                if faces is not None:
+                    resolved = dict(resolved)
+                    resolved[face_friction.KEY] = faces
         else:
             resolved, _sources = _of_node(node, materials)
         if resolved:
             facts[kinematics.properties_key(node)] = resolved
     return facts
+
+
+def friction_disagreements(ctx, tree, by_face=False) -> dict:
+    """The parts of 'tree' whose faces grip with more than a simulation's plugin can give them.
+
+    '{part name: (friction, source, {finish: face_friction.Friction})}': what
+    'face_friction.warning' names. Without 'by_face', for a plugin that applies
+    one friction per part: the parts some of whose faces grip with something
+    other than that one, or differently along their lay than across it. With
+    it, for a plugin that applies friction face by face but in no direction:
+    the parts some of whose faces grip differently one way than the other. The
+    friction is what 'physics_by_shape()' hands an export for the part; a part
+    that states its own is left out, since it is taken at its word on every
+    face whatever its plugin can do. Read off declarations and CMF summaries,
+    so nothing is built, derived or decoded.
+    """
+    materials = _Materials(ctx)
+    found = {}
+    for node, is_shape in _envelopes(tree):
+        if not is_shape:
+            continue
+        stated, material, material_name, _measurements, finish = _node_inputs(node, materials)
+        physics, sources = _declared(stated, material, material_name, None, finish)
+        if sources.get("friction") == STATED:
+            continue
+        friction = physics.get("friction")
+        differing = face_friction.disagreements(node, materials.surfaces, material_name, friction, by_face)
+        if differing:
+            name = node.get("name") or node.get("label") or "?"
+            found[name] = (friction, sources.get("friction") or "nothing states one", differing)
+    return found
 
 
 def export_fallback(request):
@@ -678,15 +760,40 @@ def _no_mass_reason(material, material_name, reference):
     return "not known: the part states no density and names no material"
 
 
-async def _part_async(ctx, shape):
-    """A part's physics, its derived share cached: (physics, sources, volume, material, material_name)."""
+async def _own_surface_async(ctx, shape, material_name):
+    """The (friction, source) of a part in the finish it is given whole, as its material lists it; None for none.
+
+    Read off its geometry, as an export reads it ('face_friction.own_surface'):
+    the part's own set of its CMF section, which is the finish it is declared
+    in or the one its script gave it whole. So what a requirement compares is
+    what a simulation is handed.
+    """
+    try:
+        envelope = await shape.get_wrapped(ctx)
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("%s: its finish was not read off its geometry: %s" % (shape.name, e))
+        return None
+    if not isinstance(envelope, dict):
+        return None
+    surface = face_friction.own_surface(envelope, face_friction.Surfaces(ctx), material_name)
+    return (surface.lower, surface_source(surface)) if surface is not None else None
+
+
+async def _part_async(ctx, shape, surface=False):
+    """A part's physics, its derived share cached: (physics, sources, volume, material, material_name).
+
+    'surface' reads the friction of the finish the part is given whole off its
+    geometry ('_own_surface_async'), for a reader that compares the friction;
+    one that reports only what the part weighs does not build it for that.
+    """
     material = shape.get_material(ctx)
     material_name = None
     if material is not None:
         package, name = resolve_resource_path(shape.project_name, shape.material_reference())
         material_name = "%s:%s" % (package, name)
     stated = ((shape._shape_properties() or {}).get("physics")) or None
-    physics, sources = _declared(stated, material, material_name, None)
+    finish = await _own_surface_async(ctx, shape, material_name) if surface else None
+    physics, sources = _declared(stated, material, material_name, None, finish)
 
     async def measure():
         return await shape.get_measurements_async(ctx)
@@ -738,7 +845,7 @@ async def resolved_async(ctx, shape):
 
     if kind != "part":
         return None
-    physics, sources, _volume, material, material_name = await _part_async(ctx, shape)
+    physics, sources, _volume, material, material_name = await _part_async(ctx, shape, surface=True)
     unknown = None
     if "mass" not in physics:
         unknown = _no_mass_reason(material, material_name, shape.material_reference())

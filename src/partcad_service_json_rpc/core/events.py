@@ -13,6 +13,7 @@ VS Code extension's behavior is preserved on both backends.
 """
 
 import base64
+import logging
 from typing import Any, Callable, Optional
 
 # Event names (mirror the legacy ?/partcad/<name> notification suffixes).
@@ -51,6 +52,29 @@ INSTALL_FAILED = "installFailed"
 TERMINAL_TEXT = "text"
 TERMINAL_LINE = "line"
 
+# Said with `log.mode` beside "ansi": the structured events a client shows on its
+# own as well as reading the drawing -- the process and action markers, and every
+# record of level WARNING or worse. The VS Code extension writes the drawing into
+# its terminal view and shows what is running, and what went wrong, in banners
+# over the Digital Thread or in notifications; it cannot read either back out of
+# terminal control characters. The rest of the records are in the drawing and
+# are not sent twice.
+EVENTS = "events"
+
+# The kinds of structured event that are progress (see 'logging_remote_server.PC_EVENTS').
+PROGRESS_KINDS = ("process_start", "process_end", "action_start", "action_end")
+
+
+def forwarded_beside_drawing(payload: Any) -> bool:
+    """Whether a `log` event goes to a client that asked for EVENTS beside the drawing."""
+    if not isinstance(payload, dict):
+        return False
+    kind = payload.get("kind")
+    if kind in PROGRESS_KINDS:
+        return True
+    levelno = payload.get("levelno")
+    return kind == "log" and isinstance(levelno, int) and levelno >= logging.WARNING
+
 
 def terminal_params(text: str, as_text: bool) -> dict:
     """The params of the TERMINAL notification carrying ``text``: as it is, or as base64 for an older client."""
@@ -59,15 +83,18 @@ def terminal_params(text: str, as_text: bool) -> dict:
     return {TERMINAL_LINE: base64.b64encode(text.encode("utf-8")).decode("ascii")}
 
 
-def log_mode_result(rendering: bool, as_text: bool) -> dict:
-    """The answer to `log.mode`: whether the connection gets the drawing now, and whether as text.
+def log_mode_result(rendering: bool, as_text: bool, events: bool = False) -> dict:
+    """The answer to `log.mode`: whether the connection gets the drawing now, whether as text, and EVENTS beside it.
 
-    TERMINAL_TEXT is there only when it does, so an answer to a client that did
-    not ask is the one it always got.
+    TERMINAL_TEXT and EVENTS are there only when it does, so an answer to a
+    client that did not ask is the one it always got. (A connection that gets no
+    drawing gets every structured event anyway.)
     """
     result = {"ansi": rendering}
     if rendering and as_text:
         result[TERMINAL_TEXT] = True
+    if rendering and events:
+        result[EVENTS] = True
     return result
 
 

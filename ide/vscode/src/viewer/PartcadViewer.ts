@@ -12,22 +12,14 @@ import { InFlight, isCancellation } from '../common/cancellation';
 import { bytesOf } from '../common/framing';
 import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
+import { activity, ActivitySnapshot, Level, WorkHandle } from '../common/activity';
 import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
 import { WebviewLedger } from './geometryStore';
 import { linkedFile } from './links';
-import {
-    NO_IDENTITY,
-    OPS_COMMANDS,
-    OPS_TABS,
-    OpsRequest,
-    gitIdentity,
-    opsArgs,
-    opsDoing,
-    refusalOf,
-} from './operations';
+import { NO_IDENTITY, OPS_COMMANDS, OPS_TABS, OpsRequest, gitIdentity, opsArgs, refusalOf } from './operations';
 import { detailsBytes, filesAsBytes } from './payloads';
 import { GltfPayload, MSG_CLEAR, MSG_SHOW, ViewerMessage, ViewerNode, glbOf } from './protocol';
 import { SpacenavClient } from './spacenav';
@@ -156,8 +148,6 @@ const EDIT_REQUIREMENT = 'partcad.requirementsEdit';
 interface DrawingRequest {
     extraDetails?: boolean;
     cam?: { machine?: string; settings?: Record<string, string | number | null> } | null;
-    /** What is being asked for, in a few words, for the notification that says it is loading. */
-    what?: string;
 }
 
 /** The tabs that render the object to a file, which is then kept and can be saved. */
@@ -242,6 +232,28 @@ function isQualTestTab(tab: string): boolean {
     return Object.prototype.hasOwnProperty.call(QUAL_TEST_TABS, tab);
 }
 
+/** A message from the panel, as it posts one ('reportMessage' in 'src/webview/banners.ts'), or undefined for anything else. */
+export function readLogMessage(
+    raw: unknown,
+): { level: Level; text: string; title?: string; details?: string[] } | undefined {
+    if (typeof raw !== 'object' || raw === null) {
+        return undefined;
+    }
+    const { level, text, title, details } = raw as Record<string, unknown>;
+    if ((level !== 'error' && level !== 'warning' && level !== 'info') || typeof text !== 'string') {
+        return undefined;
+    }
+    return {
+        level,
+        text,
+        ...(typeof title === 'string' ? { title } : {}),
+        ...(Array.isArray(details) ? { details: details.map(String) } : {}),
+    };
+}
+
+/** How often the panel is sent the model at most, in milliseconds: an action ends and starts hundreds of times a second. */
+const ACTIVITY_POST_MS = 100;
+
 /**
  * The "Digital Thread" editor tab.
  *
@@ -255,6 +267,12 @@ export class PartcadViewer implements vscode.Disposable {
     public static readonly title = 'Digital Thread';
 
     private panel: vscode.WebviewPanel | undefined;
+    /** The work the webview does itself - a model read into the 3D view - as actions of the model, by the webview's id. */
+    private readonly webviewWork = new Map<string, { op: string; target: string; handle: WorkHandle }>();
+    /** Told when the panel comes on screen or goes off it: the notifications follow ('activityNotifications.ts'). */
+    private readonly visibilityListeners = new Set<() => void>();
+    /** The model is posted to the panel at most every ACTIVITY_POST_MS: whether a post is waiting. */
+    private activityTimer: ReturnType<typeof setTimeout> | undefined;
     /**
      * The show on screen, with its geometry decoded - every payload the
      * ArrayBuffer of its binary glTF - so that showing it again, into a panel
@@ -316,7 +334,10 @@ export class PartcadViewer implements vscode.Disposable {
     private readonly inFlight = new InFlight();
 
     constructor(private readonly extensionUri: vscode.Uri) {
+        // What PartCAD is doing, drawn as the panel's banners whenever it changes.
+        const stopActivity = activity.onChange(() => this.postActivitySoon());
         this.disposables.push(
+            { dispose: stopActivity },
             vscode.workspace.onDidChangeConfiguration((event) => {
                 if (event.affectsConfiguration('partcad.spaceMouse')) {
                     this.updateSpaceMouse();
@@ -408,7 +429,7 @@ export class PartcadViewer implements vscode.Disposable {
             object = message.object ? decoded(message.object) : null;
         } catch (error: any) {
             traceError(`Digital Thread: failed to decode the geometry: ${error.message}`);
-            void vscode.window.showErrorMessage(`Digital Thread: failed to decode the geometry: ${error.message}`);
+            activity.error(`Digital Thread: failed to decode the geometry: ${error.message}`);
             return;
         }
 
@@ -773,13 +794,19 @@ export class PartcadViewer implements vscode.Disposable {
      * came to for the CAM tab ('stats').
      *
      * It can take a while - a print made again by its machine, a cut through a
-     * print's infill - so a notification says it is loading until the answer
-     * is in, and an error is said in one too: the panel says it under its
-     * sliders as well, but a notification is what is seen from another tab.
+     * print's infill. What the daemon is doing meanwhile is its Inspect process
+     * and the actions in it, which the activity model shows as banners over the
+     * panel, or as notifications with the panel off screen ('common/activity.ts').
+     * That it failed the panel says as an error of the model's, as for every
+     * action taken in it.
      */
     private async showSection(token: number, section: unknown, drawing: DrawingRequest = {}): Promise<void> {
         const post = (payload: { error?: string; stats?: unknown }) =>
             void this.panel?.webview.postMessage({ type: 'sectionShown', token, ...payload });
+        // The panel that asked: the answer is for it, and if it is gone by the
+        // time the answer comes - closed, or another opened in its place - no
+        // panel holds the request, and this host says what came of it instead.
+        const asking = this.panel;
         const target = this.lastShow;
         if (!target?.package || !target.name) {
             post({ error: 'PartCAD did not say which package this object belongs to.' });
@@ -789,25 +816,16 @@ export class PartcadViewer implements vscode.Disposable {
             if (!(await vscode.commands.getCommands(true)).includes(SHOW_SECTION)) {
                 throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
             }
-            const answer = (await vscode.window.withProgress(
-                {
-                    location: vscode.ProgressLocation.Notification,
-                    title: `PartCAD: ${drawing.what || 'loading'}…`,
-                },
-                () =>
-                    Promise.resolve(
-                        vscode.commands.executeCommand(SHOW_SECTION, {
-                            pkg: target.package,
-                            name: target.name,
-                            kind: target.kind ?? undefined,
-                            section: section ?? null,
-                            // Each only when the panel said: a reshow of a
-                            // section alone is the request it always was.
-                            ...(drawing.extraDetails !== undefined ? { extraDetails: drawing.extraDetails } : {}),
-                            ...(drawing.cam ? { cam: drawing.cam } : {}),
-                        }),
-                    ),
-            )) as { stats?: unknown } | null | undefined;
+            const answer = (await vscode.commands.executeCommand(SHOW_SECTION, {
+                pkg: target.package,
+                name: target.name,
+                kind: target.kind ?? undefined,
+                section: section ?? null,
+                // Each only when the panel said: a reshow of a
+                // section alone is the request it always was.
+                ...(drawing.extraDetails !== undefined ? { extraDetails: drawing.extraDetails } : {}),
+                ...(drawing.cam ? { cam: drawing.cam } : {}),
+            })) as { stats?: unknown } | null | undefined;
             // What a product came to, for the CAM tab; nothing for any other drawing.
             post(answer?.stats !== undefined && answer?.stats !== null ? { stats: answer.stats } : {});
         } catch (error: any) {
@@ -818,20 +836,30 @@ export class PartcadViewer implements vscode.Disposable {
                 post({});
                 return;
             }
+            // Said by the panel, as an error of the model's: the drawing was
+            // asked for there. Gone meanwhile, nobody is left to say it but this
+            // host.
             traceError(`Digital Thread: failed to draw the object again: ${error?.message ?? error}`);
-            void vscode.window.showErrorMessage(`PartCAD could not draw ${target.name}: ${error?.message ?? error}`);
+            if (this.panel === undefined || this.panel !== asking) {
+                activity.error(`${error?.message ?? error}`, { title: `${target.name} was not drawn again` });
+            }
             post({ error: `${error?.message ?? error}` });
         }
     }
 
     /**
      * The CAM tab's Save: write the settings into the part's declaration, and its
-     * product again where it was materialized ('cam.save'). Said in a
-     * notification while it runs, since making a print again is not instant.
+     * product again where it was materialized ('cam.save'). Shown as an action
+     * of the extension's own while it runs ('common/activity.ts'): the daemon logs
+     * no process for it, and making a print again is not instant.
      */
     private async saveCam(token: number, machine: string | undefined, settings: unknown): Promise<void> {
         const post = (payload: { data?: unknown; error?: string }) =>
             void this.panel?.webview.postMessage({ type: 'camSaved', token, ...payload });
+        // The panel that asked: the answer is for it, and if it is gone by the
+        // time the answer comes - closed, or another opened in its place - no
+        // panel holds the request, and this host says what came of it instead.
+        const asking = this.panel;
         const target = this.lastShow;
         if (!target?.package || !target.name) {
             post({ error: 'PartCAD did not say which package this object belongs to.' });
@@ -841,25 +869,23 @@ export class PartcadViewer implements vscode.Disposable {
             if (!(await vscode.commands.getCommands(true)).includes(SAVE_CAM)) {
                 throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
             }
-            const data = await vscode.window.withProgress(
-                {
-                    location: vscode.ProgressLocation.Notification,
-                    title: `PartCAD: saving the settings of ${target.name}…`,
-                },
-                () =>
-                    Promise.resolve(
-                        vscode.commands.executeCommand(SAVE_CAM, {
-                            pkg: target.package,
-                            name: target.name,
-                            machine,
-                            settings,
-                        }),
-                    ),
+            const data = await activity.action('Save settings', `${target.package}:${target.name}`, () =>
+                vscode.commands.executeCommand(SAVE_CAM, {
+                    pkg: target.package,
+                    name: target.name,
+                    machine,
+                    settings,
+                }),
             );
             post({ data });
         } catch (error: any) {
+            // Said by the panel, as an error of the model's: the Save was
+            // pressed there. Gone meanwhile, nobody is left to say it but this
+            // host.
             traceError(`Digital Thread: failed to save the CAM settings: ${error?.message ?? error}`);
-            void vscode.window.showErrorMessage(`PartCAD could not save the settings: ${error?.message ?? error}`);
+            if (this.panel === undefined || this.panel !== asking) {
+                activity.error(`${error?.message ?? error}`, { title: 'The settings were not saved' });
+            }
             post({ error: `${error?.message ?? error}` });
         }
     }
@@ -867,9 +893,9 @@ export class PartcadViewer implements vscode.Disposable {
     /**
      * The Requirements tab's Save or Remove: one requirement written into the
      * object's declaration, or taken out ('pc req add', 'pc req remove'). The
-     * daemon says what it changed, or why it changed nothing, and the tab says
-     * it: a refusal is an answer about the requirement, not a failure of the
-     * extension, so it is not raised as an error notification too.
+     * daemon says what it changed, which the tab says, or why it changed
+     * nothing, which the panel says in a modal banner over the tab and this
+     * host in an error notification, as for every action taken in it that failed.
      */
     private async editRequirement(
         token: number,
@@ -898,12 +924,20 @@ export class PartcadViewer implements vscode.Disposable {
             if (!(await vscode.commands.getCommands(true)).includes(EDIT_REQUIREMENT)) {
                 throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
             }
-            const data = (await vscode.commands.executeCommand(EDIT_REQUIREMENT, {
-                pkg: target.package,
-                name: target.name,
-                kind: target.kind,
-                edit,
-            })) as { changed?: string } | null | undefined;
+            // Said in a notification and a banner while it is written, as every
+            // change asked for in the panel is: the tab's form only waits meanwhile.
+            const removing = (edit as { op?: unknown } | null | undefined)?.op === 'remove';
+            const data = (await activity.action(
+                removing ? 'Remove requirement' : 'Write requirement',
+                `${target.package}:${target.name}`,
+                () =>
+                    vscode.commands.executeCommand(EDIT_REQUIREMENT, {
+                        pkg: target.package,
+                        name: target.name,
+                        kind: target.kind,
+                        edit,
+                    }),
+            )) as { changed?: string } | null | undefined;
             if (!data) {
                 // The daemon answers nothing, having said why in its log, when
                 // the object's package is not loaded: nothing was changed.
@@ -920,9 +954,10 @@ export class PartcadViewer implements vscode.Disposable {
     /**
      * A change asked for on an Operations tab: stage, make a revision, declare,
      * remove or update a dependency. Never cancelled - not by another show, not
-     * by the tab asking again - since it is somebody's change; and said in a
-     * notification while it runs, since a revision runs lint and the tests
-     * first and an update fetches what it moves the pins to.
+     * by the tab asking again - since it is somebody's change. While it runs
+     * the daemon logs a process for it - a revision runs lint and the tests
+     * first, an update fetches what it moves the pins to - which the activity
+     * model shows ('common/activity.ts').
      *
      * A new revision is signed here, with this machine's git identity in the
      * package's repository (see 'operations.ts'). A revision the daemon would
@@ -973,13 +1008,10 @@ export class PartcadViewer implements vscode.Disposable {
                 }
                 args.author = author;
             }
-            const data = await vscode.window.withProgress(
-                {
-                    location: vscode.ProgressLocation.Notification,
-                    title: `PartCAD: ${opsDoing(ops.method, target.kind === 'package' ? target.package : target.name)}…`,
-                },
-                () => Promise.resolve(vscode.commands.executeCommand(asked.command, args)),
-            );
+            // What the daemon does meanwhile is a process of its own - Stage,
+            // Revision with its Lint and Qual actions, AddDep - which the
+            // activity model shows: nothing here says it again.
+            const data = await vscode.commands.executeCommand(asked.command, args);
             // The identity it was made as, which only this side knows: the tab says it.
             post({ data: author && data && typeof data === 'object' ? { ...data, author } : data });
         } catch (error: any) {
@@ -1076,18 +1108,22 @@ export class PartcadViewer implements vscode.Disposable {
             if (name === undefined) {
                 throw new Error(NO_AUTHOR);
             }
+            // Said in a notification and a banner while it is written, as every
+            // change asked for in the panel is: the dialog only waits meanwhile.
             post({
-                data: await vscode.commands.executeCommand(command, {
-                    pkg: target.package,
-                    object: message.object,
-                    kind: message.kind,
-                    thread: message.thread,
-                    answering: message.answering,
-                    ref: message.ref,
-                    text: message.text,
-                    attachments: message.attachments,
-                    name,
-                }),
+                data: await activity.action('Write comment', `${message.object ?? target.package}`, () =>
+                    vscode.commands.executeCommand(command, {
+                        pkg: target.package,
+                        object: message.object,
+                        kind: message.kind,
+                        thread: message.thread,
+                        answering: message.answering,
+                        ref: message.ref,
+                        text: message.text,
+                        attachments: message.attachments,
+                        name,
+                    }),
+                ),
             });
         } catch (error: any) {
             if (isCancellation(error)) {
@@ -1197,9 +1233,9 @@ export class PartcadViewer implements vscode.Disposable {
      */
     private async openSource(file: string): Promise<void> {
         if (!fs.existsSync(file)) {
-            void vscode.window.showWarningMessage(
-                `PartCAD: ${file} is not on this machine (it is where the PartCAD daemon runs), so it cannot be opened here.`,
-            );
+            activity.warning(`${file} is not on this machine (it is where the PartCAD daemon runs).`, {
+                title: 'The file cannot be opened here',
+            });
             return;
         }
         try {
@@ -1228,20 +1264,93 @@ export class PartcadViewer implements vscode.Disposable {
     private async openLinkedFile(directory: string, link: string): Promise<void> {
         const file = linkedFile(directory, link);
         if (file === undefined) {
-            void vscode.window.showWarningMessage(`PartCAD: '${link}' is not a file of this package.`);
+            activity.warning(`'${link}' is not a file of this package.`, { title: 'The link cannot be followed' });
             return;
         }
         if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
-            void vscode.window.showWarningMessage(
-                `PartCAD: ${file} is not on this machine (it is where the PartCAD daemon runs), so it cannot be opened here.`,
-            );
+            activity.warning(`${file} is not on this machine (it is where the PartCAD daemon runs).`, {
+                title: 'The file cannot be opened here',
+            });
             return;
         }
         try {
             await vscode.commands.executeCommand('partcad.inspectSource', { itemPath: file });
         } catch (error: any) {
-            void vscode.window.showErrorMessage(`PartCAD could not open ${file}: ${error?.message ?? error}`);
+            activity.error(`${error?.message ?? error}`, { title: `PartCAD could not open ${file}` });
         }
+    }
+
+    /**
+     * Whether the Digital Thread is on screen: its banners say what PartCAD is
+     * doing, and while they do no notification says it as well.
+     */
+    public get threadVisible(): boolean {
+        return this.panel?.visible === true;
+    }
+
+    /** Be told when the panel comes on screen or goes off it, or is opened or closed; the function returned stops it. */
+    public onVisibilityChange(listener: () => void): () => void {
+        this.visibilityListeners.add(listener);
+        return () => this.visibilityListeners.delete(listener);
+    }
+
+    private visibilityChanged(): void {
+        for (const listener of [...this.visibilityListeners]) {
+            listener();
+        }
+    }
+
+    /** Send the panel the model soon: at most once per ACTIVITY_POST_MS, however often it changes. */
+    private postActivitySoon(): void {
+        this.activityTimer ??= setTimeout(() => {
+            this.activityTimer = undefined;
+            this.postActivity();
+        }, ACTIVITY_POST_MS);
+    }
+
+    /** Send the panel the model now, to draw as its banners. */
+    private postActivity(): void {
+        const snapshot: ActivitySnapshot = activity.snapshot();
+        void this.panel?.webview.postMessage({ type: 'activity', snapshot });
+    }
+
+    /**
+     * How far the webview's own work has got - a model read into the 3D view - as
+     * an action of the model. The same id with another op or target is another
+     * piece of work - a show that superseded the one loading - and replaces it.
+     */
+    private webviewProgress(raw: Record<string, unknown>): void {
+        const id = typeof raw.id === 'string' ? raw.id : undefined;
+        if (id === undefined) {
+            return;
+        }
+        let work = this.webviewWork.get(id);
+        if (raw.done === true) {
+            work?.handle.end();
+            this.webviewWork.delete(id);
+            return;
+        }
+        const op = typeof raw.op === 'string' ? raw.op : 'Work';
+        const target = typeof raw.target === 'string' ? raw.target : '';
+        if (work !== undefined && (work.op !== op || work.target !== target)) {
+            work.handle.end();
+            work = undefined;
+        }
+        if (work === undefined) {
+            work = { op, target, handle: activity.beginAction(op, target) };
+            this.webviewWork.set(id, work);
+        }
+        if (typeof raw.percent === 'number') {
+            work.handle.progress(raw.percent);
+        }
+    }
+
+    /** The webview went, or started again: whatever it was doing itself is over. */
+    private endWebviewWork(): void {
+        for (const work of this.webviewWork.values()) {
+            work.handle.end();
+        }
+        this.webviewWork.clear();
     }
 
     /**
@@ -1280,7 +1389,7 @@ export class PartcadViewer implements vscode.Disposable {
             // finish, whose name is no object's (see 'showDeclaration').
             await vscode.commands.executeCommand(command, { name, pkg, kind }, {}, true);
         } catch (error: any) {
-            void vscode.window.showErrorMessage(`PartCAD could not show ${pkg}:${name}: ${error?.message ?? error}`);
+            activity.error(`${error?.message ?? error}`, { title: `PartCAD could not show ${pkg}:${name}` });
         }
     }
 
@@ -1290,7 +1399,7 @@ export class PartcadViewer implements vscode.Disposable {
             writeChoices(object, choices, (await resolvedStateDir()).path);
         } catch (error: any) {
             traceError(`Digital Thread: failed to save the Build vs Buy choices: ${error?.message ?? error}`);
-            void vscode.window.showErrorMessage(`Could not save the Build vs Buy choices: ${error?.message ?? error}`);
+            activity.error(`${error?.message ?? error}`, { title: 'The Build vs Buy choices were not kept' });
         }
     }
 
@@ -1328,7 +1437,9 @@ export class PartcadViewer implements vscode.Disposable {
     private async saveRendered(tab: string): Promise<void> {
         const kept = this.rendered.get(tab);
         if (kept === undefined || !fs.existsSync(kept.file)) {
-            void vscode.window.showErrorMessage('There is no rendered file to save. Render it again, then save.');
+            activity.error('There is no rendered file to save. Render it again, then save.', {
+                title: 'Nothing was saved',
+            });
             return;
         }
         const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
@@ -1343,10 +1454,10 @@ export class PartcadViewer implements vscode.Disposable {
         }
         try {
             await vscode.workspace.fs.copy(vscode.Uri.file(kept.file), target, { overwrite: true });
-            vscode.window.setStatusBarMessage(`PartCAD: saved ${target.fsPath}`, 5000);
+            activity.info(`Saved ${target.fsPath}`);
         } catch (error: any) {
             traceError(`Digital Thread: failed to save ${target.fsPath}: ${error?.message ?? error}`);
-            void vscode.window.showErrorMessage(`Could not save ${target.fsPath}: ${error?.message ?? error}`);
+            activity.error(`${error?.message ?? error}`, { title: `${target.fsPath} was not saved` });
         }
     }
 
@@ -1441,6 +1552,10 @@ export class PartcadViewer implements vscode.Disposable {
         panel.onDidDispose(() => {
             if (this.panel === panel) {
                 this.panel = undefined;
+                // What it was doing itself is over; and whatever PartCAD does
+                // from now on is said in notifications.
+                this.endWebviewWork();
+                this.visibilityChanged();
                 // Nobody is left to show the answers to.
                 this.inFlight.cancelAll();
                 this.updateSpaceMouse();
@@ -1449,7 +1564,11 @@ export class PartcadViewer implements vscode.Disposable {
                 void this.videoFullscreen(false);
             }
         });
-        panel.onDidChangeViewState(() => this.postSpaceMouseState());
+        panel.onDidChangeViewState(() => {
+            this.postSpaceMouseState();
+            // On screen, its banners say what PartCAD is doing; off it, notifications do.
+            this.visibilityChanged();
+        });
         panel.webview.onDidReceiveMessage(
             (
                 message: Partial<FetchTabRequest> & {
@@ -1467,7 +1586,6 @@ export class PartcadViewer implements vscode.Disposable {
                     on?: boolean;
                     extraDetails?: boolean;
                     cam?: DrawingRequest['cam'];
-                    what?: string;
                     machine?: string;
                     settings?: unknown;
                     edit?: unknown;
@@ -1485,6 +1603,10 @@ export class PartcadViewer implements vscode.Disposable {
                     // posted to the one before it - or to it, before it listened.
                     this.ledger.clear();
                     this.postSpaceMouseState();
+                    // What it was reading into the 3D view is gone with the
+                    // webview before it; what PartCAD is doing is sent afresh.
+                    this.endWebviewWork();
+                    this.postActivity();
                     if (this.lastShow !== undefined) {
                         // The webview finished booting after we had already been
                         // asked to show something (a restored tab, or a show that
@@ -1553,13 +1675,26 @@ export class PartcadViewer implements vscode.Disposable {
                     if (typeof message.text === 'string') {
                         void vscode.env.clipboard
                             .writeText(message.text)
-                            .then(() => vscode.window.setStatusBarMessage('PartCAD: copied for your agent', 3000));
+                            .then(() => activity.info('Copied for your agent'));
+                    }
+                } else if (message.type === 'progress') {
+                    this.webviewProgress(message as unknown as Record<string, unknown>);
+                } else if (message.type === 'message') {
+                    // An action taken in the panel failed or was refused: into
+                    // the model, which shows it here or in a notification.
+                    const said = readLogMessage((message as unknown as { message?: unknown }).message);
+                    if (said !== undefined) {
+                        activity.say(said.level, said.text, { title: said.title, details: said.details });
+                    }
+                } else if (message.type === 'dismissMessage') {
+                    const id = (message as unknown as { id?: unknown }).id;
+                    if (typeof id === 'string') {
+                        activity.dismiss(id);
                     }
                 } else if (message.type === 'showSection') {
                     void this.showSection(message.token ?? 0, message.section, {
                         extraDetails: message.extraDetails,
                         cam: message.cam,
-                        what: message.what,
                     });
                 } else if (message.type === 'saveCam') {
                     void this.saveCam(message.token ?? 0, message.machine, message.settings);
@@ -1581,6 +1716,9 @@ export class PartcadViewer implements vscode.Disposable {
         );
         this.panel = panel;
         this.updateSpaceMouse();
+        // A panel's first show raises no change of its view state: on screen
+        // now, its banners take over from the notifications at once.
+        this.visibilityChanged();
     }
 
     /**
@@ -1826,6 +1964,7 @@ export class PartcadViewer implements vscode.Disposable {
 						</div>
 					</div>
 				</div>
+				<div id="activity-banners" class="activity-banners" aria-live="polite"></div>
 				<script nonce="${nonce}" src="${scriptUri}"></script>
 			</body>
 			</html>`;
@@ -1834,6 +1973,11 @@ export class PartcadViewer implements vscode.Disposable {
     public dispose(): void {
         this.panel?.dispose();
         this.panel = undefined;
+        this.endWebviewWork();
+        if (this.activityTimer !== undefined) {
+            clearTimeout(this.activityTimer);
+            this.activityTimer = undefined;
+        }
         this.inFlight.cancelAll();
         this.forgetRendered();
         if (this.renderDirectory !== undefined) {
