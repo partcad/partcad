@@ -537,6 +537,7 @@ reads it and uses it as the assembly itself, with no intermediate file:
       type: step
       path: <(optional) the source file path, "{assembly name}.step" otherwise>
       precision: <(optional) decimal places each component's placement is rounded to, 5 by default>
+      bodies: <(optional) "whole" (the default) or "parts": see below>
 
 ``pc add assembly step <file>.step`` writes that declaration for an existing
 file.
@@ -555,6 +556,18 @@ A group inside the STEP file becomes a nested assembly, so the tree PartCAD
 shows is the tree the CAD tool exported. Components that are the same geometry
 in several places are recognized as one part placed several times, which is what
 makes the bill of materials come out right.
+
+A component the file draws as several solids is a nested assembly of a part per
+solid, ``<component name>_solid1``, ``<component name>_solid2`` and so on. A
+product with no structure of its own and several solids -- a sensor and its
+bracket, a hanger and its bolts, which many manufacturers' files are -- is one
+part of several bodies, as ``pc import part`` takes it. ``bodies: parts`` reads
+it the way a component of several solids is read: a part per solid, each one
+solid, so that the product is an assembly of parts rather than one part of
+several bodies. A product with anything beside its solids (a face, a shell no
+solid bounds) is left whole by it, so that nothing the file holds is dropped,
+and is judged as the part it is. A file that states a mechanism is read as its
+mechanism says, whatever ``bodies`` says.
 
 Nothing is written into the package: the geometry PartCAD extracts for each
 component is derived data and lives in PartCAD's own internal state directory.
@@ -726,6 +739,7 @@ model -- the elements of a building or a plant -- as an assembly:
   assemblies:
     plant-room:
       type: ifc              # reads plant-room.ifc
+      bodies: <(optional) "whole" (the default) or "parts": see below>
 
 Every element of the file that is a thing of its own - a wall, a beam, a pipe
 segment, a fitting, a valve - is a part, ``<assembly name>/<element name>``,
@@ -738,6 +752,14 @@ and openings, at its own origin - written to PartCAD's internal state directory,
 and the part is an ``ifc`` part read from it (see :ref:`IFC files <ifc-files>`), so
 ``pc info`` of one shows what the file says of the element. Each part declares
 the ports its element has, as the file states them.
+
+An element drawn as several bodies -- a product a manufacturer writes as one
+``IfcBuildingElementProxy`` holding a hanger and the bolts through it -- is one
+part of several solids. With ``bodies: parts`` it is a nested assembly of a part
+per body instead, ``<element name>_solid1`` and on, each the element's file read
+with the ``ifc`` part type's ``body`` parameter and so each one solid. An element
+with anything but solids in it is left whole, and so is one with ports, which
+belong to the element rather than to one of its bodies.
 
 ``pc import assembly plant-room.ifc`` converts the file into the package's own
 objects instead: an ``ifc`` part per element, under ``plant-room/``, each

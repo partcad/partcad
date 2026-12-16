@@ -116,6 +116,7 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             self._generated_dir(),
             precision=self.config.get("precision", 5),
             mechanism=True,
+            bodies=self.config.get("bodies"),
         )
 
     async def handle_tree(self, assembly, root):

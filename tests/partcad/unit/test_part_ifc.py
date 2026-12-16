@@ -1613,6 +1613,105 @@ def test_a_cavity_with_nothing_around_it_is_no_solid(part_ifc):
     assert part_ifc._sewn_solid(shape, _with_looks(part_ifc, shape), 1e-3) is None
 
 
+# ---------------------------------------------------------------------------
+# An element drawn as several bodies: a part of each, when asked ('body',
+# 'bodies: parts')
+# ---------------------------------------------------------------------------
+
+# Two cubes apart, the faces of each a shell of one element: a product a
+# manufacturer draws as two bodies and writes as one element.
+PAIR = [_cube(10), _cube(5, at=(20, 0, 0))]
+
+
+@pytest.mark.cad
+def test_one_body_of_an_element_of_several_is_a_part_of_its_own(part_ifc, tmp_path):
+    path = _faces_file(tmp_path, "pair", PAIR, faceted=False, material="Steel")
+    whole, _, _, _ = part_ifc.read(path)
+    assert part_ifc.bodies_of(whole) == 2
+    first, cmf, _, _ = part_ifc.read(path, body=1)
+    second, _, _, _ = part_ifc.read(path, body="2")
+    for body in (first, second):
+        solids, loose = _solids_and_loose_faces(body)
+        assert len(solids) == 1 and loose == 0
+    assert sorted([_volume(first), _volume(second)]) == pytest.approx([125.0, 1000.0], rel=1e-9)
+    # Each face of the body is what the element is made of, as the whole's are.
+    assert _looks(cmf) == [{"material": "Steel"}]
+    with pytest.raises(ValueError, match="it is 2 bodies, and there is no body 3"):
+        part_ifc.read(path, body=3)
+    with pytest.raises(ValueError, match="'body' is a number from 1, not 'first'"):
+        part_ifc.read(path, body="first")
+    # And the part type says so as the part's failure.
+    assert "there is no body 3" in part_ifc.run({"path": path, "parameters": {"body": 3}})["exception"]
+
+
+@pytest.mark.cad
+def test_what_is_one_body_or_more_than_solids_is_not_taken_apart(part_ifc):
+    assert part_ifc.bodies_of(_shape_of(BOX)) == 1  # faces, no solid
+    shape = _shape_of(PAIR[0] + PAIR[1])
+    made, _ = part_ifc._sewn_solid(shape, _with_looks(part_ifc, shape), 1e-3)
+    assert part_ifc.bodies_of(made) == 2
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+
+    beside = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(beside)
+    builder.Add(beside, made)
+    builder.Add(beside, _shape_of([FLAP]))
+    assert part_ifc.bodies_of(beside) == 1  # a face beside the solids: left whole
+
+
+@pytest.mark.cad
+def test_an_element_of_several_bodies_is_a_part_per_body_when_asked(import_ifc, part_ifc, tmp_path):
+    path = _faces_file(tmp_path, "pair", PAIR, faceted=False)
+    (node,) = import_ifc.read(path, str(tmp_path / "whole"))["root"]["links"]
+    assert node["type"] == "part"
+
+    read = import_ifc.read(path, str(tmp_path / "parts"), bodies="parts")
+    (node,) = read["root"]["links"]
+    assert node["type"] == "assembly"
+    assert [link["name"] for link in node["links"]] == [node["name"] + "_solid1", node["name"] + "_solid2"]
+    assert [link["part_parameters"] for link in node["links"]] == [
+        {"body": {"type": "int", "default": 1}},
+        {"body": {"type": "int", "default": 2}},
+    ]
+    # One file, read for each body, where the element is: at the sub-assembly's place.
+    assert {link["part_file"] for link in node["links"]} == {node["links"][0]["part_file"]}
+    assert all(link["part_type"] == "ifc" for link in node["links"])
+    assert node["links"][1]["part_desc"].endswith("- body 2 of 2")
+    assert read["info"]["IfcElements"] == {"Count": 1, "Classes": {"IfcBuildingElementProxy": 1}}
+
+    # An element that is one body is a part, asked or not.
+    one = _faces_file(tmp_path, "one", [BOX], faceted=False)
+    (node,) = import_ifc.read(one, str(tmp_path / "one"), bodies="parts")["root"]["links"]
+    assert node["type"] == "part"
+    with pytest.raises(ValueError, match="'bodies' is one of whole, parts, not 'each'"):
+        import_ifc.read(path, str(tmp_path / "each"), bodies="each")
+
+
+@pytest.mark.slow
+@pytest.mark.cad
+def test_an_ifc_assembly_that_says_bodies_parts_is_a_part_per_body(tmp_path):
+    folder = tmp_path / "package"
+    folder.mkdir()
+    shutil.copy(_faces_file(tmp_path, "pair", PAIR, faceted=False), folder / "pair.ifc")
+    (folder / "partcad.yaml").write_text(
+        "name: //bodies\nassemblies:\n  pair:\n    type: ifc\n    bodies: parts\n", encoding="utf-8"
+    )
+    ctx = pc.Context(str(folder))
+    assembly = ctx.get_assembly(":pair")
+    asyncio.run(assembly.do_instantiate())
+    (element,) = assembly.children
+    bodies = [child.item for child in element.item.children]
+    assert [part.name for part in bodies] == ["pair/%s_solid1" % element.name, "pair/%s_solid2" % element.name]
+    volumes = []
+    for part in bodies:
+        solidity = asyncio.run(part.get_solidity_async(ctx))
+        assert solidity["solids"] == 1 and not solidity["problems"]
+        volumes.append(solidity["volume"])
+    assert sorted(volumes) == pytest.approx([125.0, 1000.0], rel=1e-6)
+
+
 @pytest.mark.cad
 def test_a_cavity_inside_no_body_leaves_the_faces_as_they_came(part_ifc):
     """A shell facing in beside the body, or larger than it, is inside none: a solid of the body would drop it."""
