@@ -1702,6 +1702,15 @@ def implementation_key(ctx, config: dict) -> Optional[tuple]:
 # it to the two built-in packages.
 BOTH = frozenset({"svg", "dxf"})
 
+# Where an object is looked at from, as a package declares it for a type of
+# BOTH. The export form of such a type takes the object's declared viewpoint
+# from its 'render:' section when no 'export:' layer of its own says one: 'pc
+# export -t svg :box' under 'render: svg: viewport_origin: [0, 0, 100]' is the
+# top view, as it was before there were two verbs ('Shape._render_viewpoint';
+# an owner's decision, review P9). Nothing else of a render crosses: line
+# weights, precision, the fit to a page and the credit stay the picture's.
+VIEWPOINT_KEYS = ("viewport_origin", "viewport_up", "view")
+
 
 def data_verb(format_name) -> Optional[str]:
     """The verb a file handed to a program as the object's data is asked for in: EXPORT for a type that is both, else None.

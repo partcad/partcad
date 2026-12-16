@@ -257,6 +257,13 @@ of the object turned an eighth of a turn. Every ``//builtin/render`` file type
 takes it. Passed that way they layer on top of everything below, package and
 object alike, for that run only.
 
+The export of a projection -- ``pc design export -t svg`` or ``-t dxf``, and
+``pc export`` -- is drawn from the viewpoint an object declares under
+``render:`` when no ``export:`` entry of the package or the object says one:
+an object whose ``render: svg:`` says ``viewport_origin: [0, 0, 100]`` exports
+its top view. Only the viewpoint crosses; the export's line weights, precision
+and everything else are its own.
+
 Two names are not entirely the package's own, and the request has two keys of
 PartCAD's own beside them.
 

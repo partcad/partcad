@@ -2808,6 +2808,13 @@ class Shape(ShapeConfiguration):
                     added.append(requirement)
         if added:
             opts[output.CALLER_REQUIREMENTS_KEY] = added
+        if verb == output.EXPORT and format_name in output.BOTH and not defaults_only:
+            declared = self._render_viewpoint(format_name, project, layers)
+            if declared:
+                # The declared viewpoint as a whole, over the built-in export's
+                # default (the DXF's top view) - never half of each.
+                opts = {key: value for key, value in opts.items() if key not in output.VIEWPOINT_KEYS}
+                opts.update(declared)
         if (
             section in output.SECTIONS
             and implementing is not None
@@ -2831,6 +2838,28 @@ class Shape(ShapeConfiguration):
                     )
             opts[output.OWN_KEYS_KEY] = sorted(written)
         return opts, output_dir
+
+    def _render_viewpoint(self, format_name, project, layers) -> dict:
+        """The viewpoint the object's 'render:' declares for 'format_name', for its export form to take (review P9).
+
+        Empty where an 'export:' layer above the built-in one says a viewpoint of
+        its own - that one is the export's - or where neither the object nor its
+        package declares one under 'render:'. The object's over its package's,
+        key by key, as layers go.
+        """
+        for package, _section_obj, entry in layers:
+            if entry is None or package in output.BUILTIN_PATHS:
+                continue
+            if any(key in entry for key in output.VIEWPOINT_KEYS):
+                return {}
+        declared = {}
+        sources = [project.config_obj] if project is not None else []
+        for config_obj in sources + [self.config]:
+            section_obj = config_obj.get(output.RENDER) if isinstance(config_obj, dict) else None
+            entry = section_obj.get(format_name) if isinstance(section_obj, dict) else None
+            if isinstance(entry, dict):
+                declared.update({key: entry[key] for key in output.VIEWPOINT_KEYS if key in entry})
+        return declared
 
     def output_exclusions(self, ctx, format_name, project=None, options_project=None, verb=None) -> list:
         """The kinds of object a file type is configured to leave out of a run, in the layers that reach it.

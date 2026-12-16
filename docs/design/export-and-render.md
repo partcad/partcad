@@ -219,7 +219,8 @@ simulator is not shipped in the wheel.
 
 **Export** writes the subject as **data for the next tool of its domain**. The test: something reads the file back in
 and goes on working - an `import:` type or another CAD tool, a pre- or post-processor or a solver, a simulator or
-whatever plots its logs. An export takes no viewpoint, no size and no colour map, because nobody is looking.
+whatever plots its logs. An export takes no viewpoint, no size and no colour map, because nobody is looking - a
+projection is drawn from somewhere all the same, and from where its object declares (below, and review P9).
 
 **Render** writes **a view of the subject for a person**: somebody chose where to look from, at which moment, in which
 colours. The test: it takes view options. A render may well be a 3D file - a result drawn as a coloured model, a run
@@ -249,7 +250,12 @@ exact projection - and nothing it writes carries the credit line, a picture incl
 `pc export -t png`, being lax about `-t`, and writes it without the line). What crosses from the old reading is where
 each file goes and which objects are written: a package's `prefix` and `output_dir` under `export:` or `render:`,
 layered as they were, and its `exclude`. Nothing else of a `render:` section does - not `flatten`, not `credit`, not
-the fit to a page. The daemon's `export.part`, `export.assembly` and `export.scene` (the IDE Explorer's "Export to
+the fit to a page - but for one thing, **open for the owner** (review P9, listed in the pull request): the viewpoint
+the object declares there. The export of a projection takes the object's `viewport_origin`, `viewport_up` and `view`
+from its `render:` section when no `export:` layer of its own says one, as a whole and over the built-in export's
+default (the DXF's top view): `pc export -t svg :box` under `render: svg: viewport_origin: [0, 0, 100]` is the top
+view at `pics/box.svg`, as on devel (`Shape._render_viewpoint`, `output.VIEWPOINT_KEYS`); before this, the branch drew
+it from the default corner. Line weights, precision, the page and the credit stay the render's alone. The daemon's `export.part`, `export.assembly` and `export.scene` (the IDE Explorer's "Export to
 SVG") answer the same way.
 
 So **`pc export -t dxf` of a 3D part now carries its hidden edges on a `Hidden` layer of their own** - at f77899a only
@@ -1710,7 +1716,7 @@ Each is a requirement and the scenario that pins it.
 | 23 | Every example is rendered again with the credit line, once, in stage 2, rather than `credit: false` in `examples/partcad.yaml`. | [5.3](#53-rendered-by-partcad) |
 | 24 | A package's render type is handed `credit` and the function that draws it; PartCAD does not stamp the pictures it is handed back. | [5.3](#53-rendered-by-partcad) |
 | 25 | "Every plugin, in full" stops where 11.4 says: no transient analysis is added, and CalculiX's `cfd` is not made to work, by this project. | [11.4](#114-what-all-of-it-does-not-reach) |
-| 26 | 2026-12-15, by the owner: "'pc export' (for DXF and SVG included) must not add any 'rendered by'. Only 'pc render' can if not forbidden explicitly." `pc export` and the daemon's `export.part\|assembly\|scene` write every type as the object's data and none with the credit line; an `svg` or a `dxf` is what `pc design export` writes; where each file goes and which objects are written stay as they were. It replaces 3.1's "the shims keep today's answer for both commands: the render". Ruled in the review that followed: a thing called export never adds the line, so the MCP `export` tool is `pc export` too - `render.inline` with `as_export` - with no `render` flag and no overlays; a render is the `render` tool's. | [3.1](#31-the-verbs), [7.3](#73-the-commands-there-are), [9](#9-the-daemon-and-the-mcp-server), [13](#13-compatibility) |
+| 26 | 2026-12-15, by the owner: "'pc export' (for DXF and SVG included) must not add any 'rendered by'. Only 'pc render' can if not forbidden explicitly." `pc export` and the daemon's `export.part\|assembly\|scene` write every type as the object's data and none with the credit line; an `svg` or a `dxf` is what `pc design export` writes; where each file goes and which objects are written stay as they were. It replaces 3.1's "the shims keep today's answer for both commands: the render". Ruled in the review that followed: a thing called export never adds the line, so the MCP `export` tool is `pc export` too - `render.inline` with `as_export` - with no `render` flag and no overlays; a render is the `render` tool's. **Open for the owner** (review P9): the export form of a projection takes the object's declared viewpoint (`viewport_origin`, `viewport_up`, `view`) from its `render:` section when its own `export:` says none - `pc export -t svg :box` under `render: svg: viewport_origin: [0, 0, 100]` is the top view at `pics/box.svg`, as on devel; line weights and everything else stay the render's. | [3.1](#31-the-verbs), [7.3](#73-the-commands-there-are), [9](#9-the-daemon-and-the-mcp-server), [13](#13-compatibility) |
 
 ## 17. Roadmap
 

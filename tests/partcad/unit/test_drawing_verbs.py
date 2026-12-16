@@ -114,6 +114,31 @@ def test_a_packages_render_tuning_does_not_reach_the_export(ctx):
     assert export.config[output.FLATTEN_KEY] is False and render.config[output.FLATTEN_KEY] is True
 
 
+@pytest.mark.parametrize("name, default", [("svg", None), ("dxf", [0, 0, 100])])
+def test_the_export_takes_the_viewpoint_the_render_declares_when_it_says_none(ctx, name, default):
+    """An owner's decision (review P9): 'pc export -t svg :box' under 'render: svg: viewport_origin: [0, 0, 100]' is
+    the top view, as on devel - the object's declared viewpoint, as a whole, over the built-in export's default; an
+    'export:' viewpoint of the package's own is the export's; nothing else of the render crosses."""
+    bolt = ctx.get_part("//feature_export:bolt")
+    side = {"viewport_origin": [100, 0, 0], "viewport_up": [0, 0, 1], "line_weight": 7, "precision": 3}
+
+    export, _ = bolt.output_getopts(ctx, name, project=_Package({"render": {name: side}}), verb=output.EXPORT)
+    assert export.config["viewport_origin"] == [100, 0, 0] and export.config["viewport_up"] == [0, 0, 1]
+    assert export.config["line_weight"] == 1.0 and export.config.get("precision") != 3
+
+    # Only the origin declared: the built-in's 'viewport_up' does not stay beside it.
+    alone = _Package({"render": {name: {"viewport_origin": [0, -100, 0]}}})
+    export, _ = bolt.output_getopts(ctx, name, project=alone, verb=output.EXPORT)
+    assert export.config["viewport_origin"] == [0, -100, 0] and "viewport_up" not in export.config
+
+    both = _Package({"render": {name: side}, "export": {name: {"viewport_origin": [0, 100, 0]}}})
+    export, _ = bolt.output_getopts(ctx, name, project=both, verb=output.EXPORT)
+    assert export.config["viewport_origin"] == [0, 100, 0] and export.config.get("viewport_up") != [0, 0, 1]
+
+    export, _ = bolt.output_getopts(ctx, name, project=_Package({}), verb=output.EXPORT)
+    assert export.config.get("viewport_origin") == default
+
+
 LAYERED = """\
 name: //layered
 export:
