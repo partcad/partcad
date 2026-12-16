@@ -116,6 +116,13 @@ def test_the_tools_are_the_curated_set_and_the_escape_hatch(tmp_path):
             "info",
             "render",
             "export",
+            "design_export",
+            "design_render",
+            "design_cam",
+            "cae_export",
+            "cae_render",
+            "qual_sim_export",
+            "qual_sim_render",
             "qual_test",
             "qual_add",
             "cae",
@@ -276,11 +283,20 @@ def test_a_list_value_is_written_the_way_a_name_spells_it(tmp_path):
         ("ops_rev_diff", "ops.rev.diff", {"from_state": "v1"}),
         ("ops_deps_list", "ops.deps.list", {}),
         ("ops_used_by", "ops.used_by", {}),
+        ("design_export", "design.export", {"format": "step", "path": "out/"}),
+        ("design_render", "design.render", {}),
+        ("design_cam", "cam.route", {"path": "routes"}),
+        ("cae_export", "cae.export", {"format": "inp", "path": "out"}),
+        ("cae_render", "cae.render", {}),
+        ("qual_sim_export", "qual.sim.export", {"format": "yaml", "path": "out"}),
+        ("qual_sim_render", "qual.sim.render", {}),
     ],
 )
 def test_every_tool_naming_an_object_takes_its_parameter_values(tmp_path, tool, method, arguments):
     """The values reach the daemon as `pc -p` sends them, and the daemon writes them into the name."""
-    answer = rendered("png", PNG) if method == "render.inline" else (lambda params, emit: None)
+    answer = (
+        rendered("png", PNG) if method in ("render.inline", "design.export", "design.render") else (lambda p, e: None)
+    )
     daemon, server = serve(tmp_path, {method: answer})
     call(server, tool, {"object": "box", "params": {"width": 10}, **arguments})
     (request,) = requests(daemon, method)
@@ -1806,3 +1822,289 @@ def test_a_name_beside_that_could_lead_anywhere_else_is_refused_and_nothing_is_w
 
     assert reply["ok"] is False
     assert not (tmp_path / "out").exists() and not (tmp_path / "escaped.bin").exists()
+
+
+# --- One tool per command that writes a file (docs/design/export-and-render.md, section 9) -----------------
+
+
+def exported(stem, name, data, whole=False):
+    """What 'cae.export', 'cae.render', 'qual.sim.export' and 'qual.sim.render' answer: one entry per run."""
+    return lambda params, emit: {
+        "object": "//pkg:bracket",
+        "format": params["format"],
+        "extension": params["format"],
+        "exports": [{"stem": stem, "whole": whole, "files": [{"name": name, "content": data}]}],
+        "failed": [],
+    }
+
+
+def routed(name, data):
+    return lambda params, emit: {
+        "routes": [
+            {
+                "object": "//pkg:panel",
+                "stats": {"passes": 2},
+                "warnings": [],
+                "files": [{"name": name, "content": data}],
+            }
+        ],
+        "failed": [],
+    }
+
+
+# Every path parameter a request could carry to the daemon: none of these tools sends one (specification 20).
+_NO_PATHS = ("path", "output_dir", "filepath")
+
+
+def _sent_no_path(daemon):
+    for method, params in daemon.calls:
+        if method == "context.create":
+            continue
+        assert not any(key in (params or {}) for key in _NO_PATHS), (method, params)
+
+
+def test_design_render_is_pc_design_render_held_to_its_verb_and_sends_only_what_was_given(tmp_path):
+    daemon, server = serve(tmp_path, {"design.render": rendered("png", PNG)})
+    result = call(
+        server, "design_render", {"object": "box", "view": "front", "size": "640x480", "credit": False, "turn": "30"}
+    )
+    assert not result.is_error
+    assert isinstance(result.content[1], ImageContent) and base64.b64decode(result.content[1].data) == PNG
+    (sent,) = requests(daemon, "design.render")
+    assert sent == {
+        "package": None,
+        "object": "box",
+        "format": "png",
+        "verb": "render",
+        "inline": True,
+        "view": "front",
+        "turn": "30",
+        "size": "640x480",
+        "credit": False,
+        "context": "ctx-1",
+    }
+    _sent_no_path(daemon)
+
+
+def test_design_render_falls_back_to_render_inline_as_pc_design_falls_back(tmp_path):
+    daemon, server = serve(tmp_path, {"render.inline": rendered("png", PNG)})
+    assert not call(server, "design_render", {"object": "box"}).is_error
+    assert [method for method, _ in daemon.calls if method != "context.create"] == ["design.render", "render.inline"]
+
+
+def test_a_video_asked_for_without_a_path_says_to_give_one_and_writes_nothing(tmp_path):
+    _, server = serve(tmp_path, {"design.render": rendered("webm", b"\x1aE\xdf\xa3")})
+    result = call(server, "design_render", {"object": "box", "format": "webm"})
+    assert result.is_error
+    reply = body(result)
+    assert "give a 'path' in the workspace" in reply["error"]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_design_export_writes_the_file_and_what_its_type_writes_beside_it(tmp_path):
+    def gltf(params, emit):
+        answer = rendered("gltf", b"{}")(params, emit)
+        answer["beside"] = [{"name": "box.bin", "content": b"\0\1"}]
+        return answer
+
+    daemon, server = serve(tmp_path, {"design.export": gltf})
+    reply = body(call(server, "design_export", {"object": "box", "format": "gltf", "path": "out/"}))
+    assert reply["ok"] is True
+    assert [item["path"] for item in reply["result"]["written"]] == ["out/box.gltf", "out/box.bin"]
+    assert (tmp_path / "out" / "box.bin").read_bytes() == b"\0\1"
+    assert requests(daemon, "design.export")[0]["verb"] == "export"
+    _sent_no_path(daemon)
+
+
+@pytest.mark.parametrize(
+    "tool, arguments",
+    [
+        ("design_export", {"object": "box", "format": "step"}),
+        ("design_render", {"object": "box"}),
+        ("design_cam", {"object": "panel"}),
+        ("cae_export", {"object": "bracket", "format": "inp"}),
+        ("cae_render", {"object": "bracket"}),
+        ("qual_sim_export", {"object": "block", "format": "yaml"}),
+        ("qual_sim_render", {"object": "block"}),
+    ],
+)
+@pytest.mark.parametrize("path", ["/etc", "../out", ".git/out"])
+def test_every_tool_refuses_a_path_outside_the_workspace_and_asks_nothing(tmp_path, tool, arguments, path):
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    daemon, server = serve(workspace)
+    result = call(server, tool, {**arguments, "path": path})
+    assert result.is_error
+    assert daemon.calls == []
+
+
+def test_design_export_refuses_a_name_the_daemon_gives_that_leads_out(tmp_path):
+    def evil(params, emit):
+        answer = rendered("gltf", b"{}")(params, emit)
+        answer["beside"] = [{"name": "../../evil.bin", "content": b"x"}]
+        return answer
+
+    _, server = serve(tmp_path, {"design.export": evil})
+    result = call(server, "design_export", {"object": "box", "format": "gltf", "path": "out/"})
+    assert result.is_error
+    assert not (tmp_path / "out").exists() and not (tmp_path.parent / "evil.bin").exists()
+
+
+def test_design_cam_asks_for_the_route_inline_and_writes_it_into_the_directory(tmp_path):
+    daemon, server = serve(tmp_path, {"cam.route": routed("panel.nc", b"G0 X0\n")})
+    reply = body(call(server, "design_cam", {"object": "panel", "path": "routes", "machine": "router"}))
+    assert reply["ok"] is True
+    assert reply["result"]["routes"] == [
+        {"object": "//pkg:panel", "stats": {"passes": 2}, "warnings": [], "path": "routes/panel.nc", "bytes": 6}
+    ]
+    assert (tmp_path / "routes" / "panel.nc").read_bytes() == b"G0 X0\n"
+    (sent,) = requests(daemon, "cam.route")
+    assert sent["inline"] is True and sent["machine"] == "router"
+    _sent_no_path(daemon)
+
+
+def test_design_cam_refuses_a_route_name_that_is_no_file_name(tmp_path):
+    _, server = serve(tmp_path, {"cam.route": routed("../panel.nc", b"x")})
+    result = call(server, "design_cam", {"object": "panel", "path": "routes"})
+    assert result.is_error and not (tmp_path / "panel.nc").exists()
+
+
+def test_cae_export_sends_what_pc_cae_export_sends_and_writes_as_it_writes(tmp_path):
+    daemon, server = serve(tmp_path, {"cae.export": exported("bracket.fea.loaded", "job.inp", b"*NODE")})
+    reply = body(
+        call(
+            server,
+            "cae_export",
+            {
+                "object": "bracket",
+                "format": "inp",
+                "analyses": ["fea"],
+                "scenario": "loaded",
+                "impl_params": {"mesh_size": 2},
+                "path": "out",
+            },
+        )
+    )
+    assert reply["ok"] is True
+    assert [item["path"] for item in reply["result"]["written"]] == ["out/bracket.fea.loaded.inp"]
+    assert (tmp_path / "out" / "bracket.fea.loaded.inp").read_bytes() == b"*NODE"
+    (sent,) = requests(daemon, "cae.export")
+    assert (sent["analyses"], sent["scenario"], sent["format"]) == (["fea"], "loaded", "inp")
+    assert sent["impl_params"] == {"mesh_size": 2}
+    _sent_no_path(daemon)
+
+
+def test_a_run_s_whole_directory_is_written_under_its_place(tmp_path):
+    _, server = serve(tmp_path, {"cae.export": exported("bracket.fea.loaded", "system/controlDict", b"x", whole=True)})
+    reply = body(call(server, "cae_export", {"object": "bracket", "format": "case", "path": "out"}))
+    assert reply["result"]["written"][0]["path"] == "out/bracket.fea.loaded.case/system/controlDict"
+
+
+def test_cae_export_refuses_a_stem_that_leads_out(tmp_path):
+    _, server = serve(tmp_path, {"cae.export": exported("../../bracket", "job.inp", b"x")})
+    result = call(server, "cae_export", {"object": "bracket", "format": "inp", "path": "out"})
+    assert result.is_error and not (tmp_path / "out").exists()
+
+
+def test_cae_render_without_a_path_shows_each_picture(tmp_path):
+    daemon, server = serve(tmp_path, {"cae.render": exported("bracket.fea.loaded", "render.png", PNG)})
+    result = call(server, "cae_render", {"object": "bracket", "field": "von_mises", "range": "allowable", "step": 2})
+    assert not result.is_error
+    assert isinstance(result.content[1], ImageContent)
+    (sent,) = requests(daemon, "cae.render")
+    assert (sent["field"], sent["range"], sent["step"], sent["format"]) == ("von_mises", "allowable", 2, "png")
+    assert "credit" not in sent and "deformation" not in sent
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_render_with_a_failed_run_is_not_ok(tmp_path):
+    def one_failed(params, emit):
+        answer = exported("bracket.fea.loaded", "render.png", PNG)(params, emit)
+        answer["failed"] = ["//pkg:bracket: FEA 'light'"]
+        return answer
+
+    _, server = serve(tmp_path, {"cae.render": one_failed})
+    result = call(server, "cae_render", {"object": "bracket", "path": "out"})
+    assert result.is_error and body(result)["result"]["failed"] == ["//pkg:bracket: FEA 'light'"]
+    assert (tmp_path / "out" / "bracket.fea.loaded.png").read_bytes() == PNG
+
+
+def test_qual_sim_export_sends_the_kind_as_the_flag_pc_sets_and_the_moment(tmp_path):
+    daemon, server = serve(tmp_path, {"qual.sim.export": exported("block.stays.before", "state.yaml", b"a: 1")})
+    reply = body(
+        call(
+            server,
+            "qual_sim_export",
+            {"object": "block", "format": "yaml", "kind": "scene", "at": "before", "path": "o"},
+        )
+    )
+    assert reply["ok"] is True
+    (sent,) = requests(daemon, "qual.sim.export")
+    assert (sent["scene"], sent["at"]) == (True, "before") and "kind" not in sent
+    _sent_no_path(daemon)
+
+
+def test_qual_sim_render_sends_from_and_to_as_pc_qual_sim_render_does(tmp_path):
+    daemon, server = serve(tmp_path, {"qual.sim.render": exported("block.stays", "render.webm", b"\x1aE")})
+    call(server, "qual_sim_render", {"object": "block", "format": "webm", "start": 0.5, "end": 2.0, "path": "o"})
+    (sent,) = requests(daemon, "qual.sim.render")
+    assert (sent["from"], sent["to"]) == (0.5, 2.0)
+    assert "live" not in sent
+
+
+def test_the_render_tool_takes_credit_as_pc_design_render_no_credit(tmp_path):
+    daemon, server = serve(tmp_path, {"design.render": rendered("png", PNG)})
+    call(server, "render", {"object": "box", "credit": False})
+    assert requests(daemon, "design.render")[0]["credit"] is False
+    call(server, "render", {"object": "box"})
+    assert "credit" not in requests(daemon, "design.render")[1]
+
+
+# The seven, each with the method it sends and the smallest arguments it takes; the daemon answers each with what
+# its method answers.
+SEVEN = [
+    ("design_export", "design.export", {"object": "box", "format": "step", "path": "out/"}, rendered("step", b"x")),
+    ("design_render", "design.render", {"object": "box"}, rendered("png", PNG)),
+    ("design_cam", "cam.route", {"object": "panel", "path": "routes"}, routed("panel.nc", b"G0")),
+    ("cae_export", "cae.export", {"object": "bracket", "format": "inp", "path": "out"}, exported("b.fea.l", "j", b"x")),
+    ("cae_render", "cae.render", {"object": "bracket"}, exported("b.fea.l", "render.png", PNG)),
+    (
+        "qual_sim_export",
+        "qual.sim.export",
+        {"object": "block", "format": "yaml", "path": "o"},
+        exported("s", "y", b"a"),
+    ),
+    ("qual_sim_render", "qual.sim.render", {"object": "block"}, exported("block.stays", "render.png", PNG)),
+]
+
+
+@pytest.mark.parametrize("tool, method, arguments, answer", SEVEN, ids=[tool for tool, *_ in SEVEN])
+def test_bytes_cross_and_paths_do_not_for_every_one_of_the_seven(tmp_path, tool, method, arguments, answer):
+    """Specification 20: no request names a path on the daemon's machine, and what comes back is bytes - written here
+    under a path of the workspace, or shown."""
+    daemon, server = serve(tmp_path, {method: answer})
+    result = call(server, tool, arguments)
+    assert not result.is_error, body(result)
+    _sent_no_path(daemon)
+    (sent,) = requests(daemon, method)
+    if method in ("design.export", "design.render", "cam.route"):
+        # Asked to send the file back rather than to write it on its own machine.
+        assert sent["inline"] is True
+    reply = body(result)
+    # Nothing of the daemon's file system in the answer: where a file went is relative to the workspace.
+    for item in reply["result"].get("written") or reply["result"].get("routes") or []:
+        assert not os.path.isabs(item["path"])
+
+
+@pytest.mark.parametrize("tool, method, arguments, answer", SEVEN, ids=[tool for tool, *_ in SEVEN])
+def test_a_failure_of_any_of_the_seven_is_a_result_with_the_daemon_s_log(tmp_path, tool, method, arguments, answer):
+    def refusing(params, emit):
+        emit("log", log(20, "Loading //pkg"))
+        raise DaemonError({"code": -32002, "message": "Part //pkg:nope is not found"})
+
+    _, server = serve(tmp_path, {method: refusing})
+    result = call(server, tool, arguments)
+    assert result.is_error
+    reply = body(result)
+    assert reply["error"] == "Part //pkg:nope is not found" and reply["log"] == ["INFO: Loading //pkg"]
+    assert not (tmp_path / "out").exists() and not (tmp_path / "routes").exists()

@@ -8398,6 +8398,13 @@ def cam_route(session, params):
     its name with the extension of the format it is kept in. With no
     ``object`` it is every part of the package whose geometry is what its
     manufacturing makes (``part_config_manufacturing.implied_type``).
+
+    ``inline`` hands each route back rather than writing it here: written into
+    a directory PartCAD holds and removes, read back through it, and answered
+    as ``files`` (``name`` and bytes) in place of ``filepath`` - no path on this
+    machine goes out (specification 20). It is what the MCP ``design_cam`` tool
+    asks; ``output_dir`` and ``materialize``, which write here, are refused
+    beside it.
     """
     import asyncio
 
@@ -8405,6 +8412,18 @@ def cam_route(session, params):
     if ctx is None:
         return None
     pc = session.partcad
+    inline = params.get("inline")
+    if inline is not None:
+        try:
+            inline = pc.output.as_flag(inline, "inline")
+        except ValueError as e:
+            raise JsonRpcError(INVALID_PARAMS, str(e)) from e
+    if inline and (params.get("output_dir") or params.get("materialize")):
+        raise JsonRpcError(
+            INVALID_PARAMS,
+            "'inline' hands the routes back; '%s' writes on the daemon's machine: ask for one or the other"
+            % ("output_dir" if params.get("output_dir") else "materialize"),
+        )
 
     selected, object_name, recursive = _request(params)
     package = ctx.resolve_package_path(selected)
@@ -8440,25 +8459,34 @@ def cam_route(session, params):
             return {"routes": [], "failed": [object_name]}
         packages = [target for target, _, _ in targets]
 
-    with pc.logging.Process("CAM", package):
-        results, failures = asyncio.run(
-            _route_packages_async(
-                pc,
-                ctx,
-                packages,
-                object_name,
-                kind=_routed_kind(params),
-                implementation=params.get("implementation") or None,
-                machine=machine,
-                output_dir=params.get("output_dir") or None,
-                quiet_misses=bool(recursive and object_name),
-                materialize=bool(params.get("materialize")),
+    staging = pc.records.make_staging("partcad-cam-") if inline else None
+    try:
+        with pc.logging.Process("CAM", package):
+            results, failures = asyncio.run(
+                _route_packages_async(
+                    pc,
+                    ctx,
+                    packages,
+                    object_name,
+                    kind=_routed_kind(params),
+                    implementation=params.get("implementation") or None,
+                    machine=machine,
+                    output_dir=staging or params.get("output_dir") or None,
+                    quiet_misses=bool(recursive and object_name),
+                    materialize=bool(params.get("materialize")),
+                )
             )
-        )
+        if inline:
+            budget = _export_budget(ctx)
+            results = [_route_handed_back(pc, result, failures, budget) for result in results]
+            results = [result for result in results if result is not None]
+    finally:
+        if staging is not None:
+            pc.records.remove_staging(staging)
 
     if not params.get("json"):
         for result in results:
-            if result.get("filepath"):
+            if result.get("filepath") or result.get("files"):
                 pc.logging.info(pc.cam.route_report(result["object"], result))
             if result.get("written"):
                 pc.logging.info("Materialized %s into %s" % (result["object"], result["written"]))
@@ -8487,6 +8515,23 @@ def cam_route(session, params):
         "routes": results,
         "failed": sorted(name for name, _ in failures),
     }
+
+
+def _route_handed_back(pc, result, failures, budget):
+    """A route written into the held staging directory, as an inline answer hands it back: its file's name and bytes,
+    and no path; None, and a failure said, where nothing was written there or it is more than 'budget' hands out."""
+    path = result.pop("filepath", None)
+    result.pop("written", None)
+    content = pc.records.read_written(path, limit=budget.limit) if path else None
+    if content is None:
+        pc.logging.error(
+            "%s: no route was handed back: none was written, or it is more than one request may hand out (%s: %s)"
+            % (result.get("object"), _size_text(budget.limit), budget.whose)
+        )
+        failures.append((result.get("object"), None))
+        return None
+    result["files"] = [{"name": os.path.basename(path), "content": content}]
+    return result
 
 
 # The kinds of object a machine cuts: a sketch is a profile, a part a solid.
@@ -10448,6 +10493,247 @@ def render_formats(session, params):
         config = config if isinstance(config, dict) else {}
         formats.append({"name": name, "desc": config.get("desc"), "extension": config.get("extension") or name})
     return {"package": project.name, "formats": formats}
+
+
+# The subjects 'output.formats' answers for, by the commands that write them.
+FORMATS_SUBJECTS = ("design", "cae", "simulation", "cam")
+
+
+def output_formats(session, params):
+    """Every file type the context can write for a subject, from declarations, building nothing (section 9).
+
+    What "Save to ..." lists, and what an agent asks before it names a type:
+    each entry is a file type - ``name``; ``type``, what a command's ``-t``
+    takes for it (the name, or ``<package>:<name>`` where the subject's own
+    layers do not reach it); ``nickname`` and ``desc`` where it says them;
+    ``package``, who declares it; ``verb``, ``export`` or ``render`` (``cam`` for
+    a route); ``extension``; and ``reads``, the option groups it reads - and
+    fields outside a whole group - or null for a type that says nothing and
+    reads whatever it is handed.
+
+    ``subject`` is ``design`` (the default: ``pc design export|render``),
+    ``cae`` (``pc cae export|render``: ``object`` and its ``analyses``,
+    ``scenario`` and ``implementation``, resolved as those commands resolve
+    them - who runs each scenario, and so what it keeps), ``simulation`` (``pc
+    qual sim export|render``: ``object``, ``filter``, ``plugin``) or ``cam``
+    (``pc design cam``). ``verb`` keeps only the types of one verb. Nothing is
+    built, run or read beyond the declarations of the packages this context
+    has loaded - so a package it has not loaded is not listed, and a typed
+    ``<package>:<type>`` still reaches it. ``render.formats``, which answers
+    for one package's ``render:`` section, stays as it is.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+    subject = params.get("subject") or "design"
+    if subject not in FORMATS_SUBJECTS:
+        raise JsonRpcError(INVALID_PARAMS, "'subject' is one of %s, not %r" % (", ".join(FORMATS_SUBJECTS), subject))
+    verb = params.get("verb")
+    if verb is not None and verb not in (pc.output.EXPORT, pc.output.RENDER, pc.output.CAM):
+        raise JsonRpcError(INVALID_PARAMS, "'verb' is 'export' or 'render', not %r" % (verb,))
+    listed = _FormatList(pc)
+    if subject == "cae":
+        _cae_formats(ctx, pc, params, listed)
+    elif subject == "simulation":
+        _simulation_formats(ctx, pc, params, listed)
+    else:
+        # The package whose own types reach the subject by their names: the
+        # object's, which is one of its layers, or the package asked about.
+        own = ctx.resolve_package_path(params.get("package") or ".")
+        declared_by_object = {}
+        if params.get("object"):
+            # Named, so it has to be there: its declaration is read, never built.
+            resolved = _resolve_object(ctx, pc, params)
+            if resolved is None:
+                return None
+            own = resolved[0]
+            kind = _kind_of(ctx, own, resolved[1], params.get("kind"))
+            if kind is None:
+                raise JsonRpcError(USAGE_ERROR, "%s is not found" % _qualified(own, resolved[1]))
+            # The object's own sections are a layer too (review M1): a type
+            # declared there alone is reached by its name, for this object.
+            config = ctx.get_project(own).object_config(kind, resolved[1])
+            declared_by_object = config if isinstance(config, dict) else {}
+        sections = (pc.output.CAM,) if subject == "cam" else (pc.output.EXPORT, pc.output.RENDER)
+        for section in sections:
+            _section_formats(ctx, pc, section, section, listed, own, declared_by_object.get(section))
+    formats = [entry for entry in listed.entries if verb is None or entry["verb"] == verb]
+    return {"subject": subject, "formats": formats}
+
+
+class _FormatList:
+    """The entries 'output.formats' answers, each type once by who declares it and in which verb."""
+
+    def __init__(self, pc):
+        self.pc = pc
+        self.entries = []
+        self.seen = set()
+
+    def reads(self, declared):
+        """A 'reads:' as the groups it reads whole and the fields outside them; None for one that says nothing."""
+        fields = self.pc.output.option_reads(declared)
+        if fields is None:
+            return None
+        groups = [group for group, members in self.pc.output.OPTION_GROUPS.items() if set(members) <= fields]
+        covered = {field for group in groups for field in self.pc.output.OPTION_GROUPS[group]}
+        return groups + sorted(fields - covered)
+
+    def add(self, name, package, verb, declaration=None, own=True, reads=False, **extra):
+        name = str(name)
+        key = (package, verb, name)
+        if key in self.seen:
+            return
+        self.seen.add(key)
+        declaration = declaration if isinstance(declaration, dict) else {}
+        nickname = declaration.get(self.pc.output.NICKNAME_KEY)
+        desc = declaration.get("desc")
+        entry = {
+            "name": name,
+            "type": name if own or not package else "%s:%s" % (package, name),
+            "nickname": nickname if isinstance(nickname, str) else None,
+            "desc": desc if isinstance(desc, str) else None,
+            "package": package,
+            "verb": verb,
+            "extension": str(declaration.get("extension") or name),
+            "reads": self.reads(declaration.get(self.pc.output.READS_KEY)) if reads is False else reads,
+        }
+        entry.update(extra)
+        self.entries.append(entry)
+
+
+def _loaded_projects(ctx):
+    """The packages this context has loaded, by name: what it declares, without loading any more."""
+    return [project for _, project in sorted(ctx.projects.items()) if project is not None]
+
+
+def _section_formats(ctx, pc, section, verb, listed, own=None, by_object=None):
+    """The types of a design's 'section' (or 'cam:'): the built-in ones, the object's own ('by_object'), then every
+    loaded package's own - those of 'own', the subject's package, by their names - and the drawing's."""
+    builtin = pc.output.BUILTIN_PACKAGES.get(section)
+    for name, declaration in sorted(pc.output.builtin_formats(ctx, section).items()):
+        listed.add(name, builtin, verb, declaration)
+    if isinstance(by_object, dict):
+        for name in pc.output.format_names(by_object):
+            declaration = by_object.get(name)
+            if isinstance(declaration, dict) and declaration.get("package"):
+                # A type of the object's that names another package's script:
+                # what that package declares of it is its base (review M5).
+                named = ctx.get_project(declaration["package"])
+                base = (named.config_obj.get(section) or {}).get(name) if named is not None else None
+                if isinstance(base, dict):
+                    declaration = {**base, **declaration}
+            listed.add(name, own, verb, declaration)
+    if section == pc.output.RENDER:
+        # PartCAD's own drawing sheet, reached by its package's name whatever
+        # the subject declares ('//builtin/draft:pdf').
+        draft = ctx.get_project(pc.output.BUILTIN_DRAFT_PACKAGE)
+        declared = draft.config_obj.get(section) if draft is not None else None
+        for name in pc.output.format_names(declared if isinstance(declared, dict) else {}):
+            listed.add(name, draft.name, verb, declared.get(name), own=False)
+    for project in _loaded_projects(ctx):
+        if project.name in pc.output.BUILTIN_PATHS:
+            continue
+        declared = project.config_obj.get(section) if isinstance(project.config_obj, dict) else None
+        if not isinstance(declared, dict):
+            continue
+        for name in pc.output.format_names(declared):
+            listed.add(name, project.name, verb, declared.get(name), own=project.name == own)
+
+
+def _record_formats(ctx, pc, domain, shape, declaration, impl_project, impl_name, analysis, listed):
+    """The types a record of 'domain' is written as: each verb's, from the layers that reach it, then every loaded
+    package's '<domain>: <verb>:' (reached by '<package>:<type>')."""
+    from partcad import record_render
+
+    builtin = record_render.builtin(ctx)
+    for verb in (record_render.EXPORT, record_render.RENDER):
+        own = record_render.formats(
+            ctx,
+            domain,
+            shape=shape,
+            declaration=declaration,
+            impl_project=impl_project,
+            impl_name=impl_name,
+            analysis=analysis,
+            verb=verb,
+        )
+        for name in own:
+            # Described by the first layer that declares it, bottom up.
+            found, owner = None, None
+            for project in (builtin, impl_project, ctx.get_project(shape.project_name) if shape else None):
+                section = record_render.section(getattr(project, "config_obj", None), domain, verb)
+                if name in section:
+                    found, owner = section.get(name), project.name
+                    break
+            if owner is None:
+                owner = getattr(impl_project, "name", None) or (shape.project_name if shape else None)
+            listed.add(name, owner, verb, found)
+        for project in _loaded_projects(ctx):
+            section = record_render.section(project.config_obj, domain, verb)
+            for name in pc.output.format_names(section):
+                if name not in own:
+                    listed.add(name, project.name, verb, section.get(name), own=False)
+
+
+def _cae_formats(ctx, pc, params, listed):
+    """'output.formats' of an analysis: what each scenario's implementation keeps, what PartCAD writes from a result,
+    and the record's render and export types."""
+    found = _cae_runs(ctx, pc, params, doing="list")
+    if found is None:
+        return
+    _package, _object_name, _path, shape, _named, runs = found
+    for analysis, scenario, _impl_params, _named_run, project, format_name in runs:
+        declared = pc.records.declaration(project, format_name, pc.output.CAE)
+        for kind, kept in sorted(pc.records.kept_declared(declared).items()):
+            listed.add(
+                kind, project.name, pc.output.EXPORT, kept if isinstance(kept, dict) else None, reads=[], kept=True
+            )
+        for kind in WRITTEN_FROM_RESULT:
+            # Written by PartCAD from the result, for whichever implementation hands one over.
+            listed.add(kind, None, pc.output.EXPORT, {"desc": "Written by PartCAD from the run's result"}, reads=[])
+        _record_formats(ctx, pc, pc.output.CAE, shape, scenario.config, project, format_name, analysis, listed)
+
+
+def _simulation_formats(ctx, pc, params, listed):
+    """'output.formats' of a simulation: the states every run has, what each plugin keeps, and the record's types."""
+    from partcad import simulation as pc_simulation
+    from partcad_utils import simulation_state
+
+    _, named, _ = _request(params)
+    if not named:
+        raise JsonRpcError(USAGE_ERROR, "Name the object whose simulation's file types to list")
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return
+    package, object_name = resolved
+    project = ctx.get_project(package)
+    kind = _kind_of(ctx, package, object_name, params.get("kind"), _SIMULATED) or "part"
+    shape = {"assembly": project.get_assembly, "scene": project.get_scene}.get(kind, project.get_part)(object_name)
+    if shape is None:
+        raise JsonRpcError(USAGE_ERROR, "%s is not found" % _qualified(package, object_name))
+    for state in simulation_state.FORMATS:
+        listed.add(state, None, pc.output.EXPORT, {"desc": "The state a run started from or ended at"}, reads=["at"])
+    for declaration in pc_simulation.of_shape(shape):
+        if params.get("filter") and not declaration.name.startswith(params["filter"]):
+            continue
+        try:
+            impl = pc_simulation.plugin_of(ctx, shape, declaration, params.get("plugin") or None)
+        except Exception as e:  # pylint: disable=broad-except
+            raise JsonRpcError(USAGE_ERROR, "%s: %s" % (declaration.name, e))
+        declared = pc.records.declaration(impl.project, impl.format_name, pc.output.SIMULATE)
+        for kept_kind, kept in sorted(pc.records.kept_declared(declared).items()):
+            listed.add(
+                kept_kind,
+                impl.project.name,
+                pc.output.EXPORT,
+                kept if isinstance(kept, dict) else None,
+                reads=[],
+                kept=True,
+            )
+        _record_formats(
+            ctx, pc, pc.output.SIMULATE, shape, declaration.config, impl.project, impl.format_name, None, listed
+        )
 
 
 def render_readme(session, params):

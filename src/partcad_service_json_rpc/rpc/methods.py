@@ -152,6 +152,7 @@ _OPERATIONS = {
     # and save it where the user says rather than into the package.
     "render.inline": operations.render_inline,
     "render.formats": operations.render_formats,
+    "output.formats": operations.output_formats,
     # The package document 'pc design render' leaves, returned rather than written:
     # the IDE's Contents tab of a package.
     "render.readme": operations.render_readme,

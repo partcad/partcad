@@ -1389,6 +1389,22 @@ Method names mirror the commands, as the registry says they do:
   `pc design` falls back to `render.objects`, so each is held to its verb; `export` takes `render` for a picture, a
   video or a document written to a file, and writes the files a type writes beside its own (`beside`), each name held
   to `partcad_utils.exported_names` and to the workspace.
+- Built in stage 8 (part A): `output.formats` is registered. `subject` is `design` (the default), `cae`, `simulation`
+  or `cam`, each with the parameters of the command that writes it, resolved as that command resolves them and
+  never run; `verb` keeps one verb's. Each entry is a type's `name`, `type` (what `-t` takes: the name, or
+  `<package>:<name>` where the subject's own layers do not reach it), `nickname`, `desc`, `package`, `verb`,
+  `extension` and `reads` - the option groups it reads whole and the fields outside them, or null for a type that
+  says nothing. The packages listed are the built-in ones and those the context has loaded: a package it has not
+  loaded is not fetched to be listed, and a typed `<package>:<type>` still reaches it. The subject's layers are
+  devel's (review M1): the built-in package's types, the object's package's and - for a named object - the object's
+  own section's are listed by name; PartCAD's drawing sheet as `//builtin/draft:<type>`; any other package's as
+  `<package>:<type>`, or reached with `-e`, under the verb it declares the type in. `cam.route` takes `inline`,
+  which writes each route into a directory PartCAD holds and answers it as `files`, a name and its bytes, in place of
+  `filepath`. The MCP server's seven tools are built: each sends its command's method and parameters with the files
+  sent back (`inline` on `design.*` and `cam.route`; the record methods never take a path), writes them under a
+  `path` held to the workspace by the names `pc` writes them under, or - with no `path` - shows a PNG or a JPEG as
+  the image and an SVG as text and asks for a path for anything else. A path is checked before anything is asked of
+  the daemon. `render` gains `credit`; it and `export` are described as what they are and kept for a release.
 
 ## 10. The Digital Thread
 
@@ -1773,7 +1789,7 @@ Each stage starts when the review of the one before it says so.
 | Below its floor a result's legend was cut or overlapped, silently: the last row cut by the edge and the colour bar gone at 300x300, no verdict drawn at 200x200, the credit line across the bar (400x420) or over the red verdict (300x320, 240x260), the title broken mid-word; and the sheet of a run gave its two pictures what its text left (found in the review of stage 4) | `src/partcad/builtin/render/legend.py`, `render_result.py`, `render_run.py`, `src/partcad/wrappers/credit.py`; this record, 5.1 and 5.2 | 4 |
 | Text the stroke font lacks - an accented letter, the micro sign, plus-minus, the degree, a superscript, CJK, an emoji - was drawn as boxes with nothing said, and so were a tab, a bell, an escape and a NUL (found in the review of stage 4) | `src/partcad/wrappers/stroke_text.py`, `src/partcad/builtin/render/legend.py` | 4 |
 | The export size budget held an export and nothing else a method hands out: with `PC_EXPORT_MAX_SIZE=1000`, `pc cae export -t inp` was refused while `pc cae render -t glb` handed out 164412 bytes and `pc qual sim render -t webm` 9428, and `render.inline` and the pictures of `qual.simulate` read whatever was there (found in the review of stage 4). One budget for everything a method hands out, asked of the file system before anything is read; the model a result is drawn from is copied to the renderer, not read into the daemon's memory | `src/partcad_service_json_rpc/core/operations.py` (`_render_answer`, `render_inline`, `_inline_file`), `src/partcad_utils/user_config.py`, `docs/source/cli.rst` | 4 |
-| The MCP server's `render` tool has no `credit` parameter, so an agent cannot ask it for a picture without the line - which is what anything that measures a picture asks for (found in the review of stage 2) | `src/partcad_client/mcp_server` | 8 |
+| The MCP server's `render` tool has no `credit` parameter, so an agent cannot ask it for a picture without the line - which is what anything that measures a picture asks for (found in the review of stage 2). Built in stage 8 part A: `render` and `design_render` take `credit` | `src/partcad_client/mcp_server` | 8 |
 | What stage 6 cost the cache was unsaid: every key of an analysis, a simulation and a design export or render covers the wrappers' digest, which stage 6 changed, so every one of them moved once (found in the review of stage 6, L11) | this record, 3.2 | 6 |
 | The key words of stage 6 - `result:` on a `cae:` type (`result: values`), a limit's `bound`, and what a VTU's field data says - are new; nothing was renamed or given a new meaning, and the one parameter whose meaning changed, `scale_to_allowable`, changed only for an implementation that says `result: values` (review of stage 6, Y5) | this record, 3.2; `docs/source/config_output.rst` | 6 |
 | A key read from two threads at once was a key of something else: `CacheHash.get()` hashed the files the key depends on and then marked it used, with no lock, so a request drawing an assembly's files and a pool thread building a part made of that assembly, both asking for the key of a part it holds, hashed every file twice - "Hash update after being used" from `pc render` in `examples/produce_assembly_assy`, two runs in three with an empty cache, on devel's code as on this branch (found in the review of stage 7, finding 8; review M7) | `src/partcad/cache_hash.py` | 7 |

@@ -234,6 +234,86 @@ WithInterfaceNames = Annotated[
     Field(description="Write the name of every interface with_interfaces draws; false draws the boundaries alone."),
 ]
 
+# The options of a picture, a drawing or a video, by the group 'pc design render', 'pc cae render' and 'pc qual sim
+# render' offer them in ('output.OPTION_GROUPS'), under the parameter names those commands send. Each is sent only
+# when given, as the commands send them, so that a file type's own value holds where an agent says nothing.
+View = Annotated[Optional[str], Field(description="A named view - 'iso', 'front', 'top', 'right', ... - as '--view'.")]
+ViewportOrigin = Annotated[
+    Optional[str], Field(description="Where the camera stands, 'x,y,z' in millimetres ('--viewport-origin').")
+]
+ViewportUp = Annotated[Optional[str], Field(description="Which way is up in the picture, 'x,y,z' ('--viewport-up').")]
+Turn = Annotated[
+    Optional[str], Field(description="Degrees the object is turned about the up axis before it is drawn ('--turn').")
+]
+CutSection = Annotated[
+    Optional[str],
+    Field(description="A cross-section to cut the object with before it is drawn, as '--section' takes it."),
+]
+Style = Annotated[Optional[str], Field(description="How the geometry is drawn: a style of the file type ('--style').")]
+Background = Annotated[Optional[str], Field(description="The background colour, '#RRGGBB' ('--background').")]
+Size = Annotated[Optional[str], Field(description="The picture's size, 'WIDTHxHEIGHT' in pixels ('--size').")]
+Quality = Annotated[
+    Optional[int], Field(description="The quality of a JPEG or a video, 1 to 100 ('--quality').", ge=1, le=100)
+]
+Credit = Annotated[
+    Optional[bool],
+    Field(
+        description="False draws no 'Rendered by PartCAD' line: what anything that measures a picture asks for "
+        "('--no-credit'). Drawn where the file type draws it when left out."
+    ),
+]
+Reproducible = Annotated[
+    Optional[bool],
+    Field(description="Draw it the same on every machine, the slower way where there are two ('--reproducible')."),
+]
+Fps = Annotated[Optional[float], Field(description="Frames a second of a video ('--fps').", gt=0)]
+Duration = Annotated[Optional[float], Field(description="How many seconds long a video is ('--duration').", gt=0)]
+Preset = Annotated[Optional[str], Field(description="How hard the encoder works on a video, as '--preset' takes it.")]
+ResultField = Annotated[
+    Optional[str], Field(description="Which field of the result is coloured: 'von_mises', ... ('--field').")
+]
+ResultRange = Annotated[
+    Optional[str],
+    Field(description="The range the colours span: 'auto', 'allowable' or 'LOW:HIGH' ('--range')."),
+]
+Deformation = Annotated[
+    Optional[float], Field(description="How many times its displacement the part is drawn moved ('--deformation').")
+]
+Legend = Annotated[Optional[bool], Field(description="False draws the picture without its legend ('--no-legend').")]
+ResultStep = Annotated[
+    Optional[int], Field(description="Which step or mode of the result is drawn, by its number ('--step').")
+]
+At = Annotated[
+    Optional[str], Field(description="Which moment of the run: 'before', 'after', or a time in seconds ('--at').")
+]
+FromTime = Annotated[Optional[float], Field(description="Where a video of the run starts, in seconds ('--from').")]
+ToTime = Annotated[Optional[float], Field(description="Where a video of the run ends, in seconds ('--to').")]
+OptionsPackage = Annotated[
+    Optional[str],
+    Field(
+        description="'-e': a package whose section is a layer of the file type, above the built-in one and under the "
+        "object's package and the object - it tunes the type, and gives it a script where they give none, such as a "
+        "drawing package. One that declares no such type is refused, by name."
+    ),
+]
+SomeAnalyses = Annotated[
+    Optional[List[Analysis]],
+    Field(description="The analyses, as '--fea', '--dynamic', ...: every one the part declares when left out."),
+]
+OutPath = Annotated[
+    Optional[str],
+    Field(
+        description="Where to write, relative to the workspace: a directory, created if need be, that the files "
+        "are written into under the names 'pc' gives them. Left out, a picture (png, jpeg) comes back inline and an "
+        "SVG as text, and nothing is written; any other file needs a path."
+    ),
+]
+
+
+def _given(**values) -> dict:
+    """The options an agent gave, as a command sends them: only the ones it said something with."""
+    return {key: value for key, value in values.items() if value is not None}
+
 
 def instructions(bridge: Bridge, scope: PathScope) -> str:
     return (
@@ -460,7 +540,10 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         package: PackageName = None,
         options_package: Annotated[
             Optional[str],
-            Field(description="A package whose 'render:' section implements the file type, such as a drawing style."),
+            Field(
+                description="'-e': a package whose 'render:' section is a layer of the file type, under the object's "
+                "package and the object - it tunes the type, and gives it a script where they give none."
+            ),
         ] = None,
         params: Parameters = None,
         with_ports: WithPorts = False,
@@ -479,15 +562,19 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
                 "'pc design render --no-visuals'."
             ),
         ] = True,
+        credit: Credit = None,
     ) -> CallToolResult:
         """Render one part, assembly, scene or sketch and return the picture.
 
-        `pc design render`, returned instead of written. The first render of an object builds it, which can take minutes.
-        Ports, interfaces and callouts are drawn only when asked for.
+        `pc design render` of one object, returned instead of written: what design_render does without a path,
+        kept as it is for a release. The first render of an object builds it, which can take minutes. Ports,
+        interfaces and callouts are drawn only when asked for.
         """
         request = {"package": package, "object": object, "format": format, **_kind(kind)}
         if not visuals:
             request["visuals"] = False
+        if credit is not None:
+            request["credit"] = credit
         if options_package:
             request["options_package"] = options_package
         if params:
@@ -534,7 +621,10 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         package: PackageName = None,
         options_package: Annotated[
             Optional[str],
-            Field(description="A package whose 'export:' or 'render:' section implements the file type."),
+            Field(
+                description="'-e': a package whose 'export:' or 'render:' section is a layer of the file type, under "
+                "the object's package and the object - it tunes the type, and gives it a script where they give none."
+            ),
         ] = None,
         params: Parameters = None,
         compound: Annotated[
@@ -545,9 +635,10 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
             ),
         ] = False,
     ) -> CallToolResult:
-        """Export one object to a file in the workspace.
+        """Export one object to a file in the workspace, as `pc export` does: kept as it is for a release.
 
-        `pc export` for one object, written where the agent says: any file type of either section, the export of
+        design_export is `pc design export`, held to the export verb; this is `pc export` for one object, written
+        where the agent says: any file type of either section, the export of
         an svg or a dxf (the drawing as data), and nothing with the credit line - decided by the owner on
         2026-12-15, "a thing called export never adds the line". A render, with overlays and the line, is asked of
         the 'render' tool. `compound` is `pc export --compound`.
@@ -598,6 +689,410 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         if beside:
             outcome.result["beside"] = written[1:]
         return report(outcome)
+
+    # --- One tool per command that writes a file (docs/design/export-and-render.md, section 9) ---------------
+    #
+    # Each is one daemon method with the parameters its 'pc' command sends, asked to send the bytes back rather
+    # than to write anywhere on the daemon's machine (specification 20): a name the daemon gives is held to
+    # 'exported_names', and a path the agent gives to the workspace, before anything is written.
+
+    def _outside(path) -> Optional[CallToolResult]:
+        """The refusal of a path the agent may not use, before anything is asked of the daemon; None for one it may."""
+        if path is None:
+            return None
+        try:
+            scope.check(path)
+        except OutsideScope as e:
+            return _refusal(str(e))
+        return None
+
+    async def _design(ctx, verb, request, path) -> CallToolResult:
+        refused = _outside(path)
+        if refused is not None:
+            return refused
+        try:
+            outcome = _produced_a_file(await design_inline(ctx, verb, request), request["object"], request["format"])
+        except CallFailed as e:
+            return report(e.outcome, failure=e)
+        return _deliver_one(scope, outcome, path, request["format"])
+
+    async def _records(ctx, method, request, path, kind=None) -> CallToolResult:
+        refused = _outside(path)
+        if refused is not None:
+            return refused
+        try:
+            outcome = await call(ctx, method, request)
+        except CallFailed as e:
+            return report(e.outcome, failure=e)
+        return _deliver_exports(scope, outcome, path, kind)
+
+    @server.tool(title="Export an object as data", annotations=_WRITES)
+    async def design_export(
+        ctx: Context,
+        object: ObjectName,
+        format: Annotated[
+            str,
+            Field(
+                description="The file type of the export section: step, stl, 3mf, obj, gltf, brep, svg, dxf, ... "
+                "or a type a package declares, as '<package>:<type>'. The daemon's 'output.formats' lists them."
+            ),
+        ],
+        path: OutPath = None,
+        kind: Annotated[Optional[ObjectKind], Field(description=_KIND)] = None,
+        package: PackageName = None,
+        options_package: OptionsPackage = None,
+        params: Parameters = None,
+        compound: Annotated[
+            bool, Field(description="An assembly or a scene as one compound part ('--compound').")
+        ] = False,
+    ) -> CallToolResult:
+        """Export one object as data another tool goes on working with: `pc design export`.
+
+        Held to the export verb - a type that is only a render is refused, naming it - with no credit line and no
+        overlay. With a path the file, and the files its type writes beside it, are written into the workspace;
+        without one an SVG comes back as text and any other file asks for a path.
+        """
+        request = {"package": package, "object": object, "format": format, **_kind(kind)}
+        request.update(_given(options_package=options_package, params=_assignments(params) or None))
+        if compound:
+            request["compound"] = True
+        return await _design(ctx, "export", request, path)
+
+    @server.tool(title="Render an object", annotations=_WRITES)
+    async def design_render(
+        ctx: Context,
+        object: ObjectName,
+        format: Annotated[
+            str,
+            Field(
+                description="The file type of the render section: png (the default), jpeg, svg, dxf, pdf, a video "
+                "(webm, mp4, ...) or a type a package declares, as '<package>:<type>'. The daemon's 'output.formats' lists them."
+            ),
+        ] = "png",
+        path: OutPath = None,
+        kind: Annotated[Optional[ObjectKind], Field(description=_KIND)] = None,
+        package: PackageName = None,
+        options_package: OptionsPackage = None,
+        params: Parameters = None,
+        view: View = None,
+        viewport_origin: ViewportOrigin = None,
+        viewport_up: ViewportUp = None,
+        turn: Turn = None,
+        section: CutSection = None,
+        style: Style = None,
+        background: Background = None,
+        visuals: Annotated[
+            Optional[bool], Field(description="False draws every part as it is, not as its 'visual:' ('--no-visuals').")
+        ] = None,
+        size: Size = None,
+        quality: Quality = None,
+        credit: Credit = None,
+        reproducible: Reproducible = None,
+        fps: Fps = None,
+        duration: Duration = None,
+        preset: Preset = None,
+        with_ports: WithPorts = False,
+        with_interfaces: WithInterfaces = False,
+        with_internals: WithInternals = False,
+        with_component_names: WithComponentNames = False,
+        with_component_prices: WithComponentPrices = False,
+        with_materials: WithMaterials = False,
+        with_port_names: WithPortNames = True,
+        with_interface_names: WithInterfaceNames = True,
+    ) -> CallToolResult:
+        """Draw one object for a person to look at: `pc design render`.
+
+        A picture, a drawing, a document or a video, with the credit line where the type draws it ('credit' false
+        leaves it out). Without a path a png or a jpeg comes back as the image and an SVG as text; a video, a PDF
+        or a DXF needs a path in the workspace.
+        """
+        request = {"package": package, "object": object, "format": format, **_kind(kind)}
+        request.update(
+            _given(
+                options_package=options_package,
+                params=_assignments(params) or None,
+                view=view,
+                viewport_origin=viewport_origin,
+                viewport_up=viewport_up,
+                turn=turn,
+                section=section,
+                style=style,
+                background=background,
+                visuals=visuals,
+                size=size,
+                quality=quality,
+                credit=credit,
+                reproducible=reproducible,
+                fps=fps,
+                duration=duration,
+                preset=preset,
+            )
+        )
+        request.update(
+            _drawn(
+                with_ports,
+                with_interfaces,
+                with_internals,
+                with_component_names,
+                with_component_prices,
+                with_materials,
+                with_port_names,
+                with_interface_names,
+            )
+        )
+        return await _design(ctx, "render", request, path)
+
+    @server.tool(title="Write the program a machine cuts an object with", annotations=_WRITES)
+    async def design_cam(
+        ctx: Context,
+        object: ObjectName,
+        path: Annotated[
+            str,
+            Field(description="The directory to write the routes into, relative to the workspace; created if need be."),
+        ],
+        package: PackageName = None,
+        implementation: Annotated[
+            Optional[str], Field(description="Who writes the route, as '<package>:<file type>' ('-i').")
+        ] = None,
+        machine: Annotated[
+            Optional[str], Field(description="Which of the object's machines to write for ('--machine').")
+        ] = None,
+        params: Parameters = None,
+    ) -> CallToolResult:
+        """Write the route a machine cuts or prints one object with: `pc design cam` for one object.
+
+        The daemon hands the route back (`cam.route` with `inline`) and it is written into the directory given,
+        under the name the implementation chose, with what it reports of it: the passes, the depth, the length.
+        """
+        request = {"package": package, "object": object, "inline": True}
+        request.update(_given(implementation=implementation, machine=machine, params=_assignments(params) or None))
+        refused = _outside(path)
+        if refused is not None:
+            return refused
+        try:
+            outcome = await call(ctx, "cam.route", request)
+        except CallFailed as e:
+            return report(e.outcome, failure=e)
+        return _deliver_routes(scope, outcome, path)
+
+    @server.tool(title="Export what an analysis kept", annotations=_WRITES)
+    async def cae_export(
+        ctx: Context,
+        object: Annotated[str, Field(description="The part whose analysis to export.")],
+        format: Annotated[
+            str,
+            Field(
+                description="What to export: a type the implementation keeps (its deck, its case, its log), or "
+                "'vtu', which PartCAD writes from the run's result. The daemon's 'output.formats' (subject 'cae', through "
+                "execute) lists them."
+            ),
+        ],
+        path: OutPath = None,
+        analyses: SomeAnalyses = None,
+        package: PackageName = None,
+        scenario: Annotated[Optional[str], Field(description="Only the scenario of this name ('-f').")] = None,
+        implementation: Annotated[
+            Optional[str], Field(description="Who runs it, as '<package>:<file type>' ('-i').")
+        ] = None,
+        params: Parameters = None,
+        impl_params: ImplParameters = None,
+    ) -> CallToolResult:
+        """Export what each scenario's run of an analysis kept, of one type: `pc cae export`.
+
+        Each run is made, or read back from the cache, and every file of the type it kept is written into the
+        directory given, as `<part>.<analysis>.<scenario>.<type>`. An export judges nothing.
+        """
+        request = {"package": package, "object": object, "analyses": list(analyses or []), "format": format}
+        request.update(_given(scenario=scenario, implementation=implementation, params=_assignments(params) or None))
+        if impl_params:
+            request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
+        return await _records(ctx, "cae.export", request, path, format)
+
+    @server.tool(title="Draw an analysis's result", annotations=_WRITES)
+    async def cae_render(
+        ctx: Context,
+        object: Annotated[str, Field(description="The part whose analysis to draw.")],
+        format: Annotated[
+            str,
+            Field(
+                description="What to draw: png or jpeg (the result and its legend), glb (the coloured model), a "
+                "video (webm, mp4, ...), or a type a package declares under 'cae: render:'."
+            ),
+        ] = "png",
+        path: OutPath = None,
+        analyses: SomeAnalyses = None,
+        package: PackageName = None,
+        scenario: Annotated[Optional[str], Field(description="Only the scenario of this name ('-f').")] = None,
+        implementation: Annotated[
+            Optional[str], Field(description="Who runs it, as '<package>:<file type>' ('-i').")
+        ] = None,
+        options_package: OptionsPackage = None,
+        view: View = None,
+        viewport_origin: ViewportOrigin = None,
+        viewport_up: ViewportUp = None,
+        turn: Turn = None,
+        section: CutSection = None,
+        background: Background = None,
+        size: Size = None,
+        quality: Quality = None,
+        credit: Credit = None,
+        field: ResultField = None,
+        range: ResultRange = None,
+        deformation: Deformation = None,
+        legend: Legend = None,
+        step: ResultStep = None,
+        fps: Fps = None,
+        duration: Duration = None,
+        preset: Preset = None,
+        params: Parameters = None,
+        impl_params: ImplParameters = None,
+    ) -> CallToolResult:
+        """Draw each scenario's result of an analysis: `pc cae render`.
+
+        Drawn from the run's record - the run made, or read back from the cache - so another field, range, view or
+        size solves nothing again. Without a path each picture comes back as an image; a video or a glb needs one.
+        """
+        request = {"package": package, "object": object, "analyses": list(analyses or []), "format": format}
+        request.update(
+            _given(
+                scenario=scenario,
+                implementation=implementation,
+                options_package=options_package,
+                view=view,
+                viewport_origin=viewport_origin,
+                viewport_up=viewport_up,
+                turn=turn,
+                section=section,
+                background=background,
+                size=size,
+                quality=quality,
+                credit=credit,
+                field=field,
+                range=range,
+                deformation=deformation,
+                legend=legend,
+                step=step,
+                fps=fps,
+                duration=duration,
+                preset=preset,
+                params=_assignments(params) or None,
+            )
+        )
+        if impl_params:
+            request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
+        return await _records(ctx, "cae.render", request, path)
+
+    SimObject = Annotated[str, Field(description="The part, assembly or scene whose simulation it is.")]
+    SimFilter = Annotated[Optional[str], Field(description="Only the simulations whose name starts with this ('-f').")]
+    SimPlugin = Annotated[
+        Optional[str], Field(description="Who runs it, as '<package>:<plugin>', over the declared one.")
+    ]
+    SimParams = Annotated[
+        Optional[dict[str, Any]],
+        Field(description="Values for the plugin's parameters, for this run, by name ('-I name=value')."),
+    ]
+
+    @server.tool(title="Export what a simulation kept", annotations=_WRITES)
+    async def qual_sim_export(
+        ctx: Context,
+        object: SimObject,
+        format: Annotated[
+            str,
+            Field(
+                description="What to export: 'yaml' or 'json' (the state the run started from or ended at), a type "
+                "the plugin keeps, or one PartCAD writes from its poses ('csv'). The daemon's 'output.formats' lists them."
+            ),
+        ],
+        path: OutPath = None,
+        kind: Annotated[Optional[Literal["part", "assembly", "scene"]], Field(description=_KIND)] = None,
+        package: PackageName = None,
+        filter: SimFilter = None,
+        plugin: SimPlugin = None,
+        at: At = None,
+        params: Parameters = None,
+        impl_params: SimParams = None,
+    ) -> CallToolResult:
+        """Export what each simulation's run of an object kept, of one type: `pc qual sim export`.
+
+        Each run is made, or read back from the cache, and its files are written into the directory given. An
+        export judges nothing: a validation that does not hold is no failure of it.
+        """
+        request = {"package": package, "object": object, "format": format, **_kind_flag(kind)}
+        request.update(_given(filter=filter, plugin=plugin, at=at))
+        if params:
+            request["params"] = _assignments(params)
+        if impl_params:
+            request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
+        return await _records(ctx, "qual.sim.export", request, path, format)
+
+    @server.tool(title="Draw a simulation's run", annotations=_WRITES)
+    async def qual_sim_render(
+        ctx: Context,
+        object: SimObject,
+        format: Annotated[
+            str,
+            Field(
+                description="What to draw: png or jpeg (a moment of the run), a video (webm, mp4, ...), glb, or a "
+                "type a package declares under 'simulation: render:'."
+            ),
+        ] = "png",
+        path: OutPath = None,
+        kind: Annotated[Optional[Literal["part", "assembly", "scene"]], Field(description=_KIND)] = None,
+        package: PackageName = None,
+        filter: SimFilter = None,
+        plugin: SimPlugin = None,
+        options_package: OptionsPackage = None,
+        view: View = None,
+        viewport_origin: ViewportOrigin = None,
+        viewport_up: ViewportUp = None,
+        turn: Turn = None,
+        section: CutSection = None,
+        style: Style = None,
+        background: Background = None,
+        size: Size = None,
+        quality: Quality = None,
+        credit: Credit = None,
+        legend: Legend = None,
+        at: At = None,
+        start: FromTime = None,
+        end: ToTime = None,
+        preset: Preset = None,
+        params: Parameters = None,
+        impl_params: SimParams = None,
+    ) -> CallToolResult:
+        """Draw each simulation's run of an object: `pc qual sim render`.
+
+        A picture of a moment, or a video of a stretch of it ('start' and 'end' in seconds), drawn from the run
+        - made, or read back from the cache. Without a path a picture comes back as the image; a video needs one.
+        A run has no fields, so the options of a result's colours are not here: the daemon refuses them.
+        """
+        request = {"package": package, "object": object, "format": format, **_kind_flag(kind)}
+        request.update(
+            _given(
+                filter=filter,
+                plugin=plugin,
+                options_package=options_package,
+                view=view,
+                viewport_origin=viewport_origin,
+                viewport_up=viewport_up,
+                turn=turn,
+                section=section,
+                style=style,
+                background=background,
+                size=size,
+                quality=quality,
+                credit=credit,
+                legend=legend,
+                at=at,
+                preset=preset,
+            )
+        )
+        request.update(_given(**{"from": start, "to": end}))
+        if params:
+            request["params"] = _assignments(params)
+        if impl_params:
+            request[impl_params_mod.REQUEST_KEY] = dict(impl_params)
+        return await _records(ctx, "qual.sim.render", request, path)
 
     @server.tool(title="Qualify objects", annotations=_READS)
     async def qual_test(
@@ -2059,6 +2554,140 @@ def _refusal(message: str) -> CallToolResult:
     """A call this server will not make, said as a failed result rather than a protocol error."""
     body = {"ok": False, "error": message}
     return CallToolResult(content=[TextContent(type="text", text=json.dumps(body, indent=2))], is_error=True)
+
+
+def _needs_a_path(outcome: Outcome, what: str) -> CallToolResult:
+    """A file asked for without a path that cannot come back inline: said, with how to have it."""
+    message = "%s is written to a file, not shown: give a 'path' in the workspace to write it to" % what
+    return report(outcome, failure=CallFailed(message, outcome))
+
+
+def _inline_content(name: str, data: bytes) -> Optional[list]:
+    """What an agent is shown of a file asked for without a path: a picture, or an SVG's text; None for anything else."""
+    extension = os.path.splitext(str(name))[1].lstrip(".").lower()
+    if extension in _IMAGE_TYPES:
+        return [_image(data, extension)]
+    if extension == "svg" and len(data) <= _SVG_LIMIT:
+        return [TextContent(type="text", text=data.decode("utf-8", errors="replace"))]
+    return None
+
+
+def _write_into(scope: PathScope, where, data: bytes) -> dict:
+    where.parent.mkdir(parents=True, exist_ok=True)
+    where.write_bytes(data)
+    return {"path": scope.relative(where), "bytes": len(data)}
+
+
+def _deliver_one(scope: PathScope, outcome: Outcome, path: Optional[str], fmt: str) -> CallToolResult:
+    """The one file a 'design.<verb>' answered with, and what its type wrote beside it: written under 'path', or shown.
+
+    'path' is a file, or a directory - one that exists, or one written with a trailing separator - that takes the
+    name PartCAD chose. Every name the daemon gives is held to 'exported_names' and every place to the workspace
+    before anything is written.
+    """
+    produced = outcome.result
+    data = framing.as_bytes(produced.get("content")) or b""
+    name = produced.get("filename") or "%s.%s" % (produced.get("object") or "object", fmt)
+    if path is None:
+        shown = _inline_content(name, data)
+        if shown is None:
+            return _needs_a_path(outcome, "A %s" % (produced.get("extension") or fmt))
+        produced["content"] = "<shown below, %d bytes>" % len(data)
+        produced.pop("beside", None)
+        return report(outcome, content=shown)
+    try:
+        target = scope.check(path)
+        if target.is_dir() or path.endswith(("/", "\\")):
+            reason = exported_names.problem(name, one_part=True)
+            if reason is not None:
+                return _refusal("The daemon named the file %r: %s" % (name, reason))
+            target = scope.check(str(target / name))
+        beside = []
+        for item in produced.get("beside") or []:
+            other = item.get("name") if isinstance(item, dict) else None
+            reason = exported_names.problem(other)
+            if reason is not None:
+                return _refusal("The daemon named a file beside %s %r: %s" % (target.name, other, reason))
+            beside.append((scope.check(str(target.parent.joinpath(*other.split("/")))), item.get("content")))
+    except OutsideScope as e:
+        return _refusal(str(e))
+    written = [_write_into(scope, target, data)]
+    written += [_write_into(scope, where, framing.as_bytes(content) or b"") for where, content in beside]
+    outcome.result = {"object": produced.get("object"), "format": fmt, "written": written}
+    return report(outcome)
+
+
+def _deliver_exports(scope: PathScope, outcome: Outcome, path: Optional[str], kind: Optional[str]) -> CallToolResult:
+    """What a record's export or render answered (one entry per run, its stem and its files), written or shown.
+
+    Written under the directory 'path' by the names 'pc' writes them under ('exported_names': one file as
+    '<stem>.<type>', a run's whole directory as '<stem>.<type>/...'), each held to the workspace before anything is
+    written. Without a path, every file has to be a picture or an SVG, and comes back as one.
+    """
+    result = outcome.result if isinstance(outcome.result, dict) else {}
+    kind = kind or result.get("extension")
+    exports = result.get("exports") or []
+    files = []
+    for export in exports if isinstance(exports, list) else ():
+        stem = export.get("stem") if isinstance(export, dict) else None
+        reason = exported_names.problem(stem)
+        if reason is not None:
+            return _refusal("The daemon named a run %r: %s" % (stem, reason))
+        whole = export.get("whole") is True
+        for entry in export.get("files") or []:
+            name = entry.get("name") if isinstance(entry, dict) else None
+            reason = exported_names.problem(name, one_part=not whole)
+            if reason is not None:
+                return _refusal("The daemon named a file of %r %r: %s" % (stem, name, reason))
+            destination = exported_names.whole(stem, kind, name) if whole else exported_names.single(stem, kind, name)
+            reason = exported_names.problem(destination)
+            if reason is not None:
+                return _refusal("A file of %r cannot be written as %r: %s" % (stem, destination, reason))
+            files.append((destination, framing.as_bytes(entry.get("content")) or b""))
+    summary = {key: value for key, value in result.items() if key != "exports"}
+    if not files:
+        outcome.result = {**summary, "written": []}
+        return report(outcome, verdict=False if result.get("failed") else None)
+    if path is None:
+        shown = []
+        for destination, data in files:
+            content = _inline_content(destination, data)
+            if content is None:
+                outcome.result = {**summary, "files": [destination for destination, _ in files]}
+                return _needs_a_path(outcome, "'%s'" % destination)
+            shown.extend(content)
+        outcome.result = {**summary, "shown": [destination for destination, _ in files]}
+        return report(outcome, content=shown, verdict=False if result.get("failed") else None)
+    try:
+        root = scope.check(path)
+        places = [(scope.check(str(root.joinpath(*destination.split("/")))), data) for destination, data in files]
+    except OutsideScope as e:
+        return _refusal(str(e))
+    outcome.result = {**summary, "written": [_write_into(scope, where, data) for where, data in places]}
+    return report(outcome, verdict=False if result.get("failed") else None)
+
+
+def _deliver_routes(scope: PathScope, outcome: Outcome, path: str) -> CallToolResult:
+    """The routes 'cam.route' handed back ('inline'), each written into the directory 'path' by the name it was given."""
+    result = outcome.result if isinstance(outcome.result, dict) else {}
+    planned = []
+    try:
+        root = scope.check(path)
+        for route in result.get("routes") or []:
+            for entry in (route.get("files") if isinstance(route, dict) else None) or []:
+                name = entry.get("name") if isinstance(entry, dict) else None
+                reason = exported_names.problem(name, one_part=True)
+                if reason is not None:
+                    return _refusal("The daemon named a route %r: %s" % (name, reason))
+                planned.append((route, scope.check(str(root / name)), framing.as_bytes(entry.get("content")) or b""))
+    except OutsideScope as e:
+        return _refusal(str(e))
+    routes = []
+    for route, where, data in planned:
+        written = _write_into(scope, where, data)
+        routes.append({**{k: v for k, v in route.items() if k != "files"}, **written})
+    outcome.result = {"routes": routes, "failed": result.get("failed") or []}
+    return report(outcome, verdict=False if result.get("failed") else None)
 
 
 def _produced_a_file(outcome: Outcome, name: str, fmt: str) -> Outcome:

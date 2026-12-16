@@ -380,6 +380,15 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   the MCP `export` tool, which is `pc export` of one object. `export.part|assembly|scene`, the IDE
   Explorer's "Export", ask the same of `Shape.render`. `section`
   is the cut `render.inline` already takes, now taken here too (`pc design render --section`).
+* `output.formats`: every file type the context can write for a subject - a design, an analysis's run, a
+  simulation's run or a route - from declarations, building and running nothing: what "Save to ..." lists, with
+  each type's name, what `-t` takes for it, its nickname, package, verb, extension and the option groups it reads
+  (`docs/design/export-and-render.md`, section 9). It lists the built-in packages and those the context has
+  loaded, and fetches none: by name what the subject's layers reach (the built-in package, the object's package,
+  the object's own section), `//builtin/draft:<type>` for the drawing sheet, `<package>:<type>` for the rest. `render.formats` stays, answering for one package's `render:` section.
+* `cam.route` with `inline`: each route written into a directory PartCAD holds and handed back as `files` (a name
+  and its bytes) in place of `filepath`, which is what the MCP `design_cam` tool asks - no path of this machine
+  goes out (specification 20).
 * `render.inline` and `render.formats`, behind the Digital Thread's 2D and Draft tabs. The first renders one object
   to one file type -- `pc design render -t <format> [-e <package>]` for a single object -- in a temporary directory,
   and returns the file's bytes, name and extension rather than a path, since the daemon may be on another
