@@ -28,11 +28,11 @@ port name reads as well in small caps as in lowercase.
 
 Besides ASCII it draws Latin-1 - every accented letter of it, and its signs -
 the signs an engineer writes (the micro and ohm signs, plus-minus, the degree,
-superscripts, multiplication), and every letter a mark it knows can be put on
-(see '_MARKS': 'e' with an acute, 'c' with a caron). A control character is
-dropped, as a terminal drops it, and anything else it lacks is drawn as one
-stated mark - a box - and named by 'missing()', so that a picture can say which
-characters it could not draw.
+superscripts, multiplication, the diameter), and every letter a mark it knows
+can be put on (see '_MARKS': 'e' with an acute, 'c' with a caron). A control
+character is dropped, as a terminal drops it, and anything else it lacks is
+drawn as one stated mark - a box - and named by 'missing()', so that a picture
+can say which characters it could not draw.
 
 This module is pure Python and imports nothing but 'unicodedata'. It runs inside
 the render sandbox, beside 'wrapper_export.py', and is unit-tested directly.
@@ -316,10 +316,13 @@ _GLYPHS.update(
             ]
         ],
         # The signs an engineer writes that Latin-1 lacks: the micro sign's
-        # Greek letter, and the ohm.
+        # Greek letter, the ohm, and the diameter a drawing dimensions a hole
+        # with (ISO 129-1) - a ring a little smaller than a capital, struck
+        # through, which is not the letter O with a stroke.
         "\u03bc": _MICRO,
         "\u03a9": _OMEGA,
         "\u2126": _OMEGA,
+        "\u2300": [[(1, 5), (3, 5), (4, 4), (4, 2), (3, 1), (1, 1), (0, 2), (0, 4), (1, 5)], [(0, 0), (4, 6)]],
     }
 )
 # The superscripts, and the fractions Latin-1 has: the digits small.

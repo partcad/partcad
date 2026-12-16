@@ -1046,6 +1046,19 @@ def draw_credit_dxf(document, extents, layer="0") -> bool:
     return credit.add_to_dxf(document, extents, layer)
 
 
+def credit_on_sheet(left, bottom, width, height, room):
+    """The credit line on a sheet of paper whose size is fixed: '(polylines, stroke width)' in its bottom margin.
+
+    For a drawing sheet - '//builtin/draft''s - which keeps the paper's size and
+    draws the line in the margin outside its frame rather than in a strip added
+    under it (see 'credit.on_sheet'). The polylines are y upwards, in the
+    sheet's units; the line is drawn in 'credit.COLOR_HEX'.
+    """
+    import credit
+
+    return credit.on_sheet(left, bottom, width, height, room)
+
+
 def draw_credit_image(image, background=None):
     """Draw the credit line into a Pillow image, in place, and hand it back.
 

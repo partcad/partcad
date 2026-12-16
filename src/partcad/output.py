@@ -226,6 +226,12 @@ BUILTIN_COLOR_PACKAGE = "//builtin/color"
 # like the scene above they cost nothing to ship and depend on nothing but the
 # CAD kernel every sandbox has.
 BUILTIN_BUILDING_PACKAGE = "//builtin/building"
+# And the drawing the Digital Thread's Draft tab shows: a dimensioned sheet of
+# any object, declared under 'render:' as 'svg', 'pdf', 'png' and 'dxf'. Not in
+# BUILTIN_PACKAGES, because it is not the package a section falls back on: in
+# '//builtin/render' those names are the projections, and this one is reached
+# only by naming it (docs/design/export-and-render.md, 6.1).
+BUILTIN_DRAFT_PACKAGE = "//builtin/draft"
 BUILTIN_ROOT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "builtin")
 BUILTIN_PATHS = {
     BUILTIN_ROOT_PACKAGE: BUILTIN_ROOT_PATH,
@@ -237,6 +243,7 @@ BUILTIN_PATHS = {
     BUILTIN_SCENE_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "scene"),
     BUILTIN_COLOR_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "color"),
     BUILTIN_BUILDING_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "building"),
+    BUILTIN_DRAFT_PACKAGE: os.path.join(BUILTIN_ROOT_PATH, "draft"),
 }
 
 # File types declared in a 'render:' section like any other, but which no
@@ -864,9 +871,10 @@ PROJECTING_SCRIPTS = frozenset({"render_svg.py", "render_dxf.py"})
 # finish is still given up on.
 PROJECTION_WINDOW_SECONDS = 3600.0
 
-# The scripts of '//builtin/render' whose picture or drawing is a hidden-line
-# projection: the two that draw it, and the two rasters made of the SVG.
-PROJECTING = frozenset({"render_svg.py", "render_dxf.py", "render_png.py", "render_jpeg.py"})
+# The built-in scripts whose picture or drawing is a hidden-line projection: the
+# two of '//builtin/render' that draw it, the two rasters made of its SVG, and
+# '//builtin/draft''s sheet, which projects four views.
+PROJECTING = frozenset({"render_svg.py", "render_dxf.py", "render_png.py", "render_jpeg.py", "render_draft.py"})
 
 
 def projects_exactly(impl, request) -> bool:
@@ -881,8 +889,10 @@ def projects_exactly(impl, request) -> bool:
     if str(request.get("style") or "").lower() == "shaded":
         return False
     projection = request.get(PROJECTION_KEY)
-    if projection is not None:
+    if projection in PROJECTIONS:
         return projection == PROJECTIONS[0]
+    # Anything else - '//builtin/draft' reads 'first' and 'third' there too, as
+    # the angle its views are laid out in - leaves it to 'reproducible'.
     return as_flag(request.get(REPRODUCIBLE_KEY))
 
 

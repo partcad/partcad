@@ -188,6 +188,21 @@ def strip_width(cap):
     return (2 * INSET + TEXT_WIDTH + STROKE) * float(cap)
 
 
+def on_sheet(left, bottom, width, height, room):
+    """The line on a sheet of paper 'width' by 'height', in the margin 'room' high along its bottom edge.
+
+    '(polylines, stroke width)', y upwards, its first letter's left edge at
+    'left' and the sheet's bottom edge at 'bottom'. A drawing sheet's size is
+    the paper's, as a raster's is the user's: so it does not grow a strip, and
+    the line is drawn in the margin ISO 5457 leaves outside the frame, which
+    nothing else is drawn in. Sized as every picture's line is, from the
+    sheet's shorter side, and no larger than leaves a cap height of the margin
+    above it and under it.
+    """
+    cap = min(CAP_HEIGHT * min(float(width), float(height)), float(room) / (2 * INSET + TEXT_HEIGHT))
+    return _at(float(left), float(bottom) + INSET * cap, cap, False), STROKE * cap
+
+
 _STROKE_WIDTH = re.compile(r'stroke-width="([0-9.eE+-]+)"')
 _VIEWBOX = re.compile(r'(<svg\b[^>]*?\bviewBox=")([^"]+)(")', re.S)
 _SVG_HEIGHT = re.compile(r'(<svg\b[^>]*?\sheight=")([0-9.eE+-]+)([a-z%]*)(")', re.S)

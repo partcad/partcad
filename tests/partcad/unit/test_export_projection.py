@@ -158,6 +158,13 @@ def test_a_dxf_export_has_its_circles_and_the_real_header_unless_asked_for_the_s
         ("render_png.py", {"reproducible": True, "style": "shaded"}, False),
         ("render_png.py", {"reproducible": True, "style": "lines"}, True),
         ("write_step.py", {"projection": "exact"}, False),
+        # '//builtin/draft''s sheet: four views, the exact way where it is
+        # reproducible - and 'projection' there may be the angle instead.
+        ("render_draft.py", {"reproducible": True}, True),
+        ("render_draft.py", {"reproducible": False}, False),
+        ("render_draft.py", {"projection": "exact"}, True),
+        ("render_draft.py", {"projection": "first", "reproducible": True}, True),
+        ("render_draft.py", {"projection": "third", "reproducible": False}, False),
     ],
 )
 def test_which_runs_project_the_exact_way(script, request_, exact):

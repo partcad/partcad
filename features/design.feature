@@ -85,3 +85,20 @@ Feature: `pc design export` and `pc design render`, and the names they had befor
     Then the command should exit with a status code of "0"
     Then a file named "rendered/bolt.dxf" should be created
     And STDERR should contain "'dxf' reads no '--style'"
+
+  @success
+  Scenario: The built-in drawing is reached by naming it either way, and says what it does not read
+    # Specification 18 and decision 21: '//builtin/draft', a dimensioned sheet
+    # of the bolt, by '-t <package>:<type>' and by '-e <package> -t <type>'.
+    Given a directory named "named" exists
+    And a directory named "options" exists
+    When I run "pc --no-ansi -p $PARTCAD_ROOT/examples design render --package //feature_export -t //builtin/draft:svg -O ./named :bolt"
+    Then the command should exit with a status code of "0"
+    # Each dimension is a group saying what it measures; the credit line is the one thing in its grey.
+    Then a file named "named/bolt.svg" should contain "data-dimension="
+    And a file named "named/bolt.svg" should contain "#808080"
+    When I run "pc --no-ansi -p $PARTCAD_ROOT/examples design render --package //feature_export -e //builtin/draft -t svg --no-credit --view front -O ./options :bolt"
+    Then the command should exit with a status code of "0"
+    Then a file named "options/bolt.svg" should contain "data-dimension="
+    And a file named "options/bolt.svg" should not contain "#808080"
+    Then STDERR should contain "'svg' reads no '--view'"
