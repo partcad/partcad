@@ -452,6 +452,75 @@ def test_a_field_crossing_every_stop_is_refused_by_the_triangle_bound_naming_it_
     assert found["seconds"] < 60
 
 
+def test_the_triangles_a_header_says_are_held_to_the_bound_before_an_array_is_read(monkeypatch):
+    """Review N13: a drawing makes a triangle at least for each of the result's own, which its header says - so a
+    result with more than a drawing may make is refused before any of it is read."""
+    import draw_bound
+
+    data = every_stop_result(30_000)
+    read = []
+    original = cae_result._Arrays.read
+
+    def reading(self, index, code, what, *args, **kwargs):
+        read.append(what)
+        return original(self, index, code, what, *args, **kwargs)
+
+    monkeypatch.setattr(cae_result._Arrays, "read", reading)
+    draw_bound.configure({"triangles": 20_000})
+    try:
+        with pytest.raises(draw_bound.Over, match="makes more than 20000 triangles"):
+            cae_result.load(data, drawn=True)
+        assert read == []
+        # Read and not drawn - a check of it, a VTU of it - it is read whole.
+        assert len(cae_result.load(data).triangles) == 90_000 and "triangles" in read
+    finally:
+        draw_bound.configure()
+
+
+def _cuts(monkeypatch):
+    """How many chunks of triangles 'cae_support.split_arrays' cut."""
+    cut = []
+    original = cae_support._split_chunk
+
+    def counted(*args):
+        cut.append(len(args[1]))
+        return original(*args)
+
+    monkeypatch.setattr(cae_support, "_split_chunk", counted)
+    return cut
+
+
+def test_what_a_cut_makes_at_least_is_held_to_the_bounds_before_anything_is_cut(monkeypatch):
+    """Review N13: the triangle bound was said once the cut had made that many - 31.5 s of it - and the model's size
+    once it had been coloured. A piece of every triangle for each band of the scale it spans is counted first, and
+    the file those make at least where one is written."""
+    import draw_bound
+    import numpy as np
+
+    loaded = cae_result.load(every_stop_result(30_000))
+    points = np.frombuffer(loaded.points, dtype=np.float32).reshape(-1, 3).astype(np.float64)
+    triangles = np.frombuffer(loaded.triangles, dtype=np.uint32).reshape(-1, 3)
+    values = [0.0, 100.0, 100.0, 0.0]
+    cut = _cuts(monkeypatch)
+    try:
+        # More than the result's own triangles, fewer than it is cut into.
+        draw_bound.configure({"triangles": 3 * 30_000})
+        with pytest.raises(draw_bound.Over, match="makes more than 90000 triangles"):
+            cae_support.coloured_surface(points, triangles, values, 0.0, 100.0)
+        assert cut == []
+        draw_bound.configure({"bytes": 100 << 10})
+        with pytest.raises(draw_bound.Over, match="the model of this result would be more than 100.0 KB"):
+            cae_support.glb_bytes(points, triangles, values, 0.0, 100.0)
+        assert cut == []
+        # Not written - a video draws it - it is cut and drawn whatever a file of it would be.
+        _points, made, _values, _colours, _low, _high = cae_support.coloured_surface(
+            points, triangles, values, 0.0, 100.0
+        )
+        assert cut and len(made) > 3 * 30_000
+    finally:
+        draw_bound.configure()
+
+
 def test_drawing_past_the_memory_bound_stops_there_naming_it(tmp_path):
     """The drawing process holds no more than its bound (and what is checked between two asks): said, not swapped."""
     found = _measured(tmp_path, n=200, noisy=True, memory_above=64 << 20)

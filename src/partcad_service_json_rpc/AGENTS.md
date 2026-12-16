@@ -350,6 +350,13 @@ Method names mirror `partcad-cli` subcommands: `inspect.part|sketch|interface|as
   caller's `drawMax*` settings set. A test holds the daemon's peak to its idle size over crafted results
   (`tests/partcad_service_json_rpc/test_result_daemon_memory.py`); keep anything that reads a result's arrays out
   of this process. Whatever is raised drawing one scenario fails that scenario alone, named, and the others are drawn.
+  `cae.render` asks the run for its record alone (`analyze_async(draw_model=False)`): the run's own model, coloured
+  over the default field and range, is not drawn only to be passed over, so that one command draws once (review
+  N13). A fresh run's result is still *read* (the `check` operation), so that one that cannot be is said and not
+  cached, as `pc cae fea` says it; the model `pc cae fea` hands back is drawn from the cached result when it asks.
+  What a drawing makes is held to its bounds as early as it is known: the triangles a result's header says it has
+  before any array is read, and what the cut at the scale's stops makes at least (a piece of every triangle for
+  each band it spans) and the model that writes at least, before anything is cut.
 * `render.objects` with a `verb`, which is what `design.export` and `design.render` are
   (`docs/design/export-and-render.md`). `verb` is `export` or `render`. Which of the two a file type is, is each
   object's to say, by the layers its configuration is merged from (`output.type_section`, the one answer to which

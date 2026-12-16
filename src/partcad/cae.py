@@ -1725,6 +1725,7 @@ def draw_limits(ctx) -> dict:
         "triangles": int(getattr(config, "draw_max_triangles", 0) or pc_user_config.DRAW_MAX_TRIANGLES),
         "bytes": int(getattr(config, "draw_max_size", 0) or pc_user_config.DRAW_MAX_SIZE),
         "overdraw": int(getattr(config, "draw_max_overdraw", 0) or pc_user_config.DRAW_MAX_OVERDRAW),
+        "work": int(getattr(config, "draw_max_work", 0) or pc_user_config.DRAW_MAX_WORK),
     }
 
 

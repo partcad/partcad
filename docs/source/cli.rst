@@ -1440,8 +1440,18 @@ Object commands
   VTU by a process of its own, which holds no more than ``drawMaxMemory`` (``PC_DRAW_MAX_MEMORY``, 4 GB), makes no
   more triangles than ``drawMaxTriangles`` (``PC_DRAW_MAX_TRIANGLES``, 20 million) cutting or deforming it, writes no
   more than ``drawMaxSize`` (``PC_DRAW_MAX_SIZE``, 1 GB) and draws no more than ``drawMaxOverdraw``
-  (``PC_DRAW_MAX_OVERDRAW``, 64) layers over a pixel of a picture, counted as they are drawn. A result past any of them
-  is said in one sentence naming the setting, as soon as it is known. The defaults agree: whatever is inside the
+  (``PC_DRAW_MAX_OVERDRAW``, 64) layers over a pixel of a picture, counted as they are drawn. A video does no more than
+  ``drawMaxWork`` (``PC_DRAW_MAX_WORK``, 2 billion) triangles and pixels drawn -- its frames times their triangles
+  and pixels, and every surface coloured afresh: once for a turn, once a step for a transient -- and a video of a
+  transient reads its steps for its one scale only while they are no more than that many numbers. Both are worked out
+  from the result's own counts before anything is drawn, and refused naming what to ask for instead: fewer frames
+  (``--fps``, ``--duration``), a smaller picture (``--size``), or one step (``--step``). A video under way says what
+  it draws (so many frames of so many triangles), waits for it in a window sized by its work rather than the
+  client's five minutes, and says how far it has got; a default video (100 frames at 1280x720) of a result of a
+  hundred thousand points took 27 seconds on the machine it was measured on, of half a million 54 and of a million
+  73. A result past any of these bounds is said in one sentence naming the setting, as soon as it is known: the
+  triangles a result says it has before any of it is read, and what cutting it at the scale's stops makes at
+  least, and the model that writes at least, before anything is cut. The defaults agree: whatever is inside the
   triangle bound is drawn inside the memory bound (twenty million triangles are made into a model in 2.3 GB and drawn
   in 2.4 GB), and one step of a result of many steps is drawn holding that step alone. A value of one of these
   settings that is no whole number above nought is said once and the default used instead; one past what a machine

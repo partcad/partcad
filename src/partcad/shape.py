@@ -4624,6 +4624,7 @@ class Shape(ShapeConfiguration):
         impl_params: Optional[dict] = None,
         kept_files: bool = False,
         remesh=None,
+        draw_model: bool = True,
         **kwargs,
     ) -> dict:
         """Run one scenario of one CAE analysis on this shape and report what it found.
@@ -4659,6 +4660,11 @@ class Shape(ShapeConfiguration):
                 it to the scenario, False or '' asks for none ('--no-remesh'),
                 and anything else is read as a 'remesh:' is (see
                 'partcad.cae_remesh').
+            draw_model: Whether the run's model is drawn from its result, where
+                the solver wrote values and no model of its own. False for a
+                caller that draws its own from the record ('pc cae render'):
+                the record is then the answer, and the run's model is not drawn
+                only to be passed over (review N13).
             kwargs: Analysis parameters, overriding what the configuration and
                 the scenario's own 'params:' say.
 
@@ -4738,6 +4744,8 @@ class Shape(ShapeConfiguration):
                 **({"kept_files": True} if kept_files else {}),
                 # Only when there is one, so that a run without is asked as it always was.
                 **({"remesh": remeshed} if remeshed is not None else {}),
+                # Only when a caller draws its own (review N13).
+                **({"draw_model": False} if not draw_model else {}),
             )
         except (pc_cae.CaeConfigError, pc_runtime.SandboxUnavailable):
             # Neither is the implementation failing, and neither gets the
@@ -4774,7 +4782,7 @@ class Shape(ShapeConfiguration):
         return result
 
     async def _model_from_result_async(
-        self, ctx, record, final_filepath, allowable, analysis, declared=False, notes=None
+        self, ctx, record, final_filepath, allowable, analysis, declared=False, notes=None, check=False
     ):
         """Write the model of an analysis from the result its record holds, where there is one and the model is a '.glb'.
 
@@ -4789,6 +4797,8 @@ class Shape(ShapeConfiguration):
         asked. 'declared' is whether the implementation says it hands back its
         result as values: one that says so and wrote only a model has that said
         (review K5), rather than its model drawn as if it had never said it.
+        'check' reads the result and draws nothing: for a caller that draws its
+        own from the record (review N13), and has to know whether it can be read.
         """
         prefix = "%s:%s: the %s run's result" % (self.project_name, self.name, analysis.upper())
         # What is said of the result goes into 'notes' as well: cached with the
@@ -4845,10 +4855,11 @@ class Shape(ShapeConfiguration):
             own = os.path.exists(final_filepath)
             if not own and not final_filepath.lower().endswith(".glb"):
                 return None
-            target = os.path.join(directory, "check.json" if own else "model.glb")
+            checked = own or check
+            target = os.path.join(directory, "check.json" if checked else "model.glb")
             try:
                 prepared = await pc_cae.prepare_result_async(
-                    ctx, self, "check" if own else "default", result_path, target, allowable=bool(allowable)
+                    ctx, self, "check" if checked else "default", result_path, target, allowable=bool(allowable)
                 )
             except Exception as e:  # pylint: disable=broad-except
                 if own:
@@ -4871,6 +4882,10 @@ class Shape(ShapeConfiguration):
                 # Read, and not drawn - past what a drawing may hold or make,
                 # among the rest: the run is not lost for it (review K2).
                 return "undrawn", "its result could not be drawn: %s" % prepared["error"]
+            if check:
+                # Read, and not drawn: whoever asked draws it, and says what it
+                # finds as it does (review N13).
+                return None
             for problem in prepared["problems"] + list((prepared["scale"] or {}).get("problems") or ()):
                 said("%s: %s" % (prefix, problem))
             handle = records.open_written(target)
@@ -4894,6 +4909,7 @@ class Shape(ShapeConfiguration):
         kwargs: dict,
         kept_files: bool = False,
         remesh=None,
+        draw_model: bool = True,
     ) -> dict:
         """`analyze_async` once it knows what to run and who runs it.
 
@@ -5079,12 +5095,20 @@ class Shape(ShapeConfiguration):
                     drawn_over = result.get(DRAWN_RANGE_KEY) if isinstance(result, dict) else None
                     other_range = drawn_over is not None and drawn_over != _drawn_range(allowable)
                     redraw = (
-                        result is not None
+                        draw_model
+                        and result is not None
                         and not modelless
                         and (other_range or not records.is_kept_file(record, held))
                         and records.is_kept_file(record, records.RESULT)
                     )
-                    cached = result is not None and (records.is_kept_file(record, held) or bool(modelless) or redraw)
+                    # A caller that draws its own model from the result asks for
+                    # the record alone (review N13: 'pc cae render' drew the
+                    # run's model and then its own, twice the time): a record
+                    # whose model was refused is its answer, as it is.
+                    recorded = not draw_model and records.is_kept_file(record, records.RESULT)
+                    cached = result is not None and (
+                        records.is_kept_file(record, held) or bool(modelless) or redraw or recorded
+                    )
                     # Why the model could not be drawn this time, said and never cached.
                     undrawn = None
                     if cached and result.pop(cache_artifacts.LEFT_OUT_KEY, False) and kept_files:
@@ -5096,7 +5120,7 @@ class Shape(ShapeConfiguration):
                             % (self.project_name, self.name, analysis.upper())
                         )
                         cached = False
-                    if cached and not modelless and not redraw:
+                    if cached and not modelless and not redraw and records.is_kept_file(record, held):
                         with records.open_kept(record, held) as model, open(final_filepath, "wb") as copy:
                             shutil.copyfileobj(model, copy)
                     elif not cached:
@@ -5159,6 +5183,10 @@ class Shape(ShapeConfiguration):
                                 analysis,
                                 declared=pc_cae.writes_result(impl),
                                 notes=notes,
+                                # Asked for the record alone: read, so that one
+                                # that cannot be is said and not cached, and
+                                # not drawn (review N13).
+                                check=not draw_model,
                             )
                         if missing is not None and missing[0] == "unread":
                             result_unread = missing[1]
@@ -5176,9 +5204,17 @@ class Shape(ShapeConfiguration):
                             # answer is, so that the next ask reads it.
                             cached = False
                     written = os.path.exists(final_filepath)
+                    # Asked for its record alone, a run that wrote a result is
+                    # answered by it (review N13).
+                    by_record = (
+                        not draw_model
+                        and result_unread is None
+                        and undrawn is None
+                        and records.is_kept_file(record, records.RESULT)
+                    )
                     # A run whose drawing failed is a run all the same: its
                     # record is cached, without the drawing's failure in it.
-                    answered = written or modelless or (undrawn is not None and not redraw)
+                    answered = written or modelless or (undrawn is not None and not redraw) or by_record
                     if answered and not cached and not record.still_there():
                         # The record is the implementation's to write, and the
                         # path it was handed no longer names the directory this
@@ -5240,7 +5276,7 @@ class Shape(ShapeConfiguration):
                     # Read while the record is held open: once this block ends it
                     # is closed, unless whoever asked for the run holds it on.
                     # A record whose path was swapped keeps nothing to hand out.
-                    answered = written or modelless or undrawn is not None
+                    answered = written or modelless or undrawn is not None or by_record
                     kept = {"kept": {}} if swapped or not answered else records.read(record)
                     declared_against = []
                     if answered and not cached and not swapped and not kept.get("problem"):
@@ -5271,7 +5307,10 @@ class Shape(ShapeConfiguration):
                 "%s produced no model for %s:%s: its result cannot be read - %s - and it wrote no model beside it"
                 % (analysis.upper(), self.project_name, self.name, result_unread)
             )
-        if not written and not modelless:
+        if not written and by_record:
+            # The record is the answer, and its caller draws from it (review N13).
+            final_filepath = None
+        elif not written and not modelless:
             # The meta-wrapper reports what the script returned and does not look
             # at the path, so "success" alone is the script's word for it. This
             # result is handed to a caller that acts on 'filepath' -- the IDE

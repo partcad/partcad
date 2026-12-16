@@ -1566,6 +1566,21 @@ class Planes:
         return weights
 
 
+def _least(corners):
+    """The least of each row's three values: what 'corners.min(axis=1)' is, at a fraction of its time.
+
+    A reduction along an axis of three is most of a frame's arithmetic done
+    that way, a million triangles at a time; two element-wise minimums are the
+    same numbers.
+    """
+    return np.minimum(np.minimum(corners[:, 0], corners[:, 1]), corners[:, 2])
+
+
+def _most(corners):
+    """The greatest of each row's three values; see '_least'."""
+    return np.maximum(np.maximum(corners[:, 0], corners[:, 1]), corners[:, 2])
+
+
 class OverDrawn(ValueError):
     """A picture whose triangles were sampled more than 'max_samples' times before it was given up: 'samples', how many.
 
@@ -1615,13 +1630,14 @@ def rasterize(
     if not len(sx):
         return
 
-    keep = np.all(planes.depth > near, axis=1) & (np.abs(planes.area) > 1e-12)
+    depth = planes.depth
+    keep = (depth[:, 0] > near) & (depth[:, 1] > near) & (depth[:, 2] > near) & (np.abs(planes.area) > 1e-12)
     if select is not None:
         keep &= select
-    top = np.maximum(np.ceil(sy.min(axis=1) - 0.5), 0)
-    bottom = np.minimum(np.floor(sy.max(axis=1) - 0.5), height - 1)
-    left = np.maximum(np.ceil(sx.min(axis=1) - 0.5), 0)
-    right = np.minimum(np.floor(sx.max(axis=1) - 0.5), width - 1)
+    top = np.maximum(np.ceil(_least(sy) - 0.5), 0)
+    bottom = np.minimum(np.floor(_most(sy) - 0.5), height - 1)
+    left = np.maximum(np.ceil(_least(sx) - 0.5), 0)
+    right = np.minimum(np.floor(_most(sx) - 0.5), width - 1)
     keep &= (bottom >= top) & (right >= left)
     selected = np.nonzero(keep)[0]
     if not len(selected):

@@ -50,6 +50,7 @@ PartCAD before this is handed the model ('partcad.cae.client_model_async'),
 through the volume where the result keeps one.
 """
 
+import json
 import math
 import os
 import shutil
@@ -559,16 +560,20 @@ def _video(path, request):
     most = request.get("max_bytes")
     most = most if isinstance(most, int) and not isinstance(most, bool) and most > 0 else None
     # Read from the file as its arrays are asked for (review N2).
-    loaded = cae_result.load_file(source, max_bytes=most)
-    # What the video shows, worked out as PartCAD worked it out for the legend it composed ('cae_result.video_plan').
-    plan = cae_result.video_plan(loaded, request.get("field"), request.get("step"), request.get("range"))
-    field, step, span, motion = plan["field"], plan["step"], plan["span"], plan["motion"]
+    loaded = cae_result.load_file(source, max_bytes=most, drawn=True)
     width, height = render_raster.size_of(request, VIDEO_SIZE)
     # A video's frame is two pixels at a time each way: its colour is halved.
     width, height = width - width % 2, height - height % 2
     fps = float(render_raster.number(request, "fps", VIDEO_FPS, low=1.0, high=MAX_VIDEO_FPS))
     seconds = float(render_raster.number(request, "duration", VIDEO_SECONDS, low=1.0 / fps, high=MAX_VIDEO_SECONDS))
     count = max(1, int(round(fps * seconds)))
+    # What the video shows, worked out once, by the drawing process that
+    # composed the legend from it ('cae_result.video_plan'), and handed here;
+    # worked out here only where it was not (review N4).
+    plan = _plan_handed(request) or cae_result.video_plan(
+        loaded, request.get("field"), request.get("step"), request.get("range")
+    )
+    field, step, span, motion = plan["field"], plan["step"], plan["span"], plan["motion"]
     notes = []
     deformation = request.get("deformation")
     chosen_factor = False
@@ -581,14 +586,31 @@ def _video(path, request):
             )
     frames = video_frames(motion, step, loaded.step_numbers(field), fps, count)
     relabel = plan["scale"]["range"]
+    # What the video costs, from the result's own counts, before anything is
+    # coloured (review N4): a surface coloured once for a turn, once a step for
+    # a transient, once a frame for a swing.
+    colourings = len({key for key in frames}) if motion != "turn" else 1
+    draw_bound.work_of_video(len(frames), len(loaded.triangles) // 3, width, height, colourings)
+    made = {}
 
     def surface(each, phase):
-        coloured, scale = cae_result.coloured(loaded, field, each, span, deformation, phase=phase, surface=True)
-        # A transient's range is of every step, which it says as 'auto' ('video_plan').
-        scale["range"] = relabel
-        return coloured, scale
+        # The surface of the frame before, kept: a turn colours its one
+        # surface once, and a transient each step once, however many frames
+        # show it (review N4).
+        key = (each, phase)
+        if key not in made:
+            made.clear()
+            coloured, scale = cae_result.coloured(loaded, field, each, span, deformation, phase=phase, surface=True)
+            # A transient's range is of every step, which it says as 'auto' ('video_plan').
+            scale["range"] = relabel
+            made[key] = (coloured, scale)
+        return made[key]
 
-    _first, scale = surface(*frames[0])
+    (first_points, first_triangles, _colours), scale = surface(*frames[0])
+    # Its work again, now its surface is cut at the scale's stops, said for the
+    # window the drawing is waited for in and the line that opens it.
+    work = draw_bound.work_of_video(len(frames), len(first_triangles), width, height, colourings)
+    told = _progress(request.get("progress"), 0, len(frames), len(first_triangles), work)
     for problem in scale.get("problems") or ():
         notes.append(problem)
     # The legend is fitted to the longest of the rows a frame says.
@@ -600,20 +622,27 @@ def _video(path, request):
     start = tuple(float(a) for a in shaded.turn)
 
     def drawn():
+        mesh, shown = None, None
         for index, (each, phase) in enumerate(frames):
-            (points, triangles, colours), said = surface(each, phase)
-            mesh = raster_scene.ColouredMesh(
-                np.asarray(points, dtype=np.float64) * 1000.0,
-                np.asarray(triangles, dtype=np.int64),
-                np.asarray(colours, dtype=np.float32)[:, :3],
-            )
-            # Every frame about one middle: the part does not jump as it moves.
-            mesh.points = mesh.points + mesh.center - centre
-            mesh.center = centre
+            surfaced = surface(each, phase)
+            (points, triangles, colours), said = surfaced
+            if shown is not surfaced:
+                # A mesh made once for each surface: a turn draws one mesh from
+                # every side, and only its camera moves.
+                mesh = raster_scene.ColouredMesh(
+                    np.asarray(points, dtype=np.float64) * 1000.0,
+                    np.asarray(triangles),
+                    np.asarray(colours)[:, :3],
+                )
+                # Every frame about one middle: the part does not jump as it moves.
+                mesh.points = mesh.points + mesh.center - centre
+                mesh.center = centre
+                shown = surfaced
             turn = start
             if motion == "turn":
                 turn = (start[0], start[1], start[2] + 360.0 * index / count)
             view = _unlit(mesh, camera, raster_scene.rotation(turn), view_w, view_h, composer, shaded)
+            told.frame(index + 1)
             yield np.asarray(composer.compose(view, step=said.get("step")), dtype=np.uint8)
 
     directory = os.path.dirname(os.path.abspath(path))
@@ -653,6 +682,66 @@ def _video(path, request):
 
 # How a video of a field moves: the reader's, which plans the video ('cae_result.video_plan').
 motion_of = cae_result.motion_of
+
+
+def _plan_handed(request):
+    """The plan of the video the drawing process worked out and wrote ('result_prepare.py', 'plan'), or None.
+
+    Handed as a file beside the result: the whole plan, so that its scale over
+    every step of a transient is read once for a video, not again here.
+    """
+    path = request.get("plan")
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            plan = json.load(f)
+    except (OSError, ValueError):
+        return None
+    wanted = ("field", "step", "span", "motion", "scale")
+    if not isinstance(plan, dict) or any(key not in plan for key in wanted) or not isinstance(plan["scale"], dict):
+        return None
+    if isinstance(plan["span"], list):
+        plan["span"] = tuple(plan["span"])
+    return plan
+
+
+class _Progress:
+    """How far a video has got, written where the daemon looks while it waits (review N4): a file it reads, or nothing.
+
+    Written whole and put in place, at most once a second, so that what is
+    read is always one answer: '{"done", "of", "triangles", "work"}'.
+    """
+
+    def __init__(self, path, of, triangles, work):
+        self.path, self.of, self.triangles, self.work = path, of, triangles, work
+        self.said = 0.0
+
+    def frame(self, done):
+        import time
+
+        now = time.monotonic()
+        if self.path and (now - self.said >= 1.0 or done == self.of):
+            self.said = now
+            self._write(done)
+
+    def _write(self, done):
+        temporary = self.path + ".partial"
+        try:
+            with open(temporary, "w", encoding="utf-8") as f:
+                json.dump({"done": done, "of": self.of, "triangles": self.triangles, "work": self.work}, f)
+            os.replace(temporary, self.path)
+        except OSError:
+            # Nobody to tell: the video is drawn all the same.
+            self.path = None
+
+
+def _progress(path, done, of, triangles, work):
+    """A '_Progress' of a video of 'of' frames of 'triangles' triangles, its start written at once."""
+    told = _Progress(path, of, triangles, work)
+    if path:
+        told._write(done)  # pylint: disable=protected-access
+    return told
 
 
 def video_frames(motion, step, steps, fps, count):

@@ -24,6 +24,7 @@ SETTINGS = (
     ("drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES", "draw_max_triangles", user_config_module.DRAW_MAX_TRIANGLES),
     ("drawMaxSize", "PC_DRAW_MAX_SIZE", "draw_max_size", user_config_module.DRAW_MAX_SIZE),
     ("drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW", "draw_max_overdraw", user_config_module.DRAW_MAX_OVERDRAW),
+    ("drawMaxWork", "PC_DRAW_MAX_WORK", "draw_max_work", user_config_module.DRAW_MAX_WORK),
     ("resultMaxSize", "PC_RESULT_MAX_SIZE", "result_max_size", user_config_module.RESULT_MAX_SIZE),
     ("exportMaxSize", "PC_EXPORT_MAX_SIZE", "export_max_size", user_config_module.EXPORT_MAX_SIZE),
 )
@@ -167,3 +168,24 @@ def test_on_windows_what_a_drawing_holds_is_its_working_set(monkeypatch):
 
     monkeypatch.setattr("builtins.open", no_proc)
     assert draw_bound.held() == 123456789
+
+
+def test_the_drawing_s_defaults_are_the_settings_defaults():
+    """'draw_bound.SETTINGS' is the sandbox's twin of these settings, which cannot import 'partcad_utils'."""
+    draw_bound = _draw_bound()
+    twins = {
+        "memory": ("drawMaxMemory", "PC_DRAW_MAX_MEMORY", user_config_module.DRAW_MAX_MEMORY),
+        "triangles": ("drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES", user_config_module.DRAW_MAX_TRIANGLES),
+        "bytes": ("drawMaxSize", "PC_DRAW_MAX_SIZE", user_config_module.DRAW_MAX_SIZE),
+        "overdraw": ("drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW", user_config_module.DRAW_MAX_OVERDRAW),
+        "work": ("drawMaxWork", "PC_DRAW_MAX_WORK", user_config_module.DRAW_MAX_WORK),
+    }
+    assert draw_bound.SETTINGS == twins
+    assert draw_bound.MOST == MOST_SETTING
+    from partcad import cae
+
+    class Config:
+        pass
+
+    ctx = type("Ctx", (), {"user_config": Config()})()
+    assert cae.draw_limits(ctx) == {name: default for name, (_s, _v, default) in twins.items()}

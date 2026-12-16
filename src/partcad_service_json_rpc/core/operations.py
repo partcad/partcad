@@ -6465,7 +6465,7 @@ def _cae_remesh_asked(pc, scenario, asked):
 
 
 async def _cae_scenario_async(
-    ctx, pc, shape, path, analysis, scenario, params, impl_params=None, record=False, kept_files=None
+    ctx, pc, shape, path, analysis, scenario, params, impl_params=None, record=False, kept_files=None, draw_model=True
 ) -> dict:
     """One scenario's run, as its entry of 'cae.analyze': what it produced, or why it produced nothing.
 
@@ -6511,6 +6511,9 @@ async def _cae_scenario_async(
             # The run's remesh over the scenario's: a name or '{plugin, with}',
             # or false (or '') for none. Absent, or null, the scenario decides.
             **({"remesh": params["remesh"]} if params.get("remesh") is not None else {}),
+            # A render draws its own model from the record: the run's is not
+            # drawn as well (review N13).
+            **({"draw_model": False} if not draw_model else {}),
         )
     except pc.cae.CaeConfigError as e:
         # The scenario is wrong: the sentence names it, and is what the tab
@@ -7653,7 +7656,17 @@ def cae_render(session, params):
                 with pc.records.holding():
                     entry = asyncio.run(
                         _cae_scenario_async(
-                            ctx, pc, shape, path, analysis, scenario, params, impl_params, record=True, kept_files=False
+                            ctx,
+                            pc,
+                            shape,
+                            path,
+                            analysis,
+                            scenario,
+                            params,
+                            impl_params,
+                            record=True,
+                            kept_files=False,
+                            draw_model=False,
                         )
                     )
                     if entry["error"] is not None:
@@ -7758,6 +7771,11 @@ def cae_render(session, params):
                     if result_path is None:
                         request.pop(key, None)
                 inputs = {"model": model_path} if result_path is None else {"result": result_path}
+                plan = os.path.join(str(directory), "plan.json")
+                if result_path is not None and pc.records.is_written_file(plan):
+                    # The plan the legend was composed from, handed to the
+                    # renderer rather than worked out again (review N4).
+                    inputs["plan"] = plan
                 try:
                     asyncio.run(record_render.render_async(ctx, shape, impl, inputs, request, out))
                 except Exception as e:  # pylint: disable=broad-except

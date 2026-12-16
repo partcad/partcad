@@ -104,7 +104,9 @@ def _process(path, request):
     try:
         # Read from the file as its arrays are asked for: one step of a result
         # of many is read without the others (review N2).
-        loaded = cae_result.load_file(source, max_bytes=most)
+        # A model is coloured from it: what its header says is held to what a
+        # drawing makes before any array is read (review N13).
+        loaded = cae_result.load_file(source, max_bytes=most, drawn=operation in ("model", "default"))
     except cae_result.ResultError as e:
         return {"unread": _short(e)}
     except cae_section.CutError as e:
@@ -127,7 +129,21 @@ def _process(path, request):
         if operation == "plan":
             plan = cae_result.video_plan(loaded, field, step, span, deformation)
             answer["scale"] = _scale(plan["scale"])
-            _write(path, json.dumps({key: plan[key] for key in ("field", "step", "motion")}).encode())
+            # The whole plan, its range over every step among it, for the
+            # renderer to draw by rather than work out again (review N4).
+            span = plan["span"]
+            _write(
+                path,
+                json.dumps(
+                    {
+                        "field": plan["field"],
+                        "step": plan["step"],
+                        "motion": plan["motion"],
+                        "span": list(span) if isinstance(span, tuple) else span,
+                        "scale": plan["scale"],
+                    }
+                ).encode(),
+            )
             return answer
         if operation == "default":
             model, scale = cae_result.default_model(loaded, allowable=bool(request.get("allowable")))

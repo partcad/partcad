@@ -640,6 +640,146 @@ def test_a_video_of_a_result_with_no_such_field_says_what_it_has(tmp_path):
     assert "holds no field 'strain'; it holds displacement, von_mises" in answer["exception"]
 
 
+def _transient(steps=3):
+    """A beam whose field 't' changes at every one of 'steps' steps, half a second apart."""
+    points, triangles = beam(segments=2)
+    transient = record.Result(points, triangles)
+    for k in range(steps):
+        transient.step(k, time=0.5 * k).field("t", [float(k + i) for i in range(len(points))], unit="K", step=k)
+    return transient
+
+
+def _video(path, **more):
+    """A small, quick video of the result at 'path': five frames at 64x48."""
+    request = {"output_format": "video", "container_format": "webm", "result": str(path), "size": "64x48"}
+    request.update({"fps": 5, "duration": 1, "legend": False, "credit": False}, **more)
+    return request
+
+
+def _colourings(monkeypatch):
+    """Every '(step, phase)' 'cae_result.coloured' is asked to colour, in order."""
+    asked = []
+    colour = cae_result.coloured
+
+    def counted(loaded, field, step, *args, **kwargs):
+        asked.append((step, kwargs.get("phase")))
+        return colour(loaded, field, step, *args, **kwargs)
+
+    monkeypatch.setattr(cae_result, "coloured", counted)
+    return asked
+
+
+def test_a_video_more_than_a_drawing_does_is_refused_before_anything_is_coloured(tmp_path, monkeypatch):
+    """Review N4: what a video costs is worked out from the result's own counts and said before it starts - with
+    what to ask for instead."""
+    render_result, _raster_scene = _renderer()
+    path = tmp_path / "result.glb"
+    path.write_bytes(static_result().glb())
+    asked = _colourings(monkeypatch)
+    answer = render_result.process(str(tmp_path / "x.webm"), _video(path, draw_limits={"work": 10_000}))
+    assert not answer["success"]
+    said = answer["exception"]
+    assert said.startswith("a video of this result would draw 5 frames of 84 triangles at 64x48"), said
+    assert "more than the 10000 a drawing of a result draws" in said
+    assert "the 'drawMaxWork' setting (PC_DRAW_MAX_WORK) says how many" in said
+    assert said.endswith("ask for fewer frames (--fps, --duration) or a smaller picture (--size)")
+    assert asked == []
+    assert not (tmp_path / "x.webm").exists()
+
+
+def test_the_work_of_a_video_is_its_frames_pixels_and_every_surface_coloured_afresh():
+    import draw_bound
+
+    draw_bound.configure()
+    try:
+        assert draw_bound.work_of_video(100, 1000, 64, 48, 1) == 100 * (1000 + 64 * 48) + draw_bound.COLOUR_COST * 1000
+        # A transient colours each step's surface: more work than a turn of as many frames.
+        assert draw_bound.work_of_video(100, 1000, 64, 48, 10) > draw_bound.work_of_video(100, 1000, 64, 48, 1)
+        draw_bound.configure({"work": 100 * (1000 + 64 * 48) + draw_bound.COLOUR_COST * 1000})
+        draw_bound.work_of_video(100, 1000, 64, 48, 1)
+        with pytest.raises(draw_bound.Over, match="ask for fewer frames"):
+            draw_bound.work_of_video(100, 1001, 64, 48, 1)
+    finally:
+        draw_bound.configure()
+
+
+def test_planning_a_video_of_many_steps_is_refused_before_a_step_is_read(monkeypatch):
+    """Review N4: ten thousand steps are each read for one scale over all of them - bounded the same way, and the
+    sentence names '--step'."""
+    import draw_bound
+
+    loaded = cae_result.load(_transient(steps=40).glb())
+    # One step asked is no plan over every step.
+    assert cae_result.video_plan(loaded, "t", 3, "auto")["motion"] == "turn"
+    read = []
+    monkeypatch.setattr(cae_result, "scalars", lambda *a: read.append(a) or [])
+    draw_bound.configure({"work": 40 * loaded.count - 1})
+    try:
+        with pytest.raises(draw_bound.Over) as e:
+            cae_result.video_plan(loaded, "t", None, "auto")
+    finally:
+        draw_bound.configure()
+    assert str(e.value) == (
+        "a video of this result would read its 40 steps of %d points each - %d numbers, more than the %d a drawing "
+        "of a result reads - the 'drawMaxWork' setting (PC_DRAW_MAX_WORK) says how many: ask for one step (--step)"
+        % (loaded.count, 40 * loaded.count, 40 * loaded.count - 1)
+    )
+    assert read == []
+
+
+@pytest.mark.skipif(not __import__("shutil").which("ffmpeg"), reason="no FFmpeg to encode with")
+def test_a_turn_colours_its_surface_once_and_a_transient_each_step_once(tmp_path, monkeypatch):
+    """Review N4: the work of a video done once per video - a turn's one surface coloured once, however many frames
+    show it from another side, and a transient's once a step."""
+    render_result, _raster_scene = _renderer()
+    monkeypatch.setenv("PC_VIDEO_ENCODER", "ffmpeg")
+    asked = _colourings(monkeypatch)
+    still = tmp_path / "static.glb"
+    still.write_bytes(static_result().glb())
+    answer = render_result.process(str(tmp_path / "turn.webm"), _video(still, fps=10))
+    assert answer["success"], answer
+    assert answer["video"]["frames"] == 10 and asked == [(0, None)]
+    del asked[:]
+    moving = tmp_path / "transient.glb"
+    moving.write_bytes(_transient(steps=3).glb())
+    answer = render_result.process(str(tmp_path / "steps.webm"), _video(moving, field="t", fps=12))
+    assert answer["success"], answer
+    assert answer["video"]["motion"] == "steps" and answer["video"]["frames"] == 12
+    assert sorted(set(asked)) == [(0, None), (1, None), (2, None)] and len(asked) == 3, asked
+
+
+@pytest.mark.skipif(not __import__("shutil").which("ffmpeg"), reason="no FFmpeg to encode with")
+def test_a_video_is_drawn_to_the_plan_it_is_handed_and_says_how_far_it_has_got(tmp_path, monkeypatch):
+    """Review N4: the plan the drawing process worked out for the legend is the plan drawn, not worked out again over
+    every step; and how far the video has got is written where the daemon reads it, whole."""
+    render_result, _raster_scene = _renderer()
+    monkeypatch.setenv("PC_VIDEO_ENCODER", "ffmpeg")
+    path = tmp_path / "transient.glb"
+    path.write_bytes(_transient(steps=3).glb())
+    loaded = cae_result.load(path.read_bytes())
+    plan = cae_result.video_plan(loaded, "t", None, "auto")
+    # What its first frame draws: the surface cut at the scale's stops.
+    (_points, cut, _colours), _scale = cae_result.coloured(loaded, "t", 0, plan["span"], None, surface=True)
+    (tmp_path / "plan.json").write_text(json.dumps(plan))
+    planned = []
+    monkeypatch.setattr(cae_result, "video_plan", lambda *a, **k: planned.append(a) or plan)
+    progress = tmp_path / ".x.webm.progress"
+    answer = render_result.process(
+        str(tmp_path / "x.webm"),
+        _video(path, field="t", plan=str(tmp_path / "plan.json"), progress=str(progress)),
+    )
+    assert answer["success"], answer
+    assert planned == []
+    told = json.loads(progress.read_text())
+    assert told["done"] == told["of"] == 5 and told["triangles"] == len(cut) > 20 and told["work"] > 0, told
+    assert not os.path.exists(str(progress) + ".partial")
+    # A plan that is not there, or not a plan, is worked out here.
+    for handed in (str(tmp_path / "nothing.json"), str(tmp_path / "x.webm")):
+        answer = render_result.process(str(tmp_path / "y.webm"), _video(path, field="t", plan=handed))
+        assert answer["success"], answer
+    assert len(planned) == 2
+
+
 # --- The default model, for whoever reads a coloured one ---------------------------
 
 

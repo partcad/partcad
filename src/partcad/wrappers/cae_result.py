@@ -282,7 +282,7 @@ def _said(document):
     return partcad.get(RESULT_KEY) if isinstance(partcad, dict) else None
 
 
-def load(data, name=None, max_bytes=None) -> Loaded:
+def load(data, name=None, max_bytes=None, drawn=False) -> Loaded:
     """A result record's glTF, read and held to what one may be: a 'Loaded', or ResultError saying why not.
 
     Every key is checked for its type where it is read; and this is the one
@@ -291,9 +291,14 @@ def load(data, name=None, max_bytes=None) -> Loaded:
     interpreter's depth) is a ResultError too, a sentence naming 'name' (the
     record, where the caller knows it), never a bare Python exception: a
     result that cannot be read is that one scenario failing, said.
+
+    'drawn' is for a reader that is about to colour it - cut at the scale's
+    stops, a triangle at least for every one it has: the triangles its header
+    says it has are held to what a drawing may make before any array is read
+    (review N13).
     """
     try:
-        return _load(data, max_bytes)
+        return _load(data, max_bytes, drawn)
     except ResultError as e:
         if name:
             raise ResultError("%s: %s" % (name, e)) from None
@@ -310,7 +315,16 @@ def load(data, name=None, max_bytes=None) -> Loaded:
         raise ResultError(said + (" (%s)" % detail if detail else "")) from None
 
 
-def load_file(path, name=None, max_bytes=None) -> Loaded:
+def _declared(document, index):
+    """How many items the accessor 'index' says it holds, from the header alone: 0 where it says nothing sound."""
+    accessors = document.get("accessors") if isinstance(document, dict) else None
+    if not _index(index) or not isinstance(accessors, list) or index >= len(accessors):
+        return 0
+    count = accessors[index].get("count") if isinstance(accessors[index], dict) else None
+    return count if _index(count) else 0
+
+
+def load_file(path, name=None, max_bytes=None, drawn=False) -> Loaded:
     """'load' of the result in the file 'path', its arrays read from the file as they are asked for.
 
     Its document is read and checked as 'load' checks it, and its arrays as
@@ -322,7 +336,7 @@ def load_file(path, name=None, max_bytes=None) -> Loaded:
     f = open(path, "rb")  # pylint: disable=consider-using-with
     try:
         size = os.fstat(f.fileno()).st_size
-        return load(_InFile(f, size), name=name, max_bytes=max_bytes)
+        return load(_InFile(f, size), name=name, max_bytes=max_bytes, drawn=drawn)
     except BaseException:
         f.close()
         raise
@@ -339,7 +353,7 @@ class _InFile:
         return self.size
 
 
-def _load(data, max_bytes=None) -> Loaded:
+def _load(data, max_bytes=None, drawn=False) -> Loaded:
     most = max_bytes or MAX_BYTES
     if len(data) > most:
         raise ResultError("a result is at most %d bytes, and this one is %d" % (most, len(data)))
@@ -367,6 +381,10 @@ def _load(data, max_bytes=None) -> Loaded:
     attributes = (primitive or {}).get("attributes") or {}
     if not isinstance(attributes, dict) or "POSITION" not in attributes or primitive.get("indices") is None:
         raise ResultError("it has no surface: no points, or no triangles")
+    if drawn:
+        # What its header says, before an array of it is read (review N13): a
+        # drawing makes a triangle at least for each of its own.
+        draw_bound.triangles(_declared(document, primitive["indices"]) // 3)
     loaded.points = numbers(attributes["POSITION"], "f", "points", 3 * MAX_POINTS)
     if not loaded.points or len(loaded.points) % 3 or not _all_finite(loaded.points):
         raise ResultError("its points are not three finite numbers each")
@@ -671,11 +689,49 @@ def steps_taken(loaded, steps):
 
 
 def scalars(loaded, name, step):
-    """One number per element of field 'name' at 'step': itself, a vector's magnitude, a tensor's von Mises equivalent."""
+    """One number per element of field 'name' at 'step': itself, a vector's magnitude, a tensor's von Mises equivalent.
+
+    An array where NumPy is - the same numbers, worked out over the field's
+    bytes rather than a number at a time - and a list where it is not.
+    """
     found = loaded.field(name)
     if step not in found["steps"]:
         raise ResultError("field '%s' has no step %d; it has %s" % (name, step, steps_taken(loaded, found["steps"])))
-    return record.drawn_values(found["steps"][step], found["components"])
+    flat, width = found["steps"][step], found["components"]
+    np = cae_support._numpy()  # pylint: disable=protected-access
+    if np is None or not isinstance(flat, array):
+        return record.drawn_values(flat, width)
+    values = np.frombuffer(flat, dtype=np.dtype(flat.typecode)).astype(np.float64)
+    if width == 1:
+        return values
+    each = values.reshape(-1, width)
+    if width == 3:
+        return np.sqrt(each[:, 0] ** 2 + each[:, 1] ** 2 + each[:, 2] ** 2)
+    xx, yy, zz, xy, yz, zx = (each[:, k] for k in range(6))
+    return np.sqrt(0.5 * ((xx - yy) ** 2 + (yy - zz) ** 2 + (zz - xx) ** 2) + 3.0 * (xy * xy + yz * yz + zx * zx))
+
+
+def _extremes(values):
+    """'(lowest, highest)' of 'values', '(0.0, 0.0)' of none: over an array where it is one."""
+    if hasattr(values, "dtype"):
+        return (float(values.min()), float(values.max())) if len(values) else (0.0, 0.0)
+    return min(values, default=0.0), max(values, default=0.0)
+
+
+def _on_surface(loaded):
+    """Which points the surface's triangles name, worked out once per result: a mask over its points."""
+    mask = getattr(loaded, "_surface", None)
+    if mask is None:
+        np = cae_support._numpy()  # pylint: disable=protected-access
+        if np is not None and isinstance(loaded.triangles, array):
+            mask = np.zeros(loaded.count, dtype=bool)
+            mask[np.frombuffer(loaded.triangles, dtype=np.dtype(loaded.triangles.typecode))] = True
+        else:
+            mask = bytearray(loaded.count)
+            for k in loaded.triangles:
+                mask[k] = 1
+        loaded._surface = mask  # pylint: disable=protected-access
+    return mask
 
 
 def quantity_of(found):
@@ -757,7 +813,7 @@ def _scaled(loaded, field, step, span, deformation, phase):
     values = scalars(loaded, field, step)
     swing = 1.0 if phase is None else math.sin(phase)
     if phase is not None:
-        values = [abs(swing) * v for v in values]
+        values = abs(swing) * values if hasattr(values, "dtype") else [abs(swing) * v for v in values]
     problems = []
     limit = limit_on(loaded, field)
     if chosen == "allowable":
@@ -778,10 +834,9 @@ def _scaled(loaded, field, step, span, deformation, phase):
     if chosen == "auto":
         if phase is not None:
             # A swing is drawn on the scale of its widest, or every frame would be all of it.
-            every = scalars(loaded, field, step)
-            low, high = min(every, default=0.0), max(every, default=0.0)
+            low, high = _extremes(scalars(loaded, field, step))
         else:
-            low, high = min(values, default=0.0), max(values, default=0.0)
+            low, high = _extremes(values)
         how = "auto"
     elif chosen != "allowable":
         (low, high), how = chosen, "given"
@@ -790,15 +845,15 @@ def _scaled(loaded, field, step, span, deformation, phase):
     # the range and in no colour. A limit's peak beyond them is not on the
     # picture, which the legend says ('shown').
     if found["location"] == "face":
-        shown = [min(values, default=0.0), max(values, default=0.0)]
+        shown = list(_extremes(values))
     else:
-        # The surface's nodes, marked a byte each rather than gathered into a set.
-        on = bytearray(loaded.count)
-        for k in loaded.triangles:
-            on[k] = 1
-        drawn = [values[k] for k in range(loaded.count) if on[k]]
-        shown = [min(drawn, default=0.0), max(drawn, default=0.0)]
-        del on, drawn
+        # The surface's nodes, marked once per result ('_on_surface').
+        on = _on_surface(loaded)
+        if hasattr(values, "dtype") and hasattr(on, "dtype"):
+            shown = list(_extremes(values[on]))
+        else:
+            shown = list(_extremes([values[k] for k in range(loaded.count) if on[k]]))
+        del on
     factor = moved = None
     if deformation:
         moved = displacement_of(loaded, step)
@@ -862,14 +917,19 @@ def video_plan(loaded, field=None, step=None, span=None, deformation=None):
     motion = motion_of(loaded, field, step, asked_step)
     steps = loaded.step_numbers(field) if motion == "steps" else [step]
     relabel = False
+    if motion == "steps":
+        # Every step is read, for the scale of the whole video: held to what a
+        # drawing may do before any is (review N4 - ten thousand steps).
+        draw_bound.work_of_plan(len(steps), loaded.count)
     if motion == "steps" and span == "auto":
         # One scale for every step, or each frame would be all of it.
         low = high = None
         for each in steps:
             values = scalars(loaded, field, each)
-            if values:
-                low = min(values) if low is None else min(low, min(values))
-                high = max(values) if high is None else max(high, max(values))
+            if len(values):
+                least, most = _extremes(values)
+                low = least if low is None else min(low, least)
+                high = most if high is None else max(high, most)
         low, high = (low or 0.0), (high or 0.0)
         span, relabel = (low, high if high > low else low + 1.0), True
     scale = scale_of(loaded, field, step, span, deformation)

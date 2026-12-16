@@ -575,6 +575,7 @@ OPTION_KEYS = (
     "drawMaxTriangles",
     "drawMaxSize",
     "drawMaxOverdraw",
+    "drawMaxWork",
     "fileFingerprintSampleSize",
     "pythonSandbox",
     "pythonSandboxZygote",
@@ -726,6 +727,11 @@ DRAW_MAX_MEMORY = 4 * 1024 * 1024 * 1024
 DRAW_MAX_TRIANGLES = 20_000_000
 DRAW_MAX_SIZE = 1024 * 1024 * 1024
 DRAW_MAX_OVERDRAW = 64
+# What a video of a result may draw: frames times their triangles and pixels,
+# and the surfaces coloured afresh ('draw_bound.work_of_video'), or the numbers
+# planning one reads. A four-second video of an honest million-point result is
+# some 300 million; this is some eight minutes of drawing.
+DRAW_MAX_WORK = 2_000_000_000
 
 
 def positive_int_or(value, default):
@@ -1167,6 +1173,7 @@ class UserConfig(vyper.Vyper):
         self.set_default("drawMaxTriangles", DRAW_MAX_TRIANGLES)
         self.set_default("drawMaxSize", DRAW_MAX_SIZE)
         self.set_default("drawMaxOverdraw", DRAW_MAX_OVERDRAW)
+        self.set_default("drawMaxWork", DRAW_MAX_WORK)
         # How long a shape has to have taken to build before a tier keeps it,
         # in seconds (see 'Shape.get_wrapped', 'CacheBackend.min_build_seconds').
         # Below it, reading the entry back costs about what building it again
@@ -1430,6 +1437,16 @@ class UserConfig(vyper.Vyper):
         self.draw_max_overdraw = setting_int(
             self.get("drawMaxOverdraw"), DRAW_MAX_OVERDRAW, "drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW"
         )
+
+        # option: drawMaxWork
+        # description: the most a video of an analysis's result may draw - its
+        #              frames times their triangles and pixels, and every surface
+        #              coloured afresh - or planning one may read: said before
+        #              any frame is drawn, naming --fps, --duration and --size.
+        # values: >0
+        # default: 2000000000
+        self.bind_env("drawMaxWork", "PC_DRAW_MAX_WORK")
+        self.draw_max_work = setting_int(self.get("drawMaxWork"), DRAW_MAX_WORK, "drawMaxWork", "PC_DRAW_MAX_WORK")
 
         # option: cacheFilesMinEntrySize
         # description: the minimum size of a single file cache entry (except test results) in bytes

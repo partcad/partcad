@@ -1029,6 +1029,52 @@ def test_a_drawing_refused_by_its_bounds_is_not_the_cached_answer_and_is_drawn_o
     assert fake.runs == 1 and _model_beside() == first
 
 
+def _operations(monkeypatch):
+    """Every operation a drawing process is asked to do, in order ('cae.prepare_result_async')."""
+    asked = []
+    original = pc_cae.prepare_result_async
+
+    async def prepare(ctx, shape, operation, *args, **kwargs):
+        asked.append(operation)
+        return await original(ctx, shape, operation, *args, **kwargs)
+
+    monkeypatch.setattr(pc_cae, "prepare_result_async", prepare)
+    return asked
+
+
+def test_a_render_draws_its_own_model_and_not_the_run_s_as_well(valued, monkeypatch):
+    """Review N13: 'pc cae render' drew the run's model, which it never reads, and then its own - one command
+    drawing twice. It asks for the record alone; the run's model is drawn from it when 'pc cae fea' asks."""
+    session, fake, _renders = valued
+    asked = _operations(monkeypatch)
+    answer = _render(session, format="png", scenario="loaded")
+    assert answer["exports"] and not answer["failed"]
+    # Solved, its result read ('check': whether it can be, which nothing is drawn by), and drawn once.
+    assert fake.runs == 1 and asked == ["check", "model"], asked
+    del asked[:]
+    # 'pc cae fea' then: drawn from the cached result, not solved again.
+    assert _analyze(session)["analyses"][0]["content"]
+    # (And the model sent to the client, which is no drawing of the result.)
+    assert fake.runs == 1 and [op for op in asked if op != "client"] == ["default"], asked
+    del asked[:]
+    _render(session, format="png", scenario="loaded")
+    assert fake.runs == 1 and asked == ["model"], asked
+
+
+def test_a_render_refused_by_its_bounds_is_refused_once(valued, monkeypatch, caplog):
+    """Review N13: refused, it was refused twice - the run's model, then the render's - each after as long."""
+    session, fake, _renders = valued
+    asked = _operations(monkeypatch)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "draw_max_triangles", 1, raising=False)
+    with caplog.at_level(logging.WARNING):
+        answer = _render(session, format="png", scenario="loaded")
+    assert answer["exports"] == [] and len(answer["failed"]) == 1
+    assert fake.runs == 1 and asked == ["check", "model"], asked
+    said = [r.getMessage() for r in caplog.records if "'drawMaxTriangles' setting" in r.getMessage()]
+    assert len(said) == 1, said
+    assert not [r for r in caplog.records if "has no model to hand back" in r.getMessage()]
+
+
 def test_scale_to_allowable_is_in_no_key_of_the_run_of_a_package_that_has_moved(valued, caplog, monkeypatch):
     """Review N10: asked with and without it, the same solve ran twice - the range a model is drawn over was in the
     run's key. Now it is solved once, and its model drawn over the range each ask says, from its result."""

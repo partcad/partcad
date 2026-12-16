@@ -81,11 +81,17 @@ VIEW_FIELDS = output.OPTION_GROUPS["camera"] + (
 
 # The fields of a request that name the files it is drawn from, carried for a
 # sandbox that is sent files rather than sharing them (see 'request_paths').
-INPUT_KEYS = ("model", "result", "before", "after", "video", "poses")
+INPUT_KEYS = ("model", "result", "plan", "before", "after", "video", "poses")
 
 # What a render of a run drawn from its poses is handed besides its inputs, and
 # no part of its key: the scene's geometry, which the run's key stands for.
-UNKEYED_KEYS = ("wrapped",)
+UNKEYED_KEYS = ("wrapped", "progress")
+
+# Where a video of a result says how far it has got, beside the file it writes
+# (review N4), and how much drawing work a second the window it is waited for
+# in is sized by: what a frame of a million-point result was drawn at, halved.
+PROGRESS_SUFFIX = ".progress"
+WORK_PER_SECOND = 2_000_000
 
 
 class RenderError(ValueError):
@@ -460,9 +466,18 @@ async def render_async(
                 return found
         if wrapped is not None:
             full["wrapped"] = wrapped
-        result = await shape._run_implementation_async(  # pylint: disable=protected-access
-            ctx, impl, script, full, path
-        )
+        if full.get("result") and str(full.get("output_format") or "").lower() == "video":
+            # A video of a result says how far it has got, beside its file:
+            # read while it is drawn, for its start, its window and its
+            # progress (review N4).
+            full["progress"] = os.path.join(
+                os.path.dirname(os.path.abspath(path)), "." + os.path.basename(path) + PROGRESS_SUFFIX
+            )
+            result = await _drawn_watched(shape, ctx, impl, script, full, path)
+        else:
+            result = await shape._run_implementation_async(  # pylint: disable=protected-access
+                ctx, impl, script, full, path
+            )
         if not held.still_there():
             raise RenderError(str(records.replaced(held, "the '%s' render" % impl.format_name)))
         if isinstance(result, dict):
@@ -478,6 +493,71 @@ async def render_async(
         if store is not None and key is not None:
             await cache_artifacts.store_async(store, key, result, files={"render": path})
         return result
+
+
+async def _drawn_watched(shape, ctx, impl, script, full, path):
+    """Run a video's renderer, reading how far it has got as it draws: its start said, its window opened, its progress.
+
+    The renderer writes '{"done", "of", "triangles", "work"}' beside its file
+    ('render_result._Progress'). The first answer opens the line saying what
+    is drawn - so many frames of so many triangles - and a window sized by its
+    work ('pc_logging.Timeout'), so that a client waits for it rather than its
+    five minutes; every answer after moves the action's progress. A sandbox
+    that shares no files with this machine says nothing until it is done, and
+    the video is drawn all the same.
+    """
+    import asyncio
+
+    progress = full["progress"]
+    where = "%s:%s" % (shape.project_name, shape.name)
+    state = {"window": None}
+
+    def read():
+        data = records.read_back(progress)
+        try:
+            said = json.loads(data) if data else None
+        except ValueError:
+            return None
+        return said if isinstance(said, dict) else None
+
+    async def watch():
+        while True:
+            await asyncio.sleep(0.5)
+            said = read()
+            if said is None:
+                continue
+            done, of = said.get("done"), said.get("of")
+            if state["window"] is None and isinstance(of, int) and of > 0:
+                triangles, work = said.get("triangles"), said.get("work")
+                pc_logging.info(
+                    "%s: drawing a video of %d frames of %s triangles" % (where, of, triangles if triangles else "its")
+                )
+                seconds = max(60.0, 2.0 * float(work or 0) / WORK_PER_SECOND)
+                state["window"] = pc_logging.Timeout(
+                    seconds, shape.project_name, shape.name, reason="drawing a video of %d frames" % of
+                )
+                state["window"].__enter__()
+            if isinstance(done, int) and isinstance(of, int) and of > 0:
+                pc_logging.progress(min(1.0, done / of))
+
+    with pc_logging.Action("Video", shape.project_name, shape.name):
+        watcher = asyncio.ensure_future(watch())
+        try:
+            return await shape._run_implementation_async(  # pylint: disable=protected-access
+                ctx, impl, script, full, path
+            )
+        finally:
+            watcher.cancel()
+            try:
+                await watcher
+            except (asyncio.CancelledError, Exception):  # pylint: disable=broad-except
+                pass
+            if state["window"] is not None:
+                state["window"].__exit__(None, None, None)
+            try:
+                os.remove(progress)
+            except OSError:
+                pass
 
 
 def fuses_live(ctx, impl) -> bool:

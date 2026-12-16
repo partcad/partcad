@@ -57,7 +57,13 @@ SETTINGS = {
     "triangles": ("drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES", 20_000_000),
     "bytes": ("drawMaxSize", "PC_DRAW_MAX_SIZE", 1 << 30),
     "overdraw": ("drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW", 64),
+    "work": ("drawMaxWork", "PC_DRAW_MAX_WORK", 2_000_000_000),
 }
+
+# What a triangle costs to colour - cut at the scale's stops and coloured - in
+# triangles drawn: a frame whose surface is coloured afresh costs this many
+# times its triangles more than one drawn from a surface already coloured.
+COLOUR_COST = 3
 DEFAULTS = {name: default for name, (_setting, _variable, default) in SETTINGS.items()}
 
 # The most a bound may be ('user_config.MOST_SETTING'): past what a machine can
@@ -254,6 +260,46 @@ def triangles(count, what="drawing this result"):
             % (what, limits["triangles"], said("triangles"))
         )
     memory(what=what)
+
+
+def work_of_video(frames, triangles, width, height, colourings):
+    """Raise Over if a video of 'frames' frames of 'triangles' triangles at 'width'x'height' is more than a drawing does.
+
+    What a video costs is said before any frame is drawn (review N4): every
+    frame draws its triangles and fills its pixels, and every surface coloured
+    afresh - one for a turn, one a step for a transient, one a frame for a
+    mode's swing ('colourings') - costs 'COLOUR_COST' times its triangles
+    more. Answers the work, which is what the window it is drawn in is sized by.
+    """
+    work = frames * (triangles + width * height) + colourings * triangles * COLOUR_COST
+    if work > limits["work"]:
+        raise Over(
+            "a video of this result would draw %d frames of %d triangles at %dx%d - %s triangles and pixels, more "
+            "than the %s a drawing of a result draws - %s says how many: ask for fewer frames (--fps, --duration) "
+            "or a smaller picture (--size)"
+            % (frames, triangles, width, height, _many(work), _many(limits["work"]), said("work"))
+        )
+    return work
+
+
+def work_of_plan(steps, points):
+    """Raise Over if planning a video - reading every one of 'steps' steps of 'points' points - is more than a drawing does."""
+    work = steps * points
+    if work > limits["work"]:
+        raise Over(
+            "a video of this result would read its %d steps of %d points each - %s numbers, more than the %s a "
+            "drawing of a result reads - %s says how many: ask for one step (--step)"
+            % (steps, points, _many(work), _many(limits["work"]), said("work"))
+        )
+    return work
+
+
+def _many(number):
+    """A large count as a sentence says it: '410 million', '12 billion'."""
+    for size, word in ((10**9, "billion"), (10**6, "million")):
+        if number >= size:
+            return "%.3g %s" % (number / size, word)
+    return "%d" % number
 
 
 def written(count, what="the drawing"):

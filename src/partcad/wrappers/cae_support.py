@@ -1514,7 +1514,7 @@ SPLIT_CHUNK = 1 << 16
 SPLIT_PIECE = 400
 
 
-def split_arrays(np, points, triangles, values, levels):
+def split_arrays(np, points, triangles, values, levels, writing=None):
     """'split_at_levels' over arrays: the same pieces, as '(points (n, 3), triangles (m, 3), values (n,))'.
 
     Each piece of a triangle is the part of it between two of the 'levels' it
@@ -1528,6 +1528,12 @@ def split_arrays(np, points, triangles, values, levels):
     triangles at a time ('SPLIT_CHUNK'), and told to 'draw_bound' as it goes:
     a field crafted to cross every stop on every edge cuts a triangle into
     eighteen, and that is said before it is held.
+
+    What it makes at least - a piece of every triangle for each band of the
+    scale it spans - is held to what a drawing may make before anything is
+    cut (review N13), and, where what is made is to be written ('writing', the
+    file it is said as), what that file is at least: its points with their
+    colours and its triangles.
     """
     points = _rows(np, points, np.float64, 3)
     values = np.asarray(values, dtype=np.float64).reshape(-1)
@@ -1554,7 +1560,19 @@ def split_arrays(np, points, triangles, values, levels):
     crossed = np.maximum(np.searchsorted(levels, np.maximum(values[low_end], values[high_end]), side="left") - first, 0)
     start = np.cumsum(crossed) - crossed
     made = int(crossed.sum())
+    # How many bands of the scale each triangle spans, from its corners' values.
+    corner_values = values[triangles]
+    spanned = np.maximum(
+        np.searchsorted(levels, corner_values.max(axis=1), side="left")
+        - np.searchsorted(levels, corner_values.min(axis=1), side="right"),
+        0,
+    )
+    del corner_values
     if draw_bound is not None:
+        least = int(spanned.sum()) + len(triangles)
+        draw_bound.triangles(least)
+        if writing:
+            draw_bound.written((count + made) * 16 + least * 12, writing)
         draw_bound.memory(made * 32, "drawing this result")
     along = np.repeat(np.arange(len(edges)), crossed)
     level = np.repeat(first, crossed) + (np.arange(made) - np.repeat(start, crossed))
@@ -1567,12 +1585,8 @@ def split_arrays(np, points, triangles, values, levels):
     total = 0
     for at in range(0, len(triangles), SPLIT_CHUNK):
         if draw_bound is not None:
-            corner_values = values[triangles[at : at + SPLIT_CHUNK]]
-            spanned = np.searchsorted(levels, corner_values.max(axis=1), side="left") - np.searchsorted(
-                levels, corner_values.min(axis=1), side="right"
-            )
-            del corner_values
-            draw_bound.memory(int(np.maximum(spanned, 0).sum() + len(spanned)) * SPLIT_PIECE, "drawing this result")
+            these = spanned[at : at + SPLIT_CHUNK]
+            draw_bound.memory(int(these.sum() + len(these)) * SPLIT_PIECE, "drawing this result")
         chunk = _split_chunk(
             np,
             triangles[at : at + SPLIT_CHUNK],
@@ -1700,7 +1714,7 @@ def write_glb(path, points, triangles, values, low=None, high=None, cells=None, 
         f.write(glb_bytes(points, triangles, values, low=low, high=high, cells=cells, corners=corners))
 
 
-def coloured_surface(points, triangles, values, low=None, high=None):
+def coloured_surface(points, triangles, values, low=None, high=None, writing=None):
     """A surface coloured by a field: '(points, triangles, values, colours, low, high)', cut at the ramp's stops.
 
     What 'glb_bytes' writes, and what a video of a result draws frame by frame
@@ -1712,7 +1726,8 @@ def coloured_surface(points, triangles, values, low=None, high=None):
     Over arrays where NumPy is ('split_arrays', '_colours_array'): what comes
     back is then '(points (n, 3), triangles (m, 3), values (n,), colours (n, 4)
     bytes)', the same surface and colours as the lists made without it, and a
-    few tens of bytes for each triangle rather than a few hundred.
+    few tens of bytes for each triangle rather than a few hundred. 'writing'
+    is the file what is made is written as, where it is ('split_arrays').
     """
     np = _numpy()
     if np is None:
@@ -1735,7 +1750,7 @@ def coloured_surface(points, triangles, values, low=None, high=None):
     points = _rows(np, points, np.float64, 3)
     triangles = _rows(np, triangles, np.int64, 3)
     if high > low:
-        points, triangles, values = split_arrays(np, points, triangles, values, _levels(low, high))
+        points, triangles, values = split_arrays(np, points, triangles, values, _levels(low, high), writing)
     return points, triangles, values, _colours_array(np, values, low, high), low, high
 
 
@@ -1796,7 +1811,9 @@ def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corner
     if cells is None and isinstance(triangles, OuterSurface):
         cells, corners = triangles.cells, triangles.corners
     count = len(points)
-    points, triangles, values, colours, low, high = coloured_surface(points, triangles, values, low, high)
+    points, triangles, values, colours, low, high = coloured_surface(
+        points, triangles, values, low, high, writing="the model of this result"
+    )
     np = _numpy()
     if np is not None:
         return _glb_arrays(np, points, triangles, values, colours, (low, high), (cells, corners, count), section, field)
