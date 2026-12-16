@@ -397,6 +397,12 @@ def provisioning_flags(version: str) -> list:
     return ["-sOOu"] if has_safe_path else ["-sOOIu"]
 
 
+def _indexes(index_urls) -> dict:
+    """The 'index_urls' a pip command is given: only where there are any, so it is built as it always was otherwise."""
+    urls = list(index_urls or ())
+    return {"index_urls": urls} if urls else {}
+
+
 def _index_argument(session) -> dict:
     """The 'index_urls' an install into a session's layer is given: only where the session names any."""
     urls = list(session.get("index_urls") or ())
@@ -1166,7 +1172,7 @@ class PythonRuntime(runtime.Runtime):
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
             exitcode, _, stderr = self.run_onced_locked(
-                self.pip_install_command(python_package, force, index_urls), path=path
+                self.pip_install_command(python_package, force, **_indexes(index_urls)), path=path
             )
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
@@ -1177,7 +1183,7 @@ class PythonRuntime(runtime.Runtime):
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
             exitcode, _, stderr = await self.run_async_onced_locked(
-                self.pip_install_command(python_package, force, index_urls), path=path
+                self.pip_install_command(python_package, force, **_indexes(index_urls)), path=path
             )
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 

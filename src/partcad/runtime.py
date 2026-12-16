@@ -620,7 +620,16 @@ def gpu_available() -> typing.Tuple[bool, str]:
             _gpu_available = (False, "'nvidia-smi' is not on this machine, so it has no NVIDIA driver")
         else:
             try:
-                found = subprocess.run([tool, "-L"], capture_output=True, text=True, timeout=30, check=False)
+                # The driver's tool prints ASCII; a byte that is not is no reason to fail.
+                found = subprocess.run(
+                    [tool, "-L"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=30,
+                    check=False,
+                )
                 gpus = [line for line in found.stdout.splitlines() if line.strip().startswith("GPU ")]
                 if gpus:
                     _gpu_available = (True, gpus[0].strip())

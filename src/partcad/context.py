@@ -2626,8 +2626,10 @@ class Context:
                 image = None
             runtime_name = python_runtime + "-" + version + ("@" + image if image else "") + ("+gpu" if gpus else "")
             if runtime_name not in self.runtimes_python:
+                # 'gpus' only where it is asked for, so that a sandbox is asked
+                # for as it always was otherwise.
                 self.runtimes_python[runtime_name] = runtime_python_all.create(
-                    self, version, python_runtime, image=image, gpus=gpus
+                    self, version, python_runtime, image=image, **({"gpus": True} if gpus else {})
                 )
             return self.runtimes_python[runtime_name]
 
