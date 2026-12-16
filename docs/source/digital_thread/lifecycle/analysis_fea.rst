@@ -74,6 +74,15 @@ others ``//pub/feature/cae`` registers for this analysis, and taking any other
 name typed into it -- so a machine whose solver is elsewhere is one choice away
 from an answer rather than stuck on an error. **Analyse** runs it again.
 
+**Save**, after it, opens **Save to ...** (see :ref:`partcad-save-to`) for the
+scenario on screen: what its run kept, by the types ``pc cae export`` writes
+(``vtu`` of the result's fields, the solver's own files its implementation
+keeps), and pictures of the result, by those ``pc cae render`` draws (PNG, JPEG,
+the binary glTF of the coloured model, and the videos for a result of values) --
+each as ``<nickname> (<package>)``, the package being whoever writes it. A picture
+is drawn as the tab shows it: from its viewpoint, cut where its section cuts.
+Before the scenario has run there is nothing to save, and the dialog says so.
+
 Beside it, **Remeshed with** says whether the part is remade by a remesh plugin
 before it is meshed (see `Remeshing it first`_), and with which: ticked, with
 the scenario's own ``remesh:`` selected, for a scenario that has one, and

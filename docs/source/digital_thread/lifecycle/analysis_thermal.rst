@@ -54,7 +54,9 @@ In the UI
 The scenarios are listed on the **FEA** tab, under **Thermal**, each marked
 with how its last run went, and selecting one runs it. What is shown is the
 temperature field over the model the implementation produced, with the findings
-under it; **Analysed by** chooses the solver and **Analyse** runs it again.
+under it; **Analysed by** chooses the solver, **Analyse** runs it again, and
+**Save** saves what it kept or a picture of it (see the
+:doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`).
 
 .. image:: /images/dt-analysis-thermal.png
   :width: 100%

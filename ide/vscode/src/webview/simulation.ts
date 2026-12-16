@@ -38,13 +38,13 @@
 // next, so a reader comparing the 'after' of several runs can click down the
 // list without reopening it.
 //
-// Over the page is the Draft tab's toolbar, doing for a simulation what that one
-// does for a drawing: "Simulated by" names the plugin -- filled in with the one
-// the simulation names, offering the ones '//pub/feature/simulate' registers,
-// and taking any other name typed into it ('packagePicker.ts', which the Draft
-// and the Analysis tabs name their packages in too); another than its own is
-// 'pc qual test --simulation --plugin' -- and choosing one runs it, the way choosing a drawing
-// package draws again; "Simulate" runs it afresh.
+// Over the page is the toolbar the Analysis tabs have too: "Simulated by" names
+// the plugin -- filled in with the one the simulation names, offering the ones
+// '//pub/feature/simulate' registers, and taking any other name typed into it
+// ('packagePicker.ts', which the Analysis tabs name their solvers in too);
+// another than its own is 'pc qual test --simulation --plugin' -- and choosing
+// one runs it; "Simulate" runs it afresh, and "Save" after it opens "Save to ..."
+// for the run on screen ('saveTo.ts').
 //
 // A run is minutes of daemon time the first time - the simulator is installed
 // into a sandbox - and seconds after that, so each answer is kept for as long
@@ -583,10 +583,9 @@ export class SimulationView {
     }
 
     /**
-     * The Draft tab's toolbar, for a simulation: which plugin runs it, and the
-     * button that runs it afresh. Choosing a plugin runs the simulation with it
-     * -- unless it already has, for this object -- the way choosing a drawing
-     * package draws again.
+     * The toolbar, for a simulation: which plugin runs it, the button that runs
+     * it afresh, and Save. Choosing a plugin runs the simulation with it --
+     * unless it already has, for this object.
      */
     private drawToolbar(scenario: SimulationScenario): void {
         this.toolbar.hidden = false;

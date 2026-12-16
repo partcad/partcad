@@ -1037,8 +1037,9 @@ else of the command line's options.
   of its own, and an open question ([section 18](#18-open-questions)); until then the line as it starts, and the
   timeout window, are what a long sheet says.
 - **The Draft tab's default.** The daemon has no default drawing package to change: the tab names one with every
-  request, the first of `DRAFT_PLUGINS` until the user picks another. That list now starts with `//builtin/draft`,
-  the other three after it, and "Drawn by" stays until stage 8.
+  request. Until stage 8 it was the first of `DRAFT_PLUGINS`, `//builtin/draft`, until the user picked another in
+  "Drawn by"; stage 8 took "Drawn by" out ([10.1](#101-save)), and the tab is `//builtin/draft`'s sheet, every other
+  package's drawing being saved from "Save to ...".
 - **What the record did not settle, and how it was settled**: the credit line is drawn in the margin ISO 5457
   leaves under the frame, not in a strip, because a sheet's size is the paper's (`credit.on_sheet`), as high as the
   title block's labels and centred in the margin; the angle is `angle`, and `projection: first|third` is read as the
@@ -1478,7 +1479,25 @@ Method names mirror the commands, as the registry says they do:
 
 ### 10.1 Save
 
-Decided in review.
+Decided in review; built in stage 8 (part B1), as written below, with these particulars:
+
+- **One dialog, `ide/vscode/src/common/saveTo.ts`**, which every Save reaches: the 3D and 2D tabs' floating button
+  (hidden on CAM, which has a Save of its own for its settings), Draft's toolbar, the "Save" after "Analyse" and
+  "Simulate", and the Explorer's `partcad.exportItem`, "Export...", one entry where the ten `exportToX` commands
+  were, on sketch rows too. It asks the type first, then the daemon for the file, under a notification that cancels,
+  and the place last, once what came back is known: a file for one, a folder for several.
+- **The 2D tab is a PNG and Draft is `//builtin/draft`'s SVG sheet**; neither has a list of types any more, and what
+  else either can be is in the dialog.
+- **A save names no path on the daemon's side, in or out** (specification 20): it goes through one host command
+  (`partcad.saveRequest`) that takes only the save methods, refuses `output_dir`, `path` and `output` from a webview,
+  and makes `design.*` inline; a record's methods answer with the files. Several files are written under the folder
+  by the names `pc` writes them under (`exportedNames.ts`, held to the client writer's rule by a Python test over a
+  shared fixture).
+- **What a render is drawn with is what the tab shows**: `designShown` (viewpoint, section, filter, overlays,
+  callouts, a sketch's single view) and `recordShown` (field, range, moment); an analysis tab names its scenario.
+- **Every state is said**: nothing to save yet (a scenario or a run not on screen, said before anything is asked), the
+  daemon's sentence for a type that cannot be written, and a failure in its words. A type entry with no package (a
+  simulation record's YAML and JSON, which PartCAD writes itself) is shown as `(PartCAD)`.
 
 - **No "Drawn by".** Each tab draws with what is built in ([section 6](#6-what-is-built-in)). Which package writes a
   file is chosen where the file is written: in "Save to ...". "Analysed by" and "Simulated by" stay; they choose who
@@ -1498,7 +1517,7 @@ Decided in review.
   - A render is saved as the tab shows it - its viewpoint, section, links, callouts, field, range, moment. An export
     takes none of those.
   - The file crosses as bytes and the extension writes it (`showSaveDialog`), as the 2D tab's "Save..." does today.
-- The Explorer's "Export" menu - ten formats and a path on the daemon's disk - opens the same dialog (proposed).
+- The Explorer's "Export" menu - ten formats and a path on the daemon's disk - opens the same dialog.
 
 ### 10.2 What the tabs gain from the model
 

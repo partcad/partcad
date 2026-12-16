@@ -503,12 +503,13 @@ scenario it lists, or has a section that cannot be read, which the tab then says
 that section's group. Each run carries a token of its own (`analysisRuns`), as a simulation's does, and its
 answer is kept per scenario *and* implementation while the object is on screen. A scenario that could not run comes back as that scenario's
 `error`, not as a JSON-RPC error, and is shown where the model would be. Over the model is **the Simulation
-tab's toolbar, not a UX of its own**: "Analysed by" is the package field Draft's "Drawn by" and Simulation's
-"Simulated by" are too (`packagePicker.ts`, below), offering `CAE_IMPLEMENTATIONS` -- the solvers
+tab's toolbar, not a UX of its own**: "Analysed by" is the package field Simulation's "Simulated by" is too
+(`packagePicker.ts`, below), offering `CAE_IMPLEMENTATIONS` -- the solvers
 `//pub/feature/cae` registers per analysis, as `SIMULATION_PLUGINS` lists the simulators -- and filled in with
 the one the scenario runs with unasked (`implementationChoices`, the twin of `pluginChoices`): its own
 `implementation:`, else `cae.defaults` (the user configuration's `cae<Analysis>Implementation`), which the host
-adds to `cae.list`'s answer; "Analyse" runs it afresh. **Neither side sends the one it runs with unasked as `implementation`**,
+adds to `cae.list`'s answer; "Analyse" runs it afresh, and "Save" after it opens "Save to ..." for the scenario
+on screen (below). **Neither side sends the one it runs with unasked as `implementation`**,
 exactly as a simulation's own plugin is not sent: the daemon resolves the scenario's own, then the configured
 one, and either sent as an override would outrank the scenario's. Beside it, **"Remeshed with"** is a box and a
 second `packagePicker.ts` field, enabled while the box is ticked: ticked with the scenario's own `remesh:` (`cae.list`
@@ -518,9 +519,9 @@ test -- waiting in the field (`remeshChoices`). The same rule holds for it: `rem
 `cae.analyze`) only when the toolbar says otherwise than the scenario, as a plugin's full name, or `false` for
 none; and an answer is kept per scenario, implementation *and* remesh (`RemeshAsk`).
 
-**Every field that names somebody else's package is one widget, `packagePicker.ts`** -- Draft's "Drawn by",
-Simulation's "Simulated by" and each Analysis tab's "Analysed by" -- an editable combo box: always filled in
-with the package that runs unasked, a list of quick choices under it (`quickChoices`, so the three cannot come to
+**Every field that names somebody else's package is one widget, `packagePicker.ts`** -- Simulation's
+"Simulated by" and each Analysis tab's "Analysed by" and "Remeshed with" -- an editable combo box: always filled in
+with the package that runs unasked, a list of quick choices under it (`quickChoices`, so they cannot come to
 disagree about what is offered and marked), and any other name typed into it taken as well. Not a `<select>`,
 which cannot take a name it does not list, and not an `<input list>` with a `<datalist>`: Chromium filters a
 datalist by what the field already says, and this field always says something, so the list would only offer
@@ -529,13 +530,27 @@ it -- never while it is typed -- and the toolbar holding it is made once and kep
 does not take the field from somebody typing in it; the Run-like button next to it is pressed without leaving
 the field, so a name typed and not entered runs once rather than twice.
 
-Draft's quick choices are `DRAFT_PLUGINS` (`messages.ts`): `//builtin/draft`, PartCAD's own drawing, which the tab
-starts on, then draftwright and the plugin packages of SolidCraft (`//pub/feature/cad/solidcraft`) and CADCraft (`//pub/feature/cad/cadcraft`), whose `render:`
-sections draw with those applications. None is listed with its file types: what a package draws is asked of it
-(`render.formats`) when it is chosen, so a package that gains a file type offers it here without a change to this
-extension. That is also why CADCraft's list starts with DWG and DXF, which are one projection unless a package
-says `sheet: true`, while its PDF, SVG and PNG are the dimensioned sheet -- the tab starts on SVG
-(`PREFERRED_DRAFT_FORMATS`), which is the sheet.
+**Every file the Digital Thread saves goes through "Save to ..." (`common/saveTo.ts`; docs/design/export-and-render.md,
+10.1)**: the 3D and 2D tabs' floating button (`.view-save`; hidden on CAM), Draft's toolbar, which is that button
+alone (decision 22: "Drawn by" and the 2D tab's "Format" list went), the "Save" after "Analyse" and "Simulate", and
+the Explorer's `partcad.exportItem` ("Export...", one entry on an object's menu where the ten `exportToX` commands
+were). A tab posts `saveTo` (`SaveToMessage`) with what it shows; `PartcadViewer.saveTarget` makes the target --
+`designShown` keeps the viewport, section, filter, overlays and callouts a render is drawn with, `recordShown` a
+record's field, range and moment, and an analysis tab names its scenario -- and the Explorer's `saveTarget(item)`
+the same from a row, with the object's parameters. Then `saveTo` asks `output.formats` for the list (`labelOf`:
+`<nickname> (<package>)`, `PartCAD` where no package writes it), takes a typed name as `-t` takes it
+(`chosenFormat`), asks the daemon for the file -- `design.export`, or `design.render` with `inline`, or the record's
+`cae.export|render` and `qual.sim.export|render` -- under a progress notification that cancels, and only then asks
+where. One file goes where the save dialog says; several under the folder chosen, by the names `pc` writes them under
+(`exportedNames.ts`, a TypeScript twin of the client writer's naming rule, held to the Python one by
+`tests/partcad_utils/test_vscode_exported_names.py` over `src/test/fixtures/exportedNames.json`, refusing a name
+that climbs out, is absolute, or that Windows cannot hold). **No path on the daemon's side is ever named, in or out**
+(specification 20): every save goes through `SAVE_REQUEST_COMMAND` (`partcad.saveRequest`), whose
+`checkedSaveRequest` takes only `SAVE_METHODS`, refuses `output_dir`, `path` and `output` in what a webview sends,
+and makes `design.*` inline; the files come back as bytes (`framing.ts`, `bytesOf`) and the extension writes them.
+Every state is said: nothing to save yet (a scenario or a run not on screen), the daemon's sentence for a type that
+cannot be written for this object, and a failure in its words. `saveTo.test.ts` drives the whole dialog through a
+`SaveUi` it replaces.
 
 `analysis.ts` imports no three.js and draws through a `CaeResultView`, which `cae.ts` (`CaeResult`)
 implements -- the split is what lets `viewerAnalysis.test.ts` run the list in the extension host. The model is

@@ -144,16 +144,16 @@ group is for). The Digital Thread opens on Design:
 - **Design** — the object itself, three ways, and what it is in, in tabs of its own:
 
   - **3D** — the shape, tessellated by PartCAD and drawn here, to turn and zoom. Always present.
-  - **2D** — the object rendered to a picture, as ``pc design render`` renders it: PNG, JPEG or SVG,
-    chosen from a list. For a part, an assembly, a scene or a sketch.
-  - **Draft** — a technical drawing of a part, an assembly or a sketch, made by a drawing package the way
-    ``pc design render -e`` uses one. **Drawn by** names it: ``//builtin/draft``, PartCAD's own dimensioned sheet,
-    unless you choose ``//pub/feature/render/draftwright``, ``//pub/feature/cad/solidcraft`` or
-    ``//pub/feature/cad/cadcraft``, or type another; draftwright and CADCraft dimension theirs too, SolidCraft does
-    not. The formats are whatever it declares (SVG, PDF, PNG and DXF for PartCAD's own; PDF, SVG and DXF for
-    draftwright, PNG for SolidCraft and CADCraft, and DWG for CADCraft). One of the index's takes a few minutes
-    the first time, while PartCAD installs the package. What the package says of the format reaches the tab as
-    it reaches ``pc design render``, except that 2D and Draft draw the fast projection: a tab's picture, and a
+  - **2D** — the object rendered to a picture, as ``pc design render -t png`` renders it. For a part, an
+    assembly, a scene or a sketch. Any other picture of it - a JPEG, an SVG, a DXF, a video - is one choice
+    away in **Save to ...** (below).
+  - **Draft** — a technical drawing of a part, an assembly or a sketch: ``//builtin/draft``'s dimensioned sheet,
+    as ``pc design render -t //builtin/draft:svg`` draws it. Its toolbar is **Save** alone. Another package's
+    drawing - ``//pub/feature/render/draftwright``'s, ``//pub/feature/cad/solidcraft``'s or
+    ``//pub/feature/cad/cadcraft``'s, which dimension theirs too but for SolidCraft - is saved through **Save to
+    ...** by its type, ``//pub/feature/render/draftwright:pdf`` say; one of the index's takes a few minutes the
+    first time, while PartCAD installs the package. What the package says of the format reaches the file as it
+    reaches ``pc design render``, except that 2D and Draft draw the fast projection: a tab's picture, and a
     render saved from a tab, is the fast one whatever the package says, and the file a package says is
     ``reproducible`` is the one the command line writes. They also draw the object on screen even where a
     package's ``exclude`` leaves it out of a run.
@@ -162,9 +162,9 @@ group is for). The Digital Thread opens on Design:
     set by set with a swatch of each colour, what is unspecified, and what keeps it from being made -- the items
     ``pc qual test``'s ``cmf`` check finds incomplete first (see :doc:`/digital_thread/lifecycle/design_cmf`).
 
-  2D and Draft each have a **Save…** button that saves the file on screen wherever you choose. A picture is
-  shown on the tab, and can be zoomed with the mouse wheel, dragged, and put back with a double-click; a PDF or
-  a DXF cannot be shown there, and is saved and opened in another program instead.
+  A picture is shown on the tab, and can be zoomed with the mouse wheel, dragged, and put back with a
+  double-click. On **3D** and **2D**, **Save to ...** floats at the top right; on **Draft** it is the toolbar.
+  See :ref:`partcad-save-to` for what it saves.
 - **Analysis** — what engineering analysis says about the object:
 
   - **FEA** — for a part that declares ``fea:``, ``dynamic:`` or ``thermal:`` scenarios: the scenarios, in a
@@ -214,9 +214,11 @@ group is for). The Digital Thread opens on Design:
     not failed: a line says so where they would be.
 
     Whether each run held is a green or red mark before its name in the list. Above the pictures, as on the
-    Draft tab, **Simulated by** names the plugin that runs it -- filled in with the one it names, offering the
+    analysis tabs, **Simulated by** names the plugin that runs it -- filled in with the one it names, offering the
     ones PartCAD knows of, and taking any other name typed into it; another runs it with that one, like
-    ``pc qual test --simulation --plugin`` -- and **Simulate** runs it afresh. Under the
+    ``pc qual test --simulation --plugin`` -- **Simulate** runs it afresh, and **Save** after it saves the run
+    (:ref:`partcad-save-to`): its record, as ``pc qual sim export`` writes it, or a picture or a video of it, as
+    ``pc qual sim render`` draws one. Under the
     pictures, **Criteria**, **Before** and **After** open on a click: the ``validation:`` expression, and the
     ``before`` and ``after`` the plugin reported, which are what that expression is evaluated over.
   - **Other** — the tests plugins supply that the object declares under ``qual: other:``, each with the
@@ -378,7 +380,8 @@ lists three analyses, each a group that folds away -- **Static** (``fea:``), **D
 with the solver the scenario names -- or the configured default -- offers the others ``//pub/feature/cae``
 registers for the analysis, and takes any other name typed into it; another runs the scenario with it, so a
 machine whose solver is elsewhere is one choice away from an answer rather than stuck on an error; **Analyse**
-runs it afresh. The model is drawn
+runs it afresh; and **Save**, after it, saves what the scenario kept, as ``pc cae export`` writes it, or a picture of
+its result, as ``pc cae render`` draws one (:ref:`partcad-save-to`). The model is drawn
 according to the format the implementation chose: a 3D result is turned and zoomed, a 2D one is panned and
 zoomed as a picture. Any findings are listed under it; a scenario with nothing to report gets the whole pane.
 A 3D result can be cut with the **section** sliders, to see what the inside of the part is doing: while one is
@@ -628,11 +631,35 @@ and kept beside the file where it cannot be (a drawing made from a script). What
 PartCAD then has is a changed file, which is the same thing as a change typed in
 the editor.
 
-Export
-======
+.. _partcad-save-to:
 
-Objects can be exported directly from the extension to any of the following formats: **SVG**, **PNG**,
-**JPEG**, **STEP**, **STL**, **3MF**, **ThreeJS**, **OBJ**, **IGES**, and **glTF**. An engine's own scene
-format — a **Gazebo world** (SDFormat), a **MuJoCo model** (MJCF) — is written by the plugin package that
-implements it, so it is named through that package and exported from the command line:
-``pc design export -t sim-gazebo:world``.
+Save to ...
+===========
+
+Every file the Digital Thread saves is saved through one dialog, **Save to ...**: from the 3D, 2D and Draft
+tabs, from an analysis tab and the Simulation tab (their **Save**), and from **Export...** on an object's
+menu in the Explorer.
+
+It lists, first, every file type PartCAD can write of what is saved, each as ``<nickname> (<package>)`` --
+``PNG (//builtin/render)``, ``Drawing, PDF (//builtin/draft)``, ``STEP (//builtin/export)`` -- from what the
+packages declare: PartCAD's own, the object's package's, and every type a loaded package implements. It is the
+daemon's ``output.formats`` (see :doc:`/ai_agents/mcp`), which builds and fetches nothing to answer, so a package not
+loaded yet is not in the list; the list is editable, and what is typed into it is taken as ``-t`` takes it,
+so ``//pub/feature/render/draftwright:pdf`` reaches that package all the same. A type the object's package
+excludes for its kind is marked so, and refused as the command line refuses it.
+
+Then PartCAD makes the file, under a notification that says what is being saved and can be cancelled. A
+render is saved as the tab shows it -- from its viewpoint, cut where its section cuts, with its links and
+callouts -- and an export takes none of that: it is the object's data, as ``pc design export`` writes it. The
+file comes back to the editor as bytes, from a daemon on this machine or another; no path on the daemon's
+side is named, in or out.
+
+Last, it asks where: a file, for one; a folder, for a type that writes several -- a run's whole record, or
+every scenario of an analysis -- which are written in it under the names ``pc`` gives them.
+
+Every state is said: that there is nothing to save yet (an analysis or a simulation that has not run), that a
+type cannot be written for this object and why, in the daemon's words, and a failure as the daemon put it.
+
+An engine's own scene format -- a **Gazebo world** (SDFormat), a **MuJoCo model** (MJCF) -- is written by the
+plugin package that implements it, so it is listed once that package is loaded, and can always be typed:
+``//pub/feature/simulate/mujoco:mjcf``.

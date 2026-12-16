@@ -516,7 +516,9 @@ the protocol has no authentication.
 | `src/webview/cam.ts` | The CAM tab's control pane: how the part is made, a field per setting, Save |
 | `src/webview/spacemouse.ts` | A SpaceMouse: which gamepad is one, what its axes mean, and how it moves the camera of the view on screen |
 | `src/viewer/spacenav.ts` | spacenavd's socket, read in the extension host for Linux |
-| `src/webview/render.ts` | The 2D and Draft tabs: the control pane, the file, and Save |
+| `src/webview/render.ts` | The 2D and Draft tabs: the control pane, the file, and the Save button |
+| `src/common/saveTo.ts` | "Save to ...": the one dialog every tab, and the Explorer's "Export...", saves through |
+| `src/common/exportedNames.ts` | The names a file of several is written under, as `pc` writes them (the client writer's rule) |
 | `src/webview/bvb.ts` | The Build vs Buy tab: which lines are needed and how many, and the table |
 | `src/webview/build.ts` | The Build tab: the build plan, and the page of the selected step |
 | `src/webview/bom.ts` | The Bill of Materials tab |
@@ -531,7 +533,7 @@ the protocol has no authentication.
 | `src/partcad/requirements.py` | What a requirement means and whether the model meets it, for this tab and for `pc qual test` |
 | `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
 | `src/webview/analysis.ts` | The Analysis tabs (FEA, with its Static, Dynamic and Thermal groups, and CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
-| `src/webview/packagePicker.ts` | The package field "Drawn by", "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
+| `src/webview/packagePicker.ts` | The package field "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
 | `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: the result model, whole, cut or clipped, and the findings |
 | `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section: solid from the volume `cae_support` keeps inside it, or hollow from any glTF or STL |
 | `src/partcad/builtin/render/result_prepare.py` | Where that cut is made: the drawing process, handed the path of the copy the daemon holds |
@@ -679,14 +681,15 @@ WebGPU pane against a background and checks both.
 
 ## The package field
 
-Three toolbars name somebody else's package to do the work -- the Draft tab's **Drawn by**, the Simulation tab's
-**Simulated by**, and each Analysis tab's **Analysed by** -- and all three are one widget, `packagePicker.ts`: an
-editable **combo box**. The field is always filled in, with the package that runs when nobody chooses one (what
+Two kinds of toolbar name somebody else's package to do the work -- the Simulation tab's **Simulated by**, and
+each Analysis tab's **Analysed by** (and **Remeshed with**) -- and all of them are one widget, `packagePicker.ts`:
+an editable **combo box**. (The Draft tab's **Drawn by** was one too, until which package writes a file was chosen
+where it is saved: "Save to ...", below.) The field is always filled in, with the package that runs when nobody chooses one (what
 the object names, or the configured default); its arrow, or Down, shows the quick choices under it -- the
 packages PartCAD knows of for the job, with that one marked and saying why ("named by the scenario", "the
 configured default") -- and typing narrows them to the ones that match; and any other name typed into it is
 taken as well, because a package of the user's own is as good a package as any registered one. The quick
-choices are made one way for all three (`quickChoices`), so they cannot come to disagree about what is offered.
+choices are made one way for all of them (`quickChoices`), so they cannot come to disagree about what is offered.
 
 A name is taken when it is chosen from the list, when Enter is pressed, and when the field is left with a new
 one in it -- never while it is being typed -- and leaving it empty, or Escape with the list closed, puts back the
@@ -699,13 +702,31 @@ so a name typed and not entered runs once, with that name.
 
 ## The 2D and Draft views
 
-Each is the same pane: the control pane on the left, what to render to along the top, the file under it, a
-Save button, and the view panel on the right (see "The view panel"). Both are `pc render` of one object to one file type, and what differs is who implements the type —
-the 2D tab asks PartCAD's own renderers for a picture (PNG, JPEG, SVG), the Draft tab names a package that
-draws, in **Drawn by** (the package field, above; `//builtin/draft`, PartCAD's own drawing, unless another is chosen
-or typed), and offers whatever that package's `render:` section declares (`pc render -e`, and
-`examples/feature_render_custom`). The file comes back as bytes rather than as a path, because the daemon may
-be on another machine; the host keeps it in a temporary file so that Save has something to copy.
+Each is the same pane: the control pane on the left, the file in the middle, and the view panel on the right (see
+"The view panel"). Both are `pc design render` of one object to one file type, and neither offers another: the
+2D tab is PartCAD's PNG (`pc design render -t png`), with **Save to ...** floating at its top right as it does over
+the 3D view, and the Draft tab is `//builtin/draft`'s sheet (`-t //builtin/draft:svg`), under a toolbar of **Save**
+alone (decision 22). Every other file - a JPEG, a video, another package's drawing - is chosen where it is saved.
+The file comes back as bytes rather than as a path, because the daemon may be on another machine.
+
+## Save to ...
+
+Every save in the Digital Thread is one dialog (`common/saveTo.ts`; docs/design/export-and-render.md, 10.1), from
+the 3D and 2D tabs' floating button, Draft's **Save**, the **Save** after **Analyse** and **Simulate**, and the
+Explorer's **Export...**:
+
+1. **The file type**: an editable list from the daemon's `output.formats` -- every type PartCAD can write of what
+   is saved, built in and from every package the context has loaded, each `<nickname> (<package>)`. What is typed
+   is taken as `-t` takes it, so `<package>:<type>` reaches a package that is not loaded yet.
+2. **The file**: made by the daemon -- `design.export`, `design.render` with `inline`, or the record's
+   `cae.export|render` and `qual.sim.export|render` -- and handed back as bytes, under a progress notification that
+   cancels. A render is drawn as the tab shows it (its viewpoint, section, links and callouts); an export takes
+   none of that. No path on the daemon's side is named, in or out (`checkedSaveRequest` refuses one).
+3. **The place**, asked once what came back is known: one file where the save dialog says; several (a run's whole
+   record, every scenario of an analysis) under the folder chosen, by the names `pc` writes them under.
+
+Every state is said: nothing to save yet, the daemon's sentence for a type that cannot be written for the object,
+saving under way and how to stop it, and a failure in the daemon's words.
 
 The control pane is the 3D view's, over the same node tree, with the same rules about what a box does to what
 is under it — and it is the *same selection*: all three Design tabs read and write one store, so switching tabs

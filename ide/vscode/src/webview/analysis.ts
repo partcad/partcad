@@ -32,10 +32,10 @@
 // something, a red ! when it could not run, … while it runs, and an empty slot
 // before it has.
 //
-// Over the model is the Simulation tab's toolbar - which is the Draft tab's -
-// doing for a scenario what that one does for a simulation: "Analysed by" names
-// the solver, and "Analyse" runs it afresh. It is the field all three name a
-// package in ('packagePicker.ts'): filled in with the solver the scenario runs
+// Over the model is the Simulation tab's toolbar, doing for a scenario what that
+// one does for a simulation: "Analysed by" names the solver, "Analyse" runs it
+// afresh, and "Save" after it opens "Save to ..." for the scenario on screen
+// ('saveTo.ts'). It is the field both name a package in ('packagePicker.ts'): filled in with the solver the scenario runs
 // with when nobody says otherwise - its own 'implementation:', or failing that
 // the configured default, the order 'pc cae' resolves them in - offering the
 // others registered at '//pub/feature/cae' for the analysis beside it, and

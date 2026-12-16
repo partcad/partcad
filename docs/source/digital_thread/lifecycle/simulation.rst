@@ -159,10 +159,15 @@ not failed -- a line says so where they would be. All of it is drawn from the
 viewpoint the scene is rendered from (see :ref:`sim-snapshots` and
 :ref:`sim-video`).
 
-Over the player, as on the Draft tab, **Simulated by** names the plugin --
+Over the player, as on the analysis tabs, **Simulated by** names the plugin --
 filled in with the one the simulation names, offering the ones PartCAD knows of,
 and taking any other name typed into it, which runs it with that one the way
-``pc qual test --simulation --plugin`` does -- and **Simulate** runs it afresh. Under the player,
+``pc qual test --simulation --plugin`` does -- **Simulate** runs it afresh, and
+**Save** opens **Save to ...** (see :ref:`partcad-save-to`) for the run on screen:
+its record, by the types ``pc qual sim export`` writes (the ``before`` and
+``after`` as YAML or JSON, and what the plugin keeps), and a picture or a video
+of it, by those ``pc qual sim render`` draws. Before it has run there is nothing
+to save, and the dialog says so. Under the player,
 **Criteria**, **Before** and **After** open on a click: the ``validation:``
 expression, and the ``before`` and ``after`` the plugin reported, which are
 exactly what that expression is evaluated over. A validation that passed for the

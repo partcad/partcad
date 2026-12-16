@@ -36,27 +36,28 @@ the sheet ``//builtin/draft`` was taken from, with its own application.
 In the UI
 =========
 
-**Drawn by** names the drawing package: ``//builtin/draft`` unless you choose
-``//pub/feature/render/draftwright``, ``//pub/feature/cad/solidcraft`` or
-``//pub/feature/cad/cadcraft``, or type another, exactly as ``pc design render -e``
-names one. The formats offered are whatever that package declares -- SVG, PDF,
-PNG and DXF for PartCAD's own; PDF, SVG and DXF for draftwright, and PNG as well
-for SolidCraft; for CADCraft, PDF, SVG and PNG are the sheet, and its DWG and DXF
-a single view unless a package sets ``sheet: true`` -- and **Save…** writes the
-file.
+The tab shows ``//builtin/draft``'s sheet, as ``pc design render -t
+//builtin/draft:svg`` draws it, and can be zoomed, dragged and put back with a
+double-click. It carries "Rendered by PartCAD" in the margin under its frame,
+unless ``--no-credit`` or ``credit: false`` says not to.
 
-A picture is shown on the tab and can be zoomed, dragged and put back with a
-double-click. PartCAD's own sheet carries "Rendered by PartCAD" in the margin
-under its frame, unless ``--no-credit`` or ``credit: false`` says not to; a
-file a drawing package drew is what that package drew: PartCAD adds no line to
-it, and hands the package ``credit`` to draw it with if it does (see
-:doc:`/plugins/output`). A PDF or a DXF cannot be drawn there; it is saved and
-opened in another program instead.
+Its toolbar is **Save** alone, which opens **Save to ...** (see
+:ref:`partcad-save-to`): every file type PartCAD can write of the object, each as
+``<nickname> (<package>)``, with the sheet's -- ``Drawing, SVG``, ``Drawing,
+PDF``, ``Drawing, PNG`` and ``Drawing, DXF (//builtin/draft)`` -- among them. A
+drawing package's sheet is saved from there by its type, typed as ``-t`` takes
+it once the package is not loaded yet: ``//pub/feature/render/draftwright:pdf``
+(PDF, SVG and DXF), ``//pub/feature/cad/solidcraft:png`` (PNG as well), or
+``//pub/feature/cad/cadcraft:pdf`` (PDF, SVG and PNG are the sheet, and its DWG
+and DXF a single view unless a package sets ``sheet: true``). A file a drawing
+package drew is what that package drew: PartCAD adds no line to it, and hands the
+package ``credit`` to draw it with if it does (see :doc:`/plugins/output`). A PDF
+or a DXF is saved and opened in another program.
 
 .. image:: /images/dt-design-draft.png
   :width: 100%
   :align: center
-  :alt: The Design group's Draft tab: a dimensioned drawing, with "Drawn by" above it
+  :alt: The Design group's Draft tab: a dimensioned drawing, with Save above it
 
 A drawing package of the index takes a few minutes the first time, while
 PartCAD installs it into the sandbox it runs in; afterwards it is as quick as any
