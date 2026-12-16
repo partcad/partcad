@@ -1340,6 +1340,69 @@ def test_a_render_refused_by_its_bounds_is_refused_once(valued, monkeypatch, cap
     assert not [r for r in caplog.records if "has no model to hand back" in r.getMessage()]
 
 
+class _KilledDraws:
+    """A sandbox whose drawing process is killed - SIGKILL, as the out-of-memory killer does - answered as a real one
+    answers it: no output, and the death described ('process_crash.describe_termination'). Anything else runs."""
+
+    def __init__(self, runtime):
+        self.runtime = runtime
+
+    def __getattr__(self, name):
+        return getattr(self.runtime, name)
+
+    async def run_async(self, command, stdin="", cwd=None, session=None, timeout=None):
+        if any(str(part).endswith("result_prepare.py") for part in command):
+            argv = [sys.executable, "-sOOu", *command]
+            return -9, b"", partcad.process_crash.describe_termination(argv, -9, silent=True)
+        return await self.runtime.run_async(command, stdin, cwd=cwd, session=session, timeout=timeout)
+
+
+def _draws_killed(session, monkeypatch):
+    ctx = session.partcad_ctx
+    runtime = ctx.get_python_runtime()
+    monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: _KilledDraws(runtime))
+
+
+@pytest.mark.skipif(not hasattr(__import__("signal"), "SIGKILL"), reason="SIGKILL is a POSIX signal")
+def test_a_killed_drawing_process_is_said_once_by_its_script_s_name_and_the_analysis_keeps_its_findings(
+    valued, monkeypatch, caplog
+):
+    """Review R1 and R8 of the N re-check: a drawing process killed was said with its whole command line three times -
+    as an ERROR, in the WARNING that the run has no model, and in "Exiting with an error status" - and the analysis
+    exited 1 where one whose draw a bound refused exited 0. Now: once, as the WARNING, by the script's name; no error,
+    so 'pc cae fea' exits by its findings either way."""
+    session, fake, _renders = valued
+    _draws_killed(session, monkeypatch)
+    with caplog.at_level(logging.DEBUG):
+        answer = _analyze(session)
+    assert fake.runs == 1 and answer["analyses"][0].get("content") is None
+    warned = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert not [r for r in warned if r.levelno >= logging.ERROR], [r.getMessage() for r in warned]
+    said = [r.getMessage() for r in warned if "killed by signal 9" in r.getMessage()]
+    assert len(said) == 1 and "has no model to hand back" in said[0], said
+    assert "'wrapper_export.py' was killed by signal 9 (SIGKILL)" in said[0], said[0]
+    for message in (r.getMessage() for r in warned):
+        assert sys.executable not in message and "--request-paths" not in message and "-sOOu" not in message
+
+
+@pytest.mark.skipif(not hasattr(__import__("signal"), "SIGKILL"), reason="SIGKILL is a POSIX signal")
+def test_a_render_whose_drawing_process_is_killed_fails_once_as_one_refused_by_a_bound_does(
+    valued, monkeypatch, caplog
+):
+    """Review R8: 'pc cae render', whose answer is the picture, exits 1 whether its draw was killed or refused - and
+    says it once (it said a killed one twice, the second time with the command line)."""
+    session, fake, _renders = valued
+    _analyze(session)
+    _draws_killed(session, monkeypatch)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        answer = _render(session, format="png", scenario="loaded")
+    assert answer["exports"] == [] and len(answer["failed"]) == 1
+    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1 and "'wrapper_export.py' was killed by signal 9" in errors[0], errors
+    assert sys.executable not in errors[0]
+
+
 def test_scale_to_allowable_is_in_no_key_of_the_run_of_a_package_that_has_moved(valued, caplog, monkeypatch):
     """Review N10: asked with and without it, the same solve ran twice - the range a model is drawn over was in the
     run's key. Now it is solved once, and its model drawn over the range each ask says, from its result."""

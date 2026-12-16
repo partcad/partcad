@@ -24,6 +24,8 @@ Whoever is debugging a crash on their own machine knows where their own reports
 are kept.
 """
 
+import contextlib
+import contextvars
 import os
 import re
 import signal
@@ -229,6 +231,32 @@ def describe_native_fault(returncode) -> str:
     return describe_exit_code(returncode)
 
 
+# Whether the failure of a sandbox process now running is said by whoever asked
+# for it, rather than logged as an error where it ends: a drawing process's
+# ('cae.prepare_result_async'), whose callers each say a draw that failed in a
+# sentence of their own - 'pc cae <analysis>' as a WARNING that the run has no
+# model to hand back, since its findings stand (review R8 of the N re-check),
+# and 'pc cae render' as its ERROR. Logged here as well, the failure was said
+# three times, and an analysis whose draw was killed exited 1 where one whose
+# draw a bound refused exited 0.
+_FAILURE_SAID_BY_CALLER = contextvars.ContextVar("partcad_failure_said_by_caller", default=False)
+
+
+@contextlib.contextmanager
+def failure_said_by_caller():
+    """For the sandbox processes run inside: a failure is handed back to say, and logged as an error nowhere."""
+    token = _FAILURE_SAID_BY_CALLER.set(True)
+    try:
+        yield
+    finally:
+        _FAILURE_SAID_BY_CALLER.reset(token)
+
+
+def failure_is_callers() -> bool:
+    """Whether the failure of a sandbox process run now is its caller's to say ('failure_said_by_caller')."""
+    return _FAILURE_SAID_BY_CALLER.get()
+
+
 def describe_termination(cmd, returncode, where=None, silent=True):
     """Why a sandbox process ended the way it did, or None if it was not killed.
 
@@ -242,8 +270,13 @@ def describe_termination(cmd, returncode, where=None, silent=True):
     """
     if not killed_by_signal(returncode):
         return None
-    command = cmd if isinstance(cmd, str) else " ".join(str(part) for part in cmd)
-    message = "%s was %s." % (command, describe_exit_code(returncode))
+    # The script, by its name: not the interpreter, its flags and the paths of
+    # every file the request names, which made the line a screenful and was
+    # repeated wherever the failure was quoted (review R1 of the N re-check).
+    message = "The process running %s was %s." % (
+        _ran(cmd.split() if isinstance(cmd, str) else cmd),
+        describe_exit_code(returncode),
+    )
 
     if not _faulted(returncode):
         # Stopped rather than crashed, so there is nothing about the sandbox

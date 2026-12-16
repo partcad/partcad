@@ -77,7 +77,27 @@ def test_describe_termination_does_not_blame_the_sandbox_for_a_kill():
 
 def test_describe_termination_says_only_what_it_knows_about_sigterm():
     monkeypatch_free = process_crash.describe_termination(["/sandbox/python"], -int(signal.SIGTERM))
-    assert monkeypatch_free == "/sandbox/python was killed by signal 15 (SIGTERM)."
+    assert monkeypatch_free == "The process running 'python' was killed by signal 15 (SIGTERM)."
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGKILL"), reason="Windows has no SIGKILL")
+def test_describe_termination_names_the_script_and_not_its_command_line():
+    """Review R1 of the N re-check: a drawing process killed was said as its whole command line - the interpreter,
+    its flags and every path the request names - which made the line a screenful."""
+    argv = [
+        "/state/sandbox/bin/python",
+        "-sOOu",
+        "/src/partcad/wrappers/wrapper_export.py",
+        "/tmp/partcad-result-9vbdsqac/model.glb",
+        "/src/partcad/builtin/render/result_prepare.py",
+        "--request-paths",
+        "result",
+    ]
+    message = process_crash.describe_termination(argv, -int(signal.SIGKILL))
+    assert message.startswith("The process running 'wrapper_export.py' was killed by signal 9 (SIGKILL).")
+    assert "/tmp" not in message and "-sOOu" not in message and "/state" not in message
+    # A command given as one string is named the same way.
+    assert "'wrapper_export.py'" in process_crash.describe_termination(" ".join(argv), -int(signal.SIGKILL))
 
 
 def test_a_failure_keeps_both_what_it_said_and_how_it_ended():

@@ -208,7 +208,7 @@ import sys
 import weakref
 from typing import Callable, Optional
 
-from . import cae_remesh
+from . import cae_remesh, process_crash
 from . import validation as pc_validation
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
@@ -2211,7 +2211,10 @@ async def prepare_result_async(ctx, shape, operation: str, result_path: str, pat
         shape.name,
         reason="drawing a result of %s" % _records().size_said(size) if seconds else None,
     )
-    with window:
+    # A draw that fails is said by whoever asked for it, each its own way - an
+    # analysis as a run with no model to hand back, 'pc cae render' as its
+    # error - and not here as well (review R1 and R8 of the N re-check).
+    with window, process_crash.failure_said_by_caller():
         answer = await shape._run_implementation_async(  # pylint: disable=protected-access
             ctx, impl, script, request, os.path.abspath(path)
         )
@@ -2269,6 +2272,11 @@ async def client_model_async(
 
         if section is not None:
             pc_logging.error("Failed to cut the %s result to %s: %s" % (getattr(shape, "name", "analysis"), section, e))
+        else:
+            pc_logging.warning(
+                "The %s result's model could not be made for the Digital Thread: %s"
+                % (getattr(shape, "name", "analysis"), _last_line(str(e)))
+            )
         return {"path": None, "sectionable": False, "solid": False, "section_error": _last_line(str(e))}
     handle = records.open_written(path) if prepared["error"] is None else None
     if handle is not None:

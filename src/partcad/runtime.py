@@ -203,10 +203,16 @@ def log_failure_output(cmd, stderr, returncode) -> None:
     way (see 'output.projection_fallback') -- and an error logged here would
     fail the command although its file was written, as 'pc render' exits on any
     error logged. What it said is handed back with the crash, and a caller that
-    does not recover reports that as the error, as every factory does.
+    does not recover reports that as the error, as every factory does. Nor
+    from a process whose caller says its failure itself (a drawing process:
+    'process_crash.failure_said_by_caller').
     """
     cmd = loggable_command(cmd)
-    if native_fault(returncode):
+    if process_crash.failure_is_callers():
+        # Handed back with the crash for the caller to say, once, its own way
+        # ('process_crash.failure_said_by_caller').
+        pc_logging.debug(process_crash.failure_said(cmd, stderr))
+    elif native_fault(returncode):
         pc_logging.warning(process_crash.failure_said(cmd, stderr))
     else:
         pc_logging.error(process_crash.failure_said(cmd, stderr))

@@ -3581,7 +3581,11 @@ class Shape(ShapeConfiguration):
                 return [result]
             if errors and not together:
                 errors = errors.rstrip() + sandbox_note(ctx, impl)
-                pc_logging.error(errors)
+                if process_crash.failure_is_callers():
+                    # Its caller says it, once ('process_crash.failure_said_by_caller').
+                    pc_logging.debug(errors)
+                else:
+                    pc_logging.error(errors)
                 raise Exception(errors)
 
         if together:
