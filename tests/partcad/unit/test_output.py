@@ -259,38 +259,63 @@ def test_builtin_requirements_match_the_pinned_cad_stack():
         "urdf-parser-py": sandbox_versions.URDF_PARSER_PY,
         "dracopy": sandbox_versions.DRACOPY,
         "ifcopenshell": sandbox_versions.IFCOPENSHELL,
+        "pyclipper": sandbox_versions.PYCLIPPER,
+        "usd-core": sandbox_versions.USD_CORE,
+        "rasterio": sandbox_versions.RASTERIO,
+        "laspy": sandbox_versions.LASPY,
+        "lazrs": sandbox_versions.LAZRS,
+        "pye57": sandbox_versions.PYE57,
+        "nibabel": sandbox_versions.NIBABEL,
+        "pynrrd": sandbox_versions.PYNRRD,
     }
     seen = set()
     for section, where, requirements in _builtin_requirements():
         for requirement in requirements:
             distribution = sandbox_versions.distribution_name(requirement)
             assert distribution in known, "%s: unknown requirement %s" % (where, requirement)
-            assert requirement == known[distribution], "%s: %s" % (where, requirement)
+            # One pin, or one per interpreter its markers choose between.
+            pins = known[distribution] if isinstance(known[distribution], tuple) else (known[distribution],)
+            assert requirement in pins, "%s: %s" % (where, requirement)
             seen.add(distribution)
     assert seen == set(known), "unused pin(s): %s" % (set(known) - seen)
 
 
 def _builtin_requirements():
-    """Every 'pythonRequirements' list in the built-in packages.
+    """Every 'pythonRequirements' list in the built-in packages - every one of them, wherever it is.
 
     A file type declares what its own script needs; the package declares what
     the scripts share, which is also what a file type another package declares
     against one of those scripts gets (see '//builtin/render'). Both are
-    installed into the sandbox, so both are pins that can drift.
+    installed into the sandbox, so both are pins that can drift. Every
+    'partcad.yaml' under 'src/partcad/builtin' is read, and every section of it
+    whose entries are declarations - so that a package added there, as
+    '//builtin/draft' was, is held to the pins without anybody remembering to
+    name it here (asked for in the review of stage 7, which found
+    'build123d==0.11.0' and 'svglib==1.4.0' passing in it).
     """
-    # And the readers: an 'import:' type's requirements are installed into the
-    # sandbox the same way (see 'AssemblyFactoryImported._read_async').
-    for section in output.SECTIONS + (output.IMPORT,):
-        config = yaml.safe_load(open(os.path.join(BUILTIN_DIR, section, "partcad.yaml")))
-        yield section, section, config.get("pythonRequirements") or []
-        for format_name, format_config in config[section].items():
-            yield section, format_name, format_config.get("pythonRequirements") or []
-        # And the render types of a record, nested under their domain
-        # ('cae: render:', 'simulation: render:'), which install the same way.
-        for domain in (output.CAE, output.SIMULATE):
-            nested = (config.get(domain) or {}).get(output.RENDER) or {}
-            for format_name, format_config in nested.items():
-                yield section, "%s: %s" % (domain, format_name), (format_config or {}).get("pythonRequirements") or []
+    found = []
+    for directory, _subdirectories, files in os.walk(BUILTIN_DIR):
+        if "partcad.yaml" in files:
+            found.append(os.path.join(directory, "partcad.yaml"))
+    assert len(found) >= len(output.BUILTIN_PATHS), found
+    for path in sorted(found):
+        where = os.path.relpath(os.path.dirname(path), BUILTIN_DIR)
+        config = yaml.safe_load(open(path, encoding="utf-8")) or {}
+        yield where, where, config.get("pythonRequirements") or []
+        for section, entries in config.items():
+            if not isinstance(entries, dict):
+                continue
+            for format_name, format_config in entries.items():
+                if not isinstance(format_config, dict):
+                    continue
+                yield where, "%s %s: %s" % (where, section, format_name), format_config.get("pythonRequirements") or []
+                # And the render types of a record, nested under their domain
+                # ('cae: render:', 'simulation: render:'), which install the same way.
+                if section in (output.CAE, output.SIMULATE) and format_name == output.RENDER:
+                    for nested_name, nested in format_config.items():
+                        yield where, "%s %s: render: %s" % (where, section, nested_name), (nested or {}).get(
+                            "pythonRequirements"
+                        ) or []
 
 
 def test_only_what_imports_cadquery_asks_for_its_ocp_build():
@@ -387,19 +412,26 @@ def test_naming_a_package_leaves_the_file_named_after_the_bare_type(ctx):
     assert os.path.basename(filepath) == "bolt.stl"
 
 
-def test_a_named_package_is_still_re_tuned_by_the_caller(ctx):
-    """Naming somebody else's exporter does not hand it their parameters as well.
+def test_a_named_package_is_re_tuned_only_by_a_layer_that_names_it(ctx):
+    """Naming somebody else's exporter hands it what was written for it, and nothing written for another.
 
-    The named package is a layer above the built-in one and below the caller,
-    which is what keeps a parameter the caller sets -- and, for the same reason,
-    where the file goes -- the caller's to decide.
+    What a package says of a file type is said of the implementation that type
+    has there (docs/design/export-and-render.md, 8; asked for in the review of
+    stage 7, which replaced "the caller still re-tunes it"): the shape's own
+    'stl' tuning was written for PartCAD's STL, so it stays there; a layer that
+    names the custom exporter itself reaches it.
     """
     project, part = _part(ctx, "//produce_part_step", "bolt")
     part.config["export"] = {"stl": {"comment": "from the shape"}}
     try:
         impl, _ = part.output_getopts(ctx, CUSTOM_EXAMPLE + ":stl", project)
         assert impl.script == "export_stl_commented.py"
+        assert impl.parameters["comment"] != "from the shape"
+        named = impl.parameters["comment"]
+        part.config["export"]["stl"].update(package=CUSTOM_EXAMPLE, path="export_stl_commented.py")
+        impl, _ = part.output_getopts(ctx, CUSTOM_EXAMPLE + ":stl", project)
         assert impl.parameters["comment"] == "from the shape"
+        assert named
     finally:
         del part.config["export"]
 

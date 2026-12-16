@@ -407,8 +407,15 @@ def is_document_format(format_name: str, section_obj) -> bool:
 # 'visuals': whether what it writes is a picture (see VISUALS_KEY), and 'look':
 # whether that picture is drawn against what a scene says it is seen against
 # (see LOOK_KEY).
+# What the layers above the implementing package add to 'pythonRequirements':
+# worked out where the layers are told apart ('Shape._output_getopts') and
+# installed beside the implementing package's own (see
+# 'Implementation.python_requirements'). Internal: never written in a file.
+CALLER_REQUIREMENTS_KEY = "__callerRequirements__"
+
 IMPLEMENTATION_KEYS = frozenset(
     {
+        CALLER_REQUIREMENTS_KEY,
         "path",
         "package",
         "pythonRequirements",
@@ -1307,7 +1314,41 @@ class Implementation:
         what the owning section states wins, 'false' included, and only what it
         leaves unsaid is the other section's.
         """
-        return declared_by(self.project, self.section, self.format_name, key, verb=self.verb)
+        return declared_by(self.project, self.section, self._declared_name(), key, verb=self.verb)
+
+    def _declared_name(self) -> str:
+        """The name the implementing package declares this script under, for what it writes.
+
+        Its own name, where the package declares one by it. A type of somebody
+        else's that runs the package's script under a name of its own
+        ('sheet: {package: //builtin/draft, path: render_draft.py, extension:
+        sheet.png}') is the package's type that runs the same script for the
+        same kind of file - the last suffix of the extension, 'png' - and what
+        that one needs is what this one needs: the script's PNG writer imports
+        what the package's 'png' declares, whatever the type asking for it is
+        called. Failing that, any type of the package that runs the script.
+        """
+        if self.project is None or not self.script:
+            return self.format_name
+        sections = [self.project.config_obj.get(name) for name in config_sections(self.section, self.format_name)]
+        sections = [section for section in sections if isinstance(section, dict)]
+        if any(self.format_name in section for section in sections):
+            return self.format_name
+        script = os.path.normpath(str(self.script))
+        written = str(self.config.get("extension") or self.format_name).rsplit(".", 1)[-1].lower()
+        same_script = []
+        for section in sections:
+            for name, declaration in section.items():
+                declaration = normalize(declaration) if isinstance(declaration, (dict, str, type(None))) else {}
+                if not declaration.get("path"):
+                    continue
+                if os.path.normpath(str(declaration["path"])) != script:
+                    continue
+                extension = str(declaration.get("extension") or name).rsplit(".", 1)[-1].lower()
+                if extension == written:
+                    return name
+                same_script.append(name)
+        return same_script[0] if same_script else self.format_name
 
     def python_version(self) -> str:
         """Which sandbox interpreter runs this implementation.
@@ -1449,7 +1490,16 @@ class Implementation:
         'RuntimePython.prepare_for_package()'; this is what the file type adds
         on top of them.
         """
-        return list(self._declared("pythonRequirements") or [])
+        declared = list(self._declared("pythonRequirements") or [])
+        # And what the caller's own type adds: a file type of one's own that
+        # runs somebody else's script and imports a module beside it says so
+        # where it is declared, and is heard (asked for in the review of stage
+        # 7; it used to describe nothing). Only a caller's: what a built-in
+        # package declares for a script of its own is nothing to this one.
+        for requirement in self.config.get(CALLER_REQUIREMENTS_KEY) or ():
+            if requirement not in declared:
+                declared.append(requirement)
+        return declared
 
     def environment_cache_key(self) -> str:
         """The sandbox this implementation runs in, as its package declared it.
@@ -1588,6 +1638,40 @@ def stamp(config: dict, package_name: str) -> dict:
     config = copy.copy(config)
     config["package"] = package_name
     return config
+
+
+def implements(ctx, project, format_name: str) -> bool:
+    """Whether 'project' gives the file type a script of its own, in either section.
+
+    What makes an '-e' package the implementation of a type rather than a
+    layer of options over somebody else's: '-e //builtin/draft -t svg' is
+    '-t //builtin/draft:svg', and '-e //styles -t svg' over a package that only
+    tunes 'svg' is the options package it always was.
+    """
+    for section in SECTIONS:
+        section_obj = project.config_obj.get(section)
+        if not isinstance(section_obj, dict) or format_name not in section_obj:
+            continue
+        if implementation_key(ctx, stamp(normalize(section_obj[format_name]), project.name)) is not None:
+            return True
+    return False
+
+
+def implementation_key(ctx, config: dict) -> Optional[tuple]:
+    """Which script a stamped file-type configuration runs, as '(package, path)', or None for none named.
+
+    The package by the name the context knows it under, so that a layer
+    spelling it '//builtin/draft' and one reaching it by an alias name one
+    implementation; the path normalized, so that './render_draft.py' is
+    'render_draft.py'. It is what says whether a layer was written for the
+    implementation a caller chose (see 'Shape._output_layers').
+    """
+    if not isinstance(config, dict) or not config.get("path"):
+        return None
+    package = config.get("package")
+    project = ctx.get_project(package) if package else None
+    name = project.name if project is not None else package
+    return name, os.path.normpath(str(config["path"])).replace(os.sep, "/")
 
 
 # The file types PartCAD implements as both verbs, two types under one name each

@@ -1620,6 +1620,12 @@ export interface RenderData {
     viewport?: ViewportData | null;
     /** What it was cut to, as PartCAD read the section asked for, or null for the whole object. */
     section?: ViewSection | null;
+    /**
+     * What the implementation said beside the file - a drawing's sizes of hole
+     * it does not dimension - shown over it. In the answer rather than only in
+     * the log, which a daemon started quietly does not pass on.
+     */
+    warnings?: string[];
 }
 
 /** What one component costs: its share of the object's quote ('partcad.component_prices'). */

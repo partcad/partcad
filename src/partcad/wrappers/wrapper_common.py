@@ -977,6 +977,16 @@ def exception_to_str(exc):
     """
     if exc is None:
         return None
+    if isinstance(exc, ModuleNotFoundError) and exc.name:
+        # Never the whole message: "No module named 'reportlab'" says neither
+        # whose script wanted it nor what to do. A script's imports are
+        # installed from the 'pythonRequirements' of the package it is in, and
+        # of the file type that runs it (see 'output.Implementation').
+        return (
+            "%s: the script needs the Python package that provides '%s', and its sandbox does not have it. "
+            "Name it in 'pythonRequirements' - of the file type, or of the package the script is in"
+            % (exc, exc.name.split(".")[0])
+        )
     return str(exc)
 
 
@@ -1046,7 +1056,7 @@ def draw_credit_dxf(document, extents, layer="0") -> bool:
     return credit.add_to_dxf(document, extents, layer)
 
 
-def credit_on_sheet(left, bottom, width, height, room):
+def credit_on_sheet(left, bottom, width, height, room, cap=None):
     """The credit line on a sheet of paper whose size is fixed: '(polylines, stroke width)' in its bottom margin.
 
     For a drawing sheet - '//builtin/draft''s - which keeps the paper's size and
@@ -1056,7 +1066,7 @@ def credit_on_sheet(left, bottom, width, height, room):
     """
     import credit
 
-    return credit.on_sheet(left, bottom, width, height, room)
+    return credit.on_sheet(left, bottom, width, height, room, cap)
 
 
 def draw_credit_image(image, background=None):

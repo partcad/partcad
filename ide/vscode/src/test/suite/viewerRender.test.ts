@@ -290,4 +290,25 @@ suite('The 2D and Draft tabs', () => {
         assert.match(body.text(), /A \.dxf file can't be shown here\. Save it/);
         assert.strictEqual(saveButton(root).disabled, false);
     });
+
+    test('what the drawing said beside it is shown over it, and goes with it', () => {
+        // The answer 'render.inline' gives: a sheet that leaves sizes of hole
+        // out says so in 'warnings', whatever the daemon's log is set to pass.
+        const { root, view } = pane({ plugins: ['//builtin/draft'] });
+        const notes = root.find('render-notes')[0];
+        assert.strictEqual(notes.hidden, true);
+
+        const said = '2 more sizes of hole are not dimensioned, as the sheet says: ⌀4.5, ⌀4, past the 12 largest';
+        view.show({ ...rendered('dxf'), warnings: [said] });
+        assert.strictEqual(notes.hidden, false);
+        assert.strictEqual(notes.text(), said);
+        assert.ok(notes.children.every((child) => child.className.includes('warning')));
+
+        view.show(rendered('dxf'));
+        assert.strictEqual(notes.hidden, true);
+        assert.strictEqual(notes.text(), '');
+        view.show({ ...rendered('dxf'), warnings: [said] });
+        view.setBusy('Rendering…');
+        assert.strictEqual(notes.hidden, true);
+    });
 });

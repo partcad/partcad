@@ -9787,6 +9787,11 @@ def _hold_named_object_to_verb(pc, ctx, params, package, object_name, recursive,
     if package_path is not None:
         # The named package says, whatever the object: '_hold_to_verb' has.
         return
+    implementing = ctx.get_project(options_package) if options_package else None
+    if implementing is not None and pc.output.implements(ctx, implementing, bare):
+        # And so does an '-e' package that implements the type: it is '-t P:T'
+        # ('_validate_options_format' has held it to the verb).
+        return
     owner, name = pc.utils.resolve_resource_path(package, object_name)
     kind = _kind_of(ctx, owner, name, _object_kind(params))
     if kind not in ("part", "assembly", "sketch", "scene"):
@@ -9805,17 +9810,63 @@ def _hold_named_object_to_verb(pc, ctx, params, package, object_name, recursive,
         raise JsonRpcError(USAGE_ERROR, _other_verb(bare, fmt, section, verb))
 
 
-def _other_verb(bare, fmt, section, verb) -> str:
-    """The refusal of a file type of the other verb, which names the command that writes it."""
-    return "'%s' is %s %s type, not %s %s one: pc design %s -t %s" % (
+def _other_verb(bare, fmt, section, verb, options_package=None) -> str:
+    """The refusal of a file type of the other verb, which names the command that writes it.
+
+    With the '-e' package the type was asked for by: the command named keeps it,
+    since without it the same name is somebody else's type ('-e //builtin/draft
+    -t pdf' is a drawing, '-t pdf' the instruction book).
+    """
+    return "'%s' is %s %s type%s, not %s %s one: pc design %s%s -t %s" % (
         bare,
         _article(section),
         section,
+        " of %s" % options_package if options_package else "",
         _article(verb),
         verb,
         section,
+        " -e %s" % options_package if options_package else "",
         fmt,
     )
+
+
+def _validate_options_format(pc, ctx, fmt, packages, verb, options_package):
+    """'_validate_output_format', with what '-e' says: '-e P -t T' is checked as '-t P:T' where P implements T.
+
+    The two spellings name one implementation ('Shape._output_implementor'), so
+    they are held to the verb alike, and a type the other command writes is
+    refused naming that command with the package kept. An '-e' package that
+    declares no such type at all - or none under this verb, where it only
+    tunes the type - is refused by name: it was silently no part of the run,
+    and 'pc design export -e //builtin/draft -t svg' wrote PartCAD's
+    projection as if the package had not been named.
+    """
+    bare, package_path = pc.output.split_format(ctx.name, fmt) if fmt else (fmt, None)
+    project = ctx.get_project(options_package) if options_package and fmt and package_path is None else None
+    if project is None:
+        _validate_output_format(pc, ctx, fmt, packages, verb)
+        return
+    declared = {section: pc.output.format_names(project.config_obj.get(section)) for section in pc.output.SECTIONS}
+    if not any(bare in names for names in declared.values()):
+        everything = sorted({name for names in declared.values() for name in names})
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "The package '%s' given with '-e' declares no '%s' file type. It declares: %s"
+            % (project.name, bare, ", ".join(everything) or "none"),
+        )
+    if pc.output.implements(ctx, project, bare):
+        if verb is not None:
+            section = pc.output.type_section(ctx, bare, (), project, verb)
+            if section != verb:
+                raise JsonRpcError(USAGE_ERROR, _other_verb(bare, bare, section, verb, project.name))
+        _validate_output_format(pc, ctx, "%s:%s" % (project.name, bare), packages, verb)
+        return
+    if verb is not None and not any(
+        bare in declared.get(section, ()) for section in pc.output.config_sections(verb, bare, verb, project.name)
+    ):
+        other = pc.output.RENDER if verb == pc.output.EXPORT else pc.output.EXPORT
+        raise JsonRpcError(USAGE_ERROR, _other_verb(bare, bare, other, verb, project.name))
+    _validate_output_format(pc, ctx, fmt, packages, verb)
 
 
 def _article(word: str) -> str:
@@ -10427,7 +10478,9 @@ def render_inline(session, params):
     # answered with the picture. None from the IDE's 2D and Draft tabs and
     # every older client: the picture, as it always was.
     verb = params.get("verb")
-    _validate_output_format(pc, ctx, fmt, [package] + ([options_package] if options_package else []), verb=verb)
+    _validate_options_format(
+        pc, ctx, fmt, [package] + ([options_package] if options_package else []), verb, options_package
+    )
     # 'pc export' of one object, as the MCP 'export' tool asks it: any type, the
     # export of a type that is both, and none with the credit line (decided by
     # the owner on 2026-12-15; see '_as_export').
@@ -10462,6 +10515,19 @@ def render_inline(session, params):
     shape = getter(path)
     if shape is None:
         raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), path))
+    # Which objects the type leaves out, asked as 'pc design render' asks it
+    # ('Project._excludes'): the layers that reach the implementation the type
+    # has, and none written for another. Before this the tab drew what the
+    # command refused, and the other way round.
+    owner = ctx.get_project(package)
+    if owner is not None and owner._excludes(
+        shape, fmt, ctx.get_project(options_package) if options_package else None, verb
+    ):
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "Nothing is written for the %s '%s': the file type '%s' is configured to exclude %s"
+            % (kind, path, fmt, pc.project.OBJECT_KIND_SECTIONS.get(kind, kind)),
+        )
 
     overlay = _overlay(session, params)
 
@@ -10535,6 +10601,12 @@ def render_inline(session, params):
     # it was asked for by.
     answered = next((result for result in (results or {}).values() if isinstance(result, dict)), None) or {}
     viewport = answered.get("viewport")
+    # What the implementation said beside the file - a sheet's sizes of hole it
+    # does not dimension - in the answer, which every client reads: a log line
+    # reaches a client only at the verbosity its daemon was started with, and
+    # one started '--quiet' passes warnings over (as a client that set up no
+    # logging of its own starts it).
+    warnings = pc.output.messages(answered, pc.output.WARNINGS_KEY)
     return {
         "object": path,
         "format": fmt,
@@ -10546,6 +10618,7 @@ def render_inline(session, params):
         **({"beside": beside} if beside else {}),
         "viewport": viewport if isinstance(viewport, dict) else None,
         "section": section,
+        **({"warnings": warnings} if warnings else {}),
     }
 
 
@@ -10740,7 +10813,7 @@ def _render_objects(
         validated_packages += [pc.utils.resolve_resource_path(p, object_name)[0] for p in packages]
     if options_package:
         validated_packages.append(options_package)
-    _validate_output_format(pc, ctx, fmt, validated_packages, verb)
+    _validate_options_format(pc, ctx, fmt, validated_packages, verb, options_package)
     _hold_named_object_to_verb(pc, ctx, params, package, object_name, recursive, fmt, verb, options_package)
     _stage_named_object(session, ctx, pc, params, package, object_name, recursive)
     # What each object was written as, and what was passed over as the other

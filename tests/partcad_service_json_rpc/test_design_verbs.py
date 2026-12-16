@@ -225,29 +225,51 @@ def test_a_qualified_object_is_held_to_its_own_packages_verb(tmp_path, monkeypat
 @pytest.mark.parametrize(
     "obj, options_package, verb, written",
     [
-        # The object's package says more than the options package does: '//'
-        # declares 'sheet' a render, and the export '-e //other' brings is not it.
-        ("cube", "//other", "render", [("cube", "sheet")]),
-        ("cube", "//other", "export", None),
+        # '-e //other -t sheet' is '-t //other:sheet' (review Z12): '//other'
+        # implements 'sheet', as an export, so that is the type - whatever the
+        # object's own package, '//', declares under the same name.
+        ("cube", "//other", "export", [("cube", "sheet")]),
+        ("cube", "//other", "render", None),
         # And the other way round, with '//' as the options package.
-        ("//other:bolt", "//", "export", [("bolt", "sheet")]),
-        ("//other:bolt", "//", "render", None),
+        ("//other:bolt", "//", "render", [("bolt", "sheet")]),
+        ("//other:bolt", "//", "export", None),
     ],
 )
-def test_the_objects_package_says_more_than_the_options_package(
-    tmp_path, monkeypatch, obj, options_package, verb, written
+@pytest.mark.parametrize("spelling", ["-e P -t T", "-t P:T"])
+def test_an_options_package_implementing_the_type_is_the_type_named_with_it(
+    tmp_path, monkeypatch, obj, options_package, verb, written, spelling
 ):
+    """Both spellings write the same file or are refused alike, and a refusal keeps the package in its hint.
+
+    Before review Z12 the object's package said more than the '-e' package: '-e
+    //other -t sheet' wrote '//''s render, where '-t //other:sheet' was
+    '//other''s export.
+    """
     package = _two_packages(tmp_path, monkeypatch, SHEET_RENDER, SHEET_EXPORT)
     recorded = Recorded(monkeypatch)
+    if spelling == "-e P -t T":
+        asked = {"format": "sheet", "options_package": options_package}
+    else:
+        asked = {"format": "%s:sheet" % options_package}
+    other = "render" if verb == "export" else "export"
 
     if written is None:
         with pytest.raises(JsonRpcError) as refused:
-            render(package, verb=verb, format="sheet", object=obj, options_package=options_package)
-        assert "pc design %s -t sheet" % ("render" if verb == "export" else "export") in refused.value.message
+            render(package, verb=verb, object=obj, **asked)
+        assert refused.value.code == operations.USAGE_ERROR
+        if spelling == "-e P -t T":
+            assert ("pc design %s -e %s -t sheet" % (other, options_package)) in refused.value.message
+        else:
+            assert ("pc design %s -t %s:sheet" % (other, options_package)) in refused.value.message
         assert recorded.files == []
     else:
-        render(package, verb=verb, format="sheet", object=obj, options_package=options_package)
-        assert recorded.files == written
+        # Each spelling reaches the shape as typed; that the two name one
+        # implementation there is 'Shape._output_implementor''s
+        # (tests/partcad/unit/test_output_named_implementation.py).
+        render(package, verb=verb, object=obj, **asked)
+        assert recorded.files == [(name, asked["format"]) for name, _ in written]
+        if spelling == "-e P -t T":
+            assert recorded.options[0].get("options_package") == options_package
 
 
 def test_a_named_assemblys_type_of_the_other_verb_is_refused_before_anything_is_built(tmp_path, monkeypatch):

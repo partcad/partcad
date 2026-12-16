@@ -291,6 +291,18 @@ body {
     background: #fff;
 }
 
+/* What the implementation said beside the file - a drawing's sizes of hole it
+   does not dimension - between the bar and the file. */
+.render-notes {
+    flex: 0 0 auto;
+    padding: 0.25rem 1rem;
+}
+
+.render-notes > .warning {
+    margin: 0.25rem 0;
+    color: var(--vscode-editorWarning-foreground, inherit);
+}
+
 .render-body > .placeholder,
 .render-body > .error {
     padding: 1rem;

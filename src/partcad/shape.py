@@ -1924,6 +1924,23 @@ class Shape(ShapeConfiguration):
         _project, found = pc_material.lookup(ctx, "%s:%s" % (package, name), quiet=quiet)
         return found
 
+    def material_name(self, ctx) -> Optional[str]:
+        """What this shape is made of, in words: its material's name, or the reference as written where none answers.
+
+        None for a shape that names no material - an assembly, which is made of
+        no one thing, among them.
+        """
+        reference = self.material_reference()
+        if reference is None:
+            return None
+        try:
+            found = self.get_material(ctx)
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("%s:%s: its material is not found: %s" % (self.project_name, self.name, e))
+            found = None
+        name = getattr(found, "name", None)
+        return str(name) if name else reference.rsplit(":", 1)[-1]
+
     def world_facts(self, ctx) -> Optional[dict]:
         """What this shape says about the world it is, or None: nothing, unless it is a scene.
 
@@ -2483,7 +2500,7 @@ class Shape(ShapeConfiguration):
     # format: gather the configuration, work out the file name, run the
     # implementation in a sandbox.
 
-    def _output_implementor(self, ctx, format_name):
+    def _output_implementor(self, ctx, format_name, options_project=None):
         """Split a 'package:format' file type into the type and that package.
 
         A bare name is left alone and answers None, which is every caller that
@@ -2496,6 +2513,11 @@ class Shape(ShapeConfiguration):
         """
         format_name, package = output.split_format(self.project_name, format_name)
         if package is None:
+            # '-e P -t T' where P gives T a script of its own is '-t P:T'
+            # (docs/design/export-and-render.md, 8): the same implementation,
+            # read from the section P declares it in, whatever the command.
+            if options_project is not None and output.implements(ctx, options_project, format_name):
+                return format_name, options_project
             return format_name, None
         impl_project = ctx.get_project(package)
         if impl_project is None:
@@ -2522,6 +2544,124 @@ class Shape(ShapeConfiguration):
         configs = (self.config, *(p.config_obj for p in (project, options_project) if p is not None))
         return output.type_section(ctx, format_name, configs, impl_project, verb)
 
+    def _output_layers(
+        self,
+        ctx,
+        format_name,
+        section,
+        project=None,
+        options_project=None,
+        impl_project=None,
+        defaults_only=False,
+        verb=None,
+    ):
+        """Every configuration layer of a file type, lowest priority first, and which of them reach it.
+
+        The built-in package is the bottom layer, so a package that re-tunes a
+        single parameter keeps the built-in implementation for everything else.
+        Directly above it, the package a 'package:format' name pointed at, if
+        the caller named one. On top of that come the package the options were
+        asked to come from (the '-e' of 'pc design export' / 'pc design
+        render'), then the package the shape belongs to, then the shape itself.
+
+        What a package says of a file type is said of the implementation that
+        type has there (docs/design/export-and-render.md, 8). So where the
+        caller chose the implementation by naming the package it lives in - a
+        'package:format' name, or an '-e' package that declares the type with a
+        'path' of its own - a layer reaches it only when the implementation the
+        type has in that layer's package is that one: the layer names it itself
+        (its 'package' and 'path' resolve to it), or names none and sits on a
+        package where the type is implemented by it anyway ('-t
+        //builtin/render:svg' of a package that tunes its own 'svg'). The rest
+        were written for another script - a package's 'reproducible',
+        'exclude', 'prefix', 'projection' and sizes for PartCAD's projection
+        are nothing to '//builtin/draft' - and are left out: the run is the
+        implementing package's declaration and what the command line says.
+
+        Returns a list of '(package, section object, entry)' for every section read -
+        'entry' the type's configuration there, stamped with the package it
+        came from, or None where the section does not configure the type or
+        the layer does not reach the implementation - so that a section-wide
+        key ('output_dir') is still read from all of them.
+
+        'defaults_only' keeps the built-in layer and nothing above it: what
+        PartCAD itself draws a file type with, whatever the package and the
+        shape configure. For a picture PartCAD composes for its own document - an
+        assembly instruction book chooses each view for the step it shows (see
+        'assembly_guide.RenderedImages') - where a package's 'viewport_origin',
+        or a 'with_ports:' it declared for its own drawings, would be wrong.
+        """
+
+        def read(package_name, config_obj):
+            # 'verb' and the package decide which sections a type that is both
+            # is read from here ('output.config_sections'): its own under a
+            # verb, both for a caller with none, the built-in package's own.
+            found = []
+            for section_name in output.config_sections(section, format_name, verb, package_name):
+                section_obj = config_obj.get(section_name)
+                if not isinstance(section_obj, dict):
+                    continue
+                entry = None
+                if format_name in section_obj:
+                    entry = output.stamp(output.normalize(section_obj[format_name]), package_name)
+                found.append((package_name, section_obj, entry))
+            return found
+
+        def merged(*reads):
+            opts = {}
+            for found in reads:
+                for _package, _section_obj, entry in found:
+                    if entry is not None:
+                        opts = output.merge(opts, entry)
+            return opts
+
+        builtin = output.builtin_project(ctx, section, format_name)
+        bottom = read(builtin.name, builtin.config_obj) if builtin is not None else []
+        if defaults_only:
+            return bottom
+
+        # An '-e' package that implements the type is 'impl_project' as well
+        # ('_output_implementor'), and is read once.
+        named_sources = [
+            read(source.name, source.config_obj)
+            for source in (impl_project, options_project if options_project is not impl_project else None)
+            if source is not None
+        ]
+        own = [read(project.name, project.config_obj)] if project is not None else []
+        own.append(read(self.project_name, self.config))
+
+        # The implementation the caller named, if it named one: the topmost
+        # named package that gives the type a script of its own. Only for a
+        # file type: what a package's 'cae:' or 'cam:' section says is the
+        # analysis or the route itself - its loads, its machine - which the
+        # implementation named with '--implementation' is asked to run, and
+        # nothing written for another script.
+        named = None
+        supplier = None
+        for found in named_sources if section in output.SECTIONS else ():
+            key = output.implementation_key(ctx, merged(found))
+            if key is not None:
+                named, supplier = key, found
+        if named is None:
+            return bottom + [item for found in named_sources + own for item in found]
+
+        def reaching(found, beneath):
+            # The layer as it is if the type has the named implementation in
+            # its package - what it and the layers of that package beneath it
+            # resolve to - and with its entries left out otherwise.
+            if found is supplier or output.implementation_key(ctx, merged(*beneath, found)) == named:
+                return found
+            return [(package, section_obj, None) for package, section_obj, _entry in found]
+
+        layers = reaching(bottom, [])
+        for found in named_sources:
+            layers += reaching(found, [bottom])
+        chain = [bottom]
+        for found in own:
+            layers += reaching(found, chain)
+            chain = chain + [found]
+        return layers
+
     def _output_getopts(
         self,
         ctx,
@@ -2533,59 +2673,67 @@ class Shape(ShapeConfiguration):
         defaults_only=False,
         verb=None,
     ):
-        """Layer every configuration of a file type, lowest priority first.
-
-        The built-in package is the bottom layer, so a package that re-tunes a
-        single parameter keeps the built-in implementation for everything else.
-        Directly above it, the package a 'package:format' name pointed at, if
-        the caller named one. On top of that come the package the options were
-        asked to come from (the '--options-package' of 'pc design export' /
-        'pc design render'), then the package the shape belongs to, then the shape
-        itself.
+        """Layer every configuration of a file type that reaches its implementation ('_output_layers').
 
         A named package goes in as a layer rather than replacing the lot -- which
         is what 'import_declaration()' does with the same spelling -- because
-        this section also decides where the file goes. 'output_dir' and 'prefix'
-        are the caller's business whoever writes the file, and a package asking
-        somebody else's exporter for a file in its own tree would otherwise be
-        told where to put it by that exporter.
+        this section also decides where the file goes. A section's
+        'output_dir' is the caller's business whoever writes the file: it is
+        said of the section rather than of one type's script, and so is read
+        from every layer.
 
         Returns the merged configuration and the output directory the sections
         asked for, if any.
-
-        'defaults_only' keeps the built-in layer and nothing above it: what
-        PartCAD itself draws a file type with, whatever the package and the
-        shape configure. For a picture PartCAD composes for its own document - an
-        assembly instruction book chooses each view for the step it shows (see
-        'assembly_guide.RenderedImages') - where a package's 'viewport_origin',
-        or a 'with_ports:' it declared for its own drawings, would be wrong.
         """
-        layers = []
-        builtin = output.builtin_project(ctx, section, format_name)
-        if builtin is not None:
-            layers.append((builtin.name, builtin.config_obj))
-        if not defaults_only:
-            for source in (impl_project, options_project, project):
-                if source is not None:
-                    layers.append((source.name, source.config_obj))
-            layers.append((self.project_name, self.config))
-
         opts = {}
         output_dir = None
-        for package_name, config_obj in layers:
-            # 'verb' and the package decide which sections a type that is both
-            # is read from here ('output.config_sections'): its own under a
-            # verb, both for a caller with none, the built-in package's own.
-            for section_name in output.config_sections(section, format_name, verb, package_name):
-                section_obj = config_obj.get(section_name)
-                if not isinstance(section_obj, dict):
-                    continue
-                if section_obj.get("output_dir"):
-                    output_dir = section_obj["output_dir"]
-                if format_name in section_obj:
-                    layer = output.stamp(output.normalize(section_obj[format_name]), package_name)
-                    opts = output.merge(opts, layer)
+        layers = self._output_layers(
+            ctx, format_name, section, project, options_project, impl_project, defaults_only, verb
+        )
+        for _package, section_obj, entry in layers:
+            if section_obj.get("output_dir"):
+                output_dir = section_obj["output_dir"]
+            if entry is not None:
+                opts = output.merge(opts, entry)
+        # What the layers of callers - neither the implementing package nor a
+        # built-in one - add to the requirements of the script they run
+        # ('output.CALLER_REQUIREMENTS_KEY').
+        implementing = output.implementation_key(ctx, opts)
+        own = {implementing[0] if implementing else None} | set(output.BUILTIN_PATHS)
+        added = []
+        for package, _section_obj, entry in layers:
+            if entry is None or package in own:
+                continue
+            stated = entry.get("pythonRequirements")
+            for requirement in [stated] if isinstance(stated, str) else stated or ():
+                if requirement not in added:
+                    added.append(requirement)
+        if added:
+            opts[output.CALLER_REQUIREMENTS_KEY] = added
         return opts, output_dir
+
+    def output_exclusions(self, ctx, format_name, project=None, options_project=None, verb=None) -> list:
+        """The kinds of object a file type is configured to leave out of a run, in the layers that reach it.
+
+        Every 'exclude' of those layers ('_output_layers'), added together - a
+        shape's exclusions have always added to its package's - and none of a
+        layer that was written for another implementation: 'render: dxf:
+        {exclude: [parts]}' says nothing about which objects '-e
+        //builtin/draft -t dxf' draws. The command and the IDE's tabs ask
+        this one question, so that neither writes what the other refuses.
+        """
+        format_name, impl_project = self._output_implementor(ctx, format_name, options_project)
+        section = self._output_section(ctx, format_name, project, options_project, impl_project, verb)
+        kinds = []
+        for _package, _section_obj, entry in self._output_layers(
+            ctx, format_name, section, project, options_project, impl_project, verb=verb
+        ):
+            if entry is None:
+                continue
+            for kind in entry.get("exclude") or []:
+                if kind not in kinds:
+                    kinds.append(kind)
+        return kinds
 
     def _output_filepath(self, opts, output_dir, extension, project=None, filepath=None, stem_suffix=""):
         """Where a file of this type goes when the caller did not say.
@@ -2643,7 +2791,7 @@ class Shape(ShapeConfiguration):
         answer is read from - which 'verb' says, for a type that is both
         ('output.BOTH'); without one, the render.
         """
-        format_name, impl_project = self._output_implementor(ctx, format_name)
+        format_name, impl_project = self._output_implementor(ctx, format_name, options_project)
         section = self._output_section(ctx, format_name, project, options_project, impl_project, verb)
         opts, configured_output_dir = self._output_getopts(
             ctx, format_name, section, project, options_project, impl_project, defaults_only=defaults_only, verb=verb
@@ -2726,6 +2874,16 @@ class Shape(ShapeConfiguration):
             "package_name": self.project_name,
         }
         request.update(impl.parameters)
+        if "material" in impl.config and impl.config.get("material") is None:
+            # A file type that takes a 'material' and leaves it unset - a
+            # drawing's title block - is handed what the object is made of: the
+            # material its 'material:' names, by the name it resolves to, as a
+            # result's legend names it. A parameter given wins; an assembly,
+            # made of no one thing, has none. Only where it is asked for, since
+            # finding the material can mean loading the package cataloguing it.
+            named = self.material_name(ctx)
+            if named is not None:
+                request["material"] = named
         if request.get(output.FLATTEN_KEY) is False:
             # A drawing written as data rather than as a picture says what the
             # object is ('output.FLATTEN_KEY'): its name, kind and package are
@@ -3139,6 +3297,14 @@ class Shape(ShapeConfiguration):
             # the run is stopped at once and told over, and this draws what
             # landed and closes the file, which is the video of what ran.
             closing = pc_feed.CLOSE_SECONDS if not together and outputs[0].request.get("poses_live") else None
+            if exact:
+                # Said as it starts, under '--no-ansi' too: minutes of nothing
+                # otherwise (an exact sheet of an assembly is four of them).
+                pc_logging.info(
+                    "%s:%s: drawing %s the exact hidden-line way, from the model's surfaces: "
+                    "minutes rather than seconds on an assembly"
+                    % (self.project_name, self.name, ", ".join(sorted({o.impl.format_name for o in exact})))
+                )
             with window:
                 exitcode, response_serialized, errors = await interruption.interruptible(
                     runtime.run_async(command, request_serialized, **extra), grace=closing

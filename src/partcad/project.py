@@ -5338,7 +5338,8 @@ class Project(project_config.Configuration):
                 selected = [
                     format_name
                     for format_name in formats
-                    if named_elsewhere or self._should_render_format(format_name, shape_cfg, format, shape.kind)
+                    if (named_elsewhere or self._should_render_format(format_name, shape_cfg, format, shape.kind))
+                    and not self._excludes(shape, format_name, options_project, verb)
                 ]
                 if verb is not None:
                     # Only the file types of the verb that asked, by this
@@ -5352,6 +5353,10 @@ class Project(project_config.Configuration):
                     for name in selected:
                         bare, package_path = output.split_format(self.name, name)
                         impl_project = self.ctx.get_project(package_path) if package_path else None
+                        if impl_project is None and options_project is not None:
+                            # '-e P -t T' is '-t P:T' where P implements T.
+                            if output.implements(self.ctx, options_project, bare):
+                                impl_project = options_project
                         if format is None and bare in output.BOTH and not output.declares(configs, bare, verb):
                             # A type of both verbs is this verb's declared type
                             # only where it is declared under this verb: an
@@ -5526,7 +5531,12 @@ class Project(project_config.Configuration):
                 if (shape.kind, shape.name) not in documented:
                     pc_logging.error(
                         "Nothing is written for the %s '%s:%s': %s"
-                        % (shape.kind, self.name, shape.name, self._why_unwritten(shape, shape_cfg, format, verb))
+                        % (
+                            shape.kind,
+                            self.name,
+                            shape.name,
+                            self._why_unwritten(shape, shape_cfg, format, verb, options_project),
+                        )
                     )
             # Not enumerated above at all (see '_enumerate_shapes_async'), so
             # a request for one used to write nothing and say nothing -- unless
@@ -5539,7 +5549,7 @@ class Project(project_config.Configuration):
                     "with no geometry of its own to write" % (self.name, name)
                 )
 
-    def _why_unwritten(self, shape, shape_cfg, format, verb=None) -> str:
+    def _why_unwritten(self, shape, shape_cfg, format, verb=None, options_project=None) -> str:
         """Why a shape that was asked for by name is written as no file type, in words.
 
         The two ways '_should_render_format' answers no for every file type:
@@ -5562,8 +5572,7 @@ class Project(project_config.Configuration):
                 "Name one with '-t'"
             )
         plural = OBJECT_KIND_SECTIONS.get(shape.kind, shape.kind)
-        section = shape_cfg.get(format)
-        if isinstance(section, dict) and plural in (section.get("exclude") or []):
+        if self._excludes(shape, format, options_project, verb):
             return "the file type '%s' is configured to exclude %s" % (format, plural)
         if output.is_document_format(format, shape_cfg):
             return "'%s' is a document PartCAD writes of a package or an assembly, not a file of %s %s" % (
@@ -5760,25 +5769,26 @@ class Project(project_config.Configuration):
     def _should_render_format(
         self, format_name: str, shape_cfg: dict, current_format: typing.Optional[str], shape_kind: str
     ) -> bool:
-        """Helper function to determine if a format should be rendered"""
-        plural_shape_kind = {
-            "part": "parts",
-            "assembly": "assemblies",
-            "scene": "scenes",
-            "sketch": "sketches",
-            "interface": "interfaces",
-            "providers": "providers",
-        }
-        if (
-            format_name in shape_cfg
-            and shape_cfg[format_name] is not None
-            and not isinstance(shape_cfg[format_name], str)
-            and plural_shape_kind.get(shape_kind, None) in shape_cfg.get(format_name, {}).get("exclude", [])
-        ):
-            return False
+        """Whether a run asks for 'format_name': the type it named, or one configured when it named none.
+
+        Which objects a type leaves out is '_excludes', asked separately: it
+        depends on which implementation the type has, which this configuration
+        - every layer added together - cannot say.
+        """
         return (current_format is None and format_name in shape_cfg) or (
             current_format is not None and current_format == format_name
         )
+
+    def _excludes(self, shape, format_name: str, options_project=None, verb=None) -> bool:
+        """Whether 'format_name' is configured to leave out objects of the shape's kind ('Shape.output_exclusions')."""
+        plural = OBJECT_KIND_SECTIONS.get(shape.kind, shape.kind)
+        try:
+            return plural in shape.output_exclusions(self.ctx, format_name, self, options_project, verb)
+        except Exception as e:  # pylint: disable=broad-except
+            # A type whose implementation cannot be worked out is reported
+            # where it is written, as what it is; it excludes nothing here.
+            pc_logging.debug("Which objects '%s' leaves out is not known: %s" % (format_name, e))
+            return False
 
     def render(
         self,
@@ -6349,6 +6359,8 @@ class Project(project_config.Configuration):
                 if shape is None:
                     continue
                 if not self._should_render_format(fmt, self._output_cfg(shape, options_project), None, kind):
+                    continue
+                if self._excludes(shape, fmt, options_project):
                     continue
                 if _unfinalized_reason(shape) is not None or (fast_only and fast_only_mod.leaves_out(shape)):
                     continue

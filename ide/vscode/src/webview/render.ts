@@ -75,6 +75,8 @@ export class RenderView {
     private readonly plugins: PackagePicker | undefined;
     private readonly save = el('button', 'render-save', 'Save…');
     private readonly body = el('div', 'render-body');
+    /** What the implementation said beside the file, over it; hidden when it said nothing. */
+    private readonly notes = el('div', 'render-notes');
     private readonly controls = el('div', 'controls');
     /**
      * Where the control pane's tree is drawn. Owned here because the pane is
@@ -139,6 +141,8 @@ export class RenderView {
         header.appendChild(this.save);
 
         main.appendChild(header);
+        this.notes.hidden = true;
+        main.appendChild(this.notes);
         main.appendChild(this.body);
         pane.appendChild(main);
     }
@@ -190,6 +194,11 @@ export class RenderView {
     public show(data: RenderData): void {
         this.clear();
         this.save.disabled = false;
+        const warnings = Array.isArray(data.warnings) ? data.warnings.filter((w) => typeof w === 'string' && w) : [];
+        for (const warning of warnings) {
+            this.notes.appendChild(el('p', 'warning', warning));
+        }
+        this.notes.hidden = warnings.length === 0;
         const type = IMAGE_TYPES[data.extension];
         if (type !== undefined) {
             this.image = new ImageView(this.body);
@@ -209,6 +218,8 @@ export class RenderView {
         this.image?.dispose();
         this.image = undefined;
         empty(this.body);
+        empty(this.notes);
+        this.notes.hidden = true;
         this.save.disabled = true;
     }
 }

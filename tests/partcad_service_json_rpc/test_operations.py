@@ -291,6 +291,9 @@ class FakeProject:
             self.url = url
             self.config_obj.setdefault("url", url)
         self.parts = {}
+        # The (kind, file type) pairs this package's configuration leaves out,
+        # as 'Project._excludes' answers them: none unless a test says.
+        self.excluded = set()
         # Which part names were asked of *this* package, and whether the whole
         # package was tested: how a test tells which package a request landed on.
         self.parts_requested = []
@@ -335,6 +338,9 @@ class FakeProject:
         # A real package's parsed configuration carries its name, which is what
         # the client reads each row's label from.
         self.config_obj.setdefault("name", name)
+
+    def _excludes(self, shape, format_name, options_project=None, verb=None):
+        return (shape.kind, format_name) in self.excluded
 
     def object_count_known(self, kind):
         """How many objects of a kind this package declares.
@@ -3510,6 +3516,8 @@ def test_a_package_with_no_open_section_contributes_nothing():
 
 def fake_output_module(builtin=("svg",)):
     """A stand-in for 'partcad.output', answering what the validation asks of it."""
+    from partcad import output as output_module
+
     return types.SimpleNamespace(
         all_formats=lambda ctx: list(builtin),
         NON_WRAPPER_FORMATS=set(),
@@ -3517,6 +3525,14 @@ def fake_output_module(builtin=("svg",)):
         format_names=lambda section: list(section or {}),
         split_format=lambda project_name, fmt: (
             (fmt, None) if ":" not in fmt else (fmt.split(":", 1)[1], fmt.split(":", 1)[0])
+        ),
+        WARNINGS_KEY="warnings",
+        messages=output_module.messages,
+        # A package that gives the type a 'path' of its own implements it.
+        implements=lambda ctx, project, fmt: any(
+            isinstance((project.config_obj.get(section) or {}).get(fmt), dict)
+            and bool(project.config_obj[section][fmt].get("path"))
+            for section in ("export", "render")
         ),
     )
 
@@ -5361,6 +5377,24 @@ def test_render_inline_finds_a_file_written_under_a_directory():
     result = operations.render_inline(session, {"package": "//", "object": "a/b", "format": "svg"})
 
     assert result["filename"] == "b.svg"
+
+
+def test_render_inline_answers_with_what_the_drawing_said():
+    """A sheet's 'N more sizes of hole' reaches the client in the answer, whatever its daemon's log passes on."""
+    session = _inline_session(builtin=(), projects={"//draw": {"render": {"svg": {"path": "draw.py"}}}})
+    said = "2 more sizes of hole are not dimensioned, as the sheet says: ⌀4.5, ⌀4, past the 12 largest"
+    part = FakeRenderable("cube", filename="cube.svg", answer={"success": True, "warnings": [said]})
+    session.partcad_ctx.shapes[("part", "//:cube")] = part
+
+    result = operations.render_inline(
+        session, {"package": "//", "object": "cube", "format": "svg", "options_package": "//draw"}
+    )
+    assert result["warnings"] == [said]
+    quiet = FakeRenderable("cube", filename="cube.svg")
+    session.partcad_ctx.shapes[("part", "//:cube")] = quiet
+    assert "warnings" not in operations.render_inline(
+        session, {"package": "//", "object": "cube", "format": "svg", "options_package": "//draw"}
+    )
 
 
 def test_render_inline_draws_with_the_package_it_is_given():

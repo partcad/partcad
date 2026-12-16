@@ -262,11 +262,16 @@ def test_an_engine_scene_format_is_not_a_file_type_this_wheel_knows(tmp_path):
 
 def test_a_scene_asks_for_the_output_files_a_scene_excludes(project):
     """'exclude: [scenes]' on a file type keeps it away from scenes."""
-    cfg = {"step": {"exclude": ["scenes"]}}
-    assert project._should_render_format("step", cfg, None, "scene") is False
-    # An assembly is not what the exclusion names, so it still gets the file.
-    assert project._should_render_format("step", cfg, None, "assembly") is True
-    assert project._should_render_format("step", {"step": {}}, None, "scene") is True
+    project.config_obj.setdefault("export", {})["step"] = {"exclude": ["scenes"]}
+    scene = project.get_scene("bench")
+    assert project._excludes(scene, "step") is True
+    # Leaving out another kind is not leaving out a scene.
+    project.config_obj["export"]["step"] = {"exclude": ["assemblies", "parts"]}
+    assert project._excludes(scene, "step") is False
+    project.config_obj["export"]["step"] = {}
+    assert project._excludes(scene, "step") is False
+    # Which type a run asks for is asked apart from what the type leaves out.
+    assert project._should_render_format("step", {"step": {"exclude": ["scenes"]}}, None, "scene") is True
 
 
 #

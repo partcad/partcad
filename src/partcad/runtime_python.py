@@ -1129,7 +1129,13 @@ class PythonRuntime(runtime.Runtime):
         return item if path is None else item + " in " + path
 
     def install_window(self, item, reason):
-        """The wait a client allows while this sandbox installs ``item`` (see INSTALL_WINDOW_SECONDS)."""
+        """The wait a client allows while this sandbox installs ``item`` (see INSTALL_WINDOW_SECONDS).
+
+        Said as it starts, too: a sandbox made or added to is a minute or more
+        of 'pip' saying nothing, which under '--no-ansi' was a minute of
+        nothing at all before the first render in a fresh state directory.
+        """
+        pc_logging.info("Python %s sandbox: %s, once; later runs use what it installs" % (self.version, reason))
         return pc_logging.Timeout(INSTALL_WINDOW_SECONDS, self.version, item, reason=reason)
 
     def pip_install_command(self, python_package, force):
