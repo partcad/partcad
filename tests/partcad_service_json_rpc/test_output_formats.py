@@ -202,6 +202,22 @@ def test_the_drawing_sheet_is_listed_by_its_package_s_name(designed, monkeypatch
     assert not [key for key in listed if key[0] == "export" and key[1].startswith("//builtin/draft:")]
 
 
+def test_the_answer_says_what_each_group_holds_so_that_a_client_needs_no_copy(designed):
+    # What a tab enables its controls by (section 10.2): whether the PNG reads
+    # 'size' is 'size' in its reads, or in a group of its reads - and which
+    # fields a group holds is the answer's to say, so that an editor's copy of
+    # the groups cannot come to disagree with the daemon's.
+    answer = _formats(designed, object="cube", verb="render")
+    groups = answer["groups"]
+    assert groups == {group: list(fields) for group, fields in partcad.output.OPTION_GROUPS.items()}
+    png = _by_type(answer)[("render", "png")]
+    read = {field for entry in png["reads"] for field in groups.get(entry, [entry])}
+    assert {"style", "background", "size", "turn"} <= read
+    svg = _by_type(answer)[("render", "svg")]
+    read = {field for entry in svg["reads"] for field in groups.get(entry, [entry])}
+    assert "turn" in read and not {"style", "background", "size"} & read
+
+
 def test_verb_keeps_one_verb_s_types(designed):
     answer = _formats(designed, object="cube", verb="export")
     assert answer["formats"] and {entry["verb"] for entry in answer["formats"]} == {"export"}

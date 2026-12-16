@@ -10554,7 +10554,10 @@ def output_formats(session, params):
     layers leave its kind out of the type (the command line refuses it; a tab's
     render does not ask). One entry per ``type`` and verb, and no two of one
     answer make the same ``<nickname> (<package>)``: the type's name is added
-    to a nickname where two would.
+    to a nickname where two would. ``groups`` is what each group a ``reads``
+    names holds, field by field (``output.OPTION_GROUPS``), so that a client
+    asking whether a type reads ``size`` - a tab enabling its controls (section
+    10.2) - reads the answer rather than a copy of the groups of its own.
 
     ``subject`` is ``design`` (the default: ``pc design export|render``),
     ``cae`` (``pc cae export|render``: ``object`` and its ``analyses``,
@@ -10595,7 +10598,12 @@ def output_formats(session, params):
         else:
             _design_formats(ctx, pc, params, subject, listed, not_loaded)
     formats = [entry for entry in listed.finished() if verb is None or entry["verb"] == verb]
-    return {"subject": subject, "formats": formats, "not_loaded": list(dict.fromkeys(not_loaded))}
+    return {
+        "subject": subject,
+        "formats": formats,
+        "not_loaded": list(dict.fromkeys(not_loaded)),
+        "groups": {group: list(fields) for group, fields in pc.output.OPTION_GROUPS.items()},
+    }
 
 
 class _FormatList:

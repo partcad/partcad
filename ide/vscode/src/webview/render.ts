@@ -54,7 +54,8 @@ export interface RenderViewOptions {
     /**
      * The file type the pane shows: one, picked by the pane - which type a file
      * is saved as is chosen in "Save to ..." (docs/design/export-and-render.md,
-     * 10.1), not in a list on the tab.
+     * 10.1), not in a list on the tab. The 2D tab picks it by its style: the
+     * SVG of the object's lines, or the PNG of its faces shaded (10.2).
      */
     format: string;
     /**
@@ -96,7 +97,7 @@ export class RenderView {
     /** The callout boxes under the tree, on a pane that has them. */
     public readonly labelBoxes: LabelBoxes | undefined;
     private image: ImageView | undefined;
-    private readonly shownFormat: string;
+    private shownFormat: string;
     private readonly drawnBy: string | undefined;
 
     constructor(pane: HTMLElement, options: RenderViewOptions) {
@@ -142,6 +143,14 @@ export class RenderView {
     /** The file type the pane shows. */
     public get format(): string {
         return this.shownFormat;
+    }
+
+    /**
+     * Show another type from the next render on: the 2D tab's SVG, or its PNG
+     * where the picture is shaded (10.2). Still one thing, picked by the tab.
+     */
+    public set format(format: string) {
+        this.shownFormat = format;
     }
 
     /** The package that draws it, on a pane drawn by one. */

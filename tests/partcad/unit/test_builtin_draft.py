@@ -550,6 +550,17 @@ sketches:
   outline:
     type: build123d
     path: outline.py
+assemblies:
+  pair:
+    type: assy
+    path: pair.assy
+"""
+
+PAIR = """\
+links:
+  - part: plate
+  - part: plate
+    location: [[0, 0, 30], [0, 0, 1], 0]
 """
 
 PLATE = """\
@@ -575,7 +586,7 @@ show_object(s.sketch)
 @pytest.fixture
 def nothing_imported(tmp_path, monkeypatch):
     """A workspace that imports nothing, and an index nobody can reach: specification 18's "no index at all"."""
-    for name, text in (("partcad.yaml", PACKAGE), ("plate.py", PLATE), ("outline.py", OUTLINE)):
+    for name, text in (("partcad.yaml", PACKAGE), ("plate.py", PLATE), ("outline.py", OUTLINE), ("pair.assy", PAIR)):
         (tmp_path / name).write_text(textwrap.dedent(text), encoding="utf-8")
     # Any attempt at the index is a failure of this test rather than a download.
     monkeypatch.setenv("PC_DEVEL_INDEX", "false")
@@ -714,12 +725,25 @@ def test_naming_nothing_draws_nothing_differently():
 
 
 @pytest.mark.slow
-def test_the_draft_tab_s_two_requests_are_answered_with_nothing_imported(nothing_imported, tmp_path):
-    """What the Draft tab asks the daemon, starting on '//builtin/draft': its formats, then a sketch's drawing.
+@pytest.mark.parametrize(
+    "name, kind, figures",
+    [
+        ("plate", "part", ["80", "10", "50", "2x ⌀8", "⌀15"]),
+        # Two plates one over the other, 30 apart: dimensioned over everything placed.
+        ("pair", "assembly", ["80", "50", "40", "2x ⌀8", "⌀15"]),
+        ("outline", "sketch", ["70", "30", "⌀6", "2x ⌀10"]),
+    ],
+)
+def test_the_draft_tab_draws_a_part_an_assembly_and_a_sketch_with_nothing_imported(
+    nothing_imported, name, kind, figures
+):
+    """What the Draft tab asks the daemon (section 10.2, item 2): the built-in drawing, as an SVG.
 
-    The tab names the package it starts on ('DRAFT_PLUGINS' in the extension),
-    asks what it draws ('render.formats') and has the SVG drawn ('render.inline',
-    with what it sends for a sketch: one view, and no visuals).
+    As 'renderInlineRequest' in the extension sends it for the tab: the package
+    '//builtin/draft', no visuals, the fast drawing - and, for a sketch, one view
+    of its plane. No list of packages is asked first any more (10.1): the tab
+    shows one drawing, and which package a file is written by is chosen in
+    "Save to ...".
     """
     from partcad_service_json_rpc.core import operations
     from partcad_service_json_rpc.core.session import Session
@@ -727,25 +751,24 @@ def test_the_draft_tab_s_two_requests_are_answered_with_nothing_imported(nothing
     session = Session()
     session.partcad = pc
     session.partcad_ctx = nothing_imported
-    formats = operations.render_formats(session, {"package": output.BUILTIN_DRAFT_PACKAGE})
-    assert formats["package"] == output.BUILTIN_DRAFT_PACKAGE
-    assert [entry["name"] for entry in formats["formats"]] == ["svg", "pdf", "png", "dxf"]
-
     answer = operations.render_inline(
         session,
         {
             "package": "//nothing_imported",
-            "object": "outline",
-            "kind": "sketch",
+            "object": name,
+            "kind": kind,
             "format": "svg",
             "options_package": output.BUILTIN_DRAFT_PACKAGE,
             "visuals": False,
-            "single_view": "top",
+            "reproducible": False,
+            **({"single_view": "top"} if kind == "sketch" else {}),
         },
     )
     drawing = answer["content"].decode("utf-8")
     assert answer["extension"] == "svg" and drawing.startswith("<?xml")
-    assert sorted(re.findall(r'data-text="([^"]+)"', drawing)) == sorted(["70", "30", "⌀6", "2x ⌀10"])
+    assert sorted(re.findall(r'data-text="([^"]+)"', drawing)) == sorted(figures)
+    # Nothing here is left undimensioned, so there is nothing to say beside it.
+    assert "warnings" not in answer
 
 
 def test_the_package_imports_nothing_a_sandbox_sent_files_is_not_sent():

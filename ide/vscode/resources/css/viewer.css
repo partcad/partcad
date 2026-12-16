@@ -3477,6 +3477,79 @@ input.switch:focus-visible {
     border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
 }
 
+/*
+ * The picture options of the 2D tab ('picture.ts'): Style, Background, Size and
+ * Turn, each a label and then its controls on one line.
+ */
+.view-picture-row {
+    grid-template-columns: 4.6rem 1fr;
+}
+
+.view-picture-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.view-picture-row select,
+.view-picture-typed,
+.view-picture-degrees {
+    min-width: 0;
+    padding: 0.15em 0.3em;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    border-radius: 2px;
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    font-size: 0.9em;
+}
+
+.view-picture-row select {
+    flex: 1 1 auto;
+    background: var(--vscode-dropdown-background, var(--vscode-input-background));
+    color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
+}
+
+.view-picture-typed {
+    width: 6.5rem;
+    font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.view-picture-degrees {
+    width: 3.4rem;
+    font-family: var(--vscode-editor-font-family, monospace);
+}
+
+.view-picture-typed.invalid,
+.view-picture-degrees.invalid {
+    border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+
+.view-picture-swatch {
+    width: 2rem;
+    height: 1.4rem;
+    padding: 0;
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    background: none;
+}
+
+.view-picture-said {
+    flex: 1 1 auto;
+    color: var(--vscode-descriptionForeground);
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 0.85em;
+}
+
+.view-picture-axis {
+    font-weight: 600;
+    color: var(--vscode-descriptionForeground);
+}
+
+.view-picture-row.disabled {
+    opacity: 0.5;
+}
+
 .view-display {
     gap: 0.4rem;
 }

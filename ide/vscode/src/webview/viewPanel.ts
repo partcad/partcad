@@ -21,6 +21,8 @@
 //     in 'viewpoint.ts'). Isometric is a corner as well as a projection, so
 //     choosing it turns the view there, and turning the view off it makes it
 //     Orthographic again - which is what it is still drawn in;
+//   * on a tab whose picture PartCAD draws to options of its own, those options
+//     ('picture.ts': the 2D tab's style, background, size and turn);
 //   * a section slider per axis, X, Y and Z, each two-ended: its ends start at
 //     the two faces of the object's bounding box, and moving one inwards cuts
 //     that much off from that side. PartCAD does the cutting (see 'section.ts');
@@ -155,6 +157,12 @@ export interface ViewPanelOptions {
     autoFit?: boolean;
     /** Whether the panel offers the "Extra details" box, after everything else: the 3D tab's does. */
     extraDetails?: boolean;
+    /**
+     * A group of the tab's own between the viewpoint and the section: the 2D
+     * tab's picture options ('picture.ts'), which are how its picture is drawn
+     * as the viewpoint is where it is drawn from.
+     */
+    picture?: HTMLElement;
     /**
      * How the view starts out drawn, which the projection then says: in
      * perspective unless this says otherwise. A tab that cannot change it says
@@ -413,7 +421,7 @@ export class ViewPanel {
         display.append(this.animateRow, this.autoFitRow, this.opacityRow, this.extraDetailsRow);
 
         this.groups = { viewpoint: view, section, display };
-        body.append(gizmoRow, buttons, view, section, display);
+        body.append(gizmoRow, buttons, view, ...(options.picture ? [options.picture] : []), section, display);
 
         this.setViewpoint(undefined);
         this.setBounds(undefined);

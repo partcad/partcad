@@ -937,6 +937,37 @@ export interface FetchTabMessage {
      * or the impact of what is not committed.
      */
     ops?: OpsQuery<OpsReadMethod>;
+    /**
+     * On the 2D tab: the picture options of its panel (docs/design/
+     * export-and-render.md, 10.2) - 'pc design render --style', '--background',
+     * '--size' and '--turn' ('picture.ts'). Each is left out where the panel
+     * says nothing, and the file type's own stands.
+     */
+    style?: string;
+    background?: string;
+    size?: string;
+    turn?: [number, number, number];
+    /**
+     * Instead of filling the tab in: which file types its subject has and what
+     * each reads ('output.formats'), which is what the tab enables its controls
+     * by (7.2) - asked about the object on screen, under a token of its own
+     * ('FormatsQuery').
+     */
+    formats?: FormatsQuery;
+}
+
+/**
+ * What a tab asks 'output.formats' beyond the object on screen: the subject
+ * of its pictures and their verb, and what names the run they are of.
+ */
+export interface FormatsQuery {
+    subject: 'design' | 'cae' | 'simulation';
+    verb?: 'render' | 'export';
+    analyses?: string[];
+    scenario?: string;
+    implementation?: string;
+    filter?: string;
+    plugin?: string;
 }
 
 /**

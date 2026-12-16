@@ -159,6 +159,15 @@ export function renderInlineRequest(a: any): Record<string, unknown> {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_up: a.viewportUp,
         section: a.section,
+        // The picture options of the 2D tab's panel (section 10.2 of
+        // docs/design/export-and-render.md): 'pc design render --style',
+        // '--background', '--size' and '--turn'. Each is sent only where
+        // the panel says something, and only where the type shown reads
+        // it - which is what enables the control.
+        style: a.style,
+        background: a.background,
+        size: a.size,
+        turn: a.turn,
         // The Draft tab, for a sketch: one view of its plane rather
         // than the three planes and the perspective of a solid.
         // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -183,6 +192,28 @@ export function renderInlineRequest(a: any): Record<string, unknown> {
  * then only the extension's own work and messages are shown there.
  */
 export const LOG_MODE_PARAMS = { ansi: true, text: true, events: true };
+
+/**
+ * What a tab asks 'output.formats' when it enables its controls by what the
+ * type it shows reads (docs/design/export-and-render.md, 7.2 and 10.2): the
+ * object on screen, and the subject and the verb of the tab - a design's
+ * pictures, an analysis's, a simulation's - with what names the run.
+ */
+export function outputFormatsRequest(a: any): Record<string, unknown> {
+    const request: Record<string, unknown> = {
+        subject: a.subject,
+        verb: a.verb,
+        package: a.pkg,
+        object: a.name,
+        kind: a.kind,
+        analyses: a.analyses,
+        scenario: a.scenario,
+        implementation: a.implementation,
+        filter: a.filter,
+        plugin: a.plugin,
+    };
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
 
 /** The command "Save to ..." asks the daemon through ('saveTo.ts'). */
 export const SAVE_REQUEST_COMMAND = 'partcad.saveRequest';
@@ -1081,6 +1112,7 @@ class JsonRpcBackend implements PartcadBackend {
         // 'plugin' is the package that implements the file type, as 'pc render
         // -e' names one; left out, PartCAD's own renderers draw it.
         reg('partcad.renderInline', (a) => this.send('render.inline', renderInlineRequest(a), a.cancellation));
+        reg('partcad.outputFormats', (a) => this.send('output.formats', outputFormatsRequest(a), a.cancellation));
         // "Save to ...": the file types of what is saved, and the file, as bytes
         // ('saveTo.ts'). One of SAVE_METHODS, and nothing written on the daemon's side.
         reg(SAVE_REQUEST_COMMAND, (a) => {

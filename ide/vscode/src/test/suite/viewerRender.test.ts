@@ -125,7 +125,7 @@ function pane(options: { format: string; plugin?: string; floatingSave?: boolean
 }
 
 /** The 2D tab, as 'viewer.ts' makes it. */
-const PROJECTION = { format: 'png', floatingSave: true };
+const PROJECTION = { format: 'svg', floatingSave: true };
 
 /** The Draft tab, as 'viewer.ts' makes it. */
 const DRAWING = { format: 'svg', plugin: '//builtin/draft' };
@@ -157,6 +157,10 @@ suite('The 2D and Draft tabs', () => {
 
     test('the 2D tab shows its projection, with no list of file types, and its Save floats over the picture', () => {
         const { root, view } = pane(PROJECTION);
+        // An SVG of its lines, and a PNG once its panel asks for it shaded
+        // (docs/design/export-and-render.md, 10.2): picked by the tab, still one.
+        assert.strictEqual(view.format, 'svg');
+        view.format = 'png';
         assert.strictEqual(view.format, 'png');
         assert.strictEqual(view.plugin, undefined);
 

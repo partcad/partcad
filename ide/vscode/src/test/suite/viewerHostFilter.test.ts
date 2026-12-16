@@ -37,7 +37,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-import { renderInlineRequest, simulateRunRequest } from '../../common/backend';
+import { outputFormatsRequest, renderInlineRequest, simulateRunRequest } from '../../common/backend';
 import { PartcadViewer } from '../../viewer/PartcadViewer';
 import { ANALYSES } from '../../webview/messages';
 
@@ -110,6 +110,40 @@ suite('The Digital Thread host, asked to render', () => {
         assert.strictEqual(sent[0].withMaterials, true);
         assert.strictEqual(sent[0].withPortNames, false);
         assert.strictEqual(sent[0].withInterfaceNames, false);
+        viewer.dispose();
+    });
+
+    test("passes the 2D tab's picture options on to the daemon, as 'pc design render' spells them", async () => {
+        // Style, background, size and turn (docs/design/export-and-render.md,
+        // 10.2): what the panel says, and nothing where it says nothing.
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const host = viewer as unknown as {
+            lastShow: unknown;
+            fetchTab(message: Record<string, unknown>): Promise<void>;
+        };
+        host.lastShow = { type: 'show', name: 'logo', kind: 'part', package: '//pkg' };
+        sent.length = 0;
+        await host.fetchTab({
+            tab: '2d',
+            token: 21,
+            format: 'png',
+            style: 'shaded',
+            background: '#102030',
+            size: '1280x720',
+            turn: [0, 0, 90],
+        });
+        await host.fetchTab({ tab: '2d', token: 22, format: 'svg' });
+        assert.strictEqual(sent.length, 2);
+        const shaded = renderInlineRequest(sent[0]);
+        assert.deepStrictEqual(
+            [shaded.format, shaded.style, shaded.background, shaded.size, shaded.turn],
+            ['png', 'shaded', '#102030', '1280x720', [0, 0, 90]],
+        );
+        const lines = renderInlineRequest(sent[1]);
+        assert.deepStrictEqual(
+            [lines.format, lines.style, lines.background, lines.size, lines.turn],
+            ['svg', undefined, undefined, undefined, undefined],
+        );
         viewer.dispose();
     });
 
@@ -1163,5 +1197,92 @@ suite('What the Simulation tab asks for', () => {
         assert.strictEqual(request.exact, true);
         assert.strictEqual(request.assembly, true);
         assert.strictEqual(request.inline, true);
+    });
+});
+
+suite("The Digital Thread host, asked what a tab's file types read", () => {
+    const asked: Record<string, unknown>[] = [];
+    let registrations: vscode.Disposable[] = [];
+
+    suiteSetup(() => {
+        registrations = [
+            vscode.commands.registerCommand('partcad.outputFormats', (args: Record<string, unknown>) => {
+                asked.push(args);
+                return { subject: 'design', formats: [], groups: {} };
+            }),
+        ];
+    });
+
+    suiteTeardown(() => registrations.forEach((registration) => registration.dispose()));
+
+    test("asks 'output.formats' about the object on screen, whatever the question names", async () => {
+        // What a tab enables its controls by (7.2, 10.2): the subject and the
+        // verb the tab names, about the object the panel shows - never another
+        // package or object a question could carry.
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const posted: Record<string, unknown>[] = [];
+        const host = viewer as unknown as {
+            lastShow: unknown;
+            panel: unknown;
+            fetchTab(message: Record<string, unknown>): Promise<void>;
+        };
+        host.panel = { webview: { postMessage: (message: Record<string, unknown>) => posted.push(message) } };
+        host.lastShow = { type: 'show', name: 'logo', kind: 'part', package: '//pkg' };
+        asked.length = 0;
+        await host.fetchTab({
+            tab: '2d',
+            token: 31,
+            formats: { subject: 'design', verb: 'render', pkg: '//elsewhere', name: 'other' },
+        });
+        assert.strictEqual(asked.length, 1);
+        const request = outputFormatsRequest(asked[0]);
+        assert.deepStrictEqual(request, {
+            subject: 'design',
+            verb: 'render',
+            package: '//pkg',
+            object: 'logo',
+            kind: 'part',
+        });
+        // The answer goes back under the question's token, to the tab that asked.
+        const answer = posted.find((message) => message.token === 31);
+        assert.ok(answer, JSON.stringify(posted));
+        assert.strictEqual(answer!.tab, '2d');
+        assert.deepStrictEqual((answer!.data as Record<string, unknown>).groups, {});
+        host.panel = undefined;
+        viewer.dispose();
+    });
+
+    test('a question of an analysis or a simulation names its run, and nothing else is sent', () => {
+        assert.deepStrictEqual(
+            outputFormatsRequest({
+                subject: 'cae',
+                verb: 'render',
+                pkg: '//pkg',
+                name: 'bracket',
+                analyses: ['fea'],
+                scenario: 'load',
+                implementation: undefined,
+                cancellation: {},
+            }),
+            {
+                subject: 'cae',
+                verb: 'render',
+                package: '//pkg',
+                object: 'bracket',
+                analyses: ['fea'],
+                scenario: 'load',
+            },
+        );
+        assert.deepStrictEqual(
+            outputFormatsRequest({
+                subject: 'simulation',
+                pkg: '//pkg',
+                name: 'arm',
+                kind: 'assembly',
+                filter: 'swing',
+                plugin: null,
+            }),
+            { subject: 'simulation', package: '//pkg', object: 'arm', kind: 'assembly', filter: 'swing' },
+        );
     });
 });

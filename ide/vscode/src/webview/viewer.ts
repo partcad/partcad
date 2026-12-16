@@ -188,6 +188,7 @@ import {
     DESIGN_TABS,
     DetailsMessage,
     FetchTabMessage,
+    FormatsQuery,
     GuideData,
     HostMessage,
     PlanData,
@@ -225,6 +226,8 @@ import {
     isDeclaration,
     isRenderTab,
 } from './messages';
+import { PictureControls, pictureFormat, pictureReadings } from './picture';
+import { FormatsAnswer, TypeReads } from './reads';
 import { RenderView } from './render';
 import { RequirementsView } from './requirements';
 import { DependenciesView } from './dependencies';
@@ -462,6 +465,35 @@ function isOpsTab(tab: TabId): tab is OpsTabId {
 
 /** The questions the Operations tabs have in flight, by token, each with what to do with its answer. */
 const opsAnswers = new Map<number, OpsAnswer>();
+
+/**
+ * The questions of what a tab's file types read ('output.formats'), by token,
+ * each with what to do with the answer - which is what the tab enables its
+ * controls by (docs/design/export-and-render.md, 7.2 and 10.2; 'reads.ts').
+ */
+const formatsAnswers = new Map<number, (answer: FormatsAnswer | undefined, error: string | undefined) => void>();
+
+/**
+ * Ask what the file types of 'tab''s subject read, about the object on screen.
+ * The answer is handed on only while that object is still the one on screen.
+ */
+function askFormats(
+    tab: FetchedId,
+    query: FormatsQuery,
+    answer: (answer: FormatsAnswer | undefined, error: string | undefined) => void,
+): void {
+    if (shown === undefined) {
+        return;
+    }
+    const about = identify(shown);
+    lastToken += 1;
+    formatsAnswers.set(lastToken, (data, error) => {
+        if (shown !== undefined && identify(shown) === about) {
+            answer(data, error);
+        }
+    });
+    fetchTab({ type: 'fetchTab', tab, token: lastToken, formats: query });
+}
 /**
  * The changes they asked for and have not heard back about, by token, each
  * with the object it was asked on ('identify'). Unlike a question, a change is
@@ -705,13 +737,14 @@ const labels = new Labels();
  * which file type and which package a file is written as is chosen where it is
  * saved, in "Save to ..." (docs/design/export-and-render.md, 10.1).
  *
- * The 2D tab shows PartCAD's own projection, as a PNG; Draft shows PartCAD's own
+ * The 2D tab shows PartCAD's own projection, as an SVG - or as a PNG where its
+ * panel asks for a shaded picture ('picture2d', 10.2); Draft shows PartCAD's own
  * drawing, '//builtin/draft', as an SVG - the sheet it draws in every type it writes.
  */
 const renderViews: Partial<Record<TabId, RenderView>> = {
     // eslint-disable-next-line @typescript-eslint/naming-convention
     '2d': new RenderView(panes['2d'], {
-        format: 'png',
+        format: 'svg',
         labels,
         floatingSave: true,
         onChange: () => renderTab('2d'),
@@ -1545,6 +1578,94 @@ viewPanels.cam = viewCam;
  */
 let viewpoint2d: Viewpoint | undefined;
 
+/**
+ * The 2D tab's picture options, in its view panel (docs/design/
+ * export-and-render.md, 10.2): its style, which decides whether an SVG or a PNG
+ * is shown, and its background, size and turn, each working where the type
+ * shown reads it ('updatePicture2d').
+ */
+const picture2d = new PictureControls(() => {
+    updatePicture2d();
+    rerender('2d');
+});
+
+/**
+ * What the object's design types read ('output.formats', subject 'design', verb
+ * 'render'): undefined until the 2D tab is first drawn for the object, 'asking'
+ * while the daemon is asked, and asked again for every show - an edit can change
+ * what a type reads.
+ */
+let designReads: TypeReads | 'asking' | undefined;
+
+/**
+ * Whether the object's design type 'type' reads 'option', as a control says it:
+ * true until the daemon has said - nothing is disabled on a guess - and where it
+ * could not.
+ */
+function designReading(type: string, option: string): Capability {
+    return designReads instanceof TypeReads ? designReads.reading(type, option) : true;
+}
+
+/** What '-t' names for the Draft tab's drawing: '<package>:<type>', as 'output.formats' lists it. */
+function draftType(): string {
+    const view = renderViews.draft;
+    return view?.plugin ? `${view.plugin}:${view.format}` : (view?.format ?? 'svg');
+}
+
+/**
+ * Where the Draft tab's drawing is to be looked at from, as its view panel set
+ * it - for a drawing that reads a viewpoint at all, which PartCAD's own does not.
+ * Forgotten with the object.
+ */
+let viewpointDraft: Viewpoint | undefined;
+
+/**
+ * Ask what the object's design types read, once per show, and say it once it
+ * is known: to the 2D tab's picture options and both render tabs' viewpoints.
+ * 'then' runs once it is answered, or at once where it is known already.
+ */
+function withDesignReads(then?: () => void): void {
+    if (designReads instanceof TypeReads) {
+        then?.();
+        return;
+    }
+    if (then !== undefined) {
+        designReadsWaiting.push(then);
+    }
+    if (designReads === 'asking') {
+        return;
+    }
+    designReads = 'asking';
+    askFormats('2d', { subject: 'design', verb: 'render' }, (answer, error) => {
+        // A daemon from before 'output.formats', or one that could not say:
+        // nothing is known of what the types read, and nothing is disabled on a
+        // guess.
+        designReads = new TypeReads(error === undefined ? answer : undefined);
+        updatePicture2d();
+        updateViewPanels();
+        designReadsWaiting.splice(0).forEach((waiting) => waiting());
+    });
+}
+
+/** What waits for the object's design types' reads: the 2D tab's first picture. */
+const designReadsWaiting: (() => void)[] = [];
+
+/**
+ * The 2D tab's type, as its style says, and which of its picture options the
+ * type reads - each that does not saying which type does not read which option,
+ * and which type does (7.2: in place of reasons written into the webview).
+ */
+function updatePicture2d(): void {
+    const view = renderViews['2d'];
+    if (view !== undefined) {
+        view.format = format2d(picture2d.style);
+    }
+    picture2d.setReadings(pictureReadings(designReads instanceof TypeReads ? designReads : undefined, picture2d.style));
+}
+
+/** The type the 2D tab shows for a style ('pictureFormat'). */
+const format2d = pictureFormat;
+
 viewPanels['2d'] = new ViewPanel(
     {
         // Rendered once the view is settled - the gizmo let go, a button, a
@@ -1564,10 +1685,25 @@ viewPanels['2d'] = new ViewPanel(
     // PartCAD draws the picture, in the projection its 'render:' section gives
     // it: its edges - what a PNG is unless it says 'style: shaded', and what an
     // SVG always is - without perspective.
-    { target: false, projection: 'orthographic' },
+    { target: false, projection: 'orthographic', picture: picture2d.element },
 );
+updatePicture2d();
 viewPanels.draft = new ViewPanel(
-    { onViewpoint: () => {}, onResetView: () => {}, onSection: onSectionChanged },
+    {
+        // Only for a drawing that reads a viewpoint: PartCAD's own lays its
+        // views out itself, and the panel says so ('viewCapabilities').
+        onViewpoint: (viewpoint, final) => {
+            if (final) {
+                viewpointDraft = viewpoint;
+                rerender('draft');
+            }
+        },
+        onResetView: () => {
+            viewpointDraft = undefined;
+            rerender('draft');
+        },
+        onSection: onSectionChanged,
+    },
     // A drawing's views are projections without perspective.
     { target: false, projection: 'orthographic' },
 );
@@ -1805,8 +1941,13 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
     }
     if (tab === '2d') {
         return {
+            // Where the type shown reads a viewpoint (7.2: '--viewport-origin').
             viewpoint:
-                shown === undefined ? nothing : known ? true : 'PartCAD did not say which package this belongs to',
+                shown === undefined
+                    ? nothing
+                    : known
+                      ? designReading(format2d(picture2d.style), 'viewport_origin')
+                      : 'PartCAD did not say which package this belongs to',
             projection: RENDERED_PROJECTION,
             section,
             animate: STILL_PICTURE,
@@ -1814,9 +1955,11 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
         };
     }
     if (tab === 'draft') {
-        const layout = 'A drawing lays its views out itself: the drawing package decides where each is looked at from';
+        const layout = 'A drawing lays its views out itself: the drawing package decides how each is drawn';
         return {
-            viewpoint: layout,
+            // Where the drawing reads a viewpoint, which PartCAD's own does not
+            // ('reads: [reproducible, credit]'): it lays its views out itself.
+            viewpoint: shown === undefined ? nothing : designReading(draftType(), 'viewport_origin'),
             projection: layout,
             section,
             animate: STILL_PICTURE,
@@ -2778,6 +2921,14 @@ function designTabsFor(message: ShowMessage | undefined): TabSpec[] {
             label: 'Draft',
             pane: panes.draft,
             disabled: !(known && (kind === 'part' || kind === 'assembly')),
+            // A sketch has its Draft tab above; what else is listed here and
+            // has none is a scene, which places things in a world rather than
+            // being one thing to dimension.
+            hint: !known
+                ? 'PartCAD did not say which package this belongs to'
+                : kind === 'part' || kind === 'assembly'
+                  ? undefined
+                  : 'A dimensioned drawing is of a part, an assembly or a sketch',
         },
         cmf,
         camTab,
@@ -3069,6 +3220,11 @@ function showView(message: ShowMessage): void {
     sectionSupported = message.section !== undefined;
     shownSection = sectionFrom(message.section ?? null);
     shownUncut = shownSection === null ? undefined : uncutNote(message.uncut);
+    // What the object's types read is asked again with every show: an edit of
+    // its package can change it.
+    designReads = undefined;
+    designReadsWaiting.length = 0;
+    updatePicture2d();
     if (!message.keepCamera) {
         designSection = null;
         resetAnalysisSections();
@@ -3077,6 +3233,8 @@ function showView(message: ShowMessage): void {
             busy(false);
         }
         viewpoint2d = undefined;
+        viewpointDraft = undefined;
+        picture2d.forgetTurn();
         simulationView.setViewpoint(undefined);
         view3d.setSectionNote(undefined);
         viewCam.setSectionNote(undefined);
@@ -3127,6 +3285,12 @@ function clear(): void {
     camView.setStats(undefined);
     designBounds = undefined;
     viewpoint2d = undefined;
+    viewpointDraft = undefined;
+    designReads = undefined;
+    designReadsWaiting.length = 0;
+    formatsAnswers.clear();
+    picture2d.forgetTurn();
+    updatePicture2d();
     awaiting.clear();
     requested.clear();
     scene?.clearGeometry();
@@ -3430,6 +3594,22 @@ function renderTab(tab: TabId): void {
     }
     requested.add(tab);
     delete renderShown[tab];
+    if (tab === '2d' && !(designReads instanceof TypeReads)) {
+        // What the object's types read first, which is what the picture's
+        // options are sent by ('updatePicture2d'): a declaration read, not a
+        // render, so the picture waits a moment rather than being drawn twice.
+        view.setBusy(working('Rendering…'));
+        const asked = generation;
+        withDesignReads(() => {
+            if (generation === asked && requested.has('2d') && renderShown['2d'] === undefined) {
+                renderTab('2d');
+            }
+        });
+        return;
+    }
+    // The Draft tab's drawing is asked as it is; what it reads says only whether
+    // its viewpoint works.
+    withDesignReads();
     const format = view.format;
     // What the boxes beside the drawing ask for: which links to keep, and - on
     // the 2D tab, whose rows include the ports and the interfaces - which of
@@ -3455,7 +3635,7 @@ function renderTab(tab: TabId): void {
     // What the view panel beside it says: where to look from - the 2D tab only,
     // and only once it has been moved, so that a package's own viewpoint is
     // what a picture starts out with - and what to cut the object to first.
-    const viewpoint = tab === '2d' ? viewpoint2d : undefined;
+    const viewpoint = tab === '2d' ? viewpoint2d : tab === 'draft' ? viewpointDraft : undefined;
     const extras = {
         // A sketch is flat: its drawing is one view of its plane, face on,
         // rather than the three planes and the perspective of a solid.
@@ -3473,6 +3653,8 @@ function renderTab(tab: TabId): void {
         ports: overlay !== undefined && overlay.select.length > 0 ? overlay.select : undefined,
         // The callout boxes under the tree, on the tab that has them.
         ...(tab === '2d' ? renderOptions(labels.current) : {}),
+        // And its picture options, each only where the type shown reads it.
+        ...(tab === '2d' ? picture2d.current : {}),
     };
     renderShown[tab] = extras;
     request(tab, { format, plugin: view.plugin, ...extras });
@@ -3617,6 +3799,13 @@ function onLeafSelected(tab: TabId): void {
 }
 
 function onTabData(tab: FetchedId, token: number, data: unknown, error: string | undefined): void {
+    const formatted = formatsAnswers.get(token);
+    if (formatted !== undefined) {
+        // What a tab's types read, asked under a token of its own: see 'askFormats'.
+        formatsAnswers.delete(token);
+        formatted(data as FormatsAnswer | undefined, error);
+        return;
+    }
     const asked = tab === 'simulation' ? simulationRuns.get(token) : undefined;
     if (asked !== undefined) {
         // A run, which is answered under a token of its own: see 'runSimulation'.

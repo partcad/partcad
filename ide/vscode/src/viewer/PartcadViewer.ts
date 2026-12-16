@@ -203,7 +203,16 @@ interface FetchTabRequest extends RenderRequest {
     singleView?: string;
     /** On an Operations tab: which of the daemon's 'ops.*' questions this is, and what it is asked with. */
     ops?: OpsRequest;
+    /**
+     * Instead of filling the tab: what 'output.formats' says the subject's
+     * types are and read, about the object on screen ('FormatsQuery' in the
+     * webview's 'messages.ts').
+     */
+    formats?: { subject: string; verb?: string } & Record<string, unknown>;
 }
+
+/** What a tab asks the daemon with when it asks for the file types of its subject ('outputFormatsRequest'). */
+const OUTPUT_FORMATS = 'partcad.outputFormats';
 
 /** A file a render tab is showing, kept until the next one replaces it. */
 interface RenderedFile {
@@ -570,14 +579,15 @@ export class PartcadViewer implements vscode.Disposable {
         const operations = Object.prototype.hasOwnProperty.call(OPS_TABS, tab);
         // Only a question: a change is asked with 'opsWrite', which nothing cancels.
         const asked = operations && message.ops ? OPS_COMMANDS[message.ops.method] : undefined;
-        const command =
-            tab === 'simulation' && message.scenario
-                ? SIMULATION_RUN
-                : operations && message.ops
-                  ? asked && !asked.writes
-                      ? asked.command
-                      : undefined
-                  : TAB_COMMANDS[tab];
+        const command = message.formats
+            ? OUTPUT_FORMATS
+            : tab === 'simulation' && message.scenario
+              ? SIMULATION_RUN
+              : operations && message.ops
+                ? asked && !asked.writes
+                    ? asked.command
+                    : undefined
+                : TAB_COMMANDS[tab];
         if (command === undefined) {
             post({ error: `There is nothing to fill the '${tab}' tab with.` });
             return;
@@ -594,7 +604,13 @@ export class PartcadViewer implements vscode.Disposable {
         // An Operations tab asks several questions, and a newer one of each kind
         // replaces only an older one of the same kind: comparing another
         // revision does not take back the list it was chosen from.
-        const key = operations ? `${tab}:${message.ops?.method ?? OPS_TABS[tab]}` : tab;
+        // What a tab's types read is a question of its own as well: asking it
+        // takes back no picture, and a picture asked takes back no answer.
+        const key = message.formats
+            ? `${tab}:formats`
+            : operations
+              ? `${tab}:${message.ops?.method ?? OPS_TABS[tab]}`
+              : tab;
         const request = this.inFlight.begin(run ? undefined : key);
         try {
             // The commands are registered by the backend, so an absent one means
@@ -608,6 +624,13 @@ export class PartcadViewer implements vscode.Disposable {
                 name: target.name,
                 cancellation: request.token,
             };
+            if (message.formats) {
+                // About the object on screen, whatever the question names
+                // besides: 'outputFormatsRequest' in 'common/backend.ts'.
+                const asked = { ...message.formats, kind: target.kind ?? undefined };
+                post({ data: await vscode.commands.executeCommand(command, { ...asked, ...args }) });
+                return;
+            }
             if (RENDER_TABS.has(tab)) {
                 args.kind = target.kind ?? 'part';
                 args.format = format;
@@ -641,6 +664,12 @@ export class PartcadViewer implements vscode.Disposable {
                 args.viewportOrigin = message.viewportOrigin;
                 args.viewportUp = message.viewportUp;
                 args.section = message.section;
+                // And its picture options, on the 2D tab: how it is drawn, on
+                // what, how large, and turned how.
+                args.style = render?.style;
+                args.background = render?.background;
+                args.size = render?.size;
+                args.turn = render?.turn;
                 const data = filesAsBytes(tab, await vscode.commands.executeCommand(command, args)) as
                     RenderedData | undefined;
                 if (data?.content && this.lastShow === target && this.latestRender.get(tab) === token) {
@@ -2076,6 +2105,11 @@ interface RenderRequest {
     withMaterials?: boolean;
     withPortNames?: boolean;
     withInterfaceNames?: boolean;
+    /** The 2D tab's picture options: '--style', '--background', '--size' and '--turn'. Absent says nothing. */
+    style?: string;
+    background?: string;
+    size?: string;
+    turn?: [number, number, number];
 }
 
 /** What 'render.inline' answers with; see 'RenderData' in 'webview/messages.ts'. */
