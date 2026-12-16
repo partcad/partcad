@@ -99,7 +99,9 @@ It runs as that package's plugin -- its script, the ``pythonRequirements`` its s
 directory -- with the parameters the ``enrich`` gives it, and it is made when it is first asked for, once that
 package can be loaded. The other way to set them is the user's own ``~/.partcad/config.yaml``, under
 ``parameters``, by the plugin's name; PartCAD keys what it caches of a plugin's answers on those overrides, so a
-change to one is not answered from what was cached before it.
+change to one is not answered from what was cached before it. The same holds for the ``enrich`` itself: what it
+gives the plugin (``with:``) and the version the plugin it runs states (``CACHE_VERSION``) name its cache, so a
+package that changes its ``with:`` - a catalogue's index named by a newer commit - is answered afresh.
 
 **A repository script answers one generic key/value request.** There is no
 method per kind of object:

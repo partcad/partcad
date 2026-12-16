@@ -43,9 +43,11 @@ def _forget_previous_answers():
     """The answer is memoized per context; these tests reuse none of them."""
     pfe._declared_versions.clear()
     pfe._plugin_paths.clear()
+    pfe._declarations.clear()
     yield
     pfe._declared_versions.clear()
     pfe._plugin_paths.clear()
+    pfe._declarations.clear()
 
 
 def _rewrite(path, body):
@@ -140,11 +142,125 @@ def test_a_default_script_that_is_not_there_costs_the_version_and_not_the_run(tm
     assert pfe.declared_cache_version(FakeContext(), parent, "//pkg:repo") == 0
 
 
-def test_a_repository_with_no_script_of_its_own_has_no_code_to_version(tmp_path):
-    # An 'enrich' repository rewrites another repository's answers and declares
-    # no 'path' at all.
+def test_an_enrich_of_nothing_there_has_no_code_to_version(tmp_path):
+    # An 'enrich' repository has no 'path' of its own; one whose source is not
+    # declared anywhere has no code at all.
     parent = FakeProject("//pkg", tmp_path, {"repo": {"type": "enrich", "source": "other"}})
     assert pfe.declared_cache_version(FakeContext(), parent, "//pkg:repo") == 0
+
+
+# --- an 'enrich' repository: the plugin it runs, and what it gives it ----------------
+
+
+def test_an_enrich_is_the_version_of_the_plugin_it_runs(tmp_path):
+    """It runs the other repository's script, so that script's version is its answers' version too."""
+    (tmp_path / "base.py").write_text("CACHE_VERSION = 4\n")
+    parent = FakeProject(
+        "//pkg",
+        tmp_path,
+        {"base": {"type": "basic", "path": "base.py"}, "mine": {"type": "enrich", "source": "base", "with": {"a": 1}}},
+    )
+    assert pfe.declared_cache_version(FakeContext(), parent, "//pkg:mine") == 4
+
+
+def test_an_enrich_of_another_package_s_plugin_is_that_plugin_s_version(tmp_path):
+    """The catalogue in one package, the plugin it enriches in another - and raising that one moves both."""
+    host_dir, mine_dir = tmp_path / "host", tmp_path / "mine"
+    host_dir.mkdir()
+    mine_dir.mkdir()
+    (host_dir / "plugin.py").write_text("CACHE_VERSION = 2\n")
+    host = FakeProject("//host", host_dir, {"plugin": {"type": "basic"}})
+    mine = FakeProject("//mine", mine_dir, {"catalogue": {"type": "enrich", "source": "//host:plugin"}})
+    ctx = FakeContext({"//host": host, "//mine": mine})
+    assert pfe.declared_cache_version(ctx, mine, "//mine:catalogue") == 2
+
+    _rewrite(host_dir / "plugin.py", "CACHE_VERSION = 3\n")
+    assert pfe.declared_cache_version(ctx, mine, "//mine:catalogue") == 3
+
+
+def test_an_enrich_of_an_enrich_is_followed_to_the_code(tmp_path):
+    (tmp_path / "base.py").write_text("CACHE_VERSION = 5\n")
+    parent = FakeProject(
+        "//pkg",
+        tmp_path,
+        {
+            "base": {"type": "basic", "path": "base.py"},
+            "middle": {"type": "enrich", "source": "base"},
+            "top": {"type": "enrich", "project": "this", "source": "middle"},
+        },
+    )
+    assert pfe.declared_cache_version(FakeContext(), parent, "//pkg:top") == 5
+
+
+def test_enriches_that_go_round_in_a_circle_end(tmp_path):
+    parent = FakeProject(
+        "//pkg",
+        tmp_path,
+        {"one": {"type": "enrich", "source": "two"}, "two": {"type": "enrich", "source": "one"}},
+    )
+    assert pfe.declared_cache_version(FakeContext(), parent, "//pkg:one") == 0
+    assert pfe.declared_enrich(FakeContext(), parent, "//pkg:one").startswith("[")
+
+
+def test_a_repository_that_is_no_enrich_declares_nothing_of_another(tmp_path):
+    ctx, parent = _plugin(tmp_path, "CACHE_VERSION = 1\n")
+    assert pfe.declared_enrich(ctx, parent, "//pkg:repo") == ""
+    # ...so its cache is named as it always was.
+    assert pfe.repository_hash("//pkg:repo", 1, "") == pfe.repository_hash("//pkg:repo", 1)
+
+
+def _catalogue(tmp_path, index):
+    host_dir, mine_dir = tmp_path / "host", tmp_path / "mine"
+    host_dir.mkdir(exist_ok=True)
+    mine_dir.mkdir(exist_ok=True)
+    (host_dir / "plugin.py").write_text("CACHE_VERSION = 1\n")
+    host = FakeProject("//host", host_dir, {"plugin": {"type": "basic"}})
+    mine = FakeProject(
+        "//mine",
+        mine_dir,
+        {"catalogue": {"type": "enrich", "source": "//host:plugin", "with": {"index": index, "site": "a"}}},
+    )
+    return FakeContext({"//host": host, "//mine": mine}), mine
+
+
+def test_what_an_enrich_gives_the_plugin_names_its_cache(tmp_path):
+    """A catalogue has no version of its own to raise: what it declares is what moves its cache.
+
+    The index it is read from named by the commit that holds it, a new commit
+    is a new declaration - and a fresh cache, rather than the answers kept for
+    the index it named before.
+    """
+    ctx, mine = _catalogue(tmp_path, "https://example.com/abc123/index.json")
+    before = pfe.declared_enrich(ctx, mine, "//mine:catalogue")
+    assert '"index": "https://example.com/abc123/index.json"' in before and "//host:plugin" in before
+    first = pfe.repository_hash("/mine:catalogue", 1, before)
+    assert first != pfe.repository_hash("/mine:catalogue", 1)
+
+    ctx, mine = _catalogue(tmp_path, "https://example.com/def456/index.json")
+    after = pfe.declared_enrich(ctx, mine, "//mine:catalogue")
+    assert after != before
+    assert pfe.repository_hash("/mine:catalogue", 1, after) != first
+    # The same declaration, the same cache, whatever order it is written in.
+    assert pfe.repository_hash("/mine:catalogue", 1, after) == pfe.repository_hash("/mine:catalogue", 1, after)
+
+
+def test_a_child_that_cannot_resolve_the_enrich_gets_the_root_s_declaration(tmp_path):
+    """As with the version: only the root resolves it, and the whole hierarchy shares one cache."""
+    ctx, mine = _catalogue(tmp_path, "https://example.com/abc123/index.json")
+    declared = pfe.declared_enrich(ctx, mine, "//mine:catalogue")
+    child_parent = FakeProject("//mine/catalogue/sub", tmp_path / "elsewhere", {})
+    lonely = FakeContext()
+    pfe._declarations[lonely] = {}
+    assert pfe.declared_enrich(lonely, child_parent, "//mine:catalogue") == ""
+    assert pfe.declared_enrich(ctx, child_parent, "//mine:catalogue") == declared
+
+
+def test_the_declaration_is_read_again_once_the_package_changes(tmp_path):
+    """A warm daemon re-creates a changed package's hierarchy, whose root resolves it again."""
+    ctx, mine = _catalogue(tmp_path, "https://example.com/abc123/index.json")
+    before = pfe.declared_enrich(ctx, mine, "//mine:catalogue")
+    mine.config_obj["repositories"]["catalogue"]["with"]["index"] = "https://example.com/def456/index.json"
+    assert pfe.declared_enrich(ctx, mine, "//mine:catalogue") != before
 
 
 def test_a_plugin_in_another_package_is_looked_up_there(tmp_path):

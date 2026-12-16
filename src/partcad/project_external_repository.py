@@ -762,7 +762,9 @@ class ProjectExternalRepository(ProjectPlugin):
 
         The overrides only, and not the plugin's declared parameters: those
         are what the package declares, which changes with the package and its
-        plugin's cache version. And read off the context's configuration
+        plugin's cache version - and an 'enrich' repository's, which has no
+        version of its own, name its whole cache namespace
+        ('project_factory_external.repository_hash'). And read off the context's configuration
         rather than the plugin's, which would take resolving the plugin - and
         this is asked where nothing may be resolved (see 'get_data').
         """

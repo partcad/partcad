@@ -9,6 +9,7 @@
 #
 
 import hashlib
+import json
 import os
 import threading
 import weakref
@@ -48,13 +49,14 @@ _declared_versions: "weakref.WeakKeyDictionary[object, dict[str, tuple]]" = weak
 _declared_versions_lock = threading.Lock()
 
 
-def _locate_plugin_script(ctx, parent: Project, plugin_ref: str):
-    """The file the repository plugin is written in, or None.
+# How many 'enrich' repositories deep a reference is followed to the plugin
+# that has code: one rewriting another rewriting a third is already unusual, and
+# a cycle of them must end somewhere.
+MAX_ENRICH_DEPTH = 8
 
-    None for an 'enrich' repository, which rewrites another repository's answers
-    and has no code of its own, and when the package that hosts the repository
-    is not loaded or declares no such repository.
-    """
+
+def _repository(ctx, parent: Project, plugin_ref: str):
+    """(the package that declares a repository, its declaration), or (None, None)."""
     package_name, repository_name = resolve_resource_path(parent.name, plugin_ref)
     # The plugin almost always lives in the package that declares the dependency
     # ('plugin: :name'), and that package is 'parent' - which is loaded, because
@@ -62,16 +64,74 @@ def _locate_plugin_script(ctx, parent: Project, plugin_ref: str):
     source = parent if package_name == parent.name else ctx.get_project(package_name)
     if source is None:
         pc_logging.debug("Cannot version the plugin cache: package not loaded: %s" % package_name)
-        return None
-
+        return None, None
     config = (source.config_obj.get("repositories") or {}).get(repository_name)
-    if not isinstance(config, dict) or config.get("type") == "enrich":
+    return source, config if isinstance(config, dict) else None
+
+
+def _enriched_reference(source: Project, name: str, config: dict) -> str:
+    """The reference an 'enrich' repository points at, as 'PluginFactoryEnrich' resolves it.
+
+    'source' names the repository it enriches - in the enrich's own package, or
+    as '<package>:<repository>' in another - and 'project' the package, where
+    it is given apart; resolved, as every reference, against the package that
+    declares the enrich.
+    """
+    target = str(config.get("source") or name)
+    project = config.get("project")
+    if project and project != "this":
+        return "%s:%s" % (project, target)
+    return target if ":" in target else ":" + target
+
+
+def _locate_plugin_script(ctx, parent: Project, plugin_ref: str, depth: int = 0):
+    """The file the repository plugin is written in, or None.
+
+    For an 'enrich' repository, which has no code of its own, the file of the
+    plugin it enriches: it runs that plugin, so the version that plugin states
+    is the version of its answers too, and a plugin that raises it moves every
+    enrich of it, in whatever package, to a fresh cache along with itself. None
+    when the package that hosts the repository is not loaded or declares no
+    such repository.
+    """
+    source, config = _repository(ctx, parent, plugin_ref)
+    if config is None:
         return None
+    _, repository_name = resolve_resource_path(parent.name, plugin_ref)
+    if config.get("type") == "enrich":
+        if depth >= MAX_ENRICH_DEPTH:
+            return None
+        return _locate_plugin_script(ctx, source, _enriched_reference(source, repository_name, config), depth + 1)
     # The script the loader runs, found the way the loader finds it
     # ('PluginFactoryFile'): by 'path', or as '<name>.py' beside the
     # configuration when it gives none. Reading only 'path' left every plugin
     # that relies on the default unversioned, whatever its script stated.
     return os.path.join(source.config_dir, config.get("path") or repository_name + ".py")
+
+
+def _enrich_declaration(ctx, parent: Project, plugin_ref: str):
+    """What an 'enrich' repository declares of the plugin it runs, as text; '' for any other; None if unresolved.
+
+    The parameters it gives ('with'), and what it enriches, for every enrich
+    on the way to the plugin with code. Those are what its answers depend on
+    beyond the plugin's code: a catalogue served by somebody else's plugin
+    names its own site, its own index, its own everything in 'with', and has no
+    version of its own to raise when one of them changes. So it is part of the
+    repository's cache namespace (see 'repository_hash'), and changing it is
+    what refreshes what was kept of its answers.
+    """
+    declared = []
+    for _ in range(MAX_ENRICH_DEPTH):
+        source, config = _repository(ctx, parent, plugin_ref)
+        if config is None:
+            return None if not declared else json.dumps(declared, sort_keys=True, default=str)
+        if config.get("type") != "enrich":
+            break
+        _, name = resolve_resource_path(parent.name, plugin_ref)
+        reference = _enriched_reference(source, name, config)
+        declared.append({"source": reference, "with": config.get("with") or {}})
+        parent, plugin_ref = source, reference
+    return json.dumps(declared, sort_keys=True, default=str) if declared else ""
 
 
 # The full object path of each plugin reference, per context - see
@@ -128,15 +188,38 @@ def _read_declared_cache_version(path: str) -> int:
     return code_version.declared(path)
 
 
-def repository_hash(plugin_path: str, cache_version: int = 0) -> str:
+def repository_hash(plugin_path: str, cache_version: int = 0, declaration: str = "") -> str:
     """The name of a plugin-served repository's cache: its plugin's object path, the plugin's version and PartCAD's.
 
-    See 'code_version.package_code_key', which keys every object such a
-    repository serves on the same two numbers.
+    And, for an 'enrich' repository, what it declares of the plugin it runs
+    ('_enrich_declaration'): it has no version of its own, and what it gives
+    that plugin is what its answers are of. See 'code_version.package_code_key',
+    which keys every object such a repository serves on the same two numbers.
     """
     key = plugin_path if not cache_version else "%s@v%d" % (plugin_path, cache_version)
     key += "+%s@%d" % (code_version.PARTCAD, code_version.PACKAGE_CODE_VERSION)
+    if declaration:
+        key += "+with@" + hashlib.sha256(declaration.encode()).hexdigest()[:16]
     return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+# An 'enrich' repository's declaration ('_enrich_declaration'), per plugin
+# reference, per context: memoized for the reason the version is - the root of
+# a hierarchy resolves it, and a child that cannot reads the root's answer - and
+# refreshed whenever whoever asks can resolve it, which the root of a hierarchy
+# re-created after its package changed can.
+_declarations: "weakref.WeakKeyDictionary[object, dict[str, str]]" = weakref.WeakKeyDictionary()
+
+
+def declared_enrich(ctx, parent: Project, plugin_ref: str) -> str:
+    """What an 'enrich' repository declares of the plugin it runs, as text; '' for a repository that is no enrich."""
+    found = _enrich_declaration(ctx, parent, plugin_ref)
+    with _declared_versions_lock:
+        known = _declarations.setdefault(ctx, {})
+        if found is None:
+            return known.get(plugin_ref, "")
+        known[plugin_ref] = found
+    return found
 
 
 def declared_cache_version(ctx, parent: Project, plugin_ref: str) -> int:
@@ -219,7 +302,12 @@ class ProjectFactoryExternal(pf.ProjectFactory, ExternalImportConfiguration):
         # before it moved would rebuild them as they were.
         self.cache_version = declared_cache_version(ctx, parent, self.plugin)
         self.plugin_path = plugin_object_path(ctx, parent, self.plugin)
-        repo_hash = repository_hash(self.plugin_path, self.cache_version)
+        # An 'enrich' repository has no version of its own: what it gives the
+        # plugin it runs is folded in instead, so that a package that changes
+        # it - the index its catalogue is read from, the site - is not served
+        # what was kept of the answers to what it declared before.
+        self.declaration = declared_enrich(ctx, parent, self.plugin)
+        repo_hash = repository_hash(self.plugin_path, self.cache_version, self.declaration)
         self.path = os.path.join(ctx.user_config.internal_state_dir, "external", repo_hash)
         # The package is served by a plugin and has no source tree of its own,
         # but it still needs a real directory: it is the base into which

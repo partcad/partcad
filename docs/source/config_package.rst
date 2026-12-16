@@ -656,9 +656,17 @@ serves. It defaults to ``0`` when the script names none, and a ``0`` is left out
 of every key. Beside it every such object is keyed on a number of PartCAD's,
 which PartCAD raises when what it gives a plugin -- the requests, and the modules
 of its own the plugin's code imports -- changes what the plugin builds: the
-plugin's author does not have to notice that. A repository with no script of its own - an ``enrich`` one, which
-rewrites another repository's answers - has no code to version and stays at
-``0``.
+plugin's author does not have to notice that.
+
+An ``enrich`` repository has no script of its own: it runs the plugin it
+enriches, in whatever package that is, so its version is that plugin's, and a
+plugin that raises it moves every enrich of it along with itself. What an
+enrich gives that plugin - its ``with:``, and what it enriches - is folded into
+its cache location too, since a package that enriches somebody else's plugin
+(a catalogue naming its own site and its own index) has no version of its own
+to raise: changing its declaration is what has it answered afresh. A catalogue
+that reads a file it publishes - its category tree, at a URL - names that file
+by the commit holding it, so that a new tree is a new declaration.
 
 Every other piece of code PartCAD runs to produce something it caches reports a
 version the same way: a ``partType`` script (see :ref:`part-types`), a custom
