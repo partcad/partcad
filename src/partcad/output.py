@@ -886,6 +886,10 @@ PROJECTING_SCRIPTS = frozenset({"render_svg.py", "render_dxf.py"})
 # finish is still given up on.
 PROJECTION_WINDOW_SECONDS = 3600.0
 
+# How long an exact projection runs before PartCAD says that it is one, and what
+# it costs (review P6): most take a second, and a line for each was noise.
+EXACT_SAID_AFTER = 5.0
+
 # The built-in scripts whose picture or drawing is a hidden-line projection: the
 # two of '//builtin/render' that draw it, the two rasters made of its SVG, and
 # '//builtin/draft''s sheet, which projects four views.

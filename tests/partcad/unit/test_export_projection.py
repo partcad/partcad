@@ -305,3 +305,44 @@ def test_an_exact_projection_is_said_once_of_what_the_object_is(kind, types, sai
     assert shape_module._exact_projection(kind, outputs) == said
     assert said.count("drawing") <= 1 and ("hidden" in said) == (kind != "sketch")
     assert ("minutes" in said) == (kind == "assembly")
+
+
+def test_an_exact_projection_is_said_once_it_has_run_a_while_and_once_a_request(monkeypatch):
+    """P6: said by a timer, once a projection has run past 'output.EXACT_SAID_AFTER' - not a line for every object and
+    type as each starts - and once a request whatever else runs past it; a run that ends sooner says nothing."""
+    from types import SimpleNamespace
+
+    from partcad import shape as shape_module
+    from partcad_utils import interruption
+
+    said = []
+    monkeypatch.setattr(shape_module.pc_logging, "info", lambda message, *args: said.append(message))
+    monkeypatch.setattr(output, "EXACT_SAID_AFTER", 0.05)
+    outputs = [SimpleNamespace(impl=SimpleNamespace(format_name="dxf"))]
+    plate = SimpleNamespace(project_name="//p", name="plate", kind="part")
+    pair = SimpleNamespace(project_name="//p", name="pair", kind="assembly")
+
+    async def run(shape, seconds):
+        told = shape_module._say_exact_later(shape, outputs)
+        try:
+            await asyncio.sleep(seconds)
+        finally:
+            told.cancel()
+
+    async def request():
+        await run(plate, 0.0)  # ends before the time: nothing
+        await asyncio.gather(run(plate, 0.2), run(pair, 0.2))
+
+    with interruption.serving(interruption.Scope()):
+        asyncio.run(request())
+    assert said == [
+        "//p:plate: projecting the 'dxf' file exactly, with the hidden lines worked out from the part's surfaces"
+    ]
+    # Another request is told again.
+    with interruption.serving(interruption.Scope()):
+        asyncio.run(run(pair, 0.2))
+    assert (
+        len(said) == 2
+        and said[1].startswith("//p:pair: ")
+        and said[1].endswith("minutes rather than seconds for an assembly")
+    )

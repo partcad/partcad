@@ -37,6 +37,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
+import { renderInlineRequest } from '../../common/backend';
 import { PartcadViewer } from '../../viewer/PartcadViewer';
 import { ANALYSES } from '../../webview/messages';
 
@@ -109,6 +110,32 @@ suite('The Digital Thread host, asked to render', () => {
         assert.strictEqual(sent[0].withMaterials, true);
         assert.strictEqual(sent[0].withPortNames, false);
         assert.strictEqual(sent[0].withInterfaceNames, false);
+        viewer.dispose();
+    });
+
+    test('asks both tabs for the fast drawing unless the caller says otherwise (review P7)', async () => {
+        // A tab draws to be looked at: a package's 'reproducible: true' is said
+        // for the files it checks in, and would otherwise reach a tab's picture
+        // - the exact projection, minutes on an assembly. What the daemon is
+        // sent says false, as the top layer, for the Draft tab and the 2D tab.
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const host = viewer as unknown as {
+            lastShow: unknown;
+            fetchTab(message: Record<string, unknown>): Promise<void>;
+        };
+        host.lastShow = { type: 'show', name: 'logo', kind: 'assembly', package: '//pkg' };
+        sent.length = 0;
+        await host.fetchTab({ tab: 'draft', token: 11, format: 'svg', plugin: '//builtin/draft' });
+        await host.fetchTab({ tab: '2d', token: 12, format: 'svg' });
+        assert.strictEqual(sent.length, 2);
+        for (const args of sent) {
+            const asked = renderInlineRequest(args);
+            assert.strictEqual(asked.reproducible, false, JSON.stringify(asked));
+            assert.strictEqual(asked.format, 'svg');
+        }
+        assert.strictEqual(renderInlineRequest(sent[0]).options_package, '//builtin/draft');
+        // A caller that asks for the reproducible file gets it.
+        assert.strictEqual(renderInlineRequest({ ...sent[1], reproducible: true }).reproducible, true);
         viewer.dispose();
     });
 

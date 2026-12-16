@@ -405,6 +405,30 @@ def _exact_projection(kind: str, outputs) -> str:
     return said
 
 
+# Whether a request has been told an exact projection is under way ('_say_exact_later').
+_TOLD_EXACT = weakref.WeakKeyDictionary()
+
+
+def _say_exact_later(shape, exact):
+    """Say what an exact projection of 'shape' is, if it is still running 'output.EXACT_SAID_AFTER' seconds from now.
+
+    A timer of the running loop, cancelled when the run ends: what it says goes
+    to whoever the request's context forwards to, as the run's own logs do.
+    Once a request - the first projection to run past the time says it - and,
+    outside a request, once a run.
+    """
+    scope = interruption.current()
+
+    def say():
+        if scope is not None:
+            if _TOLD_EXACT.get(scope):
+                return
+            _TOLD_EXACT[scope] = True
+        pc_logging.info("%s:%s: %s" % (shape.project_name, shape.name, _exact_projection(shape.kind, exact)))
+
+    return asyncio.get_running_loop().call_later(output.EXACT_SAID_AFTER, say)
+
+
 def _storable_answer(result: dict):
     """A route's answer as the artifact cache keeps it -- JSON, its geometry encoded -- or None if it cannot be.
 
@@ -3403,16 +3427,20 @@ class Shape(ShapeConfiguration):
             # the run is stopped at once and told over, and this draws what
             # landed and closes the file, which is the video of what ran.
             closing = pc_feed.CLOSE_SECONDS if not together and outputs[0].request.get("poses_live") else None
-            if exact:
-                # Said as it starts, under '--no-ansi' too: minutes of nothing
-                # otherwise (an exact sheet of an assembly is four of them).
-                # Said once, of what the object is: a sketch has no hidden lines
-                # to work out, and only an assembly takes minutes (review M8).
-                pc_logging.info("%s:%s: %s" % (self.project_name, self.name, _exact_projection(self.kind, exact)))
-            with window:
-                exitcode, response_serialized, errors = await interruption.interruptible(
-                    runtime.run_async(command, request_serialized, **extra), grace=closing
-                )
+            # Said once an exact projection has run for 'output.EXACT_SAID_AFTER'
+            # seconds, and once a request whatever runs past it (review P6): a
+            # line for every object and file type was noise where each took a
+            # second, and minutes of nothing are what it is for. Under
+            # '--no-ansi' too; of what the object is, as review M8 had it.
+            told = _say_exact_later(self, exact) if exact else None
+            try:
+                with window:
+                    exitcode, response_serialized, errors = await interruption.interruptible(
+                        runtime.run_async(command, request_serialized, **extra), grace=closing
+                    )
+            finally:
+                if told is not None:
+                    told.cancel()
             if exitcode != 0 and len(errors) == 0:
                 # Which files it was writing, by name: its command line said so
                 # once, and is no longer said (review N3).

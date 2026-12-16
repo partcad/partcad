@@ -80,6 +80,75 @@ const NOTIFICATION_PREFIX = '?/partcad/';
  * each piece of it as a JSON string. `text` is the second half: a service that
  * does not know it ignores it and sends base64, which `terminalText` reads too.
  */
+/**
+ * What the Design tab's 2D and Draft tabs ask 'render.inline' for: one object rendered to one file.
+ *
+ * Out here, and exported, so that what a tab sends is tested as the request it
+ * is (review P7): above all that it says 'reproducible: false' unless the
+ * caller asked - a tab draws to be looked at, the fast way.
+ */
+export function renderInlineRequest(a: any): Record<string, unknown> {
+    return {
+        package: a.pkg,
+        object: a.name,
+        kind: a.kind,
+        format: a.format,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        options_package: a.plugin,
+        // False on the Draft tab: every part drawn as itself, never as
+        // its 'visual:'. Undefined is left out, and the file type says.
+        visuals: a.visuals,
+        // The panel beside the drawing: which links of the object to
+        // keep, and whether its ports and interfaces are drawn on top of
+        // the projection. The same two things 'pc render --filter' and
+        // '--with-ports'/'--with-interfaces'/'--with-internals' ask for,
+        // under the names that operation reads.
+        filter: a.filter,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_ports: a.withPorts,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_interfaces: a.withInterfaces,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_internals: a.withInternals,
+        // Which ports, where the panel narrowed it to some of them.
+        ports: a.ports,
+        // The callout boxes under the panel's tree: 'pc render
+        // --with-component-names'/'--with-component-prices'/
+        // '--with-materials', and
+        // '--without-port-names'/'--without-interface-names' as a
+        // false. Undefined is left out of the request, and means the
+        // default.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_component_names: a.withComponentNames,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_component_prices: a.withComponentPrices,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_materials: a.withMaterials,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_port_names: a.withPortNames,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        with_interface_names: a.withInterfaceNames,
+        // The view panel beside it: where the picture is looked at from
+        // ('pc render --viewport-origin/--viewport-up'), and what the
+        // object is cut to before it is drawn.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_origin: a.viewportOrigin,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_up: a.viewportUp,
+        section: a.section,
+        // The Draft tab, for a sketch: one view of its plane rather
+        // than the three planes and the perspective of a solid.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        single_view: a.singleView,
+        // A tab draws to be looked at, so the fast way: a package's
+        // 'reproducible: true' is said for the files it checks in, and
+        // reaches a tab's picture otherwise - the exact projection,
+        // minutes on an assembly. The request is the top layer, so
+        // it says false unless the caller asked (review M1).
+        reproducible: a.reproducible ?? false,
+    };
+}
+
 export const LOG_MODE_PARAMS = { ansi: true, text: true };
 
 /**
@@ -952,71 +1021,7 @@ class JsonRpcBackend implements PartcadBackend {
         // which comes back as bytes, since the daemon may be on another machine.
         // 'plugin' is the package that implements the file type, as 'pc render
         // -e' names one; left out, PartCAD's own renderers draw it.
-        reg('partcad.renderInline', (a) =>
-            this.send(
-                'render.inline',
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    kind: a.kind,
-                    format: a.format,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    options_package: a.plugin,
-                    // False on the Draft tab: every part drawn as itself, never as
-                    // its 'visual:'. Undefined is left out, and the file type says.
-                    visuals: a.visuals,
-                    // The panel beside the drawing: which links of the object to
-                    // keep, and whether its ports and interfaces are drawn on top of
-                    // the projection. The same two things 'pc render --filter' and
-                    // '--with-ports'/'--with-interfaces'/'--with-internals' ask for,
-                    // under the names that operation reads.
-                    filter: a.filter,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_ports: a.withPorts,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_interfaces: a.withInterfaces,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_internals: a.withInternals,
-                    // Which ports, where the panel narrowed it to some of them.
-                    ports: a.ports,
-                    // The callout boxes under the panel's tree: 'pc render
-                    // --with-component-names'/'--with-component-prices'/
-                    // '--with-materials', and
-                    // '--without-port-names'/'--without-interface-names' as a
-                    // false. Undefined is left out of the request, and means the
-                    // default.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_component_names: a.withComponentNames,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_component_prices: a.withComponentPrices,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_materials: a.withMaterials,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_port_names: a.withPortNames,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    with_interface_names: a.withInterfaceNames,
-                    // The view panel beside it: where the picture is looked at from
-                    // ('pc render --viewport-origin/--viewport-up'), and what the
-                    // object is cut to before it is drawn.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_origin: a.viewportOrigin,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_up: a.viewportUp,
-                    section: a.section,
-                    // The Draft tab, for a sketch: one view of its plane rather
-                    // than the three planes and the perspective of a solid.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    single_view: a.singleView,
-                    // A tab draws to be looked at, so the fast way: a package's
-                    // 'reproducible: true' is said for the files it checks in, and
-                    // reaches a tab's picture otherwise - the exact projection,
-                    // minutes on an assembly. The request is the top layer, so
-                    // it says false unless the caller asked (review M1).
-                    reproducible: a.reproducible ?? false,
-                },
-                a.cancellation,
-            ),
-        );
+        reg('partcad.renderInline', (a) => this.send('render.inline', renderInlineRequest(a), a.cancellation));
         reg('partcad.renderFormats', (a) => this.send('render.formats', { package: a.package }));
         // What each component of an object costs, for the 3D view's "Component
         // prices" callouts: the Buy tab's quote, shared out over the components

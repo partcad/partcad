@@ -90,9 +90,12 @@ type: its ``prefix``, ``exclude``, ``reproducible`` and the rest reach the
 drawing too. The sheet is written as ``<object>.draft.<extension>``, which keeps
 it beside the package's projection rather than over it; to tune the sheet alone,
 declare a file type that names it (see :ref:`naming the drawing <output-named-implementation>`).
-The Draft tab asks for a drawing that is not exactly projected unless
-``reproducible`` is said, and draws an object a package's layers exclude from a
-run, since it was asked for that object by name.
+The Draft tab asks for the fast drawing, not the exactly projected one, whatever
+the package says - so does the 2D tab, and so does a render saved from either:
+a tab draws to be looked at. The file a package says is ``reproducible`` is the
+one the command line writes (``pc design render``). The tab draws an object a
+package's layers exclude from a run, since it was asked for that object by
+name.
 
 Agent skills
 ============
