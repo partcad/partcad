@@ -16,6 +16,27 @@ index's `svc/commerce/partcad.yaml` then pins it beside the other stores (see
 [Into the index](#into-the-index)). Nothing here is built, packaged or tested by
 PartCAD's CI (the linters still read it); each package's tests are run by hand, as below.
 
+## Slicers as a printed part's route
+
+Three `cam:` implementations were incubated here and have moved out, with their history: each
+writes a printed part's route with a slicer rather than with PartCAD's own (`//builtin/cam:gcode`),
+sliced with what the part's printer states (`fff:`) over a profile of the package's own, with
+support wherever the print needs it -- so each declares `maxOverhangArea: .inf`, which PartCAD's
+`printability` check reads, and PartCAD's `print-time` check times the slicer's own program.
+
+| Repository | Slicer | The printer's profile | Runtime image |
+| --- | --- | --- | --- |
+| [partcad/partcad-prusa](https://github.com/partcad/partcad-prusa) | PrusaSlicer | a config exported from PrusaSlicer (`profile:`) | Debian's `prusa-slicer`, every architecture |
+| [partcad/partcad-cura](https://github.com/partcad/partcad-cura) | CuraEngine | one of Cura's printer definitions, or a `.def.json` (`definition:`), and Cura's settings (`settings:`) | Cura's AppImage, amd64 |
+| [partcad/partcad-orca](https://github.com/partcad/partcad-orca) | OrcaSlicer | its machine, process and filament presets, by name or exported (`machinePreset:` ...) | OrcaSlicer's AppImage, amd64 |
+
+Every one of them was run against its real slicer before it moved out: PrusaSlicer 2.7, CuraEngine
+5.8.1 and OrcaSlicer 2.3.1, the last two from the AppImages their images unpack, each held to a
+pinned SHA-256. Each builds and publishes its image from its own repository, under a tag that is a
+digest of what it is built from, which its `partcad.yaml` pins. They share a toolkit
+([`_shared_slicer/slicer.py`](_shared_slicer/README.md)) the way the distributors share theirs:
+the job, the model on the bed, finding and running the slicer, and reading the program back.
+
 ## Distributors as both a store and a catalogue
 
 PartCAD knows a distributor two ways, and few of the ones in the index are both:
@@ -178,6 +199,20 @@ pins it beside the other stores:
 and the same for `octopart`, `mcmaster` (whose repository's name still has a typo to fix
 first: `partcad-svc-commerce-mscmaster-carr`) and `mouser`.
 
+The slicers go in a `feature/cam/partcad.yaml` of their own, beside `feature/render` and the
+rest, under the names their packages declare (`//pub/feature/cam/prusaslicer`, `cura`,
+`orcaslicer`):
+
+```yaml
+dependencies:
+  prusaslicer:
+    desc: G-code sliced by PrusaSlicer, with support wherever the print needs it.
+    type: git
+    url: https://github.com/partcad/partcad-prusa
+    track: main
+    revision: <commit>
+```
+
 ## Testing
 
 Each package's tests run in its own repository's CI, and by hand there with `pytest`; they need
@@ -186,7 +221,8 @@ PartCAD's `plugin_models`, which `conftest.py` finds in an installed `partcad` (
 package's own. The toolkit's own tests run here:
 
 ```shell
-cd incubator/_shared && pytest -c /dev/null --rootdir . .
+(cd incubator/_shared && pytest -c /dev/null --rootdir . .)
+(cd incubator/_shared_slicer && pytest -c /dev/null --rootdir . .)
 ```
 
 `-c /dev/null` keeps this repository's own pytest configuration, which is PartCAD's, out of
@@ -196,4 +232,8 @@ checkouts of the packages' repositories beside this one:
 ```shell
 incubator/_shared/copy.sh ../partcad-svc-commerce-digikey ../partcad-svc-commerce-octopart \
   ../partcad-svc-commerce-mscmaster-carr ../partcad-svc-commerce-mouser
+incubator/_shared_slicer/copy.sh ../partcad-prusa ../partcad-cura ../partcad-orca
 ```
+
+A slicer package's image tag is a digest of its `Dockerfile` and its `verify_image.py`, neither
+of which the shared files are part of, so copying them out moves no pin.

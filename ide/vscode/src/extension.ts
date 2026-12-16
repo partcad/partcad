@@ -61,6 +61,7 @@ import {
     followSourceLink,
     goToDeclaration,
 } from './packageConfigNavigation';
+import { VIEW_IN_DIGITAL_THREAD, ThreadHost, chooseObject, viewInDigitalThread } from './viewInDigitalThread';
 import * as utils from './utils';
 
 let lsClient: PartcadBackend | undefined;
@@ -91,6 +92,16 @@ const linkHost: LinkHost = {
     reveal: async (kind, pkg, name) => partcadExplorer?.reveal(kind, pkg, name),
     configOf: (pkg) => partcadExplorer?.packageConfigPath(pkg),
     keepEditor: () => partcadInspector?.keepEditor(),
+};
+
+/** What "View in Digital Thread" on an editor's title bar needs: the Explorer, and the panel. */
+const threadHost: ThreadHost = {
+    editing: linkHost.editing,
+    packageOfConfig: linkHost.packageOfConfig,
+    reveal: linkHost.reveal,
+    objectsReadFrom: async (file) => (await partcadExplorer?.objectsReadFrom(file)) ?? [],
+    choose: chooseObject,
+    showPackage: (name) => partcadViewer?.showPackage(name),
 };
 
 /** Open the 'partcad.yaml' that declares an Explorer row, at its declaration. */
@@ -1173,6 +1184,17 @@ location: [[100, 0, 0], [0, 0, 1], 0]
         registerCommand(OPEN_REFERENCE, async (reference?: ReferenceLink) => {
             if (reference?.file && reference.value) {
                 await followReference(linkHost, reference);
+            }
+        }),
+        // The editor's title bar, on a 'partcad.yaml' or an ASSY file: what the
+        // file is, shown again in the Digital Thread after the user has moved to
+        // it from another editor (see 'viewInDigitalThread.ts'). A menu hands
+        // the command the editor's file; the Command Palette hands it nothing,
+        // and it is the editor in front then.
+        registerCommand(VIEW_IN_DIGITAL_THREAD, async (resource?: unknown) => {
+            const uri = resource instanceof vscode.Uri ? resource : vscode.window.activeTextEditor?.document.uri;
+            if (uri?.scheme === 'file') {
+                await viewInDigitalThread(threadHost, uri.fsPath);
             }
         }),
         registerCommand(`partcad.inspectPackage`, async (pkg) => {

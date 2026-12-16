@@ -50,6 +50,23 @@ named `.world`, is refused. `kind` on the conversion request is how a
 scene conversion would be asked for, between formats PartCAD itself writes;
 there is none today.
 
+**Under `--json` it says what it is doing, on standard error.** Standard output
+is one JSON object, printed when the application closes, and the editor reads
+it; each progress line -- the conversion, which route was taken (the
+application installed here, or a container, from which image), the command --
+is written to standard error as it happens, as a JSON object of its own,
+`{"step": "..."}`, so that the editor can say what PartCAD did while the
+application is open, before there is any result. The download of a container's
+image, which the first open of a containerised application waits minutes for,
+is reported the same way as it goes, `{"download": {...}}` (a
+`partcad_utils.containers.PullProgress`), so that the editor can draw a bar. Standard error, because an
+editor from before this reads standard output as one document and would fail
+on a second one, and appends standard error to its log, where a line more is
+harmless. A failure reports the same trail in its JSON (`OpenAttempt`), beside
+the error: the error says why, and the trail says what was being tried --
+without which "the container could not start" and "FreeCAD would not start"
+read alike to somebody deciding whether to look at Docker or at FreeCAD.
+
 The application is run from this machine when it is installed here, and
 otherwise -- with `--use-docker` -- from a container PartCAD keeps for it. The
 finding, the container, the X forwarding and the rule about which types are
@@ -66,11 +83,14 @@ here, from this process, on this machine's display: the daemon says *which*
 applications there are, never opens one.
 """
 
+import contextlib
 import json
 import os
+import traceback
 
 import rich_click as click
 
+from partcad_utils import logging as pc_logging
 from partcad_utils.workspace import determine_root_path
 
 from ...service import run
@@ -189,30 +209,9 @@ def cli(
             needs_context=False,
         )
 
-    # Which applications exist is the one thing here that needs the package
-    # graph, so it is the one thing asked of the daemon besides the conversion
-    # below. PartCAD's own applications ship in this same wheel and are read
-    # off disk, so only the ones a *package* declares are asked for.
-    #
-    # And only where there is a package to have declared one. Asking creates a
-    # context on the daemon -- starting one if none is running -- and a
-    # `pc ide open` outside any workspace has no packages to ask about, so it would
-    # be paying for a service, a daemon and a persisted context to be told
-    # nothing. That is the contract this command keeps: it is handed a path, the
-    # file is already on disk, and opening it needs neither.
-    # From the workspace `-p` selected, not from the current directory: the
-    # daemon call below is made against `click_ctx.obj.path`, so asking a
-    # different directory whether there is a package would answer about a
-    # workspace nothing here is talking to.
-    if os.path.isfile(os.path.join(determine_root_path(click_ctx.obj.path), "partcad.yaml")):
-        try:
-            declared = run(click_ctx.obj, "open.tools", {}, needs_context=True)
-            external.use_tools((declared or {}).get("tools"))
-        except Exception as e:  # pylint: disable=broad-except
-            # Not a failure to open anything: the built-in table is still there,
-            # and the name the user asked for is most likely in it.
-            if not as_json:
-                click.echo("Could not ask the daemon which applications packages declare: %s" % e, err=True)
+    def step(message: str) -> None:
+        """A progress line, under --json as one JSON object on stderr (see the module's docstring)."""
+        click.echo(json.dumps({"step": message}), err=True)
 
     # What a converted copy is made with besides the types, so that one made
     # otherwise is not reused (see 'external._made_by').
@@ -236,47 +235,141 @@ def cli(
 
     transcode.exporter = exporter
 
-    spec = external.TOOLS.get(tool)
-    if spec is not None and spec.deprecated and not as_json:
-        click.echo(
-            "Note: the '%s' application is declared with %s; '%s' are what to declare now."
-            % (tool, ", ".join(spec.deprecated), "formats"),
-            err=True,
-        )
+    def failed(message: str, **extra) -> None:
+        # Machine-readable and self-contained, so a caller needs neither the log
+        # stream nor the exit code to know what to show the user. The message is
+        # the whole point of the failure -- it says which X server to install, or
+        # how to let PartCAD use a container -- and what was being tried when it
+        # came is the other half of it.
+        report = {"ok": False, "tool": tool, "path": path, "error": message}
+        report.update(attempt.to_dict())
+        report.update(extra)
+        click.echo(json.dumps(report))
+        click_ctx.exit(1)
 
-    try:
-        result = external.open_file(
-            path,
-            tool=tool,
-            use_docker=use_docker,
-            image=docker_image,
-            object_type=object_type,
-            object_kind=object_kind,
-            transcode=transcode,
-            # Silent under --json: the caller parses stdout, and progress lines
-            # would be in the way of the one thing it is there to read. (A
-            # conversion still logs through the shared renderer, which
-            # `--no-ansi` sends to stderr -- which is why anything parsing this
-            # output passes it, as the VS Code extension does.)
-            log=None if as_json else click.echo,
-        )
-    except (external.ExternalToolError, click.ClickException) as e:
-        # A failed conversion arrives as a ClickException from `run`, and it is
-        # as much a reason the file could not be opened as a missing X server
-        # is: it has to reach the caller the same way rather than as a bare
-        # non-zero exit.
-        message = e.format_message() if isinstance(e, click.ClickException) else str(e)
+    # The image's download, as an action of the process below, while it runs.
+    downloading = []
+
+    def end_download() -> None:
+        if downloading:
+            downloading.pop().__exit__(None, None, None)
+
+    def download(status) -> None:
+        """How far the image's download has got: every report under --json, as an action otherwise."""
         if as_json:
-            # Machine-readable and self-contained, so a caller needs neither the
-            # log stream nor the exit code to know what to show the user. The
-            # message is the whole point of the failure -- it says which X
-            # server to install, or how to let PartCAD use a container.
-            click.echo(json.dumps({"ok": False, "tool": tool, "path": path, "error": message}))
-            click_ctx.exit(1)
-        raise click.ClickException(message)
+            click.echo(json.dumps({"download": status.to_dict()}), err=True)
+            return
+        if downloading and downloading[0].package != status.image:
+            # The name tried before failed part of the way; this one is another download.
+            end_download()
+        if not downloading:
+            if status.finished or status.failed:
+                return
+            action = pc_logging.Action("Download", status.image)
+            action.__enter__()
+            downloading.append(action)
+        if not status.failed:
+            downloading[0].progress(1.0 if status.finished else status.fraction)
+        if status.finished or status.failed:
+            end_download()
+
+    attempt = external.OpenAttempt()
+    # How it shows itself while it runs. Under --json, as JSON lines on stderr,
+    # for an editor to follow. Otherwise as every command shows itself: an "Open"
+    # process for as long as it runs -- which is until the application has
+    # exited and what was done in it has been brought back -- with the download
+    # of a container's image as its "Download" action, saying how far it has
+    # got, and each step as a log line. In a terminal that is the footer
+    # (`[Download] [42%] linuxserver/freecad:latest`); under --no-ansi, plain
+    # lines, and a PROGRESS line every tenth of the download. A process the
+    # daemon opens for this command's own requests -- a conversion, a context
+    # -- is a line of the footer like an action (see
+    # `partcad_utils.logging_ansi_terminal`). Under --json there is no process
+    # and no footer: standard output is the one JSON object, so `pc` logs plain
+    # lines on stderr for the whole command, --no-ansi or not -- decided before
+    # it starts, since what the root callback says comes first
+    # (`partcad_cli.click.loader.stdout_is_a_document`).
+    with contextlib.ExitStack() as running:
+        if not as_json:
+            running.enter_context(pc_logging.Process("Open", path, tool))
+        # Ended before the process is, whatever stops it.
+        running.callback(end_download)
+
+        # Which applications exist is the one thing here that needs the package
+        # graph, so it is the one thing asked of the daemon besides the conversion
+        # below. PartCAD's own applications ship in this same wheel and are read
+        # off disk, so only the ones a *package* declares are asked for.
+        #
+        # And only where there is a package to have declared one. Asking creates a
+        # context on the daemon -- starting one if none is running -- and a
+        # `pc ide open` outside any workspace has no packages to ask about, so it
+        # would be paying for a service, a daemon and a persisted context to be
+        # told nothing. That is the contract this command keeps: it is handed a
+        # path, the file is already on disk, and opening it needs neither.
+        # From the workspace `-p` selected, not from the current directory: the
+        # daemon call below is made against `click_ctx.obj.path`, so asking a
+        # different directory whether there is a package would answer about a
+        # workspace nothing here is talking to.
+        if os.path.isfile(os.path.join(determine_root_path(click_ctx.obj.path), "partcad.yaml")):
+            try:
+                declared = run(click_ctx.obj, "open.tools", {}, needs_context=True)
+                external.use_tools((declared or {}).get("tools"))
+            except Exception as e:  # pylint: disable=broad-except
+                # Not a failure to open anything: the built-in table is still
+                # there, and the name the user asked for is most likely in it.
+                if not as_json:
+                    pc_logging.warning("Could not ask the daemon which applications packages declare: %s" % e)
+
+        spec = external.TOOLS.get(tool)
+        if spec is not None and spec.deprecated and not as_json:
+            pc_logging.warning(
+                "The '%s' application is declared with %s; '%s' are what to declare now."
+                % (tool, ", ".join(spec.deprecated), "formats")
+            )
+
+        try:
+            result = external.open_file(
+                path,
+                tool=tool,
+                use_docker=use_docker,
+                image=docker_image,
+                object_type=object_type,
+                object_kind=object_kind,
+                transcode=transcode,
+                # Under --json the caller parses stdout, and progress lines would
+                # be in the way of the one thing it is there to read -- so they go
+                # to stderr instead, where an editor can follow them. Otherwise
+                # they are log lines: nothing else may write to a terminal while
+                # the footer is drawn on it.
+                log=step if as_json else pc_logging.info,
+                attempt=attempt,
+                download=download,
+            )
+        except (external.ExternalToolError, click.ClickException) as e:
+            # A failed conversion arrives as a ClickException from `run`, and it
+            # is as much a reason the file could not be opened as a missing X
+            # server is: it has to reach the caller the same way rather than as a
+            # bare non-zero exit.
+            message = e.format_message() if isinstance(e, click.ClickException) else str(e)
+            if as_json:
+                failed(message)
+            raise click.ClickException(message)
+        except (click.exceptions.Exit, click.Abort):
+            # How click itself stops a command, not a failure to report.
+            raise
+        except Exception as e:  # pylint: disable=broad-except
+            if not as_json:
+                raise
+            # A bug, or a library failing in a way nothing here anticipated. Left
+            # to itself it would print a traceback on stderr and nothing on
+            # stdout, and the editor would have no reason to show -- so the
+            # traceback still goes to stderr, for the log, and the reason goes
+            # where it is read.
+            click.echo(traceback.format_exc(), err=True, nl=False)
+            failed("PartCAD failed unexpectedly: %s: %s" % (type(e).__name__, e), unexpected=True)
 
     if as_json:
-        click.echo(json.dumps(result.to_dict()))
+        click.echo(json.dumps({**result.to_dict(), "steps": list(attempt.steps)}))
         return
     if result.source is not None:
         # What was actually handed over, when it is not what was asked for: the

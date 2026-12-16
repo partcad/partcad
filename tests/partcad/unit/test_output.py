@@ -258,6 +258,7 @@ def test_builtin_requirements_match_the_pinned_cad_stack():
         "imageio-ffmpeg": sandbox_versions.IMAGEIO_FFMPEG,
         "urdf-parser-py": sandbox_versions.URDF_PARSER_PY,
         "dracopy": sandbox_versions.DRACOPY,
+        "ifcopenshell": sandbox_versions.IFCOPENSHELL,
     }
     seen = set()
     for section, where, requirements in _builtin_requirements():

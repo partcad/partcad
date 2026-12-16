@@ -32,7 +32,7 @@
 
 [project]
 name = "partcad"
-version = "0.10.95"
+version = "0.10.98"
 description = "Package manager for CAD models and a modelling framework"
 readme = "README.md"
 keywords = ["cadquery", "build123d", "sdf", "cad", "design", "openscad", "step", "stl"]
@@ -585,6 +585,13 @@ strip-ansi = "^0.1.1"
 # on 3.10 those tests skip, as the sandbox there reads with 25.11. It has no
 # 3.15 release either, and those tests skip there too.
 usd-core = { version = "26.11", python = ">=3.11,<3.15" }
+# IfcOpenShell, which the 'ifc' part and assembly types of '//builtin/import'
+# read a model with in their sandbox. Never a runtime dependency, like usd-core:
+# the tests import it to drive those readers in process
+# ('tests/partcad/unit/test_part_ifc.py'), where coverage can see them. The
+# release the types pin ('sandbox_versions.IFCOPENSHELL'). The part type's reader
+# builds its shape with OCP, which has no 3.15 release, so not on 3.15 either.
+ifcopenshell = { version = "0.9.0.post1", python = "<3.15" }
 nox = "^2026.7.11"
 nox-poetry = "^1.2.0"
 python-jsonrpc-server = "^0.4.0"

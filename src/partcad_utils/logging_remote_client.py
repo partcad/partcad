@@ -22,7 +22,10 @@ progress footer.
 Plain mode has no footer and drops the markers: the daemon logs a ``DONE`` line,
 with its duration, for every process that finishes, and for every action too
 when it runs verbose. It is what a CI log and an agent read, so every line
-carries the UTC time the daemon logged it.
+carries the UTC time the daemon logged it. Progress is the exception: the
+daemon writes no line for it, so the client says it as a ``PROGRESS`` line
+every tenth of the way, as an action in this process would
+(`partcad_utils.logging.default_action_progress`).
 """
 
 import logging
@@ -33,7 +36,7 @@ from . import ansi
 from . import logging as _pc_logging
 from . import logging_ansi_terminal, output_lost
 from .logging import ops
-from .logging_remote_server import PC_EVENTS
+from .logging_remote_server import PC_EVENTS, PROGRESS
 
 _want_ansi: bool = False
 _plain_handler: logging.Handler = None
@@ -146,7 +149,19 @@ def handle(event: dict) -> None:
                 _pc_logging.first_error = event.get("message", "")
         _replay(levelno, event.get("message", ""), event.get("created"))
     elif kind in PC_EVENTS:
-        if _want_ansi:
+        if not _want_ansi:
+            if kind == "action_progress":
+                _pc_logging.default_action_progress(
+                    ops, event.get("op"), event.get("package"), event.get("item"), event.get(PROGRESS)
+                )
+            elif kind in ("action_start", "action_end"):
+                # At the start too: a report that arrived just after the last
+                # action of this name ended would otherwise mute this one.
+                _pc_logging.forget_progress(event.get("op"), event.get("package"), event.get("item"))
+            return
+        if kind == "action_progress":
+            ops.action_progress(event.get("op"), event.get("package"), event.get("item"), event.get(PROGRESS))
+        else:
             getattr(ops, kind)(event.get("op"), event.get("package"), event.get("item"))
 
 

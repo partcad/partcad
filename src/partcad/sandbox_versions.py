@@ -106,6 +106,16 @@ URDF_PARSER_PY = "urdf-parser-py==0.0.4"
 # every platform, and is decoded by PartCAD itself ('wrappers/meshopt_decode.py').
 DRACOPY = "DracoPy==2.2.0"
 
+# What reads an IFC file (ISO 16739), and builds its elements' geometry as
+# OpenCASCADE's own B-rep: IfcOpenShell, for the 'ifc' part type and the 'ifc'
+# assembly type of '//builtin/import' alike - one release for both, so that an
+# element is read one way whichever of the two reads it. It carries an
+# OpenCASCADE of its own, linked into its extension module, beside the OCP the
+# sandbox holds, and hands its geometry over as text rather than as an object of
+# either. Wheels for Python 3.10 to 3.14 on Linux (x86_64, aarch64), macOS and
+# Windows. Installed only into the sandboxes that read IFC.
+IFCOPENSHELL = "ifcopenshell==0.9.0.post1"
+
 # Only needed by the sandboxes that rasterize or export 2D formats.
 #
 # Deliberately held at the versions this repo already shipped, not bumped to the

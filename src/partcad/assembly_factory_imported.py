@@ -68,6 +68,22 @@ def node_properties(node):
     return {key: node[key] for key in NODE_PROPERTIES if node.get(key)}
 
 
+def node_ports(node) -> dict:
+    """The 'ports:' section for one part node of the reader's tree: '{name: [[x, y, z], [ax, ay, az], angle]}'.
+
+    A reader states the ports of the part a node becomes, in the part's own
+    frame, under 'ports'. One whose location is not three entries is not one.
+    """
+    ports = node.get("ports")
+    if not isinstance(ports, dict):
+        return {}
+    return {
+        str(name): [list(location[0]), list(location[1]), location[2]]
+        for name, location in ports.items()
+        if isinstance(location, (list, tuple)) and len(location) == 3
+    }
+
+
 class ImportedTypeError(Exception):
     """Nothing declares an 'import:' type by this name.
 
@@ -84,6 +100,75 @@ class ImportedKindError(ImportedTypeError):
     real and put it in the wrong section, and saying which section it belongs
     in is more use than a list of every type there is.
     """
+
+
+async def run_reader_async(ctx, impl, request: dict, noun: str = None) -> dict:
+    """Run the 'import:' reader 'impl' in its sandbox on 'request', and return what it answered.
+
+    'request' is what the reader is handed (see 'wrappers/wrapper_import.py'):
+    the file, the directory it was declared in, the folder to write into, and
+    the reader's parameters. The script and the reader's package's cache
+    directory are added here. Raises when the reader fails; 'noun' is what the
+    message calls what it was reading.
+    """
+    noun = noun or impl.config.get("noun") or impl.format_name
+    script = await output.materialize_script(ctx, impl)
+    request = dict(request)
+    request[output.SCRIPT_KEY] = os.path.abspath(script)
+    # Where the reader's package keeps what it fetches for itself, as a
+    # partType's script and an output implementation are told (see
+    # 'output.package_cache_dir'): a reader that converts through a program
+    # pip cannot install downloads it once, not once per object.
+    request.setdefault("cache_dir", output.package_cache_dir(ctx, impl.project))
+    request.setdefault("search_paths", [])
+
+    # The sandbox image is the implementing package's too, for the reason it
+    # is an output implementation's: what a reader needs to run is known to
+    # whoever wrote it, and the package declaring the object never heard of it.
+    runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image)
+    # In a layer over the sandbox's own environment, as an output
+    # implementation's are (see 'Shape._run_implementation_locked').
+    session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
+    await runtime.prepare_for_package(impl.project, session=session)
+    # Installed one at a time, not with asyncio.gather(): the order a
+    # package declares its requirements in is part of what it declared.
+    for dep in impl.python_requirements:
+        await runtime.ensure_async(dep, session=session)
+
+    # Every path the request names goes on the command line too, which is
+    # what a sandbox that is sent files rather than sharing them sends and
+    # rewrites; the request it cannot rewrite (see 'request_paths'). The
+    # primitives a reader writes come back from the folder it writes them
+    # into, which the tree then names.
+    command = request_paths.carry(
+        [wrapper.get("import.py"), os.path.abspath(impl.project.config_dir)],
+        request,
+        ("source_file", "base_dir", "output_folder", "search_paths", output.SCRIPT_KEY),
+    )
+    # Held while the reader writes into it ('records.held_output'): the
+    # reader is somebody else's code, and what the tree names in a folder
+    # something else took the place of is no primitive of this file's.
+    with records.held_output(request["output_folder"]) as held:
+        exitcode, response_serialized, errors = await runtime.run_async(
+            command,
+            shape_envelope.serialize(request),
+            session=session,
+            **request_paths.written(runtime, request["output_folder"]),
+        )
+        if not held.still_there():
+            raise records.replaced(held, "what the %s's reader generated" % noun)
+    # Only on a non-zero exit; see the note in 'partcad.simulation'. The
+    # runtime clears stderr for a run it forgave, but decides that before
+    # normalizing the Windows fault codes, so stderr alone is not a failure.
+    if exitcode != 0:
+        errors = errors or "reading the %s failed: %s" % (noun, describe_exit_code(exitcode))
+        pc_logging.error(errors)
+        raise Exception(errors)
+
+    result = shape_envelope.deserialize(response_serialized)
+    if not result.get("success", False):
+        raise Exception(result.get("exception") or "reading the %s failed" % noun)
+    return result
 
 
 @telemetry.instrument()
@@ -212,8 +297,6 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
 
     async def _read_async(self):
         """Run the reader in a sandbox and return its data tree."""
-        script = await output.materialize_script(self.ctx, self.impl)
-
         request = {
             # The file an object is declared by is a Jinja2 template like every
             # other, so what is parsed is the *rendered* file - which is the
@@ -232,60 +315,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         # 'strict', an 'ignoreCollision') the same way it tunes an exporter.
         request.update(self.impl.parameters)
         request.update(self._declared_parameters())
-        request[output.SCRIPT_KEY] = os.path.abspath(script)
-        # Where the reader's package keeps what it fetches for itself, as a
-        # partType's script and an output implementation are told (see
-        # 'output.package_cache_dir'): a reader that converts through a program
-        # pip cannot install downloads it once, not once per object.
-        request.setdefault("cache_dir", output.package_cache_dir(self.ctx, self.impl.project))
-
-        # The sandbox image is the implementing package's too, for the reason it
-        # is an output implementation's: what a reader needs to run is known to
-        # whoever wrote it, and the package declaring the object never heard of it.
-        runtime = self.ctx.get_python_runtime(version=self.impl.python_version(), image=self.impl.docker_image)
-        # In a layer over the sandbox's own environment, as an output
-        # implementation's are (see 'Shape._run_implementation_locked').
-        session = runtime.get_session("%s:%s" % (self.impl.section, self.impl.format_name))
-        await runtime.prepare_for_package(self.impl.project, session=session)
-        # Installed one at a time, not with asyncio.gather(): the order a
-        # package declares its requirements in is part of what it declared.
-        for dep in self.impl.python_requirements:
-            await runtime.ensure_async(dep, session=session)
-
-        # Every path the request names goes on the command line too, which is
-        # what a sandbox that is sent files rather than sharing them sends and
-        # rewrites; the request it cannot rewrite (see 'request_paths'). The
-        # primitives a reader writes come back from the folder it writes them
-        # into, which the tree then names.
-        command = request_paths.carry(
-            [wrapper.get("import.py"), os.path.abspath(self.impl.project.config_dir)],
-            request,
-            ("source_file", "base_dir", "output_folder", "search_paths", output.SCRIPT_KEY),
-        )
-        # Held while the reader writes into it ('records.held_output'): the
-        # reader is somebody else's code, and what the tree names in a folder
-        # something else took the place of is no primitive of this file's.
-        with records.held_output(request["output_folder"]) as held:
-            exitcode, response_serialized, errors = await runtime.run_async(
-                command,
-                shape_envelope.serialize(request),
-                session=session,
-                **request_paths.written(runtime, request["output_folder"]),
-            )
-            if not held.still_there():
-                raise records.replaced(held, "what the %s's reader generated" % self.noun)
-        # Only on a non-zero exit; see the note in 'partcad.simulation'. The
-        # runtime clears stderr for a run it forgave, but decides that before
-        # normalizing the Windows fault codes, so stderr alone is not a failure.
-        if exitcode != 0:
-            errors = errors or "reading the %s failed: %s" % (self.noun, describe_exit_code(exitcode))
-            pc_logging.error(errors)
-            raise Exception(errors)
-
-        result = shape_envelope.deserialize(response_serialized)
-        if not result.get("success", False):
-            raise Exception(result.get("exception") or "reading the %s failed" % self.noun)
-        return result
+        return await run_reader_async(self.ctx, self.impl, request, self.noun)
 
     # What an object may call the extra roots it wants references resolved
     # against. One meaning, three spellings: 'package://' is what a URDF says
@@ -487,6 +517,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         part_name = self.part_name(node_name)
         part_file = os.path.abspath(node["part_file"])
         scale = float(node.get("scale") or 1.0)
+        noun = node.get("element_noun") or "Element"
         config = {
             "type": node["part_type"],
             "name": part_name,
@@ -494,13 +525,23 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             "path": part_file,
             "desc": "%s '%s' of the %s %s '%s'"
             % (
-                (node.get("element_noun") or "Element").capitalize(),
+                noun[:1].upper() + noun[1:],
                 node.get("link") or node.get("body") or node_name,
                 self.impl.format_name.upper(),
                 self.OBJECT_KIND,
                 self.name,
             ),
         }
+        # What the file says the element is, where the reader says so
+        # ('part_desc'): that describes the part better than where it is.
+        if isinstance(node.get("part_desc"), str) and node["part_desc"].strip():
+            config["desc"] = node["part_desc"].strip()
+        # The ports the file gives the element, in the part's own frame, as a
+        # part declares them: a format that connects its elements through named
+        # points (IFC's ports) states them on the node.
+        ports = node_ports(node)
+        if ports:
+            config["ports"] = ports
         # A format that states mesh coordinates in anything but millimetres has
         # the reader reduce its own units and the asset's own scale to a single
         # factor, which is 1.0 for the millimetre meshes PartCAD writes.

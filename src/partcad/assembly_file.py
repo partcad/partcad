@@ -23,6 +23,10 @@ about themselves:
   * **glTF** - a scene that places more than one mesh: a node that draws one,
     counted once per GPU instance of it. That is what the 'gltf' assembly type
     makes a part of each (see 'builtin/import/import_gltf.py').
+  * **IFC** - a model of more than one element with a shape: a wall and a slab,
+    a pipe and the valve on it. That is what the 'ifc' assembly type makes a
+    part of each (see 'builtin/import/import_ifc.py'); one element - a
+    product a manufacturer publishes - is a part.
 
 Anything else is a part, and so is a file that cannot be read here: the part
 type's own reader is what says what is wrong with it.
@@ -33,6 +37,7 @@ to find a second component.
 
 import gzip
 import json
+import re
 import struct
 import typing
 from pathlib import Path
@@ -134,6 +139,122 @@ def _gltf_meshes(path: Path, enough: int) -> int:
     return found
 
 
+# The IFC entities that have a shape and are not an element with one of its own
+# (see 'builtin/import/ifc_model.physical_elements'): where things are (the
+# spatial structure, a grid, an alignment), what is cut into or added onto an
+# element and built with it, what bounds a space, a point of connection, a
+# drawing's annotation, and what a structural analysis is made of.
+_IFC_NOT_ELEMENTS = frozenset(
+    {
+        "IFCPROJECT",
+        "IFCSITE",
+        "IFCBUILDING",
+        "IFCBUILDINGSTOREY",
+        "IFCSPACE",
+        "IFCSPATIALZONE",
+        "IFCEXTERNALSPATIALELEMENT",
+        "IFCFACILITY",
+        "IFCFACILITYPART",
+        "IFCFACILITYPARTCOMMON",
+        "IFCBRIDGE",
+        "IFCBRIDGEPART",
+        "IFCROAD",
+        "IFCROADPART",
+        "IFCRAILWAY",
+        "IFCRAILWAYPART",
+        "IFCMARINEFACILITY",
+        "IFCMARINEPART",
+        "IFCOPENINGELEMENT",
+        "IFCOPENINGSTANDARDCASE",
+        "IFCVOIDINGFEATURE",
+        "IFCPROJECTIONELEMENT",
+        "IFCSURFACEFEATURE",
+        "IFCEARTHWORKSCUT",
+        "IFCVIRTUALELEMENT",
+        "IFCDISTRIBUTIONPORT",
+        "IFCPORT",
+        "IFCANNOTATION",
+        "IFCGRID",
+        "IFCPROXY",
+        "IFCREFERENT",
+        "IFCLINEARPOSITIONINGELEMENT",
+        "IFCPOSITIONINGELEMENT",
+    }
+)
+_IFC_NOT_ELEMENT_PREFIXES = ("IFCALIGNMENT", "IFCSTRUCTURAL")
+# Where a record of an entity starts: '#<id>=<ENTITY>('.
+_IFC_RECORD = re.compile(rb"#(\d+)\s*=\s*(IFC[A-Z0-9_]+)\s*\(")
+
+
+def _ifc_arguments(text: bytes, start: int, wanted: int):
+    """The first 'wanted' top-level arguments of the record whose list opens at 'start', as bytes; fewer if it has fewer."""
+    arguments, depth, quoted, begin = [], 0, False, start
+    index = start
+    while index < len(text):
+        char = text[index : index + 1]
+        if quoted:
+            if char == b"'":
+                if text[index + 1 : index + 2] == b"'":
+                    index += 1
+                else:
+                    quoted = False
+        elif char == b"'":
+            quoted = True
+        elif char == b"(":
+            depth += 1
+        elif char == b")":
+            if depth == 0:
+                arguments.append(text[begin:index].strip())
+                return arguments
+            depth -= 1
+        elif char == b"," and depth == 0:
+            arguments.append(text[begin:index].strip())
+            if len(arguments) >= wanted:
+                return arguments
+            begin = index + 1
+        index += 1
+    return arguments
+
+
+def _ifc_elements(path: Path, enough: int) -> int:
+    """How many elements with a shape of their own the IFC file at 'path' holds, counted up to 'enough'.
+
+    An element is an entity whose first argument is its GlobalId and whose
+    seventh is its representation - an 'IFCPRODUCTDEFINITIONSHAPE' - which is
+    what every IFC product with a shape states, read straight out of the text;
+    what is not an element of its own ('_IFC_NOT_ELEMENTS') is not counted.
+    """
+    text = path.read_bytes()
+    shapes = set()
+    candidates = []
+    for match in _IFC_RECORD.finditer(text):
+        entity = match.group(2)
+        if entity == b"IFCPRODUCTDEFINITIONSHAPE":
+            shapes.add(match.group(1))
+            continue
+        name = entity.decode("ascii")
+        if name in _IFC_NOT_ELEMENTS or name.startswith(_IFC_NOT_ELEMENT_PREFIXES):
+            continue
+        # Only what has a GlobalId - an 'IfcRoot' - can be a product: one
+        # quick look before the arguments are read, past the spaces and line
+        # breaks Part 21 allows between tokens.
+        first = match.end()
+        while text[first : first + 1] in (b" ", b"\t", b"\r", b"\n"):
+            first += 1
+        if text[first : first + 1] != b"'":
+            continue
+        arguments = _ifc_arguments(text, match.end(), 7)
+        if len(arguments) == 7 and arguments[6].startswith(b"#"):
+            candidates.append(arguments[6][1:].strip())
+    found = 0
+    for representation in candidates:
+        if representation in shapes:
+            found += 1
+            if found >= enough:
+                break
+    return found
+
+
 def assembly_in(path, file_type: str) -> typing.Optional[str]:
     """What makes the file at 'path', read as 'file_type', an assembly - in words - or None for a part."""
     file_type = (file_type or "").lower()
@@ -147,6 +268,9 @@ def assembly_in(path, file_type: str) -> typing.Optional[str]:
         elif file_type == "gltf":
             if _gltf_meshes(path, 2) >= 2:
                 return "its scene places several meshes"
+        elif file_type == "ifc":
+            if _ifc_elements(path, 2) >= 2:
+                return "its model holds several elements"
     except Exception:  # pylint: disable=broad-except
         # Whatever this cannot make sense of - a file it cannot read, a glTF
         # whose structure is not the one the format names, a gzip stream cut

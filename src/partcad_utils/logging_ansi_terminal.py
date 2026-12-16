@@ -78,6 +78,34 @@ def ansi_process_end(op: str, package: str, item: str = None):
             "item": item,
         },
     )
+    # The footer is erased when this record is drawn, on the renderer's own
+    # thread. Whatever the command writes once its process is over -- its
+    # result, click's error panel -- is written straight to the terminal, and
+    # written before that, it landed under the footer, and the erase took its
+    # last line instead of the footer's.
+    drain()
+
+
+# How long 'drain' waits for the renderer, at most: a renderer that has stopped
+# drawing must not be able to hang the command that is waiting for it.
+DRAIN_SECONDS = 5.0
+
+
+def drain(seconds: float = DRAIN_SECONDS) -> None:
+    """Wait until every record logged so far has been drawn; nothing when the renderer is not running."""
+    pending, running = log_queue, listener
+    if pending is None or running is None:
+        return
+    if threading.current_thread() is getattr(running, "_thread", None):
+        # The renderer itself: it would be waiting for itself.
+        return
+    deadline = time.monotonic() + seconds
+    with pending.all_tasks_done:
+        while pending.unfinished_tasks:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            pending.all_tasks_done.wait(remaining)
 
 
 def ansi_action_start(op: str, package: str, item: str = None):
@@ -102,6 +130,29 @@ def ansi_action_end(op: str, package: str, item: str = None):
             "item": item,
         },
     )
+
+
+def ansi_action_progress(op: str, package: str, item: str = None, fraction: float = 0.0):
+    logging.getLogger("partcad").critical(
+        "action_progress: %s: %s: %s: %s" % (op, package, item, fraction),
+        extra={
+            "pc_event": "action_progress",
+            "op": op,
+            "package": package,
+            "item": item,
+            "progress": fraction,
+        },
+    )
+
+
+def progress_label(fraction) -> str:
+    """What an action's line of the footer says about how far it has got: ``[42%] ``, or nothing."""
+    if fraction is None:
+        return ""
+    try:
+        return "[%d%%] " % int(min(1.0, max(0.0, float(fraction))) * 100)
+    except (TypeError, ValueError):
+        return ""
 
 
 def action_key(op: str, package: str, item: str = None) -> str:
@@ -148,6 +199,8 @@ class AnsiTerminalProgressHandler(logging.Handler):
         self.process_target = None
         self.process_start = None
         self.footer_size = 0
+        # Processes started while another was open, shown as its actions (see 'emit').
+        self.nested = []
 
         self.actions = TimeSortedActions()
         self.actions_running = 0
@@ -203,7 +256,28 @@ class AnsiTerminalProgressHandler(logging.Handler):
         if record is not None:
             ignore_message = False
             if hasattr(record, "pc_event"):
-                if record.pc_event == "process_start":
+                if record.pc_event == "process_start" and self.process is not None:
+                    # A process inside a process: a command on the client that
+                    # holds one open -- `pc ide open`, waiting for the application
+                    # it started -- asks the daemon for work, and the daemon's
+                    # own process for it is forwarded here. There is one
+                    # footer, so the inner one is a line of it, like an action,
+                    # and it ends as one.
+                    key = "process:" + action_key(record.op, record.package, record.item)
+                    self.nested.append(key)
+                    self.actions[key] = {"op": record.op, "target": _target(record), "start": time.time()}
+                    self.actions_running += 1
+                    self.actions_total += 1
+                elif (
+                    record.pc_event == "process_end"
+                    and ("process:" + action_key(record.op, record.package, record.item)) in self.nested
+                ):
+                    key = "process:" + action_key(record.op, record.package, record.item)
+                    self.nested.remove(key)
+                    if key in self.actions and key not in self.nested:
+                        del self.actions[key]
+                    self.actions_running -= 1
+                elif record.pc_event == "process_start":
                     self.process = record.op
                     self.process_target = _target(record)
                     self.process_start = time.time()
@@ -221,6 +295,12 @@ class AnsiTerminalProgressHandler(logging.Handler):
                     return
                 elif record.pc_event == "process_end":
                     self.process = None  # This also signals the thread to stop
+                    # Any process still open inside it has lost its footer.
+                    for key in self.nested:
+                        if key in self.actions:
+                            del self.actions[key]
+                    self.actions_running -= len(self.nested)
+                    self.nested = []
                     output += self.clear_footer()
                     self.footer_size = 0
 
@@ -250,6 +330,12 @@ class AnsiTerminalProgressHandler(logging.Handler):
                         complaint = "action_key not found: %s: among %s" % (key, str(self.actions.keys()))
 
                     self.actions_running -= 1
+                elif record.pc_event == "action_progress":
+                    key = action_key(record.op, record.package, record.item)
+                    # An action that has ended already has nothing to show it
+                    # on, and a report can arrive just after its end.
+                    if key in self.actions:
+                        self.actions[key]["progress"] = getattr(record, "progress", None)
                 ignore_message = True
 
         output += self.clear_footer()
@@ -299,10 +385,11 @@ class AnsiTerminalProgressHandler(logging.Handler):
                 skip_line = False
             for i, action_string in enumerate(sorted_actions, 0):
                 action = self.actions[action_string]
-                output += "%s\t[%s]%s %s [%ds]\n" % (
+                output += "%s\t[%s]%s %s%s [%ds]\n" % (
                     COLOR_ACTION,
                     action["op"],
                     COLOR_NONE,
+                    progress_label(action.get("progress")),
                     action["target"],
                     now - action["start"],
                 )
@@ -331,7 +418,7 @@ log_queue = None
 # The four 'ops' this renderer takes over, and what each was before it did: an
 # attribute of 'ops' itself, or nothing - the class's default - which 'fini'
 # puts back. None while the renderer is not installed.
-OPS = ("process_start", "process_end", "action_start", "action_end")
+OPS = ("process_start", "process_end", "action_start", "action_end", "action_progress")
 old_ops = None
 _UNSET = object()
 
@@ -406,3 +493,4 @@ def init(stream=None):
     ops.process_end = ansi_process_end
     ops.action_start = ansi_action_start
     ops.action_end = ansi_action_end
+    ops.action_progress = ansi_action_progress

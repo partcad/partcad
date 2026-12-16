@@ -41,7 +41,7 @@ would each erase lines from the other's terminal.
 import logging
 
 from .logging_ansi_terminal import AnsiTerminalProgressHandler
-from .logging_remote_server import PC_EVENTS
+from .logging_remote_server import PC_EVENTS, PROGRESS
 
 
 class _CallbackStream:
@@ -85,6 +85,8 @@ def event_to_record(event: dict):
         record.op = event.get("op")
         record.package = event.get("package")
         record.item = event.get("item")
+        if kind == "action_progress":
+            record.progress = event.get(PROGRESS)
         return record
     return None
 

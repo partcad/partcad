@@ -184,3 +184,24 @@ def test_a_command_writes_plain(fake_commands, click_runner: CliRunner, monkeypa
     assert "styled" in result.output
     assert "INFO:partcad:forwarded line" in result.output
     assert ESC not in result.output
+
+
+@pytest.mark.parametrize(
+    "args, expected",
+    [
+        (["ide", "open", "--json", "x.step"], True),
+        (["-p", "pkg", "--verbose", "ide", "open", "--with", "blender", "--json", "x.step"], True),
+        # By its old name.
+        (["open", "--json", "x.step"], True),
+        (["ide", "open", "x.step"], False),
+        # '--json' that is not open's.
+        (["lint", "--json", "open.py"], False),
+        (["ide", "open", "x.step", "--", "--json"], False),
+        # A '--' before the subcommand is the root's: open's options still follow it.
+        (["--threads-max", "1", "--", "ide", "open", "--json", "x.step"], True),
+    ],
+)
+def test_stdout_is_a_document(args, expected) -> None:
+    from partcad_cli.click.loader import stdout_is_a_document
+
+    assert stdout_is_a_document(args) is expected

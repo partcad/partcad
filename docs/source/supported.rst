@@ -77,6 +77,8 @@ Using CAD files:
 - ACIS and ShapeManager (``.sat``, ``.sab``, ``.smt``, ``.smb``)
 - Creo View (``.pvz``)
 - OpenUSD (``.usd``, ``.usda``, ``.usdc``, ``.usdz``), as the meshes a stage shows
+- IFC (``.ifc``, IFC2X3, IFC4 and IFC4X3): the elements of a building or a plant, their materials, property sets
+  and ports
 - Height maps (ESRI ASCII grids ``.asc``, gray, floating-point and Terrarium / Terrain-RGB images, 2D NumPy arrays),
   elevation models in any raster format GDAL reads (GeoTIFF, SRTM ``.hgt``, DTED, ERDAS Imagine), and point clouds
   (LAS and LAZ, E57, PLY, ``.xyz`` and other text), as height-field solids
@@ -121,6 +123,8 @@ Assembly models (3D)
 - Using URDF, with links, joints and physics
 - Using a CAD file that stays the source: STEP, Autodesk Fusion (``.f3d``) or Creo View (``.pvz``)
 - Using a glTF scene (``.gltf``, ``.glb``), a part per mesh, placed as its nodes place them
+- Using an IFC model (``.ifc``), a part per element, each with its ports -- and imported, the parts the file
+  connects connected by those ports
 - ``pc filter`` declares a second assembly made of some of the links of an existing one: a sub-assembly
   carved out of a big one without editing it by hand
 

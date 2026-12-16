@@ -881,6 +881,7 @@
         "noun": { "type": "string", "minLength": 1, "description": "What one of these is called in a log line ('model', 'world', 'robot')" },
         "binary": { "type": "boolean", "description": "The format's files are bytes rather than text: the reader is handed each one as it is, and it is never rendered as a Jinja2 template the way a text format's file is. False by default" },
         "requireSolid": { "type": "boolean", "description": "Whether every part the reader registers is a solid, so that one that is not - no solid in it, faces that bound nothing, an open or invalid solid, one with no volume - fails to build instead of being built with a warning. Declare it for a reader that converts bodies from a native CAD format, where such a part is one it read wrongly. False by default" },
+        "partPorts": { "type": "boolean", "description": "Whether the reader, asked for a part rather than a tree ('as_part' in its request), answers with the ports a part of the part type of the same name has: the ports the file defines, in the part's own frame. What 'pc import part' declares such a part with. False by default" },
         "dropped": {
           "type": "object",
           "description": "How each counter of the reader's 'dropped' summary is worded when it is reported. The reader counts; this names",
@@ -2658,7 +2659,7 @@
             "extends": {
               "description": "The builtin convention whose facts it reads: what a source of that kind states. Its own name if that is a builtin, and 'step' otherwise.",
               "type": "string",
-              "enum": ["partcad", "step", "build123d", "cadquery", "openscad", "3mf", "gltf", "obj", "ldraw", "usd", "vox"]
+              "enum": ["partcad", "step", "build123d", "cadquery", "openscad", "3mf", "gltf", "obj", "ldraw", "usd", "vox", "ifc"]
             },
             "ids": {
               "description": "The key of a declaration's 'ids' that holds what this tool calls it. Its own name by default.",
@@ -2828,7 +2829,7 @@
                     "sweep", "stl", "step", "scad", "3mf", "enrich", "alias", "brep",
                     "obj", "gltf", "kicad", "compound", "fcstd", "wall", "iges", "f3d",
                     "sldprt", "ipt", "catpart", "sat", "pvz", "usd", "heightmap", "dem", "pointcloud",
-                    "e57", "voxels", "boolean", "threejs"
+                    "e57", "voxels", "boolean", "threejs", "ifc"
                   ]
                 },
                 "aliases": {
@@ -3190,8 +3191,8 @@
               "properties": {
                 "type": {
                   "type": "string",
-                  "enum": ["assy", "step", "f3d", "pvz", "gltf", "urdf", "alias", "enrich"],
-                  "description": "'assy' is an Assembly YAML file, 'step' a STEP assembly, 'f3d' an Autodesk Fusion design, 'pvz' a Creo View package, 'gltf' a glTF scene ('.gltf' or '.glb') with a part per mesh, 'urdf' a URDF robot description. A format an engine's plugin package implements is not in this list and is named through that package - 'sim-mujoco:mjcf' for a MuJoCo model - which is the spelling that resolves it"
+                  "enum": ["assy", "step", "f3d", "pvz", "gltf", "ifc", "urdf", "alias", "enrich"],
+                  "description": "'assy' is an Assembly YAML file, 'step' a STEP assembly, 'f3d' an Autodesk Fusion design, 'pvz' a Creo View package, 'gltf' a glTF scene ('.gltf' or '.glb') with a part per mesh, 'ifc' an IFC model with a part per element, 'urdf' a URDF robot description. A format an engine's plugin package implements is not in this list and is named through that package - 'sim-mujoco:mjcf' for a MuJoCo model - which is the spelling that resolves it"
                 },
                 "desc": { "type": "string", "maxLength": 1000 },
                 "comments": { "$ref": "#/definitions/comments" },

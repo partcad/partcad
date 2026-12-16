@@ -127,6 +127,18 @@ words what the reader counted: every one of these formats describes something a
 static tree cannot hold, and the division of labour is that the *reader* counts
 what it had to drop and the *declaration* says what to call it.
 
+A format whose objects are connected through named points -- IFC's ports -- can say
+where they are. A part node may carry ``ports``, ``{name: [[x, y, z], [ax, ay, az],
+angle]}`` in the part's own frame, and the part it becomes is declared with them;
+the result may carry ``connections`` (``[{"from": {"link", "port"}, "to": {"link",
+"port"}}]``), which ``pc import assembly`` connects the parts by
+(``connectPorts:``) for the formats it knows to. And a reader that declares
+``partPorts: true`` is also asked for a *part*: its request says ``as_part`` (and
+``element``, for one element of what the file holds), and it answers with a
+``root`` that is one part node, whose ``ports`` are the ones a part of the part
+type of the same name read from that file has -- which ``pc import part`` declares
+the part with. ``//builtin/import``'s ``ifc`` is one (see :ref:`assembly-ifc`).
+
 The section shares its name with what ``dependencies:`` used to be called, and
 that spelling is reported rather than silently migrated now: a package whose
 ``import:`` entries carry a ``type:`` of ``git``/``tar``/``local``/``external``,

@@ -1719,11 +1719,14 @@ class Shape(ShapeConfiguration):
                 if "offset" in self.config:
                     offset = Location(self.transform("offset"))
                     recorded = shape_envelope.moved_annotations(recorded, offset.transform_point)
+                    # And so do the ports the file defines (see 'shape_info').
+                    recorded = shape_envelope.moved_ports(recorded, offset=offset)
                 if "scale" in self.config:
                     factor = float(self.transform("scale"))
                     recorded = shape_envelope.moved_annotations(
                         recorded, lambda point: [factor * axis for axis in point]
                     )
+                    recorded = shape_envelope.moved_ports(recorded, factor=factor)
 
             # Whatever produced the envelope - a factory, a wrapper, a
             # transform - the outer layer around it is this shape's own. It
@@ -2354,6 +2357,49 @@ class Shape(ShapeConfiguration):
             )
         )
 
+    def file_ports(self, metadata) -> dict:
+        """The ports the file this shape was read from defines, by name, as its reader stated them; {} if none.
+
+        Each is '{"location": [[x, y, z], [ax, ay, az], angle], ...}' in the
+        shape's own frame - moved with it by its 'offset' and 'scale' - with
+        whatever else the file says of the port beside the location (see
+        'shape_envelope.METADATA_PORTS'), which a reader states under 'file'
+        and is lifted from there.
+        """
+        stated = shape_envelope.metadata_section(metadata, shape_envelope.METADATA_PORTS)
+        if not isinstance(stated, dict):
+            return {}
+        found = {}
+        for name, port in stated.items():
+            if not isinstance(port, dict) or port.get("location") is None:
+                continue
+            entry = {"location": port["location"]}
+            for key, value in port.items():
+                if key == "file" and isinstance(value, dict):
+                    entry.update(value)
+                elif key != "location":
+                    entry[key] = value
+            found[str(name)] = entry
+        return found
+
+    def undeclared_file_ports(self, metadata) -> dict:
+        """'file_ports()' but the ones this shape declares a port of the same name of; {} if there are none.
+
+        A declared port is the declaration's, wherever it puts it: it is the
+        answer to where the port is, and the file's is the suggestion it was
+        made from.
+        """
+        found = self.file_ports(metadata)
+        if not found:
+            return {}
+        declared = set()
+        if self.with_ports is not None:
+            try:
+                declared = set(self.with_ports.get_ports())
+            except Exception as e:  # pylint: disable=broad-except
+                pc_logging.debug("%s: the declared ports could not be read: %s" % (self.name, e))
+        return {name: port for name, port in found.items() if name not in declared}
+
     def shape_info(self, ctx):
         """What 'pc info' reports of any shape, whatever kind or type it is.
 
@@ -2373,6 +2419,14 @@ class Shape(ShapeConfiguration):
 
         if self.with_ports is not None:
             info["Ports"] = self.with_ports.info()
+
+        # The ports its file defines that it does not declare, apart from the
+        # ones it does: what a part added with 'pc add' from a file that
+        # connects through ports (IFC) can be connected by, once it declares
+        # them - which 'pc import part' does.
+        undeclared = self.undeclared_file_ports(asyncio.run(self.get_metadata_async(ctx)))
+        if undeclared:
+            info["UndeclaredPorts"] = undeclared
 
         # What the shape is made of, as the facts rather than as the name. The
         # configuration printed beside this already shows the reference, and the

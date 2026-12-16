@@ -106,6 +106,7 @@ The following syntax is used to create a node that places a part in the assembly
       with: <(optional) name of the port in this part, if more than one exists>
       name: <the name of the target part in this assembly to connect to>
       to: <(optional) name of the port in the target part to connect to, if more than one exists>
+      toParams: <(optional) where the two ports do not quite meet: turnZ in degrees, moveZ in mm, see below>
       comment: <(optional) free form text, see "Comment" below>
       how: <(optional) assembly instructions, see "How" below>
       exploded: <(optional) the gap to show in the exploded view of this step, in mm>
@@ -173,12 +174,29 @@ that the part implements. A part that implements two of them has to be told
 which, by name.
 
 `toParams` and `withParams` give values to the freedom-of-movement parameters of
-the two interfaces (see :ref:`interface-parameters`), and both are read in the
+the two interfaces (see :ref:`interface-parameters`) - or, in `connectPorts`, which
+joins two ports and no interfaces, to the six predefined ones (`moveX`, `moveY`,
+`moveZ`, `turnX`, `turnY`, `turnZ`) - and both are read in the
 **contact frame** - the frame where the two ports meet, which is the port of the
 part being added (`with`), and the port of the part it is added to (`to`) turned
 round to face it. So a `turnZ` in `toParams` turns the part about the target
 port's Z axis *reversed*: `turnZ: 30` turns it -30 degrees about the target
 port's own Z.
+
+In `connectPorts` they say where two ports do not quite meet as they are. Two
+ports that face each other along one axis can still be turned differently about
+it - nothing about a round pipe's end says which way is up - and `turnZ` turns
+the part about that axis; and they can be apart along it - a gasket, a weld
+gap - and `moveZ` moves the part along it: negative away from the port it is
+connected to, positive into it. This is how `pc import assembly` connects the
+parts of an IFC model where the file places them (see :ref:`assembly-ifc`):
+
+  .. code-block:: yaml
+
+    - part: valve
+      connectPorts: { with: A, name: pipe, to: Outlet, toParams: { turnZ: 90, moveZ: -3 } }
+
+They place the part and keep no freedom: a connection by ports is not a joint.
 
 .. _assy-joints:
 
