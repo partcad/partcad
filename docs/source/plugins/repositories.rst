@@ -99,7 +99,9 @@ It runs as that package's plugin -- its script, the ``pythonRequirements`` its s
 directory -- with the parameters the ``enrich`` gives it, and it is made when it is first asked for, once that
 package can be loaded. The other way to set them is the user's own ``~/.partcad/config.yaml``, under
 ``parameters``, by the plugin's name; PartCAD keys what it caches of a plugin's answers on those overrides, so a
-change to one is not answered from what was cached before it.
+change to one is not answered from what was cached before it. The same holds for the ``enrich`` itself: what it
+gives the plugin (``with:``) and the version the plugin it runs states (``CACHE_VERSION``) name its cache, so a
+package that changes its ``with:`` - a catalogue's index named by a newer commit - is answered afresh.
 
 **A repository script answers one generic key/value request.** There is no
 method per kind of object:
@@ -154,6 +156,14 @@ of object or a new piece of metadata needs no new API:
   One parametrized instance, for a package whose ``meta`` lists the kind under
   ``instanceKinds``: the plugin resolves it itself, so a parameter can choose
   another file or another format rather than only another value.
+
+A repository script is told what every plugin is told about the user,
+``request["userInfo"]``: the country, the state and city, the language and the
+currency (see "What a provider is told about the user" in :ref:`providers`). A
+catalogue can serve its country's range with it - a manufacturer whose American
+and European ranges differ, say - and PartCAD keys what it keeps of a plugin's
+answers on it as well, so an answer given for one country is not served in
+another.
 
 A repository script may also answer ``login`` -- the api ``pc login`` asks, and
 every kind of plugin may answer -- to get the user's credentials for the service

@@ -813,7 +813,19 @@ some exporters write it. What is read:
   revolutions, sweeps, Booleans and B-reps, and an element's type's geometry
   where the type gives it - as an OpenCASCADE B-rep, in millimetres whatever unit
   the file measures in. A solid where the file states one; a surface the file
-  states (a covering, terrain) is built too, and reported.
+  states (a covering, terrain) is built too, and reported. A solid the file
+  states only as the faces that bound it - an ``IfcFacetedBrep``, which is how
+  most exporters write a product they have a mesh of, or a surface model that
+  closes - comes from IfcOpenShell as loose faces, and is made back into that
+  solid the way `partcad-ldraw <https://github.com/partcad/partcad-ldraw>`_
+  makes one of a mesh: the faces are sewn into shells, a shell facing in being
+  a cavity; where faces are laid over each other and sew into no shell, they
+  are split into the regions they bound and the regions inside are kept, held
+  to the volume the faces enclose and to every face of the file - a face
+  beside the solid, or a piece of one sticking out of it, is part of the
+  element too, and a solid without it is no solid of the element. What the
+  kernel does not find a valid solid is left as the faces it was, so this never
+  makes a part worse.
 - **In what.** Each face in the colour its style gives it, named as the
   ``IfcSurfaceStyle`` is, and made of the material its element is made of - an
   ``IfcMaterial``, or a set of layers, profiles or constituents of one material
