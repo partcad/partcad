@@ -4087,8 +4087,14 @@ class Shape(ShapeConfiguration):
                     sandbox_note(ctx, impl),
                 )
             )
-        if result.get("exception"):
-            pc_logging.exception("Render %s exception: %s" % (format_name.upper(), result["exception"]))
+        elif result.get("exception"):
+            pc_logging.error("Render %s exception: %s" % (format_name.upper(), result["exception"]))
+        if result.get("where"):
+            # The line the script raised it on, under '--verbose': the failure
+            # above is said once (review P10), and this is for its author.
+            pc_logging.debug(
+                "Render %s of %s:%s failed on %s" % (format_name.upper(), self.project_name, self.name, result["where"])
+            )
 
         # An implementation may report what it could not represent in the target
         # format without that being a failure (URDF, for one, cannot hold

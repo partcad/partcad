@@ -392,8 +392,7 @@ def _answer(path, request):
     except MemoryError:
         return {"success": False, "exception": str(draw_bound.from_memory_error())}
     except Exception as e:
-        wrapper_common.handle_exception(e)
-        return {"success": False, "exception": wrapper_common.exception_to_str(e)}
+        return wrapper_common.failure(e)
 
 
 def _process(path, request):

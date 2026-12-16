@@ -866,6 +866,11 @@ def wrapper_export():
         def handle_exception(exc, script=None):
             """Swallowed here: the real one logs into the sandbox's own channel."""
 
+        @staticmethod
+        def failure(exc, script=None):
+            """A failure answered, with the line it was raised on: the real one reads the script."""
+            return {"success": False, "exception": str(exc), "where": "the line"}
+
     saved = sys.modules.get("wrapper_common")
     sys.modules["wrapper_common"] = _Stub
     saved_path = list(sys.path)

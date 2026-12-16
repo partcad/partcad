@@ -934,8 +934,8 @@ assembly takes minutes rather than seconds; only under ``reproducible`` is a
 sheet the same bytes every time. Every letter, the figures and the title block
 included, is ``stroke_text``: strokes, even in the DXF, which has no ``TEXT``
 entity, so a sheet needs no font. ``dpi`` (150) is how finely the ``png`` is
-rasterized, from 10 to 1200 dots per inch and no more than 100 million pixels
-(``MAX_PIXELS``) -- so an A4 sheet up to 1017, A3 719 and A0 254, which is what a
+rasterized, from 10 to 1200 dots per inch and no more than a hundred million
+pixels -- so an A4 sheet up to 1017, A3 719 and A0 254, which is what a
 refusal says of the page asked -- and the PNG says it in a ``pHYs`` chunk. ``material`` is the object's own ``material:`` unless it is
 given, by its ``full`` name, else its ``formal`` one, else the name it is
 declared under -- the name a result's legend gives it too; an assembly has none. A scale the views do not fit the page at is

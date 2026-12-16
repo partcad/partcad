@@ -109,6 +109,29 @@ def _ran(command):
     return "'%s'" % os.path.basename(named) if named else "a command"
 
 
+def _ran_as_typed(command):
+    """What a command ran, for a sentence about what it said: its script's name, else the command as one would type it.
+
+    A sandbox's script is named, not the interpreter and the paths of PartCAD's
+    own it runs under (review N3, P10); any other command - 'pip install ...' -
+    is the words it was, which say what it was installing.
+    """
+    parts = [str(part) for part in command or ()] if not isinstance(command, str) else [command]
+    if any(part.endswith(".py") for part in parts):
+        return _ran(parts)
+    return "'%s'" % " ".join(parts) if parts else "a command"
+
+
+def stderr_said(command, stderr) -> str:
+    """The warning that a command which succeeded wrote to its standard error: a sentence, not its command line."""
+    return "%s wrote to its standard error: %s" % (_ran_as_typed(command), (stderr or "").strip())
+
+
+def failure_said(command, stderr) -> str:
+    """What a command that failed wrote to its standard error, as it is logged: a sentence, not its command line."""
+    return "%s failed: %s" % (_ran_as_typed(command), (stderr or "").strip())
+
+
 def failure_detail(stderr, returncode) -> str:
     """What to say about a failed command: what it said, and how it ended.
 

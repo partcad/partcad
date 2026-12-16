@@ -1347,17 +1347,37 @@ def test_a_png_says_its_resolution(draft, tmp_path):
 
 
 @pytest.mark.cad
+def test_a_refused_parameter_is_answered_once_and_written_nowhere_else(draft, tmp_path, capsys):
+    """Review P10: a refused 'dpi' was said three times - on the script's standard error, which the core warned of
+    with the sandbox's whole command line, as the failure, and again as its 'exception'. Through the wrapper that runs
+    the drawing, the answer carries it once, with the line it was raised on for '--verbose', and nothing is written to
+    standard error."""
+    import wrapper_export
+
+    script = os.path.join(DRAFT_DIR, "render_draft.py")
+    result = wrapper_export.process(script, str(tmp_path / "box.png"), _request(_box(), dpi=5))
+    assert result["success"] is False
+    assert result["exception"] == (
+        "'dpi' is 5; an A3 sheet is rasterized at 10 to 719 dots per inch, "
+        "the most at which it is no more than a hundred million pixels"
+    )
+    assert result["where"].startswith("render_draft.py, line ")
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.cad
 @pytest.mark.parametrize(
     "asked, said",
     [
         ({"dpi": "abc"}, "'dpi' is 'abc'; it is a number of dots per inch"),
         ({"dpi": [150]}, "'dpi' is [150]; it is a number of dots per inch"),
         ({"dpi": True}, "'dpi' is True; it is a number of dots per inch"),
-        # The range said is the page's (M8): A3 stops at 719, where its pixels pass MAX_PIXELS.
+        # The range said is the page's (M8): A3 stops at 719, where its pixels pass a
+        # hundred million - said in words, not as the constant's name (P10).
         (
             {"dpi": 5},
             "'dpi' is 5; an A3 sheet is rasterized at 10 to 719 dots per inch, "
-            "which is 100 million pixels (MAX_PIXELS)",
+            "the most at which it is no more than a hundred million pixels",
         ),
         ({"dpi": 1200}, "'dpi' is 1200; an A3 sheet is rasterized at 10 to 719 dots per inch"),
         ({"dpi": 720}, "'dpi' is 720; an A3 sheet is rasterized at 10 to 719 dots per inch"),

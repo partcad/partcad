@@ -414,7 +414,15 @@ def properties_index(request):
     return index
 
 
-def _failed(exception):
+def _failed(exception, script=None):
+    """A failure answered: its message, and - where the script raised it - the line it was raised on.
+
+    The line goes in the answer (review P10): written to standard error as
+    well, the core warned of it with the sandbox's whole command line, and the
+    message the core reports as the failure was said twice.
+    """
+    if script is not None:
+        return wrapper_common.failure(exception, script)
     return {"success": False, "exception": wrapper_common.exception_to_str(exception)}
 
 
@@ -432,8 +440,7 @@ def process(script, path, request):
             run_name="__partcad_export__",
         )
     except Exception as e:
-        wrapper_common.handle_exception(e, script)
-        return _failed(e)
+        return _failed(e, script)
 
     output = result.get("output")
     if output is None:
@@ -445,8 +452,7 @@ def process(script, path, request):
         try:
             output = entry_point(path, request)
         except Exception as e:
-            wrapper_common.handle_exception(e, script)
-            return _failed(e)
+            return _failed(e, script)
 
     if not isinstance(output, dict):
         return _failed(Exception("%s: produced %s, expected a dict" % (os.path.basename(script), type(output))))
@@ -456,6 +462,9 @@ def process(script, path, request):
     # consistent shapes.
     exception = wrapper_common.exception_to_str(output.get("exception"))
     result = {"success": bool(output.get("success")) and exception is None, "exception": exception}
+    if exception is not None and output.get("where"):
+        # Where a script that answered its own failure raised it ('wrapper_common.failure').
+        result["where"] = str(output["where"])
     # What the implementation could not represent in the target format, which is
     # not a failure: the file is correct, it just says less than the package
     # does. Reported by 'Shape._render_one_async()'.

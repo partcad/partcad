@@ -149,3 +149,24 @@ def test_a_failed_command_is_said_in_a_sentence_without_its_command_line():
     assert command_failure(["openscad", "-o", "/tmp/x.stl"], 1) == (
         "The process running 'openscad' ended without an answer: exit code 1"
     )
+
+
+def test_what_a_command_wrote_to_standard_error_is_said_in_a_sentence(caplog):
+    """Review P10, by N3's rule: a sandbox's script by name, never the interpreter and PartCAD's paths it ran under -
+    whether it succeeded and wrote to standard error, or failed; any other command as the words it was."""
+    import logging
+
+    from partcad import runtime
+
+    command = ["/root/.partcad/sandbox/v-env/bin/python", "-sOOu", "/src/partcad/wrappers/wrapper_export.py", "/tmp/x"]
+    assert (
+        process_crash.stderr_said(command, "a warning\n")
+        == "'wrapper_export.py' wrote to its standard error: a warning"
+    )
+    assert process_crash.failure_said(command, "Traceback") == "'wrapper_export.py' failed: Traceback"
+    assert process_crash.failure_said(["pip", "install", "build123d==0.11.1"], "no network") == (
+        "'pip install build123d==0.11.1' failed: no network"
+    )
+    with caplog.at_level(logging.WARNING):
+        runtime.log_failure_output(command, "Traceback", 1)
+    assert [record.getMessage() for record in caplog.records] == ["'wrapper_export.py' failed: Traceback"]

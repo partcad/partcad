@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 from . import logging as pc_logging
-from . import runtime, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
+from . import process_crash, runtime, sandbox_lock, sandbox_versions, sandbox_zygote, telemetry
 from .process_crash import (  # noqa: F401  (re-exported)
     describe_exit_code,
     describe_termination,
@@ -852,7 +852,7 @@ class PythonRuntime(runtime.Runtime):
                 pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
             if stderr:
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                    pc_logging.warning(process_crash.stderr_said(cmd, stderr))
                     stderr = ""
                 else:
                     runtime.log_failure_output(cmd, stderr, returncode)
@@ -982,7 +982,7 @@ class PythonRuntime(runtime.Runtime):
                 pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
             if stderr:
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                    pc_logging.warning(process_crash.stderr_said(cmd, stderr))
                     stderr = ""
                 else:
                     runtime.log_failure_output(cmd, stderr, returncode)

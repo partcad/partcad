@@ -946,8 +946,9 @@ else of the command line's options.
   projections of it take 15.6 s because none looks along those axes. Two ways round it were measured and dropped:
   leaving the edge-on faces out of the removal ran past fifteen minutes, and tilting the camera a micro-radian - below
   the sheet's micron rounding - took 264 s and drew other edges. So that is the floor: an exact sheet of an object
-  seen along many of its cylinders' axes takes minutes, and says so as it starts (an INFO line, besides the timeout
-  window the client already gets); the polygonal sheet, the default, takes seconds.
+  seen along many of its cylinders' axes takes minutes, and says what it is once it has run five seconds (an INFO
+  line, besides the timeout window the client already gets; review P6); the polygonal sheet, the default, takes
+  seconds.
 - **Every number is the model's**, measured on its exact surfaces (`projection.optimal_box`), never read off the
   picture, and written to a thousandth. A size of hole is a cylindrical surface that goes all the way round
   (`draft_layout.cylinders`): a hole, a shaft or a boss, its faces counted together - the halves of a STEP rim - and
@@ -1003,7 +1004,7 @@ else of the command line's options.
   exact pins nothing had checked (`//builtin/cam`'s pyclipper, `//builtin/import`'s readers).
 - **Its parameters are refused in words**: a `dpi` that is no number, a yes-or-no that is neither (`iso: nonsense`
   was false), a scale the views do not fit the page at (refused, naming the largest that does, rather than drawn off
-  the paper), and a raster of more than a hundred million pixels (`MAX_PIXELS`, by name: A3 at 1200 dpi was 278
+  the paper), and a raster of more than a hundred million pixels (`MAX_PIXELS`, said in words - review P10: A3 at 1200 dpi was 278
   million and a minute; A3 at 719 dpi, the most it now takes, is 23 s). A parameter the sheet has none of is said,
   with what it takes. A PNG says its resolution in a `pHYs` chunk.
 - **It says what it is doing**: the first render in a fresh state directory, which installs into the sandbox for a

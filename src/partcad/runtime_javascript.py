@@ -63,7 +63,7 @@ import threading
 from filelock import FileLock
 
 from . import logging as pc_logging
-from . import runtime, sandbox_versions, telemetry
+from . import process_crash, runtime, sandbox_versions, telemetry
 from .process_output import decode as decode_output
 
 # The baseline environment, shared by every PartCAD package that needs nothing
@@ -650,10 +650,10 @@ class JavaScriptRuntime(runtime.Runtime):
             pc_logging.debug("Output of %s: %s", cmd, stdout)
         if stderr:
             if returncode == 0:
-                pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                pc_logging.warning(process_crash.stderr_said(cmd, stderr))
                 stderr = ""
             else:
-                pc_logging.error("Error in %s: %s" % (cmd, stderr))
+                pc_logging.error(process_crash.failure_said(cmd, stderr))
 
         if returncode != 0 and not stdout and not stderr:
             # A Node.js process that dies without writing anything at all is

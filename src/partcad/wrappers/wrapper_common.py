@@ -990,37 +990,56 @@ def exception_to_str(exc):
     return str(exc)
 
 
+def _raised_at(exc, cqscript=None):
+    """'(file, line number, line)' of the code 'exc' was raised from, one frame below the one that caught it; or a reason."""
+    tb = exc.__traceback__
+    if tb is None:
+        return None, None, "No traceback available"
+    # Try to move one level down if available
+    if tb.tb_next is not None:
+        tb = tb.tb_next
+    # Check if tb is still valid
+    try:
+        fname = tb.tb_frame.f_code.co_filename
+        if cqscript is not None and fname == "<cqscript>":
+            fname = cqscript
+
+        # Attempt to read the file and print the specific line
+        try:
+            with open(fname, "r", encoding="utf-8", errors="replace") as fp:
+                lines = fp.read().split("\n")
+                if tb.tb_lineno - 1 < len(lines):
+                    return fname, tb.tb_lineno, lines[tb.tb_lineno - 1].strip()
+                return fname, tb.tb_lineno, "Line number out of range"
+        except Exception as read_err:
+            return fname, tb.tb_lineno, f"Failed to read file {fname}: {read_err}"
+    except AttributeError:
+        return None, None, "No traceback details available"
+
+
+def where(exc, cqscript=None) -> str:
+    """The line of code 'exc' was raised from, as written: what 'handle_exception' writes after the message."""
+    return _raised_at(exc, cqscript)[2]
+
+
+def failure(exc, cqscript=None) -> dict:
+    """A failure answered, and said nowhere else: its message, and the line it was raised on for '--verbose'.
+
+    What a script that catches its own exception answers instead of writing
+    it to standard error as well (review P10): there the core warned of it
+    again, and the one failure was said two and three times.
+    """
+    fname, lineno, line = _raised_at(exc, cqscript)
+    answer = {"success": False, "exception": exception_to_str(exc)}
+    answer["where"] = "%s, line %s: %s" % (os.path.basename(fname), lineno, line) if fname else line
+    return answer
+
+
 def handle_exception(exc, cqscript=None):
     sys.stderr.write("Error: [")
     sys.stderr.write(str(exc).strip())
     sys.stderr.write("] on the line: [")
-
-    tb = exc.__traceback__
-    if tb is None:
-        sys.stderr.write("No traceback available")
-    else:
-        # Try to move one level down if available
-        if tb.tb_next is not None:
-            tb = tb.tb_next
-        # Check if tb is still valid
-        try:
-            fname = tb.tb_frame.f_code.co_filename
-            if cqscript is not None and fname == "<cqscript>":
-                fname = cqscript
-
-            # Attempt to read the file and print the specific line
-            try:
-                with open(fname, "r", encoding="utf-8", errors="replace") as fp:
-                    lines = fp.read().split("\n")
-                    if tb.tb_lineno - 1 < len(lines):
-                        line = lines[tb.tb_lineno - 1]
-                        sys.stderr.write(line.strip())
-                    else:
-                        sys.stderr.write("Line number out of range")
-            except Exception as read_err:
-                sys.stderr.write(f"Failed to read file {fname}: {read_err}")
-        except AttributeError:
-            sys.stderr.write("No traceback details available")
+    sys.stderr.write(where(exc, cqscript))
     sys.stderr.write("]\n")
     sys.stderr.flush()
 

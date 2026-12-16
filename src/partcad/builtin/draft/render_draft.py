@@ -176,6 +176,14 @@ def sheet_named(sheet) -> str:
     return "a sheet %g by %g mm" % (sheet.width, sheet.height)
 
 
+def _in_words(count) -> str:
+    """A round count as a sentence says it: 'a hundred million', '250 million'."""
+    millions = count / 1_000_000
+    if millions == 100:
+        return "a hundred million"
+    return "%g million" % millions
+
+
 def dpi_of(request, sheet) -> float:
     """The 'dpi' asked for 'sheet', as a number of dots per inch: unset, DPI; refused, by name, where it is none.
 
@@ -186,7 +194,8 @@ def dpi_of(request, sheet) -> float:
     fewest, most = DPI_RANGE[0], most_dpi(sheet)
     bound = "%s is rasterized at %d to %d dots per inch" % (sheet_named(sheet), fewest, most)
     if most < DPI_RANGE[1]:
-        bound += ", which is %d million pixels (MAX_PIXELS)" % (MAX_PIXELS // 1_000_000)
+        # In words, not the constant's name (review P10).
+        bound += ", the most at which it is no more than %s pixels" % _in_words(MAX_PIXELS)
     if value in (None, ""):
         return float(DPI)
     try:
@@ -269,5 +278,4 @@ def process(path, request):
             result["warnings"] = warnings
         return result
     except Exception as e:
-        wrapper_common.handle_exception(e)
-        return {"success": False, "exception": wrapper_common.exception_to_str(e)}
+        return wrapper_common.failure(e)

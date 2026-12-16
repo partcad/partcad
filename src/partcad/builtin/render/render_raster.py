@@ -487,8 +487,7 @@ def process(path, request, fmt, config_pil=None):
     except OptionError as e:
         return {"success": False, "exception": "The picture cannot be made as configured: %s" % e}
     except Exception as e:
-        wrapper_common.handle_exception(e)
-        return {"success": False, "exception": wrapper_common.exception_to_str(e)}
+        return wrapper_common.failure(e)
 
 
 def _shaded(path, request, fmt, config_pil):

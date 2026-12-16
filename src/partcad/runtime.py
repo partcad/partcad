@@ -20,7 +20,7 @@ import docker
 from partcad_utils import container_service, containers
 
 from . import logging as pc_logging
-from . import sandbox_lock
+from . import process_crash, sandbox_lock
 from .process_crash import describe_exit_code, describe_termination, faulted_after_answering, native_fault
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
@@ -173,9 +173,9 @@ def log_failure_output(cmd, stderr, returncode) -> None:
     does not recover reports that as the error, as every factory does.
     """
     if native_fault(returncode):
-        pc_logging.warning("Error in %s: %s" % (cmd, stderr))
+        pc_logging.warning(process_crash.failure_said(cmd, stderr))
     else:
-        pc_logging.error("Error in %s: %s" % (cmd, stderr))
+        pc_logging.error(process_crash.failure_said(cmd, stderr))
 
 
 def stdin_bytes(stdin) -> bytes:
@@ -821,7 +821,7 @@ class Runtime:
             if stderr_lines:
                 stderr = "\n".join(stderr_lines)
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (cmd, stderr))
+                    pc_logging.warning(process_crash.stderr_said(cmd, stderr))
                     stderr = ""
                 else:
                     log_failure_output(cmd, stderr, returncode)

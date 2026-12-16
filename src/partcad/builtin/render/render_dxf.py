@@ -389,5 +389,4 @@ def process(path, request):
     try:
         return render_svg.draw(path, request, DXF)
     except Exception as e:
-        wrapper_common.handle_exception(e)
-        return {"success": False, "exception": wrapper_common.exception_to_str(e)}
+        return wrapper_common.failure(e)
