@@ -183,6 +183,38 @@ def number_problems(config: dict) -> list:
                 % (PRINT_KEY, ", ".join("'%s'" % key for key in unknown), ", ".join("'%s'" % k for k in PRINT_NUMBERS))
             )
         problems += _range_problems(printing, PRINT_NUMBERS, PRINT_KEY + ": ")
+    problems += _friction_problems(config.get("friction"))
+    return problems
+
+
+def _friction_number(value) -> typing.Optional[float]:
+    """A coefficient of friction as a number of at least nought, or None."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 0 else None
+
+
+def _friction_problems(table) -> list:
+    """What is wrong with a material's 'friction:' table, once rendered, as clauses."""
+    if table is None:
+        return []
+    if not isinstance(table, dict):
+        return ["its 'friction' is %r, which is not a mapping of finishes to how it grips in each" % (table,)]
+    problems = []
+    for finish, entry in table.items():
+        if not isinstance(entry, dict):
+            problems.append("its 'friction' of '%s' is %r, which is not 'along' and 'across'" % (finish, entry))
+            continue
+        for key in ("along", "across"):
+            if _friction_number(entry.get(key)) is None:
+                problems.append(
+                    "its 'friction' of '%s' says %r %s, which is not a coefficient of at least 0"
+                    % (finish, entry.get(key), key)
+                )
     return problems
 
 
@@ -375,6 +407,39 @@ class Material(cmf.Declaration):
         value = self.config.get("mu")
         return None if value is None else float(value)
 
+    @property
+    def friction(self) -> list:
+        """How a surface of this material grips in each finish it can be given: '[(finish, along, across)]'.
+
+        'finish' is the reference as the material wrote it, relative to its own
+        package, and may name parameter values (':sanded;grit=120') for figures
+        that hold for that instance alone; 'along' and 'across' are the
+        coefficients of sliding friction along the surface's lay and at right
+        angles to it (see 'partcad.face_friction', which matches a face's finish
+        to these, and the finish's 'direction' parameter, which says where its
+        lay runs).
+
+        Friction is a property of a surface, and of what was done to it as much
+        as of what it is: the same timber planed slides at 0.17 and sawn grips
+        at 0.23. So the figures belong to the pair, and the package that
+        introduces a material is the one that says them for every finish it can
+        be given; 'mu' is what a surface of it grips with in any other. An entry
+        that is not two numbers of at least nought says nothing, and 'pc lint'
+        reports it (see 'number_problems').
+        """
+        table = self.config.get("friction")
+        if not isinstance(table, dict):
+            return []
+        entries = []
+        for finish, entry in table.items():
+            if not isinstance(entry, dict):
+                continue
+            along, across = _friction_number(entry.get("along")), _friction_number(entry.get("across"))
+            if along is None or across is None:
+                continue
+            entries.append((str(finish), along, across))
+        return entries
+
     def printing(self) -> dict:
         """What the material says about being printed on a filament printer: its 'fff:' figures, as numbers.
 
@@ -453,6 +518,10 @@ class Material(cmf.Declaration):
             info["Thermal conductivity"] = "%g W/(m*K)" % self.thermal_conductivity
         if self.mu is not None:
             info["Mu"] = "%g" % self.mu
+        if self.friction:
+            info["Friction"] = [
+                "%s: %g along, %g across" % (finish, along, across) for finish, along, across in self.friction
+            ]
         if self.ior is not None:
             info["Ior"] = "%g" % self.ior
         if self.transmission is not None:

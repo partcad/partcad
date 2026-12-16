@@ -106,18 +106,20 @@ is asking what the plugin can do, the way it asks a provider (see
 can, under ``caps``, and nothing else::
 
     if request.get("api") == "caps":
-        output = {"success": True, "caps": {"friction": ["part", "face"]}}
+        output = {"success": True, "caps": {"friction": ["part", "face", "direction"]}}
 
 There is no scene file, no snapshot and no video in such a request -- its
 parameters and its budget are all it carries -- and ``before`` and ``after``
-are not asked of the answer. One capability is read so far: the granularities
-the plugin's engine applies friction at, under ``friction``. Every engine
-applies one per part; one that also applies one per collision element, and
-whose exporter writes a collision element per friction, says ``"face"`` too, and
-PartCAD hands it a part finished face by face with a friction per face (see
-'partcad.face_friction'). A plugin written before the question takes the
-request for a run, fails on the scene it is not given, and is taken to say
-nothing -- which is what it could do.
+are not asked of the answer. One capability is read so far: how finely the
+plugin's engine applies friction, under ``friction``. Every engine applies one
+per part. One that also applies one per collision element, and whose exporter
+writes a collision element per friction, says ``"face"``, and PartCAD hands it
+a friction per face, by each face's material and finish (see
+'partcad.face_friction'); one that also applies two coefficients along a
+direction and across it says ``"direction"``, and each face comes with both
+and the angle of its lay ('lay.py'). A plugin written before the question
+takes the request for a run, fails on the scene it is not given, and is taken
+to say nothing -- which is what it could do.
 
 Both '__file__' and the run name '__partcad_simulate__' are set on the script,
 so it can gate any top-level work ("if __name__ == '__partcad_simulate__':")

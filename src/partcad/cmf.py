@@ -31,9 +31,11 @@ them under 'colors:', 'materials:' and 'finishes:', addresses each as
 
 A material adds its physical facts (see 'material.py') - its refractive index
 ('ior') and how much light it lets through as it comes ('transmission') among
-them - and may claim a colour for its natural surface ('color:'); a finish adds
-one, the friction of a surface given it ('mu', see 'Finish.mu'). A colour's
-display may also be an image - a texture its surfaces are drawn with - which is
+them - and may claim a colour for its natural surface ('color:'), and how a
+surface of it grips in each finish it can be given ('friction:', see
+'Material.friction'); a finish adds nothing PartCAD computes with, beyond the
+'direction' of its lay on a face, a parameter. A colour's display may also be
+an image - a texture its surfaces are drawn with - which is
 'partcad.cmf_texture''s to read.
 
 A reference to a declaration is canonicalised before it becomes part of an
@@ -337,37 +339,6 @@ class Finish(Declaration):
         """How strong its specular reflection is, 0 (none) to 1 (what its material's index gives it); None if not said."""
         return self._display_number("specular")
 
-    @property
-    def mu(self) -> typing.Optional[float]:
-        """The coefficient of sliding friction of a surface given this finish, or None if none was stated.
-
-        The one thing a finish says that PartCAD computes with. Friction is a
-        property of a surface rather than of a substance, and a finish is what
-        decides the surface: planed timber slides at 0.17 where the same timber
-        sawn grips at 0.23 (EN 1995-2), and a part's material states one figure
-        for both. So a finish of one substance - 'planed', 'sawn' - states it,
-        and a finish that is only a look states none and lends nothing.
-
-        Dimensionless, and the same number a material's 'mu' is (see
-        'Material.mu'): this finish against a typical counterface, combined
-        with the other side's by the simulator. A part in this finish as a whole
-        gets it over its material's; a face in it gets it where the simulation
-        plugin applies friction face by face (see 'partcad.face_friction').
-        Not a display hint, so it is not under 'display' and not clamped to
-        [0, 1]: rubber grips at more than 1.
-        """
-        value = self.config.get("mu")
-        if isinstance(value, bool) or value is None:
-            return None
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            # An expression that could not be worked out is still its text;
-            # 'pc lint' reports it, and a surface nobody can say the grip of
-            # lends none.
-            return None
-        return value if value >= 0 else None
-
     def cmf_info(self) -> dict:
         info = super().cmf_info()
         hints = []
@@ -377,8 +348,6 @@ class Finish(Declaration):
                 hints.append("%s %g" % (hint, value))
         if hints:
             info["Display"] = ", ".join(hints)
-        if self.mu is not None:
-            info["Mu"] = "%g" % self.mu
         return info
 
 
@@ -1268,7 +1237,7 @@ def export_facts(ctx, envelope, relative_to: str = "") -> dict:
     'envelope' name, as each payload's section names it: each declaration's
     'name' and 'description' - a material's 'full' name, else its 'formal'
     one, else its 'desc' - a material's 'density' in kg/m^3 where it states
-    one, and the 'friction' a material or a finish states ('mu'). Read off the
+    one, and the 'friction' a material states ('mu'). Read off the
     summaries recorded with the geometry, so nothing is decoded; a reference
     nothing declares is left out, and the export writes it by its reference
     alone. Plain data, for the sandbox.

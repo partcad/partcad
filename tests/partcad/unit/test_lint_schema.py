@@ -796,3 +796,38 @@ def test_schema_partcad_rejects_what_is_no_specifier(value):
     with pytest.raises(InvalidSpecifier):
         SpecifierSet(value)
     failure({"partcad": value})
+
+
+def test_schema_a_material_lists_how_it_grips_in_each_finish():
+    """Two coefficients a finish, along its lay and across it; a finish may name parameter values."""
+    validate(
+        {
+            "materials": {
+                "pine": {
+                    "mu": 0.17,
+                    "friction": {
+                        ":planed": {"along": 0.17, "across": 0.2},
+                        "//pub/std/finish:sanded;grit=220": {"along": "%0.15%", "across": 0.18},
+                    },
+                }
+            }
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"along": 0.17},  # both figures, always
+        {"along": 0.17, "across": -0.1},
+        {"along": 0.17, "across": 0.2, "direction": 90},  # a finish's parameter, not a material's
+        0.17,
+    ],
+)
+def test_schema_a_material_s_friction_entry_is_two_coefficients(entry):
+    assert failures({"materials": {"pine": {"friction": {":planed": entry}}}})
+
+
+def test_schema_a_finish_states_no_friction_of_its_own():
+    """Its material says how a surface in it grips: the same finish on another substance grips otherwise."""
+    assert failures({"finishes": {"planed": {"mu": 0.17}}})

@@ -280,13 +280,16 @@ CAPS_KEY = "caps"
 # first, is stopped -- and is then taken to say nothing.
 CAPS_TIMEOUT = 60.0
 
-# What a plugin's capabilities say about friction: the granularities its engine
-# applies it at, of which a part is every engine's and a face the one PartCAD
-# asks about. '{"friction": ["part", "face"]}' is a plugin that is handed a
-# friction per face (see 'output.FACE_FRICTION_KEY').
+# What a plugin's capabilities say about friction: how finely its engine applies
+# it. A part is every engine's; 'face' is an engine that applies friction to one
+# collision element at a time, and 'direction' one that also takes two
+# coefficients and a direction to apply the first along. '{"friction": ["part",
+# "face", "direction"]}' is a plugin handed a friction per face along and
+# across its lay (see 'output.FACE_FRICTION_KEY').
 FRICTION_CAP = "friction"
 FRICTION_PER_PART = "part"
 FRICTION_PER_FACE = "face"
+FRICTION_DIRECTION = "direction"
 
 
 class SimulationTimeout(Exception):
@@ -986,7 +989,13 @@ async def run_async(
                 caps = await plugin_caps_async(ctx, impl)
                 written = []
                 scene_file = await _export_scene_async(
-                    ctx, scene, impl, directory, by_face=friction_per_face(caps), warnings=written
+                    ctx,
+                    scene,
+                    impl,
+                    directory,
+                    by_face=friction_per_face(caps),
+                    by_direction=friction_per_direction(caps),
+                    warnings=written,
                 )
                 result.result = await _run_plugin_async(
                     ctx, impl, directory, scene_file, declaration, object_name, kind, snapshot=snapshot, video=video
@@ -1187,7 +1196,9 @@ async def _artifact_hash(ctx, scene, impl, declaration, subject: str, kind: str,
         return None
 
 
-async def _export_scene_async(ctx, scene, impl, directory: str, by_face: bool = False, warnings=None) -> str:
+async def _export_scene_async(
+    ctx, scene, impl, directory: str, by_face: bool = False, by_direction: bool = False, warnings=None
+) -> str:
     """Write the scene out in the format the plugin reads, and return the file.
 
     The plugin's own declaration decides both halves: ``format:`` says which
@@ -1196,11 +1207,12 @@ async def _export_scene_async(ctx, scene, impl, directory: str, by_face: bool = 
     scene means on its own. A plugin is the only thing that knows that, which is
     why it says so rather than PartCAD assuming it.
 
-    'by_face' is what the plugin's capabilities say of friction (see
-    'friction_per_face'): whether every part is handed a friction per face.
-    Where it is not, what the run is to warn of the parts given one friction
-    where their faces' finishes state several is appended to 'warnings' --
-    worked out here, over the tree the export has just built.
+    'by_face' and 'by_direction' are what the plugin's capabilities say of
+    friction (see 'friction_per_face'): whether every part is handed a
+    friction per face, and whether along and across its lay. Where it is handed
+    less than its faces say, what the run is to warn of the parts that lose
+    their faces' figures is appended to 'warnings' -- worked out here, over the
+    tree the export has just built.
     """
     format_name, export_impl, scene_project = _scene_export(ctx, scene, impl, directory)
     path = os.path.join(directory, "scene." + export_impl.extension(format_name))
@@ -1213,6 +1225,7 @@ async def _export_scene_async(ctx, scene, impl, directory: str, by_face: bool = 
     # The plugin's capabilities, not its 'formatOptions', say whether its
     # engine applies friction face by face; see 'plugin_caps_async'.
     options[output.FACE_FRICTION_KEY] = bool(by_face)
+    options[output.FACE_FRICTION_DIRECTION_KEY] = bool(by_face and by_direction)
     await scene.render_async(
         ctx,
         format_name,
@@ -1223,8 +1236,8 @@ async def _export_scene_async(ctx, scene, impl, directory: str, by_face: bool = 
     )
     if not os.path.isfile(path):
         raise Exception("The scene was not written to %s as '%s'" % (path, format_name))
-    if not by_face and warnings is not None:
-        warning = await friction_warning_async(ctx, scene, impl)
+    if not (by_face and by_direction) and warnings is not None:
+        warning = await friction_warning_async(ctx, scene, impl, by_face=bool(by_face))
         if warning:
             warnings.append(warning)
     return path
@@ -1368,14 +1381,24 @@ def _beginning(response) -> str:
     return response.strip()[:200]
 
 
-def friction_per_face(caps) -> bool:
-    """Whether capabilities say the plugin's engine applies friction face by face."""
+def _friction_caps(caps) -> list:
+    """What capabilities say of friction, as a list."""
     if not isinstance(caps, dict):
-        return False
+        return []
     granularities = caps.get(FRICTION_CAP)
     if isinstance(granularities, str):
         granularities = [granularities]
-    return isinstance(granularities, (list, tuple)) and FRICTION_PER_FACE in granularities
+    return list(granularities) if isinstance(granularities, (list, tuple)) else []
+
+
+def friction_per_face(caps) -> bool:
+    """Whether capabilities say the plugin's engine applies friction face by face."""
+    return FRICTION_PER_FACE in _friction_caps(caps)
+
+
+def friction_per_direction(caps) -> bool:
+    """Whether capabilities say the plugin's engine applies two coefficients, along a direction and across it."""
+    return FRICTION_DIRECTION in _friction_caps(caps)
 
 
 def _caps_memo(ctx) -> dict:
@@ -1458,8 +1481,11 @@ async def plugin_caps_async(ctx, impl) -> dict:
     return caps
 
 
-async def friction_warning_async(ctx, scene, impl) -> typing.Optional[str]:
-    """What a run warns about the parts its plugin is to give one friction where their faces' finishes state several.
+async def friction_warning_async(ctx, scene, impl, by_face: bool = False) -> typing.Optional[str]:
+    """What a run warns about the parts its plugin gives less than their faces' figures.
+
+    'by_face' is a plugin that applies friction face by face but in no
+    direction; otherwise it applies one per part.
 
     None when there are none, and when the scene cannot be asked. Asked once
     the scene has been exported, so its tree is the one the export built.
@@ -1467,7 +1493,7 @@ async def friction_warning_async(ctx, scene, impl) -> typing.Optional[str]:
     plugin_name = "%s:%s" % (impl.project.name, impl.format_name) if impl.project is not None else impl.format_name
     try:
         tree = await scene.get_wrapped(ctx)
-        parts, finishes = pc_physics.friction_disagreements(ctx, tree)
+        parts = pc_physics.friction_disagreements(ctx, tree, by_face=by_face)
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug(
             "The parts of %s:%s were not asked about their finishes: %s" % (scene.project_name, scene.name, e)
@@ -1475,7 +1501,7 @@ async def friction_warning_async(ctx, scene, impl) -> typing.Optional[str]:
         return None
     from . import face_friction
 
-    return face_friction.warning(plugin_name, parts, finishes)
+    return face_friction.warning(plugin_name, parts, by_face=by_face)
 
 
 async def _plugin_runtime_async(ctx, impl):

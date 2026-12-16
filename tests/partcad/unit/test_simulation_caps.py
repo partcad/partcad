@@ -115,6 +115,18 @@ def test_only_a_plugin_that_lists_face_under_friction_is_handed_one_per_face(cap
     assert simulation.friction_per_face(caps) is expected
 
 
+@pytest.mark.parametrize(
+    "caps, expected",
+    [
+        ({"friction": ["part", "face", "direction"]}, True),
+        ({"friction": ["part", "face"]}, False),
+        ({}, False),
+    ],
+)
+def test_only_a_plugin_that_lists_direction_is_handed_both_figures_and_the_lay(caps, expected):
+    assert simulation.friction_per_direction(caps) is expected
+
+
 #
 # Asking
 #
@@ -239,36 +251,59 @@ def record_render(monkeypatch):
     return asked
 
 
-def test_a_plugin_that_applies_friction_per_face_is_exported_a_scene_with_one_per_face(tmp_path, monkeypatch):
+def test_a_plugin_that_applies_friction_per_face_and_direction_is_exported_both(tmp_path, monkeypatch):
     context, impl, scene = scene_and_plugin(tmp_path)
     asked = record_render(monkeypatch)
 
-    async def must_not_warn(*_args):
-        raise AssertionError("warned of a plugin that applies friction per face")
+    async def must_not_warn(*_args, **_kwargs):
+        raise AssertionError("warned of a plugin that applies friction per face and direction")
 
     monkeypatch.setattr(simulation, "friction_warning_async", must_not_warn)
     warnings = []
 
-    asyncio.run(simulation._export_scene_async(context, scene, impl, str(tmp_path), by_face=True, warnings=warnings))
+    asyncio.run(
+        simulation._export_scene_async(
+            context, scene, impl, str(tmp_path), by_face=True, by_direction=True, warnings=warnings
+        )
+    )
 
     assert asked[output.FACE_FRICTION_KEY] is True
+    assert asked[output.FACE_FRICTION_DIRECTION_KEY] is True
     assert warnings == []
 
 
-def test_any_other_is_exported_one_per_part_and_the_run_warns(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "by_face, by_direction, warned_by_face",
+    [
+        (False, False, False),  # one friction per part
+        (False, True, False),  # a direction is nothing without faces to apply it on
+        (True, False, True),  # face by face, in no direction
+    ],
+)
+def test_any_other_is_exported_what_it_can_take_and_the_run_warns(
+    tmp_path, monkeypatch, by_face, by_direction, warned_by_face
+):
     context, impl, scene = scene_and_plugin(tmp_path)
     asked = record_render(monkeypatch)
+    told = {}
 
-    async def warn(_ctx, _scene, _impl):
-        return "one per part"
+    async def warn(_ctx, _scene, _impl, by_face=False):
+        told["by_face"] = by_face
+        return "less than its faces"
 
     monkeypatch.setattr(simulation, "friction_warning_async", warn)
     warnings = []
 
-    asyncio.run(simulation._export_scene_async(context, scene, impl, str(tmp_path), warnings=warnings))
+    asyncio.run(
+        simulation._export_scene_async(
+            context, scene, impl, str(tmp_path), by_face=by_face, by_direction=by_direction, warnings=warnings
+        )
+    )
 
-    assert asked[output.FACE_FRICTION_KEY] is False
-    assert warnings == ["one per part"]
+    assert asked[output.FACE_FRICTION_KEY] is by_face
+    assert asked[output.FACE_FRICTION_DIRECTION_KEY] is (by_face and by_direction)
+    assert told["by_face"] is warned_by_face
+    assert warnings == ["less than its faces"]
 
 
 def test_a_run_exports_by_what_its_plugin_says_and_keeps_the_warning_with_its_answer(tmp_path, monkeypatch, caplog):
@@ -291,10 +326,11 @@ def test_a_run_exports_by_what_its_plugin_says_and_keeps_the_warning_with_its_an
     asked = {}
 
     async def caps(_ctx, _impl):
-        return {"friction": ["part"]}
+        return {"friction": ["part", "direction"]}
 
-    async def export(_ctx, _scene, _impl, directory, by_face=False, warnings=None):
+    async def export(_ctx, _scene, _impl, directory, by_face=False, by_direction=False, warnings=None):
         asked["by_face"] = by_face
+        asked["by_direction"] = by_direction
         warnings.append("faces of //sim:block are finished to grip otherwise")
         return os.path.join(directory, "scene.tf")
 
@@ -309,16 +345,14 @@ def test_a_run_exports_by_what_its_plugin_says_and_keeps_the_warning_with_its_an
     result = asyncio.run(simulation.run_async(context, part, "part", entry))
 
     assert result.passed is True
-    assert asked["by_face"] is False
+    assert (asked["by_face"], asked["by_direction"]) == (False, True)
     assert result.result["warnings"] == ["the plugin's own", "faces of //sim:block are finished to grip otherwise"]
     assert any("stands: faces of //sim:block" in record.getMessage() for record in caplog.records)
 
 
-def test_the_face_friction_option_is_the_core_s_and_never_reaches_the_exporter():
-    # The core reads and removes it as it builds the request (see 'Shape._output_request').
-    assert output.FACE_FRICTION_KEY == "faceFriction"
-    request = {output.FACE_FRICTION_KEY: True, "properties": True}
-    assert (request.pop(output.FACE_FRICTION_KEY, None) is True, request) == (True, {"properties": True})
+def test_the_face_friction_options_are_named_as_the_docs_name_them():
+    # The core reads and removes them as it builds the request (see 'Shape._output_request').
+    assert (output.FACE_FRICTION_KEY, output.FACE_FRICTION_DIRECTION_KEY) == ("faceFriction", "faceFrictionDirection")
 
 
 def test_a_plugin_that_fails_to_say_what_it_can_do_writes_nothing_to_standard_error(tmp_path, capsys):

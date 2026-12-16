@@ -144,20 +144,26 @@ script is run with ``request`` holding the plugin's declared parameters and
 
   def process(path, request):
       if request.get("api") == "caps":
-          return {"success": True, "caps": {"friction": ["part", "face"]}}
+          return {"success": True, "caps": {"friction": ["part", "face", "direction"]}}
       ...
 
 The answer is remembered for as long as the context lives, so it is asked once
-per plugin release. One capability is read so far: ``friction``, the
-granularities the engine applies friction at. Every engine applies one per
-part; one that also applies one per collision element, and whose exporter
-writes a collision element per friction, lists ``face``, and is handed a part
-whose faces are finished to grip differently with a friction per face -- the
-exporter reads it as the part's ``faceFriction`` property, one figure per face
-in ``TopExp::MapShapes`` order. Any other plugin, including one that takes the
-request for a run and fails, is handed one friction per part, and the run warns
-about the parts that lose their faces' figures that way (see
-:ref:`sim-engines`).
+per plugin release. One capability is read so far: ``friction``, how finely the
+engine applies friction. Every engine applies one per part. ``face`` is a
+plugin whose engine applies friction to one collision element at a time, and
+whose exporter writes a collision element per friction. ``direction`` is one
+whose engine also applies a second coefficient across the direction the first
+applies along.
+
+The exporter reads a part's friction per face as its ``faceFriction`` property:
+one ``[along, across, direction]`` per face, in ``TopExp::MapShapes`` order.
+``direction`` is the angle of the face's lay, by the convention of
+:ref:`cmf-friction` (the ``lay`` module turns it into a vector), or ``null`` for
+a face that grips alike every way. Without ``direction`` in the plugin's
+capabilities, each face comes with its lower figure both ways. Any other plugin,
+including one that takes the request for a run and fails, gets one friction
+per part, and the run warns about the parts that lose their faces' figures that
+way (see :ref:`sim-engines`).
 
 A parameter is declared as a default (``duration: 10.0``) or, to say what it is
 and what it may be, in the long form under ``parameters:`` that an analysis
