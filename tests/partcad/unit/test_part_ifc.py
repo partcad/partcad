@@ -88,8 +88,9 @@ def test_part_ports_is_a_key_of_the_declaration_and_not_a_parameter_of_the_reade
 
 
 def test_the_scripts_are_keyed():
-    for script in ("part_ifc.py", "import_ifc.py"):
-        assert code_version.declared(os.path.join(BUILTIN_IMPORT, script)) == 1, script
+    # The part type's script is at 2 since it sews the faces that bound a solid into it.
+    for script, version in (("part_ifc.py", 2), ("import_ifc.py", 1)):
+        assert code_version.declared(os.path.join(BUILTIN_IMPORT, script)) == version, script
 
 
 def test_the_ifc_convention_looks_names_up_under_their_ifc_ids_folded_to_one_case():
@@ -1312,6 +1313,150 @@ def test_a_building_is_read_here_with_its_window_cut_out_and_its_layers_named_on
     assert ports == {}
     wall, cmf, sections, _ = part_ifc.read(os.path.join(DATA, "building.ifc"), element="Wall 1")
     assert cmf is None and "Layers" in sections["IfcElement"]["Material"]
+
+
+# A box, 10 mm a side, as the six faces that bound it, each facing out.
+BOX = [
+    [(0, 0, 0), (0, 10, 0), (10, 10, 0), (10, 0, 0)],
+    [(0, 0, 10), (10, 0, 10), (10, 10, 10), (0, 10, 10)],
+    [(0, 0, 0), (10, 0, 0), (10, 0, 10), (0, 0, 10)],
+    [(0, 10, 0), (0, 10, 10), (10, 10, 10), (10, 10, 0)],
+    [(0, 0, 0), (0, 0, 10), (0, 10, 10), (0, 10, 0)],
+    [(10, 0, 0), (10, 10, 0), (10, 10, 10), (10, 0, 10)],
+]
+
+
+def _cube(side, at=(0, 0, 0), inward=False):
+    """BOX scaled to 'side' and moved to 'at': facing in, a cavity's shell."""
+    faces = [[tuple(at[k] + c * side / 10.0 for k, c in enumerate(corner)) for corner in face] for face in BOX]
+    return [list(reversed(face)) for face in faces] if inward else faces
+
+
+def _faces_file(tmp_path, name, shells, faceted=True, jitter=0.0, material=None):
+    """An IFC4 file in millimetres of one proxy whose shape is the faces of 'shells', as exporters write a mesh.
+
+    'faceted' writes the one shell as an 'IfcFacetedBrep', a closed shell;
+    otherwise every shell is one of an 'IfcShellBasedSurfaceModel'. 'jitter'
+    rounds each face's own copies of its corners apart by up to that much, as
+    an exporter that writes them face by face does.
+    """
+    import ifcopenshell.api.context
+    import ifcopenshell.api.material
+    import ifcopenshell.api.root
+
+    model = _new_model(name)
+    context = ifcopenshell.api.context.add_context(model, context_type="Model")
+    body = ifcopenshell.api.context.add_context(
+        model, context_type="Model", context_identifier="Body", target_view="MODEL_VIEW", parent=context
+    )
+    noise = random.Random(7)
+
+    def face(corners):
+        points = [
+            model.createIfcCartesianPoint(tuple(float(c) + noise.uniform(-jitter, jitter) for c in corner))
+            for corner in corners
+        ]
+        return model.createIfcFace([model.createIfcFaceOuterBound(model.createIfcPolyLoop(points), True)])
+
+    if faceted:
+        (shell,) = shells
+        items, kind = [model.createIfcFacetedBrep(model.createIfcClosedShell([face(f) for f in shell]))], "Brep"
+    else:
+        items = [
+            model.createIfcShellBasedSurfaceModel([model.createIfcOpenShell([face(f) for f in s]) for s in shells])
+        ]
+        kind = "SurfaceModel"
+    proxy = ifcopenshell.api.root.create_entity(model, ifc_class="IfcBuildingElementProxy", name=name)
+    proxy.ObjectPlacement = model.createIfcLocalPlacement(
+        None, model.createIfcAxis2Placement3D(model.createIfcCartesianPoint((0.0, 0.0, 0.0)), None, None)
+    )
+    proxy.Representation = model.createIfcProductDefinitionShape(
+        None, None, [model.createIfcShapeRepresentation(body, "Body", kind, items)]
+    )
+    if material:
+        found = ifcopenshell.api.material.add_material(model, name=material)
+        ifcopenshell.api.material.assign_material(model, products=[proxy], type="IfcMaterial", material=found)
+    path = tmp_path / ("%s.ifc" % name)
+    model.write(str(path))
+    return str(path)
+
+
+def _solids_and_loose_faces(shape):
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+
+    def count(kind, within):
+        explorer, found = TopExp_Explorer(within, kind), 0
+        while explorer.More():
+            found += 1
+            explorer.Next()
+        return found
+
+    solids = []
+    explorer = TopExp_Explorer(shape, TopAbs_SOLID)
+    while explorer.More():
+        solids.append(explorer.Current())
+        explorer.Next()
+    return solids, count(TopAbs_FACE, shape) - sum(count(TopAbs_FACE, solid) for solid in solids)
+
+
+@pytest.mark.cad
+def test_faces_that_bound_a_solid_are_sewn_into_it(part_ifc, tmp_path):
+    from OCP.BRepCheck import BRepCheck_Analyzer
+
+    # A closed shell of flat faces: what most exporters write a product as, and
+    # what IfcOpenShell hands over as six faces with nothing joining them.
+    shape, cmf, _, _ = part_ifc.read(_faces_file(tmp_path, "box", [_cube(10)], material="Steel"))
+    solids, loose = _solids_and_loose_faces(shape)
+    assert len(solids) == 1 and loose == 0
+    assert BRepCheck_Analyzer(shape).IsValid()
+    assert _volume(shape) == pytest.approx(1000.0, rel=1e-9)
+    # Every face of the solid is still made of what the element is made of.
+    assert _looks(cmf) == [{"material": "Steel"}] and len(cmf["faces"]) == 6
+
+
+@pytest.mark.cad
+def test_faces_whose_corners_are_rounded_apart_are_sewn_all_the_same(part_ifc, tmp_path):
+    # Each face with its own copies of its corners, a few micrometres apart.
+    shape, _, _, _ = part_ifc.read(_faces_file(tmp_path, "rounded", [_cube(10)], jitter=0.004))
+    solids, loose = _solids_and_loose_faces(shape)
+    assert len(solids) == 1 and loose == 0
+    assert _volume(shape) == pytest.approx(1000.0, rel=1e-2)
+
+
+@pytest.mark.cad
+def test_a_shell_facing_in_is_a_cavity_cut_out_of_the_solid_around_it(part_ifc, tmp_path):
+    shells = [_cube(10), _cube(2, at=(4, 4, 4), inward=True)]
+    shape, cmf, _, _ = part_ifc.read(_faces_file(tmp_path, "hollow", shells, faceted=False, material="Steel"))
+    solids, loose = _solids_and_loose_faces(shape)
+    assert len(solids) == 1 and loose == 0
+    assert _volume(shape) == pytest.approx(1000.0 - 8.0, rel=1e-9)
+    # The cavity's faces are the solid's too, and made of the same.
+    assert _looks(cmf) == [{"material": "Steel"}] and len(cmf["faces"]) == 12
+
+
+@pytest.mark.cad
+def test_faces_laid_over_each_other_are_split_into_the_solid_they_enclose(part_ifc, tmp_path):
+    from OCP.BRepCheck import BRepCheck_Analyzer
+
+    # Two boxes drawn touching, as exporters draw the plates of a hold-down:
+    # the face between them is there twice, back to back, so its edges have
+    # four faces on them and no shell can be sewn - the regions they bound can.
+    shells = [_cube(10), _cube(10, at=(10, 0, 0))]
+    shape, cmf, _, _ = part_ifc.read(_faces_file(tmp_path, "touching", shells, faceted=False, material="Steel"))
+    solids, loose = _solids_and_loose_faces(shape)
+    assert len(solids) == 1 and loose == 0
+    assert BRepCheck_Analyzer(shape).IsValid()
+    assert _volume(shape) == pytest.approx(2000.0, rel=1e-9)
+    assert _looks(cmf) == [{"material": "Steel"}]
+
+
+@pytest.mark.cad
+def test_faces_that_do_not_close_are_left_as_they_came(part_ifc, tmp_path):
+    # A box with no lid bounds nothing: its faces are what the part is, as before.
+    shape, _, _, _ = part_ifc.read(_faces_file(tmp_path, "open", [_cube(10)[:5]], faceted=False))
+    solids, loose = _solids_and_loose_faces(shape)
+    assert solids == [] and loose == 5
 
 
 @pytest.mark.cad
