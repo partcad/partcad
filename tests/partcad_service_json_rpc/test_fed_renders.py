@@ -769,3 +769,23 @@ def test_a_type_no_plugin_keeps_and_partcad_does_not_write_is_refused_before_any
     with pytest.raises(operations.JsonRpcError, match="keeps"):
         _export(session, format="xyz")
     assert _runs(runs) == 0
+
+
+def test_a_cut_run_read_back_from_the_cache_says_its_frames_end_where_it_was_cut(fed, monkeypatch, caplog, tmp_path):
+    """A trajectory of a cached cut run was ten frames of twenty-six, with no word (review of stage 6, L2)."""
+    session, runs = fed
+    monkeypatch.setattr(session.partcad_ctx.user_config, "simulation_max_frames", 10)
+    with caplog.at_level(logging.WARNING):
+        _export(session, format="csv")
+    # As it ran: said by the run, once.
+    assert [r.getMessage() for r in caplog.records if "frames a run keeps" in r.getMessage()]
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        answer = _export(session, format="csv")
+    assert _runs(runs) == 1 and answer["failed"] == []
+    said = [r.getMessage() for r in caplog.records if "its run was cut at" in r.getMessage()]
+    assert len(said) == 1
+    assert said[0].endswith(
+        ": its run was cut at t = 0.36 s by the 10 frames a run keeps ('simulation.maxFrames', "
+        "PC_SIMULATION_MAX_FRAMES): what is handed out of it ends there"
+    )

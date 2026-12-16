@@ -478,7 +478,11 @@ async def render_async(
             return result, await _finish_live(holder)
         if result.error is not None and not fuser.count:
             return result, None
+        # No frame landed: the run was read back from the cache, frames and all.
+        from_cache = not fuser.count
         drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run)
+        if from_cache and drawn is not _MISSED:
+            say_cut("%s:%s: the simulation '%s'" % (shape.project_name, shape.name, declaration.name), result)
         if drawn is _MISSED:
             pc_logging.info(
                 "%s:%s: the simulation '%s': the cache no longer holds the frames of its run; running it again"
@@ -557,6 +561,24 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         wrapped=wrapped,
         keyed={"run": result.artifact_key},
     )
+
+
+def say_cut(where, result) -> None:
+    """Say that what a run read back from the cache hands out ends where its bound cut it - where it was.
+
+    A run cut by the frames a run keeps ('simulation.maxFrames') says so as it
+    runs ('simulation.run_async'); read back from the cache it said nothing,
+    and 'pc qual sim export -t csv' wrote ten frames of twenty-six without a word
+    (review of stage 6, L2). Said wherever its frames are handed out - a
+    trajectory, a picture, a video - once for each.
+    """
+    summary = ((result.result or {}) if result.error is None else {}).get("feed")
+    cut = pc_feeds.cut_of(summary)
+    if cut is not None:
+        pc_logging.warning(
+            "%s: its run was cut at t = %g s by the %d frames a run keeps ('simulation.maxFrames', "
+            "PC_SIMULATION_MAX_FRAMES): what is handed out of it ends there" % (where, cut["time"], cut["frames"])
+        )
 
 
 def fed(result) -> bool:
