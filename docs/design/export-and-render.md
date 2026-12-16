@@ -1398,7 +1398,10 @@ Method names mirror the commands, as the registry says they do:
   loaded is not fetched to be listed, and a typed `<package>:<type>` still reaches it. The subject's layers are
   devel's (review M1): the built-in package's types, the object's package's and - for a named object - the object's
   own section's are listed by name; PartCAD's drawing sheet as `//builtin/draft:<type>`; any other package's as
-  `<package>:<type>`, or reached with `-e`, under the verb it declares the type in. `cam.route` takes `inline`,
+  `<package>:<type>`, or reached with `-e`, under the verb it declares the type in. Of an analysis, what its
+  implementation keeps, and the types PartCAD writes from a result (`vtu`) only for an implementation that says
+  `result: values` - one handing over a coloured model has nothing to write them from, and the run refuses them
+  (found running the tools on the index's CalculiX, which was listed `vtu` and then refused it). `cam.route` takes `inline`,
   which writes each route into a directory PartCAD holds and answers it as `files`, a name and its bytes, in place of
   `filepath`. The MCP server's seven tools are built: each sends its command's method and parameters with the files
   sent back (`inline` on `design.*` and `cam.route`; the record methods never take a path), writes them under a

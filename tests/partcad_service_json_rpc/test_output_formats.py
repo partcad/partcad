@@ -193,8 +193,14 @@ def test_an_object_that_is_not_there_is_refused_rather_than_listed_for(designed)
     assert "sphere" in str(refused.value)
 
 
-def test_an_analysis_lists_what_its_implementation_keeps_and_the_record_s_types(solver, monkeypatch):
+@pytest.mark.parametrize("values", [False, True])
+def test_an_analysis_lists_what_its_implementation_keeps_and_the_record_s_types(solver, monkeypatch, values):
     root, fake = solver
+    if values:
+        package = (root / "partcad.yaml").read_text()
+        (root / "partcad.yaml").write_text(
+            package.replace("    keeps: [inp, case]\n", "    keeps: [inp, case]\n    result: values\n", 1)
+        )
     session = exports._session(root, monkeypatch)
     listed = _by_type(_formats(session, subject="cae", object="bracket", analyses=["fea"]))
 
@@ -202,8 +208,12 @@ def test_an_analysis_lists_what_its_implementation_keeps_and_the_record_s_types(
     for kept in ("inp", "case"):
         entry = listed[("export", kept)]
         assert (entry["package"], entry["reads"], entry["kept"]) == ("//", [], True)
-    # Written by PartCAD from a result, whoever hands one over.
-    assert listed[("export", "vtu")]["package"] is None
+    # Written by PartCAD from a result, for an implementation that says it hands
+    # one over: of one that hands over a coloured model the run refuses it.
+    if values:
+        assert listed[("export", "vtu")]["package"] is None
+    else:
+        assert ("export", "vtu") not in listed
     # The record's pictures, from the built-in package of renders.
     assert listed[("render", "png")]["package"] == "//builtin/render"
     assert fake.runs == []

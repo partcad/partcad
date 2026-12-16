@@ -10689,9 +10689,13 @@ def _cae_formats(ctx, pc, params, listed):
             listed.add(
                 kind, project.name, pc.output.EXPORT, kept if isinstance(kept, dict) else None, reads=[], kept=True
             )
-        for kind in WRITTEN_FROM_RESULT:
-            # Written by PartCAD from the result, for whichever implementation hands one over.
-            listed.add(kind, None, pc.output.EXPORT, {"desc": "Written by PartCAD from the run's result"}, reads=[])
+        if isinstance(declared, dict) and declared.get(pc.output.RESULT_DECLARED_KEY) == pc.output.RESULT_VALUES:
+            # Written by PartCAD from the result, for an implementation that
+            # says it hands one over ('result: values'): of one that hands over
+            # a coloured model there is nothing to write it from, and the run
+            # refuses it - as the index's CalculiX was, listed and then refused.
+            for kind in WRITTEN_FROM_RESULT:
+                listed.add(kind, None, pc.output.EXPORT, {"desc": "Written by PartCAD from the run's result"}, reads=[])
         _record_formats(ctx, pc, pc.output.CAE, shape, scenario.config, project, format_name, analysis, listed)
 
 
