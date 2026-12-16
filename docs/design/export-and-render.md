@@ -1397,7 +1397,8 @@ Method names mirror the commands, as the registry says they do:
   says nothing. The packages listed are the built-in ones and those the context has loaded: a package it has not
   loaded is not fetched to be listed, and a typed `<package>:<type>` still reaches it. The subject's layers are
   devel's (review M1): the built-in package's types, the object's package's and - for a named object - the object's
-  own section's are listed by name; PartCAD's drawing sheet as `//builtin/draft:<type>`; any other package's as
+  own section's are listed by name, and one of theirs that names no script for a built-in type is that type tuned,
+  one entry taking its extension (examples/feature_render listed its tuned `svg` beside the built-in one); PartCAD's drawing sheet as `//builtin/draft:<type>`; any other package's as
   `<package>:<type>`, or reached with `-e`, under the verb it declares the type in. Of an analysis, what its
   implementation keeps, and the types PartCAD writes from a result (`vtu`) only for an implementation that says
   `result: values` - one handing over a coloured model has nothing to write them from, and the run refuses them

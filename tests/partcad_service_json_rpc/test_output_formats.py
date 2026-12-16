@@ -160,6 +160,34 @@ def test_an_object_s_own_types_are_listed_by_name_for_it_and_for_nothing_else(de
     assert ("render", "label") not in package_wide and ("render", "drawing") not in package_wide
 
 
+def test_a_tuning_of_a_built_in_type_is_that_type_once(tmp_path, monkeypatch):
+    """The package's 'render: svg: {prefix, width}' and the object's 'render: png: {extension}' name no script: '-t svg'
+    and '-t png' reach the built-in types, tuned, so each is one entry, which takes the tuning's extension - not a
+    second 'svg' of the package's beside the built-in one, as examples/feature_render was listed."""
+    _built_nothing(monkeypatch)
+    tuned = DESIGN.replace(
+        "render:\n  sheet:\n", "render:\n  svg:\n    prefix: pictures/\n    width: 300\n  sheet:\n", 1
+    )
+    tuned = tuned.replace(
+        "    render:\n      label:\n", "    render:\n      png:\n        extension: shot.png\n      label:\n", 1
+    )
+    assert tuned.count("shot.png") == 1 and tuned.count("width: 300") == 1
+    (tmp_path / "partcad.yaml").write_text(tuned, encoding="utf-8")
+    (tmp_path / "cube.step").write_text("ISO-10303-21; cube", encoding="utf-8")
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "partcad.yaml").write_text(OTHER, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.Context(str(tmp_path))
+
+    answer = _formats(session, object="cube")
+    svgs = [entry for entry in answer["formats"] if (entry["verb"], entry["type"]) == ("render", "svg")]
+    pngs = [entry for entry in answer["formats"] if (entry["verb"], entry["type"]) == ("render", "png")]
+    assert [entry["package"] for entry in svgs] == ["//builtin/render"], svgs
+    assert [(entry["package"], entry["extension"]) for entry in pngs] == [("//builtin/render", "shot.png")], pngs
+
+
 def test_the_drawing_sheet_is_listed_by_its_package_s_name(designed, monkeypatch):
     """'-t //builtin/draft:pdf' writes PartCAD's own sheet whatever the subject declares, so "Save to" lists it."""
     _built_nothing(monkeypatch)

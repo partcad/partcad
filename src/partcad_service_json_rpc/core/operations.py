@@ -10601,6 +10601,30 @@ class _FormatList:
         entry.update(extra)
         self.entries.append(entry)
 
+    def tune(self, name, package, verb, declaration):
+        """Fold a tuning of 'package''s type into its entry: True where there was one to fold it into.
+
+        A layer of the subject's own - its package, the object - that names no
+        script for a type the built-in package implements tunes that type:
+        '-t svg' reaches the one type, tuned, so it is one entry, which takes
+        the tuning's extension, nickname and description where it gives them.
+        Listed apart, "Save to ..." offered two SVGs that are one.
+        """
+        if not isinstance(declaration, dict) or declaration.get("path") or declaration.get("package"):
+            return False
+        for entry in self.entries:
+            if (entry["package"], entry["verb"], entry["name"]) != (package, verb, str(name)):
+                continue
+            nickname, desc = declaration.get(self.pc.output.NICKNAME_KEY), declaration.get("desc")
+            if declaration.get("extension"):
+                entry["extension"] = str(declaration["extension"])
+            if isinstance(nickname, str):
+                entry["nickname"] = nickname
+            if isinstance(desc, str):
+                entry["desc"] = desc
+            return True
+        return False
+
 
 def _loaded_projects(ctx):
     """The packages this context has loaded, by name: what it declares, without loading any more."""
@@ -10623,7 +10647,8 @@ def _section_formats(ctx, pc, section, verb, listed, own=None, by_object=None):
                 base = (named.config_obj.get(section) or {}).get(name) if named is not None else None
                 if isinstance(base, dict):
                     declaration = {**base, **declaration}
-            listed.add(name, own, verb, declaration)
+            if not listed.tune(name, builtin, verb, declaration):
+                listed.add(name, own, verb, declaration)
     if section == pc.output.RENDER:
         # PartCAD's own drawing sheet, reached by its package's name whatever
         # the subject declares ('//builtin/draft:pdf').
@@ -10638,6 +10663,8 @@ def _section_formats(ctx, pc, section, verb, listed, own=None, by_object=None):
         if not isinstance(declared, dict):
             continue
         for name in pc.output.format_names(declared):
+            if project.name == own and listed.tune(name, builtin, verb, declared.get(name)):
+                continue
             listed.add(name, project.name, verb, declared.get(name), own=project.name == own)
 
 
