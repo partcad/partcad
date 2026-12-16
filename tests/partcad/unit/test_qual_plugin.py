@@ -83,6 +83,28 @@ def process(path, request):
 """
 
 
+@pytest.fixture(autouse=True)
+def _runs_of_the_test_s_own(tmp_path, monkeypatch):
+    """The plugins' run directories in the test's own directory, never the user's '~/.partcad' - and nothing else moved.
+
+    Every test here once had a state directory of its own, to keep its run
+    directories out of '~/.partcad'; and with it a Python sandbox of its own,
+    617 MB built for each test and left behind, 8.3 GB a run (review of stage
+    6, L13). The sandbox, and the locks that keep two processes from building
+    it at once, are where every other test has them; the run directories - the
+    only thing these tests left in the state directory, a few KB - are the
+    test's own.
+    """
+    from partcad.qual import plugin
+
+    real = plugin.run_directory
+    monkeypatch.setattr(
+        plugin,
+        "run_directory",
+        lambda ctx, shape, name: os.path.join(str(tmp_path / "qual-runs"), os.path.basename(real(ctx, shape, name))),
+    )
+
+
 @pytest.fixture
 def ctx(tmp_path):
     (tmp_path / "partcad.yaml").write_text(PACKAGE)
@@ -90,8 +112,6 @@ def ctx(tmp_path):
     shutil.copy(BOX, tmp_path / "box.brep")
     config = pc.UserConfig()
     config.cache_bypass = True
-    # A state directory of the test's own, never the user's '~/.partcad'.
-    config.internal_state_dir = str(tmp_path / "state")
     return pc.Context(str(tmp_path), user_config=config)
 
 
@@ -195,7 +215,6 @@ def test_a_plugin_that_reads_a_drawing_is_handed_the_export_and_no_credit_line(t
     shutil.copy(BOX, tmp_path / "box.brep")
     config = pc.UserConfig()
     config.cache_bypass = True
-    config.internal_state_dir = str(tmp_path / "state")
     context = pc.Context(str(tmp_path), user_config=config)
 
     results = _other(context, "box")
@@ -231,7 +250,6 @@ def test_a_link_left_in_place_of_a_run_directory_is_removed_and_not_written_thro
     shutil.copy(BOX, package / "box.brep")
     config = pc.UserConfig()
     config.cache_bypass = True
-    config.internal_state_dir = str(tmp_path / "state")
     context = pc.Context(str(package), user_config=config)
     victim = tmp_path / "victim"
     victim.mkdir()
@@ -267,7 +285,6 @@ def test_d2_a_plugin_that_reads_a_picture_is_handed_it_without_the_credit_line(t
     shutil.copy(BOX, tmp_path / "box.brep")
     config = pc.UserConfig()
     config.cache_bypass = True
-    config.internal_state_dir = str(tmp_path / "state")
     context = pc.Context(str(tmp_path), user_config=config)
 
     results = _other(context, "box")
@@ -322,7 +339,6 @@ def _subject_ctx(tmp_path, monkeypatch):
     shutil.copy(BOX, package / "box.brep")
     config = pc.UserConfig()
     config.cache_bypass = True
-    config.internal_state_dir = str(tmp_path / "state")
     asked = []
 
     async def render_async(self, ctx, format_name, project=None, filepath=None, **kwargs):
