@@ -400,7 +400,9 @@ def stub_run(monkeypatch, result):
     async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.xml")
 
-    async def run(_ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
+    async def run(
+        _ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None, world=None
+    ):
         return result
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
@@ -611,7 +613,9 @@ def test_a_run_asks_for_pictures_and_reports_the_ones_it_got(package, monkeypatc
     async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.xml")
 
-    async def run(_ctx, _impl, directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
+    async def run(
+        _ctx, _impl, directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None, world=None
+    ):
         asked["snapshot"] = snapshot
         name = snapshot["files"]["after"]
         with open(os.path.join(directory, name), "wb") as f:
@@ -748,7 +752,9 @@ def test_a_run_asks_for_a_video_and_reports_the_one_it_got(package, monkeypatch)
     async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.xml")
 
-    async def run(_ctx, _impl, directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
+    async def run(
+        _ctx, _impl, directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None, world=None
+    ):
         asked["video"] = video
         with open(os.path.join(directory, video["file"]), "wb") as f:
             f.write(b"webm")
@@ -776,7 +782,9 @@ def test_a_machine_that_wants_no_video_asks_for_none(package, monkeypatch):
     async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.xml")
 
-    async def run(_ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
+    async def run(
+        _ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None, world=None
+    ):
         asked["video"] = video
         return result_with(10.0, 9.9)
 

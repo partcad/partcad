@@ -672,7 +672,9 @@ def simulated(tmp_path, monkeypatch):
             f.write("scene")
         return path
 
-    async def run(_ctx, _impl, directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
+    async def run(
+        _ctx, _impl, directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None, world=None
+    ):
         runs.append(directory)
         trajectory = os.path.join(directory, "trajectory.csv")
         with open(trajectory, "w") as f:

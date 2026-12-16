@@ -114,11 +114,24 @@ and a package that re-tunes that export for its own scenes still wins.
 ``formatOptions:`` is how the plugin asks for the export -- a physics run wants
 every body free to move, the opposite of what a scene means on its own.
 
+An engine that reads URDF needs no exporter of its own: ``format: urdf`` is
+PartCAD's built-in one, and ``formatOptions: {names_file: true}`` has it write
+``<file>.names.json`` beside the URDF -- which URDF name each PartCAD body and
+joint became, each joint's map back to PartCAD's units, and, since a URDF
+states no starting position, the value each joint starts at (``initial``) and
+where each body starts (``pose``). The MJCF and SDFormat plugins' exporters
+write the same file; PartCAD's ``naming`` and ``kinematics`` read it.
+
 The script runs in a PartCAD sandbox with two globals. ``request`` holds the
 plugin's declared parameters, overridden by the ``params:`` of the declaration
 being run, and then ``scene_file`` (the absolute path of the exported scene),
 ``scene_format``, ``scene_name``, ``subject`` (the full path of the object being
-simulated), ``subject_kind`` and ``simulation`` (the declaration's name).
+simulated), ``subject_kind`` and ``simulation`` (the declaration's name)
+-- and, for a scene that states one, ``world``: its ``gravity`` in m/s^2 and the
+``medium`` it is filled with, a material with its ``density`` and
+``viscosity``. A scene format that writes the world down (MJCF, SDFormat) has it
+in the file too; one that cannot (URDF) has it only here. A ``gravity`` among
+the parameters is the declaration's own, and wins over the scene's.
 ``path`` is a directory the run may write anything into -- a trajectory, a log
 -- which is kept and cached with the result. The script sets ``output``, or
 defines ``process(path, request)`` returning it:

@@ -491,7 +491,9 @@ def stub_run(monkeypatch):
     async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.tf")
 
-    async def run(_ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None):
+    async def run(
+        _ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None, world=None
+    ):
         return {"success": True, "before": {}, "after": {}}
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
@@ -539,6 +541,74 @@ def test_a_scene_that_states_no_world_keeps_the_key_it_had(tmp_path, monkeypatch
 
     (question,) = questions
     assert "world" not in question
+
+
+def handed(monkeypatch):
+    """The world each run's plugin is started with, as it is started.
+
+    Never an answer from the cache: what is under test is what a run is handed,
+    so every run here is one.
+    """
+    worlds = []
+
+    async def nothing_cached(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(simulation.cache_artifacts, "restore_async", nothing_cached)
+
+    async def export(_ctx, _scene, _impl, directory):
+        return os.path.join(directory, "scene.tf")
+
+    async def run(
+        _ctx, _impl, _directory, _scene_file, _declaration, _subject, _kind, snapshot=None, video=None, world=None
+    ):
+        worlds.append(world)
+        return {"success": True, "before": {}, "after": {}}
+
+    monkeypatch.setattr(simulation, "_export_scene_async", export)
+    monkeypatch.setattr(simulation, "_run_plugin_async", run)
+    return worlds
+
+
+def test_the_plugin_is_handed_the_world_its_scene_states(tmp_path, monkeypatch):
+    """Not only the exporter: a format that cannot write a world down - URDF - would lose it."""
+    context, part = simulating(tmp_path, {"medium": "':water'", "gravity": "[0, 0, -1.62]"})
+    worlds = handed(monkeypatch)
+    (entry,) = simulation.of_shape(part)
+
+    asyncio.run(simulation.run_async(context, part, "part", entry))
+
+    assert worlds == [
+        {"gravity": [0.0, 0.0, -1.62], "medium": {"material": "//sim:water", "density": 999.1, "viscosity": 0.001138}}
+    ]
+
+
+def test_a_plugin_whose_scene_states_no_world_is_handed_none(tmp_path, monkeypatch):
+    context, part = simulating(tmp_path, {})
+    worlds = handed(monkeypatch)
+    (entry,) = simulation.of_shape(part)
+
+    asyncio.run(simulation.run_async(context, part, "part", entry))
+
+    assert worlds == [None]
+
+
+def test_the_world_is_in_the_request_only_where_there_is_one(tmp_path):
+    context, part = simulating(tmp_path, {})
+    (entry,) = simulation.of_shape(part)
+    impl = simulation.resolve_plugin(context, part.project_name, entry.simulation)
+    world = {"gravity": [0.0, 0.0, -1.62]}
+
+    request = simulation.plugin_request(impl, entry, "scene.tf", "//sim:block", "part", 300.0, world=world)
+    assert request["world"] == world
+    assert request["scene_file"] == os.path.abspath("scene.tf") and request["timeout"] == 300.0
+
+    assert "world" not in simulation.plugin_request(impl, entry, "scene.tf", "//sim:block", "part", 300.0)
+    # A gravity the declaration states is beside the scene's, not folded into
+    # it: which wins is the plugin's to apply.
+    entry.params = {"gravity": [0.0, 0.0, -9.81]}
+    request = simulation.plugin_request(impl, entry, "scene.tf", "//sim:block", "part", 300.0, world=world)
+    assert request["gravity"] == [0.0, 0.0, -9.81] and request["world"] == world
 
 
 def test_a_run_in_a_medium_nothing_answers_to_fails_saying_so(tmp_path, monkeypatch):

@@ -457,3 +457,137 @@ def test_a_link_with_no_geometry_still_states_what_its_body_does(monkeypatch):
     # And the 'world', which is no body at all, states nothing.
     world = export_urdf.build_link(export_urdf.LinkPlan("world"), dict(state, gazebo=[]))
     assert world.inertial is None
+
+
+#
+# The sidecar: what a simulation that reads URDF needs and the file cannot say
+#
+
+
+def test_a_simulation_s_export_says_each_joint_s_map_and_where_it_starts():
+    """A URDF keeps PartCAD's zero; the sidecar says the start, so it is carried rather than lost."""
+    planned = plan(two_bodies([free("turn", Z, -90, 90, value=30.0)]), names_file=True)
+    base, arm = planned.found
+    (written,) = planned.joints
+    assert planned.reported == {
+        "j": {
+            "path": [written.name],
+            "joint": "j",
+            # From PartCAD's zero, as the file is written: a run converts the
+            # units and adds nothing.
+            "map": kinematics.joint_map(arm.joint, start=False),
+            "initial": [30.0],
+        }
+    }
+    assert planned.reported["j"]["map"]["coordinates"][0]["start"] == 0.0
+    assert not any("starting position" in warning for warning in planned.warnings)
+    # Without the sidecar the start is lost, and said to be, as before.
+    assert any(
+        "'j' at 30 deg" in warning for warning in plan(two_bodies([free("turn", Z, -90, 90, value=30.0)])).warnings
+    )
+
+
+def test_the_sidecar_says_where_each_body_starts_and_where_its_frame_is_in_its_link():
+    planned = plan(two_bodies([free("turn", Z, -90, 90, value=30.0)]), names_file=True)
+    bodies = planned.sidecar_bodies()
+    # Keyed by PartCAD's names: the root body is the assembly's ('rig'), and
+    # its link is named after the one part it is made of ('base').
+    assert set(bodies) == {"rig", "arm"} and bodies["rig"]["path"] == ["base"]
+    poses = link_poses(planned, {planned.joints[0].name: math.radians(30.0)})
+    for link in planned.links:
+        entry = bodies[link.body.name]
+        assert entry["path"] == [link.name]
+        assert entry["parts"] == kinematics.parts_entry(link.body)
+        frame = kinematics._pose_of_data(entry["frame"])
+        # The body is read off its link the way the frame says, at the start
+        # the joint map's 'initial' puts the mechanism at...
+        assert _close_pose(kinematics.compose(poses[link.name], frame), link.body.world)
+        # ...which is where the sidecar says it starts.
+        assert _close_pose(kinematics._pose_of_data(entry["pose"]), link.body.world)
+
+
+def test_a_free_root_s_frame_in_its_link_is_where_the_tree_put_it():
+    """Its link's frame is the tree's origin, so the body's frame is not its link's."""
+    placed = [[100, 0, 0], [0, 0, 1], 90]
+    planned = plan(two_bodies([free("turn", Z, -90, 90)], root_location=placed), names_file=True)
+    base = planned.found[0]
+    entry = planned.sidecar_bodies()[base.name]
+    assert _close_pose(kinematics._pose_of_data(entry["frame"]), base.world)
+    assert _close_pose(kinematics._pose_of_data(entry["pose"]), base.world)
+
+
+def test_a_floating_joint_is_reported_by_its_map_and_starts_where_its_body_does():
+    steps = [free("move", X), free("move", Y), free("move", Z, value=100), free("turn", X), free("turn", Y)]
+    steps.append(free("turn", Z))
+    planned = plan(two_bodies(steps), names_file=True)
+    base, arm = planned.found
+    entry = planned.reported["j"]
+    assert entry["map"] == kinematics.joint_map(arm.joint)
+    assert entry["map"]["parent"] == base.name
+    # A free body starts where its body is, which the file holds at its zero.
+    assert "initial" not in entry
+    pose = kinematics._pose_of_data(planned.sidecar_bodies()["arm"]["pose"])
+    assert _close_pose(pose, arm.world)
+    assert pose[1][2] == pytest.approx(arm.world[1][2]) and not _close_pose(pose, base.world)
+
+
+def test_a_planar_joint_starts_each_of_its_three_coordinates():
+    steps = [free("move", X, value=50.0), free("move", Y, value=100.0), free("turn", Z, value=30.0)]
+    planned = plan(two_bodies(steps), names_file=True)
+    entry = planned.reported["j"]
+    assert entry["initial"] == [50.0, 100.0, 30.0]
+    assert [coordinate["parameter"] for coordinate in entry["map"]["coordinates"]] == list(
+        planned.found[1].joint.parameter_names()
+    )
+
+
+def test_a_chain_reports_each_of_its_joints_as_a_freedom_of_the_one_it_was_written_for():
+    steps = [free("turn", X, value=10.0), free("turn", Y, value=-20.0), free("turn", Z, value=5.0)]
+    planned = plan(two_bodies(steps), composites="massless", names_file=True)
+    arm = planned.found[1]
+    names = arm.joint.parameter_names()
+    assert sorted(planned.reported) == sorted("j." + name for name in names)
+    written = [joint.name for joint in planned.joints]
+    for index, name in enumerate(names):
+        entry = planned.reported["j." + name]
+        assert entry["joint"] == "j" and entry["path"][0] in written
+        assert entry["map"] == kinematics.joint_map(arm.joint, [index], start=False)
+        assert entry["initial"] == [arm.joint.freedoms[index].value]
+
+
+def test_a_scene_s_free_bodies_are_no_joints_and_its_world_is_no_body():
+    tree = {
+        "name": "pkg:room",
+        "label": "room",
+        "kind": "scene",
+        "assembly": [
+            {"name": "pkg:table", "label": "table", "kind": "part", "fixed": True, "brep": b"t"},
+            {
+                "name": "pkg:block",
+                "label": "block",
+                "kind": "part",
+                "brep": b"b",
+                "location": [[0, 0, 50], [0, 0, 1], 0],
+            },
+        ],
+    }
+    planned = plan(tree, names_file=True)
+    assert planned.reported == {}
+    bodies = planned.sidecar_bodies()
+    assert set(bodies) == {"table", "block"}
+    assert _close_pose(kinematics._pose_of_data(bodies["block"]["pose"]), ((1.0, 0, 0, 0), (0, 0, 50.0)))
+    assert _close_pose(kinematics._pose_of_data(bodies["block"]["frame"]), kinematics.IDENTITY)
+
+
+def test_the_sidecar_says_what_each_body_displaces_where_it_is_known():
+    """What a fluid's lift is worked out from: a URDF has nowhere to say it."""
+    properties = {
+        "pkg:base": {"physics": {"mass": 0.0216, "volume": 8000.0, "centerOfVolume": [0.0, 0.0, 10.0]}},
+        "pkg:arm": {"physics": {"mass": 0.0216}},
+    }
+    tree = two_bodies([free("turn", Z, -90, 90)])
+    planned = export_urdf.Planner(kinematics.bodies(tree, properties), {"names_file": True}).plan()
+    bodies = planned.sidecar_bodies()
+    assert bodies["rig"]["displacement"] == {"volume": 8000.0, "centerOfVolume": [0.0, 0.0, 10.0]}
+    # Where a part's volume is not known, neither is what its body displaces.
+    assert "displacement" not in bodies["arm"]
