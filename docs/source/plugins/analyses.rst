@@ -98,6 +98,21 @@ not a problem: return it as ``notes``, a list of sentences PartCAD logs as
 ``WARNING``, so a summary there reads as something to fix on every run that
 passed.
 
+**The numbers themselves are data.** Return them as ``measurements``, a map
+from a name to a number (or a list of numbers), under the names PartCAD gives
+each analysis and in its units -- ``peak_von_mises`` in MPa, ``frequencies`` in
+Hz, ``peak_temperature`` and ``min_temperature`` in degrees Celsius, and the rest
+of ``partcad.cae.MEASUREMENTS``. They are what a scenario's ``validation:``
+reads, and what every client shows: the editor's Analysis tab draws them above
+the model, for as long as the model is on screen, as *Key: value unit* -- a pair
+as one range (*Temperature: 21 – 85.3 °C*), a list as its values (*Natural
+frequencies: 813.3, 1650 Hz*) -- and ``pc cae --json`` prints the same rows
+(``results``, worked out by ``partcad.cae.results``). A number of the
+implementation's own is shown too, under its name in words, and with the unit
+given for it in ``units``, a map from the name to the unit
+(``{"heat_input": "W"}``). PartCAD's names keep PartCAD's units whatever
+``units`` says.
+
 **It declares its parameters**, on its file type, as a default each
 (``mesh_size: 0.05``) or in the long form under ``parameters:``, with a type,
 bounds, allowed values and a description. ``pc cae params`` and ``pc cae info``

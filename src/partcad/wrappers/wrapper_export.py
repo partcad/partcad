@@ -495,6 +495,10 @@ def process(script, path, request):
     # nothing worth reporting arrived at -- and is logged as INFO where
     # 'warnings' is logged as WARNING (see 'output.report_messages').
     #
+    # 'units' is a 'cae:' implementation's, beside 'measurements': the unit of
+    # each measurement of its own, which PartCAD shows beside the number (see
+    # 'partcad.cae.UNITS_KEY').
+    #
     # 'printability' is a printer's route's, asked for by name: where the
     # print hangs over air, spans a gap or is thinner than a line, with the
     # regions as shapes (see 'Shape.printability_async').
@@ -504,6 +508,7 @@ def process(script, path, request):
         "unsupported",
         "findings",
         "measurements",
+        "units",
         "stats",
         "viewport",
         "product",

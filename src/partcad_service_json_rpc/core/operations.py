@@ -5650,8 +5650,10 @@ def cae_analyze(session, params):
     --json`` prints. One scenario's failure is that entry's and does not stop
     the next: somebody fixing one wants to know about the others now.
 
-    Each entry carries what its implementation ``measurements`` and, where the
-    scenario states a ``validation:``, what that made of them (see
+    Each entry carries what its implementation ``measurements`` -- and, as
+    ``results``, the rows a client shows them in: a label and a value, a range
+    or a list of values, in a unit (see ``partcad.cae.results``) -- and, where
+    the scenario states a ``validation:``, what that made of them (see
     ``partcad.cae.validate``) -- a validation that does not hold is listed among
     the findings too -- and ``ok``, the scenario's verdict by the rule
     ``pc qual test`` judges it by (``partcad.cae.judge``). The answer's ``ok`` is
@@ -5806,6 +5808,7 @@ def cae_analyze(session, params):
             "filepath",
             "extension",
             "measurements",
+            "results",
             "validation",
             "boundary",
             "content",
@@ -5925,6 +5928,8 @@ async def _cae_scenario_async(ctx, pc, shape, path, analysis, scenario, params, 
         "extension": None,
         "findings": [],
         "measurements": {},
+        # What was measured as the rows a client shows it in (see 'partcad.cae.results').
+        "results": [],
         "validation": None,
         "boundary": [],
         "error": None,

@@ -2302,9 +2302,10 @@ a {
  * tab's list (see below, where the Simulation tab's is too), and the selected
  * one beside it under the Simulation tab's toolbar - the Draft tab's
  * '.render-header', with nothing of its own - and what the scenario says it is.
- * Under those, the model takes what is left, and the findings the bottom fifth;
- * they are not there at all when the analysis found nothing - a pass should
- * hand the model the whole pane rather than a strip of white space saying
+ * Under those, what the run worked out ('Key: value unit', 'caeResults.ts') in
+ * a band of its own height, the model in what is left, and the findings in the
+ * bottom fifth; neither band is there at all when it has nothing to say - a pass
+ * should hand the model the whole pane rather than a strip of white space saying
  * "none".
  */
 .cae-main {
@@ -2317,18 +2318,58 @@ a {
 
 .cae-body {
     position: relative;
+    display: flex;
     flex: 1 1 auto;
+    flex-direction: column;
     min-height: 0;
 }
 
 .cae-model {
     position: relative;
+    flex: 1 1 auto;
     width: 100%;
-    /* Height is set by the pane itself: the whole of it, or all but the findings
-       band. A percentage rather than a flex ratio because the 20% is a promise
-       about the pane and not about whatever the findings happen to fill. */
-    height: 100%;
+    /* What the results band and the findings band leave: the findings' basis is
+       a fifth of the pane, a promise about the pane and not about whatever the
+       findings happen to fill (see 'showFindings'). */
+    min-height: 0;
     overflow: hidden;
+}
+
+/* What the run worked out: 'Key: value unit', a row per number, wrapped into as
+   few lines as the pane's width allows, above the model they explain. */
+.cae-results {
+    flex: none;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.cae-results[hidden] {
+    display: none;
+}
+
+.cae-results-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.75rem;
+    margin: 0;
+}
+
+.cae-result {
+    display: flex;
+    gap: 0.4em;
+    align-items: baseline;
+    min-width: 0;
+}
+
+.cae-result-label {
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-result-value {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
 }
 
 /* The two model viewers both fill the band and never scroll: the picture is
@@ -2380,6 +2421,7 @@ a {
 }
 
 .cae-findings {
+    min-height: 0;
     overflow: auto;
     border-top: 1px solid var(--vscode-panel-border, transparent);
     padding: 0.4rem 1rem 0.6rem 1rem;

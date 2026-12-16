@@ -1,0 +1,131 @@
+//
+// PartCAD, 2026
+//
+// Licensed under Apache License, Version 2.0.
+//
+// What an analysis worked out, as the band above its model: 'Key: value unit'.
+//
+// A run's numbers are what the analysis was asked for - the peak stress, the
+// natural frequencies, the temperature the part runs at - and they stay on
+// screen for as long as its model does, beside the colours they explain. They
+// arrive as data ('partcad.cae.results'): a label, and a value, a range or a list
+// of values, in a unit. So they are drawn here as the answer rather than as the
+// sentence an implementation wrote for the log, which PartCAD still logs, as INFO,
+// and which this tab does not show.
+//
+// A daemon older than the rows sends the measurements alone, by name; those are
+// shown by name, without a unit, rather than not at all.
+//
+// Free of three.js, so that it is tested outside a browser; 'cae.ts' puts it on
+// screen.
+//
+
+import { CaeData, CaeResultRow } from './messages';
+
+/** The superscript digits, in order. */
+const SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+
+/**
+ * A number as the band says it: four significant figures, as 'pc cae' says one,
+ * in plain digits between a thousandth and a million and as a power of ten
+ * outside them ('1.551×10⁻⁶'), which is where flow rates in m^3/s and Reynolds
+ * numbers live.
+ */
+export function formatNumber(value: number): string {
+    if (!Number.isFinite(value)) {
+        return String(value);
+    }
+    if (value === 0) {
+        return '0';
+    }
+    const size = Math.abs(value);
+    if (size >= 1e-3 && size < 1e6) {
+        return String(Number(value.toPrecision(4)));
+    }
+    const [mantissa, exponent] = value.toExponential(3).split('e');
+    const power = String(Number(exponent))
+        .split('')
+        .map((character) => (character === '-' ? '⁻' : (SUPERSCRIPT_DIGITS[Number(character)] ?? character)))
+        .join('');
+    return `${String(Number(mantissa))}×10${power}`;
+}
+
+/** A unit as it is read: 'C' as '°C', 'm^3/s' as 'm³/s', 'W/(m^2*K)' as 'W/(m²·K)'. */
+export function displayUnit(unit: string): string {
+    if (unit === 'C' || unit === 'F') {
+        return `°${unit}`;
+    }
+    return unit.replace(/\^2/g, '²').replace(/\^3/g, '³').replace(/\*/g, '·');
+}
+
+/** What a row says after its label: the value, the range or the values, then the unit. */
+export function resultValue(row: CaeResultRow): string {
+    let said: string;
+    if (row.range !== undefined) {
+        said = `${formatNumber(row.range[0])} – ${formatNumber(row.range[1])}`;
+    } else if (row.values !== undefined) {
+        said = row.values.map(formatNumber).join(', ');
+    } else if (typeof row.value === 'number') {
+        said = formatNumber(row.value);
+    } else if (typeof row.value === 'string') {
+        said = row.value;
+    } else {
+        said = JSON.stringify(row.value) ?? '';
+    }
+    const unit = row.unit ? displayUnit(row.unit) : '';
+    return unit ? `${said} ${unit}` : said;
+}
+
+/** A measurement's name in words, for a daemon too old to say what it is called. */
+function inWords(name: string): string {
+    const text = name
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/[_-]+/g, ' ')
+        .trim()
+        .toLowerCase();
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : name;
+}
+
+/** The rows a run is shown with: PartCAD's, or - from a daemon older than them - each measurement by name. */
+export function rowsOf(data: CaeData): CaeResultRow[] {
+    if (data.results !== undefined) {
+        return data.results;
+    }
+    return Object.entries(data.measurements ?? {}).map(([name, value]) => {
+        const numbers = Array.isArray(value) && value.length > 0 && value.every((each) => typeof each === 'number');
+        return numbers
+            ? { name, label: inWords(name), unit: '', of: [name], values: value as number[] }
+            : { name, label: inWords(name), unit: '', of: [name], value };
+    });
+}
+
+/**
+ * Draw 'rows' into 'band' - a definition list, a term and its value per row, the
+ * tooltip saying what it is - and show the band only when there is a row to show.
+ */
+export function drawResults(band: HTMLElement, rows: CaeResultRow[]): void {
+    band.textContent = '';
+    band.hidden = rows.length === 0;
+    if (rows.length === 0) {
+        return;
+    }
+    const list = document.createElement('dl');
+    list.className = 'cae-results-list';
+    for (const row of rows) {
+        const item = document.createElement('div');
+        item.className = 'cae-result';
+        item.dataset.name = row.name;
+        if (row.desc) {
+            item.title = row.desc;
+        }
+        const term = document.createElement('dt');
+        term.className = 'cae-result-label';
+        term.textContent = `${row.label}:`;
+        const value = document.createElement('dd');
+        value.className = 'cae-result-value';
+        value.textContent = resultValue(row);
+        item.append(term, value);
+        list.appendChild(item);
+    }
+    band.appendChild(list);
+}

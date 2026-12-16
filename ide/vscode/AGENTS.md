@@ -540,7 +540,12 @@ says `sheet: true`, while its PDF, SVG and PNG are the dimensioned sheet -- the 
 `analysis.ts` imports no three.js and draws through a `CaeResultView`, which `cae.ts` (`CaeResult`)
 implements -- the split is what lets `viewerAnalysis.test.ts` run the list in the extension host. The model is
 drawn by its extension, because the format is the
-implementation's choice: a mesh gets an orbit camera, a picture pans and zooms. An analysis is added on both
+implementation's choice: a mesh gets an orbit camera, a picture pans and zooms. **What a run worked out is drawn
+above the model as data, for as long as the model is on screen** (`caeResults.ts`, three.js-free and tested in
+`viewerCaeResults.test.ts`): *Key: value unit* from the `results` rows PartCAD works out of the implementation's
+`measurements` (`partcad.cae.results`), never from the sentence the implementation logs (`notes`, `INFO`), which is
+for the log and not shown here. A label, a unit and which pair is a range are PartCAD's to say, so that every
+client says them alike; this side only formats a number and writes a unit as on paper (`°C`, `m³/s`). An analysis is added on both
 sides of the panel at once -- the renderer's `TAB_GROUPS` (which `ANALYSIS_TABS` is read from) and
 `ANALYSIS_LABELS`, and the host's `TAB_COMMANDS`, `ANALYSIS_TABS` and the pane in its HTML
 (`src/viewer/PartcadViewer.ts`) -- and `viewerHostFilter.test.ts` fails for a renderer tab the host does not
