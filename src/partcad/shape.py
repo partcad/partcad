@@ -370,6 +370,16 @@ def _megabytes(size) -> str:
     return "%.1f MB" % (float(size) / (1024 * 1024))
 
 
+def _size(size) -> str:
+    """'size' bytes in the unit that keeps it short and true: '512 bytes', '7.6 KB', '60.0 MB'."""
+    size = int(size)
+    if size < 1024:
+        return "%d bytes" % size
+    for shift, unit in ((30, "GB"), (20, "MB"), (10, "KB")):
+        if size >= 1 << shift:
+            return "%.1f %s" % (size / (1 << shift), unit)
+
+
 def _storable_answer(result: dict):
     """A route's answer as the artifact cache keeps it -- JSON, its geometry encoded -- or None if it cannot be.
 
@@ -4750,11 +4760,11 @@ class Shape(ShapeConfiguration):
             size, limit = omitted.get("bytes"), omitted.get("limit")
             return "omitted", (
                 "its result is %s, more than the %s a result may be - the 'resultMaxSize' setting "
-                "(PC_RESULT_MAX_SIZE) says how much - so it was not kept, and there is no model of it to hand back; "
-                "the findings and the files it kept are"
+                "(PC_RESULT_MAX_SIZE) says how much - so it was not kept; the findings and the files it kept are "
+                "the run's answer"
                 % (
-                    _megabytes(size) if isinstance(size, int) else "larger",
-                    _megabytes(limit) if isinstance(limit, int) else "most",
+                    _size(size) if isinstance(size, int) else "larger",
+                    _size(limit) if isinstance(limit, int) else "most",
                 )
             )
         with records.staging("partcad-result-") as directory:

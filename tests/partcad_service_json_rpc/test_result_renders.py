@@ -371,6 +371,35 @@ def test_a_vtu_past_what_a_drawing_may_write_is_refused_naming_the_setting(value
                in s and "'drawMaxSize' setting (PC_DRAW_MAX_SIZE)" in s for s in said), said  # fmt: skip
 
 
+def test_a_result_over_result_max_size_costs_no_run_and_says_why_there_is_no_model_once(valued, caplog, monkeypatch):
+    """Review K2: a result over the limit was refused after the solve - no model, no record, nothing cached - and
+    every render solved again and failed again."""
+    session, fake, _renders = valued
+    fake.findings = [{"severity": "warning", "message": "The part yields"}]
+    monkeypatch.setattr(session.partcad_ctx.user_config, "result_max_size", 1024, raising=False)
+    with caplog.at_level(logging.WARNING):
+        answer = _analyze(session)
+    (run,) = answer["analyses"]
+    assert run["findings"] and fake.runs == 1
+    said = [r.getMessage() for r in caplog.records if "has no model to hand back" in r.getMessage()]
+    assert len(said) == 1
+    assert "more than the 1.0 KB a result may be" in said[0]
+    assert "the 'resultMaxSize' setting (PC_RESULT_MAX_SIZE)" in said[0]
+    assert said[0].endswith("the findings and the files it kept are the run's answer")
+    # Cached as the answer it is: asked again, nothing runs, and it is said again, once.
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        again = _analyze(session)
+    assert fake.runs == 1 and again["analyses"][0]["findings"]
+    assert len([r for r in caplog.records if "has no model to hand back" in r.getMessage()]) == 1
+    # A picture of it is refused, naming the setting, and solves nothing again.
+    caplog.clear()
+    with caplog.at_level(logging.ERROR):
+        drawn = _render(session, format="png", scenario="loaded", credit=False)
+    assert drawn["exports"] == [] and drawn["failed"]
+    assert "resultMaxSize" in caplog.text and fake.runs == 1
+
+
 def test_a_vtu_over_the_budget_once_written_is_refused_by_the_size_it_is(valued, monkeypatch):
     """Judged on an estimate of 150.2 KB where the file was 809,388 bytes: the file written is what is judged."""
     session, _fake, _renders = valued
