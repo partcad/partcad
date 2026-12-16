@@ -785,14 +785,35 @@ def open_back(path):
     directory PartCAD made and a file of the user's as they keep it ('read_back'):
     an importer asking what a file is before it copies it, among them. A file in
     a directory held that is not a regular file reached through no link raises
-    FileNotFoundError, as a file that is not there does.
+    FileNotFoundError, as a file that is not there does. Anywhere else a link is
+    followed - the user's to make - and what it reaches has to be a regular file
+    too (review N14): a named pipe at the name was waited on for good, here and
+    by whatever asked, where the directory held refused it at once.
     """
     if holder(path)[0] is not None:
         handle = open_written(path)
         if handle is None:
             raise FileNotFoundError(errno.ENOENT, "%s is not a regular file reached through no link" % path)
         return handle
-    return open(path, "rb")
+    return _open_regular(path)
+
+
+def _open_regular(path):
+    """'path' opened to read in binary, following a link, refused with FileNotFoundError unless it is a regular file.
+
+    Opened without waiting - a named pipe opened to read waits for a writer,
+    forever if none comes - and asked what it is before anything is read.
+    """
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise FileNotFoundError(errno.ENOENT, "%s is not a regular file" % path)
+        if hasattr(os, "set_blocking"):
+            os.set_blocking(fd, True)
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 def read_back(path):
@@ -805,7 +826,7 @@ def read_back(path):
     if holder(path)[0] is not None:
         return read_written(path)
     try:
-        with open(path, "rb") as f:
+        with _open_regular(path) as f:
             return f.read()
     except OSError:
         return None
