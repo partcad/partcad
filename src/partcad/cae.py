@@ -1919,23 +1919,49 @@ SCALE_TO_ALLOWABLE = "scale_to_allowable"
 # The packages already told that they still pass it, so that each is told once.
 _TOLD_SCALE = set()
 
+# Where a run's answer says the range the model PartCAD coloured from its result
+# is drawn over: "allowable" where the run asked for it, None otherwise.
+MODEL_RANGE_KEY = "model_range"
+
+
+def writes_result(impl) -> bool:
+    """Whether an analysis's implementation says it hands back its result as values ('result: values').
+
+    Its package's own word ('output.RESULT_DECLARED_KEY'): such an
+    implementation writes the record PartCAD colours, and the range a picture of
+    it is drawn over is the picture's, so 'scale_to_allowable' is taken out of
+    its request ('take_scale_to_allowable'). One that does not say it draws its
+    own model and is asked as it always was, the parameter and all - which is
+    every package published before records held values.
+    """
+    from . import output
+
+    return impl._declared(output.RESULT_DECLARED_KEY) == output.RESULT_VALUES  # pylint: disable=protected-access
+
+
+def asks_scale_to_allowable(request: dict) -> bool:
+    """Whether 'request' asks for its model up to the allowable: 'scale_to_allowable' true, as a flag or as text."""
+    value = request.get(SCALE_TO_ALLOWABLE)
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
+
 
 def take_scale_to_allowable(request: dict, package: str, implementation: str) -> bool:
     """Take 'scale_to_allowable' out of a solver's request, saying so once per package: whether it asked for it.
 
-    It made the range of a picture part of a run's key - the same run asked
-    again with the other scale ran again - and is the picture's to say now:
-    'pc cae render --range allowable', or 'range: allowable' on a render type.
-    A package that still passes it is told once, and its default model is
-    drawn up to the allowable, as it asked.
+    Asked only for an implementation that hands back its result as values
+    ('writes_result'): there it made the range of a picture part of a run's
+    key - the same run asked again with the other scale ran again - and it is
+    the picture's to say: 'pc cae render --range allowable', or 'range:
+    allowable' on a render type. A package that still passes it is told once,
+    and its default model is drawn up to the allowable, as it asked - by 'pc
+    cae fea' and by 'pc cae render' alike ('model_range' in the run's answer).
     """
     if SCALE_TO_ALLOWABLE not in request:
         return False
-    value = request.pop(SCALE_TO_ALLOWABLE)
-    if isinstance(value, str):
-        asked = value.strip().lower() in ("1", "true", "yes", "on")
-    else:
-        asked = bool(value)
+    asked = asks_scale_to_allowable(request)
+    request.pop(SCALE_TO_ALLOWABLE)
     if package not in _TOLD_SCALE:
         from . import logging as pc_logging
 

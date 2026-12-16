@@ -1187,12 +1187,29 @@ vector is coloured by its magnitude and a tensor by its von Mises equivalent.
   result.default("von_mises")
   kept.write()
 
-``scale_to_allowable``, which four solver packages took to colour their own
-model up to the allowable stress, is no parameter of a solver any more: the
+An implementation that hands over its result this way says so on its file
+type, with ``result: values``; one that does not say it hands back a model it
+drew itself, as every implementation written before results did:
+
+.. code-block:: yaml
+
+  cae:
+    fea:
+      path: solve_fea.py
+      extension: glb
+      result: values           # writes 'result.glb'; PartCAD colours it
+
+``result:`` is PartCAD's, as ``keeps:`` is: no parameter of the script and in no
+key of a run. What it changes is ``scale_to_allowable``, which four solver
+packages took to colour their own model up to the allowable stress. For an
+implementation that says ``result: values`` it is no parameter any more: the
 range a picture is drawn over is the picture's (``range: allowable``, ``pc cae
 render --range allowable``), and in no key of a run. PartCAD takes it out of the
-request of a package that still passes it, says so once per package, and draws
-the model that package hands back up to the allowable, as it asked.
+request, says so once per package, and draws that run's model up to the
+allowable, as it asked -- ``pc cae fea`` the model it hands back, and ``pc cae
+render`` with the same ``-I`` its picture, unless ``--range`` asks for another.
+An implementation that does not say ``result: values`` is handed it as it always
+was, which is what it draws its own model by.
 
 .. _cae-keeps:
 

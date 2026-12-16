@@ -365,7 +365,15 @@ field of several steps plays them on one scale, of every step, and one step turn
 writes every field at every step as an ASCII VTK grid where the solver keeps no `vtu` of its own. A record with a
 coloured model and no result is drawn as stage 4 drew it. `scale_to_allowable` is taken out of the request before
 the key is worked out, said once per package, and a package that still passes it gets its default model up to the
-allowable (and a key of its own for that, `model_range`).
+allowable (and a key of its own for that, `model_range`) - **only for an implementation that says it hands back its
+result as values**, `result: values` on its `cae:` file type (`output.RESULT_DECLARED_KEY`, read from the implementing
+package's own declaration as `keeps:` and `reads:` are, by `cae.writes_result`; the six solver packages say it). The
+review of stage 6 found it taken out of every request (Y5): CalculiX at 9a137ad, which colours its own model by
+the parameter, coloured 0..58 MPa instead of the 0..157 it was asked for. One that does not say it is handed the
+parameter as it always was, and its key is the one it had. The run's answer says the range it asked for
+(`cae.MODEL_RANGE_KEY`), and `pc cae render` draws a result over it unless `--range` says otherwise
+(`operations._result_asked`, which also gives a render type's own `range:` - read by a video's renderer, which reads
+the type's parameters, and not by the picture coloured in the daemon until then - to the picture as to the video).
 
 What this cost, said plainly (the review of part A found it said otherwise): **every analysis's and every
 simulation's cache key moved once**, with this stage. Nothing the user writes went into a key - `keeps:` is in none,

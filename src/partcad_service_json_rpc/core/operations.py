@@ -7536,7 +7536,8 @@ def cae_render(session, params):
                     # 'glb'), or handed to the renderer to colour frame by frame
                     # (a video). A record that holds a coloured model only is
                     # drawn as that model is.
-                    drawn = _result_drawn(pc, record, used, impl, directory, where, budget, section is not None)
+                    asked = _result_asked(pc, used, impl, entry)
+                    drawn = _result_drawn(pc, record, asked, impl, directory, where, budget, section is not None)
                     if drawn is False:
                         failed.append(where)
                         continue
@@ -7598,7 +7599,7 @@ def cae_render(session, params):
                 stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
                 out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
                 out = os.path.join(directory, "render." + out_ext)
-                request = dict(used)
+                request = dict(asked)
                 request["legend_rows"] = result_legend(
                     pc,
                     ctx,
@@ -7639,6 +7640,26 @@ def cae_render(session, params):
         "exports": exports,
         "failed": failed,
     }
+
+
+def _result_asked(pc, used, impl, entry) -> dict:
+    """What a result is drawn by: the options 'used', and the field, range, deformation and step each from the first
+    of the command line, the render type's own parameters, and - for the range - the run.
+
+    One answer for the picture coloured here and the video the renderer
+    colours, so that the two draw the same: a range a render type declares
+    reached the video's renderer and not a picture. And a run that asked for
+    its model up to the allowable ('scale_to_allowable', 'pc cae fea -I ...')
+    is drawn up to it by 'pc cae render' too, unless '--range' says otherwise
+    ('cae.MODEL_RANGE_KEY').
+    """
+    asked = dict(used)
+    for key in RESULT_OPTIONS:
+        if asked.get(key) is None and impl.parameters.get(key) is not None:
+            asked[key] = impl.parameters[key]
+    if asked.get("range") is None and entry.get(pc.cae.MODEL_RANGE_KEY) == "allowable":
+        asked["range"] = "allowable"
+    return asked
 
 
 def _result_drawn(pc, record, used, impl, directory, where, budget, cut):

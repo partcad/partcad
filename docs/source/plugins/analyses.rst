@@ -134,12 +134,19 @@ again for whatever field, range (``allowable``: up to the limit), step and
 deformation is asked, with a legend whose colour bar carries the numbers and the
 unit and marks the limit, and whose material row is the limit's own numbers. A
 value that is not a finite number is refused by the writer, naming the field and
-where: a package leaves such a field out, and says so. ``scale_to_allowable`` is
-no parameter of a solver -- the range is the picture's -- and PartCAD takes it out
-of the request of a package that still passes it, saying so once. A package
-from before results, which writes a coloured binary glTF (``COLOR_0`` per point,
-from ``cae_support.write_glb``), goes on working: its model is drawn as it is,
-with a colour bar with no numbers. How the package's results are drawn is a
+where: a package leaves such a field out, and says so. Whether a limit held is
+worked out from its peak, its threshold and its ``bound`` (``"lower"`` for a
+floor), never taken from the package: a ``held=`` that disagrees with those is
+refused, and so is a peak under the highest value of the field it is on.
+
+The file type says it hands over its result this way -- ``result: values`` beside
+``path:`` -- and for such a type ``scale_to_allowable`` is no parameter of the
+solver: the range is the picture's, and PartCAD takes it out of the request of a
+package that still passes it, saying so once. A package from before results,
+which writes a coloured binary glTF (``COLOR_0`` per point, from
+``cae_support.write_glb``) and says no ``result:``, goes on working as it did: it
+is handed ``scale_to_allowable`` as it always was, and its model is drawn as it
+is, with a colour bar with no numbers. How the package's results are drawn is a
 ``render:`` under its implementation, or a ``cae: render:`` of the package (see
 :ref:`how a run's result is drawn <record-render-config>`); neither is handed to
 the script, and neither is in the key of a run.

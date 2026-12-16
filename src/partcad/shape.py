@@ -4643,8 +4643,16 @@ class Shape(ShapeConfiguration):
                     # wrote; this says where it goes, which is what a solver needs.
                     request["boundary"] = boundary
                     # The range a picture is drawn over is the picture's, not the
-                    # run's: no parameter of a solver, and in no key of a run.
-                    allowable = pc_cae.take_scale_to_allowable(request, options_project.name, format_name)
+                    # run's - for an implementation that hands back its result
+                    # as values ('result: values'): no parameter of it, and in
+                    # no key of a run. One that does not say so draws its own
+                    # model and is asked as it always was, 'scale_to_allowable'
+                    # and all; and a result it writes all the same is drawn as
+                    # it asked, up to the allowable or not.
+                    if pc_cae.writes_result(impl):
+                        allowable = pc_cae.take_scale_to_allowable(request, options_project.name, format_name)
+                    else:
+                        allowable = pc_cae.asks_scale_to_allowable(request)
 
                     # The same question asked again is a read: the model goes back
                     # where this run would have written it, and the findings come
@@ -4661,8 +4669,14 @@ class Shape(ShapeConfiguration):
                             request,
                             "%s:%s" % (options_project.name, format_name),
                             # A package that still asks for its default model up
-                            # to the allowable gets one, and another without.
-                            extra=dict(meshed or {}, model_range="allowable") if allowable else meshed,
+                            # to the allowable gets one, and another without (the
+                            # parameter is in the request of one that did not
+                            # say it writes a result, and in its key already).
+                            extra=(
+                                dict(meshed or {}, model_range="allowable")
+                                if allowable and pc_cae.SCALE_TO_ALLOWABLE not in request
+                                else meshed
+                            ),
                             ctx=ctx,
                         )
                     # The run's record: what the implementation keeps of what
@@ -4843,6 +4857,10 @@ class Shape(ShapeConfiguration):
             # What it said beside them, already logged: the summary of the
             # numbers, for a client that shows the run rather than the log.
             "notes": output.messages(result, output.NOTES_KEY),
+            # The range the run asked its model to be drawn over, where it
+            # asked ('scale_to_allowable'): 'pc cae render' draws a result of
+            # it over the same, unless it is asked for another.
+            pc_cae.MODEL_RANGE_KEY: "allowable" if allowable else None,
             # What the run kept for an export, by type, and where its record is
             # on this machine - which is the daemon's to read, and is taken out
             # of what a client is answered with (see 'records.KEY').

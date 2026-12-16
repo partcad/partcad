@@ -74,7 +74,12 @@
           "then": {
             "properties": {
               "render": { "$ref": "#/definitions/record-output-section" },
-              "export": { "$ref": "#/definitions/record-output-section" }
+              "export": { "$ref": "#/definitions/record-output-section" },
+              "result": {
+                "type": "string",
+                "enum": ["values"],
+                "description": "What the implementation hands back: 'values' says it writes its result as values into its run's record ('result.glb': the surface, its fields per step or mode, its limits) and leaves the model to PartCAD to colour, over the range a picture asks for ('pc cae render --range'). Unsaid, it hands back a model it drew itself, and is asked as it always was, 'scale_to_allowable' among its parameters. The implementing package's word, read from its own declaration; never handed to the implementation"
+              }
             }
           }
         }

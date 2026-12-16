@@ -63,10 +63,15 @@ def cube_result(kept, threshold=250.0, peak=100.0, modes=False):
     return result
 
 
+# What a package that has moved says of its implementation ('result: values'): it hands over its result as values.
+DECLARED = "    nickname: Fixture solver\n"
+
+
 @pytest.fixture
 def valued(solver, monkeypatch):
-    """The fixture solver, writing its result as values into its record and no model of its own."""
+    """The fixture solver, writing its result as values into its record and no model of its own - and saying so."""
     session, fake, renders = solver
+    _reread(session, monkeypatch, lambda d: d.replace(DECLARED, DECLARED + "    result: values\n"))
     fake.result = cube_result
     original = fake.run
 
@@ -682,3 +687,75 @@ def test_a_limit_that_contradicts_itself_is_a_warning_row_and_is_never_drawn_as_
     assert not any(text.startswith(("Material held", "Held:")) for text, _role in rows)
     # Nothing on the bar is marked as a limit that held.
     assert "limit" not in answers[0]["request"]["scale"]
+
+
+# --- 'scale_to_allowable' of a package that has not moved, and of one that has (review Y5) ---------
+
+
+def test_a_package_that_has_not_moved_is_asked_scale_to_allowable_as_it_always_was(
+    solver, answers, caplog, monkeypatch
+):
+    """//ccxold: a solver that draws its own model draws it by the parameter - which reached it no more."""
+    session, fake, _renders = solver
+    monkeypatch.setattr(pc_cae, "_TOLD_SCALE", set())
+    # Declared among its settings, as CalculiX's package of before declared it.
+    _reread(session, monkeypatch, lambda d: d.replace(DECLARED, DECLARED + "    scale_to_allowable: false\n"))
+    asked = []
+    original = fake.run
+
+    async def run(ctx, impl, script, request, final_filepath):
+        asked.append(dict(request))
+        return await original(ctx, impl, script, request, final_filepath)
+
+    monkeypatch.setattr(fake, "run", run)
+    with caplog.at_level(logging.WARNING):
+        _analyze(session, impl_params=["scale_to_allowable=true"])
+        _render(session, format="png", scenario="loaded", credit=False, impl_params=["scale_to_allowable=true"])
+    assert len(asked) == 1 and asked[0]["scale_to_allowable"] in (True, "true")
+    assert "no parameter of a solver" not in caplog.text
+    # Its own model, handed back and drawn as it drew it: no scale of PartCAD's.
+    assert _model_beside() == fake.glb
+    assert "scale" not in answers[0]["request"]
+    # Asked without it, another run, handed its declared default - in its key, as it always was.
+    _analyze(session)
+    assert len(asked) == 2 and asked[1]["scale_to_allowable"] is False
+
+
+def test_a_package_that_has_moved_draws_the_range_scale_to_allowable_asked_in_both_commands(
+    valued, answers, caplog, monkeypatch
+):
+    """'pc cae fea' drew 0..250, the allowable, and 'pc cae render' with the same '-I' drew 0..200, its own range."""
+    session, fake, _renders = valued
+    monkeypatch.setattr(pc_cae, "_TOLD_SCALE", set())
+    _reread(session, monkeypatch, lambda d: d.replace(DECLARED, DECLARED + "    scale_to_allowable: false\n"))
+    with caplog.at_level(logging.WARNING):
+        _analyze(session, impl_params=["scale_to_allowable=true"])
+    said = cae_section.extras_of(_coloured(_model_beside())[0])["field"]
+    assert (said["range"], said["low"], said["high"]) == ("allowable", 0.0, 250.0)
+    assert all("scale_to_allowable" not in request for request in fake.requests)
+    assert "drawn up to the allowable, as asked" in caplog.text
+    _render(session, format="png", scenario="loaded", credit=False, impl_params=["scale_to_allowable=true"])
+    scale = answers[-1]["request"]["scale"]
+    assert (scale["range"], scale["low"], scale["high"]) == ("allowable", 0.0, 250.0)
+    model = _render(session, format="glb", scenario="loaded", impl_params=["scale_to_allowable=true"])
+    said = cae_section.extras_of(_coloured(model["exports"][0]["files"][0]["content"])[0])["field"]
+    assert (said["range"], said["high"]) == ("allowable", 250.0)
+    # '--range' says otherwise where it is asked; and nothing ran again.
+    _render(
+        session, format="png", scenario="loaded", credit=False, impl_params=["scale_to_allowable=true"], range="auto"
+    )
+    assert answers[-1]["request"]["scale"]["range"] == "auto"
+    assert fake.runs == 1
+
+
+def test_a_range_a_render_type_declares_draws_the_picture_as_it_does_the_video(valued, answers, monkeypatch):
+    """The type's 'range:' reached the video's renderer, which reads its parameters, and not the picture coloured here."""
+    session, _fake, _renders = valued
+    _reread(
+        session,
+        monkeypatch,
+        lambda d: d.replace("render: {png: {size: 320x240}}", "render: {png: {size: 320x240, range: '0:300'}}"),
+    )
+    _render(session, format="png", scenario="sized", credit=False)
+    scale = answers[-1]["request"]["scale"]
+    assert (scale["range"], scale["low"], scale["high"]) == ("given", 0.0, 300.0)

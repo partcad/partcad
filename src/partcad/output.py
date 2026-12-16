@@ -519,7 +519,16 @@ IMPORT_BINARY_KEY = "binary"
 # is -- a load's direction, a gravity (see 'partcad.cae.READS') -- which PartCAD
 # checks an analysis against before asking, rather than a parameter of the run.
 READS_KEY = "reads"
-ANALYSIS_KEYS = frozenset({READS_KEY})
+# What an analysis's implementation hands back: 'result: values' says it writes
+# its result as values into its run's record ('record.Result', 'result.glb') and
+# leaves the model to PartCAD to colour. Unsaid, it hands back a model it drew
+# itself, as every implementation did before a record held values, and is asked
+# as it always was - 'scale_to_allowable' and all (see 'partcad.cae.writes_result').
+# The implementing package's word, read from its own declaration and from no
+# other layer, and never handed to the implementation.
+RESULT_DECLARED_KEY = "result"
+RESULT_VALUES = "values"
+ANALYSIS_KEYS = frozenset({READS_KEY, RESULT_DECLARED_KEY})
 
 # The sections nested under a 'cae:' or a 'simulation:' section - and under a
 # scenario, a 'qual: sim:' entry and an implementation of either - for the file
