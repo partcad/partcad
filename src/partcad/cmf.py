@@ -482,9 +482,9 @@ def enriched(kind: str, own: dict, source) -> tuple:
 
     Every field 'source' has but those 'ENRICH_EXCLUDED' names, with the
     references among them made absolute against the source's package - a
-    material's 'color' claim, and a 'display' naming a colour - so that they
-    go on naming what they named where the enrich is; then everything 'own'
-    states, which wins. 'display inherited' says the display came from the
+    material's 'color' claim, the finishes its 'friction' table names, and a
+    'display' naming a colour - so that they go on naming what they named
+    where the enrich is; then everything 'own' states, which wins. 'display inherited' says the display came from the
     source, so that an image it names is read where the source keeps it.
     """
     inherited = {key: copy.deepcopy(value) for key, value in source.config.items() if key not in ENRICH_EXCLUDED}
@@ -495,6 +495,12 @@ def enriched(kind: str, own: dict, source) -> tuple:
     display = inherited.get("display")
     if kind != "finish" and isinstance(display, str) and display.strip() and css_color.parse(display) is None:
         inherited["display"] = _absolute(display.strip(), package)
+    friction = inherited.get("friction")
+    if kind == "material" and isinstance(friction, dict):
+        inherited["friction"] = {
+            _absolute(finish.strip(), package) if isinstance(finish, str) else finish: entry
+            for finish, entry in friction.items()
+        }
     configuration = dict(inherited)
     configuration.update(own)
     return configuration, "display" in inherited and "display" not in own

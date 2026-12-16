@@ -1006,8 +1006,15 @@ async def run_async(
                     pc_logging.warning("%s: %s" % (declaration.name, warning))
                 if written:
                     result.result[output.WARNINGS_KEY] = output.messages(result.result, output.WARNINGS_KEY) + written
-                # Only an answer is remembered: a run that failed raised above.
-                await cache_artifacts.store_async(cache, artifact, result.result, directory=directory)
+                if getattr(caps, "confirmed", True):
+                    # Only an answer is remembered: a run that failed raised above.
+                    await cache_artifacts.store_async(cache, artifact, result.result, directory=directory)
+                else:
+                    # Run for less than its plugin may take, because the plugin
+                    # could not be asked: neither this answer nor a verdict on
+                    # it is remembered ('SimTest' keeps none of a run with no
+                    # key), and the next run asks again.
+                    result.artifact_key = None
             # Restored or run, the pictures and the video are files in the
             # directory now.
             result.snapshots = collect_snapshots(directory, result.result, object_name, declaration.name)
@@ -1401,6 +1408,24 @@ def friction_per_direction(caps) -> bool:
     return FRICTION_DIRECTION in _friction_caps(caps)
 
 
+class Capabilities(dict):
+    """What a plugin says it can do, and whether it said so ('confirmed').
+
+    Unconfirmed is no answer at all -- the sandbox did not start, the query was
+    stopped on its budget, the wrapper ended without one -- which is the
+    machine rather than the plugin: the run that asked goes on with what every
+    plugin can do, is not remembered (see 'run_async'), and the next one asks
+    again. A plugin that answers, or fails on the question as one written
+    before it does, has said what it can do.
+    """
+
+    confirmed = True
+
+    def __init__(self, caps=None, confirmed=True):
+        super().__init__(caps or {})
+        self.confirmed = confirmed
+
+
 def _caps_memo(ctx) -> dict:
     """The answers 'plugin_caps_async' remembers for the life of 'ctx'."""
     memo = getattr(ctx, "_simulation_caps", None)
@@ -1425,12 +1450,14 @@ async def plugin_caps_async(ctx, impl) -> dict:
     What the capabilities say is the plugin's vocabulary, read by the questions
     PartCAD asks of it -- 'friction_per_face' is the one so far.
 
-    Remembered for the life of 'ctx' by the plugin, its script's content and
-    what it was asked with, so a warm daemon asks once per plugin release. Never
-    raises: a plugin that cannot be asked, fails, or does not answer the
-    question -- every plugin written before it, which takes the request for a
-    run and fails on the scene it is not given -- can do nothing more than
-    every plugin always could, which is '{}'.
+    Remembered for the life of 'ctx' by the plugin, its script's content, what
+    the script imports from its package, its declared environment and what it
+    was asked with, so a warm daemon asks once per plugin release. Never
+    raises: a plugin that fails on the question -- every plugin written before
+    it, which takes the request for a run and fails on the scene it is not
+    given -- can do nothing more than every plugin always could, which is
+    '{}', and that is remembered too. One that could not be asked at all is
+    '{}' unconfirmed ('Capabilities'), and is not.
     """
     plugin_name = "%s:%s" % (impl.project.name, impl.format_name) if impl.project is not None else impl.format_name
     request = dict(impl.parameters)
@@ -1439,15 +1466,25 @@ async def plugin_caps_async(ctx, impl) -> dict:
         script = await output.materialize_script(ctx, impl)
         with open(script, "rb") as handle:
             digest = hashlib.sha256(handle.read()).hexdigest()
-        key = (plugin_name, digest, repr(sorted((str(k), repr(v)) for k, v in request.items())))
+        key = (
+            plugin_name,
+            digest,
+            # What the script imports from its package, and the environment it
+            # is declared to run in: a helper that changes what it answers is
+            # another answer, as it is another run (see '_artifact_hash').
+            repr(impl.source_cache_key()),
+            repr(impl.environment_cache_key()),
+            repr(sorted((str(k), repr(v)) for k, v in request.items())),
+        )
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("The simulation plugin %s cannot be asked what it can do: %s" % (plugin_name, e))
-        return {}
+        return Capabilities(confirmed=False)
     memo = _caps_memo(ctx)
     if key in memo:
-        return dict(memo[key])
+        return Capabilities(memo[key])
 
     caps = {}
+    confirmed = False
     directory = tempfile.mkdtemp(prefix="partcad-sim-caps-")
     try:
         runtime, session = await _plugin_runtime_async(ctx, impl)
@@ -1463,22 +1500,37 @@ async def plugin_caps_async(ctx, impl) -> dict:
             session=session,
             timeout=CAPS_TIMEOUT + TIMEOUT_GRACE,
         )
-        answer = read_answer(response_serialized)
+        try:
+            answer = read_answer(response_serialized)
+        except ValueError:
+            answer = None
         if isinstance(answer, dict) and answer.get("success") and isinstance(answer.get(CAPS_KEY), dict):
-            caps = answer[CAPS_KEY]
+            caps, confirmed = answer[CAPS_KEY], True
             pc_logging.debug("The simulation plugin %s can do: %s" % (plugin_name, caps))
-        else:
-            reason = (answer or {}).get("exception") if isinstance(answer, dict) else None
+        elif isinstance(answer, dict) and not answer.get(TIMED_OUT_KEY):
+            # The wrapper answered for the plugin, which failed on the question
+            # or answered something else: a plugin written before it. That is
+            # what it can do.
+            confirmed = True
             pc_logging.debug(
-                "The simulation plugin %s does not say what it can do (exit %s): %s"
-                % (plugin_name, exitcode, reason or stderr_tail(errors) or "no answer")
+                "The simulation plugin %s does not say what it can do: %s"
+                % (plugin_name, answer.get("exception") or "it answered no 'caps'")
+            )
+        else:
+            pc_logging.debug(
+                "The simulation plugin %s gave no answer to what it can do (exit %s), and is asked again next time: %s"
+                % (plugin_name, exitcode, stderr_tail(errors) or "nothing said")
             )
     except Exception as e:  # pylint: disable=broad-except
-        pc_logging.debug("The simulation plugin %s could not be asked what it can do: %s" % (plugin_name, e))
+        pc_logging.debug(
+            "The simulation plugin %s could not be asked what it can do, and is asked again next time: %s"
+            % (plugin_name, e)
+        )
     finally:
         shutil.rmtree(directory, ignore_errors=True)
-    memo[key] = dict(caps)
-    return caps
+    if confirmed:
+        memo[key] = dict(caps)
+    return Capabilities(caps, confirmed=confirmed)
 
 
 async def friction_warning_async(ctx, scene, impl, by_face: bool = False) -> typing.Optional[str]:

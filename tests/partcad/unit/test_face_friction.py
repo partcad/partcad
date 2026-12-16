@@ -373,32 +373,60 @@ def test_a_long_list_is_cut_short_and_says_how_much_more(ctx):
 
 
 class _Plank(Shape):
-    """A part declared in a finish, with nothing behind it but what it measured."""
+    """A part made of pine with nothing behind it but its geometry, given 'finish' as a whole by its script."""
 
     def __init__(self, finish):
-        config = {
-            "name": "plank",
-            "properties": {"material": ":pine"},
-            "parameters": {"finish": {"type": "string", "default": finish}},
-        }
+        config = {"name": "plank", "properties": {"material": ":pine"}}
         super().__init__("//fric", config)
         self.name = "plank"
         self.kind = "part"
-        self.hash.add_string(finish)
+        self.hash.add_string(str(finish))
+        self._finish = finish
 
     async def get_measurements_async(self, ctx):
         return dict(BOX)
 
+    async def get_wrapped(self, ctx):
+        return board(own=self._finish, name="//fric:plank")
 
-def test_what_pc_info_compares_is_the_material_s_figure_for_the_finish_a_part_is_declared_in(ctx):
-    physics_, sources, _unknown = asyncio.run(physics.resolved_async(ctx, _Plank(":crosscut")))
+
+def test_what_a_requirement_compares_is_the_finish_the_part_is_given_whole_as_an_export_reads_it(ctx):
+    """Its script's 'set_cmf' of the whole part, with no 'finish' parameter declared: what the export reads too."""
+    physics_, sources, _unknown = asyncio.run(physics.resolved_async(ctx, _Plank(CROSSCUT)))
 
     assert physics_["friction"] == pytest.approx(0.3)
     assert sources["friction"] == "the material %s in the finish %s" % (PINE, CROSSCUT)
+    assert physics_["friction"] == exported(ctx, board(own=CROSSCUT, name="//fric:plank"), by_face=False)["friction"]
 
 
-def test_a_part_declared_in_a_finish_its_material_lists_nothing_for_grips_with_its_material(ctx):
-    physics_, sources, _unknown = asyncio.run(physics.resolved_async(ctx, _Plank(":glossy")))
+def test_a_part_given_whole_a_finish_its_material_lists_nothing_for_grips_with_its_material(ctx):
+    physics_, sources, _unknown = asyncio.run(physics.resolved_async(ctx, _Plank(GLOSSY)))
 
     assert physics_["friction"] == pytest.approx(0.3)
     assert sources["friction"] == "the material %s" % PINE
+
+
+def test_what_pc_info_weighs_does_not_build_a_part_for_its_finish(ctx):
+    class Unbuilt(_Plank):
+        async def get_wrapped(self, ctx):
+            raise AssertionError("built for a friction nobody reads")
+
+    report = asyncio.run(physics.mass_properties_async(ctx, Unbuilt(PLANED90)))
+
+    assert report["mass"]["value"] == pytest.approx(0.003)
+
+
+#
+# An enrich of a material, in another package
+#
+
+
+def test_an_enriched_material_s_table_names_the_finishes_of_its_source_s_package(ctx):
+    source = cmf.lookup(ctx, "material", PINE)
+
+    configuration, _display = cmf.enriched("material", {"desc": "Kiln-dried"}, source)
+
+    assert set(configuration["friction"]) >= {"//fric:planed", "//fric:sanded;grit=220"}
+    # What the enrich states itself is its own, written where it is.
+    own, _display = cmf.enriched("material", {"friction": {":waxed": {"along": 0.1, "across": 0.1}}}, source)
+    assert own["friction"] == {":waxed": {"along": 0.1, "across": 0.1}}

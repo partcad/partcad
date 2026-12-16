@@ -20,6 +20,7 @@ nothing is installed.
 import asyncio
 import os
 import sys
+import types
 
 import pytest
 
@@ -364,3 +365,95 @@ def test_a_plugin_that_fails_to_say_what_it_can_do_writes_nothing_to_standard_er
     assert result["success"] is False
     assert "no scene file" in result["exception"]
     assert capsys.readouterr().err == ""
+
+
+class DeadRuntime(HostRuntime):
+    """A sandbox that will not start: the machine, not the plugin."""
+
+    async def run_async(self, command, stdin="", cwd=None, session=None, timeout=None):
+        self.runs += 1
+        raise RuntimeError("the sandbox would not start")
+
+
+def test_a_plugin_that_could_not_be_asked_is_asked_again_and_its_answer_is_unconfirmed(tmp_path, monkeypatch):
+    ctx, impl, _runtime = plugin(tmp_path, monkeypatch, ANSWERS_CAPS)
+    dead = DeadRuntime()
+    monkeypatch.setattr(ctx, "get_python_runtime", lambda *args, **kwargs: dead)
+
+    first = asyncio.run(simulation.plugin_caps_async(ctx, impl))
+    second = asyncio.run(simulation.plugin_caps_async(ctx, impl))
+
+    assert first == {} and first.confirmed is False
+    assert second.confirmed is False
+    assert dead.runs == 2
+
+
+def test_a_plugin_written_before_the_question_has_answered_it_and_is_not_asked_again(tmp_path, monkeypatch):
+    ctx, impl, runtime = plugin(tmp_path, monkeypatch, WRITTEN_BEFORE)
+
+    first = asyncio.run(simulation.plugin_caps_async(ctx, impl))
+    asyncio.run(simulation.plugin_caps_async(ctx, impl))
+
+    assert first == {} and first.confirmed is True
+    assert runtime.runs == 1
+
+
+def test_what_the_plugin_imports_is_part_of_what_its_answer_is_remembered_by(tmp_path, monkeypatch):
+    counter = tmp_path / "asked.txt"
+    ctx, impl, runtime = plugin(
+        tmp_path, monkeypatch, ANSWERS_CAPS, parameters="    counter: %s\n" % str(counter).replace("\\", "/")
+    )
+
+    asyncio.run(simulation.plugin_caps_async(ctx, impl))
+    changed = simulation.resolve_plugin(ctx, "//", "//:toy")
+    monkeypatch.setattr(changed, "source_cache_key", lambda: {"helper.py": "another"})
+    asyncio.run(simulation.plugin_caps_async(ctx, changed))
+
+    assert runtime.runs == 2
+
+
+def test_a_run_whose_plugin_could_not_be_asked_is_not_remembered(tmp_path, monkeypatch):
+    root = tmp_path / "workspace"
+    root.mkdir()
+    (root / "cube.step").write_text("ISO-10303-21; cube", encoding="utf-8")
+    (root / "run_it.py").write_text("output = {'success': True}\n", encoding="utf-8")
+    (root / "partcad.yaml").write_text(
+        "name: //sim\n"
+        "simulation:\n  toy:\n    path: run_it.py\n    format: toyfmt\n"
+        "parts:\n  block:\n    type: step\n    path: cube.step\n"
+        "    qual:\n      sim:\n        stands:\n          path: :toy\n"
+        "          validation: after == before\n",
+        encoding="utf-8",
+    )
+    context = pc.Context(str(root))
+    part = context.get_project("//sim").get_part("block")
+    monkeypatch.setattr(simulation, "run_directory", lambda _ctx, obj, name: str(tmp_path / "run"))
+    stored = []
+
+    async def store(cache, artifact, result, directory=None):
+        stored.append(result)
+
+    async def unconfirmed(_ctx, _impl):
+        return simulation.Capabilities(confirmed=False)
+
+    async def export(_ctx, _scene, _impl, directory, **_kwargs):
+        return os.path.join(directory, "scene.tf")
+
+    async def run(*_args, **_kwargs):
+        return {"success": True, "before": {}, "after": {}}
+
+    async def keyed(*_args, **_kwargs):
+        return types.SimpleNamespace(get=lambda: "a-key")
+
+    monkeypatch.setattr(simulation.cache_artifacts, "store_async", store)
+    monkeypatch.setattr(simulation, "_artifact_hash", keyed)
+    monkeypatch.setattr(simulation, "plugin_caps_async", unconfirmed)
+    monkeypatch.setattr(simulation, "_export_scene_async", export)
+    monkeypatch.setattr(simulation, "_run_plugin_async", run)
+    (entry,) = simulation.of_shape(part)
+
+    result = asyncio.run(simulation.run_async(context, part, "part", entry))
+
+    assert result.passed is True
+    assert stored == []
+    assert result.artifact_key is None

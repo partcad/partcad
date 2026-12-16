@@ -156,7 +156,11 @@ whose engine also applies a second coefficient across the direction the first
 applies along.
 
 The exporter reads a part's friction per face as its ``faceFriction`` property:
-one ``[along, across, direction]`` per face, in ``TopExp::MapShapes`` order.
+one ``[along, across, direction]`` per face, in ``TopExp::MapShapes`` order. It is
+among the properties PartCAD resolves for an export, so the file type the plugin
+reads has to declare ``properties: true`` (see :ref:`properties`), as a format
+that states a mass or a friction does; one that does not is handed no friction
+at all.
 ``direction`` is the angle of the face's lay, by the convention of
 :ref:`cmf-friction` (the ``lay`` module turns it into a vector), or ``null`` for
 a face that grips alike every way. Without ``direction`` in the plugin's

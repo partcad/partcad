@@ -69,7 +69,6 @@ import math
 import os
 import sys
 
-from . import cmf as pc_cmf
 from . import face_friction
 from . import logging as pc_logging
 from . import material as pc_material
@@ -761,23 +760,39 @@ def _no_mass_reason(material, material_name, reference):
     return "not known: the part states no density and names no material"
 
 
-async def _part_async(ctx, shape):
-    """A part's physics, its derived share cached: (physics, sources, volume, material, material_name)."""
+async def _own_surface_async(ctx, shape, material_name):
+    """The (friction, source) of a part in the finish it is given whole, as its material lists it; None for none.
+
+    Read off its geometry, as an export reads it ('face_friction.own_surface'):
+    the part's own set of its CMF section, which is the finish it is declared
+    in or the one its script gave it whole. So what a requirement compares is
+    what a simulation is handed.
+    """
+    try:
+        envelope = await shape.get_wrapped(ctx)
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("%s: its finish was not read off its geometry: %s" % (shape.name, e))
+        return None
+    if not isinstance(envelope, dict):
+        return None
+    surface = face_friction.own_surface(envelope, face_friction.Surfaces(ctx), material_name)
+    return (surface.lower, surface_source(surface)) if surface is not None else None
+
+
+async def _part_async(ctx, shape, surface=False):
+    """A part's physics, its derived share cached: (physics, sources, volume, material, material_name).
+
+    'surface' reads the friction of the finish the part is given whole off its
+    geometry ('_own_surface_async'), for a reader that compares the friction;
+    one that reports only what the part weighs does not build it for that.
+    """
     material = shape.get_material(ctx)
     material_name = None
     if material is not None:
         package, name = resolve_resource_path(shape.project_name, shape.material_reference())
         material_name = "%s:%s" % (package, name)
     stated = ((shape._shape_properties() or {}).get("physics")) or None
-    # How it grips in the finish it is declared in, as its material lists it
-    # (see 'Material.friction'). Read off the declaration rather than the
-    # geometry, which is what lets this answer without building the part.
-    finish = None
-    own = pc_cmf.own_parameters(shape, ctx).get("finish")
-    if own and material_name:
-        surface = face_friction.Surfaces(ctx).friction(material_name, own)
-        if surface is not None:
-            finish = (surface.lower, surface_source(surface))
+    finish = await _own_surface_async(ctx, shape, material_name) if surface and material_name else None
     physics, sources = _declared(stated, material, material_name, None, finish)
 
     async def measure():
@@ -830,7 +845,7 @@ async def resolved_async(ctx, shape):
 
     if kind != "part":
         return None
-    physics, sources, _volume, material, material_name = await _part_async(ctx, shape)
+    physics, sources, _volume, material, material_name = await _part_async(ctx, shape, surface=True)
     unknown = None
     if "mass" not in physics:
         unknown = _no_mass_reason(material, material_name, shape.material_reference())
