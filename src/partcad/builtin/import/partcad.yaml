@@ -22,6 +22,11 @@
 #   - `requireSolid`        -- every part the reader registers is a solid, so
 #                              one that is not fails rather than being built
 #                              with a warning (see `partTypes` below).
+#   - `partPorts`           -- asked for a part rather than a tree (`as_part`
+#                              in its request), the reader answers with the
+#                              ports a part of the part type of the same name
+#                              has: the ports the file defines, which
+#                              `pc import part` declares the part with.
 #   - anything else         -- a parameter, passed to the reader as part of its
 #                              `request`.
 #
@@ -178,6 +183,30 @@ partTypes:
       - usd-core==25.11; python_version < "3.11"
       - pillow==12.2.0
 
+  # IFC, the Industry Foundation Classes (ISO 16739): how buildings and plants
+  # are exchanged, as the elements they are made of. Read with IfcOpenShell,
+  # which the type installs into the sandbox that builds the part and nowhere
+  # else, and which builds an element's exact geometry - its extrusions,
+  # revolutions, Booleans and B-reps, with the openings cut into it cut out -
+  # as OpenCASCADE's own B-rep (see 'part_ifc.py' and 'ifc_model.py'). Not
+  # `requireSolid`: a building holds surfaces on purpose (a covering, terrain,
+  # a plate stated as its faces), and a part of one is built and reported.
+  # The ports an element has come back beside its shape, for 'pc info' to list
+  # and 'pc import part' to declare.
+  ifc:
+    desc: |
+      An IFC file (`.ifc`): the elements it holds - a wall, a beam, a pipe, a
+      valve - where the file places them, or the one its `element` parameter
+      names (a GlobalId or a name), at its own origin; in millimetres, each
+      face in its style's colour and made of the element's material, stated
+      under the `ifc` convention. What the file says of the element - its
+      class, type, property sets and quantities - is what `pc info` shows, and
+      so are the ports it gives the element that the part does not declare.
+    path: part_ifc.py
+    extension: ifc
+    pythonRequirements:
+      - ifcopenshell==0.9.0.post1
+
   # Measured data: heights on a grid, points a scanner took, cells filled or
   # not. None of it bounds a solid as it is, so each type makes one, and makes
   # it exact or smooth rather than a triangle per sample: a height field is one
@@ -314,6 +343,32 @@ import:
     # reader does all its arithmetic in.
     pythonRequirements:
       - DracoPy==2.2.0
+  # IFC as an assembly: an element per part, each written out as an IFC file
+  # of its own - its geometry, material, property sets, styles and ports, at
+  # its own origin - and read by the 'ifc' part type, so a part of an IFC
+  # assembly is read exactly as an IFC part is (see 'import_ifc.py'). Each part
+  # declares the ports its element has, and the ports the file connects are
+  # what 'pc import assembly' connects the parts by.
+  ifc:
+    desc: |
+      An IFC file (`.ifc`) as an assembly: a part per element - a wall, a
+      beam, a pipe segment, a fitting, a valve - placed where the file places
+      it, each with the ports the file gives it. Spatial structure (sites,
+      storeys, spaces), openings and virtual elements are not parts: an
+      opening is cut out of the element it is in.
+    path: import_ifc.py
+    extension: ifc
+    kinds: [assembly]
+    # Bytes as far as PartCAD is concerned: an IFC file is never a template.
+    binary: true
+    noun: model
+    # Asked for a part ('as_part'), it answers with the ports an 'ifc' part of
+    # the file has, which 'pc import part' declares the part with.
+    partPorts: true
+    pythonRequirements:
+      - ifcopenshell==0.9.0.post1
+    # How many digits the placements coming back are rounded to: a micrometre.
+    precision: 6
   urdf:
     desc: |
       Unified Robot Description Format: a robot as a tree of links joined by

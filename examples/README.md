@@ -39,11 +39,13 @@ There are many ways to produce a PartCAD model that can be consumed by others.
   - [STL files](./produce_part_stl/)
   - [3MF files](./produce_part_3mf/)
   - [OBJ files](./produce_part_obj/)
+  - [IFC files (BIM): elements, their materials and the ports they connect by](./produce_part_ifc/)
   - [KiCad PCBs](./produce_part_kicad/)
 
 - Combine parts into assemblies:
   - [Assembly YAML (ASSY) files](./produce_assembly_assy/)
   - [URDF files](./produce_assembly_urdf/)
+  - [IFC files: a part per element, connected by the ports the file connects](./produce_assembly_ifc/)
 
 - Place objects into scenes (where things are, not how they got there):
   - [Assembly YAML (ASSY) files read as a scene](./produce_scene_assy/)

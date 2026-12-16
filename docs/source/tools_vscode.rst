@@ -465,6 +465,16 @@ instance of.
 Every kind of link selects the object in the PartCAD Explorer, too, expanding
 the packages above it -- and loading them, if they have not been opened yet.
 
+Opening an object from the Explorer shows it in the ``Digital Thread`` and opens
+its file, but the panel stays on that object while you go on to other editors.
+**View in Digital Thread**, the PartCAD icon at the left of the editor's title
+bar, takes the panel back to the file in front, as **Open Preview** does for a
+Markdown file: in a ``partcad.yaml`` it shows that package, and in an ASSY file
+the assembly or the scene its package declares with that file as its ``path:``,
+selecting it in the Explorer as a click would. An ASSY file two declarations
+read from -- one assembly declared twice, with other parameters -- asks which.
+It is in the Command Palette too, as **PartCAD: View in Digital Thread**.
+
 ``partcad.yaml`` and ``.assy`` are languages of their own here, with their own
 syntax highlighting and their own icon, which is why an ASSY file does not read
 as plain YAML.
@@ -485,7 +495,8 @@ assembly that places it, its bill of materials, its checks -- is asked again
 while the rest of the package is read back from the cache (see :ref:`caching`).
 
 What a save does **not** do is redraw the panel on its own. Showing the object
-again is the other half of the loop: **Display** in the Explorer, or
+again is the other half of the loop: **Display** in the Explorer, **View in
+Digital Thread** on the title bar of a ``partcad.yaml`` or an ASSY file, or
 ``pc ide view`` typed in the ``PartCAD`` terminal beside it. **Reload the
 package** and **Restart PartCAD** are there for what a stat cannot see -- a
 dependency fetched by hand, a file outside the packages a request names --
@@ -587,7 +598,25 @@ is told so rather than left with a menu entry that quietly does nothing.
 
 **While it is open, the editor waits.** A banner fills the editor saying what is
 being edited and where, and every PartCAD command is paused, so that nothing is
-built from a version that is about to be replaced. Make the change, save it and
+built from a version that is about to be replaced. Under **What PartCAD did**
+the banner lists each step as PartCAD takes it -- converting the object, and
+which way it started the application: the one installed on this machine (and
+where), or a container (and from which image, on which display). If no window
+appears, that is the first thing to know: whether to look at Docker or at the
+local installation.
+
+The first time an application runs in a container, its image is downloaded
+before anything else happens, and that can take minutes: a notification of its
+own shows the download with a progress bar -- the image, how much of it is in --
+and **Cancel** on it stops the whole open. It goes away when the download is
+done, and the image is reused from then on.
+
+If the application cannot be opened, the notification says what PartCAD tried
+and why it failed; **Show Details** has the rest -- every step, the command, how
+the application or ``pc ide open`` exited, and the end of PartCAD's log -- and
+**Copy Details** puts it on the clipboard. An application that exits with an
+error at once, having changed nothing, most likely never started, and the
+message that it closed says so as a warning rather than a note. Make the change, save it and
 close the application: what you saved is brought back into the object's own file
 -- converted back into its own format where it had to be converted to be opened,
 and kept beside the file where it cannot be (a drawing made from a script). What

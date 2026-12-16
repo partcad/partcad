@@ -261,9 +261,13 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   edit, and `_shared/copy.sh` copies it into checkouts of their repositories, each held to it by a digest. The README has the evaluation of the eleven distributors considered. Google Earth,
   a repository plugin serving a place as parts made, when they are built, from Google's data with the user's
   own key, was incubated here too and has moved out to `partcad/partcad-repo-google-earth` -- the one package
-  that says `"persist": false`, so that PartCAD keeps none of what it serves beyond the process. Nothing here is built, packaged or tested
-  by CI (`changed-scopes` counts it as documentation); the linters read it, and the toolkit's tests run by
-  hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`.
+  that says `"persist": false`, so that PartCAD keeps none of what it serves beyond the process. So have the
+  three slicers -- `cam:` implementations that write a printed part's route with PrusaSlicer, CuraEngine or
+  OrcaSlicer, and declare `maxOverhangArea: .inf` -- to `partcad/partcad-prusa`, `partcad-cura` and
+  `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. Nothing here is
+  built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
+  toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
+  `incubator/_shared_slicer`.
 
 * [README.md](./README.md) and [docs/source](./docs/source):
 
@@ -468,6 +472,11 @@ carries an escape code -- help, usage errors and "Aborted." included -- and outp
 (`2026-10-02T14:31:01.816Z INFO:partcad:...`). Every process ends in a
 `DONE: <op>: <package>[: <item>]: <seconds>s` line, in either mode, and with `--verbose` so does every action; a
 recursive `pc qual test` runs each package as an action, so a verbose log of a long run says what each package took.
+An action that says how far it has got (`Action.progress`, or `partcad_utils.logging.progress` for the action open in
+the current context) is drawn as `[42%]` on its line of the ANSI footer, and under `--no-ansi` logs
+`PROGRESS: <op>: <package>[: <item>]: <percent>%` each time it passes another tenth of the way. A process opened
+while another is -- the daemon's, forwarded into a client command that holds one, as `pc ide open` does -- is drawn
+as a line of the outer one's footer, like an action.
 Note that
 `--no-ansi` routes those logs to **stderr** (plain `logging`), whereas the default ANSI renderer writes to
 **stdout** — so capture both streams (`2>&1`) when parsing. The flag is global and goes before the subcommand:

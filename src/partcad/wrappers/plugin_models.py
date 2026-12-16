@@ -92,7 +92,9 @@ import zipfile
 # model site is usually the customizable source of the STLs beside it, and may
 # 'use <>' files that do not come with it.
 #
-# IGES is an exact format too, after STEP and BREP. Measured data comes after
+# IGES is an exact format too, after STEP and BREP, and so is IFC, which a
+# manufacturer of building products publishes them in - with the ports a pipe
+# fitting or a valve is connected by. Measured data comes after
 # the meshes: a voxel model, a point cloud, a height map or an elevation model,
 # each made a solid by a type of its own ('//builtin/import'), which a site
 # that has a mesh of the same thing - a scan's, a voxel model's export - is
@@ -106,6 +108,7 @@ FORMATS = (
     ("step", "step", ("step", "stp")),
     ("brep", "brep", ("brep", "brp")),
     ("iges", "iges", ("iges", "igs")),
+    ("ifc", "ifc", ("ifc",)),
     ("3mf", "3mf", ("3mf",)),
     ("stl", "stl", ("stl",)),
     ("obj", "obj", ("obj",)),

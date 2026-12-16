@@ -1614,7 +1614,7 @@ at all).
   `assembly_factory_imported.py` is one factory for every such type, and the reader it runs is named by the
   declaration. Everything below the reader — sandbox, tree walk, part registration, the report of what was
   dropped — was identical in the three factories that used to exist, so only the reader knows XML and only
-  the reader is a plugin. `//builtin/import` ships the assembly types `urdf`, `gltf`, `f3d` and `pvz`;
+  the reader is a plugin. `//builtin/import` ships the assembly types `urdf`, `gltf`, `ifc`, `f3d` and `pvz`;
   `mjcf` and `world` belong to the two engine plugins, beside the exporter, the `open:` entry and the simulator that share their knowledge of
   the format. The wheel carries no copy of either, so `type: world` resolves to nothing and says which
   package to name: the spelling is the full path, `type: sim-gazebo:world`.
@@ -1633,6 +1633,24 @@ at all).
   `CACHE_VERSION`: a change to what any of those three modules reads or builds is a change to it. The assembly
   reader (`builtin/import/import_gltf.py`) writes a `.glb` per distinct mesh and names it as a `gltf` part, so a
   part of a glTF assembly is read exactly as a glTF part is.
+
+  **IFC is read with IfcOpenShell, in the sandbox, as a part type and as an assembly type that share one module**
+  (`builtin/import/ifc_model.py`: which elements, their placements in millimetres, their ports, materials and
+  property sets). The part type (`part_ifc.py`) builds an element's exact geometry as OCCT's own B-rep, and hands
+  back beside the shape what the file says (`output["sections"]`) and the ports it defines (`output["ports"]`),
+  which `wrapper_part_type` lays on the shape's metadata (`shape_envelope.METADATA_SECTIONS`, `METADATA_PORTS`).
+  The assembly reader (`import_ifc.py`) writes an IFC file per element (`ifc_model.write_element`, at its own
+  origin, ports and openings rehomed) and names it as an `ifc` part with its ports, and returns the file's port
+  connections beside the tree. **A port the file defines is not a port the part has**: a part's ports are its
+  declaration's. So `pc info` lists the file's others under `UndeclaredPorts` (`Shape.undeclared_file_ports`),
+  `pc import part` declares them by asking the reader for a part (`partPorts` on its `import:` declaration,
+  `actions.part.import_part.file_ports`), and `pc import assembly` connects the parts with `connectPorts:`
+  (`actions.assembly.import_ports`), every port declared as the file states it and what two connected ports
+  differ by written as the connection's `toParams` -- `turnZ` about their axis, which IFC does not make two
+  connected ports agree about and `joint.FACING` does, and `moveZ` along it, a gap -- so that the part lands
+  exactly where the file puts it; anything else falls back to `location:`, with a warning. `connectPorts:`
+  takes `toParams`/`withParams` of the six predefined parameters for that (`joint.Side.by_ports`). An element
+  made of layers (`IfcMaterialLayerSet`) names no material on its faces yet: partcad/partcad#1059.
 
   **A type named by its full path is resolved from the package that declared the object, not from the root.**
   `Context.get_project_from()`, not `get_project()`: a package's objects are created as part of loading it,

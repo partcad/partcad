@@ -96,6 +96,10 @@ BUILTIN = {
     # MagicaVoxel: a palette index, '1' to '255' (see the 'voxels' part type).
     "vox": Convention("vox", "vox", False),
     "ldraw": Convention("ldraw", "ldraw", False),
+    # IFC: the name of the 'IfcMaterial' an element is made of, and of the
+    # 'IfcSurfaceStyle' it is drawn in (see the 'ifc' part type). Folded to one
+    # case, as STEP's are: what one tool writes 'Steel' another writes 'STEEL'.
+    "ifc": Convention("ifc", "ifc", True),
 }
 
 

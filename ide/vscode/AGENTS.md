@@ -1351,6 +1351,35 @@ selecting a row runs nothing, so a link shows the object itself.
 CadQuery or build123d script, which had neither. A script sketch keeps `sketchScript` as its context value with an
 `itemPath` too, so the menus that tell a drawing from a script still can.
 
+**"View in Digital Thread" on an editor's title bar goes back from the file to its object**
+(`partcad.viewInDigitalThread`, `src/viewInDigitalThread.ts`), as "Open Preview" does for Markdown. It is on the bar of a
+`partcad.yaml` and of an ASSY file, and shows what the file is as a click on its row would: a `partcad.yaml` its
+package, an ASSY file the scene or the assembly its package declares with it as its `path:`. Opening such a file has
+usually shown that already; what it is for is the user going from editor to editor while the panel stays on whatever
+was shown last. Which object a file is, is looked up in the Explorer's listings (`objectsReadFrom`, the package found
+as an ASSY link finds it), not asked of the daemon: `inspect.file` shows what it finds without selecting the row or
+remembering it as the object on screen, and finds nothing for a `partcad.yaml`. The package is listed again first
+(`ensureListed(pkg, true)`): the tree keeps a listing until the package is reloaded, and the declaration the user is
+looking for may have been added or edited and saved since, which `list.all` reads before it answers. The row's own
+command runs with `keepEditor` (`showRow`), because the file is open already and the inspection would open it again in
+the first column.
+A file several declarations read from -- one ASSY file declared twice, with other parameters -- asks which
+(`chooseObject`), scenes first as `inspect.file` looks; the workspace's own package has no row and is shown in the
+panel alone (`PartcadViewer.showPackage`), as `partcad.openPackageFolder` shows a package the Explorer does not list.
+
+**It is "View", not "Open".** It is the editor's spelling of `pc ide view`, which shows an object in this same panel
+from a terminal; "Open in" is the Explorer's submenu that hands an object's file to another application, FreeCAD and the
+rest (`pc ide open`, "Opening a file in a third-party application" below). One verb for each keeps the two apart.
+
+Its `editor/title` entry is `navigation@-1000`. The `navigation` group is what puts it on the bar as an icon rather
+than under "..."; VS Code sorts that group by order (`order || 0`) and then by title, and the editor's own actions
+there are at 0 or above -- Markdown's preview `@1`, Git's "Open Changes" `@2`, "Split Editor" at 100000, and none of
+the built-in extensions below 0 -- so a negative order is what makes it the leftmost: in the PartCAD IDE, and in VS
+Code wherever no other extension asks for a lower one. The icon is
+`resources/logo.svg`, which the bar draws in its own colours, as it draws any icon given as a file. The entry and the
+Command Palette's share one `when`: `partcad.packageLoaded`, since nothing can be looked up before, and a `file:`
+resource called `partcad.yaml` or ending in `.assy`, whatever language the editor shows it as.
+
 ## Changing an object's type: the Inspector's Type list and "Convert to"
 
 A part's, a sketch's or an assembly's **Type** row in the Inspector is a `<select>` of its own type and every type
@@ -1466,10 +1495,43 @@ client has. So the finding of the application, the container and the X forwardin
 and nothing here reimplements them; what stays in TypeScript is the menu, the setting, and showing the failure.
 
 The failure is the interesting half. `pc ide open` prints its reason as JSON *and* exits non-zero, so
-`JsonRpcBackend.openExternal` reads the JSON with `allowFailure` and throws the message as it came --
-`PartcadExplorer.openWith` shows it verbatim in the error dialog's detail. That message is the answer the user
+`JsonRpcBackend.openExternal` reads the JSON with `allowFailure` and throws it as an `OpenFailed`
+(`src/common/externalOpen.ts`) carrying the message as it came and what was being tried when it came: `method`
+(`native`, `docker`, or `null` before either was chosen), `attempted` (the same as a sentence), the command, the
+container, every step, `pc`'s exit status and the end of its standard error. That message is the answer the user
 needs (which X server to install and what to allow, or how to let PartCAD use a container); replacing it with
-"the command failed" would throw away the whole point of the command.
+"the command failed" would throw away the whole point of the command. And the attempt is the other half: the
+reason alone often does not say whether it was the local installation or a container that failed, which is the
+first thing anybody looking into it has to know.
+
+`PartcadExplorer.openWith` puts both **in the notification's text** (`failureReport` in `editingBanner.ts`):
+`Could not open '<object>' in <application>. <attempted> <reason>`, as one paragraph, with **Show Details** (a
+modal dialog, which keeps line breaks) and **Copy Details** for everything else. Not in a dialog's `detail`: VS
+Code renders `detail` only for a *modal* message, so a notification passing it shows the title and nothing else --
+which is how the reason used to vanish and leave a bare "Could not open". A `pc` that printed no JSON at all is
+reported with its exit status and its standard error rather than as "update PartCAD", which is said only when
+that standard error is click's "No such command".
+
+While the application is open, the banner lists **What PartCAD did**. `pc ide open --json` writes each progress
+line to standard error as it happens, as `{"step": "..."}` -- standard error, because standard output has to stay
+the one object an older extension parses, and an older extension appends standard error to its log, where a line
+more is harmless -- and `runCliCapturing` hands each line to `stepOf` as it arrives. The banner is a webview, so
+the steps are posted to it, and posted again when it says `ready`, in case one came before it could listen. A `pc`
+from before this says no steps, and the banner then shows only the first one, which the extension writes itself.
+
+The banner and the commands it pauses are released *before* any message is shown, not after: a message with
+buttons stays until somebody answers it, and "Open in" refuses a second object while the first is open.
+
+**The download of a container's image has a notification of its own** (`showImageDownload` in
+`editingBanner.ts`). `pc ide open` fetches the image as a step before anything is started from it
+(`partcad_client.external._fetch_image`, through `partcad_utils.containers.ensure_image`, which watches the pull
+stream rather than calling `images.pull`), and while it downloads writes `{"download": {...}}` lines to standard
+error beside the steps (`downloadOf`). They are drawn as a *second* notification, not as the "Editing" one's bar,
+because a notification's bar cannot go back to spinning once it has been given a percentage, and that one spins
+for as long as somebody is editing; this one fills and goes when the last report says `finished`. Cancelling it
+aborts `pc ide open` like Stop waiting does, and the message then says the application was never started
+(`stoppedMessage`) rather than that it is still open. Nothing is shown for an image already here: the stream
+reports nothing until it has a layer to fetch.
 
 What is handed over is `config.item_path`, not the item's `itemPath`. The tree sets `itemPath` only for the
 types this editor can *edit* -- the scripts -- so a STEP or BREP part, which is exactly what another CAD

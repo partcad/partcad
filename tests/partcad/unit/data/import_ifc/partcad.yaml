@@ -1,0 +1,58 @@
+desc: |
+  Parts and an assembly read from IFC files by the built-in 'ifc' part type and
+  'ifc' assembly type of '//builtin/import', which read them with IfcOpenShell.
+
+  'piping.ifc' is a pipe, a 90 degree bend, a second pipe and a gate valve,
+  each with two ports, connected outlet to inlet three times; 'piping-ifc2x3.ifc'
+  is the same in IFC2X3, and 'piping-ifc4x3.ifc' in IFC 4.3, with a header that
+  says plain 'IFC4X3'. 'valve.ifc' is the valve alone, at the origin.
+  'building.ifc' is a wall of two layers with a window opening cut into it,
+  away from the origin and turned, and two columns of one type, in metres.
+  All are written by 'generate.py'.
+
+parts:
+  # The valve, with no ports declared: 'pc info' lists the file's.
+  valve:
+    type: ifc
+    path: valve.ifc
+  # The valve, with one of its two ports declared.
+  valve_declared:
+    type: ifc
+    path: valve.ifc
+    ports:
+      A: [[0, 0, 0], [1, 0, 0], 180]
+  # The valve, moved: the ports the file defines move with it.
+  valve_moved:
+    type: ifc
+    path: valve.ifc
+    offset: [[10, 20, 30], [0, 0, 1], 90]
+  # Every element of the piping, where the file places it.
+  piping:
+    type: ifc
+    path: piping.ifc
+  piping_ifc2x3:
+    type: ifc
+    path: piping-ifc2x3.ifc
+  piping_ifc4x3:
+    type: ifc
+    path: piping-ifc4x3.ifc
+  # One element of it, at its own origin.
+  elbow:
+    type: ifc
+    path: piping.ifc
+    parameters:
+      element:
+        type: string
+        default: Elbow
+  building:
+    type: ifc
+    path: building.ifc
+
+assemblies:
+  plant:
+    type: ifc
+    path: piping.ifc
+  # Its wall is away from the origin, and each part is an element at its own.
+  buildings:
+    type: ifc
+    path: building.ifc

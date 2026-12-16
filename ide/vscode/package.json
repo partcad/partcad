@@ -4,7 +4,7 @@
   "description": "Build system and package manager for CAD files, and assembly modeling framework",
   "markdown": "github",
   "icon": "resources/logo_128x128.png",
-  "version": "0.10.95",
+  "version": "0.10.98",
   "serverInfo": {
     "name": "PartCAD",
     "module": "partcad"
@@ -571,6 +571,16 @@
         "enablement": "!partcad.editingExternally"
       },
       {
+        "title": "View in Digital Thread",
+        "category": "PartCAD",
+        "command": "partcad.viewInDigitalThread",
+        "icon": {
+          "light": "resources/logo.svg",
+          "dark": "resources/logo.svg"
+        },
+        "enablement": "!partcad.editingExternally"
+      },
+      {
         "title": "Open a package in the Package Explorer",
         "category": "PartCAD",
         "command": "partcad.openInExplorer",
@@ -993,6 +1003,13 @@
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "partcad.viewInDigitalThread",
+          "when": "partcad.packageLoaded && resourceScheme == file && (resourceFilename == partcad.yaml || resourceExtname == .assy)",
+          "group": "navigation@-1000"
+        }
+      ],
       "view/title": [
         {
           "command": "partcad.explorerHome",
@@ -1046,6 +1063,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "partcad.viewInDigitalThread",
+          "when": "partcad.packageLoaded && resourceScheme == file && (resourceFilename == partcad.yaml || resourceExtname == .assy)"
+        },
         {
           "command": "partcad.goToDeclaration",
           "when": "false"

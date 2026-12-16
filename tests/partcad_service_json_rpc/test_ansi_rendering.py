@@ -363,3 +363,115 @@ def test_an_action_ended_twice_is_reported_rather_than_waited_on_forever():
         renderer.close()
 
     assert "action_key not found: BoundingBox-//pkg:screw" in "".join(drawn)
+
+
+# ---------------------------------------------------------------------------
+# How far an action has got, and a process inside a process
+# ---------------------------------------------------------------------------
+
+
+def test_an_action_that_says_how_far_it_has_got_shows_it_on_its_line():
+    out = render(
+        [
+            {"kind": "process_start", "op": "Open", "package": "cube.step", "item": "freecad"},
+            {"kind": "action_start", "op": "Download", "package": "linuxserver/freecad:latest", "item": None},
+            {
+                "kind": "action_progress",
+                "op": "Download",
+                "package": "linuxserver/freecad:latest",
+                "item": None,
+                "progress": 0.426,
+            },
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "working"},
+        ]
+    )
+    # Between the action's name and what it works on, rounded down: 42.6% is not done to 43%.
+    assert "[Download]" + ESC + "[0m [42%] linuxserver/freecad:latest [" in out
+
+
+def test_an_action_that_says_nothing_about_progress_has_no_percentage():
+    out = render(
+        [
+            {"kind": "process_start", "op": "Load", "package": "//pub", "item": None},
+            {"kind": "action_start", "op": "Fetch", "package": "//pub", "item": "index"},
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "working"},
+        ]
+    )
+    assert "[Fetch]" + ESC + "[0m //pub:index [" in out
+    assert "%]" not in out
+
+
+def test_progress_after_its_action_ended_is_nothing():
+    """A report can arrive just after the end of what it is about; it has no line to go on."""
+    out = render(
+        [
+            {"kind": "process_start", "op": "Open", "package": "cube.step", "item": None},
+            {"kind": "action_start", "op": "Download", "package": "img", "item": None},
+            {"kind": "action_end", "op": "Download", "package": "img", "item": None},
+            {"kind": "action_progress", "op": "Download", "package": "img", "item": None, "progress": 1.0},
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "after"},
+        ]
+    )
+    assert "after" in out
+    assert "[100%]" not in out
+
+
+def test_a_process_inside_a_process_is_one_of_its_lines():
+    """`pc ide open` holds its process open while the daemon's own is forwarded into it.
+
+    It used to raise "nested processes" from the renderer -- on the CLI, inside
+    the thread that writes every log line, so everything after it was lost.
+    """
+    out = render(
+        [
+            {"kind": "process_start", "op": "Open", "package": "cube.step", "item": "blender"},
+            {"kind": "process_start", "op": "Convert", "package": "adhoc", "item": None},
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "converting"},
+            {"kind": "process_end", "op": "Convert", "package": "adhoc", "item": None},
+            {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "converted"},
+            {"kind": "process_end", "op": "Open", "package": "cube.step", "item": "blender"},
+        ]
+    )
+    converting = out[out.index("converting") : out.index("converted")]
+    # The outer process heads the footer, and the inner one is a line of it.
+    assert "Open" in converting and "cube.step:blender" in converting
+    assert "[Convert]" + ESC + "[0m adhoc [" in converting
+    after = out[out.index("converted") :]
+    assert "[Convert]" not in after
+    assert "[ 0 / 1 ]" in after
+
+
+def test_ending_the_outer_process_ends_what_was_open_inside_it():
+    drawn = []
+    renderer = AnsiEventRenderer(drawn.append)
+    for event in (
+        {"kind": "process_start", "op": "Open", "package": "cube.step", "item": None},
+        {"kind": "process_start", "op": "InitCtx", "package": "/w", "item": None},
+        {"kind": "process_end", "op": "Open", "package": "cube.step", "item": None},
+        # A process after it is a process of its own, not a line of one that ended.
+        {"kind": "process_start", "op": "Render", "package": "//pub", "item": None},
+        {"kind": "log", "levelno": logging.INFO, "levelname": "INFO", "message": "next"},
+    ):
+        renderer.handle(event)
+    renderer.close()
+    after = "".join(drawn)
+    after = after[after.index("next") :]
+    assert "Render" in after and "InitCtx" not in after
+    assert "[ 0 / 0 ]" in after
+
+
+def test_progress_survives_the_trip_from_the_daemon():
+    """The server writes it into the event, and the renderer reads it back off the record."""
+    from partcad_utils import logging_remote_server
+
+    record = logging.LogRecord("partcad", logging.CRITICAL, "", 0, "", (), None)
+    record.pc_event, record.op, record.package, record.item, record.progress = (
+        "action_progress",
+        "Download",
+        "img",
+        None,
+        0.5,
+    )
+    event = logging_remote_server.record_to_event(record)
+    assert event == {"kind": "action_progress", "op": "Download", "package": "img", "item": None, "progress": 0.5}
+    assert event_to_record(event).progress == 0.5

@@ -1,6 +1,6 @@
 ---
 name: des-import
-description: Bring an existing CAD file into a PartCAD package as an object - declare a file already in the package where it lies with `pc add part|assembly|sketch|scene`, or copy one in from elsewhere with `pc import part|assembly|scene`, splitting a STEP, glTF or URDF assembly into parts and an ASSY file or keeping it whole with `--compound` - then check that it builds. Use for /pc:des-import or when the user asks to import, add, bring in, load, register or use a STEP, STL, IGES, BREP, 3MF, OBJ, glTF, OpenSCAD, CadQuery or build123d file, a SolidWorks, Inventor, CATIA, Fusion or FreeCAD file, a vendor's model or a file from a URL. For a whole package or repository use /pc:ops-deps-add; to change an object's format use /pc:des-convert; for ports afterwards use /pc:des-interfaces-add, for a summary /pc:des-describe.
+description: Bring an existing CAD file into a PartCAD package as an object - declare a file already in the package where it lies with `pc add part|assembly|sketch|scene`, or copy one in from elsewhere with `pc import part|assembly|scene`, splitting a STEP, glTF, IFC or URDF assembly into parts and an ASSY file or keeping it whole with `--compound` - then check that it builds. Use for /pc:des-import or when the user asks to import, add, bring in, load, register or use a STEP, STL, IGES, BREP, 3MF, OBJ, glTF, OpenSCAD, CadQuery or build123d file, a SolidWorks, Inventor, CATIA, Fusion or FreeCAD file, an IFC (BIM) model, a vendor's model or a file from a URL. For a whole package or repository use /pc:ops-deps-add; to change an object's format use /pc:des-convert; for ports afterwards use /pc:des-interfaces-add, for a summary /pc:des-describe.
 ---
 
 # pc:des-import
@@ -75,7 +75,7 @@ pc --no-ansi add sketch dxf outline.dxf 2>&1
 `KIND` is one of `cadquery`, `build123d`, `chili3d`, `sdf`, `scad` (scripts),
 `step`, `brep`, `stl`, `3mf`, `obj`, `gltf` (`partcad_utils.part_kinds`), and the
 native formats PartCAD reads through `//builtin/import`: `fcstd`, `iges`, `f3d`,
-`sldprt`, `ipt`, `catpart`, `sat`, `pvz`, `usd`, `heightmap`, `dem`, `pointcloud`,
+`sldprt`, `ipt`, `catpart`, `sat`, `pvz`, `usd`, `ifc`, `heightmap`, `dem`, `pointcloud`,
 `e57`, `voxels`. The native application files are read without the application,
 as the bodies the file shows, with no feature history
 (`docs/source/config_parts.rst`, "CAD Files").
@@ -112,8 +112,16 @@ pc --no-ansi import scene -t sim-mujoco:mjcf ~/Downloads/world.xml 2>&1
   `<stem>.<ext>` (a glTF with its buffers), detects the kind from the
   extension -- a `.py` from its imports (CadQuery, build123d, SDF) -- and
   declares it. `-t step|brep|stl|3mf|threejs|obj|gltf|iges` converts it in the
-  sandbox first. `--desc` and `-P` as for `add`.
-- `import assembly` takes STEP, glTF and URDF. It creates the folder
+  sandbox first. `--desc` and `-P` as for `add`. An IFC file of one element
+  is declared with the ports the file gives it (`ports:`) and described as the
+  file describes it; one of several elements is an assembly.
+- `import assembly` takes STEP, glTF, IFC and URDF. An IFC file becomes an
+  `ifc` part per element, each declaring its ports as the file states them,
+  and the ASSY connects the parts the file connects with `connectPorts:`,
+  with `toParams: {turnZ: ..., moveZ: ...}` where the two ports are turned
+  about their axis or apart along it (one part of each connected group is
+  placed with `location:`); the warnings say which connections could not be
+  made and were placed by `location:` instead. It creates the folder
   `<stem>/` holding a file per item, declares each as the part `<stem>/<item>`,
   declares the interfaces a URDF's joints or a STEP AP242 file's kinematics
   state, and writes `<stem>/<root>.assy` placing them with `location:`. Importing
@@ -137,7 +145,10 @@ pc --no-ansi qual test <name> 2>&1
 
 `pc info` builds the object: its bounding box, volume and solid count say
 whether it is the size and shape the user expects, in millimetres -- a part ten
-or 25.4 times too large was modelled in another unit. Look at the PNG; an empty
+or 25.4 times too large was modelled in another unit. For a file that defines
+ports (IFC), `Ports` is what the part declares and `UndeclaredPorts` what the
+file defines beyond that, each with its `location`: copy those into the
+part's `ports:` to connect by them. Look at the PNG; an empty
 or broken image means a wrong `KIND` or an unreadable file, and the error says
 which. `pc qual test` runs the checks `/pc:qual-test` explains. A part fresh
 from a file fails `manufacturability` ("Cannot be purchased or manufactured")
