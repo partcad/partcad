@@ -753,6 +753,11 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
             // the extension and the CLI upgrade by the same code. That takes the
             // local daemons down with it, so reconnect afterwards -- to the new
             // executable, which is at a new path once the upgrade installed one.
+            // The daemon is about to go, and with it what it was doing. Clear
+            // that here rather than leave it to `handleRestartServer`: an update
+            // that leaves no executable returns before that runs, and its
+            // process and actions would stay on screen.
+            activity.resetDaemon();
             try {
                 // `pc upgrade` stops every local daemon itself; this covers the
                 // fallback download path, which does not, and this connection
