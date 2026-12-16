@@ -88,7 +88,11 @@ import feed
 
 
 def pose(k):
-    return {"subject": {"pos": [0.0, 0.0, -0.4 * k], "quat": [1.0, 0.0, 0.0, 0.0]}}
+    found = {"subject": {"pos": [0.0, 0.0, -0.4 * k], "quat": [1.0, 0.0, 0.0, 0.0]}}
+    if os.environ.get("PC_TEST_EXTRA_BODY"):
+        # A body PartCAD did not name, which the plugin names in its manifest as well.
+        found[os.environ["PC_TEST_EXTRA_BODY"]] = {"pos": [1.0, 2.0, 3.0], "quat": [1.0, 0.0, 0.0, 0.0]}
+    return found
 
 
 def process(path, request):
@@ -98,7 +102,7 @@ def process(path, request):
         with open(os.environ["PC_TEST_PIDFILE"], "w") as f:
             f.write(str(os.getpid()))
     producer = feed.Producer(request)
-    producer.manifest(["subject"], [{"kind": "plane", "origin": [0, 0, -20], "normal": [0, 0, 1]}])
+    producer.manifest(sorted(pose(0)), [{"kind": "plane", "origin": [0, 0, -20], "normal": [0, 0, 1]}])
     steps = int(request.get("steps", 25))
     for k in range(steps + 1):
         producer.frame(k / producer.rate, pose(k))
@@ -789,3 +793,19 @@ def test_a_cut_run_read_back_from_the_cache_says_its_frames_end_where_it_was_cut
         ": its run was cut at t = 0.36 s by the 10 frames a run keeps ('simulation.maxFrames', "
         "PC_SIMULATION_MAX_FRAMES): what is handed out of it ends there"
     )
+
+
+@pytest.mark.parametrize("name", ["=1+1", "@SUM(A1)"])
+def test_the_trajectory_holds_only_the_bodies_partcad_named(fed, tmp_path, monkeypatch, caplog, name):
+    """A body a plugin names besides PartCAD's - a formula, to a spreadsheet - is refused, named (review of stage 6, L3)."""
+    import trajectory
+
+    session, _runs = fed
+    monkeypatch.setenv("PC_TEST_EXTRA_BODY", name)
+    with caplog.at_level(logging.WARNING):
+        answer = _export(session, format="csv")
+    assert answer["failed"] == []
+    rows = trajectory.read(_file(answer, tmp_path, "run.csv").read_text(encoding="utf-8"))
+    assert {row["body"] for row in rows} == {"subject"} and len(rows) == 26
+    said = [r.getMessage() for r in caplog.records if "no body PartCAD named" in r.getMessage()]
+    assert len(said) == 1 and "frame 0 names '%s'" % name in said[0]

@@ -20,6 +20,14 @@ its origin is in millimetres in the scene's frame, Z up, and how it is turned,
 as a unit quaternion (w first). A body a frame does not place has no row of
 that frame: the file says what the run handed over, and nothing PartCAD
 supposed of it. A frame that is not one is passed over and said once.
+
+**Only the bodies PartCAD named.** A poses feed is where each body PartCAD
+named is (4.1): the bodies of the scene PartCAD wrote for the run, as its tree
+places them ('kinematics.bodies', which the picture of the run draws them by).
+A body a plugin's frame names besides - any name, '=1+1' or '@SUM(A1)', which a
+spreadsheet would read as a formula - is refused, named, once, and no row of it
+is written (review of stage 6, L3): the file holds no name PartCAD did not
+write.
 """
 
 import csv
@@ -60,10 +68,31 @@ def number(value):
     return repr(float(value))
 
 
-def rows(frames):
-    """The rows of the trajectory of 'frames' (each as the feed has it), under 'COLUMNS'."""
+def named_bodies(request):
+    """The bodies PartCAD named in the scene of the run - its tree's, as 'kinematics.bodies' names them - or None.
+
+    None where the request carries no tree: a caller that handed none (a test
+    of 'rows') is written what the frames say.
+    """
+    tree = request.get("shape_tree")
+    if tree is None:
+        return None
+    _appearance, _feed, kinematics = run_poses._wrappers()  # pylint: disable=protected-access
+    return {body.name for body in kinematics.bodies(tree)}
+
+
+def rows(frames, named=None, refused=None):
+    """The rows of the trajectory of 'frames' (each as the feed has it), under 'COLUMNS'.
+
+    With 'named', only those bodies; every other body a frame names is left out
+    and added to 'refused', '{name: first frame}', for the caller to say.
+    """
     for frame in frames:
         for body in sorted(frame.get("bodies") or {}):
+            if named is not None and body not in named:
+                if refused is not None:
+                    refused.setdefault(body, frame["index"])
+                continue
             pose = frame["bodies"][body]
             x, y, z = pose["pos"]
             w, qx, qy, qz = pose["quat"]
@@ -79,14 +108,27 @@ def _process(path, request):
     count = request.get("feed_frames")
     last = int(count) if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else None
     written = 0
+    named, refused = named_bodies(request), {}
     partial = os.path.join(os.path.dirname(os.path.abspath(path)), ".%s.partial" % os.path.basename(path))
     try:
         with open(partial, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, lineterminator="\n")
             writer.writerow(COLUMNS)
-            for row in rows(poses.frames(0, last)):
+            for row in rows(poses.frames(0, last), named, refused):
                 writer.writerow(row)
                 written += 1
+        if refused:
+            _appearance, feed, _kinematics = run_poses._wrappers()  # pylint: disable=protected-access
+            names = sorted(refused, key=lambda name: (refused[name], name))
+            warnings.append(
+                "frame %d names %s, which %s no body PartCAD named in the scene of this run: no row of %s is written"
+                % (
+                    refused[names[0]],
+                    ", ".join(feed.quote(name) for name in names[:3]) + (" and more" if len(names) > 3 else ""),
+                    "is" if len(names) == 1 else "are",
+                    "it" if len(names) == 1 else "them",
+                )
+            )
         if not written:
             raise OptionError("the run handed over no frame that places a body")
         os.replace(partial, path)

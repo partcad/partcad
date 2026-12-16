@@ -847,7 +847,10 @@ Object commands
   them over (``feed: poses``) handed over -- the run made, or read back from the cache with its frames -- one row
   per body per frame: ``time_s,frame,body,x_mm,y_mm,z_mm,qw,qx,qy,qz``, where each body's origin is in
   millimetres in the scene's frame and how it is turned as a unit quaternion. A body a frame does not place has
-  no row of that frame. It is declared under ``simulation: export:`` of ``//builtin/render`` (``trajectory.py``),
+  no row of that frame, and a body is one PartCAD named in the scene it wrote for the run: any other name a frame
+  gives -- ``=1+1``, which a spreadsheet reads as a formula -- is refused, named, once, and has no row. A run its
+  ``simulation.maxFrames`` cut says where, wherever its frames are handed out. It is declared under
+  ``simulation: export:`` of ``//builtin/render`` (``trajectory.py``),
   and a plugin that hands over no poses -- nor keeps a ``csv`` of its own -- is refused before anything runs.
 
   A kept file is written as ``<object>.<simulation>.<extension>``, several or a directory under
