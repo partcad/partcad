@@ -821,9 +821,12 @@ def test_cae_render_sends_nothing_of_the_result_unasked(rendered, tmp_path):
 @pytest.mark.parametrize(
     "args, said",
     [
-        (["--range", "5:1"], "spans nothing"),
+        # Said as what it is (review of stage 6, L8): reversed, the same twice, or not a number.
+        (["--range", "5:1"], "its low end first and below its high one - '1:5', perhaps"),
+        (["--range", "2:2"], "has its two ends the same"),
         (["--range", "wide"], "is 'auto', 'allowable' or '<low>:<high>'"),
-        (["--range", "1:nan"], "spans nothing"),
+        (["--range", "1:nan"], "has an end that is no number"),
+        (["--range", "0:inf"], "has an end that is no number"),
         (["--field", "von mises"], "names a field of the result"),
         (["--deformation", "-1"], "--deformation"),
         (["--step", "-2"], "--step"),

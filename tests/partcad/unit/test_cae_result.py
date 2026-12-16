@@ -35,12 +35,22 @@ for _path in (RENDER, WRAPPERS):
 import cae_result  # noqa: E402
 import cae_section  # noqa: E402
 import cae_support  # noqa: E402
-import raster_scene  # noqa: E402
 import record  # noqa: E402
-import render_result  # noqa: E402
 
-PIL = pytest.importorskip("PIL")
-from PIL import Image  # noqa: E402
+
+def _renderer():
+    """'(render_result, raster_scene)', imported by a test that draws, and by no other.
+
+    They bring the CAD stack (render_result imports the projection, which
+    imports build123d), which the reader and the writer tested here do not
+    need: imported at the top of this module, every test in it was skipped on
+    Python 3.15, which has no CAD stack (review of stage 6, L12). A test that
+    imports them as it runs is skipped there on its own ('tests/conftest.py').
+    """
+    import raster_scene
+    import render_result
+
+    return render_result, raster_scene
 
 
 def beam(segments=10, length=0.1, side=0.01):
@@ -439,6 +449,7 @@ def test_a_face_field_colours_each_face_flat():
 
 @pytest.mark.parametrize("direction", [(0, 0, 1), (0.3, -0.4, 1), (-0.5, 0.2, 0.8)])
 def test_specification_16_a_pixel_inside_a_face_is_the_ramp_s_colour_of_its_value(direction):
+    render_result, raster_scene = _renderer()
     # One square, one value over it: every pixel inside it is that value's colour on the ramp, whatever the view.
     points = [(0, 0, 0), (0.01, 0, 0), (0.01, 0.01, 0), (0, 0.01, 0)]
     result = record.Result(points, [(0, 1, 2), (0, 2, 3)]).field("t", [30.0] * 4, unit="K")
@@ -456,6 +467,9 @@ def test_specification_16_a_pixel_inside_a_face_is_the_ramp_s_colour_of_its_valu
 
 
 def _drawn(tmp_path, scale_request=None, **coloured):
+    render_result, raster_scene = _renderer()
+    from PIL import Image
+
     loaded = cae_result.load(static_result(threshold=coloured.pop("threshold", 80.0)).glb())
     model, scale = cae_result.coloured(loaded, **coloured)
     path = tmp_path / "model.glb"
@@ -521,20 +535,21 @@ def test_the_step_and_the_deformation_are_said(tmp_path):
 
 def test_how_a_video_moves_is_the_result_s_to_say():
     modal = cae_result.load(modal_result().glb())
-    assert render_result.motion_of(modal, "von_mises", 2, 2) == "oscillate"
-    assert render_result.motion_of(modal, "von_mises", 1, None) == "oscillate"
+    assert cae_result.motion_of(modal, "von_mises", 2, 2) == "oscillate"
+    assert cae_result.motion_of(modal, "von_mises", 1, None) == "oscillate"
     static = cae_result.load(static_result().glb())
-    assert render_result.motion_of(static, "von_mises", 0, None) == "turn"
+    assert cae_result.motion_of(static, "von_mises", 0, None) == "turn"
     points, triangles = beam(segments=1)
     transient = record.Result(points, triangles)
     for k in range(3):
         transient.step(k, time=0.5 * k).field("t", [float(k)] * len(points), unit="K", step=k)
     transient = cae_result.load(transient.glb())
-    assert render_result.motion_of(transient, "t", 0, None) == "steps"
-    assert render_result.motion_of(transient, "t", 1, 1) == "turn"
+    assert cae_result.motion_of(transient, "t", 0, None) == "steps"
+    assert cae_result.motion_of(transient, "t", 1, 1) == "turn"
 
 
 def test_a_mode_is_drawn_moved_by_a_tenth_of_the_part_unless_a_factor_is_asked():
+    render_result, raster_scene = _renderer()
     loaded = cae_result.load(modal_result().glb())
     factor = render_result.mode_factor(loaded, 1)
     # The part is sqrt(0.1^2 + 2 * 0.01^2) m across; mode 1's largest displacement 1 mm.
@@ -543,6 +558,7 @@ def test_a_mode_is_drawn_moved_by_a_tenth_of_the_part_unless_a_factor_is_asked()
 
 
 def test_the_camera_is_framed_on_every_frame_s_extent():
+    render_result, raster_scene = _renderer()
     loaded = cae_result.load(modal_result().glb())
     frames = [(1, 0.0), (1, math.pi / 2)]
     _centre, still = render_result.extent(loaded, frames, None)
@@ -553,6 +569,7 @@ def test_the_camera_is_framed_on_every_frame_s_extent():
 
 @pytest.mark.skipif(not __import__("shutil").which("ffmpeg"), reason="no FFmpeg to encode with")
 def test_a_video_of_a_mode_swings_with_its_mode_and_frequency_in_the_legend(tmp_path, monkeypatch):
+    render_result, raster_scene = _renderer()
     monkeypatch.setenv("PC_VIDEO_ENCODER", "ffmpeg")
     path = tmp_path / "result.glb"
     path.write_bytes(modal_result().glb())
@@ -577,6 +594,7 @@ def test_a_video_of_a_mode_swings_with_its_mode_and_frequency_in_the_legend(tmp_
 
 
 def test_a_video_of_a_result_with_no_such_field_says_what_it_has(tmp_path):
+    render_result, raster_scene = _renderer()
     path = tmp_path / "result.glb"
     path.write_bytes(modal_result().glb())
     answer = render_result.process(

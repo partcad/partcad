@@ -410,16 +410,38 @@ def parse_range(value):
     return chosen
 
 
+def figures(value, digits=3):
+    """'value' to 'digits' significant figures as a person writes it - '2910', '0.0012', '157' - for a legend.
+
+    '%.3g' wrote 2910 MPa as '2.91e+03 MPa' (review of stage 6, L9): an exponent
+    is written only past what a number is written without one, under 0.0001
+    or from a thousand million on ('1.2e-06', '3.4e+11'). Trailing zeros are
+    dropped, as '%g' drops them.
+    """
+    value = float(value)
+    if not math.isfinite(value):
+        return str(value)
+    if value == 0:
+        return "0"
+    if not 1e-4 <= abs(value) < 1e9:
+        return "%.*g" % (digits, value)
+    places = digits - 1 - math.floor(math.log10(abs(value)))
+    rounded = round(value, places)
+    if places <= 0:
+        return "%d" % rounded
+    return ("%.*f" % (places, rounded)).rstrip("0").rstrip(".")
+
+
 def describe_step(loaded, step):
     """How a step is said: 'Mode 3, 412 Hz', 't = 0.5 s', or 'Step 2'; None for a result of one step that says nothing."""
     said = next((s for s in loaded.steps if s["step"] == step), {"step": step})
     if "mode" in said or "frequency" in said:
         text = "Mode %d" % said.get("mode", step)
         if "frequency" in said:
-            text += ", %.4g Hz" % said["frequency"]
+            text += ", %s Hz" % figures(said["frequency"], 4)
         return text
     if "time" in said:
-        return "t = %.4g s" % said["time"]
+        return "t = %s s" % figures(said["time"], 4)
     if len(loaded.step_numbers()) > 1:
         return "Step %d" % step
     return None
@@ -478,6 +500,12 @@ def choose(loaded, field=None, step=None, span=None):
     if step not in found["steps"]:
         # A mode is asked for by its number, whatever step the solver wrote it as.
         moded = [said["step"] for said in loaded.steps if said.get("mode") == step and said["step"] in found["steps"]]
+        if not moded and len(steps) == 1 and describe_step(loaded, steps[0]) is None:
+            # Not "it has 0": a step the solver never named is no step a reader asks for.
+            raise ResultError(
+                "field '%s' is one static answer, not a series of steps or modes: there is no step or mode %d of it "
+                "to draw - leave out '--step'" % (field, step)
+            )
         if not moded:
             raise ResultError(
                 "field '%s' has no step or mode %d; it has %s"

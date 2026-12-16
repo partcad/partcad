@@ -304,7 +304,9 @@ def test_result_options_are_refused_on_a_simulation_s_run(solver, asked):
 @pytest.mark.parametrize(
     "params, said",
     [
-        ({"range": "5:1"}, "spans nothing"),
+        ({"range": "5:1"}, "spans nothing: it is '<low>:<high>', its low end first - '1:5', perhaps"),
+        ({"range": "3:3"}, "spans nothing: its two ends are the same"),
+        ({"range": "1e999:5"}, "has an end that is no finite number"),
         ({"range": "wide"}, "'--range' is 'auto', 'allowable' or '<low>:<high>'"),
         ({"field": "1st"}, "'--field' names a field of the result"),
         ({"deformation": -1}, "'--deformation' is a factor, nought or more"),

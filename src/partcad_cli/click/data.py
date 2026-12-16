@@ -64,9 +64,14 @@ def parse_range(_ctx, _param, value):
         low, high = (float(part) for part in parts)
     except ValueError:
         raise click.BadParameter("is 'auto', 'allowable' or '<low>:<high>', not %r" % value) from None
-    if not (math.isfinite(low) and math.isfinite(high) and low < high):
+    if not (math.isfinite(low) and math.isfinite(high)):
+        raise click.BadParameter("is two finite numbers, '<low>:<high>': %r has an end that is no number" % value)
+    if not low < high:
         raise click.BadParameter(
-            "spans nothing: '%s' has its low end below its high one only when it is a range" % value
+            "spans nothing: %r is '<low>:<high>', its low end first and below its high one - '%s:%s', perhaps"
+            % (value, parts[1].strip(), parts[0].strip())
+            if high < low
+            else "spans nothing: %r has its two ends the same; a range is '<low>:<high>' with low below high" % value
         )
     return "%s:%s" % (low, high)
 

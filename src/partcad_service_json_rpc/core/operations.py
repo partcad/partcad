@@ -7016,10 +7016,21 @@ def _result_options(params) -> dict:
                 USAGE_ERROR, "'--range' is 'auto', 'allowable' or '<low>:<high>', not %r" % (params.get("range"),)
             )
         if span not in ("auto", "allowable"):
-            low, high = (float(part) for part in span.split(":"))
-            if not (math.isfinite(low) and math.isfinite(high) and low < high):
+            ends = span.split(":")
+            low, high = (float(part) for part in ends)
+            if not (math.isfinite(low) and math.isfinite(high)):
+                raise JsonRpcError(USAGE_ERROR, "'--range %s' has an end that is no finite number" % span)
+            if not low < high:
                 raise JsonRpcError(
-                    USAGE_ERROR, "'--range %s' spans nothing: its low end is not below its high one" % span
+                    USAGE_ERROR,
+                    (
+                        (
+                            "'--range %s' spans nothing: it is '<low>:<high>', its low end first - '%s:%s', perhaps"
+                            % (span, ends[1].strip(), ends[0].strip())
+                        )
+                        if high < low
+                        else "'--range %s' spans nothing: its two ends are the same" % span
+                    ),
                 )
             span = "%s:%s" % (low, high)
         options["range"] = span
@@ -7151,15 +7162,20 @@ def _handed_out(path):
     return framing.FileAttachment(handle)
 
 
-def _quantity_text(value, unit) -> str:
-    """A number of a finding as a reader reads it: a stress in MPa, everything else in its own unit."""
+def _quantity_text(pc, value, unit) -> str:
+    """A number of a finding as a reader reads it: a stress in MPa, everything else in its own unit.
+
+    To three figures, with no exponent a person would not write - 2910 MPa, not
+    2.91e+03 MPa - as the colour bar's labels are ('cae_result.figures').
+    """
     try:
         value = float(value)
     except (TypeError, ValueError):
         return str(value)
+    figures = pc.cae.result_module().figures
     if unit == "Pa":
-        return "%.3g MPa" % (value / 1e6)
-    return "%.3g %s" % (value, unit) if unit else "%.3g" % value
+        return "%s MPa" % figures(value / 1e6)
+    return "%s %s" % (figures(value), unit) if unit else figures(value)
 
 
 # How many findings a legend lists one by one under its verdict, beyond what its
@@ -7305,8 +7321,8 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
                     "Material failed" if counts_against else "Not deciding",
                     named or "the part's material",
                     found.get("quantity") or "the stress",
-                    _quantity_text(found["peak"], found.get("unit")),
-                    _quantity_text(found["threshold"], found.get("unit")),
+                    _quantity_text(pc, found["peak"], found.get("unit")),
+                    _quantity_text(pc, found["threshold"], found.get("unit")),
                 ),
                 "role": "failed" if counts_against else "line",
             }
@@ -7429,10 +7445,10 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
         "%s - " % material if stress else "",
         quantity,
         "is" if floor else "peaks at",
-        _quantity_text(peak, unit),
+        _quantity_text(pc, peak, unit),
         ("above" if held else "under") if floor else ("under" if held else "past"),
         name,
-        _quantity_text(threshold, unit),
+        _quantity_text(pc, threshold, unit),
         spare,
         hidden,
     )

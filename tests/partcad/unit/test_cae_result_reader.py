@@ -548,3 +548,40 @@ def test_a_section_of_a_result_says_what_the_whole_result_s_scale_said():
     # The geometry is cut; the scale is the whole result's - its ends too, which a section does not move.
     assert said == whole
     assert (said["low"], said["high"], said["range"], said["deformation"]) == (0.0, 3.0, "given", 2.0)
+
+
+@pytest.mark.parametrize(
+    "value, digits, text",
+    [
+        (2910.3, 3, "2910"),  # was '2.91e+03' (review of stage 6, L9)
+        (156.667, 3, "157"),
+        (250.0, 3, "250"),
+        (1.5, 3, "1.5"),
+        (0.00123456, 3, "0.00123"),
+        (999.96, 3, "1000"),
+        (-2910.0, 3, "-2910"),
+        (123456789.0, 3, "123000000"),
+        (12345.6, 4, "12350"),
+        (0.0, 3, "0"),
+        (1e-6, 3, "1e-06"),  # past what a person writes without an exponent
+        (3.4e11, 3, "3.4e+11"),
+        (float("inf"), 3, "inf"),
+    ],
+)
+def test_a_legend_s_numbers_are_written_as_a_person_writes_them(value, digits, text):
+    assert cae_result.figures(value, digits) == text
+
+
+def test_a_step_asked_of_one_static_answer_says_it_is_one():
+    """'field 'von_mises' has no step or mode 1; it has 0' - the 0 was nobody's step (review of stage 6, L10)."""
+    loaded = cae_result.load(small_result().glb())
+    with pytest.raises(cae_result.ResultError, match="is one static answer, not a series of steps or modes"):
+        cae_result.choose(loaded, "von_mises", 1)
+    # Step 0, what the writer files a static answer under, is still that answer.
+    assert cae_result.choose(loaded, "von_mises", 0)[1] == 0
+    # A result of steps says which it has.
+    timed = small_result()
+    timed.step(0, time=0.0).step(1, time=0.5)
+    timed.field("von_mises", [0.0] * 16, unit="MPa", step=1, quantity="von Mises stress")
+    with pytest.raises(cae_result.ResultError, match="has no step or mode 7; it has t = 0 s, t = 0.5 s"):
+        cae_result.choose(cae_result.load(timed.glb()), "von_mises", 7)

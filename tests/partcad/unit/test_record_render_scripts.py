@@ -151,7 +151,8 @@ def test_a_bar_with_its_numbers_where_the_quantity_and_unit_are_said(tmp_path):
     drawn = answer["drawn"]
     bar = next(item["box"] for item in drawn if item.get("region") == "colour bar")
     under = [item["text"] for item in _lines(drawn) if item["box"][1] >= bar[3] - 1]
-    assert under == ["0 Pa", "1e+08 Pa"]
+    # No exponent a person would not write ('cae_result.figures', review of stage 6, L9): it was '1e+08 Pa'.
+    assert under == ["0 Pa", "100000000 Pa"]
 
 
 def test_no_bar_where_the_result_says_nothing_of_its_colours(tmp_path):

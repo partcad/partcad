@@ -215,8 +215,9 @@ def _named(scale, request):
 
 
 def amount(value, unit):
-    """'120 MPa': a number to three figures, and its unit unless it is a ratio ('1')."""
-    text = "%.3g" % value
+    """'120 MPa': a number to three figures, with no exponent a person would not write ('cae_result.figures'), and its
+    unit unless it is a ratio ('1')."""
+    text = cae_result.figures(value)
     return text if unit in ("1", "") else "%s %s" % (text, unit)
 
 
@@ -294,11 +295,13 @@ def scale_rows(scale, request, chosen_factor=False):
     factor = scale.get("deformation")
     if isinstance(factor, (int, float)) and math.isfinite(factor):
         if chosen_factor:
-            text = "Deformed x%.3g, chosen to show the mode's shape: its amplitude is arbitrary" % factor
+            text = "Deformed x%s, chosen to show the mode's shape: its amplitude is arbitrary" % cae_result.figures(
+                factor
+            )
         else:
-            text = "Deformed x%.3g: displacements drawn %s their size" % (
-                factor,
-                "at" if factor == 1 else "%.3g times" % factor,
+            text = "Deformed x%s: displacements drawn %s their size" % (
+                cae_result.figures(factor),
+                "at" if factor == 1 else "%s times" % cae_result.figures(factor),
             )
         rows.append({"text": text, "role": "line"})
     return rows
