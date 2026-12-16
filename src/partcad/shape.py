@@ -20,6 +20,7 @@ import tempfile
 import threading
 import time
 import warnings
+import weakref
 from typing import TYPE_CHECKING, Optional
 
 from partcad_utils import feed as pc_feed
@@ -868,6 +869,68 @@ def _pinned_implementation(impl, options_project, format_name: str):
     config.update({key: own[key] for key in output.IMPLEMENTATION_KEYS if key in own})
     config["package"] = options_project.name
     return output.Implementation(output.CAM, format_name, config, project=options_project)
+
+
+# What each request has been told is no parameter of a file type's script, so
+# that it is said once a request however many objects ask for the type
+# ('_say_no_parameter'); weakly by the request's scope, as 'cae' keeps its own.
+_TOLD_NO_PARAMETER = weakref.WeakKeyDictionary()
+# Keys PartCAD hands every script itself, whichever declares them: no misspelling.
+_HANDED_EVERY_SCRIPT = frozenset({output.CREDIT_KEY, output.REPRODUCIBLE_KEY, output.FLATTEN_KEY})
+
+
+def _say_no_parameter(ctx, impl, keys) -> None:
+    """Warn of each of 'keys' that the package implementing 'impl' does not declare for the type: "is no parameter of".
+
+    'keys' are those written for the script that runs - in a layer naming it,
+    or on the command line - and not a default another package's layer gives a
+    type of the same name (//builtin/render's 'flatten' for its 'svg'), nor a
+    caller's tuning of that name for whatever runs it (review M4). What the
+    script takes is what its own package declares for the type - or, for a type
+    of another name that runs it, for every type it declares with that script.
+    Said by PartCAD, once a request; nothing is handed to the script for it
+    (review P5: review M4 had handed it the names, '__said__').
+    """
+    key = output.implementation_key(ctx, impl.config)
+    project = ctx.get_project(key[0]) if key and key[0] else None
+    if project is None:
+        return
+    declared = set()
+    for section_name in output.SECTIONS:
+        section_obj = project.config_obj.get(section_name)
+        if not isinstance(section_obj, dict):
+            continue
+        for name, declaration in section_obj.items():
+            if not isinstance(declaration, dict):
+                continue
+            path = os.path.normpath(str(declaration.get("path") or "")).replace(os.sep, "/")
+            if name == impl.format_name or path == key[1]:
+                declared.update(str(k) for k in declaration)
+    if not declared:
+        return
+    unknown = sorted(
+        name
+        for name in keys
+        if name not in declared
+        and name not in output.RESERVED_KEYS
+        and name != output.READS_KEY
+        and name not in _HANDED_EVERY_SCRIPT
+        and not name.startswith("_")
+    )
+    if not unknown:
+        return
+    scope = interruption.current()
+    told = _TOLD_NO_PARAMETER.setdefault(scope, set()) if scope is not None else set()
+    typed = "%s:%s" % (project.name, impl.format_name)
+    parameters = sorted(k for k in declared if k not in output.RESERVED_KEYS and k != output.READS_KEY)
+    for name in unknown:
+        if (typed, name) in told:
+            continue
+        told.add((typed, name))
+        pc_logging.warning(
+            "'%s' is no parameter of '%s', and is not used; its parameters are %s"
+            % (name, typed, ", ".join(parameters) if parameters else "none")
+        )
 
 
 @telemetry.instrument(exclude=["locked"])
@@ -2583,15 +2646,17 @@ class Shape(ShapeConfiguration):
         """
         configs = (self.config, *(p.config_obj for p in (project, options_project) if p is not None))
         if impl_project is None and options_project is not None:
-            # An '-e' package that declares the type says which of its sections
-            # is meant - unless the object or its package, which say more, give
-            # the type a script of their own: so that '-e //builtin/draft -t
-            # svg' is the draft's 'svg', as '-t //builtin/draft:svg' is, over a
-            # package that only tunes its 'svg' (review M2), while an object's
-            # package's own 'sheet' is still the 'sheet' (review M1).
+            # An '-e' package that implements the type - gives it a script -
+            # says which of its sections is meant, unless the object or its
+            # package, which say more, give the type a script of their own: so
+            # that '-e //builtin/draft -t svg' is the draft's 'svg', as '-t
+            # //builtin/draft:svg' is (review M2), while an object's package's
+            # own 'sheet' is still the 'sheet' (review M1). One that only tunes
+            # the type decides nothing (review P2): 'pc export -e //own/tune -t
+            # svg' writes the export, as 'pc export -t svg' does.
             own = [config for config in configs[:-1] if isinstance(config, dict)]
             if not any(output.gives_script(config, format_name) for config in own):
-                if any(output.declares([options_project.config_obj], format_name, s) for s in output.SECTIONS):
+                if output.gives_script(options_project.config_obj, format_name):
                     return output.type_section(ctx, format_name, configs, options_project, verb)
         return output.type_section(ctx, format_name, configs, impl_project, verb)
 
@@ -2665,38 +2730,11 @@ class Shape(ShapeConfiguration):
         own = [read(project.name, project.config_obj)] if project is not None else []
         own.append(read(self.project_name, self.config))
 
-        layers = bottom + [item for found in named_sources + own for item in found]
-        return self._with_named_base(ctx, format_name, section, layers)
-
-    def _with_named_base(self, ctx, format_name, section, layers):
-        """'layers', with the declaration of the type in the package whose script it runs put under the layer naming it.
-
-        A layer that names a package's script ('svg: {package: //builtin/draft,
-        path: render_draft.py}') takes that package's own declaration of the
-        same type name as its base, where it has one: what the script writes is
-        then what that package says - its 'extension' among the rest - and the
-        layer re-tunes it (review M5). Not where the package is among the
-        layers already, nor for a section that is not a file type's.
-        """
-        if section not in output.SECTIONS:
-            return layers
-        for at in range(len(layers) - 1, -1, -1):
-            package, section_obj, entry = layers[at]
-            key = output.implementation_key(ctx, entry) if entry is not None else None
-            if key is None:
-                continue
-            implementing = ctx.get_project(key[0]) if key[0] else None
-            if implementing is None or implementing.name == package:
-                return layers
-            if implementing.name in {name for name, _, _ in layers[:at]}:
-                return layers
-            for section_name in output.config_sections(section, format_name, None, implementing.name):
-                declared = implementing.config_obj.get(section_name)
-                if isinstance(declared, dict) and format_name in declared:
-                    base = output.stamp(output.normalize(declared[format_name]), implementing.name)
-                    return layers[:at] + [(implementing.name, {}, base)] + layers[at:]
-            return layers
-        return layers
+        # A layer that names another package's script brings that script and
+        # nothing else of the package - not its 'extension', 'prefix',
+        # 'exclude' or any parameter it declares for the type (review P1:
+        # review M5 had added the package's declaration under such a layer).
+        return bottom + [item for found in named_sources + own for item in found]
 
     def _output_getopts(
         self,
@@ -2779,12 +2817,17 @@ class Shape(ShapeConfiguration):
         {exclude: [parts]}' says nothing about which objects '-e
         //builtin/draft -t dxf' draws. The command and the IDE's tabs ask
         this one question, so that neither writes what the other refuses.
+
+        A package named by '-t <package>:<type>' brings its implementation and
+        not its 'exclude' (review P3: 'pc render -t //own/impl2:sheet -s skxy'
+        wrote the sketch's sheet on devel), as it was; one named by '-e' is a
+        layer of the run, and its 'exclude' is the run's, as it was too.
         """
         format_name, impl_project = self._output_implementor(ctx, format_name, options_project)
         section = self._output_section(ctx, format_name, project, options_project, impl_project, verb)
         kinds = []
         for _package, _section_obj, entry in self._output_layers(
-            ctx, format_name, section, project, options_project, impl_project, verb=verb
+            ctx, format_name, section, project, options_project, None, verb=verb
         ):
             if entry is None:
                 continue
@@ -2979,8 +3022,9 @@ class Shape(ShapeConfiguration):
         given = {key: value for key, value in kwargs.items() if value is not None}
         own = impl.config.get(output.OWN_KEYS_KEY)
         if isinstance(own, list):
-            # The names it may say are no parameter of it (review M4).
-            request[output.SAID_KEY] = sorted(set(own) | {str(key) for key in given})
+            # Said here, of what was written for the script - a layer naming it,
+            # or the command line - and not handed to it (review P5).
+            _say_no_parameter(ctx, impl, set(own) | {str(key) for key in given})
         # And a picture's 'size' given for this run ('--size', which says both
         # sides) wins over the 'width' and 'height' a configuration states, which
         # a renderer reads as overriding each side of 'size' - a package's own

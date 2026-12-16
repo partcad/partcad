@@ -5376,11 +5376,18 @@ class Project(project_config.Configuration):
                         # Passed over, which the caller says once for the
                         # package rather than as an object nothing is written for.
                         continue
+                    # The type named, as the package it names implements it:
+                    # '//builtin/draft:svg' is the draft's 'svg', a render, and
+                    # not a type nobody declares (review P4: a sketch the
+                    # package's 'svg' excludes was refused under 'pc design
+                    # render' as "an export type", naming that same command).
+                    named_bare, named_package = output.split_format(self.name, format) if format else (None, None)
+                    named_impl = self.ctx.get_project(named_package) if named_package else None
                     if (
                         format is not None
                         and not selected
                         and asked
-                        and output.type_section(self.ctx, format, configs, None, verb) != verb
+                        and output.type_section(self.ctx, named_bare, configs, named_impl, verb) != verb
                     ):
                         # Named, and no file of it as this verb's type - an
                         # assembly whose 'render: pdf:' is the instruction

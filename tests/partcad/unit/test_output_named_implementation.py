@@ -456,31 +456,106 @@ def test_no_parameter_is_said_only_of_what_was_written_for_the_script(ctx):
     assert sheet.config[output.OWN_KEYS_KEY] == ["title"]
 
 
-def test_the_drawing_warns_only_of_the_names_it_is_told_were_written_for_it(monkeypatch):
-    monkeypatch.syspath_prepend(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
-    monkeypatch.syspath_prepend(os.path.join(os.path.dirname(pc.__file__), "builtin", "draft"))
-    import render_draft
+def test_partcad_says_what_was_written_for_the_script_and_it_takes_none_of_once_a_request(ctx, monkeypatch):
+    """P5: said by PartCAD, of what was written for the script - a layer naming it, or the command line - that the
+    implementing package declares for none of its types running that script; once a request; and nothing is handed to
+    the script for it (review M4 had handed it the names, '__said__')."""
+    from partcad import shape as pc_shape
+    from partcad_utils import interruption
 
-    request = {"flatten": True, "line_weight": 0.3, "titel": "Bracket"}
-    assert render_draft.unread(request) == ["flatten", "line_weight", "titel"]
-    assert render_draft.unread({**request, "__said__": ["titel"]}) == ["titel"]
-    assert render_draft.unread({**request, "__said__": []}) == []
+    said = []
+    monkeypatch.setattr(
+        pc_shape.pc_logging, "warning", lambda message, *args: said.append(message % args if args else message)
+    )
+    impl, _path, _excluded = _resolved(ctx, "plate", "svg", "//builtin/draft")
+    keys = {"titel", "title", "credit", "reproducible", "size"}
+    with interruption.serving(interruption.Scope()):
+        pc_shape._say_no_parameter(ctx, impl, keys)
+        pc_shape._say_no_parameter(ctx, impl, keys)
+    assert [m.split(",")[0] for m in said] == [
+        "'size' is no parameter of '//builtin/draft:svg'",
+        "'titel' is no parameter of '//builtin/draft:svg'",
+    ], said
+    assert said[1].endswith("and is not used; its parameters are " + said[1].split("its parameters are ")[1])
+    assert "title" in said[1].split("its parameters are ")[1].split(", ")
+    # Another request is told again.
+    with interruption.serving(interruption.Scope()):
+        pc_shape._say_no_parameter(ctx, impl, {"titel"})
+    assert len(said) == 3
+    assert not hasattr(output, "SAID_KEY")
 
 
-def test_a_layer_naming_a_package_s_script_takes_that_package_s_declaration_as_its_base(ctx, tmp_path):
-    """M5: '-e //m/optsn', which names the drawing's script and no extension, wrote 'tuned/plate.svg' and not the
-    drawing's 'plate.draft.svg'."""
+def test_a_layer_naming_a_package_s_script_brings_nothing_else_of_that_package(ctx, tmp_path):
+    """P1: '-e //m/optsn', which names the drawing's script and no extension, writes 'pictures/plate.svg' as devel did -
+    the type's own name, under the object's package's prefix - and takes none of the drawing's declaration of 'svg'
+    (review M5 had made it 'plate.draft.svg', the drawing's extension, which devel never wrote)."""
     ctx = _workspace(
         tmp_path,
         optsn="render:\n  svg:\n    package: //builtin/draft\n    path: render_draft.py\n    title: Opts\n",
     )
     impl, path, _excluded = _resolved(ctx, "plate", "svg", "//tuned/optsn")
     assert impl.config["package"] == output.BUILTIN_DRAFT_PACKAGE
-    assert impl.config["extension"] == "draft.svg"
+    assert impl.config.get("extension") != "draft.svg"
     # The object's own 'svg' layer is above the '-e' package's, and says its title.
     assert impl.config["title"] == "From the object"
-    # Under the object's package's prefix, as every layer's 'prefix' is the caller's.
-    assert path == os.path.join(str(tmp_path), "pictures", "plate.draft.svg")
+    assert path == os.path.join(str(tmp_path), "pictures", "plate.svg")
+
+
+def test_a_named_script_s_package_brings_no_exclude_prefix_or_parameter(tmp_path):
+    """P1: //own/named names //own/impl2's script for 'sheet' and 'svg'; impl2's own declarations of them - an extension,
+    a prefix, an 'exclude' of sketches, a flavour, a line weight - reach nothing //own/named draws."""
+    (tmp_path / "partcad.yaml").write_text("name: //own\n", encoding="utf-8")
+    (tmp_path / "impl2").mkdir()
+    (tmp_path / "impl2" / "render_mine.py").write_text("", encoding="utf-8")
+    (tmp_path / "impl2" / "partcad.yaml").write_text(
+        textwrap.dedent("""
+            render:
+              sheet:
+                path: render_mine.py
+                extension: sheet.txt
+                prefix: implout/
+                exclude: [sketches]
+                flavour: IMPL2
+              svg:
+                path: render_mine.py
+                extension: mine.svg
+                flavour: IMPL2-SVG
+                line_weight: 9.0
+            """),
+        encoding="utf-8",
+    )
+    (tmp_path / "named").mkdir()
+    (tmp_path / "named" / "partcad.yaml").write_text(
+        textwrap.dedent("""
+            parts:
+              plate:
+                type: cadquery
+                path: plate.py
+            sketches:
+              skxy:
+                type: basic
+                rectangle: {width: 10, height: 5}
+            render:
+              svg: {package: //own/impl2, path: render_mine.py}
+              sheet: {package: //own/impl2, path: render_mine.py}
+            """),
+        encoding="utf-8",
+    )
+    (tmp_path / "named" / "plate.py").write_text("", encoding="utf-8")
+    ctx = pc.Context(str(tmp_path))
+    named = ctx.get_project("//own/named")
+    plate = named.get_part("plate")
+    impl, path = plate.output_getopts(ctx, "svg", project=named)
+    assert impl.config["package"] == "//own/impl2"
+    declared = {"extension": "mine.svg", "flavour": "IMPL2-SVG", "line_weight": 9.0}
+    for key, value in declared.items():
+        assert impl.config.get(key) != value, key
+    assert path == os.path.join(str(tmp_path), "named", "plate.svg")
+    sheet, path = plate.output_getopts(ctx, "sheet", project=named)
+    assert "prefix" not in sheet.config and "flavour" not in sheet.config
+    assert path == os.path.join(str(tmp_path), "named", "plate.sheet")
+    sketch = named.get_sketch("skxy")
+    assert sketch.output_exclusions(ctx, "sheet", project=named) == []
 
 
 class _Stopped(Exception):
@@ -515,6 +590,22 @@ def _exported(ctx, monkeypatch, format_name, options_package=None):
         pass
     assert "impl" in seen, "nothing was about to run for %s -e %s" % (format_name, options_package)
     return seen["impl"], seen["path"]
+
+
+def test_an_e_package_that_only_tunes_a_type_decides_nothing_of_its_verb(ctx, monkeypatch, tmp_path):
+    """P2: 'pc export -e //own/tune -t svg', of a package whose 'render: svg:' only tunes it, wrote the render - the
+    package decided the section. It writes the export, as 'pc export -t svg' does: only a package that implements the
+    type there - gives it a script - says which section is meant."""
+    (tmp_path / "tunes").mkdir()
+    (tmp_path / "tunes" / "partcad.yaml").write_text(
+        "render:\n  svg:\n    line_weight: 5\n    prefix: styled/\n", encoding="utf-8"
+    )
+    ctx = pc.Context(str(tmp_path))
+    tuned, tuned_path = _exported(ctx, monkeypatch, "svg", "//tuned/tunes")
+    plain, plain_path = _exported(ctx, monkeypatch, "svg")
+    assert tuned.section == plain.section == output.EXPORT
+    assert tuned.config.get("path") == plain.config.get("path")
+    assert tuned_path == plain_path
 
 
 def test_pc_export_e_p_runs_p_s_script_through_the_shape(ctx, monkeypatch, tmp_path):

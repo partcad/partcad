@@ -1015,9 +1015,11 @@ as ``examples/feature_render`` does:
       extension: drawing.svg
       title: Bracket
 
-A layer that names a package's script takes that package's declaration of the
-same type name as its base where it has one, so the ``extension`` and the rest
-it leaves out are that package's.
+A layer that names a package's script brings that script and nothing else of the
+package: not its ``extension``, ``prefix`` or ``exclude`` for the type, nor any
+parameter it declares there. An ``extension`` left out is the type's own name
+(``drawing`` would write ``bracket.drawing``), so a layer says the one it wants, as
+this one does.
 
 ``readme``, ``pdf`` and ``html`` are the outputs ``render:`` accepts that no
 implementation writes: PartCAD assembles them itself out of what the package

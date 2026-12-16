@@ -809,3 +809,32 @@ def test_a_section_that_is_none_is_refused(package, monkeypatch):
         render(package, verb="render", object="cube", section={"w": [0, 5]})
 
     assert refused.value.code == operations.USAGE_ERROR
+
+
+# --- Review P4: every spelling of a type gets the answer its shim gives ------------------------
+
+
+@pytest.mark.parametrize("verb", [None, "render"])
+@pytest.mark.parametrize("spelling", ["named", "options"])
+def test_a_type_the_package_excludes_the_object_from_is_said_so_however_it_is_spelled(
+    tmp_path, monkeypatch, verb, spelling
+):
+    """'pc design render -t //builtin/draft:dxf cube', of a package whose 'dxf' excludes parts, was refused as "'dxf' is
+    an export type ... pc design render -t //builtin/draft:dxf" - untrue, and the very command typed. Under '-e' and
+    under the shim it said what was so: the type excludes parts. Every spelling says that now."""
+    package = _package(tmp_path, monkeypatch, "render:\n  dxf:\n    exclude: [parts]\n")
+    recorded = Recorded(monkeypatch)
+    errors = []
+    monkeypatch.setattr(pc_logging, "error", lambda message, *args: errors.append(message % args if args else message))
+    params = {"object": "cube", **({"verb": verb} if verb else {})}
+    if spelling == "named":
+        params["format"] = "//builtin/draft:dxf"
+    else:
+        params.update(format="dxf", options_package="//builtin/draft")
+
+    render(package, **params)
+
+    assert recorded.files == []
+    said = [e for e in errors if "configured to exclude parts" in e]
+    assert len(said) == 1, errors
+    assert not [w for w in recorded.warnings if "export type" in w], recorded.warnings

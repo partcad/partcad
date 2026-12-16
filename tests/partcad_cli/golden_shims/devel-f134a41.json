@@ -1,0 +1,295 @@
+{
+  "commands": {
+    "export -P //own/none": {
+      "exit": 0,
+      "written": []
+    },
+    "export -e //own/none -t stl plate": {
+      "exit": 0,
+      "written": [
+        "exports/plate.stl"
+      ]
+    },
+    "export -e //own/tune -t svg plate": {
+      "exit": 0,
+      "written": [
+        "pics/plate.svg"
+      ]
+    },
+    "export -t dxf plate": {
+      "exit": 0,
+      "written": [
+        "drawings/plate.dxf"
+      ]
+    },
+    "export -t nosuchtype plate": {
+      "exit": 2,
+      "written": []
+    },
+    "export -t step -a pair": {
+      "exit": 0,
+      "written": [
+        "pair.step"
+      ]
+    },
+    "export -t step plate": {
+      "exit": 0,
+      "written": [
+        "plate.step"
+      ]
+    },
+    "export -t stl -O out plate": {
+      "exit": 0,
+      "written": [
+        "out/exports/plate.stl"
+      ]
+    },
+    "export -t stl -a pair": {
+      "exit": 0,
+      "written": [
+        "exports/pair.stl"
+      ]
+    },
+    "export -t stl box": {
+      "exit": 0,
+      "written": [
+        "exports/box.stl"
+      ]
+    },
+    "export -t stl plate": {
+      "exit": 0,
+      "written": [
+        "exports/plate.stl"
+      ]
+    },
+    "export -t svg -P //own/named plate": {
+      "exit": 0,
+      "written": [
+        "named/plate.svg"
+      ]
+    },
+    "export -t svg box": {
+      "exit": 0,
+      "written": [
+        "pics/box.svg"
+      ]
+    },
+    "export -t svg plate": {
+      "exit": 0,
+      "written": [
+        "pics/plate.svg"
+      ]
+    },
+    "export plate": {
+      "exit": 0,
+      "written": [
+        "cards/plate.card.txt",
+        "drawings/plate.dxf",
+        "exports/plate.stl",
+        "pics/plate.svg",
+        "plate.step"
+      ]
+    },
+    "render -P //own/named": {
+      "exit": 0,
+      "written": [
+        "named/plate.drawing",
+        "named/plate.sheet",
+        "named/plate.svg",
+        "named/skxy.drawing",
+        "named/skxy.sheet",
+        "named/skxy.svg"
+      ]
+    },
+    "render -P //own/none": {
+      "exit": 0,
+      "written": []
+    },
+    "render -P //own/tune": {
+      "exit": 0,
+      "written": []
+    },
+    "render -e //own/impl -t svg -P //own/named plate": {
+      "exit": 0,
+      "written": [
+        "named/plate.svg"
+      ]
+    },
+    "render -e //own/impl2 -t sheet -s skxy": {
+      "exit": 1,
+      "written": []
+    },
+    "render -e //own/impl2 -t sheet plate": {
+      "exit": 0,
+      "written": [
+        "implout/plate.sheet.txt"
+      ]
+    },
+    "render -e //own/impl2 -t svg plate": {
+      "exit": 0,
+      "written": [
+        "pics/plate.mine.svg"
+      ]
+    },
+    "render -e //own/none -t svg plate": {
+      "exit": 0,
+      "written": [
+        "pics/plate.svg"
+      ]
+    },
+    "render -e //own/nosuch -t svg plate": {
+      "exit": 2,
+      "written": []
+    },
+    "render -e //own/tune -t svg plate": {
+      "exit": 0,
+      "written": [
+        "pics/plate.svg"
+      ]
+    },
+    "render -s skxy": {
+      "exit": 0,
+      "written": [
+        "cards/skxy.card.txt",
+        "exports/skxy.stl",
+        "pics/skxy.svg",
+        "skxy.step"
+      ]
+    },
+    "render -t //own/impl2:sheet -s skxy": {
+      "exit": 0,
+      "written": [
+        "implout/skxy.sheet.txt"
+      ]
+    },
+    "render -t //own/impl2:sheet plate": {
+      "exit": 0,
+      "written": [
+        "implout/plate.sheet.txt"
+      ]
+    },
+    "render -t //own/impl2:svg plate": {
+      "exit": 0,
+      "written": [
+        "pics/plate.mine.svg"
+      ]
+    },
+    "render -t //own/nosuch:svg plate": {
+      "exit": 2,
+      "written": []
+    },
+    "render -t card -O out plate": {
+      "exit": 0,
+      "written": [
+        "out/cards/plate.card.txt"
+      ]
+    },
+    "render -t card -s skxy": {
+      "exit": 0,
+      "written": [
+        "cards/skxy.card.txt"
+      ]
+    },
+    "render -t card plate": {
+      "exit": 0,
+      "written": [
+        "cards/plate.card.txt"
+      ]
+    },
+    "render -t drawing -P //own/named plate": {
+      "exit": 0,
+      "written": [
+        "named/plate.drawing"
+      ]
+    },
+    "render -t dxf -a pair": {
+      "exit": 0,
+      "written": [
+        "drawings/pair.dxf"
+      ]
+    },
+    "render -t dxf -s skxy": {
+      "exit": 1,
+      "written": []
+    },
+    "render -t dxf plate": {
+      "exit": 0,
+      "written": [
+        "drawings/plate.dxf"
+      ]
+    },
+    "render -t nosuchtype plate": {
+      "exit": 2,
+      "written": []
+    },
+    "render -t sheet -P //own/named plate": {
+      "exit": 0,
+      "written": [
+        "named/plate.sheet"
+      ]
+    },
+    "render -t sheet -s -P //own/named skxy": {
+      "exit": 0,
+      "written": [
+        "named/skxy.sheet"
+      ]
+    },
+    "render -t svg -O out plate": {
+      "exit": 0,
+      "written": [
+        "out/pics/plate.svg"
+      ]
+    },
+    "render -t svg -P //own/named plate": {
+      "exit": 0,
+      "written": [
+        "named/plate.svg"
+      ]
+    },
+    "render -t svg -P //own/none lone": {
+      "exit": 0,
+      "written": [
+        "none/lone.svg"
+      ]
+    },
+    "render -t svg -a pair": {
+      "exit": 0,
+      "written": [
+        "pics/pair.svg"
+      ]
+    },
+    "render -t svg -s skxy": {
+      "exit": 0,
+      "written": [
+        "pics/skxy.svg"
+      ]
+    },
+    "render -t svg box": {
+      "exit": 0,
+      "written": [
+        "pics/box.svg"
+      ]
+    },
+    "render -t svg nosuch": {
+      "exit": 1,
+      "written": []
+    },
+    "render -t svg plate": {
+      "exit": 0,
+      "written": [
+        "pics/plate.svg"
+      ]
+    },
+    "render plate": {
+      "exit": 0,
+      "written": [
+        "cards/plate.card.txt",
+        "drawings/plate.dxf",
+        "exports/plate.stl",
+        "pics/plate.svg",
+        "plate.step"
+      ]
+    }
+  },
+  "recorded_from": "devel f134a41 (0.10.98)"
+}

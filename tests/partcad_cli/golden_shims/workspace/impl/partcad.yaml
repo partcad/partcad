@@ -1,0 +1,5 @@
+# Tunes 'svg' for whatever draws it.
+render:
+  svg:
+    flavour: IMPL
+    line_weight: 7.0

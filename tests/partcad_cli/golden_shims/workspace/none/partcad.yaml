@@ -1,0 +1,5 @@
+# Declares no file type.
+parts:
+  lone:
+    type: build123d
+    path: lone.py

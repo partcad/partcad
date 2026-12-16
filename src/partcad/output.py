@@ -415,13 +415,10 @@ CALLER_REQUIREMENTS_KEY = "__callerRequirements__"
 # The keys of the layers written for the script that runs - those that name it
 # with a 'package' and a 'path', the implementing package's own declaration
 # among them - worked out where the layers are told apart ('Shape.
-# _output_getopts'). Internal: never written in a file, and no parameter.
+# _output_getopts'), for PartCAD to say which of them the script takes none of
+# ('shape._say_no_parameter', review P5). Internal: never written in a file,
+# never handed to the script, and no parameter.
 OWN_KEYS_KEY = "__ownKeys__"
-# What a script is handed of that, with what the command line gave besides: the
-# names a script may say "is no parameter of" of, and no others - never a
-# default of another package's layer, nor a caller's key for the same type name
-# (review M4). Starts with '_', so that no script takes it for a parameter.
-SAID_KEY = "__said__"
 
 IMPLEMENTATION_KEYS = frozenset(
     {

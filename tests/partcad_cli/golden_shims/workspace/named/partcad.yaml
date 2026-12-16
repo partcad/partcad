@@ -1,0 +1,15 @@
+# Names //own/impl2's script for three types, and says nothing else of them.
+parts:
+  plate:
+    type: build123d
+    path: plate.py
+sketches:
+  skxy:
+    type: basic
+    rectangle:
+      side-x: 20
+      side-y: 10
+render:
+  svg: {package: //own/impl2, path: render_mine.py}
+  sheet: {package: //own/impl2, path: render_mine.py}
+  drawing: {package: //own/impl2, path: render_mine.py}

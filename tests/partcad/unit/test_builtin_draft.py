@@ -1282,13 +1282,14 @@ def test_the_most_dpi_is_the_page_s_and_is_taken(draft):
 
 
 @pytest.mark.cad
-def test_a_parameter_the_sheet_has_none_of_is_said(draft, tmp_path):
-    """Z15: 'titel' is said, once, with what the sheet takes; what PartCAD itself hands over is not."""
+def test_a_parameter_the_sheet_has_none_of_is_drawn_past_and_said_by_partcad(draft, tmp_path):
+    """Z15, as review P5 has it: 'titel' is said by PartCAD, which knows what was written for the sheet
+    ('shape._say_no_parameter', tested in test_output_named_implementation.py), and the sheet draws past it - it
+    cannot tell a misspelling from a default another package's layer gave its type."""
     _layout, _sheet, render_draft = draft
     render_draft._LAST.clear()
     result = render_draft.process(
         str(tmp_path / "s.svg"), _request(_box(), titel="Bracket", views=["top"], shape_type="build123d")
     )
     assert result["success"], result.get("exception")
-    said = [w for w in result.get("warnings", []) if "is no parameter of the drawing sheet" in w]
-    assert len(said) == 1 and said[0].startswith("'titel' is no parameter")
+    assert not [w for w in result.get("warnings", []) if "titel" in w]

@@ -248,75 +248,6 @@ def _dxf(path, sheet, request):
 
 WRITERS = {"svg": _svg, "pdf": _pdf, "png": _png, "dxf": _dxf}
 
-# What a sheet is asked with, by name: its own parameters - '//builtin/draft''s
-# declaration says each - and what PartCAD hands every file type of an object,
-# or the Draft tab adds for a sketch ('views' and the viewport of its one view).
-PARAMETERS = frozenset(
-    {
-        "title",
-        "number",
-        "revision",
-        "drawn_by",
-        "approved_by",
-        "date",
-        "company",
-        "material",
-        "page",
-        "orientation",
-        "scale",
-        "angle",
-        "projection",
-        "iso",
-        "hidden_lines",
-        "dimensions",
-        "reproducible",
-        "credit",
-        "dpi",
-    }
-)
-GIVEN = frozenset(
-    {
-        "wrapped",
-        "package_name",
-        # Where the implementing package and its cache are, handed to every script.
-        "package_dir",
-        "cache_dir",
-        # The Draft tab's one view of a sketch.
-        "views",
-        "viewport_origin",
-        "viewport_up",
-        # What PartCAD hands an object's file types where it has them to hand.
-        "visuals",
-        "look",
-        "cmf",
-        "world",
-        "ports",
-        "with_ports",
-        "with_interfaces",
-    }
-)
-
-
-def unread(request):
-    """The parameters a request carries that a sheet has none of - 'titel: Bracket' - each named once, sorted.
-
-    Only of what was written for the sheet, where PartCAD says what that was
-    ('__said__': the keys of the layers naming the draft's script, and the
-    command line): a default another package's layer gives the type of the same
-    name - //builtin/render's 'flatten' and 'line_weight' for its 'svg' - is no
-    misspelling of anybody's (review M4).
-    """
-    said = request.get("__said__")
-    said = set(said) if isinstance(said, list) else None
-    return sorted(
-        name
-        for name in request
-        if name not in PARAMETERS
-        and name not in GIVEN
-        and not str(name).startswith(("shape_", "_"))
-        and (said is None or name in said)
-    )
-
 
 def process(path, request):
     try:
@@ -328,14 +259,10 @@ def process(path, request):
                 "a drawing sheet is written as %s, not '%s'"
                 % (", ".join(name.upper() for name in WRITERS), file_format)
             )
+        # A parameter a sheet has none of - 'titel' - is said by PartCAD, which
+        # knows what was written for the sheet and what another package's layer
+        # gave the type of the same name ('shape._say_no_parameter', review P5).
         sheet, warnings = sheet_of(request)
-        # Said, rather than passed over: a parameter a sheet has none of is
-        # most often one of its own misspelt, and the cell it meant is empty.
-        for name in unread(request):
-            warnings.append(
-                "'%s' is no parameter of the drawing sheet, and is not used; its parameters are %s"
-                % (name, ", ".join(sorted(PARAMETERS)))
-            )
         WRITERS[file_format](path, sheet, request)
         result = {"success": True, "exception": None, "files": []}
         if warnings:

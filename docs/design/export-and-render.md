@@ -1253,13 +1253,22 @@ assemblies:
   and a tab's request says `reproducible: false` unless asked, as the top layer; a run over a package leaves out
   what any layer excludes, and `render.inline` asks no exclusion; the sheet's own extension (`draft.svg`) keeps it
   off the projection's file. A type a package declares under both verbs is the verb's wherever a package is named
-  (review M2), and where a package declares it under one verb, that one: `pc export -e //builtin/draft -t svg` is
-  `pc export -t //builtin/draft:svg`, unless the object or its package give the type a script of their own, which
-  says more. An `-e` package that declares no such type contributes nothing under `pc render` and `pc export`, and
-  is refused by name under `pc design export|render` (review M3). "Is no parameter of" is said only of a key written
-  for the script that runs - in a layer naming it, or on the command line (`output.SAID_KEY`, review M4) - and a
-  layer naming a package's script takes that package's declaration of the type as its base (review M5). `cae:` and
-  `cam:` keep every layer, as they always did.
+  (review M2), and where a package *implements* it under one verb - gives it a script - that one: `pc export -e
+  //builtin/draft -t svg` is `pc export -t //builtin/draft:svg`, unless the object or its package give the type a
+  script of their own, which says more; a package that only tunes a type decides nothing (review P2: `pc export -e
+  //own/tune -t svg` writes the export, as `pc export -t svg` does). An `-e` package that declares no such type
+  contributes nothing under `pc render` and `pc export`, and is refused by name under `pc design export|render`
+  (review M3). A layer that names another package's script brings that script and nothing else of the package - no
+  `extension`, `prefix`, `exclude` or parameter of its declaration (review P1, which took back M5's "the named
+  package's declaration is its base": devel wrote `named/plate.svg`, not `plate.mine.svg`). `-t <package>:<type>`
+  takes none of that package's `exclude`, and `-e <package>` takes its exclude as a layer's, both as devel did
+  (review P3); every spelling of a type is held to the verb as the package it names implements it, so that under `pc
+  design render` each says what its shim says, and why (review P4). "Is no parameter of" is said by PartCAD itself
+  (`shape._say_no_parameter`), once a request, of a key written for the script that runs - in a layer naming it, or
+  on the command line - that the implementing package declares for no type running that script; nothing is handed to
+  the script for it (review P5, which took back M4's `__said__`). `tests/partcad_cli/unit/test_shims_golden.py`
+  holds `pc render` and `pc export` to what devel f134a41 wrote for 49 commands over one workspace, by exit code and
+  the paths written (review P11). `cae:` and `cam:` keep every layer, as they always did.
 - **`//builtin/render` declares all three**: `render:`, `cae: render:` and `simulation: render:`, each naming the
   same scripts with that subject's defaults (lines on white at 512 for a part; unlit with a legend for a result;
   shaded at HD for a run).
