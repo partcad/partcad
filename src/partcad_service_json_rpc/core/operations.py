@@ -2363,6 +2363,20 @@ def lint_run(session, params):
     return None
 
 
+def _simulation_selected(name, filter_name, exact=False) -> bool:
+    """Whether the simulation 'name' is one 'filter_name' asks for.
+
+    By prefix, as '-f' selects everything else 'pc qual test' runs - or, with
+    'exact', the one simulation of that name: what the Digital Thread's
+    Simulation tab asks for when one is selected. By prefix, selecting
+    'dropped' ran 'dropped_in_gazebo' as well, and drew what that one said over
+    the run on screen (found taking the stage-8 screenshots).
+    """
+    if not filter_name:
+        return True
+    return name == filter_name if exact else name.startswith(filter_name)
+
+
 async def _simulate_async(
     ctx,
     pc,
@@ -2376,6 +2390,7 @@ async def _simulate_async(
     recorder=None,
     impl_params=None,
     report=True,
+    exact=False,
 ):
     """Run every declared simulation of what was selected, one after another.
 
@@ -2449,8 +2464,7 @@ async def _simulate_async(
     results = []
     for kind, shape in targets:
         for declaration in pc_simulation.of_shape(shape):
-            # By prefix, as '-f' selects everything else 'pc qual test' runs.
-            if filter_name and not declaration.name.startswith(filter_name):
+            if not _simulation_selected(declaration.name, filter_name, exact):
                 continue
             # A safe point (see 'cancellation'): between one simulation and the next.
             cancellation.check()
@@ -2575,6 +2589,7 @@ def _qual_simulate(session, params):
                 params.get("plugin") or None,
                 viewport or None,
                 recorder=recorder,
+                exact=bool(params.get("exact")),
             )
             # In the same loop, as 'qual.run' writes its receipt.
             return results, await qual_receipt.write_async(ctx, recorder)

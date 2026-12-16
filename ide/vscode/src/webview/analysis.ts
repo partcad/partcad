@@ -438,12 +438,17 @@ export class AnalysisView {
             event?.preventDefault?.(),
         );
         this.analyse.addEventListener('click', () => this.afresh());
-        this.toolbar.appendChild(this.analyse);
 
         this.saveButton.type = 'button';
         this.saveButton.disabled = true;
         this.saveButton.addEventListener('click', () => this.saveSelected());
-        this.toolbar.appendChild(this.saveButton);
+        // The two buttons are one group, so that a toolbar too narrow for one
+        // line wraps them together: Save is after Analyse, never on a line of
+        // its own.
+        const actions = el('span', 'render-actions');
+        actions.appendChild(this.analyse);
+        actions.appendChild(this.saveButton);
+        this.toolbar.appendChild(actions);
 
         const body = el('div', 'cae-body');
         const main = el('div', 'cae-main');

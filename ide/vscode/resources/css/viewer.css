@@ -268,6 +268,18 @@ body {
     cursor: pointer;
 }
 
+/* The button that runs and Save after it, wrapped as one when the toolbar is narrow. */
+.render-actions {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.render-actions .render-save {
+    margin-left: 0;
+}
+
 .render-save:hover:enabled {
     background: var(--vscode-button-hoverBackground, var(--vscode-button-background));
 }

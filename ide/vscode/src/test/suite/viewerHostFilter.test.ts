@@ -37,7 +37,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-import { renderInlineRequest } from '../../common/backend';
+import { renderInlineRequest, simulateRunRequest } from '../../common/backend';
 import { PartcadViewer } from '../../viewer/PartcadViewer';
 import { ANALYSES } from '../../webview/messages';
 
@@ -1151,5 +1151,17 @@ suite('The Digital Thread host, asked by an Operations tab', () => {
             String(posted.find((message) => message.type === 'opsWritten')?.error).includes('nothing was changed'),
         );
         viewer.dispose();
+    });
+});
+
+suite('What the Simulation tab asks for', () => {
+    test('the simulation selected and no other: its name exactly, not as a prefix', () => {
+        // '-f' is a prefix, so 'dropped' alone ran 'dropped_in_gazebo' as well
+        // and drew what that one said over the run on screen.
+        const request = simulateRunRequest({ pkg: '//p', name: 'arm', kind: 'assembly', scenario: 'dropped' });
+        assert.strictEqual(request.filter, 'dropped');
+        assert.strictEqual(request.exact, true);
+        assert.strictEqual(request.assembly, true);
+        assert.strictEqual(request.inline, true);
     });
 });

@@ -25,6 +25,7 @@ are kept.
 """
 
 import os
+import re
 import signal
 
 from partcad_utils import framing
@@ -122,14 +123,31 @@ def _ran_as_typed(command):
     return "'%s'" % " ".join(parts) if parts else "a command"
 
 
+# A terminal's control sequences: CSI ('ESC [' ... a final byte: colours, cursor
+# moves), OSC ('ESC ]' ... BEL or ESC \: titles, links) and the two-byte rest.
+_ESCAPES = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+
+
+def without_escapes(text) -> str:
+    """What a process wrote, without the terminal control sequences in it.
+
+    A tool in a sandbox colours what it writes as if to a terminal - OCCT's
+    STEP writer did, its banners in green - and PartCAD quotes that text in a
+    log line, which '--no-ansi' promises carries no escape code, and in the
+    Digital Thread, which drew each ESC as a box (found taking the stage-8
+    screenshots).
+    """
+    return _ESCAPES.sub("", str(text or ""))
+
+
 def stderr_said(command, stderr) -> str:
     """The warning that a command which succeeded wrote to its standard error: a sentence, not its command line."""
-    return "%s wrote to its standard error: %s" % (_ran_as_typed(command), (stderr or "").strip())
+    return "%s wrote to its standard error: %s" % (_ran_as_typed(command), without_escapes(stderr).strip())
 
 
 def failure_said(command, stderr) -> str:
     """What a command that failed wrote to its standard error, as it is logged: a sentence, not its command line."""
-    return "%s failed: %s" % (_ran_as_typed(command), (stderr or "").strip())
+    return "%s failed: %s" % (_ran_as_typed(command), without_escapes(stderr).strip())
 
 
 def failure_detail(stderr, returncode) -> str:
@@ -140,7 +158,7 @@ def failure_detail(stderr, returncode) -> str:
     naming, and reporting the first instead of the second is how "killed by
     SIGSEGV" turns back into a pip warning with no failure attached to it.
     """
-    said = (stderr or "").strip()
+    said = without_escapes(stderr).strip()
     ended = describe_exit_code(returncode)
     return "%s (%s)" % (said, ended) if said else ended
 

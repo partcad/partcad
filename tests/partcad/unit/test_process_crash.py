@@ -170,3 +170,14 @@ def test_what_a_command_wrote_to_standard_error_is_said_in_a_sentence(caplog):
     with caplog.at_level(logging.WARNING):
         runtime.log_failure_output(command, "Traceback", 1)
     assert [record.getMessage() for record in caplog.records] == ["'wrapper_export.py' failed: Traceback"]
+
+
+def test_what_a_process_wrote_is_quoted_without_its_terminal_escapes():
+    """A sandbox's tool colours its output; a log line under '--no-ansi', and the Digital Thread, carry none of it."""
+    coloured = "\x1b[32;1m****** Statistics ******\x1b[0m\n\x1b]0;title\x07Write Done\x1b[0m"
+    said = process_crash.stderr_said(["python", "wrapper_export.py"], coloured)
+    assert "\x1b" not in said and "\x07" not in said
+    assert said == "'wrapper_export.py' wrote to its standard error: ****** Statistics ******\nWrite Done"
+    assert "\x1b" not in process_crash.failure_said(["ccx"], coloured)
+    assert "\x1b" not in process_crash.failure_detail(coloured, 1)
+    assert process_crash.without_escapes("plain [32m text") == "plain [32m text"

@@ -7560,3 +7560,27 @@ def test_cae_params_refuses_a_blank_implementation_as_the_run_does():
         operations.cae_params(session, {"analysis": "fea"})
     assert caught.value.code == operations.USAGE_ERROR
     assert "No 'fea' implementation is configured: set 'caeFeaImplementation'" in str(caught.value)
+
+
+def test_a_simulation_asked_for_exactly_is_that_one_and_by_prefix_every_one_it_starts():
+    """'-f' is a prefix; the Simulation tab asks for the one selected ('exact'), not 'dropped_in_gazebo' with 'dropped'."""
+    assert operations._simulation_selected("dropped", None)
+    assert operations._simulation_selected("dropped_in_gazebo", "dropped")
+    assert operations._simulation_selected("dropped", "dropped", exact=True)
+    assert not operations._simulation_selected("dropped_in_gazebo", "dropped", exact=True)
+    assert operations._simulation_selected("anything", "", exact=True)
+
+
+def test_qual_simulate_hands_exact_on(monkeypatch):
+    session, _ = make_session()
+    session.partcad_ctx.projects["//"] = FakeObject("//")
+    seen = []
+
+    async def simulate(*_args, **kwargs):
+        seen.append(kwargs.get("exact"))
+        return []
+
+    monkeypatch.setattr(operations, "_simulate_async", simulate)
+    operations.qual_simulate(session, {"package": "//", "object": "stack", "filter": "dropped", "exact": True})
+    operations.qual_simulate(session, {"package": "//", "object": "stack", "filter": "dropped"})
+    assert seen == [True, False]

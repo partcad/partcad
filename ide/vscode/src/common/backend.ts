@@ -76,6 +76,34 @@ export interface PartcadBackend {
 const NOTIFICATION_PREFIX = '?/partcad/';
 
 /**
+ * What the Simulation tab asks 'qual.simulate' for when it runs the simulation
+ * selected: that one, of that object, with the plugin and the viewpoint the tab
+ * says, its pictures back as bytes.
+ */
+export function simulateRunRequest(a: any): Record<string, unknown> {
+    return {
+        package: a.pkg,
+        object: a.name,
+        assembly: a.kind === 'assembly',
+        // A stack of blocks is a scene, and declares 'qual: sim:' too.
+        scene: a.kind === 'scene',
+        filter: a.scenario,
+        // That simulation and no other: 'filter' is a prefix, as '-f'
+        // is, and selecting 'dropped' ran 'dropped_in_gazebo' too.
+        exact: true,
+        // Another simulation plugin than the one it names, when the
+        // panel's "Simulated by" says so.
+        plugin: a.plugin,
+        // Where the pictures are taken from, when the view panel says.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_origin: a.viewportOrigin,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_up: a.viewportUp,
+        inline: true,
+    };
+}
+
+/**
  * What the Design tab's 2D and Draft tabs ask 'render.inline' for: one object rendered to one file.
  *
  * Out here, and exported, so that what a tab sends is tested as the request it
@@ -1047,29 +1075,7 @@ class JsonRpcBackend implements PartcadBackend {
         reg('partcad.simulateList', (a) =>
             this.send('qual.simulations', { package: a.pkg, object: a.name, kind: a.kind }, a.cancellation),
         );
-        reg('partcad.simulateRun', (a) =>
-            this.send(
-                'qual.simulate',
-                {
-                    package: a.pkg,
-                    object: a.name,
-                    assembly: a.kind === 'assembly',
-                    // A stack of blocks is a scene, and declares 'qual: sim:' too.
-                    scene: a.kind === 'scene',
-                    filter: a.scenario,
-                    // Another simulation plugin than the one it names, when the
-                    // panel's "Simulated by" says so.
-                    plugin: a.plugin,
-                    // Where the pictures are taken from, when the view panel says.
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_origin: a.viewportOrigin,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
-                    viewport_up: a.viewportUp,
-                    inline: true,
-                },
-                a.cancellation,
-            ),
-        );
+        reg('partcad.simulateRun', (a) => this.send('qual.simulate', simulateRunRequest(a), a.cancellation));
         // The Design tab's 2D and Draft tabs: one object rendered to one file,
         // which comes back as bytes, since the daemon may be on another machine.
         // 'plugin' is the package that implements the file type, as 'pc render

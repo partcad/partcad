@@ -209,7 +209,6 @@ export class SimulationView {
             event?.preventDefault?.(),
         );
         this.simulate.addEventListener('click', () => this.afresh());
-        this.toolbar.appendChild(this.simulate);
         this.saveButton.type = 'button';
         this.saveButton.disabled = true;
         this.saveButton.addEventListener('click', () => {
@@ -223,7 +222,12 @@ export class SimulationView {
                 );
             }
         });
-        this.toolbar.appendChild(this.saveButton);
+        // One group, as on the analysis tabs: a narrow toolbar wraps the two
+        // together, and Save stays after Simulate.
+        const actions = el('span', 'render-actions');
+        actions.appendChild(this.simulate);
+        actions.appendChild(this.saveButton);
+        this.toolbar.appendChild(actions);
         this.toolbar.hidden = true;
         this.main.append(this.toolbar, this.content);
         root.append(this.list.element, this.main);
