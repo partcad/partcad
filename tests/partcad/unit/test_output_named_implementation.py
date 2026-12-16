@@ -468,7 +468,18 @@ def test_partcad_says_what_was_written_for_the_script_and_it_takes_none_of_once_
         pc_shape.pc_logging, "warning", lambda message, *args: said.append(message % args if args else message)
     )
     impl, _path, _excluded = _resolved(ctx, "plate", "svg", "//builtin/draft")
-    keys = {"titel", "title", "credit", "reproducible", "size"}
+    # 'faceFriction' and 'faceFrictionDirection' are what a simulation sets for
+    # its plugin's scene export, and reads back out itself: the merge of devel
+    # 0.10.100 had every run of a MuJoCo scene told they were no parameter of it.
+    keys = {
+        "titel",
+        "title",
+        "credit",
+        "reproducible",
+        "size",
+        output.FACE_FRICTION_KEY,
+        output.FACE_FRICTION_DIRECTION_KEY,
+    }
     with interruption.serving(interruption.Scope()):
         pc_shape._say_no_parameter(ctx, impl, keys)
         pc_shape._say_no_parameter(ctx, impl, keys)

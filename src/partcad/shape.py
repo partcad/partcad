@@ -899,8 +899,18 @@ def _pinned_implementation(impl, options_project, format_name: str):
 # that it is said once a request however many objects ask for the type
 # ('_say_no_parameter'); weakly by the request's scope, as 'cae' keeps its own.
 _TOLD_NO_PARAMETER = weakref.WeakKeyDictionary()
-# Keys PartCAD hands every script itself, whichever declares them: no misspelling.
-_HANDED_EVERY_SCRIPT = frozenset({output.CREDIT_KEY, output.REPRODUCIBLE_KEY, output.FLATTEN_KEY})
+# Keys PartCAD hands every script itself, whichever declares them, or sets and
+# reads out of the request itself - a simulation's scene written with the
+# friction its plugin applies: no misspelling of anybody's.
+_HANDED_EVERY_SCRIPT = frozenset(
+    {
+        output.CREDIT_KEY,
+        output.REPRODUCIBLE_KEY,
+        output.FLATTEN_KEY,
+        output.FACE_FRICTION_KEY,
+        output.FACE_FRICTION_DIRECTION_KEY,
+    }
+)
 
 
 def _say_no_parameter(ctx, impl, keys) -> None:
