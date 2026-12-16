@@ -403,6 +403,10 @@ class _Result:
         field = said.get(cae_support.FIELD_KEY) or {}
         self.low = field.get("low")
         self.high = field.get("high")
+        # Everything else the scale says - the quantity, its unit, the range, the
+        # limit marked, the step, the deformation: a section changes what is
+        # drawn and nothing of what it is drawn on (review of stage 6, Y6).
+        self.field = {key: value for key, value in field.items() if key not in ("low", "high")}
 
         if len(self.values) != len(self.points) or count > len(self.points):
             raise CutError("This result's volume does not match its surface")
@@ -490,7 +494,9 @@ def cut_solid(data, section) -> bytes:
     if not surface.triangles:
         raise CutError(_NOTHING_INSIDE)
     points, triangles, values = surface.compacted()
-    return cae_support.glb_bytes(points, triangles, values, low=result.low, high=result.high, section=section)
+    return cae_support.glb_bytes(
+        points, triangles, values, low=result.low, high=result.high, section=section, field=result.field
+    )
 
 
 class _Cutter:

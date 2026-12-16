@@ -509,3 +509,42 @@ def test_a_limit_in_another_unit_than_its_field_contradicts_itself():
     result.limit("von_mises", threshold=50e6, peak=3e6, unit="Pa")
     with pytest.raises(ValueError, match="its unit, 'Pa', is not that of the field it is on, 'MPa'"):
         result.glb()
+
+
+# --------------------------------------------------------------------------- #
+# A section changes what is drawn, and nothing the scale says (review Y6)     #
+# --------------------------------------------------------------------------- #
+
+
+def _block(n=3):
+    """A unit cube of n x n x n points 1 mm apart, as tetrahedra: '(points, cells)', the cells four corners each."""
+    points = [(i * 1e-3, j * 1e-3, k * 1e-3) for i in range(n) for j in range(n) for k in range(n)]
+    at = {p: index for index, p in enumerate((i, j, k) for i in range(n) for j in range(n) for k in range(n))}
+    cells = []
+    for i in range(n - 1):
+        for j in range(n - 1):
+            for k in range(n - 1):
+                c = [at[(i + a, j + b, k + d)] for a in (0, 1) for b in (0, 1) for d in (0, 1)]
+                # Six tetrahedra about the diagonal from corner 0 to corner 7.
+                for a, b in ((1, 3), (3, 2), (2, 6), (6, 4), (4, 5), (5, 1)):
+                    cells.append((c[0], c[a], c[b], c[7]))
+    return points, cells
+
+
+def test_a_section_of_a_result_says_what_the_whole_result_s_scale_said():
+    points, cells = _block()
+    surface = cae_support.outer_triangles(cells, 4)
+    result = record.Result(points, list(surface), cells=cells, corners=4)
+    result.field("von_mises", [1000.0 * p[0] for p in points], unit="MPa", quantity="von Mises stress")
+    result.field("displacement", [(0.0, 0.0, 0.1 * p[0]) for p in points], unit="mm", kind="vector")
+    result.limit("von_mises", threshold=1.5, peak=2.0, unit="MPa", name="yield strength")
+    result.default("von_mises")
+    loaded = cae_result.load(result.glb())
+    model, _scale = cae_result.coloured(loaded, deformation=2.0, span="0:3")
+    whole = cae_section.extras_of(cae_section.split(model)[0])[cae_support.FIELD_KEY]
+    assert whole["quantity"] == "von Mises stress" and whole["limit"]["threshold"] == 1.5
+    cut, _solid = cae_section.cut(model, {"x": [-1.0, 1.0]})
+    said = cae_section.extras_of(cae_section.split(cut)[0])[cae_support.FIELD_KEY]
+    # The geometry is cut; the scale is the whole result's - its ends too, which a section does not move.
+    assert said == whole
+    assert (said["low"], said["high"], said["range"], said["deformation"]) == (0.0, 3.0, "given", 2.0)
