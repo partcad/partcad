@@ -1390,7 +1390,11 @@ Object commands
   every implementation's: ``vtu``, a VTK grid of every field of the result at every step, for ParaView. Elmer
   keeps its own; for a solver that keeps none, PartCAD writes it from the result its record holds (see
   :ref:`pc cae render <cae-render>`), and a run whose solver handed over no result -- a coloured model alone -- says so and writes
-  nothing::
+  nothing. PartCAD's VTU has its points in millimetres, the unit a displacement is in, so that ParaView's *Warp By
+  Vector* moves the part by what it moved; each field at each step is an array of its own (``von_mises``, or
+  ``von_mises_step2`` in a result of several steps), and the grid's *field data* says what they are --
+  ``length_unit``, each field's ``quantities`` and ``units`` in the order of ``fields``, and every step's number
+  (``step``) with, where the result says them, its ``time_s``, its ``mode`` and its ``frequency_Hz``::
 
       pc cae export --fea -f loaded -t vtu :bracket       # bracket.fea.loaded.vtu, every field, ParaView's
 

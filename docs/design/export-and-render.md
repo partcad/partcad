@@ -362,7 +362,11 @@ that a video and a picture of the same field, range and step carry the same rows
 by `deformation x sin(phase)`, its field `|sin(phase)|` of the mode's, one scale for the whole swing; with no
 `--deformation`, a factor that moves the largest displacement a tenth of the part's size, said in the legend), a
 field of several steps plays them on one scale, of every step, and one step turns once about the vertical. `pc cae export -t vtu`
-writes every field at every step as an ASCII VTK grid where the solver keeps no `vtu` of its own. A record with a
+writes every field at every step as an ASCII VTK grid where the solver keeps no `vtu` of its own - its points in
+millimetres, the unit a displacement is in (they were in metres, and ParaView's Warp By Vector moved the part a
+thousandth of what it moved: review of stage 6, L4), and in the grid's FieldData the points' length unit, each
+field's quantity and unit, and each step's number, time, mode and frequency (`cae_result._vtu_field_data`; read back
+by VTK 9.7 as written). A record with a
 coloured model and no result is drawn as stage 4 drew it. `scale_to_allowable` is taken out of the request before
 the key is worked out, said once per package, and a package that still passes it gets its default model up to the
 allowable (and a key of its own for that, `model_range`) - **only for an implementation that says it hands back its

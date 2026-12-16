@@ -735,14 +735,25 @@ def default_model(loaded, allowable=False):
 def vtu_bytes(loaded) -> bytes:
     """The result as a VTK unstructured grid ('.vtu', ASCII): its volume or surface, and every field at every step.
 
-    Points in metres in the part's frame (Z up), as the solver had them; a
-    vector and a tensor turned back with them. A tensor is written as six
-    components, XX YY ZZ XY YZ XZ, which ParaView reads as a symmetric one.
-    A field per face is cell data of the surface, so where there is one the
-    grid is the surface.
+    Points in millimetres in the part's frame (Z up) - the unit a displacement
+    is in, so that ParaView's Warp By Vector moves the part by what it moved
+    rather than a thousandth of it (review of stage 6, L4: they were in metres
+    beside a displacement in mm). A vector and a tensor are turned back with
+    them; a tensor is written as six components, XX YY ZZ XY YZ XZ, which
+    ParaView reads as a symmetric one. A field per face is cell data of the
+    surface, so where there is one the grid is the surface.
+
+    What the numbers are is in the grid's FieldData ('_vtu_field_data'): the
+    points' length unit, each field's quantity and unit, and for every step its
+    number and - where the result says them - its time, its mode and its
+    frequency, in the order of the '<field>_step<N>' arrays.
     """
     per_face = any(f["location"] == "face" for f in loaded.fields.values())
-    points = [(loaded.points[k], -loaded.points[k + 2], loaded.points[k + 1]) for k in range(0, len(loaded.points), 3)]
+    mm = 1.0 / LENGTHS["mm"]
+    points = [
+        (loaded.points[k] * mm, -loaded.points[k + 2] * mm, loaded.points[k + 1] * mm)
+        for k in range(0, len(loaded.points), 3)
+    ]
     if loaded.cells is not None and not per_face:
         corners = loaded.corners
         connectivity = list(loaded.cells)
@@ -756,6 +767,9 @@ def vtu_bytes(loaded) -> bytes:
         '<?xml version="1.0"?>',
         '<VTKFile type="UnstructuredGrid" version="1.0" byte_order="LittleEndian">',
         "<UnstructuredGrid>",
+    ]
+    out += _vtu_field_data(loaded)
+    out += [
         '<Piece NumberOfPoints="%d" NumberOfCells="%d">' % (len(points), cells),
         "<Points>",
         '<DataArray type="Float64" NumberOfComponents="3" format="ascii">',
@@ -793,6 +807,45 @@ def vtu_bytes(loaded) -> bytes:
             out += ["<%s>" % tag] + arrays + ["</%s>" % tag]
     out += ["</Piece>", "</UnstructuredGrid>", "</VTKFile>", ""]
     return "\n".join(out).encode("ascii")
+
+
+def _vtu_strings(name, texts):
+    """A FieldData array of text, as VTK writes one: each text's UTF-8 bytes as numbers, each ended by a nought."""
+    codes = " ".join(" ".join(str(b) for b in text.encode("utf-8")) + " 0" if text else "0" for text in texts)
+    return [
+        '<Array type="String" Name="%s" NumberOfTuples="%d" format="ascii">' % (name, len(texts)),
+        codes,
+        "</Array>",
+    ]
+
+
+def _vtu_numbers(name, kind, values):
+    return [
+        '<DataArray type="%s" Name="%s" NumberOfTuples="%d" format="ascii">' % (kind, name, len(values)),
+        " ".join(("%d" % v) if kind == "Int32" else ("%.9g" % v) for v in values),
+        "</DataArray>",
+    ]
+
+
+def _vtu_field_data(loaded):
+    """What a VTU's numbers are: its 'FieldData' (see 'vtu_bytes')."""
+    names = sorted(loaded.fields)
+    out = ["<FieldData>"]
+    out += _vtu_strings("length_unit", ["mm"])
+    out += _vtu_strings("fields", names)
+    out += _vtu_strings("quantities", [quantity_of(loaded.fields[n]) for n in names])
+    out += _vtu_strings("units", [loaded.fields[n]["unit"] for n in names])
+    steps = loaded.step_numbers()
+    said = {s["step"]: s for s in loaded.steps}
+    out += _vtu_numbers("step", "Int32", steps)
+    if any("time" in said.get(k, {}) for k in steps):
+        out += _vtu_numbers("time_s", "Float64", [said.get(k, {}).get("time", math.nan) for k in steps])
+    if any("mode" in said.get(k, {}) for k in steps):
+        # A step that is no mode is -1: a mode is numbered from nought.
+        out += _vtu_numbers("mode", "Int32", [said.get(k, {}).get("mode", -1) for k in steps])
+    if any("frequency" in said.get(k, {}) for k in steps):
+        out += _vtu_numbers("frequency_Hz", "Float64", [said.get(k, {}).get("frequency", math.nan) for k in steps])
+    return out + ["</FieldData>"]
 
 
 def _part_frame(values, kind):

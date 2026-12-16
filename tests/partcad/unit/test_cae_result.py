@@ -175,9 +175,40 @@ def test_a_vtu_says_every_field_back_in_the_part_s_frame_as_it_was_written():
     assert _vtu_array(vtu, "stress")[:6] == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
     assert _vtu_array(vtu, "t") == [float(k) for k in range(len(points))]
     assert 'NumberOfPoints="%d"' % len(points) in vtu
+    # In millimetres, the unit the displacement is in (review of stage 6, L4): every point, not one at the origin.
     xyz = vtu[vtu.index("<Points>") :]
-    first = [float(v) for v in xyz[xyz.index('ascii">') + 7 :].split()[:3]]
-    assert first == pytest.approx(list(points[0]))
+    body = xyz[xyz.index('ascii">') + 7 : xyz.index("</DataArray>")].split()
+    assert [float(v) for v in body] == pytest.approx([c * 1000.0 for p in points for c in p], rel=1e-6, abs=1e-6)
+    assert max(abs(float(v)) for v in body) > 1.0
+
+
+def test_a_vtu_says_what_its_numbers_are_in_its_field_data():
+    """Each field's quantity and unit, the points' length unit, and each step's number, time, mode and frequency."""
+    vtu = cae_result.vtu_bytes(cae_result.load(modal_result().glb())).decode()
+    data = vtu[vtu.index("<FieldData>") : vtu.index("</FieldData>")]
+    assert data.index("<FieldData>") == 0 and vtu.index("</FieldData>") < vtu.index("<Piece")
+
+    def strings(name):
+        head = '<Array type="String" Name="%s"' % name
+        start = data.index(head)
+        codes = [int(c) for c in data[data.index(">", start) + 1 : data.index("</Array>", start)].split()]
+        return bytes(codes).decode("utf-8").split("\0")[:-1]
+
+    def numbers(name, kind="Float64"):
+        head = '<DataArray type="%s" Name="%s"' % (kind, name)
+        start = data.index(head)
+        return [float(v) for v in data[data.index(">", start) + 1 : data.index("</DataArray>", start)].split()]
+
+    loaded = cae_result.load(modal_result().glb())
+    assert strings("length_unit") == ["mm"]
+    assert strings("fields") == sorted(loaded.fields)
+    assert strings("units") == [loaded.fields[n]["unit"] for n in sorted(loaded.fields)]
+    assert strings("quantities") == [cae_result.quantity_of(loaded.fields[n]) for n in sorted(loaded.fields)]
+    steps = loaded.step_numbers()
+    assert numbers("step", "Int32") == steps
+    said = {s["step"]: s for s in loaded.steps}
+    assert numbers("mode", "Int32") == [said[k]["mode"] for k in steps]
+    assert numbers("frequency_Hz") == pytest.approx([said[k]["frequency"] for k in steps])
 
 
 def test_a_vtu_of_several_steps_names_each_array_by_its_step():
