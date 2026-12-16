@@ -821,8 +821,11 @@ some exporters write it. What is read:
   makes one of a mesh: the faces are sewn into shells, a shell facing in being
   a cavity; where faces are laid over each other and sew into no shell, they
   are split into the regions they bound and the regions inside are kept, held
-  to the volume the faces enclose. What the kernel does not find a valid
-  solid is left as the faces it was, so this never makes a part worse.
+  to the volume the faces enclose and to every face of the file - a face
+  beside the solid, or a piece of one sticking out of it, is part of the
+  element too, and a solid without it is no solid of the element. What the
+  kernel does not find a valid solid is left as the faces it was, so this never
+  makes a part worse.
 - **In what.** Each face in the colour its style gives it, named as the
   ``IfcSurfaceStyle`` is, and made of the material its element is made of - an
   ``IfcMaterial``, or a set of layers, profiles or constituents of one material

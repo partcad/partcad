@@ -75,6 +75,13 @@ MAX_REGION_FACES = 5000
 # errors of the sample (as partcad/partcad-ldraw holds its solids to).
 VOLUME_SLACK = 0.1
 VOLUME_SAMPLES = 2000
+# How much of a face's area may be missing from the pieces of it on a solid
+# made from regions before the solid is taken to have dropped part of it: the
+# larger of this fraction of the face and this many square millimetres.
+# Exporters leave slivers of no area - a dozen in a hold-down's six hundred
+# faces - which bound no region and are rightly left out.
+AREA_SLACK = 1e-3
+AREA_SLACK_MM2 = 1e-4
 
 # The convention the colours and materials are stated in (see 'partcad.cmf_conventions').
 CONVENTION = "ifc"
@@ -371,9 +378,10 @@ def _solid_from_regions(shape, face_looks):
     that are the element are the ones whose faces face out the way the faces
     they were cut from do - area-weighted, so that a face drawn both ways round
     counts for nothing - joined by the faces only one of them uses. Every face
-    of the result lies on a face of the file. And it is held to the volume the
-    faces themselves enclose: a solid that lost (or gained) part of the element
-    is no solid, and the faces are left as they came.
+    of the result lies on a face of the file, and every face of the file on a
+    region kept. And it is held to the volume the faces themselves enclose: a
+    solid that lost (or gained) part of the element is no solid, and the faces
+    are left as they came.
     """
     from OCP.BOPAlgo import BOPAlgo_MakerVolume
     from OCP.BRepCheck import BRepCheck_Analyzer
@@ -432,6 +440,24 @@ def _solid_from_regions(shape, face_looks):
         return kept
 
     kept = inside(maker.Shape())
+    # Every face of the file is on a region kept, whole: a face beside the
+    # solid - an open flap, a plate drawn as one face - or a piece of one
+    # sticking out of it is part of the element too, and a solid of the rest
+    # would be the element without it. The faces then stay as they came.
+    on_kept = TopTools_IndexedMapOfShape()
+    for region in kept:
+        for face in _all(region, TopAbs_FACE):
+            on_kept.Add(face)
+    for face in faces:
+        pieces = made(face)
+        if not all(on_kept.Contains(piece) for piece in pieces):
+            return None
+        # The maker names only the pieces it kept: one cut off outside every
+        # region is missing from them, not named apart, and a face on no
+        # region at all is deleted.
+        area = _area(face)
+        if area - sum(_area(piece) for piece in pieces) > max(AREA_SLACK * area, AREA_SLACK_MM2):
+            return None
     if len(kept) > 1:
         # Regions cut from one arrangement share the faces between them
         # exactly, and their union is bounded by the faces only one of them

@@ -202,6 +202,54 @@ def test_enriches_that_go_round_in_a_circle_end(tmp_path):
     assert pfe.declared_enrich(FakeContext(), parent, "//pkg:one").startswith("[")
 
 
+def test_an_enrich_that_names_its_package_apart_is_followed_there(tmp_path):
+    """'project' and 'source' given separately, as 'PluginFactoryEnrich' takes them."""
+    host_dir, mine_dir = tmp_path / "host", tmp_path / "mine"
+    host_dir.mkdir()
+    mine_dir.mkdir()
+    (host_dir / "plugin.py").write_text("CACHE_VERSION = 6\n")
+    host = FakeProject("//host", host_dir, {"plugin": {"type": "basic"}})
+    mine = FakeProject("//mine", mine_dir, {"catalogue": {"type": "enrich", "project": "//host", "source": "plugin"}})
+    ctx = FakeContext({"//host": host, "//mine": mine})
+    assert pfe.declared_cache_version(ctx, mine, "//mine:catalogue") == 6
+    assert '"source": "//host:plugin"' in pfe.declared_enrich(ctx, mine, "//mine:catalogue")
+
+
+def _chain(tmp_path, hops, last_with):
+    """'hops' enriches, each of the next, the last of a plugin with code."""
+    (tmp_path / "base.py").write_text("CACHE_VERSION = 7\n")
+    repositories = {"base": {"type": "basic", "path": "base.py"}}
+    for i in range(hops):
+        source = "hop%d" % (i + 1) if i + 1 < hops else "base"
+        repositories["hop%d" % i] = {"type": "enrich", "source": source, "with": {"n": i}}
+    repositories["hop%d" % (hops - 1)]["with"] = last_with
+    return FakeContext(), FakeProject("//pkg", tmp_path, repositories)
+
+
+def test_however_many_enriches_deep_every_one_is_in_the_cache_s_name(tmp_path):
+    """As deep as the loader follows them: a hop left out would be one whose changes moved no cache."""
+    ctx, parent = _chain(tmp_path, 12, {"index": "a"})
+    assert pfe.declared_cache_version(ctx, parent, "//pkg:hop0") == 7
+    before = pfe.declared_enrich(ctx, parent, "//pkg:hop0")
+    assert '"index": "a"' in before
+
+    ctx, parent = _chain(tmp_path, 12, {"index": "b"})
+    assert pfe.declared_enrich(ctx, parent, "//pkg:hop0") != before
+
+
+def test_a_chain_that_breaks_further_on_does_not_replace_the_whole_one(tmp_path):
+    """What was found of it is the answer only where the whole of it never was - and it still names an enrich."""
+    ctx, parent = _chain(tmp_path, 3, {"index": "a"})
+    whole = pfe.declared_enrich(ctx, parent, "//pkg:hop0")
+    del parent.config_obj["repositories"]["hop2"]  # a later package that no longer loads, say
+    assert pfe.declared_enrich(ctx, parent, "//pkg:hop0") == whole
+
+    pfe._declarations.clear()
+    broken = pfe.declared_enrich(ctx, parent, "//pkg:hop0")
+    assert broken.startswith("[") and broken != whole
+    assert pfe.repository_hash("/pkg:hop0", 0, broken) != pfe.repository_hash("/pkg:hop0", 0)
+
+
 def test_a_repository_that_is_no_enrich_declares_nothing_of_another(tmp_path):
     ctx, parent = _plugin(tmp_path, "CACHE_VERSION = 1\n")
     assert pfe.declared_enrich(ctx, parent, "//pkg:repo") == ""
