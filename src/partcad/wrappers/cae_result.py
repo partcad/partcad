@@ -232,6 +232,12 @@ def _load(data) -> Loaded:
         width = KINDS[found["kind"]]
         per = loaded.count if found["location"] == "point" else len(loaded.triangles) // 3
         steps = {}
+        if len(found["steps"]) > MAX_STEPS:
+            # Said, not silent (review of stage 6, L7): a result is at most that many steps.
+            loaded.problems.append(
+                "field '%s' has %d steps; a result holds at most %d, and the first %d are read"
+                % (name, len(found["steps"]), MAX_STEPS, MAX_STEPS)
+            )
         for step, index in list(found["steps"].items())[:MAX_STEPS]:
             try:
                 values = numbers(index, "f", "field '%s'" % name, per * width)
@@ -267,6 +273,11 @@ def _load(data) -> Loaded:
     if not isinstance(steps_said, list):
         loaded.problems.append("its 'steps' are not a list: what each step is, is not said")
         steps_said = []
+    if len(steps_said) > MAX_STEPS:
+        loaded.problems.append(
+            "it says what %d steps are; a result holds at most %d, and the first %d are read"
+            % (len(steps_said), MAX_STEPS, MAX_STEPS)
+        )
     for step in steps_said[:MAX_STEPS]:
         number = step.get("step") if isinstance(step, dict) else None
         if isinstance(number, int) and not isinstance(number, bool) and 0 <= number < 10**6:
@@ -282,6 +293,14 @@ def _load(data) -> Loaded:
         loaded.problems.append("its 'limits' are not a list: no limit is read")
         loaded.unread_limits.append("its 'limits' are not a list: no limit is read")
         limits_said = []
+    if len(limits_said) > MAX_LIMITS:
+        unread = "it says %d limits; a result holds at most %d, and the first %d are read" % (
+            len(limits_said),
+            MAX_LIMITS,
+            MAX_LIMITS,
+        )
+        loaded.problems.append(unread)
+        loaded.unread_limits.append(unread)
     for limit in limits_said[:MAX_LIMITS]:
         problem = _limit_problem(limit, loaded.fields)
         if problem is not None:

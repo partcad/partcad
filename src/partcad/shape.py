@@ -4496,7 +4496,21 @@ class Shape(ShapeConfiguration):
         as a package that has not moved hands its back, and that is said once;
         where it wrote none, the caller's error says why there is no model.
         """
-        data = records.result_of(record)
+        manifest = records.read(record)
+        data, unread = records.result_read(record, manifest)
+        if data is None and unread is not None:
+            # Named and not read - a link or a pipe at its name, larger than a
+            # result may be, a manifest that is none (review of stage 6, L7).
+            if not os.path.exists(final_filepath):
+                return unread
+            if not manifest.get("problem"):
+                # A manifest that is none is said where what the run kept is
+                # read, once: 'keeps nothing'.
+                pc_logging.warning(
+                    "%s:%s: the %s run's result is not used - %s - so the model it wrote beside it is handed back"
+                    % (self.project_name, self.name, analysis.upper(), unread)
+                )
+            return None
         if data is None:
             return None
         if os.path.exists(final_filepath):

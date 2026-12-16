@@ -585,3 +585,18 @@ def test_a_step_asked_of_one_static_answer_says_it_is_one():
     timed.field("von_mises", [0.0] * 16, unit="MPa", step=1, quantity="von Mises stress")
     with pytest.raises(cae_result.ResultError, match="has no step or mode 7; it has t = 0 s, t = 0.5 s"):
         cae_result.choose(cae_result.load(timed.glb()), "von_mises", 7)
+
+
+def test_steps_past_what_a_result_holds_are_said_not_dropped_without_a_word():
+    """1e5 steps were cut to 10,000 and nothing said (review of stage 6, L7)."""
+
+    def edit(document):
+        field = said(document)["fields"][0]
+        (index,) = field["steps"].values()
+        field["steps"] = {str(k): index for k in range(cae_result.MAX_STEPS + 2)}
+        said(document)["steps"] = [{"step": k} for k in range(cae_result.MAX_STEPS + 2)]
+
+    loaded = cae_result.load(rewritten(small_result().glb(), edit))
+    assert len(loaded.field("von_mises")["steps"]) == cae_result.MAX_STEPS
+    assert any("has 10002 steps; a result holds at most 10000" in p for p in loaded.problems)
+    assert any("says what 10002 steps are" in p for p in loaded.problems)

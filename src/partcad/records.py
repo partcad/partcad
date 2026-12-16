@@ -223,8 +223,9 @@ MANIFEST_VERSIONS = (1,)
 RESULT = "result.glb"
 RESULT_KEY = "result"
 
-# How large a result may be read at: what a record's model may be, a cache entry's worth.
-RESULT_LIMIT = 1 << 31
+# How large a result may be read at: what PartCAD's reader reads ('cae_result.MAX_BYTES', which a test holds this
+# to) - a result past it was read whole into the daemon's memory only to be refused.
+RESULT_LIMIT = 64 << 20
 
 
 def _manifest_problem(manifest):
@@ -1780,13 +1781,41 @@ def remove_empty_records_directory(path) -> None:
 
 
 def result_of(record, manifest=None):
-    """The bytes of the result a record holds ('RESULT'), read through no link; None where it holds none.
+    """The bytes of the result a record holds ('RESULT'), read through no link; None where it holds none or one unread.
 
-    None for a record whose manifest names no result - a solver that wrote a
-    coloured model only, one from before results - and for one whose result
-    is not a regular file of at most RESULT_LIMIT bytes.
+    'result_read' says why a result is not read.
+    """
+    return result_read(record, manifest)[0]
+
+
+def result_read(record, manifest=None):
+    """'(bytes, None)' of the result a record holds ('RESULT'), '(None, None)' where it holds none, '(None, why)'.
+
+    None and no reason for a record whose manifest names no result - a solver
+    that wrote a coloured model only, one from before results. A reason, for
+    the caller to say once, for one whose manifest is no manifest (a result
+    named '../../etc/passwd' among what it says), and for a result that is not
+    a regular file reached through no link - a link, a named pipe, a directory
+    left at its name - or is larger than RESULT_LIMIT, which is not read. These
+    were refused and said nothing (review of stage 6, L7).
     """
     manifest = read(record) if manifest is None else manifest
+    if manifest.get("problem"):
+        return None, "its record's %s" % manifest["problem"].removeprefix("its ")
     if manifest.get(RESULT_KEY) != RESULT:
-        return None
-    return read_kept(record, RESULT, limit=RESULT_LIMIT)
+        return None, None
+    handle = open_kept(record, RESULT)
+    if handle is None:
+        return None, "its '%s' is not a regular file reached through no link: nothing there is read" % RESULT
+    with handle:
+        size = size_of(handle)
+        if size > RESULT_LIMIT:
+            return None, "its '%s' is %d MB, more than the %d MB a result may be: it is not read" % (
+                RESULT,
+                -(-size // (1 << 20)),
+                RESULT_LIMIT >> 20,
+            )
+        data = handle.read(RESULT_LIMIT + 1)
+    if len(data) > RESULT_LIMIT:
+        return None, "its '%s' grew past the %d MB a result may be as it was read" % (RESULT, RESULT_LIMIT >> 20)
+    return data, None

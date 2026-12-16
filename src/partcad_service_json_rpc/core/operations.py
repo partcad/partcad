@@ -6839,7 +6839,10 @@ _VTU_BYTES_PER_NUMBER = 2
 
 def _written_from_result(pc, record, manifest, fmt, stem, model, where, budget):
     """'fmt' written from the result 'record' holds, as an export's entry; None where it holds none, '_FAILED' on a refusal said."""
-    data = pc.records.result_of(record, manifest)
+    data, unread = pc.records.result_read(record, manifest)
+    if data is None and unread is not None:
+        pc.logging.error("%s: the run's result cannot be written as '%s': %s" % (where, fmt, unread))
+        return _FAILED
     if data is None:
         return None
     cae_result = pc.cae.result_module()
@@ -6852,10 +6855,14 @@ def _written_from_result(pc, record, manifest, fmt, stem, model, where, budget):
         pc.logging.warning("%s: the run's result: %s" % (where, problem))
     numbers = len(loaded.points) + len(loaded.cells or loaded.triangles) * 2
     numbers += sum(len(values) for found in loaded.fields.values() for values in found["steps"].values())
-    # Asked before it is written as well as after: one that cannot fit is not written.
-    _over_budget(budget, numbers * _VTU_BYTES_PER_NUMBER, where, "a VTU of the result")
+    # Asked before it is written, of the fewest bytes it can be, so that one
+    # that cannot fit is not written and is said to be at least that; and then
+    # of the file written, before any of it is handed out.
+    _over_budget(
+        budget, numbers * _VTU_BYTES_PER_NUMBER, where, "a VTU of the result", at_least=True, then="it is not written"
+    )
     content = cae_result.vtu_bytes(loaded)
-    _over_budget(budget, len(content), where, "a VTU of the result")
+    _over_budget(budget, len(content), where, "a VTU of the result", then="it is not handed out")
     budget.used += len(content)
     answer = {"stem": stem, "whole": False, "files": [{"name": "result.%s" % fmt, "content": content}]}
     if model:
@@ -7100,19 +7107,26 @@ def _say_unread(pc, impl, options, where) -> dict:
     return {key: value for key, value in options.items() if key not in unread}
 
 
-def _over_budget(budget, size, where, what):
-    """Refuse, as a USAGE_ERROR naming the size and the setting, 'size' more bytes than 'budget' has left."""
+def _over_budget(budget, size, where, what, at_least=False, then="nothing of it is read"):
+    """Refuse, as a USAGE_ERROR naming the size and the setting, 'size' more bytes than 'budget' has left.
+
+    'at_least' where 'size' is a bound below what the file would be rather than
+    its size - a VTU not written yet - which the sentence says, rather than a
+    size the file is not (review of stage 6, L6); 'then' what is not done.
+    """
     if budget.used + size > budget.limit:
         raise JsonRpcError(
             USAGE_ERROR,
-            "%s: the file to hand out is %s%s, more than the %s %s may hand out (%s): nothing of it is read"
+            "%s: the file to hand out is %s%s%s, more than the %s %s may hand out (%s): %s"
             % (
                 where,
+                "at least " if at_least else "",
                 _size_text(size),
                 ", after %s already read for this request" % _size_text(budget.used) if budget.used else "",
                 _size_text(budget.limit),
                 what,
                 budget.whose,
+                then,
             ),
         )
 
@@ -7690,9 +7704,11 @@ def _result_drawn(pc, record, used, impl, directory, where, budget, cut):
     plans the video by ('cae_result.video_plan') - each the scale the legend is
     composed from.
     """
-    data = pc.records.result_of(record)
+    data, unread = pc.records.result_read(record)
     if data is None:
-        return None
+        # One named and not read is drawn as one that cannot be read is
+        # ('_Unread'): from the model beside it, the run having said why.
+        return None if unread is None else _Unread(unread)
     _over_budget(_ExportBudget(budget.limit, budget.whose), len(data), where, "a result")
     cae_result = pc.cae.result_module()
     try:

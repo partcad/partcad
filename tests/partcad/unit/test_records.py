@@ -533,3 +533,56 @@ def test_keeping_what_is_not_there_is_an_error_of_the_implementation(tmp_path):
     """W7: a missing file skipped silently is a type the export then says 'this run wrote none' of."""
     with pytest.raises(FileNotFoundError, match="does not exist"):
         record.Record(directory=str(tmp_path / "rec")).keep("inp", str(tmp_path / "job.inp"))
+
+
+# --- A result the record names and that is not read is said (review of stage 6, L7) --------------
+
+
+def _naming_a_result(directory, result=records.RESULT):
+    (directory / records.MANIFEST).write_text(json.dumps({"version": 1, "kept": {}, records.RESULT_KEY: result}))
+
+
+def test_a_result_is_read_and_one_not_named_is_none_without_a_word(tmp_path):
+    _naming_a_result(tmp_path)
+    (tmp_path / records.RESULT).write_bytes(b"glTF")
+    assert records.result_read(str(tmp_path)) == (b"glTF", None)
+    (tmp_path / records.MANIFEST).write_text(json.dumps({"version": 1, "kept": {}}))
+    assert records.result_read(str(tmp_path)) == (None, None)
+
+
+@pytest.mark.parametrize("what", ["link", "pipe", "directory"])
+def test_a_result_that_is_no_regular_file_is_said_and_not_read(tmp_path, what):
+    _naming_a_result(tmp_path)
+    at = tmp_path / records.RESULT
+    if what == "link":
+        (tmp_path / "elsewhere.glb").write_bytes(b"glTF")
+        at.symlink_to(tmp_path / "elsewhere.glb")
+    elif what == "pipe":
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("no named pipes here")
+        os.mkfifo(at)
+    else:
+        at.mkdir()
+    data, why = records.result_read(str(tmp_path))
+    assert data is None and "is not a regular file reached through no link" in why
+
+
+def test_a_result_larger_than_a_result_may_be_is_said_and_not_read(tmp_path, monkeypatch):
+    _naming_a_result(tmp_path)
+    (tmp_path / records.RESULT).write_bytes(b"x" * 3000)
+    monkeypatch.setattr(records, "RESULT_LIMIT", 2048)
+    data, why = records.result_read(str(tmp_path))
+    assert data is None and "more than the 0 MB a result may be" in why
+
+
+def test_a_manifest_naming_its_result_out_of_the_record_is_said(tmp_path):
+    _naming_a_result(tmp_path, "../../etc/passwd")
+    data, why = records.result_read(str(tmp_path))
+    assert data is None and "names its result '../../etc/passwd'" in why
+
+
+def test_a_record_reads_no_more_of_a_result_than_the_reader_reads():
+    """A result past what 'cae_result' reads was read whole into the daemon's memory, only to be refused."""
+    import partcad.cae as pc_cae
+
+    assert records.RESULT_LIMIT == pc_cae.result_module().MAX_BYTES

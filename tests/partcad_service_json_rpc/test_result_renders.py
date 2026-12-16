@@ -350,8 +350,24 @@ def test_a_vtu_is_written_from_the_result_where_the_solver_keeps_none(valued):
 def test_a_vtu_over_the_budget_is_refused_before_it_is_written(valued, monkeypatch):
     session, _fake, _renders = valued
     monkeypatch.setattr(operations, "_export_budget", lambda ctx: operations._ExportBudget(100, "a test's limit"))
-    with pytest.raises(JsonRpcError, match="more than the 100 bytes a VTU of the result may hand out"):
+    with pytest.raises(JsonRpcError, match="more than the 100 bytes a VTU of the result may hand out") as refused:
         _export(session, format="vtu")
+    # The fewest bytes it can be, said as that - not a size the file is (review of stage 6, L6).
+    assert "the file to hand out is at least " in str(refused.value) and "it is not written" in str(refused.value)
+
+
+def test_a_vtu_over_the_budget_once_written_is_refused_by_the_size_it_is(valued, monkeypatch):
+    """Judged on an estimate of 150.2 KB where the file was 809,388 bytes: the file written is what is judged."""
+    session, _fake, _renders = valued
+    whole = _export(session, format="vtu")["exports"][0]["files"][0]["content"]
+    monkeypatch.setattr(
+        operations, "_export_budget", lambda ctx: operations._ExportBudget(len(whole) - 1, "a test's limit")
+    )
+    with pytest.raises(JsonRpcError) as refused:
+        _export(session, format="vtu")
+    said = str(refused.value)
+    assert "the file to hand out is %s," % operations._size_text(len(whole)) in said
+    assert "at least" not in said and "it is not handed out" in said
 
 
 def test_a_vtu_of_a_run_whose_solver_hands_over_a_coloured_model_says_why_there_is_none(solver, caplog):
@@ -761,3 +777,36 @@ def test_a_range_a_render_type_declares_draws_the_picture_as_it_does_the_video(v
     _render(session, format="png", scenario="sized", credit=False)
     scale = answers[-1]["request"]["scale"]
     assert (scale["range"], scale["low"], scale["high"]) == ("given", 0.0, 300.0)
+
+
+def test_a_link_left_at_the_result_s_name_is_said_once_and_the_model_beside_it_drawn(
+    solver, answers, caplog, monkeypatch
+):
+    """Refused already, and nothing said (review of stage 6, L7)."""
+    session, fake, _renders = solver
+
+    async def run(ctx, impl, script, request, final_filepath):
+        fake.runs += 1
+        with open(final_filepath, "wb") as f:
+            f.write(fake.glb)
+        import record
+
+        kept = record.Record(request)
+        if kept:
+            cube_result(kept)
+            kept.write()
+            path = os.path.join(kept.directory, "result.glb")
+            os.replace(path, path + ".real")
+            os.symlink(path + ".real", path)
+        return {"success": True, "findings": []}
+
+    monkeypatch.setattr(fake, "run", run)
+    with caplog.at_level(logging.WARNING):
+        answer = _render(session, format="png", scenario="loaded", credit=False)
+    assert len(answer["exports"]) == 1 and answer["failed"] == []
+    said = [r.getMessage() for r in caplog.records if "is not a regular file reached through no link" in r.getMessage()]
+    assert len(said) == 1 and "the model it wrote beside it is handed back" in said[0]
+    caplog.clear()
+    with caplog.at_level(logging.ERROR):
+        exported = _export(session, format="vtu", scenario="loaded")
+    assert exported["exports"] == [] and "cannot be written as 'vtu'" in caplog.text
