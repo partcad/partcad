@@ -273,3 +273,12 @@ def test_processes_asking_at_once_share_one_container(client):
         assert worker.returncode == 0, err.decode()
         found.append(out.decode().strip().splitlines()[-1])
     assert len(set(found)) == 1
+
+
+def test_a_container_handed_the_gpu_sees_it(client):
+    """Where the daemon has the NVIDIA Container Toolkit: the GPU is in the container, driver and all."""
+    if "nvidia" not in (client.info().get("Runtimes") or {}):
+        pytest.skip("this daemon has no NVIDIA Container Toolkit")
+    endpoint = containers.acquire(live("gpu", gpus=True, allowed_commands={"nvidia-smi": None}), client=client)
+    code, stdout, stderr = endpoint.run(["nvidia-smi", "-L"])
+    assert code == 0 and stdout.strip().startswith("GPU 0:"), (code, stdout, stderr)

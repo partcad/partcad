@@ -66,6 +66,13 @@ simulation:
     path: stub_sim.py
     format: stubfmt
     dockerImage: ghcr.io/example/simulator:1
+  # And declared the way a simulator that needs a GPU is -- Isaac Sim -- with
+  # the index its requirements come from besides PyPI.
+  graphics:
+    path: stub_sim.py
+    format: stubfmt
+    gpu: true
+    pythonIndexUrls: [https://pypi.nvidia.com, http://insecure.example, https://pypi.nvidia.com]
 export:
   stubfmt:
     path: write_scene.py
@@ -789,3 +796,59 @@ def test_the_check_leaves_the_saying_to_itself(package, monkeypatch, caplog):
         result = asyncio.run(simulation.run_async(package, part, "part", declaration, report=False))
     assert result.passed is False
     assert not [record for record in caplog.records if record.levelno >= logging.INFO]
+
+
+# --------------------------------------------------------------------------- #
+# The other excuse: a GPU                                                      #
+# --------------------------------------------------------------------------- #
+
+
+def _no_gpu(monkeypatch):
+    monkeypatch.setattr(pc_runtime, "gpu_available", lambda: (False, "'nvidia-smi' is not on this machine"))
+
+
+def test_no_gpu_is_a_skip_for_a_plugin_that_needs_one(package, monkeypatch, caplog):
+    part = _declare(
+        package,
+        monkeypatch,
+        _part(package),
+        stays={"path": ":graphics", "validation": "True", "params": {"explode": True}},
+    )
+    _no_gpu(monkeypatch)
+    with caplog.at_level(logging.DEBUG):
+        assert _check(package, part) is Qualification.TEST_PASSED
+    assert "Qualification skipped" in caplog.text
+    assert "needs an NVIDIA GPU" in caplog.text and "'nvidia-smi' is not on this machine" in caplog.text
+    assert not _errors(caplog)
+
+
+def test_a_gpu_that_is_here_leaves_a_plugin_that_needs_one_no_excuse(package, monkeypatch):
+    part = _declare(
+        package,
+        monkeypatch,
+        _part(package),
+        stays={"path": ":graphics", "validation": "True", "params": {"explode": True}},
+    )
+    monkeypatch.setattr(pc_runtime, "gpu_available", lambda: (True, "GPU 0: a test's"))
+    assert _check(package, part) is Qualification.TEST_FAILED
+
+
+def test_no_gpu_is_no_excuse_for_a_plugin_that_says_nothing_of_one(package, monkeypatch):
+    part = _declare(
+        package,
+        monkeypatch,
+        _part(package),
+        stays={"path": ":stub", "validation": "True", "params": {"explode": True}},
+    )
+    _no_gpu(monkeypatch)
+    assert _check(package, part) is Qualification.TEST_FAILED
+
+
+def test_a_plugin_says_it_needs_a_gpu_and_which_indexes_beside_pypi_only_https_ones(package, caplog):
+    impl = simulation.resolve_plugin(package, "//sim", ":graphics")
+    assert impl.gpu is True
+    with caplog.at_level(logging.WARNING):
+        assert impl.python_index_urls == ["https://pypi.nvidia.com"]
+    assert "http://insecure.example" in caplog.text
+    plain = simulation.resolve_plugin(package, "//sim", ":stub")
+    assert plain.gpu is False and plain.python_index_urls == []

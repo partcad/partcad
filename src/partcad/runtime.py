@@ -14,6 +14,7 @@ import signal
 import subprocess
 import tempfile
 import threading
+import typing
 
 import docker
 
@@ -597,6 +598,76 @@ def docker_enabled(config=None) -> bool:
         # initialized in.
         from .user_config import user_config as config
     return bool(config.use_docker) and docker_available()
+
+
+def gpu_available() -> typing.Tuple[bool, str]:
+    """Whether this machine has an NVIDIA GPU, and how that was found out: (yes or no, a sentence saying why).
+
+    What an implementation that declares 'gpu: true' needs -- a simulator that
+    renders or solves on the GPU, as Isaac Sim does -- and the one excuse such
+    an implementation gets for not running ('ImplementationTest._verdict'):
+    a machine with no GPU is a machine it was never asked on. Asked of
+    'nvidia-smi', the driver's own tool, which lists every GPU the driver can
+    reach; a machine without it has no NVIDIA driver, and so no GPU anything
+    here could use. Asked once per process: a GPU does not come and go.
+    """
+    global _gpu_available
+    if _gpu_available is None:
+        import shutil
+
+        tool = shutil.which("nvidia-smi")
+        if tool is None:
+            _gpu_available = (False, "'nvidia-smi' is not on this machine, so it has no NVIDIA driver")
+        else:
+            try:
+                found = subprocess.run([tool, "-L"], capture_output=True, text=True, timeout=30, check=False)
+                gpus = [line for line in found.stdout.splitlines() if line.strip().startswith("GPU ")]
+                if gpus:
+                    _gpu_available = (True, gpus[0].strip())
+                else:
+                    said = (found.stderr or found.stdout or "").strip().splitlines()
+                    _gpu_available = (
+                        False,
+                        "'nvidia-smi -L' lists no GPU%s" % (": %s" % said[0] if said else ""),
+                    )
+            except (OSError, subprocess.SubprocessError) as e:
+                _gpu_available = (False, "'nvidia-smi -L' did not answer: %s" % e)
+    return _gpu_available
+
+
+_gpu_available = None
+
+
+def docker_gpus_available() -> typing.Tuple[bool, str]:
+    """Whether a container started here can be handed this machine's GPU, and why not.
+
+    A daemon hands a container a GPU through the NVIDIA Container Toolkit,
+    which registers itself with the daemon as the 'nvidia' runtime; a daemon
+    without it refuses a container that asks for one ('could not select device
+    driver "" with capabilities: [[gpu]]'). Asked of the daemon once per
+    process, after 'docker_available'.
+    """
+    global _docker_gpus_available
+    if _docker_gpus_available is None:
+        if not docker_available():
+            _docker_gpus_available = (False, "there is no container runtime on this machine")
+        else:
+            try:
+                runtimes = docker.from_env().info().get("Runtimes") or {}
+                if "nvidia" in runtimes:
+                    _docker_gpus_available = (True, "the container runtime has the NVIDIA Container Toolkit")
+                else:
+                    _docker_gpus_available = (
+                        False,
+                        "the container runtime has no NVIDIA Container Toolkit, so a container cannot be handed"
+                        " the GPU",
+                    )
+            except Exception as e:  # pylint: disable=broad-except
+                _docker_gpus_available = (False, "the container runtime did not say what it runs: %s" % e)
+    return _docker_gpus_available
+
+
+_docker_gpus_available = None
 
 
 class Runtime:

@@ -318,6 +318,70 @@ def test_runs_adding_the_same_packages_share_a_layer(tmp_path):
     assert other["path"] != part["path"]
 
 
+NVIDIA = "https://pypi.nvidia.com"
+
+
+def test_a_layer_resolved_against_another_index_is_another_layer(tmp_path):
+    """The same requirements from PyPI alone and from PyPI and NVIDIA's index are not one environment."""
+    runtime = _provisioned_runtime(tmp_path)
+    plain = PythonRuntime.get_session(runtime, "simulation:plain")
+    nvidia = PythonRuntime.get_session(runtime, "simulation:isaac")
+    PythonRuntime.use_index_urls(runtime, nvidia, [NVIDIA])
+
+    _ask(runtime, plain, "isaacsim==6.2.0.0")
+    _ask(runtime, nvidia, "isaacsim==6.2.0.0")
+
+    assert plain["path"] != nvidia["path"]
+    # And the layer of PyPI alone is named as it always was.
+    unnamed = PythonRuntime.get_session(runtime, "simulation:other")
+    _ask(runtime, unnamed, "isaacsim==6.2.0.0")
+    assert unnamed["path"] == plain["path"]
+
+
+def test_an_index_named_after_the_requirements_still_names_the_layer(tmp_path):
+    runtime = _provisioned_runtime(tmp_path)
+    first = PythonRuntime.get_session(runtime, "simulation:one")
+    second = PythonRuntime.get_session(runtime, "simulation:two")
+    PythonRuntime.use_index_urls(runtime, first, [NVIDIA])
+    _ask(runtime, first, "isaacsim==6.2.0.0")
+    _ask(runtime, second, "isaacsim==6.2.0.0")
+    PythonRuntime.use_index_urls(runtime, second, [NVIDIA, NVIDIA])
+    assert second["index_urls"] == [NVIDIA]
+    assert first["path"] == second["path"]
+
+
+def test_pip_searches_an_index_besides_pypi_never_instead_of_it(tmp_path):
+    runtime = _bare_runtime(tmp_path)
+    runtime.pip_flags, runtime.pip_install_flags = [], []
+    command = PythonRuntime.pip_install_command(runtime, "isaacsim==6.2.0.0", False, [NVIDIA])
+    assert command[command.index("--extra-index-url") + 1] == NVIDIA
+    assert "--index-url" not in command and command[-1] == "isaacsim==6.2.0.0"
+    assert "--extra-index-url" not in PythonRuntime.pip_install_command(runtime, "isaacsim==6.2.0.0", False)
+
+
+def test_a_layer_installs_what_it_adds_from_the_indexes_its_session_names(tmp_path, monkeypatch):
+    runtime = _provisioned_runtime(tmp_path)
+    session = PythonRuntime.get_session(runtime, "simulation:isaac")
+    PythonRuntime.use_index_urls(runtime, session, [NVIDIA])
+    _ask(runtime, session, "isaacsim==6.2.0.0")
+    installed = []
+    monkeypatch.setattr(
+        type(runtime),
+        "ensure_onced_locked",
+        lambda self, requirement, session=None, path=None, force=False, index_urls=(): installed.append(
+            (requirement, path, tuple(index_urls))
+        ),
+        raising=False,
+    )
+    monkeypatch.setattr(type(runtime), "run_onced_locked", lambda *a, **k: (0, "", ""), raising=False)
+    os.makedirs(session["path"], exist_ok=True)
+    from partcad.runtime_python import LAYER_GUARD, get_guard_path
+
+    pathlib.Path(get_guard_path(session["path"], LAYER_GUARD)).touch()
+    PythonRuntime.provision_layer_onced_locked(runtime, session)
+    assert installed == [("isaacsim==6.2.0.0", session["path"], (NVIDIA,))]
+
+
 def test_a_session_never_installs_into_the_base(tmp_path, monkeypatch):
     """What it lacks is noted, and installed into its layer when it runs."""
     runtime = _provisioned_runtime(tmp_path)

@@ -154,9 +154,26 @@ class ContainerSpec:
     # "host.docker.internal": "host-gateway" is how a container on Linux reaches
     # a display served over TCP on this machine.
     extra_hosts: Dict[str, str] = field(default_factory=dict)
+    # Whether the container is handed this machine's GPUs: every NVIDIA GPU the
+    # daemon's NVIDIA Container Toolkit can reach, with every driver capability
+    # -- compute for CUDA, and graphics and display for Vulkan, which a
+    # simulator that renders (Isaac Sim) needs even when nothing is shown. What
+    # an implementation that declares 'gpu: true' runs in.
+    gpus: bool = False
 
     def mounted(self) -> Dict[str, Dict[str, str]]:
         return dict(self.mounts) if self.mode == MOUNT else {}
+
+
+# What a container handed the GPU may do with it (see 'ContainerSpec.gpus').
+GPU_CAPABILITIES = "all"
+
+
+def gpu_requests() -> list:
+    """The device request that hands a container every GPU: what 'docker run --gpus all' asks the daemon for."""
+    import docker
+
+    return [docker.types.DeviceRequest(count=-1, capabilities=[["gpu"]])]
 
 
 def _service_path() -> str:
@@ -211,6 +228,10 @@ def identity(spec: ContainerSpec) -> str:
         "extra_hosts": sorted(spec.extra_hosts.items()),
         "service": hashlib.sha256(_service_source()).hexdigest(),
     }
+    if spec.gpus:
+        # Only when asked for, so that every container that was never handed a
+        # GPU keeps the name it had.
+        described["gpus"] = True
     return hashlib.sha256(json.dumps(described, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -971,6 +992,11 @@ def _create(client, name, spec, digest, reference, image_obj, remote_host):
     environment["PC_CONTAINER_PORT"] = str(SERVICE_PORT)
     if spec.sandbox_root:
         environment["PC_CONTAINER_SANDBOX_ROOT"] = spec.sandbox_root
+    if spec.gpus:
+        # The toolkit hands a container compute and utility by default, which
+        # is CUDA and nvidia-smi; Vulkan needs graphics too, and a renderer that
+        # draws off screen display. A spec that states its own keeps it.
+        environment.setdefault("NVIDIA_DRIVER_CAPABILITIES", GPU_CAPABILITIES)
     volumes = dict(spec.mounted())
     volumes.update(spec.volumes)
     if remote_host is None:
@@ -998,6 +1024,7 @@ def _create(client, name, spec, digest, reference, image_obj, remote_host):
             # and the token is what stands between it and the network.
             ports={"%d/tcp" % SERVICE_PORT: ("0.0.0.0" if remote_host else "127.0.0.1", None)},
             extra_hosts=dict(spec.extra_hosts) or None,
+            device_requests=gpu_requests() if spec.gpus else None,
             detach=True,
         )
         # Before the first start, so the command exists when it runs. A

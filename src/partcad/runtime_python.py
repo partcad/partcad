@@ -397,6 +397,12 @@ def provisioning_flags(version: str) -> list:
     return ["-sOOu"] if has_safe_path else ["-sOOIu"]
 
 
+def _index_argument(session) -> dict:
+    """The 'index_urls' an install into a session's layer is given: only where the session names any."""
+    urls = list(session.get("index_urls") or ())
+    return {"index_urls": urls} if urls else {}
+
+
 class PythonRuntime(runtime.Runtime):
     # Whether a wrapper this sandbox runs may be forked from a zygote of its
     # environment instead of starting an interpreter of its own (see
@@ -600,7 +606,7 @@ class PythonRuntime(runtime.Runtime):
             exitcode, _, stderr = self.run_onced_locked([*LINK_LAYER_COMMAND, *site_dirs], path=path)
             layer_linked(path, exitcode, stderr)
         for requirement in session["missing"]:
-            self.ensure_onced_locked(requirement, path=path)
+            self.ensure_onced_locked(requirement, path=path, **_index_argument(session))
         if created:
             self.check_deps_onced_locked(path=path)
 
@@ -625,7 +631,7 @@ class PythonRuntime(runtime.Runtime):
             exitcode, _, stderr = await self.run_async_onced_locked([*LINK_LAYER_COMMAND, *site_dirs], path=path)
             layer_linked(path, exitcode, stderr)
         for requirement in session["missing"]:
-            await self.ensure_async_onced_locked(requirement, path=path)
+            await self.ensure_async_onced_locked(requirement, path=path, **_index_argument(session))
         if created:
             await self.check_deps_async_onced_locked(path=path)
 
@@ -1121,7 +1127,7 @@ class PythonRuntime(runtime.Runtime):
         """The wait a client allows while this sandbox installs ``item`` (see INSTALL_WINDOW_SECONDS)."""
         return pc_logging.Timeout(INSTALL_WINDOW_SECONDS, self.version, item, reason=reason)
 
-    def pip_install_command(self, python_package, force):
+    def pip_install_command(self, python_package, force, index_urls=()):
         return [
             "-m",
             "pip",
@@ -1130,6 +1136,8 @@ class PythonRuntime(runtime.Runtime):
             *self.pip_install_flags,
             *self.get_constraints_flags(),
             *(FORCE_REINSTALL_FLAGS if force else []),
+            # Besides PyPI, never instead of it: see 'use_index_urls'.
+            *[flag for url in index_urls for flag in ("--extra-index-url", url)],
             python_package,
         ]
 
@@ -1151,23 +1159,25 @@ class PythonRuntime(runtime.Runtime):
         # above are about, one level up. The next wrapper starts a new one.
         sandbox_zygote.retire(path)
 
-    def install_onced_locked(self, python_package, path, force=False):
+    def install_onced_locked(self, python_package, path, force=False, index_urls=()):
         """Install one package. The environment's write lock is already held."""
         if self.installed_onced(python_package, path, force):
             return
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
-            exitcode, _, stderr = self.run_onced_locked(self.pip_install_command(python_package, force), path=path)
+            exitcode, _, stderr = self.run_onced_locked(
+                self.pip_install_command(python_package, force, index_urls), path=path
+            )
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
-    async def install_async_onced_locked(self, python_package, path, force=False):
+    async def install_async_onced_locked(self, python_package, path, force=False, index_urls=()):
         """The asynchronous twin of install_onced_locked()."""
         if self.installed_onced(python_package, path, force):
             return
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
             exitcode, _, stderr = await self.run_async_onced_locked(
-                self.pip_install_command(python_package, force), path=path
+                self.pip_install_command(python_package, force, index_urls), path=path
             )
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
@@ -1192,7 +1202,7 @@ class PythonRuntime(runtime.Runtime):
             )
         self.record_install(python_package, path)
 
-    def ensure_onced_locked(self, python_package, session=None, path=None, force=False):
+    def ensure_onced_locked(self, python_package, session=None, path=None, force=False, index_urls=()):
         python_package = self.reconcile_requirement(python_package)
         if path is None:
             path = self.path
@@ -1201,7 +1211,7 @@ class PythonRuntime(runtime.Runtime):
         if session:
             self.ask_of_session(session, python_package, path)
         else:
-            self.install_onced_locked(python_package, path, force)
+            self.install_onced_locked(python_package, path, force, index_urls)
 
     async def ensure_async(self, python_package, session=None, path=None, force=False):
         await self.once_async()
@@ -1222,7 +1232,7 @@ class PythonRuntime(runtime.Runtime):
                 async with self.async_lock_install():
                     await self.install_async_onced_locked(python_package, path, force)
 
-    async def ensure_async_onced_locked(self, python_package, session=None, path=None, force=False):
+    async def ensure_async_onced_locked(self, python_package, session=None, path=None, force=False, index_urls=()):
         python_package = self.reconcile_requirement(python_package)
         if path is None:
             path = self.path
@@ -1233,7 +1243,7 @@ class PythonRuntime(runtime.Runtime):
         if session:
             self.ask_of_session(session, python_package, path)
         else:
-            await self.install_async_onced_locked(python_package, path, force)
+            await self.install_async_onced_locked(python_package, path, force, index_urls)
 
     async def prepare_for_package(self, project, session=None):
         await self.once_async()
@@ -1338,7 +1348,25 @@ class PythonRuntime(runtime.Runtime):
             "deps": [],
             # What of 'deps' the base does not hold: what the layer adds.
             "missing": [],
+            # Where besides PyPI the layer's requirements may come from: see
+            # 'use_index_urls'.
+            "index_urls": [],
         }
+
+    def use_index_urls(self, session, index_urls) -> None:
+        """Search these package indexes besides PyPI for what a session's layer adds ('pythonIndexUrls').
+
+        Asked before the session's requirements are, so that the layer is named
+        after them from the first (see 'place_session'): a layer resolved
+        against an index is not the one of the same requirements resolved
+        against PyPI alone, and must not be found by a run that named none. The
+        base never is: it is shared by every run of the sandbox, and an index
+        one implementation names is no business of the others'.
+        """
+        urls = [url for url in index_urls or () if url]
+        session["index_urls"] = list(dict.fromkeys(urls))
+        if session["missing"]:
+            self.place_session(session)
 
     def place_session(self, session) -> None:
         """Name the layer a session runs in after what it adds to the base.
@@ -1346,9 +1374,14 @@ class PythonRuntime(runtime.Runtime):
         The name is a digest of those requirements as a set, so every run that
         adds the same ones -- every CadQuery part, whatever its package, and the
         3MF export -- shares one layer, and a package whose parts ask for
-        nothing the base lacks has none.
+        nothing the base lacks has none. And of the indexes it may come from,
+        where there are any (see 'use_index_urls'), so that a layer of
+        PyPI's alone keeps the name it always had.
         """
-        digest = hashlib.sha256("\n".join(sorted(set(session["missing"]))).encode()).hexdigest()[:16]
+        named = "\n".join(sorted(set(session["missing"])))
+        if session.get("index_urls"):
+            named += "\n--extra-index-url\n" + "\n".join(session["index_urls"])
+        digest = hashlib.sha256(named.encode()).hexdigest()[:16]
         session["hash"] = digest
         session["path"] = os.path.join(self.path, VENV_PREFIX + digest)
 

@@ -1633,11 +1633,14 @@ that runs and reports simulations; both go through one implementation.
 | the run could not be made: plugin or scene not found, a sandbox that will not build, a crash | fail |
 | the run did not finish within its budget, or the plugin crashed or answered with something that is not an answer | fail |
 | the plugin names a `container:` or `dockerImage`, and this machine has no container runtime | skip, with a warning carrying the report |
+| the plugin declares `gpu: true`, and this machine has no NVIDIA GPU (`nvidia-smi` lists none) | skip, with a warning carrying the report |
 | the declaration states no `validation:` | skip in a run over a package or a tree; fail when the object is named |
 
 Not running is a failure, not a skip: a declaration is a question, and a plugin that was asked and delivered nothing
-has failed. The one excuse is the case where the implementation was never given the environment it said it needs --
-it named an image, and there is nowhere for an image to run. An implementation that names no image gets no excuse:
+has failed. The excuses are the cases where the implementation was never given the environment it said it needs --
+it named an image, and there is nowhere for an image to run; or it said it needs a GPU (`gpu: true`), and there is
+none. A machine with a GPU gets no excuse: a driver too old or a container that could not be handed one is a failure
+somebody can fix. An implementation that names no image gets no excuse:
 it said it runs in an ordinary sandbox. The same rule governs the `fea` and `cfd` checks, from one shared base class.
 
 **Claims must be true.** An example's simulation is a test in CI; a claim that passes for the wrong reason, or does
@@ -1758,6 +1761,13 @@ Rules for plugins:
     the server and its watchers on every way out (sim-gazebo #12).
 - **Plugins document their engine's modelling choices**: contact combination and solver settings, what a medium does,
   what is not modelled, and what is reported in `warnings`.
+- **A plugin that needs a GPU says so** (`gpu: true`): Isaac Sim solves and renders on one and will not start
+  without it. It runs where it can reach one -- a container of its own image handed every GPU through the NVIDIA
+  Container Toolkit (`ContainerSpec.gpus`), or, where the daemon has no toolkit, the plugin names no image of its own
+  (PartCAD's carries no graphics stack) or its container is on another machine, the next best sandbox on the host --
+  and its check is skipped on a machine with no GPU (section 9). A requirement only its publisher's index serves is
+  found through `pythonIndexUrls` (NVIDIA's carries what Isaac Sim depends on), searched besides PyPI and only for
+  that plugin's layer of the sandbox, which is named after them.
 
 ## 12. Robot description formats
 

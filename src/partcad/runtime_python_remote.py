@@ -35,6 +35,7 @@ nothing.
 import os
 from typing import Optional
 
+from . import logging as pc_logging
 from . import runtime, runtime_python, telemetry
 from .runtime_json_rpc import RuntimeJsonRpcClient
 
@@ -241,6 +242,20 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         await self.once_async()
         for req in runtime_python.shape_requirements(config):
             self._want(req)
+
+    def use_index_urls(self, session, index_urls) -> None:
+        """Not done: the service installs into one environment from its own configuration, and is told no index.
+
+        Said rather than ignored, so that a requirement only another index
+        serves fails with the reason beside it.
+        """
+        urls = [url for url in index_urls or () if url]
+        if urls and not getattr(self, "_index_urls_warned", False):
+            self._index_urls_warned = True
+            pc_logging.warning(
+                "The 'remote' sandbox installs from PyPI alone; %s %s not searched for what is installed in it"
+                % (", ".join(urls), "is" if len(urls) == 1 else "are")
+            )
 
     def _want(self, requirement) -> None:
         requirement = str(requirement)

@@ -1574,10 +1574,17 @@ async def _plugin_runtime_async(ctx, impl):
     #
     # Not held down to the CAD ceiling: the scene goes in as a file and JSON
     # comes out, so the wrapper never imports OCP (see 'wrapper_simulate').
-    runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image, cad=False)
+    #
+    # A plugin that needs a GPU ('gpu: true') runs where it can reach one (see
+    # 'Context.get_python_runtime').
+    runtime = ctx.get_python_runtime(
+        version=impl.python_version(), image=impl.docker_image, cad=False, **output.gpu_argument(impl)
+    )
     # In a layer over the sandbox's own environment, as an output
-    # implementation's are (see 'Shape._run_implementation_locked').
+    # implementation's are (see 'Shape._run_implementation_locked'), resolved
+    # against the indexes the plugin names besides PyPI.
     session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
+    output.use_index_urls(runtime, session, impl.python_index_urls)
     await runtime.prepare_for_package(impl.project, session=session)
     # One at a time rather than with asyncio.gather(), for the reason
     # 'Shape._run_implementation_locked' installs them that way: the order a

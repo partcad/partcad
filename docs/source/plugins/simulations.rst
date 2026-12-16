@@ -97,6 +97,8 @@ and the parameters it is handed:
       formatOptions: <(optional) export parameters for that conversion>
       pythonVersion: <(optional) the sandbox interpreter>
       pythonRequirements: <(optional) what that sandbox needs installed>
+      pythonIndexUrls: <(optional) package indexes searched besides PyPI for them, https only>
+      gpu: <(optional) true for an engine that needs an NVIDIA GPU>
       parameters: <(optional) the long form of its parameters: a type, bounds, allowed values, a description each>
       <anything else>: <a parameter handed to the script, with its default>
 
@@ -121,6 +123,16 @@ joint became, each joint's map back to PartCAD's units, and, since a URDF
 states no starting position, the value each joint starts at (``initial``) and
 where each body starts (``pose``). The MJCF and SDFormat plugins' exporters
 write the same file; PartCAD's ``naming`` and ``kinematics`` read it.
+
+An engine that needs an NVIDIA GPU says ``gpu: true``. It runs where it can
+reach one: in a container of the image it names, handed the GPU through the
+NVIDIA Container Toolkit, and otherwise -- no toolkit, no image of its own
+(PartCAD's carries no graphics stack), a container on another machine -- in
+the next best sandbox on the host. On a machine with no NVIDIA GPU its check is
+skipped rather than failed, as one that names an image is on a machine with no
+container runtime. A requirement only its publisher's index serves is found
+through ``pythonIndexUrls`` (``https://pypi.nvidia.com`` for Isaac Sim's),
+searched besides PyPI and never instead of it.
 
 The script runs in a PartCAD sandbox with two globals. ``request`` holds the
 plugin's declared parameters, overridden by the ``params:`` of the declaration
