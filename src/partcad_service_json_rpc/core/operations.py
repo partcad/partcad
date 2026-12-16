@@ -14,11 +14,14 @@ silently no-op when none is loaded, exactly as the legacy server did.
 """
 
 import asyncio
+import atexit
 import hashlib
 import math
 import os
 import re
+import shutil
 import traceback
+import weakref
 from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import url2pathname
@@ -27,7 +30,7 @@ import yaml
 from packaging.specifiers import SpecifierSet
 
 from partcad_utils import conda as pc_conda
-from partcad_utils import config_report
+from partcad_utils import config_report, framing
 from partcad_utils import impl_params as impl_params_mod
 from partcad_utils import parameters, staging
 from partcad_utils.utils import (
@@ -6191,7 +6194,8 @@ def cae_analyze(session, params):
 
     entries = []
     # The whole model of each entry, where it is known already: a section is
-    # cut from the result the run before it sent back.
+    # cut from the result the run before it sent back - a copy held for it, by
+    # its path, never its bytes (review N1).
     contents = []
     with pc.logging.Process(analysis.upper(), package, object_name):
         for scenario in scenarios:
@@ -6219,14 +6223,16 @@ def cae_analyze(session, params):
             _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
             entry["content"] = None
         elif params.get("inline"):
+            run = _cae_run_key(ctx, path, analysis, scenario.name, params)
             try:
                 if content is None:
-                    with open(entry["filepath"], "rb") as f:
-                        content = f.read()
-                    _keep_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params), entry, content)
+                    # A copy of the whole model, held for the sections the tab
+                    # asks of it next: copied, never read here (review N1).
+                    content = _hold_cae_model(pc, entry["filepath"], entry.get("extension"))
+                    _keep_cae_result(session, run, entry, content)
             except OSError as e:
                 # Nor is the model kept for it from a run before this one.
-                _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
+                _forget_cae_result(session, run)
                 # The findings are still worth having: an implementation that
                 # reported them and then failed to leave the model where it said
                 # it would has answered the more important half of the question.
@@ -6235,10 +6241,9 @@ def cae_analyze(session, params):
             else:
                 # Whole, or cut to the section asked for, and whether it can be
                 # cut at all: what the analysis tab's section sliders are
-                # enabled by (see 'partcad.cae.client_model_async').
-                entry.update(
-                    asyncio.run(pc.cae.client_model_async(ctx, content, entry.get("extension"), section, part=path))
-                )
+                # enabled by - made by a drawing process, and handed out from
+                # the file it wrote (see 'partcad.cae.client_model_async').
+                entry.update(_client_model(pc, ctx, shape, content, entry.get("extension"), section))
         if not params.get("json"):
             named = None if entry.get("legacy") else entry["scenario"]
             pc.logging.info(
@@ -6328,25 +6333,102 @@ def _cae_run_key(ctx, path, analysis, scenario, params):
     )
 
 
-def _keep_cae_result(session, run, entry, content: bytes) -> None:
+def _hold_cae_model(pc, filepath, extension):
+    """A copy of the model at 'filepath' in a directory PartCAD holds: its path ('records.HeldFile'), the bytes copied
+    from file to file and never held here (review N1)."""
+    held = pc.records.make_staging("partcad-model-")
+    name = "model." + str(extension or "glb").lower()
+    try:
+        with open(filepath, "rb") as source, pc.records.create_in(held, name) as target:
+            shutil.copyfileobj(source, target)
+    except BaseException:
+        pc.records.remove_staging(held)
+        raise
+    return pc.records.held_file(os.path.join(str(held), name))
+
+
+def _client_model(pc, ctx, shape, model, extension, section) -> dict:
+    """What 'cae.analyze' answers of a model: 'content', a file handed out from where a drawing process wrote it - read
+    by nobody here - and whether it can be cut, as 'cae.client_model_async' says.
+
+    The file is opened as it is made an attachment ('framing.FileAttachment'),
+    so the directory it was written in is gone by the time the answer is sent;
+    one object, however many keys of the answer name it, so that it crosses
+    once.
+    """
+    directory = pc.records.make_staging("partcad-client-")
+    try:
+        answer = asyncio.run(
+            pc.cae.client_model_async(ctx, shape, model, extension, os.path.join(str(directory), "client.glb"), section)
+        )
+        written = answer.pop("path", None)
+        handle = pc.records.open_written(written) if written else None
+        answer["content"] = None if handle is None else framing.FileAttachment(handle)
+        return answer
+    finally:
+        pc.records.remove_staging(directory)
+
+
+def _release_cae_model(pc, model) -> None:
+    """Remove the directory a model was held in ('_hold_cae_model')."""
+    held = getattr(model, "held", None)
+    if held is not None:
+        pc.records.remove_staging(held)
+
+
+# The sessions holding a model copy ('_keep_cae_result'), whose copies go as this
+# process ends: on disk, unlike the bytes a session held before, they would
+# otherwise outlive the daemon.
+_HOLDING = weakref.WeakSet()
+
+
+def _release_held_models() -> None:
+    import partcad as pc
+
+    for session in list(_HOLDING):
+        with session.cae_results_lock:
+            kept = list(session.cae_results.values())
+            session.cae_results.clear()
+        for _entry, model in kept:
+            _release_cae_model(pc, model)
+
+
+atexit.register(_release_held_models)
+
+
+def _keep_cae_result(session, run, entry, content) -> None:
     """Remember the whole model a run sent back, and its entry as the run answered it, as the last of 'run'.
 
     A section is a view of the result on screen, so it is cut from that one, as
     it is - not from a run made afresh for it, which is a whole solve again for
     every slider let go wherever the artifact cache cannot read the result back
     (a part with ``cache: false``, a cache turned off or emptied), and which may
-    not even be the same result.
+    not even be the same result. 'content' is a copy of the model, held by its
+    directory ('_hold_cae_model'): a path, never the bytes (review N1).
     """
+    import partcad as pc
+
+    dropped = []
+    _HOLDING.add(session)
     with session.cae_results_lock:
+        replaced = session.cae_results.get(run)
+        if replaced is not None and replaced[1] is not content:
+            dropped.append(replaced[1])
         session.cae_results[run] = (dict(entry), content)
         session.cae_results.move_to_end(run)
         while len(session.cae_results) > CAE_RESULTS_KEPT:
-            session.cae_results.popitem(last=False)
+            dropped.append(session.cae_results.popitem(last=False)[1][1])
+    for model in dropped:
+        _release_cae_model(pc, model)
 
 
 def _forget_cae_result(session, run) -> None:
+    import partcad as pc
+
     with session.cae_results_lock:
-        session.cae_results.pop(run, None)
+        kept = session.cae_results.pop(run, None)
+    if kept is not None:
+        _release_cae_model(pc, kept[1])
 
 
 def _kept_cae_result(session, run):
@@ -7587,18 +7669,16 @@ def cae_render(session, params):
                     # (a video). A record that holds a coloured model only is
                     # drawn as that model is.
                     asked = _result_asked(pc, used, impl, entry)
-                    drawn = _result_drawn(
-                        ctx, pc, shape, record, asked, impl, directory, where, budget, section is not None
-                    )
+                    drawn = _result_drawn(ctx, pc, shape, record, asked, impl, directory, where, section)
                     if drawn is False:
                         failed.append(where)
                         continue
                     unread = None
                     if isinstance(drawn, _Unread):
                         unread, drawn = drawn, None
-                    content = scale = result_path = None
+                    scale = result_path = None
                     if drawn is not None:
-                        model_path, extension, scale, result_path, content = drawn
+                        model_path, extension, scale, result_path = drawn
                     else:
                         held = os.path.basename(pc.records.model_in(record, "." + extension))
                         handle = pc.records.open_kept(record, held)
@@ -7618,18 +7698,12 @@ def cae_render(session, params):
                             continue
                         model_path = os.path.join(directory, "model." + extension)
                         with handle:
-                            if section is not None:
-                                # Cut in memory: no more of it than the request
-                                # may hand out, asked before it is read.
-                                size = pc.records.size_of(handle)
-                                _over_budget(_ExportBudget(budget.limit, budget.whose), size, where, "a cut")
-                                content = handle.read(size + 1)
-                            else:
-                                # Drawn from a copy, read by the renderer: never
-                                # the whole of it in the daemon's memory. Written
-                                # into the directory held, never by its path.
-                                with pc.records.create_in(directory, os.path.basename(model_path)) as f:
-                                    shutil.copyfileobj(handle, f)
+                            # Drawn - and cut - from a copy, read by the renderer
+                            # and the drawing process: never the whole of it in the
+                            # daemon's memory (review N1). Written into the
+                            # directory held, never by its path.
+                            with pc.records.create_in(directory, os.path.basename(model_path)) as f:
+                                shutil.copyfileobj(handle, f)
                     if _record_gone(pc, record, where):
                         failed.append(where)
                         continue
@@ -7637,17 +7711,19 @@ def cae_render(session, params):
                     pc.logging.error("%s: a result that moves is not cut: '--section' draws one picture of it" % where)
                     failed.append(where)
                     continue
-                if section is not None:
-                    model = asyncio.run(pc.cae.client_model_async(ctx, content, extension, section, part=path))
-                    if model.get("section_error"):
-                        pc.logging.error("%s: %s" % (where, model["section_error"]))
+                if section is not None and drawn is None:
+                    # A record that holds a coloured model only: cut by a
+                    # drawing process, from the copy, into the directory held.
+                    model = asyncio.run(
+                        pc.cae.client_model_async(
+                            ctx, shape, model_path, extension, os.path.join(directory, "cut.glb"), section
+                        )
+                    )
+                    if model.get("section_error") or model.get("path") is None:
+                        pc.logging.error("%s: %s" % (where, model.get("section_error") or "the cut wrote no model"))
                         failed.append(where)
                         continue
-                    content, extension = model["content"], "glb"
-                    model_path = os.path.join(directory, "model." + extension)
-                    with pc.records.create_in(directory, os.path.basename(model_path)) as f:
-                        f.write(content)
-                    content = None
+                    model_path, extension = model["path"], "glb"
                 stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
                 out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
                 out = os.path.join(directory, "render." + out_ext)
@@ -7727,16 +7803,16 @@ def _result_asked(pc, used, impl, entry) -> dict:
     return asked
 
 
-def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, budget, cut):
-    """What a result the record holds as values is drawn from: '(model, extension, scale, result, content)'.
+def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, section=None):
+    """What a result the record holds as values is drawn from: '(model, extension, scale, result)'.
 
     None where the record holds no result - a solver that wrote a coloured
     model only - and False where it holds one that cannot be drawn as asked,
-    which is said. Nothing of the result is read here (review K1): it is copied
-    into 'directory' and a drawing process reads it ('cae.prepare_result_async')
-    - for a picture or a 'glb' it colours the field asked and writes the model
-    there (or, to be 'cut', its bytes are read back as 'content', within the
-    request's budget); for a video it plans it ('cae_result.video_plan') and the
+    which is said. Nothing of the result is read here (review K1), nor of the
+    model made from it (review N1): it is copied into 'directory' and a drawing
+    process reads it ('cae.prepare_result_async') - for a picture or a 'glb' it
+    colours the field asked and writes the model there, cut to 'section' where
+    one is asked; for a video it plans it ('cae_result.video_plan') and the
     renderer colours it frame by frame. What comes back here is the scale the
     legend is composed from, and what of the result was left out.
     """
@@ -7759,6 +7835,7 @@ def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, budget, 
                 step=used.get("step"),
                 range=used.get("range"),
                 deformation=used.get("deformation"),
+                section=None if video else section,
             )
         )
     except Exception as e:  # pylint: disable=broad-except
@@ -7777,21 +7854,11 @@ def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, budget, 
     for problem in scale.get("problems") or ():
         pc.logging.warning("%s: %s" % (where, problem))
     if video:
-        return None, "glb", scale, result_path, None
-    model_path = target
-    if cut:
-        # Cut in memory: no more of it than the request may hand out, asked
-        # before it is read.
-        handle = pc.records.open_written(model_path)
-        if handle is None:
-            pc.logging.error("%s: the result's drawing wrote no model" % where)
-            return False
-        with handle:
-            size = pc.records.size_of(handle)
-            _over_budget(_ExportBudget(budget.limit, budget.whose), size, where, "a cut")
-            content = handle.read(size + 1)
-        return model_path, "glb", scale, None, content
-    return model_path, "glb", scale, None, None
+        return None, "glb", scale, result_path
+    if section is not None and prepared["section_error"] is not None:
+        pc.logging.error("%s: %s" % (where, prepared["section_error"]))
+        return False
+    return target, "glb", scale, None
 
 
 class _Unread:
@@ -7934,8 +8001,6 @@ def _run_inputs(pc, result, directory, where):
             )
             return None
         copy = os.path.join(directory, "%s-%s" % (key, name.rsplit("/", 1)[-1]))
-        import shutil
-
         # Into the directory held, never by its path ('records.create_in').
         with handle, pc.records.create_in(directory, os.path.basename(copy)) as f:
             shutil.copyfileobj(handle, f)

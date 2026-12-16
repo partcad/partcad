@@ -1306,3 +1306,35 @@ def test_the_scenario_s_render_is_over_the_object_s_cae_render(solver, monkeypat
     _reread(session, monkeypatch, _under_the_part("cae: {render: {png: {size: 300x200, background: '#405060'}}}"))
     picture = _picture(_render(session, format="png", scenario="sized", credit=False))
     assert picture.size == (320, 240) and picture.getpixel((0, 0)) == (0x40, 0x50, 0x60)
+
+
+# --- A section of a record that holds a model only (review N1) ----------------------
+
+
+def test_a_section_of_a_model_only_record_is_cut_by_a_drawing_process_from_a_copy(solver, monkeypatch):
+    from partcad import cae
+
+    session, fake, _renders = solver
+    asked = []
+    original = cae.prepare_result_async
+
+    async def prepare(ctx, shape, operation, result_path, path, **kwargs):
+        asked.append((operation, os.path.basename(result_path), kwargs.get("section")))
+        return await original(ctx, shape, operation, result_path, path, **kwargs)
+
+    monkeypatch.setattr(cae, "prepare_result_async", prepare)
+    answer = _render(session, format="glb", scenario="loaded", section={"z": [0, 4]})
+    content = answer["exports"][0]["files"][0]["content"]
+    assert fake.runs == 1
+    assert content != fake.glb
+    sys.path.insert(0, os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
+    import cae_section
+
+    document, buffers = cae_section.load(content, "glb", cutting=False)
+    primitive = document["meshes"][0]["primitives"][0]
+    assert cae_section.extras_of(document)["section"] == {"z": [0.0, 4.0]}
+    points, _ = cae_section.read_accessor(document, buffers, primitive["attributes"]["POSITION"])
+    # The part's Z is glTF's Y: nothing above 4 mm is drawn.
+    assert max(points[1::3]) <= 0.004 + 1e-9
+    # The copy the daemon made, cut by the drawing process: never by the daemon.
+    assert asked == [("client", "model.glb", {"z": [0.0, 4.0]})]

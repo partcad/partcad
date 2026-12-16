@@ -73,9 +73,11 @@ class Session:
         # been built yet.
         self.staged: weakref.WeakSet = weakref.WeakSet()
 
-        # The whole result of the last few analysis scenarios run with their
-        # model sent back, and what each run answered: what a section of a
-        # result is cut from (see 'operations.cae_analyze'). In memory only.
+        # The whole model of the last few analysis scenarios run with it sent
+        # back, and what each run answered: what a section of a result is cut
+        # from (see 'operations.cae_analyze'). Each model is a copy on disk,
+        # held by its directory and never read here, removed as its entry is
+        # dropped and as the process ends (review N1).
         self.cae_results: "collections.OrderedDict" = collections.OrderedDict()
         self.cae_results_lock = threading.Lock()
 

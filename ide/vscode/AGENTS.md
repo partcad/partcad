@@ -425,9 +425,9 @@ panel as done rather than as a failure: the panel is waiting for the newer one. 
 whole and the show says which (`uncut`, `KEY_UNCUT`); the panel says it under the sliders (`uncutNote` in
 `section.ts`), in place of the note that would say nothing. **An analysis tab is the one place a section is not a show again**: its result is the
 solver's mesh, which PartCAD cuts from the cells `cae_support` keeps inside the GLB (`cae.analyze` with `section`
-and `inline`, in the sandbox by `partcad/wrappers/wrapper_cae_section.py`), without solving again, by the box and
-the runner the 3D view's cut is made by (`partcad/wrappers/section_box.py`, `partcad/section_cuts.py`), and the
-daemon remembers each part's last three cuts in memory. So `AnalysisView` keeps a section per tab
+and `inline`, by the drawing process, `partcad/builtin/render/result_prepare.py`, from a copy of the model the
+daemon holds on disk and never reads), without solving again, by the box the 3D view's cut is made by
+(`partcad/wrappers/section_box.py`); nothing of a cut is kept in the daemon. So `AnalysisView` keeps a section per tab
 and a cut per run and section, `MeshView` in `cae.ts` holds the whole result and the cut side by side and clips the
 whole one (its own `ClippingGroup`, from `surface.ts`) while a slider moves and until the cut comes back, one cut
 of a run out at a time. A result without the cells - an implementation writing its own surface - is cut hollow,

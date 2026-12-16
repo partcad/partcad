@@ -548,24 +548,30 @@ an entry also says whether its model can be cut (`sectionable`) and whether a cu
 (`solid`), and a `section` (refused without `inline`) sends the model cut to it rather than whole, or says in
 `section_error` why it is whole (`pc.cae.client_model_async`). The section is not part of what is run, and it is cut from
 the last result sent back for that run: the session keeps the whole model and the entry of the last few runs sent
-back (`operations.CAE_RESULTS_KEPT`, in memory), and a section of one of those runs nothing -- through the artifact
+back (`operations.CAE_RESULTS_KEPT`) -- the model as a copy on disk, held by its directory and never read here
+(review N1), removed as it is dropped and as the process ends -- and a section of one of those runs nothing -- through the artifact
 cache it would be a whole solve again for every slider let go wherever the cache cannot read the result back (`cache:
 false`, a cache turned off or emptied), and need not even be the same result. A run not kept is run as it would be
 without a section, from the cache when it has run before. What is kept is the *run's*, by what it was asked with, and
 not a client's: every connection shares the session, so a client that ran the same scenario since has its result cut,
 not the one on the first client's screen -- the same artifact where the cache holds one, a solve of the same input
 where it does not. Cutting exactly what one client was sent needs an identity for that result, which the protocol
-does not carry yet. The cut is made afterwards in the sandbox
-(`wrappers/wrapper_cae_section.py`, handed the result's bytes): solid from the cells `cae_support` keeps inside the
-GLB, or hollow from the surface of any other glTF or STL. In the sandbox because it is geometry: half a million cells
-is a second of work every other request of the daemon would wait on. It is run as an object's own section is
-(`partcad.section_cuts`), by the same box (`wrappers/section_box.py`): one cut of a part at a time, killed when the
-request is cancelled or superseded, and the last three of each part kept in memory and nowhere else
-(`section_cuts.CUTS_PER_PART`), keyed on the digest of the result and the section, so a slider dragged back is a
-read and a result solved again is cut afresh. Those cells are several times the size of the surface, so a
-model sent whole is sent without them: the file keeps them. A glTF, whole or cut, is sent as a `.glb` holding
-everything it draws (`cae_section.as_glb`), because the webview's CSP lets it fetch nothing, not even a `data:` URI
--- which is how another writer's `.gltf` carries its buffers and its textures. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
+does not carry yet. The cut is made afterwards by the drawing process
+(`//builtin/render/result_prepare.py`, operation `client`, through `cae.client_model_async`), handed the held copy's
+path: solid from the cells `cae_support` keeps inside the GLB, or hollow from the surface of any other glTF or STL.
+There because it is geometry -- half a million cells is a second of work every other request of the daemon would
+wait on -- and because the daemon holds no array of a result or of a model made from it (review N1): what comes
+back is a file, handed out as an attachment (`framing.FileAttachment`), one object however many keys name it, so
+the model crosses once. It runs as every output does (`Shape._run_implementation_async`): one at a time per part,
+under the shape's lock, by the same box (`wrappers/section_box.py`), killed when the request is cancelled or
+superseded. Nothing of a cut is kept: a slider let go again is a cut again, of the copy held, and a result solved
+again is held afresh. Those cells are several times the size of the surface, so a model sent whole is sent without
+them: the file keeps them. A glTF, whole or cut, is sent as a `.glb` holding everything it draws
+(`cae_section.as_glb`), because the webview's CSP lets it fetch nothing, not even a `data:` URI -- which is how
+another writer's `.gltf` carries its buffers and its textures. `pc cae render --section` cuts the same way, where
+the model is made: the coloured model of a result written as values is cut by the process colouring it
+(`result_prepare.py`, operation `model` with a `section`), and a record that holds a coloured model only is cut
+from a copy of it as above. And `cae.defaults` exists at all because the field over the model has to be *pre-filled*: which implementation runs
 an analysis is user configuration, not a property of the object on screen, so there is nothing in the object's
 answer to fill it from -- least of all when the answer is the failure of a solver that is not installed, which
 is exactly when the user needs to see what was tried.

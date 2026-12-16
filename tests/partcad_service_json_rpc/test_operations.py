@@ -17,6 +17,7 @@ import base64
 import contextlib
 import copy
 import importlib
+import io
 import json
 import os
 import sys
@@ -4732,22 +4733,33 @@ def test_an_implementation_that_does_not_resolve_is_that_scenario_s_error():
     assert result["analyses"][1]["error"] is None
 
 
-def test_inline_hands_the_model_back_as_bytes(tmp_path):
+def test_inline_hands_the_model_back_as_bytes(tmp_path, in_process_drawing):
     # A webview has no file system in reach, so a model it cannot be handed is a
     # model it cannot draw.
     model = tmp_path / "bracket.fea.glb"
     model.write_bytes(b"glTF-ish")
     session, _ = make_cae_session(FakeAnalysablePart("bracket", result={"findings": [], "filepath": str(model)}))
+    session.partcad.records = _records()
 
     result = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
 
-    assert result["analyses"][0]["content"] == b"glTF-ish"
+    # Handed out from the file the drawing process wrote, never read by the
+    # daemon (review N1): an attachment, read here as a client in this process
+    # reads one.
+    assert isinstance(result["analyses"][0]["content"], framing.FileAttachment)
+    assert framing.as_bytes(result["analyses"][0]["content"]) == b"glTF-ish"
     # The one object at both places, so that a client reading attachments is
     # sent the model once; one that reads none gets the base64 twice, as before.
     assert result["content"] is result["analyses"][0]["content"]
-    header, body, *segments = framing.encode_message(result, attachments=True)
-    assert segments == [b"glTF-ish"]
-    legacy = json.loads(framing.encode_message(result)[1])
+    stream = io.BytesIO()
+    framing.write_message(stream, result, attachments=True)
+    header = stream.getvalue().split(b"\r\n\r\n", 1)[0]
+    assert b"Attachment-Lengths: 8\r\n" in header + b"\r\n"
+    stream.seek(0)
+    assert framing.read_message(stream)["content"] == b"glTF-ish"
+    stream = io.BytesIO()
+    framing.write_message(stream, result)
+    legacy = json.loads(stream.getvalue().split(b"\r\n\r\n", 1)[1])
     assert legacy["content"] == legacy["analyses"][0]["content"] == base64.b64encode(b"glTF-ish").decode()
 
 
@@ -4774,49 +4786,61 @@ def _cube_result(volume=True):
     return cae_support.glb_bytes(points, surface if volume else list(surface), values)
 
 
-class InProcessCutSandbox:
-    """A Python runtime that runs the cut wrapper here, on the request as it would travel."""
+def _records():
+    from partcad import records
 
-    def __init__(self):
-        self.requests = []
-
-    async def ensure_async(self, requirement):
-        pass
-
-    async def run_async(self, argv, stdin):
-        import wrapper_cae_section
-        from ocp_serialize import deserialize_raw, serialize
-
-        from partcad import runtime
-
-        request = deserialize_raw(runtime.stdin_bytes(stdin))
-        self.requests.append(request)
-        return 0, serialize(wrapper_cae_section.answer(request)), ""
+    return records
 
 
 @pytest.fixture
-def no_cuts_kept():
-    """A test that cuts starts with no cut remembered, and leaves none for the next one in its worker."""
-    from partcad import section_cuts
+def in_process_drawing(monkeypatch):
+    """The drawing process a model a client is sent is made by ('result_prepare.py'), run here: what it was asked.
 
-    section_cuts.forget()
-    yield
-    section_cuts.forget()
+    In place of 'partcad.cae.prepare_result_async', which runs it in the
+    sandbox; the request is the one it builds, and the answer is held as the
+    daemon holds every drawing process's ('cae.held_prepared'). The daemon
+    reads nothing of the model: it hands out the file this writes.
+    """
+    import partcad as pc
+
+    for directory in ("wrappers", os.path.join("builtin", "render")):
+        directory = os.path.join(os.path.dirname(pc.__file__), directory)
+        if directory not in sys.path:
+            sys.path.append(directory)
+    import result_prepare
+
+    asked = []
+
+    async def prepare(ctx, shape, operation, source, path, **wanted):
+        request = {key: value for key, value in wanted.items() if value is not None}
+        request["prepare"] = operation
+        request["model" if operation == "client" else "result"] = str(source)
+        asked.append(request)
+        return pc.cae.held_prepared({"success": True, "prepared": result_prepare._process(str(path), request)})
+
+    monkeypatch.setattr(pc.cae, "prepare_result_async", prepare)
+    return asked
+
+
+@pytest.fixture
+def no_cuts_kept(in_process_drawing):
+    """A test that cuts has its cuts made by the drawing process, here: what each was asked."""
+    return in_process_drawing
 
 
 def _cut_session(tmp_path, data):
-    import partcad as pc
-
-    wrappers = os.path.join(os.path.dirname(pc.__file__), "wrappers")
-    if wrappers not in sys.path:
-        sys.path.append(wrappers)
     model = tmp_path / "bracket.fea.glb"
     model.write_bytes(data)
     part = FakeAnalysablePart("bracket", result={"findings": [], "filepath": str(model), "extension": "glb"})
     session, _ = make_cae_session(part)
-    sandbox = InProcessCutSandbox()
-    session.partcad_ctx.get_python_runtime = lambda version=None: sandbox
+    session.partcad.records = _records()
     return session, model
+
+
+def _content(entry):
+    """The model an entry hands out, as a client reads it: an attachment read whole, or None."""
+    content = entry.get("content")
+    return None if content is None else framing.as_bytes(content)
 
 
 def test_inline_sends_a_whole_result_without_the_volume_it_keeps(tmp_path, no_cuts_kept):
@@ -4830,8 +4854,8 @@ def test_inline_sends_a_whole_result_without_the_volume_it_keeps(tmp_path, no_cu
     entry = result["analyses"][0]
     assert entry["sectionable"] is True
     assert entry["solid"] is True
-    assert len(entry["content"]) < len(data)
-    assert b'"volume"' not in entry["content"]
+    assert len(_content(entry)) < len(data)
+    assert b'"volume"' not in _content(entry)
     assert "section" not in entry
     # The file 'pc cae' names keeps it.
     assert model.read_bytes() == data
@@ -4850,25 +4874,43 @@ def test_a_section_sends_the_result_cut_to_it(tmp_path, no_cuts_kept):
     assert entry["section"] == {"x": [-2.0, 3.0]}
     assert entry["sectionable"] is True
     assert entry["solid"] is True
-    assert b'"section":{"x":[-2.0,3.0]}' in entry["content"]
+    assert b'"section":{"x":[-2.0,3.0]}' in _content(entry)
     assert result["section"] == entry["section"]
     assert "section_error" not in entry
 
 
-def test_a_section_asked_for_again_is_cut_once_and_remembered_for_the_part(tmp_path, no_cuts_kept):
-    from partcad import section_cuts
-
-    session, _ = _cut_session(tmp_path, _cube_result())
-    sandbox = session.partcad_ctx.get_python_runtime()
+def test_a_section_is_cut_by_the_drawing_process_from_the_model_held_and_nothing_is_kept_but_its_path(
+    tmp_path, no_cuts_kept
+):
+    """N1: the cut is made where the model is read - a drawing process - from a copy the session holds by its path;
+    no model and no cut is in the daemon's memory."""
+    session, model = _cut_session(tmp_path, _cube_result())
     params = {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [0, 4]}}
 
     first = operations.cae_analyze(session, params)
     again = operations.cae_analyze(session, params)
 
-    assert again["content"] == first["content"]
-    assert len(sandbox.requests) == 1
-    # In the daemon's memory, under the part it is of.
-    assert section_cuts.kept("//:bracket") == 1
+    assert _content(again) == _content(first)
+    cuts = [request for request in no_cuts_kept if request.get("section")]
+    assert [request["section"] for request in cuts] == [{"z": [0.0, 4.0]}] * 2
+    # Cut from the copy held, not from the file beside the package.
+    assert all(request["model"] != str(model) for request in cuts)
+    [(entry, held)] = list(session.cae_results.values())
+    assert not isinstance(held, (bytes, bytearray)) and os.path.isfile(held)
+    assert open(held, "rb").read() == model.read_bytes()
+    # Let go of, the copy is gone.
+    operations._forget_cae_result(session, next(iter(session.cae_results)))
+    assert not os.path.exists(held)
+
+
+def test_the_models_a_session_holds_go_as_the_process_ends(tmp_path, no_cuts_kept):
+    """A copy on disk outlives the daemon where the bytes did not: what the process does as it exits removes them."""
+    session, _model = _cut_session(tmp_path, _cube_result())
+    operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
+    [(_entry, held)] = list(session.cae_results.values())
+    assert os.path.isfile(held)
+    operations._release_held_models()
+    assert not os.path.exists(held) and not session.cae_results
 
 
 def test_a_section_is_cut_from_the_result_the_run_sent_back_and_runs_nothing(tmp_path, no_cuts_kept):
@@ -4951,7 +4993,7 @@ def test_a_section_of_a_result_with_no_volume_is_its_surface_cut_hollow(tmp_path
     whole = operations.cae_analyze(session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True})
     assert whole["sectionable"] is True
     assert whole["solid"] is False
-    assert whole["content"] == data
+    assert _content(whole) == data
 
     result = operations.cae_analyze(
         session, {"package": "//", "object": "bracket", "analysis": "fea", "inline": True, "section": {"z": [0, 1]}}
@@ -4960,8 +5002,8 @@ def test_a_section_of_a_result_with_no_volume_is_its_surface_cut_hollow(tmp_path
     entry = result["analyses"][0]
     assert entry["section"] == {"z": [0.0, 1.0]}
     assert entry["solid"] is False
-    assert entry["content"] != data
-    assert b'"section":{"z":[0.0,1.0]}' in entry["content"]
+    assert _content(entry) != data
+    assert b'"section":{"z":[0.0,1.0]}' in _content(entry)
     assert "section_error" not in entry
 
 
@@ -4976,7 +5018,7 @@ def test_a_model_that_cannot_be_cut_says_why_and_is_sent_whole(tmp_path, no_cuts
 
     assert entry["sectionable"] is False
     assert entry["solid"] is False
-    assert entry["content"] == b"glTF-ish"
+    assert _content(entry) == b"glTF-ish"
     assert "not a binary glTF" in entry["section_error"]
     assert "section" not in entry
 

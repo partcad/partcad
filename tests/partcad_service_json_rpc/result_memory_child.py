@@ -6,19 +6,39 @@
 """The daemon's own work on a result, in a process of its own, saying how much memory that process came to hold.
 
 Run as a script by 'test_result_daemon_memory.py' (and by hand, for the numbers
-of review K1): '<workspace> <result>...'. For each result file it has a fixture
-solver hand that file over as its run's result, and asks what a client asks -
-'cae.analyze' (the model 'pc cae fea' hands back), 'cae.render -t png' and
-'cae.export -t vtu' - then prints one JSON line: the file, how large it is, this
-process's high-water mark of memory before and after, and how each request
-ended. The work of reading the result happens in processes of their own (the
-drawing process, 'result_prepare.py', and the renderer), which this one is not.
+of reviews K1 and N1): '<workspace> [--requests=a,b,...] <result>[@axis:from:to]...'.
+For each result file it has a fixture solver hand that file over as its run's
+result, and asks what a client asks (all of 'REQUESTS' unless '--requests'
+names some):
+
+  - 'analyze': 'cae.analyze', the model 'pc cae fea' writes beside the package;
+  - 'inline': 'cae.analyze' with 'inline', the model the Analysis tab is sent;
+  - 'section': the same, cut to the section after the file's name ('@x:0:0.5'
+    unless it names one), from the copy 'inline' held;
+  - 'export': 'cae.export -t vtu';
+  - 'render', 'render-section', 'glb' and 'webm': 'cae.render' of those types,
+    'render-section' a PNG cut to the section.
+
+Each request prints one JSON line as it ends: how it ended, this process's
+high-water mark of memory, the largest child process's ('ru_maxrss' of
+RUSAGE_CHILDREN: the drawing process, 'result_prepare.py', and the renderer, in
+processes of their own) and, where '/proc' says so, how many bytes this
+process's own threads read ('read') and how many of those were a file copied
+('copied': 'shutil.copyfileobj', 'shutil.copyfile' and 'records.result_copy' -
+review N7: the daemon
+opens a result or a model made from it for nothing else; what is handed on as
+an attachment is read as it is sent, which nothing here does). Each file then prints
+one line with its size, the high-water mark before and after, and every
+request's outcome. The fixture solver's own copy of the file is no read of the
+daemon's, and is not counted.
 """
 
 import asyncio
 import json
 import os
+import shutil
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +48,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "partcad", "unit"))
 import test_sim_check as sim_fixtures  # noqa: E402
 
 import partcad  # noqa: E402
+from partcad import records  # noqa: E402
 from partcad.shape import Shape  # noqa: E402
 from partcad_service_json_rpc.core import operations  # noqa: E402
 from partcad_service_json_rpc.core.session import Session  # noqa: E402
@@ -49,7 +70,99 @@ cae:
     result: values
 """
 
-CURRENT = {"data": b""}
+REQUESTS = ("analyze", "inline", "section", "export", "render", "render-section", "glb", "webm")
+
+# The result the fixture solver hands over, and what this process read that was
+# no work of the daemon's (the solver's copy) or was a copy (review N7).
+CURRENT = {"path": None}
+COUNTED = {"harness": 0, "copied": 0, "depth": 0}
+
+
+def _rchar(path):
+    """The 'rchar' of an 'io' file of '/proc', or None."""
+    try:
+        with open(path) as f:
+            for line in f:
+                if line.startswith("rchar:"):
+                    return int(line.split()[1])
+    except OSError:
+        pass
+    return None
+
+
+# What the threads that have ended read, each counted as it ends: '/proc/self/io'
+# is no measure of this process, since it adds in what every child process it
+# waited for read - the drawing process and the renderer among them.
+ENDED = {"read": 0}
+_ENDED_LOCK = threading.Lock()
+_thread_run = threading.Thread.run
+
+
+def _counted_run(self, *args, **kwargs):
+    try:
+        return _thread_run(self, *args, **kwargs)
+    finally:
+        read = _rchar("/proc/thread-self/io")
+        if read is not None:
+            with _ENDED_LOCK:
+                ENDED["read"] += read
+
+
+threading.Thread.run = _counted_run
+
+
+def read_so_far():
+    """The bytes this process's own threads have read ('rchar' of each); None where '/proc' does not say."""
+    try:
+        threads = os.listdir("/proc/self/task")
+    except OSError:
+        return None
+    total = 0
+    for tid in threads:
+        read = _rchar("/proc/self/task/%s/io" % tid)
+        if read is not None:
+            total += read
+    with _ENDED_LOCK:
+        return total + ENDED["read"]
+
+
+def thread_read():
+    """The bytes this thread has read; None where '/proc' does not say."""
+    return _rchar("/proc/thread-self/io")
+
+
+def counted_as(key, function):
+    """'function', the bytes read while it runs counted under 'key' (once, however it nests)."""
+
+    def call(*args, **kwargs):
+        if COUNTED["depth"]:
+            return function(*args, **kwargs)
+        before = thread_read()
+        COUNTED["depth"] += 1
+        try:
+            return function(*args, **kwargs)
+        finally:
+            COUNTED["depth"] -= 1
+            after = thread_read()
+            if before is not None and after is not None:
+                COUNTED[key] += after - before
+
+    return call
+
+
+shutil.copyfileobj = counted_as("copied", shutil.copyfileobj)
+shutil.copyfile = counted_as("copied", shutil.copyfile)
+# The record's result copied out, a piece at a time, for the drawing process to read.
+records.result_copy = counted_as("copied", records.result_copy)
+_solver_copy = counted_as("harness", shutil.copyfile)
+
+
+def children_peak() -> int:
+    """The resident size of the largest child process this one has waited for, in bytes."""
+    import resource
+
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    return peak if sys.platform == "darwin" else peak * 1024
 
 
 def high_water() -> int:
@@ -91,8 +204,7 @@ def session_of(root, state):
             # The solver: its result, as the file handed over, written into its record.
             directory = request["record"]
             os.makedirs(directory, exist_ok=True)
-            with open(os.path.join(directory, "result.glb"), "wb") as f:
-                f.write(CURRENT["data"])
+            _solver_copy(CURRENT["path"], os.path.join(directory, "result.glb"))
             with open(os.path.join(directory, "record.json"), "w") as f:
                 json.dump({"version": 1, "kept": {}, "result": "result.glb"}, f)
             return {"success": True, "findings": []}
@@ -124,33 +236,65 @@ def ended(call):
     return "ok"
 
 
+def section_of(spec):
+    """'x:0:0.5' as a section; the default when there is none."""
+    if not spec:
+        return {"x": [0.0, 0.5]}
+    axis, low, high = spec.split(":")
+    return {axis: [float(low), float(high)]}
+
+
 def main(argv):
-    root, files = argv[0], argv[1:]
+    root, rest = argv[0], argv[1:]
+    asked = REQUESTS
+    if rest and rest[0].startswith("--requests="):
+        asked = tuple(name for name in rest[0].split("=", 1)[1].split(",") if name)
+        unknown = sorted(set(asked) - set(REQUESTS))
+        if unknown:
+            raise SystemExit("not requests: %s (they are %s)" % (", ".join(unknown), ", ".join(REQUESTS)))
+        rest = rest[1:]
     workspace(root)
     os.chdir(root)
     session = session_of(root, os.path.join(root, ".state"))
     base = {"object": "bracket", "analyses": ["fea"], "scenario": "loaded"}
-    for path in files:
-        with open(path, "rb") as f:
-            CURRENT["data"] = f.read()
-        size = len(CURRENT["data"])
+    analysis = {"object": "bracket", "analysis": "fea", "scenario": "loaded"}
+    for spec in rest:
+        path, _, cut = spec.partition("@")
+        section = section_of(cut)
+        CURRENT["path"] = path
+        size = os.path.getsize(path)
         before = high_water()
         started = time.monotonic()
-        requests = (
-            (
-                "analyze",
-                lambda: operations.cae_analyze(session, {"object": "bracket", "analysis": "fea", "scenario": "loaded"}),
-            ),
-            ("export", lambda: operations.cae_export(session, dict(base, format="vtu"))),
-            ("render", lambda: operations.cae_render(session, dict(base, format="png"))),
-        )
+        requests = {
+            "analyze": lambda: operations.cae_analyze(session, dict(analysis)),
+            "inline": lambda: operations.cae_analyze(session, dict(analysis, inline=True)),
+            "section": lambda: operations.cae_analyze(session, dict(analysis, inline=True, section=section)),
+            "export": lambda: operations.cae_export(session, dict(base, format="vtu")),
+            "render": lambda: operations.cae_render(session, dict(base, format="png")),
+            "render-section": lambda: operations.cae_render(session, dict(base, format="png", section=section)),
+            "glb": lambda: operations.cae_render(session, dict(base, format="glb")),
+            "webm": lambda: operations.cae_render(session, dict(base, format="webm")),
+        }
         outcomes = {}
-        for name, call in requests:
-            outcomes[name] = ended(call)
+        for name in asked:
+            read = read_so_far()
+            COUNTED["harness"] = COUNTED["copied"] = 0
+            begun = time.monotonic()
+            outcomes[name] = ended(requests[name])
+            line = {
+                "file": os.path.basename(path),
+                "request": name,
+                "outcome": outcomes[name],
+                "high_water": high_water(),
+                "children": children_peak(),
+                "seconds": round(time.monotonic() - begun, 1),
+            }
+            after = read_so_far()
+            if read is not None and after is not None:
+                line["read"] = after - read - COUNTED["harness"]
+                line["copied"] = COUNTED["copied"]
             # Said as each ends: a request that never does leaves the others' numbers.
-            print(json.dumps({"file": os.path.basename(path), "request": name, "outcome": outcomes[name],
-                              "high_water": high_water()}), flush=True)  # fmt: skip
-        CURRENT["data"] = b""
+            print(json.dumps(line), flush=True)
         print(
             json.dumps(
                 {

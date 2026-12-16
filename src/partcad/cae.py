@@ -179,13 +179,13 @@ Nothing here imports a CAD library or touches a shape. It reads the
 configuration, converts the units, and hands the result to an implementation that
 runs in a sandbox like every other one. The one piece of geometry is the
 answer's: a result drawn from a volume mesh keeps the volume, and is cut to a
-section from it for the IDE's section sliders ('client_model_async') - in the
-sandbox, by 'wrappers/wrapper_cae_section.py', without the solver.
+section from it for the IDE's section sliders ('client_model_async') - by a
+drawing process ('//builtin/render''s 'result_prepare.py'), without the solver,
+and never in the daemon.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import keyword
 import os
@@ -1700,7 +1700,7 @@ def result_module():
 # the scale a legend is composed from and what of the result was left out, a
 # few short sentences - having written the model, the plan or the VTU at
 # 'path'. Nothing of the result's arrays reaches this process.
-PREPARED_KEYS = ("scale", "problems", "unread", "error", "written")
+PREPARED_KEYS = ("scale", "problems", "unread", "error", "written", "sectionable", "solid", "section", "section_error")
 
 # The most the answer may say: sentences, and how many.
 _MAX_SENTENCE = 400
@@ -1770,6 +1770,9 @@ def held_prepared(answer) -> dict:
     written = answer.get("written")
     if isinstance(written, int) and not isinstance(written, bool) and written >= 0:
         held["written"] = written
+    for key in ("sectionable", "solid", "section"):
+        held[key] = answer.get(key) is True
+    held["section_error"] = _sentence(answer.get("section_error"))
     return held
 
 
@@ -1777,10 +1780,12 @@ async def prepare_result_async(ctx, shape, operation: str, result_path: str, pat
     """Have a drawing process read the result at 'result_path' and do 'operation' with it: what it answered.
 
     'operation' is one of 'result_prepare.OPERATIONS' - 'model', 'default',
-    'plan', 'vtu', 'check' - and what it writes is written at 'path'. 'asked'
-    is the field, step, range and deformation, or 'allowable'. The answer is
-    'held_prepared''s. Raises where the process could not be run, as any
-    render does: a scenario whose drawing failed, which its caller says.
+    'plan', 'vtu', 'check', and 'client', for which 'result_path' is a model
+    rather than a result - and what it writes is written at 'path'. 'asked' is
+    the field, step, range and deformation, or 'allowable', or a 'section' (and
+    a model's 'extension'). The answer is 'held_prepared''s. Raises where the
+    process could not be run, as any render does: a scenario whose drawing
+    failed, which its caller says.
     """
     from . import logging as pc_logging_
     from . import output as pc_output
@@ -1790,8 +1795,9 @@ async def prepare_result_async(ctx, shape, operation: str, result_path: str, pat
     script = await pc_output.materialize_script(ctx, impl)
     request = {key: value for key, value in asked.items() if value is not None}
     request["prepare"] = operation
-    request["result"] = os.path.abspath(result_path)
-    request[pc_output.INPUT_FILES_KEY] = ["result"]
+    source = "model" if operation == "client" else "result"
+    request[source] = os.path.abspath(result_path)
+    request[pc_output.INPUT_FILES_KEY] = [source]
     request["draw_limits"] = draw_limits(ctx)
     request["max_bytes"] = result_max_size(ctx)
     try:
@@ -1814,56 +1820,15 @@ async def prepare_result_async(ctx, shape, operation: str, result_path: str, pat
     return held_prepared(answer)
 
 
-async def cut_async(ctx, content: bytes, extension: Optional[str], section: dict, part: Optional[str] = None):
-    """A result cut to 'section', in the sandbox ('wrappers/wrapper_cae_section.py'): (bytes, solid, error).
-
-    'error' is the sentence that says why there is no cut - nothing of the
-    result lies inside the section, a model 'cae_section' does not read - and
-    the bytes are None with it. Run as every cut is ('section_cuts'), as a cut
-    of 'part': one of a part at a time, remembered in memory - keyed on the
-    digest of the result, so a result solved again is cut afresh - and stopped
-    when the request that asked for it is.
-
-    Raises if the sandbox could not be run, or answered a failure, and
-    ``partcad_utils.interruption.Interrupted`` if the request was cancelled.
-    """
-    from . import sandbox_versions, section_cuts
-
-    key = (hashlib.sha256(content).hexdigest(), (extension or "").lower(), json.dumps(section, sort_keys=True))
-    cut = await section_cuts.run_async(
-        ctx,
-        part or "analysis",
-        "cae_section.py",
-        {"section": section, "content": content, "extension": extension},
-        key=key,
-        # What the cut scans its cells with; every sandbox holds it already.
-        dependencies=(sandbox_versions.NUMPY,),
-        failed="The result could not be cut",
-        check=_cut_made,
-    )
-    if cut.cut is None:
-        return None, False, cut.errors[0]
-    return cut.cut["content"], bool(cut.cut.get("solid")), None
-
-
-def _cut_made(cut) -> None:
-    """Raise unless 'cut' is a cut, or the sentence that says why there is none."""
-    made = cut.cut
-    if isinstance(made, dict) and made.get("content") is not None:
-        return
-    if made is None and cut.errors:
-        return
-    raise Exception("Cutting the result produced nothing")
-
-
 async def client_model_async(
     ctx,
-    content: bytes,
+    shape,
+    model_path: str,
     extension: Optional[str],
+    path: str,
     section: Optional[dict] = None,
-    part: Optional[str] = None,
 ) -> dict:
-    """The model a client that draws it is sent, cut to 'section' or whole, and whether it can be cut at all.
+    """The model a client that draws it is sent, cut to 'section' or whole, written at 'path': and what it is.
 
     A result 'cae_support' drew from a volume mesh keeps the volume beside its
     surface, so that a section can be cut of it solid ('wrappers/cae_section.py'):
@@ -1875,54 +1840,52 @@ async def client_model_async(
     holding all it draws ('cae_section.as_glb'): the Digital Thread's webview
     may fetch nothing, not even a 'data:' URI.
 
+    All of it is done by a drawing process ('prepare_result_async', operation
+    'client'), under the bounds every draw is held to: nothing of the model is
+    read in this process (review N1). 'model_path' is the whole model, a copy
+    held for as long as its sections may be asked for; 'path', in a directory
+    held, is where what a client is sent is written - to be handed out from
+    its file, never read here.
+
     'section' is a normalized section ('partcad.shape_section.normalize'), in
     millimetres in the part's frame, which is the result's: what the Digital
     Thread's section sliders ask for. The cut is drawn from the result as the
-    solver left it, so moving a slider never runs the solver again. It is made
-    in the sandbox ('cut_async'), and remembered for 'part'; whether the result
-    can be cut, and the whole of it, are read here.
+    solver left it, so moving a slider never runs the solver again.
 
-    Returns 'content'; 'sectionable', whether it can be cut at all; 'solid',
-    whether a cut of it shows the inside of the part; when a section was asked
-    for, 'section' - what 'content' was cut to; and 'section_error', the
-    sentence that says why the whole result was sent instead, whether or not a
-    section was asked for.
+    Returns 'path' (None where nothing was written), 'sectionable', whether it
+    can be cut at all; 'solid', whether a cut of it shows the inside of the
+    part; when a section was asked for and cut, 'section' - what 'path' was cut
+    to; and 'section_error', the sentence that says why the model written is
+    whole, whether or not a section was asked for.
     """
-    cae_section = _cae_section()
-    sectionable, solid, reason = cae_section.inspect(content, extension)
-    whole = cae_section.strip(content) if solid else content
-    if (extension or "").lower() in ("glb", "gltf"):
-        # Drawn by a viewer that may not fetch a 'data:' URI: sent as a '.glb'
-        # holding all it draws, which a glTF loader tells apart by its first
-        # bytes - whether or not it can be cut. The file on disk is as it was.
-        try:
-            whole = cae_section.as_glb(whole, "glb" if solid else extension)
-        except Exception:  # pylint: disable=broad-except
-            # A document 'inspect' could not read either, however it fails -
-            # a JSON chunk that is not JSON, a buffer that is not there: sent
-            # as it is, and the viewer says what it could not read. The
-            # findings beside it are the answer still.
-            pass
-    answer = {"content": whole, "sectionable": sectionable, "solid": solid}
-    if not sectionable:
-        answer["section_error"] = reason
-        return answer
-    if section is None:
-        return answer
+    from . import records
+
     try:
-        cut, cut_solid, error = await cut_async(ctx, content, extension, section, part)
+        prepared = await prepare_result_async(
+            ctx, shape, "client", model_path, path, section=section, extension=(extension or "glb").lower()
+        )
     except Exception as e:
-        # A cut is a view of a result that is there either way: the whole one is
-        # still sent, with what went wrong, rather than the run failing over it.
+        # A cut, or the whole model made a '.glb', is a view of a result that is
+        # there either way: what went wrong is said, and the findings stand.
         from . import logging as pc_logging
 
-        pc_logging.error("Failed to cut the %s result to %s: %s" % (part or "analysis", section, e))
-        answer["section_error"] = "The result could not be cut: %s" % _last_line(str(e))
-        return answer
-    if error:
-        answer["section_error"] = error
-    else:
-        answer["content"], answer["solid"], answer["section"] = cut, cut_solid, section
+        if section is not None:
+            pc_logging.error("Failed to cut the %s result to %s: %s" % (getattr(shape, "name", "analysis"), section, e))
+        return {"path": None, "sectionable": False, "solid": False, "section_error": _last_line(str(e))}
+    handle = records.open_written(path) if prepared["error"] is None else None
+    if handle is not None:
+        handle.close()
+    answer = {
+        "path": path if handle is not None else None,
+        "sectionable": prepared["sectionable"],
+        "solid": prepared["solid"],
+    }
+    if prepared["error"] is not None:
+        answer["section_error"] = prepared["error"]
+    elif prepared["section_error"] is not None:
+        answer["section_error"] = prepared["section_error"]
+    if section is not None and prepared["section"]:
+        answer["section"] = section
     return answer
 
 

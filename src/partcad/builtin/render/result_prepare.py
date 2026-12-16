@@ -20,7 +20,15 @@ record's 'result.glb' and, as 'prepare' asks:
   - 'plan': what a video of it shows ('cae_result.video_plan'), written to
     'path' as JSON - the renderer colours it frame by frame itself;
   - 'vtu': the result as a VTK grid ('cae_result.write_vtu'), written to 'path';
-  - 'check': nothing but whether it can be read.
+  - 'check': nothing but whether it can be read;
+  - 'client': not a result but a model ('model', a glTF or an STL) as a client
+    that draws it is sent it - cut to 'section', or whole without the volume a
+    result keeps for cutting, a glTF made a '.glb' that holds all it draws
+    ('cae_section.cut', 'strip', 'as_glb') - written to 'path' (review N1: the
+    daemon reads neither a result nor a model made from it).
+
+'model' takes a 'section' too, and writes the model cut to it: a section of a
+result's model is cut where the model is made.
 
 It answers with what the legend is composed from - the scale (the quantity,
 its unit, its ends, the limits and the ones not read) - and what of the result
@@ -43,7 +51,7 @@ import wrapper_common
 
 CACHE_VERSION = 1
 
-OPERATIONS = ("model", "default", "plan", "vtu", "check")
+OPERATIONS = ("model", "default", "plan", "vtu", "check", "client")
 
 # The most characters a sentence of the answer is: what the daemon is handed is a few lines.
 MAX_SAID = 400
@@ -76,6 +84,8 @@ def _process(path, request):
     operation = request.get("prepare")
     if operation not in OPERATIONS:
         return {"error": "'prepare' is one of %s, not %r" % (", ".join(OPERATIONS), operation)}
+    if operation == "client":
+        return _client(path, request)
     source = request.get("result")
     if not source or not os.path.isfile(source):
         return {"unread": "the result is not there to read"}
@@ -120,12 +130,70 @@ def _process(path, request):
             model, scale = cae_result.default_model(loaded, allowable=bool(request.get("allowable")))
         else:
             model, scale = cae_result.coloured(loaded, field, step, span, deformation)
-        _write(path, model)
         answer["scale"] = _scale(scale)
+        section = request.get("section")
+        if operation == "model" and section is not None:
+            # Cut here, where the model is, and never in the daemon (review N1).
+            del loaded, data
+            try:
+                model, _solid = cae_section.cut(model, section, "glb")
+            except cae_section.CutError as e:
+                answer["section_error"] = _short(e)
+                return answer
+        _write(path, model)
         return answer
     except cae_result.ResultError as e:
         answer["error"] = _short(e)
         return answer
+
+
+def _client(path, request):
+    """A model as a client that draws it is sent it: cut to the 'section' asked, or whole, written to 'path'.
+
+    Answers 'sectionable' (whether it can be cut at all), 'solid' (whether a cut
+    of it shows the inside of the part - of the cut made, where one was asked)
+    and 'section_error', the sentence that says why the model written is whole.
+    """
+    source = request.get("model")
+    if not source or not os.path.isfile(source):
+        return {"error": "the model is not there to read"}
+    extension = str(request.get("extension") or "glb").lower()
+    size = os.path.getsize(source)
+    draw_bound.memory(size, "reading this model")
+    with open(source, "rb") as f:
+        data = f.read()
+    sectionable, solid, reason = cae_section.inspect(data, extension)
+    answer = {"sectionable": sectionable, "solid": solid, "section_error": _short(reason) if reason else None}
+    section = request.get("section")
+    if sectionable and section is not None:
+        try:
+            cut, cut_solid = cae_section.cut(data, section, extension)
+        except cae_section.CutError as e:
+            answer["section_error"] = _short(e)
+        except (draw_bound.Over, MemoryError):
+            raise
+        except Exception as e:  # pylint: disable=broad-except
+            # A cut that broke on a model it could read: the whole of it is
+            # sent, with what went wrong.
+            lines = [line.strip() for line in str(e).splitlines() if line.strip()]
+            answer["section_error"] = _short("The result could not be cut: %s" % (lines[-1] if lines else e))
+        else:
+            answer["solid"] = bool(cut_solid)
+            answer["section"] = True
+            _write(path, cut)
+            return answer
+    whole = cae_section.strip(data) if solid else data
+    if extension in ("glb", "gltf"):
+        # Drawn by a viewer that may not fetch a 'data:' URI: sent as a '.glb'
+        # holding all it draws - whether or not it can be cut.
+        try:
+            whole = cae_section.as_glb(whole, "glb" if solid else extension)
+        except Exception:  # pylint: disable=broad-except
+            # A document 'inspect' could not read either: sent as it is, and
+            # the viewer says what it could not read.
+            pass
+    _write(path, whole)
+    return answer
 
 
 def _write(path, data):

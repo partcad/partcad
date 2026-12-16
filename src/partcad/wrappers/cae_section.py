@@ -43,13 +43,13 @@ hollow, its inside the inside of its own walls ('_Shell'). That reads any glTF -
 however many meshes, nodes and primitives, whatever the arrays are written as -
 and an STL.
 
-Two readers, two sides. The daemon reads a result with this, for every answer
-that carries one - whether it can be cut ('inspect'), the whole of it without
-its volume ('strip'), a glTF made a '.glb' ('as_glb') - which reads the
-document and none of the arrays it describes, in plain Python. A cut is made in
-the sandbox ('wrapper_cae_section.py'), where NumPy is: which cells each plane
-crosses is one scan of every cell, done over arrays ('_Cutter.crossed'), and
-real work is done only on the cells a plane crosses - a thin layer of them.
+One reader, and not the daemon (review N1): the drawing process,
+'//builtin/render/result_prepare.py', reads a model with this for what a client
+is sent of it - whether it can be cut ('inspect'), the whole of it without its
+volume ('strip'), a glTF made a '.glb' ('as_glb'), or a cut ('cut') - and cuts a
+result's coloured model where it makes it. NumPy is there: which cells each
+plane crosses is one scan of every cell, done over arrays ('_Cutter.crossed'),
+and real work is done only on the cells a plane crosses - a thin layer of them.
 """
 
 import base64

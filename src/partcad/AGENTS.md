@@ -2067,10 +2067,14 @@ at all).
   says exactly what that approximation keeps and drops; a shape that is not a deposit is cut as
   `wrapper_section` cuts it.
 
-  **Every section is cut one way** (`section_cuts`), whether it is of an object's geometry (`shape_section`,
-  `shape_visible`) or of an analysis result (`cae.cut_async`). The box itself -- what a section is, and whether it
+  **Every section of an object's geometry is cut one way** (`section_cuts`, for `shape_section` and
+  `shape_visible`); an analysis result is cut where its model is made or read -- the drawing process,
+  `//builtin/render/result_prepare.py`, with `wrappers/cae_section.py` (`cae.client_model_async`, and
+  `cae.prepare_result_async` with a `section` for `pc cae render --section`), which the daemon starts and never
+  reads after (review N1): one at a time per part, under the shape's lock, and killed with its request as below.
+  The box itself -- what a section is, and whether it
   leaves a thing whole, takes all of it or passes through it -- is one sandbox-side module,
-  `wrappers/section_box.py`, which every cut wrapper imports, and every cut wrapper answers alike:
+  `wrappers/section_box.py`, which every cut wrapper and `cae_section` import, and every cut wrapper answers alike:
   `{success, exception, cut, errors}` (`section_box.serve`). Around the wrapper, `section_cuts.run_async` is the
   one runner: **one cut of a part at a time** (a part's cuts take turns, keyed on its `package:name`; the same
   question asked meanwhile is cut once), **remembered in memory and never on disk** (`CUTS_PER_PART` of each kind

@@ -945,3 +945,47 @@ def test_a_link_left_at_the_result_s_name_is_said_once_and_the_model_beside_it_d
     with caplog.at_level(logging.ERROR):
         exported = _export(session, format="vtu", scenario="loaded")
     assert exported["exports"] == [] and "cannot be written as 'vtu'" in caplog.text
+
+
+# --- A section is cut where the model is made (review N1) ---------------------------
+
+
+def _xs(model):
+    """The X of every point a model draws, in metres."""
+    document, primitive, buffers = _coloured(model)
+    points, _ = cae_section.read_accessor(document, buffers, primitive["attributes"]["POSITION"])
+    return points[0::3]
+
+
+def test_a_section_of_a_result_is_cut_by_the_process_that_makes_its_model(valued, monkeypatch):
+    session, fake, _renders = valued
+    asked = []
+    original = pc_cae.prepare_result_async
+
+    async def prepare(ctx, shape, operation, *args, **kwargs):
+        asked.append((operation, kwargs.get("section")))
+        return await original(ctx, shape, operation, *args, **kwargs)
+
+    monkeypatch.setattr(pc_cae, "prepare_result_async", prepare)
+    whole = _render(session, format="glb", scenario="loaded")["exports"][0]["files"][0]["content"]
+    answer = _render(session, format="glb", scenario="loaded", section={"x": [0, 5]})
+    cut = answer["exports"][0]["files"][0]["content"]
+    assert fake.runs == 1
+    assert max(_xs(whole)) == pytest.approx(0.01)
+    assert max(_xs(cut)) <= 0.005 + 1e-9 and min(_xs(cut)) == pytest.approx(0.0)
+    said = cae_section.extras_of(_coloured(cut)[0])
+    assert said["section"] == {"x": [0.0, 5.0]}
+    # Coloured on the whole result's scale, as the model it was cut from.
+    assert said["field"]["field"] == "von_mises"
+    assert (said["field"]["low"], said["field"]["high"]) == (0.0, 100.0)
+    # Asked of the drawing process with the section: what the daemon handed the
+    # renderer is the file that process wrote.
+    assert [entry for entry in asked if entry[0] == "model"] == [("model", None), ("model", {"x": [0.0, 5.0]})]
+
+
+def test_a_section_with_nothing_of_the_result_inside_it_is_refused_with_why(valued, caplog):
+    session, _fake, _renders = valued
+    with caplog.at_level(logging.ERROR):
+        answer = _render(session, format="png", scenario="loaded", section={"x": [20, 30]})
+    assert answer["exports"] == [] and len(answer["failed"]) == 1
+    assert "Nothing of the result lies inside this section" in caplog.text
