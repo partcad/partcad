@@ -556,7 +556,7 @@ def handed(monkeypatch):
 
     monkeypatch.setattr(simulation.cache_artifacts, "restore_async", nothing_cached)
 
-    async def export(_ctx, _scene, _impl, directory):
+    async def export(_ctx, _scene, _impl, directory, **_kwargs):
         return os.path.join(directory, "scene.tf")
 
     async def run(
@@ -567,6 +567,7 @@ def handed(monkeypatch):
 
     monkeypatch.setattr(simulation, "_export_scene_async", export)
     monkeypatch.setattr(simulation, "_run_plugin_async", run)
+    monkeypatch.setattr(simulation, "plugin_caps_async", says_nothing_of_what_it_can_do)
     return worlds
 
 
