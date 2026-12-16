@@ -228,6 +228,7 @@ def partcad_warnings(monkeypatch):
     """
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
+    monkeypatch.setattr(pc_logging, "_said_texts", set())
     messages = []
 
     class Collect(logging.Handler):

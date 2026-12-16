@@ -71,9 +71,19 @@ warning = lambda *a, **kw: logging.getLogger("partcad").warning(*a, **kw)
 # connected, inside the request whose client should hear it. A process that
 # never connects anything -- a script importing 'partcad' -- hears it at exit,
 # from Python's last-resort handler, rather than not at all.
+#
+# Both ends say it, then, and a client hears the daemon's too, forwarded: a bad
+# setting was said twice on the first command (review R6 of the N re-check). So
+# what a process said once is kept by its text as well ('_said_texts'), and a
+# forwarded line that is one of them is not said again
+# ('forwarded_said_already'); the other way round, a warning forwarded first is
+# kept, and this process does not say it again once it comes to it. Bounded:
+# past 'SAID_TEXTS_MOST' nothing more is kept, and a repeat is said.
 _once_lock = threading.Lock()
 _said_once: set = set()
 _held: dict = {}
+_said_texts: set = set()
+SAID_TEXTS_MOST = 4096
 
 
 def warning_once(key, message: str) -> None:
@@ -99,11 +109,41 @@ def _say_once(key, message: str, level: int) -> None:
     with _once_lock:
         if key in _said_once or key in _held:
             return
+        if message in _said_texts:
+            # Heard already, forwarded from a daemon that said it first.
+            _said_once.add(key)
+            return
         if not logging.getLogger("partcad").handlers:
             _held[key] = (level, message)
             return
         _said_once.add(key)
+        _keep_text(message)
     log(level, message)
+
+
+def _keep_text(message: str) -> None:
+    """Keep 'message' as said, while there is room (under '_once_lock')."""
+    if len(_said_texts) < SAID_TEXTS_MOST:
+        _said_texts.add(message)
+
+
+def forwarded_said_already(message: str, level: int) -> bool:
+    """Whether a line a daemon forwarded is one this process has said once already - then it is not said again.
+
+    A warning or a note it has not said is kept, so that this process does not
+    say it once it comes to it ('_say_once').
+    """
+    with _once_lock:
+        if message in _said_texts:
+            return True
+        held = [key for key, (_level, text) in _held.items() if text == message]
+        for key in held:
+            # Held here, unsaid: the daemon's line says it.
+            del _held[key]
+            _said_once.add(key)
+        if level in (logging.WARNING, logging.INFO):
+            _keep_text(message)
+        return False
 
 
 def release_held_warnings(say: bool = True) -> None:
@@ -117,9 +157,12 @@ def release_held_warnings(say: bool = True) -> None:
     warnings: a held note is dropped there, which is what a note is for.
     """
     with _once_lock:
-        held = list(_held.items())
+        held = [(key, said) for key, said in _held.items() if said[1] not in _said_texts]
+        _said_once.update(_held)
         _held.clear()
-        _said_once.update(key for key, _said in held)
+        if say:
+            for _key, (_level, message) in held:
+                _keep_text(message)
     if say:
         for _key, (level, message) in held:
             log(level, message)

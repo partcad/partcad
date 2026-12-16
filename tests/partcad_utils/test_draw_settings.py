@@ -10,12 +10,14 @@ and stopped it with an OverflowError, and a value that was no number fell back
 to the default without a word.
 """
 
+import logging
 import os
 import sys
 
 import pytest
 
 import partcad
+from partcad_utils import logging as pc_logging
 from partcad_utils import user_config as user_config_module
 from partcad_utils.user_config import MOST_SETTING, UserConfig
 
@@ -131,6 +133,7 @@ def test_the_daemon_says_it_once_whatever_the_number_of_drawings(monkeypatch):
 
     monkeypatch.setattr(pc_logging, "_said_once", set())
     monkeypatch.setattr(pc_logging, "_held", {})
+    monkeypatch.setattr(pc_logging, "_said_texts", set())
     said = []
 
     class Collect(logging.Handler):
@@ -189,3 +192,29 @@ def test_the_drawing_s_defaults_are_the_settings_defaults():
 
     ctx = type("Ctx", (), {"user_config": Config()})()
     assert cae.draw_limits(ctx) == {name: default for name, (_s, _v, default) in twins.items()}
+
+
+def test_a_bad_setting_both_ends_read_is_said_once_on_the_first_command(home, partcad_warnings, monkeypatch):
+    """Review R6 of the N re-check: the client and the daemon each read the settings and each said a bad one, and
+    the client heard the daemon's, forwarded - twice on the first command. Either order, it is said once."""
+    from partcad_utils import logging_remote_client
+
+    monkeypatch.setenv("PC_DRAW_MAX_MEMORY", "lots")
+    UserConfig()  # the client's reading, said
+    sentence = partcad_warnings[0]
+    logging_remote_client._replay(logging.WARNING, sentence, None)  # the daemon's, forwarded
+    assert partcad_warnings == [sentence]
+
+    # The daemon first: its line is heard, and the client's own reading says nothing more.
+    monkeypatch.setattr(pc_logging, "_said_once", set())
+    monkeypatch.setattr(pc_logging, "_said_texts", set())
+    partcad_warnings.clear()
+    logging_remote_client._replay(logging.WARNING, sentence, None)
+    UserConfig()
+    assert partcad_warnings == [sentence]
+
+    # Anything else forwarded is said as it comes, as often as it comes.
+    partcad_warnings.clear()
+    logging_remote_client._replay(logging.WARNING, "something the daemon says", None)
+    logging_remote_client._replay(logging.ERROR, sentence, None)
+    assert partcad_warnings == ["something the daemon says", sentence]
