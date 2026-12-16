@@ -22,7 +22,15 @@ import yaml
 
 import partcad as pc
 import partcad.logging as pc_logging
-from partcad import basic_shapes, cmf, interface_config, part_factory_wall, shape_config, visual
+from partcad import (
+    basic_shapes,
+    cmf,
+    interface_config,
+    part_config_manufacturing,
+    part_factory_wall,
+    shape_config,
+    visual,
+)
 from partcad.assembly_ports import MAP
 from partcad.interface import Interface
 from partcad.port import WithPorts
@@ -48,6 +56,7 @@ def test_the_fields_factories_resolve_are_the_ones_lint_works_out():
         part_factory_wall.OPTIONAL_FIELDS
     )
     assert expression_sites.CMF_SECTIONS == {section: kind for kind, section in cmf.SECTIONS.items()}
+    assert expression_sites.MANUFACTURING_FIELDS == ("source", part_config_manufacturing.SKIP_KEY)
 
 
 def test_the_fields_a_walls_scene_resolves_are_the_ones_lint_works_out():
