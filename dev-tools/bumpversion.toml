@@ -1,5 +1,5 @@
 [tool.bumpversion]
-current_version = "0.10.102"
+current_version = "0.10.104"
 commit = "true"
 commit_args = "--no-verify"
 tag = "true"

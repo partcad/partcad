@@ -111,7 +111,11 @@ the implementation chose -- and the **findings**, which ``pc qual test`` reports
 its ``fea`` check: a part any of whose scenarios found something fails. A run
 that found nothing still says what it measured -- CalculiX logs the peak stress
 as a share of the allowable, the peak displacement and the element count -- as
-an ``INFO`` line, since a pass asks nothing of the reader.
+an ``INFO`` line, since a pass asks nothing of the reader. The numbers
+themselves come back as data, ``measurements`` (and ``results``, the rows they
+are shown in), and the editor's Analysis tab shows them above the model for as
+long as it is on screen: *Peak von Mises stress: 58.28 MPa*, *Peak
+displacement: 0.1655 mm*, *Reaction force: 49 N*.
 
 Tuning the solver
 =================

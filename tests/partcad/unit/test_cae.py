@@ -1223,6 +1223,96 @@ def test_the_report_lists_the_measurements_in_the_order_partcad_names_them():
     ]
 
 
+def test_every_measurement_partcad_names_has_a_label_to_be_shown_under():
+    named = {name for names in cae.MEASUREMENTS.values() for name in names}
+    assert set(cae.MEASUREMENT_LABELS) == named
+    for analysis, ranges in cae.RESULT_RANGES.items():
+        for _name, label, low, high, desc in ranges:
+            assert label and desc
+            # The two ends of a range are of one analysis, in one unit.
+            assert cae.MEASUREMENTS[analysis][low][0] == cae.MEASUREMENTS[analysis][high][0]
+    for covered, cover in cae.RESULT_COVERED_BY.items():
+        assert any(covered in names and cover in names for names in cae.MEASUREMENTS.values())
+
+
+def test_the_numbers_are_rows_of_a_label_a_value_and_a_unit_in_the_order_partcad_names_them():
+    rows = cae.results(cae.FEA, {"reaction": 49, "peak_von_mises": 58.28, "peak_displacement": 0.1655})
+    assert rows == [
+        {
+            "name": "peak_von_mises",
+            "label": "Peak von Mises stress",
+            "unit": "MPa",
+            "desc": cae.MEASUREMENTS[cae.FEA]["peak_von_mises"][1],
+            "of": ["peak_von_mises"],
+            "value": 58.28,
+        },
+        {
+            "name": "peak_displacement",
+            "label": "Peak displacement",
+            "unit": "mm",
+            "desc": cae.MEASUREMENTS[cae.FEA]["peak_displacement"][1],
+            "of": ["peak_displacement"],
+            "value": 0.1655,
+        },
+        {
+            "name": "reaction",
+            "label": "Reaction force",
+            "unit": "N",
+            "desc": cae.MEASUREMENTS[cae.FEA]["reaction"][1],
+            "of": ["reaction"],
+            "value": 49,
+        },
+    ]
+    assert cae.results(cae.FEA, {}) == []
+
+
+def test_a_pair_is_one_range_and_a_list_is_its_values():
+    (temperature,) = cae.results(cae.THERMAL, {"peak_temperature": 85.3, "min_temperature": 21.0})
+    assert temperature["label"] == "Temperature"
+    assert temperature["range"] == [21.0, 85.3]
+    assert temperature["unit"] == "C"
+    assert temperature["of"] == ["min_temperature", "peak_temperature"]
+    assert "value" not in temperature
+    # One end alone is a value of its own, under its own label.
+    (peak,) = cae.results(cae.THERMAL, {"peak_temperature": 85.3})
+    assert (peak["label"], peak["value"]) == ("Peak temperature", 85.3)
+    # A part at one temperature throughout is one number, not a range of none.
+    (even,) = cae.results(cae.THERMAL, {"peak_temperature": 40.0, "min_temperature": 40.0})
+    assert even["value"] == 40.0 and "range" not in even
+
+    # The first natural frequency is the first of the frequencies: said once.
+    (frequencies,) = cae.results(cae.DYNAMIC, {"first_frequency": 813.25, "frequencies": [813.25, 1650.0]})
+    assert (frequencies["label"], frequencies["values"], frequencies["unit"]) == (
+        "Natural frequencies",
+        [813.25, 1650.0],
+        "Hz",
+    )
+    (first,) = cae.results(cae.DYNAMIC, {"first_frequency": 813.25})
+    assert (first["label"], first["value"]) == ("First natural frequency", 813.25)
+
+
+def test_an_implementation_s_own_numbers_follow_in_the_unit_it_gives_them():
+    rows = cae.results(
+        cae.THERMAL,
+        {"heat_input": 5.0, "peak_temperature": 85.3, "elementCount": 5208, "solver": "ElmerSolver 9.0"},
+        {"heat_input": "W", "peak_temperature": "K"},
+    )
+    assert [(row["label"], row.get("value"), row["unit"]) for row in rows] == [
+        # PartCAD's own name keeps PartCAD's unit, whatever the implementation says.
+        ("Peak temperature", 85.3, "C"),
+        ("Heat input", 5.0, "W"),
+        ("Element count", 5208, ""),
+        ("Solver", "ElmerSolver 9.0", ""),
+    ]
+    assert "desc" not in rows[1]
+
+
+def test_units_are_a_mapping_or_nothing():
+    assert cae.normalize_units(None) == {}
+    assert cae.normalize_units(["W"]) == {}
+    assert cae.normalize_units({"heat_input": "W", "elements": None, 3: "s"}) == {"heat_input": "W", "3": "s"}
+
+
 def test_measurements_are_a_mapping_or_nothing():
     assert cae.normalize_measurements(None) == {}
     assert cae.normalize_measurements("Peak von Mises stress 58.3 MPa") == {}

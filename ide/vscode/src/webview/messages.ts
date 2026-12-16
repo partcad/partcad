@@ -1533,6 +1533,12 @@ export interface CaeData {
     findings: CaeFinding[];
     /** What the implementation measured, by name ('partcad.cae.MEASUREMENTS'); absent from an older daemon. */
     measurements?: Record<string, unknown>;
+    /**
+     * What it measured as the rows the tab shows above the model, worked out by
+     * PartCAD ('partcad.cae.results'); absent from an older daemon, which the
+     * tab shows the measurements of by name instead.
+     */
+    results?: CaeResultRow[];
     /** What the scenario's 'validation:' made of them, or null when it states none. */
     validation?: CaeValidation | null;
     /**
@@ -1562,6 +1568,29 @@ export interface CaeData {
     /** Why 'content' is the whole result: a section that could not be cut, or a model that cannot be. */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     section_error?: string | null;
+}
+
+/**
+ * One number of a run, or a pair or a list of them, as it is shown: 'Key: value
+ * unit' ('partcad.cae.results'). Exactly one of 'value', 'range' and 'values'.
+ */
+export interface CaeResultRow {
+    /** What PartCAD calls it: a measurement's name, or a range's ('temperature'). */
+    name: string;
+    /** The words it is shown under ('Peak von Mises stress'). */
+    label: string;
+    /** In PartCAD's spelling ('MPa', 'C', 'm^3/s'); '' for a number without one. */
+    unit: string;
+    /** What it is, where PartCAD says: the tooltip. */
+    desc?: string;
+    /** The measurements it shows. */
+    of?: string[];
+    /** One number - or, of the implementation's own, whatever it gave. */
+    value?: unknown;
+    /** The low and the high end of a pair ('min_temperature' to 'peak_temperature'). */
+    range?: [number, number];
+    /** A list of numbers, such as the natural frequencies. */
+    values?: number[];
 }
 
 /**
