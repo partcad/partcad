@@ -69,6 +69,15 @@ INTERFACE_NAMES_KEY = "interface_names"
 # when they are, and absent when they are not.
 MATERIALS_KEY = "materials"
 
+# What is said, as a WARNING, when the materials are asked for and nothing drawn
+# states what it is made of: by the daemon's 'cmf.clusters', which the IDE's 3D
+# view asks when its "Materials" box is ticked, and by 'render_svg.py', which
+# writes the callouts of 'pc render --with-materials'. One sentence for the one
+# question, so that the 3D view and the command line say the same thing about
+# the same object. The renderer runs in a sandbox and cannot import this, so it
+# keeps a copy, and 'test_render_callouts.py' fails if the two differ.
+NO_MATERIALS = "Nothing drawn here states what it is made of: give a part a material to see where each one is"
+
 
 class Overlay:
     """Which of the overlays a render was asked for, and of which ports.

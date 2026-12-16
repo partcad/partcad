@@ -123,7 +123,10 @@ per show, with the section the view is cut to, so that a cut object is called ou
 cluster comes back with the point of it nearest the middle of it, in the frame of the whole tree, and the paths of
 the nodes it is of; its callout hangs from the show's root and shows while the tree draws any of those nodes. An
 answer to a box ticked while the show is still loading is held until its geometry is on the stage (`held.ts`). The
-2D tab's picture finds its own clusters, of what its filter keeps.
+2D tab's picture finds its own clusters, of what its filter keeps. An object nothing of which states what it is made
+of is not the pane's to say: the daemon says it, as a WARNING, in the words `pc render --with-materials` says it in
+(`render_overlay.NO_MATERIALS`), and the panel shows it as it shows every warning of the daemon's - the card in the
+middle of the panel, or a notification while the panel is off screen.
 
 **Comments** is the sixth box, and the 3D view's alone (`RENDER_LABEL_BOXES` leaves it off the 2D tab, whose picture
 is a file nobody clicks into). A package and every object it declares may carry `comments:` — threads of comments,

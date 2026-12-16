@@ -7248,7 +7248,9 @@ def cmf_clusters(session, params):
     cluster's material and what a person reads it as, the point of it the callout
     is pinned to in the frame of the object, the path of every node of the
     object's tree with a face in it (the paths the viewer's tree names its nodes
-    by), and how many faces it is. A face nothing names a material for is in none.
+    by), and how many faces it is. A face nothing names a material for is in none,
+    and an object none of whose faces has one is said, as a WARNING, in the words
+    ``pc render --with-materials`` says it in (``render_overlay.NO_MATERIALS``).
 
     ``section`` is the cross-section the 3D view shows the object cut to, as
     ``render.inline`` takes one: the tree is cut to it first, so that a callout
@@ -7298,10 +7300,17 @@ def cmf_clusters(session, params):
     with pc.logging.Process("Materials", package, object_name):
         clusters = asyncio.run(_material_clusters_async(ctx, shape, float(distance), section))
         materials = {cluster.get("material") for cluster in clusters}
-        pc.logging.info(
-            "%s: %d cluster(s) of %d material(s), %g mm apart at most"
-            % (path, len(clusters), len(materials), float(distance))
-        )
+        if clusters:
+            pc.logging.info(
+                "%s: %d cluster(s) of %d material(s), %g mm apart at most"
+                % (path, len(clusters), len(materials), float(distance))
+            )
+        else:
+            # Asked for the materials and given none: said here, in the log,
+            # where every client hears it - the IDE shows a warning of the
+            # daemon's in front of the user - and in the words 'pc render
+            # --with-materials' says it in, rather than by each client.
+            pc.logging.warning("%s: %s" % (path, render_overlay.NO_MATERIALS))
     return {"object": path, "distance": float(distance), "section": section, "clusters": clusters}
 
 
