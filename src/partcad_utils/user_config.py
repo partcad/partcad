@@ -1426,8 +1426,9 @@ class UserConfig(vyper.Vyper):
 
         # option: drawMaxOverdraw
         # description: the most layers of triangles a picture of an analysis's
-        #              result may draw over each of its pixels, counted as they
-        #              are drawn. A surface is two or three deep wherever it is
+        #              result may draw over its pixels on average: the
+        #              samples drawn, counted as they are drawn, against this
+        #              many times the picture's pixels. A surface is two or three deep wherever it is
         #              looked at; a result whose triangles pile up over the
         #              picture is refused in one sentence rather than drawn for
         #              minutes.

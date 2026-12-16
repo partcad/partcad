@@ -1586,11 +1586,14 @@ class OverDrawn(ValueError):
 
     'samples' is what was drawn when it was given up, counted pixel by pixel -
     not an estimate - so a picture said to draw more than so many layers over
-    each pixel did draw at least that many ('layers') before it stopped.
+    its pixels did draw at least that many ('layers') on average before it
+    stopped: an average over the frame, not a count kept for each pixel.
     """
 
     def __init__(self, samples, pixels):
-        super().__init__("its triangles were drawn over each pixel %d times and more" % (samples // max(pixels, 1)))
+        super().__init__(
+            "its triangles were drawn over its pixels %d times on average and more" % (samples // max(pixels, 1))
+        )
         self.samples = samples
         self.layers = samples // max(pixels, 1)
 
@@ -1987,7 +1990,9 @@ def draw_unlit(mesh, camera, turn, width, height, background=(0xFF, 0xFF, 0xFF),
     drawn. 'supersample' draws it that many times larger each way and averages
     down, which smooths the edges and leaves a pixel wholly inside a face of one
     colour that colour exactly. 'max_overdraw' is the most layers of triangles
-    it may draw over each pixel, counted as they are drawn (OverDrawn past it).
+    it may draw over its pixels on average: the samples drawn, counted as they
+    are drawn, against that many times the pixels of the frame (OverDrawn past
+    it) - an average, so one pixel may be drawn over more than that.
     """
     ss = max(1, int(supersample))
     big_w, big_h = int(width) * ss, int(height) * ss

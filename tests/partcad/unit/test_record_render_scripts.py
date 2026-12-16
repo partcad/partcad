@@ -834,8 +834,8 @@ def test_the_sentence_a_picture_past_its_overdraw_says_is_what_was_drawn():
     draw_bound.configure({"overdraw": 64})
     said = str(draw_bound.overdrawn(1_144_834))
     assert said == (
-        "the picture of this result would draw its triangles over each of its pixels more than 64 times, the most "
-        "a drawing of a result draws - the 'drawMaxOverdraw' setting (PC_DRAW_MAX_OVERDRAW) says how many"
+        "the picture of this result would draw its triangles over its pixels more than 64 times on average, the "
+        "most a drawing of a result draws - the 'drawMaxOverdraw' setting (PC_DRAW_MAX_OVERDRAW) says how many"
     )
     draw_bound.configure()
 

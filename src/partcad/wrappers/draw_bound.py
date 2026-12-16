@@ -22,9 +22,11 @@ of whoever asked, handed to it in its request ('draw_limits'):
     on every edge cuts a triangle into eighteen;
   - how many bytes it may write ('drawMaxSize', PC_DRAW_MAX_SIZE): the model,
     the VTU;
-  - how many layers of triangles a picture may draw over each of its pixels
-    ('drawMaxOverdraw', PC_DRAW_MAX_OVERDRAW), counted pixel by pixel as they
-    are drawn and given up as soon as they are past it (review N5: a box
+  - how many layers of triangles a picture may draw over its pixels on
+    average ('drawMaxOverdraw', PC_DRAW_MAX_OVERDRAW): the samples drawn,
+    counted as they are drawn, against that many times the picture's pixels,
+    and given up as soon as they are past it (review R7 of the N re-check: an
+    average over the picture, not a count kept for each pixel) (review N5: a box
     around a thin triangle is no measure of what it draws): a surface is two
     or three deep wherever it is looked at, and four points under a million
     triangles that each cover half the picture kept a renderer at it for ten
@@ -312,13 +314,14 @@ def written(count, what="the drawing"):
 
 
 def overdrawn(layers=None, what="the picture of this result"):
-    """The sentence a picture drawing more than its bound of layers over each pixel is said as.
+    """The sentence a picture drawing more than its bound of layers over its pixels, on average, is said as.
 
-    Given up as soon as the layers drawn - counted, not estimated - are past
-    the bound, so what it says is what was drawn: more than the bound.
+    Given up as soon as the samples drawn - counted, not estimated - are past
+    the bound times the picture's pixels, so what it says is what was drawn:
+    more than the bound, as an average over the picture (review R7).
     """
     return Over(
-        "%s would draw its triangles over each of its pixels more than %d times, the most a drawing of a result "
+        "%s would draw its triangles over its pixels more than %d times on average, the most a drawing of a result "
         "draws - %s says how many" % (what, limits["overdraw"], said("overdraw"))
     )
 

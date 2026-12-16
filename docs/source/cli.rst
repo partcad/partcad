@@ -1445,7 +1445,7 @@ Object commands
   VTU by a process of its own, which holds no more than ``drawMaxMemory`` (``PC_DRAW_MAX_MEMORY``, 4 GB), makes no
   more triangles than ``drawMaxTriangles`` (``PC_DRAW_MAX_TRIANGLES``, 20 million) cutting or deforming it, writes no
   more than ``drawMaxSize`` (``PC_DRAW_MAX_SIZE``, 1 GB) and draws no more than ``drawMaxOverdraw``
-  (``PC_DRAW_MAX_OVERDRAW``, 64) layers over a pixel of a picture, counted as they are drawn. A video does no more than
+  (``PC_DRAW_MAX_OVERDRAW``, 64) layers over the pixels of a picture on average, counted as they are drawn. A video does no more than
   ``drawMaxWork`` (``PC_DRAW_MAX_WORK``, 2 billion) triangles and pixels drawn -- its frames times their triangles
   and pixels, and every surface coloured afresh: once for a turn, once a step for a transient -- and a video of a
   transient reads its steps for its one scale only while they are no more than that many numbers. Both are worked out

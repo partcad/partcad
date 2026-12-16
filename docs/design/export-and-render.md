@@ -354,7 +354,8 @@ picture's model, a video's plan, a VTU, or only checking it - as the renderer th
 does. Both are held to stated bounds (`wrappers/draw_bound.py`): what the process may hold (`drawMaxMemory`,
 `PC_DRAW_MAX_MEMORY`, 4 GB, held as its address space where Linux has one), the triangles a section or a
 deformation may make (`drawMaxTriangles`, 20 million), the bytes it may write (`drawMaxSize`, 1 GB, a VTU's estimate
-asked before a byte is written) and the layers a picture may draw over each pixel (`drawMaxOverdraw`, 64). Past any
+asked before a byte is written) and the layers a picture may draw over its pixels on average (`drawMaxOverdraw`, 64: the samples drawn against 64 times
+the frame's pixels, not a count kept for each pixel). Past any
 of them is one sentence naming the bound and its setting, said as soon as it is known, and a result over 8 MB is
 worked on inside a timeout window (10 s a megabyte, at least 600 s). `test_result_daemon_memory.py` holds the daemon
 to its idle size, within 48 MB, over three files crafted against it. What the daemon itself still grows by is
