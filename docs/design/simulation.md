@@ -149,7 +149,11 @@ package first and then in the plugin's own, which is how a plugin implements the
 own means the opposite).
 
 The request carries the plugin's declared parameters, then the declaration's `params`, then `scene_file`,
-`scene_format`, `scene_name`, `subject`, `subject_kind` and `simulation`. The plugin may write artifacts into the run
+`scene_format`, `scene_name`, `subject`, `subject_kind` and `simulation`, and -- for a scene that states one -- its
+`world`: the gravity and the medium as the exporter is handed them (4.3). MJCF and SDFormat write the world into the
+file, so their plugins find it there; URDF states neither, so a plugin reading URDF runs under the request's, and
+without it would run every scene under its engine's own Earth in a vacuum (`simulation.plugin_request`). A `gravity` in
+the declaration's `params` is beside it, and wins. The plugin may write artifacts into the run
 directory it is handed. It returns `{success, before, after, ...}`; `wrapper_simulate.py` refuses a success that lacks
 `before` or `after` as objects.
 
@@ -196,7 +200,15 @@ exporter writes beside the scene when `formatOptions` asks for it with `names_fi
  "joints": {"<reported joint>": {"path": ["<model>", "<joint>"], "joint": "<PartCAD joint>"}}}
 ```
 
-`<scene file>.names.json`, in the run directory with the meshes (`naming.sidecar_path`). `names` is what the
+`<scene file>.names.json`, in the run directory with the meshes (`naming.sidecar_path`). PartCAD's own URDF export
+writes it too, with `names_file: true`, for an engine that reads URDF; and since a URDF keeps PartCAD's zero of every
+joint (8.13.9, decision 2) and holds a floating joint's child at its zero, it adds what the file cannot say: each
+joint entry's `initial`, the PartCAD value each of its map's coordinates starts at, and each body entry's `pose`, where
+the body starts, and `frame`, the body's frame in its link's (a free root's link frame is the tree's origin), both
+`[[w, x, y, z], [x, y, z]]` in millimetres; and, where PartCAD knows it, `displacement` -- the body's volume and centre
+of volume (`mass_properties.displacement_of()`), which MJCF and SDFormat write into the model and a fluid's lift is
+worked out from. A run sets its engine's joints and free bodies to those before anything
+moves, so the start is carried rather than lost, and the export does not report it lost. `names` is what the
 transcoder did, by kind (`scene`, `body`, `joint`); a `path` is the file's names from the outermost element down --
 one MJCF body, an SDFormat model and its link. An entry is an object so that what a later exporter knows about a body
 or a joint is a key added rather than a shape changed: the joint redesign (8.13.5, decision 6) adds each joint's
@@ -1692,7 +1704,11 @@ scene type, the exporter, `pc qual test --simulation` and `pc ide open --with` a
 | Gazebo | `partcad/partcad-sim-gazebo` | SDFormat (`sim-gazebo:world`) | a local `gz`, else the plugin's `dockerImage` |
 
 URDF stays in PartCAD's own `//builtin/import` and `//builtin/export`: it describes a robot rather than any one
-engine's world, and ROS, MuJoCo, PyBullet and Isaac all read it.
+engine's world, and ROS, MuJoCo, PyBullet and Isaac all read it. So an engine that reads URDF needs no exporter of its
+own: its plugin declares `format: urdf` with `formatOptions: {names_file: true}`, reads PartCAD's names, joint maps
+and starting values from the sidecar (4.2), and the scene's gravity and medium from the request's `world`, which a
+URDF cannot hold. What it reads is then the one URDF writer every other reader gets, with the same refusals: a joint
+URDF has no type for is refused at the export, naming the ways on.
 
 Rules for plugins:
 
@@ -1748,7 +1764,7 @@ Rules for plugins:
 ### 12.1 URDF (built)
 
 `type: urdf` reads a URDF as an assembly; `pc export -t urdf` writes one; `pc convert assembly` rewrites the package
-between URDF and ASSY. The reader parses with ROS's `urdf_parser_py` in a sandbox, walks the joint tree -- each joint at its start, which
+between URDF and ASSY. With `names_file: true` the export also writes the names sidecar a simulation reads (4.2). The reader parses with ROS's `urdf_parser_py` in a sandbox, walks the joint tree -- each joint at its start, which
 is zero unless its limits leave zero out, and then the bound nearest it (`import_urdf.start_within`, so that no
 joint starts against its stop; the converter writes the same start as `toParams`) -- and
 builds the same `Assembly`/`AssemblyChild` tree an ASSY file produces: **one flat list** of links at absolute

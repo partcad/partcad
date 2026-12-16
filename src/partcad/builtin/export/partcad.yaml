@@ -216,6 +216,15 @@ export:
     # simulator that reads a URDF drops. Nothing is written with a mass nobody
     # measured: the 'dummyMass' and 'dummyInertia' this used to take are gone.
     composites: refuse
+    # Write '<file>.names.json' beside the URDF: which URDF name each PartCAD
+    # body and joint became, which parts each link is, and each joint's joint
+    # map ('kinematics.joint_map()') -- and, since a URDF states no starting
+    # position, the value every joint starts at and where every body starts.
+    # What a simulation that reads URDF asks for in its 'formatOptions', so
+    # that its run reports under PartCAD's names and starts the mechanism where
+    # the assembly shows it; the engine plugins' MJCF and SDFormat exporters
+    # write the same file. Off for a URDF somebody exports to use.
+    names_file: false
     # 'robot_name' defaults to the object's label, 'mesh_dir' to
     # '<file stem>_meshes' next to the URDF, and 'mesh_prefix' to empty (which
     # makes the mesh references relative to the URDF file; a ROS package sets it

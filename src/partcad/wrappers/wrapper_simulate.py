@@ -28,7 +28,15 @@ The script is executed with these globals available:
                 ``scene_format``, ``scene_name``, ``subject`` (the full path of
                 the object being simulated) and ``subject_kind``, plus every
                 parameter declared for this plugin (see the plugin package's
-                own 'partcad.yaml')
+                own 'partcad.yaml'); and ``world``, when the scene states one:
+                its ``gravity`` as [x, y, z] in m/s^2 and the ``medium`` it is
+                filled with, as the material it names with that material's
+                ``density`` (kg/m^3) and ``viscosity`` (Pa*s), each only when
+                stated -- what an exporter that asked for 'properties' is
+                handed too, here for a plugin whose scene format cannot write
+                it down (URDF states no gravity and no fluid). A ``gravity``
+                among the parameters is the declaration's, and wins over the
+                scene's.
     path     -- an existing directory the run may write artifacts into (a
                 trajectory, a video, a log). Nothing has to be written there;
                 it exists so that a plugin that produces one has somewhere to
