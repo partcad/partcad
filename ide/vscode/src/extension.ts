@@ -494,7 +494,6 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 }),
                 lsClient.onNotification('?/partcad/exportPartDone', async () => {
                     await vscode.commands.executeCommand('setContext', 'partcad.itemSelected', true);
-                    partcadExplorer?.exportDone();
                 }),
                 // The daemon restarting itself -- it does when the user
                 // configuration changes -- after it has answered everything

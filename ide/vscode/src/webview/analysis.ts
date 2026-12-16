@@ -140,6 +140,18 @@ export interface AnalysisCallbacks {
      */
     onRun: (analysis: AnalysisId, scenario: string, implementation: string | undefined, remesh?: RemeshAsk) => void;
     /**
+     * "Save to ..." for the scenario on screen: its run's files, as a file type
+     * and to a place the user chooses (docs/design/export-and-render.md, 10.1).
+     * 'ran' is false while it has no run to save, which the host says.
+     */
+    onSave?: (
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        section: Section | null,
+        ran: boolean,
+    ) => void;
+    /**
      * Cut this scenario's result to 'section': the same run asked again with the
      * section, answered through 'showCut' or 'showCutError', quoting all five back.
      */
@@ -333,6 +345,8 @@ export class AnalysisView {
     private readonly remeshBox = el('input', 'cae-remesh-on');
     private readonly remeshPicker: PackagePicker;
     private readonly analyse = el('button', 'render-save cae-run', 'Analyse');
+    /** "Save", after the button that runs (10.1): the run on screen, saved through "Save to ...". */
+    private readonly saveButton = el('button', 'render-save cae-save', 'Save');
     /** What the selected scenario says it is, under the toolbar. */
     private readonly desc = el('p', 'simulation-desc cae-desc');
     private readonly result: CaeResultView;
@@ -425,6 +439,11 @@ export class AnalysisView {
         );
         this.analyse.addEventListener('click', () => this.afresh());
         this.toolbar.appendChild(this.analyse);
+
+        this.saveButton.type = 'button';
+        this.saveButton.disabled = true;
+        this.saveButton.addEventListener('click', () => this.saveSelected());
+        this.toolbar.appendChild(this.saveButton);
 
         const body = el('div', 'cae-body');
         const main = el('div', 'cae-main');
@@ -902,6 +921,22 @@ export class AnalysisView {
         }
     }
 
+    /** "Save to ..." for the scenario on screen. */
+    private saveSelected(): void {
+        const row = this.selected;
+        const scenario = row === undefined ? undefined : this.row(row);
+        if (row === undefined || scenario === undefined) {
+            return;
+        }
+        this.callbacks.onSave?.(
+            scenario.analysis,
+            scenario.scenario,
+            this.override(row),
+            this.section,
+            this.runState(row)?.state === 'done',
+        );
+    }
+
     private select(row: string): void {
         this.selected = row;
         this.drawList();
@@ -979,6 +1014,12 @@ export class AnalysisView {
         this.remeshPicker.set(this.remeshPluginOf(row), this.remeshChoicesOf(row));
         this.remeshPicker.disabled = !remeshed;
         this.analyse.disabled = this.runState(row)?.state === 'running';
+        // What there is to save: a run that ended with an answer.
+        const ran = this.runState(row)?.state === 'done';
+        this.saveButton.disabled = !ran;
+        this.saveButton.title = ran
+            ? "Save to ...: this scenario's run, as a file type and to a place of your choosing"
+            : 'Nothing to save yet: analyse this scenario first';
 
         const desc = scenario.declared.desc?.trim() ?? '';
         this.desc.textContent = desc;

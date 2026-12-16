@@ -77,6 +77,12 @@ export interface SimulationCallbacks {
      */
     onRun: (scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined) => void;
     /**
+     * "Save to ..." for the simulation on screen: its run, as a file type and to
+     * a place the user chooses (docs/design/export-and-render.md, 10.1). 'ran'
+     * is false while it has no run to save, which the host says.
+     */
+    onSave?: (scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined, ran: boolean) => void;
+    /**
      * The simulation on screen changed, or its run did: where its pictures were
      * taken from, as the run said, or undefined when there is no run to say.
      * What the view panel shows.
@@ -157,6 +163,8 @@ export class SimulationView {
         onCommit: (plugin) => this.choose(plugin),
     });
     private readonly simulate = el('button', 'render-save simulation-run', 'Simulate');
+    /** "Save", after the button that runs (10.1): the run on screen, saved through "Save to ...". */
+    private readonly saveButton = el('button', 'render-save simulation-save', 'Save');
     /** What the toolbar is over: the page of the simulation selected, or why there is none. */
     private readonly content = el('div', 'simulation-content');
     private scenarios: SimulationScenario[] = [];
@@ -202,6 +210,20 @@ export class SimulationView {
         );
         this.simulate.addEventListener('click', () => this.afresh());
         this.toolbar.appendChild(this.simulate);
+        this.saveButton.type = 'button';
+        this.saveButton.disabled = true;
+        this.saveButton.addEventListener('click', () => {
+            const name = this.selected;
+            if (name !== undefined) {
+                this.callbacks.onSave?.(
+                    name,
+                    this.override(name),
+                    this.viewpoint,
+                    this.runState(name)?.state === 'done',
+                );
+            }
+        });
+        this.toolbar.appendChild(this.saveButton);
         this.toolbar.hidden = true;
         this.main.append(this.toolbar, this.content);
         root.append(this.list.element, this.main);
@@ -572,6 +594,12 @@ export class SimulationView {
         const running = this.runState(scenario.name)?.state === 'running';
         this.simulate.disabled = running;
         this.picker.disabled = false;
+        // What there is to save: a run that ended with an answer.
+        const ran = this.runState(scenario.name)?.state === 'done';
+        this.saveButton.disabled = !ran;
+        this.saveButton.title = ran
+            ? 'Save to ...: this run, as a file type and to a place of your choosing'
+            : 'Nothing to save yet: simulate it first';
     }
 
     /** Put this on the page in place of whatever was there, a player included. */

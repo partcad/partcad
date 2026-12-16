@@ -14,6 +14,7 @@ import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
 import { activity, ActivitySnapshot, Level, WorkHandle } from '../common/activity';
 import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
+import { SaveTarget, designShown, recordShown, saveTo } from '../common/saveTo';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
@@ -219,6 +220,17 @@ interface RenderedFile {
  * FEA tab lists the static, dynamic and thermal scenarios. The renderer's
  * 'ANALYSES' is the same list.
  */
+/** "Save to ..." on a tab ('SaveToMessage' in the webview's 'messages.ts'). */
+export interface SaveToRequest {
+    tab: string;
+    shown?: Record<string, unknown>;
+    analysis?: string;
+    scenario?: string;
+    implementation?: string;
+    plugin?: string;
+    nothingYet?: string;
+}
+
 const ANALYSES = new Set(['fea', 'dynamic', 'thermal', 'cfd']);
 
 /**
@@ -1172,23 +1184,6 @@ export class PartcadViewer implements vscode.Disposable {
         return files;
     }
 
-    /** Answer the Draft tab: which file types a drawing package renders to. */
-    private async fetchFormats(token: number, plugin: string): Promise<void> {
-        const post = (payload: { formats?: unknown; error?: string }) =>
-            void this.panel?.webview.postMessage({ type: 'formats', token, plugin, ...payload });
-        try {
-            if (!(await vscode.commands.getCommands(true)).includes('partcad.renderFormats')) {
-                throw new Error('PartCAD is not connected. Use "Restart PartCAD" to reconnect.');
-            }
-            const answer = (await vscode.commands.executeCommand('partcad.renderFormats', { package: plugin })) as
-                { formats?: unknown } | undefined;
-            post({ formats: answer?.formats ?? [] });
-        } catch (error: any) {
-            traceError(`Digital Thread: failed to ask ${plugin} for its formats: ${error?.message ?? error}`);
-            post({ error: `${error?.message ?? error}` });
-        }
-    }
-
     /**
      * Fill the Build vs Buy table's pictures and measurements in, a few objects
      * at a time. Not a tab of its own: one table asks this many times over.
@@ -1433,6 +1428,56 @@ export class PartcadViewer implements vscode.Disposable {
         }
     }
 
+    /**
+     * "Save to ..." on a tab: what it shows, as a file type the user chooses, where they say ('saveTo.ts').
+     *
+     * The Design tab's 3D, 2D and Draft save the object as a design; an
+     * analysis tab its runs of that analysis; the Simulation tab its runs.
+     */
+    public saveTarget(message: SaveToRequest): SaveTarget | undefined {
+        const target = this.lastShow;
+        if (!target?.package || !target.name) {
+            return undefined;
+        }
+        const common = { package: target.package, object: target.name, kind: target.kind ?? 'part' };
+        if (ANALYSES.has(message.tab)) {
+            return {
+                subject: 'cae',
+                ...common,
+                analysis: message.analysis ?? message.tab,
+                scenario: message.scenario,
+                implementation: message.implementation,
+                shown: recordShown(message.shown),
+                nothingYet: message.nothingYet,
+            };
+        }
+        if (message.tab === 'simulation') {
+            return {
+                subject: 'simulation',
+                ...common,
+                scenario: message.scenario,
+                plugin: message.plugin,
+                shown: recordShown(message.shown),
+                nothingYet: message.nothingYet,
+            };
+        }
+        return { subject: 'design', ...common, shown: designShown(message.shown), nothingYet: message.nothingYet };
+    }
+
+    private async saveTo(message: SaveToRequest): Promise<void> {
+        if (message.nothingYet) {
+            // Said before anything is asked of what is on screen: there may be nothing.
+            activity.info(message.nothingYet);
+            return;
+        }
+        const target = this.saveTarget(message);
+        if (target === undefined) {
+            activity.error('PartCAD did not say which package this object belongs to.', { title: 'Nothing was saved' });
+            return;
+        }
+        await saveTo(target);
+    }
+
     /** Save what a render tab is showing, wherever the user says. */
     private async saveRendered(tab: string): Promise<void> {
         const kept = this.rendered.get(tab);
@@ -1644,10 +1689,10 @@ export class PartcadViewer implements vscode.Disposable {
                     if (message.object) {
                         void this.saveChoices(message.object, message.choices ?? {});
                     }
-                } else if (message.type === 'fetchFormats') {
-                    void this.fetchFormats(message.token ?? 0, message.plugin ?? '');
                 } else if (message.type === 'save') {
                     void this.saveRendered(message.tab ?? '');
+                } else if (message.type === 'saveTo') {
+                    void this.saveTo(message as unknown as SaveToRequest);
                 } else if (message.type === 'showObject') {
                     void this.showObject(message.package, message.name, message.kind);
                 } else if (message.type === 'openFile') {

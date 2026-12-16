@@ -146,7 +146,6 @@ import {
     copyText,
     dismissMessage,
     fetchDetails,
-    fetchFormats,
     cancelTab,
     fetchTab,
     openFile,
@@ -159,6 +158,7 @@ import {
     editRequirement,
     saveChoices,
     saveRendered,
+    saveTo,
     sendMessage,
     sendState,
     showObject,
@@ -186,10 +186,8 @@ import {
     CmfData,
     ContentsData,
     DESIGN_TABS,
-    DRAFT_PLUGINS,
     DetailsMessage,
     FetchTabMessage,
-    FormatsMessage,
     GuideData,
     HostMessage,
     PlanData,
@@ -198,7 +196,6 @@ import {
     PricesData,
     RENDER_TABS,
     RenderData,
-    RenderFormat,
     RequirementEdit,
     RequirementEditedMessage,
     RequirementsData,
@@ -228,7 +225,7 @@ import {
     isDeclaration,
     isRenderTab,
 } from './messages';
-import { Choice, RenderView } from './render';
+import { RenderView } from './render';
 import { RequirementsView } from './requirements';
 import { DependenciesView } from './dependencies';
 import { ImpactView } from './impact';
@@ -343,6 +340,18 @@ const findingCard = new FindingCard(byId('viewer'), {
 });
 
 /**
+ * "Save to ..." over the 3D view, in its top right corner, clear of the CMF chip
+ * and a finding's card at the top left (docs/design/export-and-render.md, 10.1):
+ * the object as it is looked at, to a file type and a place the user chooses.
+ * The 3D tab's only - the canvas moves to the CAM tab, and its button stays here.
+ */
+const save3d = el('button', 'render-save view-save', 'Save') as HTMLButtonElement;
+save3d.type = 'button';
+save3d.title = 'Save to ...: the object as it is looked at, as a file type and to a place of your choosing';
+save3d.addEventListener('click', () => saveFrom3d());
+byId('viewer').appendChild(save3d);
+
+/**
  * Single out what the CMF tab chose, or nothing, in the 3D view - now if it has
  * loaded, and in what it shows next if not: the choice is the scene's to keep
  * across shows of the same object, and 'show' takes it away for another one.
@@ -400,6 +409,24 @@ for (const tab of ANALYSIS_TABS) {
                 runAnalysis(analysis, scenario, implementation, section, remesh),
             onSectionNote: (note, error) => viewPanels[tab]?.setSectionNote(note, error),
             onFailure: (message) => reportError(message),
+            // "Save to ...": the run's record, to a file type and a place - a
+            // picture of it as the tab shows it, cut and looked at as it is.
+            onSave: (analysis, scenario, implementation, section, ran) => {
+                const result = caeResults[tab];
+                const viewpoint = result?.drawing === 'mesh' ? result.viewpoint() : undefined;
+                saveTo({
+                    tab,
+                    scenario,
+                    implementation,
+                    analysis,
+                    shown: {
+                        section: section === undefined ? undefined : (sectionRequest(section) ?? undefined),
+                        viewportOrigin: viewpoint?.origin,
+                        viewportUp: viewpoint?.up,
+                    },
+                    nothingYet: ran ? undefined : `Nothing to save yet: analyse '${scenario}' first.`,
+                });
+            },
         },
         (host) => (caeResults[tab] = new CaeResult(host)),
     );
@@ -560,6 +587,16 @@ function eachTestView(say: (view: TestView) => void): void {
 // simulation already run must not start it again.
 const simulationView = new SimulationView(panes.simulation, {
     onRun: (scenario, plugin, viewpoint) => runSimulation(scenario, plugin, viewpoint),
+    // "Save to ...": the run's record, to a file type and a place - a picture or
+    // a video of it from where the tab's pictures are taken.
+    onSave: (scenario, plugin, viewpoint, ran) =>
+        saveTo({
+            tab: 'simulation',
+            scenario,
+            plugin,
+            shown: { viewportOrigin: viewpoint?.origin, viewportUp: viewpoint?.up },
+            nothingYet: ran ? undefined : `Nothing to save yet: simulate '${scenario}' first.`,
+        }),
     // Where the pictures on screen were taken from, for the view panel beside them.
     onShown: (viewpoint) =>
         viewPanels.simulation?.setViewpoint(
@@ -663,31 +700,69 @@ const selection = new Selection();
  */
 const labels = new Labels();
 
-/** The file types the 2D tab offers: PartCAD's own pictures. */
-const PICTURES: Choice[] = [
-    { value: 'png', label: 'PNG' },
-    { value: 'jpeg', label: 'JPEG' },
-    { value: 'svg', label: 'SVG' },
-];
-
-/** What a drawing is best looked at as, when the drawing package offers it. */
-const PREFERRED_DRAFT_FORMATS = ['svg', 'png'];
-
+/**
+ * What each render tab shows, and who draws it - one thing each, not a choice:
+ * which file type and which package a file is written as is chosen where it is
+ * saved, in "Save to ..." (docs/design/export-and-render.md, 10.1).
+ *
+ * The 2D tab shows PartCAD's own projection, as a PNG; Draft shows PartCAD's own
+ * drawing, '//builtin/draft', as an SVG - the sheet it draws in every type it writes.
+ */
 const renderViews: Partial<Record<TabId, RenderView>> = {
     // eslint-disable-next-line @typescript-eslint/naming-convention
     '2d': new RenderView(panes['2d'], {
-        formats: PICTURES,
+        format: 'png',
         labels,
+        floatingSave: true,
         onChange: () => renderTab('2d'),
-        onSave: () => saveRendered('2d'),
+        onSave: () => saveFromTab('2d'),
     }),
     draft: new RenderView(panes.draft, {
-        plugins: DRAFT_PLUGINS,
+        format: 'svg',
+        plugin: '//builtin/draft',
         onChange: () => renderTab('draft'),
-        onPlugin: () => startDraft(),
-        onSave: () => saveRendered('draft'),
+        onSave: () => saveFromTab('draft'),
     }),
 };
+
+/**
+ * What each render tab's picture on screen was asked with besides its type:
+ * the viewpoint, the section, the links, the overlays and the callouts - what a
+ * render saved from the tab is asked with too, so that the file is the picture.
+ */
+const renderShown: Partial<Record<TabId, Record<string, unknown>>> = {};
+
+/** Said for a tab whose Save is pressed with nothing on it yet. */
+const NOTHING_ON_SCREEN = 'Nothing to save yet: there is no picture on screen.';
+
+/** "Save to ..." from a render tab: the picture it shows, to a type and a place the user chooses. */
+function saveFromTab(tab: TabId): void {
+    const extras = renderShown[tab];
+    const ready = extras !== undefined && renderViews[tab]?.saveable === true;
+    saveTo({ tab, shown: ready ? extras : undefined, nothingYet: ready ? undefined : NOTHING_ON_SCREEN });
+}
+
+/**
+ * "Save to ..." from the 3D view: the object as it is looked at - from where, and
+ * cut to what. Nothing to save until there is an object on screen.
+ */
+function saveFrom3d(): void {
+    if (shown === undefined || scene === undefined) {
+        saveTo({ tab: '3d', nothingYet: 'Nothing to save yet: there is no object on screen.' });
+        return;
+    }
+    const viewpoint = scene.viewpoint();
+    const filter = objectTree.filter();
+    saveTo({
+        tab: '3d',
+        shown: {
+            viewportOrigin: viewpoint?.origin,
+            viewportUp: viewpoint?.up,
+            section: sectionRequest(designSection) ?? undefined,
+            filter: filterIsEmpty(filter) ? undefined : filter,
+        },
+    });
+}
 
 /**
  * The control pane of each render tab: what the object is made of, as boxes.
@@ -775,18 +850,6 @@ function settleRender(open: TabId): void {
         }
     }, SELECTION_SETTLE_MS);
 }
-
-/**
- * The file types each drawing package renders to, once it has been asked.
- *
- * Kept across shows: it is what the package declares, not anything about the
- * object on screen, and asking means loading the package - from the network,
- * the first time.
- */
-const draftFormats = new Map<string, RenderFormat[]>();
-
-/** The 'fetchFormats' the Draft tab is waiting for. */
-let awaitingFormats: number | undefined;
 
 // What the 3D view is showing, as a tree of items to switch on and off. It lives
 // beside the canvas rather than over it, with the Metadata and Animate boxes and
@@ -2153,6 +2216,7 @@ function placeStage(tab: '3d' | 'cam'): void {
     if (stage.parentElement !== pane) {
         pane.insertBefore(stage, viewPanels[tab]?.element ?? null);
     }
+    save3d.hidden = tab !== '3d';
     // The panel beside it is what the view does now: its projection, its
     // fitting and its opacity, which the other tab's may have left otherwise.
     // Not whether it turns, which the two boxes say together ('turn').
@@ -3365,10 +3429,8 @@ function renderTab(tab: TabId): void {
         return;
     }
     requested.add(tab);
+    delete renderShown[tab];
     const format = view.format;
-    if (format === undefined) {
-        return;
-    }
     // What the boxes beside the drawing ask for: which links to keep, and - on
     // the 2D tab, whose rows include the ports and the interfaces - which of
     // those to draw on top of the projection.
@@ -3394,9 +3456,7 @@ function renderTab(tab: TabId): void {
     // and only once it has been moved, so that a package's own viewpoint is
     // what a picture starts out with - and what to cut the object to first.
     const viewpoint = tab === '2d' ? viewpoint2d : undefined;
-    request(tab, {
-        format,
-        plugin: tab === 'draft' ? view.plugin : undefined,
+    const extras = {
         // A sketch is flat: its drawing is one view of its plane, face on,
         // rather than the three planes and the perspective of a solid.
         singleView: tab === 'draft' && shown.kind === 'sketch' ? SKETCH_DRAFT_VIEW : undefined,
@@ -3413,68 +3473,13 @@ function renderTab(tab: TabId): void {
         ports: overlay !== undefined && overlay.select.length > 0 ? overlay.select : undefined,
         // The callout boxes under the tree, on the tab that has them.
         ...(tab === '2d' ? renderOptions(labels.current) : {}),
-    });
+    };
+    renderShown[tab] = extras;
+    request(tab, { format, plugin: view.plugin, ...extras });
 }
 
 /** The one view a sketch's drawing is laid out with: the plane it is drawn in, face on. */
 const SKETCH_DRAFT_VIEW = 'top';
-
-/**
- * Start the Draft tab: learn what the chosen package draws, then draw.
- *
- * What a drawing package offers is whatever its 'render:' section declares, so
- * the list is asked for rather than written here - once per package.
- */
-function startDraft(): void {
-    const view = renderViews.draft;
-    const plugin = view?.plugin;
-    if (view === undefined || plugin === undefined) {
-        return;
-    }
-    requested.add('draft');
-    awaiting.delete('draft');
-    const known = draftFormats.get(plugin);
-    if (known !== undefined) {
-        view.setFormats(choicesOf(known), PREFERRED_DRAFT_FORMATS);
-        renderTab('draft');
-        return;
-    }
-    view.setFormats([]);
-    view.setBusy(working(`Asking ${plugin} what it can draw…`));
-    lastToken += 1;
-    awaitingFormats = lastToken;
-    fetchFormats({ type: 'fetchFormats', token: lastToken, plugin });
-}
-
-function onFormats(message: FormatsMessage): void {
-    if (message.token !== awaitingFormats) {
-        return;
-    }
-    awaitingFormats = undefined;
-    const view = renderViews.draft;
-    if (view === undefined || view.plugin !== message.plugin) {
-        return;
-    }
-    if (message.error !== undefined || message.formats === undefined) {
-        view.showError(message.error ?? `${message.plugin} said nothing about what it can draw.`);
-        return;
-    }
-    if (message.formats.length === 0) {
-        view.showError(`${message.plugin} does not draw anything: its 'render:' section is empty.`);
-        return;
-    }
-    draftFormats.set(message.plugin, message.formats);
-    view.setFormats(choicesOf(message.formats), PREFERRED_DRAFT_FORMATS);
-    renderTab('draft');
-}
-
-function choicesOf(formats: RenderFormat[]): Choice[] {
-    return formats.map((format) => ({
-        value: format.name,
-        label: format.name.toUpperCase(),
-        title: format.desc ?? undefined,
-    }));
-}
 
 /** The panel's strip opened a group: open whichever of its tabs it is on. */
 function onTabSelected(tab: TabId): void {
@@ -3571,10 +3576,6 @@ function onLeafSelected(tab: TabId): void {
     }
     if (isQualTestTab(tab)) {
         listTests(tab);
-        return;
-    }
-    if (tab === 'draft') {
-        startDraft();
         return;
     }
     if (tab === 'build') {
@@ -4213,8 +4214,6 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         show(message);
     } else if (message.type === 'tabData') {
         onTabData(message.tab, message.token, message.data, message.error);
-    } else if (message.type === 'formats') {
-        onFormats(message);
     } else if (message.type === 'details') {
         onDetails(message);
     } else if (message.type === 'spaceMouseState') {

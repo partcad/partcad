@@ -28,6 +28,7 @@ import {
     stoppedMessage,
 } from './editingBanner';
 import { pathKey } from './common/paths';
+import { SaveTarget, saveTo } from './common/saveTo';
 import {
     PartcadItem,
     PartConfig,
@@ -139,16 +140,7 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
 
         vscode.commands.registerCommand('partcad.inspectSource', (item) => this.inspectSource(item));
 
-        vscode.commands.registerCommand(`partcad.exportToSVG`, (item) => this.exportToSVG(item));
-        vscode.commands.registerCommand(`partcad.exportToPNG`, (item) => this.exportToPNG(item));
-        vscode.commands.registerCommand(`partcad.exportToJPEG`, (item) => this.exportToJPEG(item));
-        vscode.commands.registerCommand(`partcad.exportToSTEP`, (item) => this.exportToSTEP(item));
-        vscode.commands.registerCommand(`partcad.exportToSTL`, (item) => this.exportToSTL(item));
-        vscode.commands.registerCommand(`partcad.exportTo3MF`, (item) => this.exportTo3MF(item));
-        vscode.commands.registerCommand(`partcad.exportToThreeJS`, (item) => this.exportToThreeJS(item));
-        vscode.commands.registerCommand(`partcad.exportToOBJ`, (item) => this.exportToOBJ(item));
-        vscode.commands.registerCommand(`partcad.exportToIGES`, (item) => this.exportToIGES(item));
-        vscode.commands.registerCommand(`partcad.exportToGLTF`, (item) => this.exportToGLTF(item));
+        vscode.commands.registerCommand(`partcad.exportItem`, (item) => this.exportItem(item));
 
         // One command per application rather than one that asks which: a context
         // menu is where the user says what they want, and a picker on top of a
@@ -1001,159 +993,19 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
         this._onDidChangeTreeData.fire(undefined);
     }
 
-    public async exportToSVG(item: PartcadItem) {
-        await this.doExportItem('svg', 'SVG files', 'svg', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async exportToPNG(item: PartcadItem) {
-        await this.doExportItem('png', 'PNG files', 'png', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async exportToJPEG(item: PartcadItem) {
-        await this.doExportItem('jpeg', 'JPEG files', 'jpg', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async exportToSTEP(item: PartcadItem) {
-        await this.doExportItem('step', 'STEP files', 'step', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async exportToSTL(item: PartcadItem) {
-        await this.doExportItem('stl', 'STL files', 'stl', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async exportTo3MF(item: PartcadItem) {
-        await this.doExportItem('3mf', '3MF files', '3mf', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async exportToThreeJS(item: PartcadItem) {
-        await this.doExportItem('threejs', 'ThreeJS files', 'json', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async exportToOBJ(item: PartcadItem) {
-        await this.doExportItem('obj', 'OBJ files', 'obj', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async exportToIGES(item: PartcadItem) {
-        await this.doExportItem('iges', 'IGES files', 'iges', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async exportToGLTF(item: PartcadItem) {
-        await this.doExportItem('gltf', 'glTF files', 'json', item);
-        await vscode.commands.executeCommand('partcad.getStats');
-    }
-
-    public async doExportItem(exportType: string, displayString: string, fileExt: string, item: PartcadItem) {
-        const itemType = item.itemType;
-        const itemPkg = item.pkg;
-        const itemName = item.name;
-        const params = item.params;
-
-        // What the daemon does meanwhile is its Export process, which the activity
-        // model shows - a banner of the Digital Thread, or with that off screen a
-        // notification ('common/activity.ts') - and nothing here says it again.
-        await (() => {
-            const process = new Promise((resolve, reject) => {
-                if (this._exportResolve) {
-                    this._exportResolve(undefined);
-                }
-                this._exportResolve = resolve;
-
-                // TODO(clairbee): use the package path, instead of the workspace root
-
-                let uri = undefined;
-                if (item.dir) {
-                    uri = vscode.Uri.file(item.dir);
-                }
-
-                let filters: { [name: string]: string[] } = {};
-                filters[displayString] = [fileExt];
-                vscode.window
-                    .showSaveDialog({
-                        title: 'Select the output filename',
-                        filters: filters,
-                        defaultUri: uri,
-                    })
-                    .then(
-                        (uri: vscode.Uri | undefined) => {
-                            if (!uri) {
-                                // Do NOT wait for an outside call of this._showResolve()
-                                reject();
-
-                                return new Promise((_resolve, reject) => {
-                                    reject();
-                                });
-                            }
-
-                            const path = uri.fsPath;
-                            if (itemType === ITEM_TYPE_PART) {
-                                return vscode.commands.executeCommand(
-                                    'partcad.exportPart',
-                                    exportType,
-                                    path,
-                                    itemPkg,
-                                    itemName,
-                                    params,
-                                );
-                            } else if (itemType === ITEM_TYPE_ASSEMBLY) {
-                                return vscode.commands.executeCommand(
-                                    'partcad.exportAssembly',
-                                    exportType,
-                                    path,
-                                    itemPkg,
-                                    itemName,
-                                    params,
-                                );
-                            } else if (itemType === ITEM_TYPE_SCENE) {
-                                return vscode.commands.executeCommand(
-                                    'partcad.exportScene',
-                                    exportType,
-                                    path,
-                                    itemPkg,
-                                    itemName,
-                                    params,
-                                );
-                            } else {
-                                // Do NOT wait for an outside call of this._showResolve()
-                                reject();
-
-                                return new Promise((_resolve, reject) => {
-                                    reject();
-                                });
-                            }
-                        },
-                        () => {},
-                    )
-                    .then(
-                        () => {
-                            // Wait for an outside call of this._showResolve()
-                        },
-                        () => {
-                            reject();
-                        },
-                    );
-            });
-
-            return process;
-        })();
-    }
-
-    private _exportResolve?: (value: any) => void;
-
     /**
-     * exportDone is called when lsp_server tells the extension that the show command is complete
+     * The Explorer's "Export" menu: "Save to ...", the dialog the Digital Thread's
+     * tabs save through ('common/saveTo.ts'), for the object on the row - every
+     * file type the context can write for it, or one typed as '-t' takes it.
      */
-    public exportDone() {
-        if (this._exportResolve) {
-            this._exportResolve(undefined);
-        }
+    public async exportItem(item: PartcadItem) {
+        await saveTo(this.saveTarget(item));
+        await vscode.commands.executeCommand('partcad.getStats');
+    }
+
+    /** What a row's object is, as "Save to ..." asks for it. */
+    public saveTarget(item: PartcadItem): SaveTarget {
+        const params = item.params !== undefined && Object.keys(item.params).length > 0 ? item.params : undefined;
+        return { subject: 'design', package: item.pkg, object: item.name, kind: item.itemType, params };
     }
 }

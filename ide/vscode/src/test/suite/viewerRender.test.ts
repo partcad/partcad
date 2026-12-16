@@ -3,21 +3,22 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Design tab's 2D and Draft panes: what they offer to render to, and when
-// there is something to save.
+// The Design tab's 2D and Draft panes: what they show, and when there is
+// something to save.
 //
 // The pane runs in the webview and this suite in the extension host, which has
 // no DOM, so it is given the handful of things 'dom.ts' and the pane ask of an
-// element - a <select> among them, which answers 'value' the way a browser's
-// does. The picture itself is not drawn here ('image.ts' pans and zooms it, and
-// is a browser's business); what is pinned is which file type a pane is on after
-// its list changes under it, and that Save is offered exactly while there is a
-// file to save.
+// element. The picture itself is not drawn here ('image.ts' pans and zooms it,
+// and is a browser's business); what is pinned is that a pane shows one thing,
+// with no list of file types and no "Drawn by" (docs/design/export-and-render.md,
+// 10.1: which type and which package a file is written as is chosen in "Save to
+// ..."), where its Save is, and that Save is offered exactly while there is a
+// picture to save - and says why not otherwise.
 //
 
 import * as assert from 'assert';
 
-import { DRAFT_PLUGINS, RenderData } from '../../webview/messages';
+import { RenderData } from '../../webview/messages';
 import { RenderView } from '../../webview/render';
 
 class FakeElement {
@@ -105,41 +106,29 @@ class FakeElement {
 
 interface Calls {
     change: number;
-    plugins: string[];
     save: number;
 }
 
-function pane(options: { plugins?: string[]; formats?: { value: string; label: string }[] }): {
+function pane(options: { format: string; plugin?: string; floatingSave?: boolean }): {
     root: FakeElement;
     view: RenderView;
     calls: Calls;
 } {
     const root = new FakeElement('div');
-    const calls: Calls = { change: 0, plugins: [], save: 0 };
+    const calls: Calls = { change: 0, save: 0 };
     const view = new RenderView(root as unknown as HTMLElement, {
         ...options,
         onChange: () => (calls.change += 1),
-        onPlugin: (plugin) => calls.plugins.push(plugin),
         onSave: () => (calls.save += 1),
     });
     return { root, view, calls };
 }
 
-const PICTURES = [
-    { value: 'png', label: 'PNG' },
-    { value: 'jpeg', label: 'JPEG' },
-    { value: 'svg', label: 'SVG' },
-];
+/** The 2D tab, as 'viewer.ts' makes it. */
+const PROJECTION = { format: 'png', floatingSave: true };
 
-const DRAWINGS = [
-    { value: 'pdf', label: 'PDF' },
-    { value: 'svg', label: 'SVG' },
-    { value: 'dxf', label: 'DXF' },
-];
-
-function formatSelect(root: FakeElement): FakeElement {
-    return root.find('render-select').filter((select) => !select.className.includes('render-plugin'))[0];
-}
+/** The Draft tab, as 'viewer.ts' makes it. */
+const DRAWING = { format: 'svg', plugin: '//builtin/draft' };
 
 function saveButton(root: FakeElement): FakeElement {
     return root.find('render-save')[0];
@@ -166,123 +155,73 @@ suite('The 2D and Draft tabs', () => {
         delete (globalThis as unknown as { document?: unknown }).document;
     });
 
-    test('the 2D tab starts on the first picture format, and a change of it renders again', () => {
-        const { root, view, calls } = pane({ formats: PICTURES });
+    test('the 2D tab shows its projection, with no list of file types, and its Save floats over the picture', () => {
+        const { root, view } = pane(PROJECTION);
         assert.strictEqual(view.format, 'png');
         assert.strictEqual(view.plugin, undefined);
 
-        const select = formatSelect(root);
-        select.value = 'svg';
-        select.fire('change');
+        // The "Format" list went with the toolbar: the type a file is written as
+        // is chosen in "Save to ...".
+        assert.deepStrictEqual(root.find('render-select'), []);
+        assert.deepStrictEqual(root.find('render-header'), []);
+        assert.doesNotMatch(root.text(), /Format/);
 
+        // Save in the top right corner of the picture, as on the 3D view.
+        const save = saveButton(root);
+        assert.ok(save.className.split(' ').includes('view-save'));
+        const main = root.find('render-main-floating');
+        assert.strictEqual(main.length, 1);
+        assert.ok(main[0].children.includes(save));
+    });
+
+    test('the Draft tab is drawn by the built-in drawing, with no "Drawn by", and its toolbar is Save alone', () => {
+        const { root, view } = pane(DRAWING);
         assert.strictEqual(view.format, 'svg');
-        assert.strictEqual(calls.change, 1);
-    });
-
-    test('a drawing starts on the format the pane can show, not on whichever is listed first', () => {
-        const { view } = pane({ plugins: ['//pub/feature/render/draftwright'] });
-        assert.strictEqual(view.format, undefined);
-
-        view.setFormats(DRAWINGS, ['svg', 'png']);
-
-        assert.strictEqual(view.format, 'svg');
-    });
-
-    test('a format the user chose is kept while the list still has it', () => {
-        const { root, view } = pane({ plugins: ['//draw'] });
-        view.setFormats(DRAWINGS, ['svg']);
-        formatSelect(root).value = 'dxf';
-
-        view.setFormats(DRAWINGS, ['svg']);
-        assert.strictEqual(view.format, 'dxf');
-
-        view.setFormats([{ value: 'pdf', label: 'PDF' }], ['svg']);
-        assert.strictEqual(view.format, 'pdf');
-    });
-
-    test('no formats is no choice', () => {
-        const { root, view } = pane({ plugins: ['//draw'] });
-        view.setFormats([]);
-
-        assert.strictEqual(view.format, undefined);
-        assert.strictEqual(formatSelect(root).disabled, true);
-    });
-
-    test('the drawing package is offered, and choosing another asks what it draws', () => {
-        const { root, view, calls } = pane({ plugins: ['//pub/feature/render/draftwright', '//other/draw'] });
-        assert.strictEqual(view.plugin, '//pub/feature/render/draftwright');
-
-        // "Drawn by" is the field the Simulation and the Analysis tabs name
-        // their packages in: filled in, with every package known offered.
-        const field = root.find('package-picker-input')[0];
-        assert.strictEqual(field.value, '//pub/feature/render/draftwright');
-        const options = root.find('package-picker-option');
-        assert.deepStrictEqual(
-            options.map((option) => option.find('package-picker-value')[0].textContent),
-            ['//pub/feature/render/draftwright', '//other/draw'],
-        );
-        options[1].fire('mousedown');
-
-        assert.deepStrictEqual(calls.plugins, ['//other/draw']);
-        assert.strictEqual(view.plugin, '//other/draw');
-    });
-
-    test('the Draft tab starts on the built-in drawing, and offers draftwright, SolidCraft and CADCraft', () => {
-        const { root, view, calls } = pane({ plugins: DRAFT_PLUGINS });
         assert.strictEqual(view.plugin, '//builtin/draft');
 
-        const options = root.find('package-picker-option');
-        assert.deepStrictEqual(
-            options.map((option) => option.find('package-picker-value')[0].textContent),
-            [
-                '//builtin/draft',
-                '//pub/feature/render/draftwright',
-                '//pub/feature/cad/solidcraft',
-                '//pub/feature/cad/cadcraft',
-            ],
-        );
-        // Choosing SolidCraft is naming its plugin package, as 'pc render -e' names it:
-        // what it draws is asked of it then ('render.formats'), not listed here.
-        options[2].fire('mousedown');
+        // "Drawn by" went: which package writes a file is chosen where it is saved.
+        assert.deepStrictEqual(root.find('package-picker-input'), []);
+        assert.deepStrictEqual(root.find('render-select'), []);
+        assert.doesNotMatch(root.text(), /Drawn by/);
 
-        assert.deepStrictEqual(calls.plugins, ['//pub/feature/cad/solidcraft']);
-        assert.strictEqual(view.plugin, '//pub/feature/cad/solidcraft');
-        assert.strictEqual(view.format, undefined);
+        // Decision 22: the toolbar is Save, and nothing else.
+        const header = root.find('render-header');
+        assert.strictEqual(header.length, 1);
+        assert.deepStrictEqual(header[0].children, [saveButton(root)]);
+        assert.strictEqual(saveButton(root).textContent, 'Save');
+        assert.ok(!saveButton(root).className.split(' ').includes('view-save'));
     });
 
-    test('any drawing package may be named, not only the ones offered', () => {
-        const { root, view, calls } = pane({ plugins: ['//pub/feature/render/draftwright'] });
+    test('Save is offered while there is a picture, and only then - and says why not', () => {
+        for (const options of [PROJECTION, DRAWING]) {
+            const { root, view, calls } = pane(options);
+            const save = saveButton(root);
+            assert.strictEqual(save.disabled, true);
+            assert.match(save.title, /^Nothing to save yet: there is no picture on screen/);
+            assert.strictEqual(view.saveable, false);
 
-        const field = root.find('package-picker-input')[0];
-        field.value = '//mine/drawings';
-        // Not taken while it is being typed: only once the field is left (or Enter pressed).
-        assert.strictEqual(view.plugin, '//pub/feature/render/draftwright');
-        field.fire('blur');
+            view.show(rendered('pdf'));
+            assert.strictEqual(save.disabled, false);
+            assert.strictEqual(view.saveable, true);
+            assert.match(save.title, /^Save to \.\.\./);
+            save.fire('click');
+            assert.strictEqual(calls.save, 1);
+            // Saving is no reason to render again.
+            assert.strictEqual(calls.change, 0);
 
-        assert.deepStrictEqual(calls.plugins, ['//mine/drawings']);
-        assert.strictEqual(view.plugin, '//mine/drawings');
-    });
+            view.setBusy('Rendering…');
+            assert.strictEqual(save.disabled, true);
+            assert.match(save.title, /^Nothing to save yet/);
 
-    test('Save is offered while there is a file, and only then', () => {
-        const { root, view, calls } = pane({ formats: PICTURES });
-        const save = saveButton(root);
-        assert.strictEqual(save.disabled, true);
-
-        view.show(rendered('pdf'));
-        assert.strictEqual(save.disabled, false);
-        save.fire('click');
-        assert.strictEqual(calls.save, 1);
-
-        view.setBusy('Rendering…');
-        assert.strictEqual(save.disabled, true);
-
-        view.show(rendered('pdf'));
-        view.showError('It did not draw.');
-        assert.strictEqual(save.disabled, true);
+            view.show(rendered('pdf'));
+            view.showError('It did not draw.');
+            assert.strictEqual(save.disabled, true);
+            assert.strictEqual(view.saveable, false);
+        }
     });
 
     test('a file the browser cannot show is still one to save, and the pane says so', () => {
-        const { root, view } = pane({ plugins: ['//draw'] });
+        const { root, view } = pane(DRAWING);
 
         view.show(rendered('dxf'));
 
@@ -294,7 +233,7 @@ suite('The 2D and Draft tabs', () => {
     test('what the drawing said beside it is shown over it, and goes with it', () => {
         // The answer 'render.inline' gives: a sheet that leaves sizes of hole
         // out says so in 'warnings', whatever the daemon's log is set to pass.
-        const { root, view } = pane({ plugins: ['//builtin/draft'] });
+        const { root, view } = pane(DRAWING);
         const notes = root.find('render-notes')[0];
         assert.strictEqual(notes.hidden, true);
 

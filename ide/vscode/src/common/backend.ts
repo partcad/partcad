@@ -156,6 +156,52 @@ export function renderInlineRequest(a: any): Record<string, unknown> {
  */
 export const LOG_MODE_PARAMS = { ansi: true, text: true, events: true };
 
+/** The command "Save to ..." asks the daemon through ('saveTo.ts'). */
+export const SAVE_REQUEST_COMMAND = 'partcad.saveRequest';
+
+/**
+ * The daemon methods "Save to ..." asks, and nothing else: 'partcad.saveRequest'
+ * refuses any other, so that the dialog's one command is no way to send the
+ * daemon whatever a caller likes.
+ */
+export const SAVE_METHODS: readonly string[] = [
+    'output.formats',
+    'design.export',
+    'design.render',
+    'cae.export',
+    'cae.render',
+    'qual.sim.export',
+    'qual.sim.render',
+];
+
+/** The keys that would name a place on the daemon's machine: never in a request of "Save to ...". */
+const DAEMON_PLACES = ['output_dir', 'path', 'output'];
+
+/**
+ * A request of "Save to ..." as 'partcad.saveRequest' sends it, or an error.
+ *
+ * One of SAVE_METHODS, and the file back as bytes, never written to a place on
+ * the daemon's machine - which may be somebody else's (docs/design/
+ * export-and-render.md, specification 20): a design's is asked 'inline', and a
+ * key naming a place is refused rather than sent.
+ */
+export function checkedSaveRequest(a: any): { method: string; params: Record<string, unknown> } {
+    const method = a?.method;
+    if (typeof method !== 'string' || !SAVE_METHODS.includes(method)) {
+        throw new Error(`"Save to ..." does not ask '${method}'.`);
+    }
+    const params: Record<string, unknown> = { ...(a?.params ?? {}) };
+    for (const key of DAEMON_PLACES) {
+        if (key in params) {
+            throw new Error(`"Save to ..." sends no '${key}': the file comes back as bytes, and is written here.`);
+        }
+    }
+    if (method === 'design.export' || method === 'design.render') {
+        params.inline = true;
+    }
+    return { method, params };
+}
+
 /**
  * The text one `?/partcad/terminal` notification carries.
  *
@@ -1029,6 +1075,12 @@ class JsonRpcBackend implements PartcadBackend {
         // 'plugin' is the package that implements the file type, as 'pc render
         // -e' names one; left out, PartCAD's own renderers draw it.
         reg('partcad.renderInline', (a) => this.send('render.inline', renderInlineRequest(a), a.cancellation));
+        // "Save to ...": the file types of what is saved, and the file, as bytes
+        // ('saveTo.ts'). One of SAVE_METHODS, and nothing written on the daemon's side.
+        reg(SAVE_REQUEST_COMMAND, (a) => {
+            const { method, params } = checkedSaveRequest(a);
+            return this.send(method, params, a.cancellation);
+        });
         reg('partcad.renderFormats', (a) => this.send('render.formats', { package: a.package }));
         // What each component of an object costs, for the 3D view's "Component
         // prices" callouts: the Buy tab's quote, shared out over the components
@@ -1062,15 +1114,9 @@ class JsonRpcBackend implements PartcadBackend {
                 a.cancellation,
             ),
         );
-        reg('partcad.exportPart', (type, path, pkg, name, params) =>
-            this.send('export.part', { type, path, package: pkg, name, params }),
-        );
-        reg('partcad.exportAssembly', (type, path, pkg, name, params) =>
-            this.send('export.assembly', { type, path, package: pkg, name, params }),
-        );
-        reg('partcad.exportScene', (type, path, pkg, name, params) =>
-            this.send('export.scene', { type, path, package: pkg, name, params }),
-        );
+        // The Explorer's "Export..." saves through "Save to ..." ('saveTo.ts', and
+        // 'partcad.saveRequest' above): the file comes back as bytes. Nothing asks
+        // 'export.part|assembly|scene' with a path on the daemon's machine any more.
         // 'pc convert part|sketch|assembly <name> -t <type>': the object written
         // out as a file of another type, and its declaration rewritten to name
         // it. What the Inspector's Type list and the Explorer's "Convert to"

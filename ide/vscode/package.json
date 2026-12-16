@@ -768,34 +768,9 @@
         "enablement": "!partcad.editingExternally"
       },
       {
-        "command": "partcad.exportToSVG",
+        "command": "partcad.exportItem",
         "category": "PartCAD",
-        "group": "Export",
-        "title": "SVG...",
-        "icon": "$(export)",
-        "enablement": "!partcad.editingExternally"
-      },
-      {
-        "command": "partcad.exportToPNG",
-        "category": "PartCAD",
-        "group": "Export",
-        "title": "PNG...",
-        "icon": "$(export)",
-        "enablement": "!partcad.editingExternally"
-      },
-      {
-        "command": "partcad.exportToJPEG",
-        "category": "PartCAD",
-        "group": "Export",
-        "title": "JPEG...",
-        "icon": "$(export)",
-        "enablement": "!partcad.editingExternally"
-      },
-      {
-        "command": "partcad.exportToSTEP",
-        "category": "PartCAD",
-        "group": "Export",
-        "title": "STEP...",
+        "title": "Export...",
         "icon": "$(export)",
         "enablement": "!partcad.editingExternally"
       },
@@ -863,54 +838,6 @@
         "command": "partcad.convertTo.assy",
         "category": "PartCAD",
         "title": "ASSY",
-        "enablement": "!partcad.editingExternally"
-      },
-      {
-        "command": "partcad.exportToSTL",
-        "category": "PartCAD",
-        "group": "Export",
-        "title": "STL...",
-        "icon": "$(export)",
-        "enablement": "!partcad.editingExternally"
-      },
-      {
-        "command": "partcad.exportTo3MF",
-        "category": "PartCAD",
-        "group": "Export",
-        "title": "3MF...",
-        "icon": "$(export)",
-        "enablement": "!partcad.editingExternally"
-      },
-      {
-        "command": "partcad.exportToThreeJS",
-        "category": "PartCAD",
-        "group": "Export",
-        "title": "ThreeJS...",
-        "icon": "$(export)",
-        "enablement": "!partcad.editingExternally"
-      },
-      {
-        "command": "partcad.exportToOBJ",
-        "category": "PartCAD",
-        "group": "Export",
-        "title": "OBJ...",
-        "icon": "$(export)",
-        "enablement": "!partcad.editingExternally"
-      },
-      {
-        "command": "partcad.exportToIGES",
-        "category": "PartCAD",
-        "group": "Export",
-        "title": "IGES...",
-        "icon": "$(export)",
-        "enablement": "!partcad.editingExternally"
-      },
-      {
-        "command": "partcad.exportToGLTF",
-        "category": "PartCAD",
-        "group": "Export",
-        "title": "glTF...",
-        "icon": "$(export)",
         "enablement": "!partcad.editingExternally"
       },
       {
@@ -992,11 +919,6 @@
         "icon": "$(compare-changes)"
       },
       {
-        "id": "partcad.submenu.export",
-        "label": "Export",
-        "icon": "$(export)"
-      },
-      {
         "id": "partcad.submenu.openWith",
         "label": "Open in",
         "icon": "$(link-external)"
@@ -1063,6 +985,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "partcad.exportItem",
+          "when": "false"
+        },
         {
           "command": "partcad.viewInDigitalThread",
           "when": "partcad.packageLoaded && resourceScheme == file && (resourceFilename == partcad.yaml || resourceExtname == .assy)"
@@ -1186,8 +1112,8 @@
           "group": "additional_commands"
         },
         {
-          "submenu": "partcad.submenu.export",
-          "when": "view == partcadExplorer && (viewItem =~ /^part(;|$)/ || viewItem =~ /^partWithAI(;|$)/ || viewItem =~ /^partWithCode(;|$)/ || viewItem =~ /^partKicad(;|$)/ || viewItem =~ /^partDrawing(;|$)/ || viewItem =~ /^assembly(;|$)/ || viewItem =~ /^assemblyWithCode(;|$)/ || viewItem =~ /^assemblyDrawing(;|$)/ || viewItem =~ /^scene(;|$)/ || viewItem =~ /^sceneWithCode(;|$)/ || viewItem =~ /^sceneWorld(;|$)/ || viewItem =~ /^sceneMjcf(;|$)/)",
+          "command": "partcad.exportItem",
+          "when": "view == partcadExplorer && (viewItem =~ /^part(;|$)/ || viewItem =~ /^partWithAI(;|$)/ || viewItem =~ /^partWithCode(;|$)/ || viewItem =~ /^partKicad(;|$)/ || viewItem =~ /^partDrawing(;|$)/ || viewItem =~ /^assembly(;|$)/ || viewItem =~ /^assemblyWithCode(;|$)/ || viewItem =~ /^assemblyDrawing(;|$)/ || viewItem =~ /^scene(;|$)/ || viewItem =~ /^sceneWithCode(;|$)/ || viewItem =~ /^sceneWorld(;|$)/ || viewItem =~ /^sceneMjcf(;|$)/ || viewItem =~ /^sketch(;|$)/ || viewItem =~ /^sketchDrawing(;|$)/ || viewItem =~ /^sketchWithCode(;|$)/ || viewItem =~ /^sketchScript(;|$)/)",
           "group": "additional_commands"
         },
         {
@@ -1316,48 +1242,6 @@
         {
           "command": "partcad.convertTo.assy",
           "when": "view == partcadExplorer && viewItem =~ /;convertTo:assy(;|$)/"
-        }
-      ],
-      "partcad.submenu.export": [
-        {
-          "command": "partcad.exportToSVG",
-          "when": "view == partcadExplorer"
-        },
-        {
-          "command": "partcad.exportToPNG",
-          "when": "view == partcadExplorer"
-        },
-        {
-          "command": "partcad.exportToJPEG",
-          "when": "view == partcadExplorer"
-        },
-        {
-          "command": "partcad.exportToSTEP",
-          "when": "view == partcadExplorer"
-        },
-        {
-          "command": "partcad.exportToSTL",
-          "when": "view == partcadExplorer"
-        },
-        {
-          "command": "partcad.exportTo3MF",
-          "when": "view == partcadExplorer"
-        },
-        {
-          "command": "partcad.exportToThreeJS",
-          "when": "view == partcadExplorer"
-        },
-        {
-          "command": "partcad.exportToOBJ",
-          "when": "view == partcadExplorer"
-        },
-        {
-          "command": "partcad.exportToIGES",
-          "when": "view == partcadExplorer"
-        },
-        {
-          "command": "partcad.exportToGLTF",
-          "when": "view == partcadExplorer"
         }
       ],
       "partcad.submenu.openWith": [

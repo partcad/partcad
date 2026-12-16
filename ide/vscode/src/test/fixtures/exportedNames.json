@@ -1,0 +1,304 @@
+{
+  "problem": [
+    {
+      "name": "bracket.fea.loaded.inp",
+      "onePart": true,
+      "problem": null
+    },
+    {
+      "name": "case/system/controlDict",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "case/system/controlDict",
+      "onePart": true,
+      "problem": "it holds a '/'"
+    },
+    {
+      "name": "",
+      "onePart": false,
+      "problem": "it is empty"
+    },
+    {
+      "name": "/etc/passwd",
+      "onePart": false,
+      "problem": "it is absolute"
+    },
+    {
+      "name": "a/../b",
+      "onePart": false,
+      "problem": "it has a '..' part"
+    },
+    {
+      "name": "a//b",
+      "onePart": false,
+      "problem": "it has an empty part"
+    },
+    {
+      "name": "./a",
+      "onePart": false,
+      "problem": "it has a '.' part"
+    },
+    {
+      "name": "a/",
+      "onePart": false,
+      "problem": "it has an empty part"
+    },
+    {
+      "name": "a\\b",
+      "onePart": false,
+      "problem": "it holds a '\\'"
+    },
+    {
+      "name": "a:b",
+      "onePart": false,
+      "problem": "it holds a ':'"
+    },
+    {
+      "name": "x<y",
+      "onePart": false,
+      "problem": "it holds a '<'"
+    },
+    {
+      "name": "x>y",
+      "onePart": false,
+      "problem": "it holds a '>'"
+    },
+    {
+      "name": "x\"y",
+      "onePart": false,
+      "problem": "it holds a '\"'"
+    },
+    {
+      "name": "x|y",
+      "onePart": false,
+      "problem": "it holds a '|'"
+    },
+    {
+      "name": "x?y",
+      "onePart": false,
+      "problem": "it holds a '?'"
+    },
+    {
+      "name": "x*y",
+      "onePart": false,
+      "problem": "it holds a '*'"
+    },
+    {
+      "name": "line\nbreak",
+      "onePart": false,
+      "problem": "it holds the control character U+000A"
+    },
+    {
+      "name": "tab\there",
+      "onePart": false,
+      "problem": "it holds the control character U+0009"
+    },
+    {
+      "name": "rtl\u202eexe",
+      "onePart": false,
+      "problem": "it holds the control character U+202E"
+    },
+    {
+      "name": "a\u2028b",
+      "onePart": false,
+      "problem": "it holds the control character U+2028"
+    },
+    {
+      "name": "zero\u200bwidth",
+      "onePart": false,
+      "problem": "it holds the control character U+200B"
+    },
+    {
+      "name": "trailing.",
+      "onePart": false,
+      "problem": "a part of it ends in '.'"
+    },
+    {
+      "name": "trailing ",
+      "onePart": false,
+      "problem": "a part of it ends in ' '"
+    },
+    {
+      "name": "dir./file",
+      "onePart": false,
+      "problem": "a part of it ends in '.'"
+    },
+    {
+      "name": "nul.inp",
+      "onePart": false,
+      "problem": "'nul.inp' is a device on Windows"
+    },
+    {
+      "name": "NUL .inp",
+      "onePart": false,
+      "problem": "'NUL .inp' is a device on Windows"
+    },
+    {
+      "name": "con",
+      "onePart": false,
+      "problem": "'con' is a device on Windows"
+    },
+    {
+      "name": "CONIN$",
+      "onePart": false,
+      "problem": "'CONIN$' is a device on Windows"
+    },
+    {
+      "name": "COM\u00b9.txt",
+      "onePart": false,
+      "problem": "'COM\u00b9.txt' is a device on Windows"
+    },
+    {
+      "name": "lpt9",
+      "onePart": false,
+      "problem": "'lpt9' is a device on Windows"
+    },
+    {
+      "name": "com10",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "console",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "onePart": false,
+      "problem": "a part of it is longer than the 255 bytes a file's name may be"
+    },
+    {
+      "name": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9a",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+      "onePart": false,
+      "problem": "a part of it is longer than the 255 bytes a file's name may be"
+    },
+    {
+      "name": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00abc",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": 123,
+      "onePart": false,
+      "problem": "it is not text"
+    },
+    {
+      "name": null,
+      "onePart": false,
+      "problem": "it is not text"
+    },
+    {
+      "name": "sp ace.inp",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": "..hidden",
+      "onePart": false,
+      "problem": null
+    },
+    {
+      "name": ".hidden",
+      "onePart": true,
+      "problem": null
+    },
+    {
+      "name": "caf\u00e9.vtu",
+      "onePart": true,
+      "problem": null
+    },
+    {
+      "name": "C:/x",
+      "onePart": false,
+      "refused": true
+    },
+    {
+      "name": "C:x",
+      "onePart": false,
+      "refused": true
+    },
+    {
+      "name": "\\\\server\\share",
+      "onePart": false,
+      "refused": true
+    }
+  ],
+  "single": [
+    {
+      "stem": "bracket.fea.loaded",
+      "kind": "inp",
+      "name": "job.inp",
+      "written": "bracket.fea.loaded.inp"
+    },
+    {
+      "stem": "s",
+      "kind": "x",
+      "name": "job.inp",
+      "written": "s.x.inp"
+    },
+    {
+      "stem": "s",
+      "kind": "vtu",
+      "name": ".hidden",
+      "written": "s.vtu"
+    },
+    {
+      "stem": "s",
+      "kind": "k",
+      "name": "a.b.c",
+      "written": "s.k.c"
+    },
+    {
+      "stem": "s",
+      "kind": "k",
+      "name": "noext",
+      "written": "s.k"
+    },
+    {
+      "stem": "s",
+      "kind": "gz",
+      "name": "x.tar.gz",
+      "written": "s.gz"
+    },
+    {
+      "stem": "s",
+      "kind": "k",
+      "name": "..x.y",
+      "written": "s.k.y"
+    },
+    {
+      "stem": "s",
+      "kind": "frd",
+      "name": "job.frd",
+      "written": "s.frd"
+    },
+    {
+      "stem": "s",
+      "kind": "png",
+      "name": "frame.0001.png",
+      "written": "s.png"
+    }
+  ],
+  "whole": [
+    {
+      "stem": "s",
+      "kind": "case",
+      "name": "system/controlDict",
+      "written": "s.case/system/controlDict"
+    },
+    {
+      "stem": "bracket.cfd.flow",
+      "kind": "case",
+      "name": "0/U",
+      "written": "bracket.cfd.flow.case/0/U"
+    }
+  ]
+}

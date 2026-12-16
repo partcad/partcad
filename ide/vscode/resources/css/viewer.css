@@ -277,6 +277,30 @@ body {
     cursor: default;
 }
 
+/*
+ * "Save to ..." floating in the top right corner of a view with no toolbar of
+ * its own (docs/design/export-and-render.md, 10.1): the 3D view's, over its
+ * canvas, and the 2D tab's, over its picture - clear of the CMF chip and a
+ * finding's card at the top left, and of the software-drawing notice at the
+ * bottom right.
+ */
+.render-main-floating {
+    position: relative;
+}
+
+.view-save {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: 2;
+    margin-left: 0;
+    box-shadow: 0 1px 4px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+}
+
+.view-save[hidden] {
+    display: none;
+}
+
 .render-body {
     position: relative;
     flex: 1 1 auto;

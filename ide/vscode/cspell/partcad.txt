@@ -4,6 +4,7 @@ abstract
 acceleration
 across
 additive
+after
 alias
 aliases
 allow
@@ -14,6 +15,7 @@ anchored
 and
 angle
 angstrom
+append
 apps
 area
 args
@@ -21,6 +23,7 @@ array
 assemblies
 assembly
 assy
+at
 attachments
 au
 auto
@@ -28,6 +31,7 @@ axis
 background
 ball
 basic
+before
 binaries
 binary
 bool
@@ -40,6 +44,8 @@ cache
 cadquery
 cae
 cam
+camera
+canvas
 case
 catalogs
 catpart
@@ -61,6 +67,7 @@ command
 comment
 comments
 companions
+component
 compound
 conductivity
 connect
@@ -74,6 +81,7 @@ conventional
 conventions
 count
 cover
+credit
 cuboid
 currency
 cut
@@ -84,9 +92,11 @@ cylindrical
 dam
 damper
 damping
+data
 date
 default
 defects
+deformation
 dem
 density
 dependencies
@@ -98,6 +108,7 @@ dimensions
 dir
 direction
 directional
+directory
 displacement
 display
 distance
@@ -109,6 +120,7 @@ drawing
 drill
 dropped
 duplicates
+duration
 dxf
 dynamic
 edges
@@ -152,6 +164,7 @@ features
 feed
 feedback
 fff
+field
 filament
 file
 filter
@@ -169,6 +182,7 @@ formal
 format
 formats
 forming
+fps
 fraction
 freecad
 friction
@@ -217,6 +231,7 @@ interfaces
 interference
 interferes
 interior
+internals
 intro
 ior
 ipt
@@ -232,6 +247,7 @@ jerk
 jinja
 joint
 jpeg
+keeps
 kerf
 kicad
 kind
@@ -242,6 +258,7 @@ layer
 layers
 ldraw
 lead
+legend
 length
 lighting
 lights
@@ -281,12 +298,15 @@ mm
 model
 modulus
 mold
+moment
 motion
 move
 mu
 multi
 multiplier
 name
+names
+nickname
 nm
 node
 noun
@@ -310,6 +330,7 @@ other
 outlet
 output
 overhang
+overlays
 own
 package
 packages
@@ -343,11 +364,14 @@ poissons
 polygonal
 port
 ports
+poses
 position
 power
 precision
 prefix
+preset
 price
+prices
 print
 printability
 prismatic
@@ -383,6 +407,7 @@ reproducible
 require
 requirements
 restitution
+result
 revision
 revolute
 root
@@ -436,6 +461,7 @@ strength
 strict
 string
 studio
+style
 subfolder
 subsampling
 subtractive
@@ -474,6 +500,7 @@ unitless
 units
 universal
 unless
+up
 upper
 urdf
 url
@@ -483,10 +510,13 @@ usd
 use
 validation
 value
+values
 velocity
 vendor
 version
 via
+video
+viewport
 viscosity
 visibility
 visual

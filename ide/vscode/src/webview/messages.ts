@@ -228,35 +228,6 @@ export function isRenderTab(tab: TabId): boolean {
 }
 
 /**
- * Where the Draft tab's drawings can come from: the drawing PartCAD ships with,
- * which the tab starts on, and the drawing packages registered in the public
- * index.
- *
- * Each is a package whose 'render:' section implements drawing file types, used
- * the way 'pc render -e' uses one (see 'examples/feature_render_custom'), and
- * which file types it offers is asked of it rather than listed here:
- *
- * - '//builtin/draft': PartCAD's own dimensioned drawing sheet, of a part, an
- *   assembly or a sketch, as SVG, PDF, PNG and DXF - in every installation,
- *   with nothing to install or download first;
- * - draftwright, '//pub/feature/render/draftwright': dimensioned drawings,
- *   as PDF, SVG and DXF;
- * - SolidCraft, '//pub/feature/cad/solidcraft': its plugin package, whose
- *   'render:' section draws standard views on an ISO sheet with SolidCraft's
- *   own drawing workspace, as SVG, PDF, DXF and PNG;
- * - CADCraft, '//pub/feature/cad/cadcraft': its plugin package, whose PDF, SVG
- *   and PNG are a sheet CADCraft drafts -- the views PartCAD projects,
- *   dimensioned, in an ISO layout with a title block -- beside the single
- *   projection its DWG and DXF are unless they say 'sheet: true'.
- */
-export const DRAFT_PLUGINS = [
-    '//builtin/draft',
-    '//pub/feature/render/draftwright',
-    '//pub/feature/cad/solidcraft',
-    '//pub/feature/cad/cadcraft',
-];
-
-/**
  * The simulation plugins the Simulation tab offers, as '<package>:<name>': the two
  * registered at '//pub/feature/simulate', until there are more. The one a
  * simulation names in its 'simulation:' is the one selected; see 'simulation.ts'.
@@ -680,15 +651,6 @@ export interface UpdateConfigMessage {
     };
 }
 
-/** The answer to one 'fetchFormats': the file types a package renders to. */
-export interface FormatsMessage {
-    type: 'formats';
-    token: number;
-    plugin: string;
-    formats?: RenderFormat[];
-    error?: string;
-}
-
 /** The answer to one 'fetchDetails': what the Build vs Buy table shows of each line beside its name. */
 export interface DetailsMessage {
     type: 'details';
@@ -817,7 +779,6 @@ export type HostMessage =
     | ShowMessage
     | ClearMessage
     | TabDataMessage
-    | FormatsMessage
     | DetailsMessage
     | SpaceMouseStateMessage
     | SpaceMouseEventMessage
@@ -1291,13 +1252,6 @@ export interface SaveChoicesMessage {
     choices: Choices;
 }
 
-/** Renderer to host: which file types a package renders to, for the Draft tab. */
-export interface FetchFormatsMessage {
-    type: 'fetchFormats';
-    token: number;
-    plugin: string;
-}
-
 /**
  * Renderer to host: the 'fetchTab' last sent for this tab will not be read, so
  * stop it rather than let the daemon - which serves one request at a time - run
@@ -1331,6 +1285,32 @@ export interface VideoFullscreenMessage {
 export interface SaveMessage {
     type: 'save';
     tab: TabId;
+}
+
+/**
+ * "Save to ..." on a tab (docs/design/export-and-render.md, 10.1): the host asks
+ * the daemon for the file types of what the tab shows, and for the file chosen,
+ * and asks the user where it goes. Only what the tab shows travels: the object
+ * is the one the host showed.
+ */
+export interface SaveToMessage {
+    type: 'saveTo';
+    tab: TabId;
+    /**
+     * What the tab shows, for a render to be the picture on screen: the same
+     * fields the tab sends to draw it ('FetchTabMessage': viewport, section,
+     * filter, overlays, callouts, single view), or for a record its field,
+     * range and moment as the record methods read them.
+     */
+    shown?: Record<string, unknown>;
+    /** Which analysis, on a tab that runs several (the FEA tab); the tab's own otherwise. */
+    analysis?: string;
+    /** An analysis's or a simulation's scenario, and who runs it, as the tab's run asked. */
+    scenario?: string;
+    implementation?: string;
+    plugin?: string;
+    /** Said instead, where the tab has nothing to save yet: it has not run. */
+    nothingYet?: string;
 }
 
 //
@@ -1630,13 +1610,6 @@ export interface CaeRunData {
     total: number;
     failed: number;
     ok: boolean;
-}
-
-/** One file type a package renders to, as 'render.formats' lists it. */
-export interface RenderFormat {
-    name: string;
-    desc?: string | null;
-    extension?: string | null;
 }
 
 /**
