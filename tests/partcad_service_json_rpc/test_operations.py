@@ -5379,6 +5379,21 @@ def test_render_inline_finds_a_file_written_under_a_directory():
     assert result["filename"] == "b.svg"
 
 
+def test_render_inline_draws_what_a_package_s_type_excludes_from_a_run():
+    """Review M1, finding 5: the 2D tab refused a sketch of a package whose 'svg' excludes sketches; devel drew it.
+
+    A type's 'exclude' says which objects a run over the package writes; a tab
+    shows the object it is asked to show."""
+    session = _inline_session()
+    session.partcad_ctx.projects["//"].excluded = {("part", "png")}
+    part = FakeRenderable("cube", filename="cube.png", content=b"\x89PNG")
+    session.partcad_ctx.shapes[("part", "//:cube")] = part
+
+    result = operations.render_inline(session, {"package": "//", "object": "cube", "kind": "part", "format": "png"})
+
+    assert result["content"] == b"\x89PNG" and part.render_calls == [("png", None)]
+
+
 def test_render_inline_answers_with_what_the_drawing_said():
     """A sheet's 'N more sizes of hole' reaches the client in the answer, whatever its daemon's log passes on."""
     session = _inline_session(builtin=(), projects={"//draw": {"render": {"svg": {"path": "draw.py"}}}})

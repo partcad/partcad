@@ -493,14 +493,20 @@ def _write_dxf(document, sheet, path):
     header["$EXTMAX"] = (sheet.width, sheet.height, 0.0)
     header["$LIMMIN"] = (0.0, 0.0)
     header["$LIMMAX"] = (sheet.width, sheet.height)
+    # The layers that hold something, as the SVG has a group for each and no
+    # other: an exported sheet, which draws no credit, has no "Credit" layer
+    # left empty in its table (review M8).
+    used = [layer for layer in LAYERS if any(name == layer for name, _item, _group in sheet.items)]
     for layer, (name, description, pattern) in LINETYPES.items():
-        document.linetypes.add(name, pattern=pattern, description=description)
-    for layer in LAYERS:
+        if layer in used:
+            document.linetypes.add(name, pattern=pattern, description=description)
+    for layer in used:
         attributes = {"color": 7, "lineweight": line_weights.dxf_weight(WIDTHS[layer])}
         if layer in LINETYPES:
             attributes["linetype"] = LINETYPES[layer][0]
         document.layers.add(layer, **attributes)
-    document.layers.get(CREDIT).rgb = tuple(int(sheet.credit_color[i : i + 2], 16) for i in (1, 3, 5))
+    if CREDIT in used:
+        document.layers.get(CREDIT).rgb = tuple(int(sheet.credit_color[i : i + 2], 16) for i in (1, 3, 5))
     space = document.modelspace()
     # Saved, the header's extents and limits are the model space's own, which
     # nobody had set: '$EXTMIN' and '$EXTMAX' came out as 1e+20 and -1e+20.

@@ -84,10 +84,15 @@ and the angle its views are laid out in are parameters of its file types
 ``company``, ``material``, ``page``, ``orientation``, ``scale``, ``angle``), set
 under a file type of a package's own ``render:`` section that names the drawing
 (see :doc:`/config_output`). The material is the object's own ``material:``
-unless one is given. A package's ``prefix``, ``exclude``, ``reproducible`` and
-the rest under its own ``svg:`` (or ``pdf:``, ``png:``, ``dxf:``) are said of
-its own projection, and reach none of these; the sheet is written as
-``<object>.draft.<extension>`` beside that projection rather than over it.
+unless one is given. A package's ``svg:`` (or ``pdf:``, ``png:``, ``dxf:``) is a
+layer of the sheet of that name as well, as it is of every implementation of the
+type: its ``prefix``, ``exclude``, ``reproducible`` and the rest reach the
+drawing too. The sheet is written as ``<object>.draft.<extension>``, which keeps
+it beside the package's projection rather than over it; to tune the sheet alone,
+declare a file type that names it (see :ref:`naming the drawing <output-named-implementation>`).
+The Draft tab asks for a drawing that is not exactly projected unless
+``reproducible`` is said, and draws an object a package's layers exclude from a
+run, since it was asked for that object by name.
 
 Agent skills
 ============

@@ -412,26 +412,34 @@ def test_naming_a_package_leaves_the_file_named_after_the_bare_type(ctx):
     assert os.path.basename(filepath) == "bolt.stl"
 
 
-def test_a_named_package_is_re_tuned_only_by_a_layer_that_names_it(ctx):
-    """Naming somebody else's exporter hands it what was written for it, and nothing written for another.
+def test_a_named_package_is_still_re_tuned_by_the_caller(ctx):
+    """Naming somebody else's exporter does not hand it their parameters as well.
 
-    What a package says of a file type is said of the implementation that type
-    has there (docs/design/export-and-render.md, 8; asked for in the review of
-    stage 7, which replaced "the caller still re-tunes it"): the shape's own
-    'stl' tuning was written for PartCAD's STL, so it stays there; a layer that
-    names the custom exporter itself reaches it.
+    The named package is a layer above the built-in one and below the caller,
+    which is what keeps a parameter the caller sets -- and, for the same reason,
+    where the file goes -- the caller's to decide. (Restored in review M1, after
+    Z1 had a named implementation take only the layers that named it.)
     """
     project, part = _part(ctx, "//produce_part_step", "bolt")
     part.config["export"] = {"stl": {"comment": "from the shape"}}
     try:
         impl, _ = part.output_getopts(ctx, CUSTOM_EXAMPLE + ":stl", project)
         assert impl.script == "export_stl_commented.py"
-        assert impl.parameters["comment"] != "from the shape"
-        named = impl.parameters["comment"]
-        part.config["export"]["stl"].update(package=CUSTOM_EXAMPLE, path="export_stl_commented.py")
-        impl, _ = part.output_getopts(ctx, CUSTOM_EXAMPLE + ":stl", project)
         assert impl.parameters["comment"] == "from the shape"
-        assert named
+    finally:
+        del part.config["export"]
+
+
+def test_a_named_package_s_file_goes_where_the_caller_s_prefix_says(ctx):
+    """Review M1, finding 1: 'export: {stl: {prefix: cad/}}' and '-t feature_export_custom:stl' wrote 'plate.stl'."""
+    project, part = _part(ctx, "//produce_part_step", "bolt")
+    part.config["export"] = {"stl": {"prefix": "cad/", "comment": "FROM THE CALLER"}}
+    try:
+        for name, options in ((CUSTOM_EXAMPLE + ":stl", None), ("stl", ctx.get_project(CUSTOM_EXAMPLE))):
+            impl, filepath = part.output_getopts(ctx, name, project, options_project=options)
+            assert impl.script == "export_stl_commented.py", name
+            assert impl.parameters["comment"] == "FROM THE CALLER", name
+            assert filepath == os.path.join(project.config_dir, "cad", "bolt.stl"), name
     finally:
         del part.config["export"]
 

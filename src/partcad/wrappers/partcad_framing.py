@@ -294,7 +294,21 @@ def encode_message(message: Any, attachments: bool = False, accept_attachments: 
                 return placeholder % (len(files) - 1)
             return _base64(value)
 
-    body = json.dumps(message, ensure_ascii=False, default=default).encode("utf-8")
+    try:
+        body = json.dumps(message, ensure_ascii=False, default=default).encode("utf-8")
+    except UnicodeEncodeError:
+        # A lone surrogate, which a str holds and UTF-8 cannot (a title typed
+        # as "\uD800" in YAML): the whole message goes as ASCII instead, where
+        # JSON escapes it, and the reader gets back the very string that was
+        # sent. What to do with it is the reader's to decide - a drawing leaves
+        # it out of its text and says so - and nobody gets a bare codec error
+        # from the transport instead (review M8).
+        # Encoded again from nothing: 'default' numbered every segment and file
+        # it met the first time.
+        del segments[:], files[:]
+        if attachments:
+            indices.clear()
+        body = json.dumps(message, ensure_ascii=True, default=default).encode("ascii")
     pieces: list = [body]
     if files:
         pieces = []

@@ -5353,10 +5353,6 @@ class Project(project_config.Configuration):
                     for name in selected:
                         bare, package_path = output.split_format(self.name, name)
                         impl_project = self.ctx.get_project(package_path) if package_path else None
-                        if impl_project is None and options_project is not None:
-                            # '-e P -t T' is '-t P:T' where P implements T.
-                            if output.implements(self.ctx, options_project, bare):
-                                impl_project = options_project
                         if format is None and bare in output.BOTH and not output.declares(configs, bare, verb):
                             # A type of both verbs is this verb's declared type
                             # only where it is declared under this verb: an

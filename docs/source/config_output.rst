@@ -916,8 +916,13 @@ says itself, beside its title block (``2 more sizes of hole are not
 dimensioned``), and so does a warning and the Draft tab. A figure is placed
 where it touches no line of the drawing, no centre mark, no other figure and no
 dimension line or arrowhead; a linear figure with no room between its extension
-lines goes beside them; a figure with no clear place anywhere is drawn all the
-same and named in a warning. A sketch is drawn as the one view it is, looking
+lines goes beside them. A diameter's figures are looked for by its holes out to
+the frame, at a place where its leader also crosses no figure and no other
+leader and passes no other hole; a size with no such place by any of its holes
+goes in a column beside its view, one figure under another, each with its leader
+-- which may then cross the drawing, and a warning says so for each that passes
+another hole. Only a figure with no room left on the sheet at all is drawn over
+anything, and named in a warning. A sketch is drawn as the one view it is, looking
 along the normal of its plane, at true size: in one of the world's planes on that
 plane's axes, in any other with its longest straight edge across the sheet; a
 sketch that is a line is the view of its length. The views are projected as
@@ -929,9 +934,11 @@ assembly takes minutes rather than seconds; only under ``reproducible`` is a
 sheet the same bytes every time. Every letter, the figures and the title block
 included, is ``stroke_text``: strokes, even in the DXF, which has no ``TEXT``
 entity, so a sheet needs no font. ``dpi`` (150) is how finely the ``png`` is
-rasterized, up to 100 million pixels (``MAX_PIXELS``), and the PNG says it in a
-``pHYs`` chunk. ``material`` is the object's own ``material:`` unless it is
-given; an assembly has none. A scale the views do not fit the page at is
+rasterized, from 10 to 1200 dots per inch and no more than 100 million pixels
+(``MAX_PIXELS``) -- so an A4 sheet up to 1017, A3 719 and A0 254, which is what a
+refusal says of the page asked -- and the PNG says it in a ``pHYs`` chunk. ``material`` is the object's own ``material:`` unless it is
+given, by its ``full`` name, else its ``formal`` one, else the name it is
+declared under -- the name a result's legend gives it too; an assembly has none. A scale the views do not fit the page at is
 refused, naming the largest that does. It reads ``reproducible`` and ``credit``
 of the options ``pc design render`` takes, and says so of any other it is
 given, as it says of a parameter it has none of (``titel:``). Its PDF and PNG
@@ -974,39 +981,43 @@ resolve, and ``pc design export -t sim-mujoco:mjcf`` has.
 
 .. _output-named-implementation:
 
-What a package says of a file type is said of the implementation that type has
-there. So once an implementation is chosen by naming the package it lives in --
-``-t <package>:<type>``, or ``-e <package>`` where that package gives the type a
-``path`` of its own (see `Using another package's implementation`_) -- a
-configuration reaches it only when it was written for it: a layer that names it
-itself, with a ``package`` and a ``path`` that resolve to it, or a package where
-the type is implemented by it anyway (``-t //builtin/render:svg`` of a package
-that tunes its own ``svg``). Everything else was written for another script and
-is left out, ``prefix``, ``exclude``, ``reproducible``, ``projection``, sizes and
-viewpoints included: the run is the implementing package's declaration plus what
-the command line says. A package that tunes its own ``svg`` every way and then
-asks for ``//builtin/draft:svg`` gets the drawing as ``//builtin/draft`` declares
-it, written to the object's name with that package's extension
-(``bracket.draft.svg``) where the package's files go, and drawn for objects its
-own ``svg`` leaves out. The command and the IDE's tabs ask the same question, so
-neither writes what the other refuses. A section's ``output_dir`` is said of the
-section rather than of one type's script, and still says where the file lands; an
-``-e`` package that gives the type no script of its own is an options package as
-before, a layer under the package's own. To tune somebody else's implementation,
-name it in the layer (``package:`` and ``path:``), as a file type of your own:
+The named package goes in as a layer directly above the built-in one rather than
+replacing the lot, because this section also decides where the file goes:
+``output_dir`` and ``prefix`` are the caller's business whoever writes the file.
+So a package that asks for somebody else's exporter still says where the result
+lands, and still re-tunes any parameter it wants to.
+
+The layers, lowest first: the built-in package; the package named with
+``<package>:`` or ``-e``; the object's package; the object's own section; and the
+command line. A layer's keys reach whatever implements the type, and the highest
+layer that gives a ``path`` is the implementation -- so a package of the object's
+own that gives ``sheet`` a script of its own is what ``-e <other> -t sheet``
+draws. A type a package declares under both verbs (``//builtin/render``'s
+``svg`` and ``dxf``) is the verb's wherever a package is named: ``pc design
+render -e //builtin/render -t svg`` draws the projection, the export commands
+write the export. An ``-e`` package that declares no such type contributes
+nothing: ``pc render`` and ``pc export`` say nothing of it, as they never did,
+and ``pc design export|render`` refuse it by name.
+
+That holds for the drawing too. A package's ``svg:``, ``png:``, ``dxf:`` and
+``pdf:`` say where its files of that type go and reach the drawing sheet of that
+name as well -- its ``prefix``, its ``reproducible``, its ``exclude`` -- and the
+sheet is written by its own extension (``bracket.draft.svg``), which keeps it off
+the package's projection. To tune the sheet alone, declare a type that names it,
+as ``examples/feature_render`` does:
 
 .. code-block:: yaml
 
   render:
-    sheet:
+    drawing:
       package: //builtin/draft
       path: render_draft.py
-      extension: sheet.svg
+      extension: drawing.svg
       title: Bracket
 
-``cae:`` and ``cam:`` are not file types in this sense: what a package's section
-says there is the analysis or the route itself, which the implementation named
-with ``--implementation`` is asked to run, and it is all handed over.
+A layer that names a package's script takes that package's declaration of the
+same type name as its base where it has one, so the ``extension`` and the rest
+it leaves out are that package's.
 
 ``readme``, ``pdf`` and ``html`` are the outputs ``render:`` accepts that no
 implementation writes: PartCAD assembles them itself out of what the package

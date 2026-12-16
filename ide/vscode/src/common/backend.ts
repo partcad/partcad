@@ -1007,6 +1007,12 @@ class JsonRpcBackend implements PartcadBackend {
                     // than the three planes and the perspective of a solid.
                     // eslint-disable-next-line @typescript-eslint/naming-convention
                     single_view: a.singleView,
+                    // A tab draws to be looked at, so the fast way: a package's
+                    // 'reproducible: true' is said for the files it checks in, and
+                    // reaches a tab's picture otherwise - the exact projection,
+                    // minutes on an assembly. The request is the top layer, so
+                    // it says false unless the caller asked (review M1).
+                    reproducible: a.reproducible ?? false,
                 },
                 a.cancellation,
             ),

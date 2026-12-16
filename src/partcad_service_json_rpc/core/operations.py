@@ -7449,8 +7449,8 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
     stress = _limit_category(limit) == "stress"
     material = ""
     if stress:
-        found = shape.get_material(ctx)
-        material = (getattr(found, "name", None) if found is not None else None) or "the part's material"
+        # Named as the drawing's title block names it ('Shape.material_name').
+        material = shape.material_name(ctx) or "the part's material"
     worst = sorted(matched, key=_finding_order)[0] if matched else None
     if held:
         verdict, role = ("Material held" if stress else "Held"), "passed"
@@ -9873,19 +9873,20 @@ def _other_verb(bare, fmt, section, verb, options_package=None) -> str:
 
 
 def _validate_options_format(pc, ctx, fmt, packages, verb, options_package):
-    """'_validate_output_format', with what '-e' says: '-e P -t T' is checked as '-t P:T' where P implements T.
+    """'_validate_output_format', with what '-e' says under 'pc design export|render'.
 
-    The two spellings name one implementation ('Shape._output_implementor'), so
-    they are held to the verb alike, and a type the other command writes is
-    refused naming that command with the package kept. An '-e' package that
-    declares no such type at all - or none under this verb, where it only
-    tunes the type - is refused by name: it was silently no part of the run,
-    and 'pc design export -e //builtin/draft -t svg' wrote PartCAD's
-    projection as if the package had not been named.
+    With a verb - 'pc design export|render', and 'cae'/'sim' where '-e' is
+    taken - an '-e' package that declares no such type, or declares it only
+    under the other verb, is refused by name, with a hint that keeps the
+    package: it would be silently no part of the run, and 'pc design export
+    -e //builtin/draft -t svg' wrote PartCAD's projection as if the package had
+    not been named. Without one - the shims, 'pc render' and 'pc export' - an
+    '-e' package is the layer it always was: one that declares no such type
+    contributes nothing, and nothing is said (review M3, as on devel).
     """
     bare, package_path = pc.output.split_format(ctx.name, fmt) if fmt else (fmt, None)
     project = ctx.get_project(options_package) if options_package and fmt and package_path is None else None
-    if project is None:
+    if project is None or verb is None:
         _validate_output_format(pc, ctx, fmt, packages, verb)
         return
     declared = {section: pc.output.format_names(project.config_obj.get(section)) for section in pc.output.SECTIONS}
@@ -9896,11 +9897,17 @@ def _validate_options_format(pc, ctx, fmt, packages, verb, options_package):
             "The package '%s' given with '-e' declares no '%s' file type. It declares: %s"
             % (project.name, bare, ", ".join(everything) or "none"),
         )
+    # The packages whose objects are asked for say more than '-e' does where
+    # they give the type a script of their own (review M1): theirs is the type,
+    # and the object's own verb is held to it as the object is written.
+    owners = [ctx.get_project(name) for name in packages if name and name != options_package]
+    if any(owner is not None and pc.output.gives_script(owner.config_obj, bare) for owner in owners):
+        _validate_output_format(pc, ctx, fmt, packages, verb)
+        return
     if pc.output.implements(ctx, project, bare):
-        if verb is not None:
-            section = pc.output.type_section(ctx, bare, (), project, verb)
-            if section != verb:
-                raise JsonRpcError(USAGE_ERROR, _other_verb(bare, bare, section, verb, project.name))
+        section = pc.output.type_section(ctx, bare, (), project, verb)
+        if section != verb:
+            raise JsonRpcError(USAGE_ERROR, _other_verb(bare, bare, section, verb, project.name))
         _validate_output_format(pc, ctx, "%s:%s" % (project.name, bare), packages, verb)
         return
     if verb is not None and not any(
@@ -10557,19 +10564,10 @@ def render_inline(session, params):
     shape = getter(path)
     if shape is None:
         raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), path))
-    # Which objects the type leaves out, asked as 'pc design render' asks it
-    # ('Project._excludes'): the layers that reach the implementation the type
-    # has, and none written for another. Before this the tab drew what the
-    # command refused, and the other way round.
-    owner = ctx.get_project(package)
-    if owner is not None and owner._excludes(
-        shape, fmt, ctx.get_project(options_package) if options_package else None, verb
-    ):
-        raise JsonRpcError(
-            USAGE_ERROR,
-            "Nothing is written for the %s '%s': the file type '%s' is configured to exclude %s"
-            % (kind, path, fmt, pc.project.OBJECT_KIND_SECTIONS.get(kind, kind)),
-        )
+    # No exclusion is asked here (review M1, as on devel): a type's 'exclude'
+    # says which objects a run over a package writes ('Project._excludes', the
+    # command), and a tab shows the object it is asked to show - a package
+    # with 'svg: {exclude: [sketches]}' still draws a sketch in the 2D tab.
 
     overlay = _overlay(session, params)
 

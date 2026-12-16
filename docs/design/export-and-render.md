@@ -927,13 +927,15 @@ else of the command line's options.
   package's key covers only its own directory. What it cost: **every output's cache key moved once**, as stages 2 and
   6 moved them. Beside it: the diameter sign `⌀` in `stroke_text`, `credit.on_sheet` / `wrapper_common.credit_on_sheet`,
   and `wrappers/xml_text.py`.
-- **What a package says of its own `svg` is not said of the drawing** (section 8): a package's `reproducible`,
-  `exclude`, `prefix`, `projection` and sizes under its own `svg:`, `png:` or `dxf:` reach `-t //builtin/draft:svg` and
-  `-e //builtin/draft -t svg` no longer, and `render.inline` asks which objects a type leaves out as the command does.
-  So that the sheet never lands on the package's own projection of the object, its four types write
-  `<object>.draft.<extension>` (`extension: draft.svg`); a type of a package's own that names the drawing names its
-  own file. `-e P -t T` is `-t P:T` under every verb and shim where P implements T, and refused by name, the package
-  kept in the command it names, where P has no such type under the verb (`_validate_options_format`).
+- **What a package says of its own `svg` is said of the drawing it names** (section 8, review M1, which withdrew the
+  Z1 rule that it was not - that rule was wrong): a package's `prefix`, `reproducible` and `exclude` under its own
+  `svg:`, `png:`, `dxf:` or `pdf:` reach `-t //builtin/draft:svg` and `-e //builtin/draft -t svg`, as every layer
+  reaches what implements a type. The sheet never lands on the package's own projection of the object because its
+  four types write `<object>.draft.<extension>` (`extension: draft.svg`); a package that wants the sheet tuned alone
+  declares a type that names it (`drawing: {package: //builtin/draft, path: render_draft.py, ...}`, as
+  `examples/feature_render` does). A tab's `render.inline` says `reproducible: false` unless asked, and asks no
+  exclusion. `-e P -t T` where P declares no T is refused by name under `pc design export|render`, and contributes
+  nothing under the shims (`_validate_options_format`).
 - **What an exact sheet costs, and its floor.** Measured on `examples/produce_assembly_assy`'s `logo` (216 edges, 86
   faces: 33 cylinders, 6 cones, 6 B-splines): the model's measurements are nothing (its circles 0.0 s, its box
   0.01 s), the probe `picture_offset` projects 0.00 s, and nothing is projected twice - each view is one hidden-line
@@ -1006,7 +1008,8 @@ else of the command line's options.
   It does not report `PROGRESS` while it draws, and that is open rather than decided: a script in a sandbox says
   nothing to PartCAD until it ends, in any of the four sandboxes (a local one's standard error is read when it exits,
   and a container's service answers once per command), so a fraction would be a guess. A channel for it is a change
-  of its own; until then the line as it starts, and the timeout window, are what a long sheet says.
+  of its own, and an open question ([section 18](#18-open-questions)); until then the line as it starts, and the
+  timeout window, are what a long sheet says.
 - **The Draft tab's default.** The daemon has no default drawing package to change: the tab names one with every
   request, the first of `DRAFT_PLUGINS` until the user picks another. That list now starts with `//builtin/draft`,
   the other three after it, and "Drawn by" stays until stage 8.
@@ -1014,10 +1017,15 @@ else of the command line's options.
   leaves under the frame, not in a strip, because a sheet's size is the paper's (`credit.on_sheet`), as high as the
   title block's labels and centred in the margin; the angle is `angle`, and `projection: first|third` is read as the
   angle too, the way the three packages spell it, while `projection` otherwise keeps `//builtin/render`'s meaning
-  (`output.projects_exactly` reads it so); a diameter is drawn once per size in the drawing, not once per size and
+  (`output.projects_exactly` reads it so); a diameter's figures go where they and their leader are clear, looked
+  for by its holes out to the frame, else in a column beside its view, each with its leader, a leader that passes
+  another hole said in a warning - never over another figure or a line while the sheet has room (review M6, which
+  found '3x ⌀7' printed over '3x ⌀6' on a mostly empty A3 at 1:5); a diameter is drawn once per size in the drawing, not once per size and
   view as CADCraft drew it, and at most twelve, the rest said on the sheet; the DXF is the sheet in millimetres of
   paper, as plotted, not the model at 1:1 with a layout; `material` in the title block is the object's declared
-  material by the name it resolves to, the parameter overriding it, and an assembly has none (replacing decision 8,
+  material by the name a reader is told - its `full` name, else its `formal` one, else its own
+  (`material.name_of`, which the legend of [5.1](#51-the-legend-of-an-analysis) prints too: review M8) - the
+  parameter overriding it, and an assembly has none (replacing decision 8,
   which had it the parameter alone: a file type that takes a `material` and leaves it unset is handed the object's).
 - **The example** is `examples/feature_render`'s `drawing` type, `extension: drawing.svg`, `reproducible: true`:
   `drawings/cube.drawing.svg`, `cylinder.drawing.svg` and `outline.drawing.svg`, held byte for byte by the
@@ -1234,19 +1242,24 @@ assemblies:
 
 - Resolution is `output.py`'s, with a section *path* (`cae`, `render`) where it takes a section name today: built-in
   package, named package, options package, the object's package, the object, the declaration, the command line.
-- **What a package says of a file type is said of the implementation that type has there** (asked for in the review
-  of stage 7, `Shape._output_layers`). Once a caller has chosen the implementation by naming its package -
-  `-t <package>:<type>`, or `-e <package>` where that package gives the type a `path` - a layer reaches it only when
-  the implementation the type has in that layer's package is that one: the layer names it (its `package` and
-  `path` resolve to it, `output.implementation_key`), or names none on a package where the type is implemented by
-  it anyway (`-t //builtin/render:svg`). The rest are left out - `reproducible`, `exclude`, `prefix`, `projection`,
-  sizes, the object's own viewpoint - and the run is the implementing package's declaration plus the command line.
-  Before this a package's `svg: {reproducible: true}` made `-t //builtin/draft:svg` an exact sheet of minutes, its
-  `dxf: {exclude: [parts]}` refused the drawing of a part, and its `prefix` put the sheet on its own `plate.svg`.
-  Which objects a type leaves out is asked by the command and by `render.inline` alike (`Project._excludes`), so the
-  tab no longer draws what the command refuses. A section's `output_dir` is said of the section and still places the
-  file; an `-e` package that gives the type no script is the options layer it always was. `cae:` and `cam:` keep
-  every layer: a package's section there is the analysis or the route the named implementation runs.
+- **The layers are devel's, for every command, old and new** (review M1): the built-in package < the package
+  named with `-e` or `<package>:` < the object's package < the object's own section < the command line or request.
+  A layer's keys reach whatever implements the type, and the highest layer that gives a `path` is the
+  implementation (`Shape._output_layers`; docs/source/config_output.rst). **The rule Z1 put in its place - that a
+  named implementation takes only the layers that name it - was wrong** (asked for in the review of stage 7, and
+  withdrawn by the same reviewer after a re-check: a caller's `prefix` and parameters stopped reaching
+  `feature_export_custom:stl` and `sim-mujoco:mjcf`, and `-e` came to beat the object's package). What answers the
+  drawing's problems instead: a package that says its `svg` is reproducible gets a reproducible sheet - its word -
+  and a tab's request says `reproducible: false` unless asked, as the top layer; a run over a package leaves out
+  what any layer excludes, and `render.inline` asks no exclusion; the sheet's own extension (`draft.svg`) keeps it
+  off the projection's file. A type a package declares under both verbs is the verb's wherever a package is named
+  (review M2), and where a package declares it under one verb, that one: `pc export -e //builtin/draft -t svg` is
+  `pc export -t //builtin/draft:svg`, unless the object or its package give the type a script of their own, which
+  says more. An `-e` package that declares no such type contributes nothing under `pc render` and `pc export`, and
+  is refused by name under `pc design export|render` (review M3). "Is no parameter of" is said only of a key written
+  for the script that runs - in a layer naming it, or on the command line (`output.SAID_KEY`, review M4) - and a
+  layer naming a package's script takes that package's declaration of the type as its base (review M5). `cae:` and
+  `cam:` keep every layer, as they always did.
 - **`//builtin/render` declares all three**: `render:`, `cae: render:` and `simulation: render:`, each naming the
   same scripts with that subject's defaults (lines on white at 512 for a part; unlit with a legend for a result;
   shaded at HD for a run).
@@ -1733,11 +1746,13 @@ Each stage starts when the review of the one before it says so.
 | The MCP server's `render` tool has no `credit` parameter, so an agent cannot ask it for a picture without the line - which is what anything that measures a picture asks for (found in the review of stage 2) | `src/partcad_client/mcp_server` | 8 |
 | What stage 6 cost the cache was unsaid: every key of an analysis, a simulation and a design export or render covers the wrappers' digest, which stage 6 changed, so every one of them moved once (found in the review of stage 6, L11) | this record, 3.2 | 6 |
 | The key words of stage 6 - `result:` on a `cae:` type (`result: values`), a limit's `bound`, and what a VTU's field data says - are new; nothing was renamed or given a new meaning, and the one parameter whose meaning changed, `scale_to_allowable`, changed only for an implementation that says `result: values` (review of stage 6, Y5) | this record, 3.2; `docs/source/config_output.rst` | 6 |
+| A key read from two threads at once was a key of something else: `CacheHash.get()` hashed the files the key depends on and then marked it used, with no lock, so a request drawing an assembly's files and a pool thread building a part made of that assembly, both asking for the key of a part it holds, hashed every file twice - "Hash update after being used" from `pc render` in `examples/produce_assembly_assy`, two runs in three with an empty cache, on devel's code as on this branch (found in the review of stage 7, finding 8; review M7) | `src/partcad/cache_hash.py` | 7 |
+| A lone surrogate in a drawing's `title` (`"\uD800"` in YAML) ended in a bare "'utf-8' codec can't encode character" after the run, with nothing drawn: the request to the sandbox is written as UTF-8, which has no form for one (review M8) | `src/partcad_utils/framing.py` and its copy in `src/partcad/wrappers` | 7 |
 
 ## 18. Open questions
 
 The six this section held were answered as it recommended - an approval without comment is an answer - and are
-decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). Four are open, for the owner:
+decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). Five are open, for the owner:
 
 - **Whether a run that failed leaves a record that can be exported.** It keeps nothing today: `pc cae export` and
   `pc qual sim export` say "1 run(s) could not be exported" and write nothing of it - and the deck and the solver's log
@@ -1755,6 +1770,13 @@ decisions 20 to 25 of [section 16](#16-decisions-taken-in-review). Four are open
   (code_saturne). Each legend is true of itself, and only differences compare - not between solvers (found in the
   review of the six packages). Not changed: whether PartCAD names one reference and one drop for every package is
   the question.
+- **Whether a script in a sandbox gets a channel to say how far it has got** (review Z17, left open by review M9). A
+  drawing, a projection or a render says nothing to PartCAD until it ends, in any of the four sandboxes - a local
+  one's standard error is read when it exits, and a container's service answers once per command - so PartCAD
+  cannot report `PROGRESS` for one, only that it has started ([6.1](#6-what-is-built-in)) and how long the client
+  waits for it (the timeout window). Not built: what such a channel would be - lines on standard error read as they
+  come, a frame of the answer's protocol, a file the sandbox writes - and which sandboxes would carry it, is the
+  question.
 - **Whether an analysis's record has a bound of its own in the cache.** A record is one cache entry, and an entry is
   at most `cacheFilesMaxEntrySize` (50 MB unless set): a record over it is cached without the files it kept, so each
   export of one solves the run again, and one whose model and result alone are over it is cached not at all, so

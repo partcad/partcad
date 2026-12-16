@@ -1094,6 +1094,15 @@ def _keep_linear(sheet, room, kind, plan):
 # lengths.
 LEADER_ANGLES = (45, 135, 315, 225, 60, 120, 300, 240, 30, 150, 330, 210, 75, 105, 285, 255, 82, 98, 278, 262)
 LEADER_REACHES = tuple(range(1, 13))
+# And, where none of those has a clear place, further out, to the frame (review
+# M6): a crowded plate at a small scale has an empty sheet around it.
+FURTHER_REACHES = (14, 16, 19, 22, 26, 30, 35, 41, 48, 56, 65, 76, 88)
+# A column of figures beside a view, for the sizes that have no clear place by
+# any of their holes: how far from the view it starts, how much further each
+# try is, and how far apart its shoulders stand.
+COLUMN_OFFSET = DIMENSION_OFFSET
+COLUMN_FURTHER = 5.0
+COLUMN_STEP = TEXT_HEIGHT + 2 * TEXT_GAP + SPACING
 
 
 def leader(centre, radius, angle, reach, text):
@@ -1106,63 +1115,256 @@ def leader(centre, radius, angle, reach, text):
     out = (math.cos(math.radians(angle)), math.sin(math.radians(angle)))
     tip = (centre[0] + radius * out[0], centre[1] + radius * out[1])
     knee = (tip[0] + LEADER * reach * out[0], tip[1] + LEADER * reach * out[1])
+    return _shouldered(tip, knee, 1.0 if out[0] > 0 else -1.0, text)
+
+
+def column_leader(centre, radius, knee, side, text):
+    """A diameter set in a column: straight from its hole's rim to 'knee', the shoulder running 'side' (1 right, -1 left)."""
+    dx, dy = knee[0] - centre[0], knee[1] - centre[1]
+    length = math.hypot(dx, dy) or 1.0
+    tip = (centre[0] + radius * dx / length, centre[1] + radius * dy / length)
+    return _shouldered(tip, knee, side, text)
+
+
+def _shouldered(tip, knee, sign, text):
     width = stroke_text.width(text) * TEXT_HEIGHT
-    sign = 1.0 if out[0] > 0 else -1.0
     shoulder = (knee[0] + sign * (width + 2 * TEXT_GAP), knee[1])
     left = knee[0] + TEXT_GAP if sign > 0 else shoulder[0] + TEXT_GAP
     origin = (left, knee[1] + TEXT_GAP)
     return tip, knee, shoulder, origin, text_box(origin, (1.0, 0.0), text)
 
 
-def place_leader(centre, radius, text, circles, room, inside):
-    """Where a hole's diameter goes: '(angle, reach, clear, score)'.
+def figures_clear(geometry, room, inside) -> bool:
+    """Whether a diameter's figures, and the shoulder they stand on, are clear: of every figure and every line, inside.
 
-    Its figures may touch nothing on the paper (see 'Room.box_clear') and stay
-    'inside'; its leader may cross no figures and no other leader, and passes
-    no other hole or its centre mark. Of the places that are clear, the one
-    whose leader crosses fewest of the drawing's lines on its way out, then the
-    shortest, then the first in LEADER_ANGLES. 'clear' is False where none was,
-    and the place is then the one that breaks the fewest of those rules;
-    'score' is what it was chosen by, for choosing between holes of one size.
+    What a figure is never placed over while the sheet has room (review M6).
+    """
+    _tip, knee, shoulder, _origin, box = geometry
+    return _within(box, inside) and room.box_clear(box) and room.segment_clear(knee, shoulder)
+
+
+def leader_broken(centre, radius, geometry, circles, room) -> int:
+    """How many of a leader's rules 'geometry' breaks: into a figure, across another leader, past another hole.
+
+    A leader may cross no figures and no other leader, and passes no other hole
+    or its centre mark; its own figures are 'figures_clear''s to ask.
+    """
+    tip, knee, _shoulder, _origin, box = geometry
+    broken = 0
+    for a, b in ((tip, knee), (knee, geometry[2])):
+        if room.boxes_met(a, b):
+            broken += 1
+        if any(_crosses(a, b, c, d) for c, d in room.leaders):
+            broken += 1
+    for other, other_radius in circles:
+        if math.dist(other, centre) < SAME and abs(other_radius - radius) < SAME:
+            continue
+        # Its rim, and its centre mark's reach.
+        if _near_segment(other, other_radius + CENTRE_OVERSHOOT + SLACK, tip, knee):
+            broken += 1
+        if _overlaps(box, _circle_box(other, other_radius + CENTRE_OVERSHOOT)):
+            broken += 1
+    return broken
+
+
+def place_leader(centre, radius, text, circles, room, inside):
+    """Where a hole's diameter goes, by its hole: '(angle, reach, score)', or None where no place is clear.
+
+    Clear is 'figures_clear' and no rule of 'leader_broken' broken. Of the
+    places that are clear within LEADER_REACHES, the one whose leader crosses
+    fewest of the drawing's lines on its way out, then the shortest, then the
+    first in LEADER_ANGLES; and where none is, the first clear one further out,
+    to the frame (FURTHER_REACHES). 'score' is what it was chosen by, for
+    choosing between holes of one size.
     """
     best = None
+    for reaches in (LEADER_REACHES, FURTHER_REACHES):
+        for reach in reaches:
+            for order, angle in enumerate(LEADER_ANGLES):
+                geometry = leader(centre, radius, angle, reach, text)
+                if not figures_clear(geometry, room, inside):
+                    continue
+                if leader_broken(centre, radius, geometry, circles, room):
+                    continue
+                score = (room.crossings(geometry[0], geometry[1]), reach, order)
+                if best is None or score < best[0]:
+                    best = (score, angle, reach)
+            if best is not None and (best[0][0] == 0 or reaches is FURTHER_REACHES):
+                # Nothing crossed, or the first clear place out where nothing
+                # nearer was: no longer leader does better.
+                break
+        if best is not None:
+            return best[1], best[2], best[0]
+    return None
+
+
+def least_broken_leader(centre, radius, text, circles, room, inside):
+    """Where a diameter goes when neither its hole nor a column beside its view has a clear place: '(angle, reach)'.
+
+    The place that breaks the fewest rules, a figure outside the frame counting
+    most - what the sheet comes to only once it has no room left.
+    """
     fallback = None
     for reach in LEADER_REACHES:
         for order, angle in enumerate(LEADER_ANGLES):
-            tip, knee, shoulder, origin, box = leader(centre, radius, angle, reach, text)
-            broken = 0
-            if not _within(box, inside):
+            geometry = leader(centre, radius, angle, reach, text)
+            broken = leader_broken(centre, radius, geometry, circles, room)
+            if not _within(geometry[4], inside):
                 broken += 10
-            if not room.box_clear(box):
+            if not room.box_clear(geometry[4]):
                 broken += 1
-            if not room.segment_clear(knee, shoulder):
+            if not room.segment_clear(geometry[1], geometry[2]):
                 broken += 1
-            for a, b in ((tip, knee), (knee, shoulder)):
-                if room.boxes_met(a, b):
-                    broken += 1
-                if any(_crosses(a, b, c, d) for c, d in room.leaders):
-                    broken += 1
-            for other, other_radius in circles:
-                if math.dist(other, centre) < SAME and abs(other_radius - radius) < SAME:
+            score = (broken, room.crossings(geometry[0], geometry[1]), reach, order)
+            if fallback is None or score < fallback[0]:
+                fallback = (score, angle, reach)
+    return fallback[1], fallback[2]
+
+
+def place_columns(entries, room, inside, circles):
+    """The figures of 'entries' in columns beside their views, one under another: '{index: (geometry, broken)}'.
+
+    'entries' are '(index, text, centre, radius, view box)', for the sizes no
+    hole of which has a clear place (review M6). Each goes in a column beside
+    its view, on the side its hole is nearer, else the other; the column as
+    near the view as it has room, its figures top to bottom in the order of
+    their holes, so that their leaders run side by side. A figure there is as
+    clear as anywhere ('figures_clear'); its leader runs straight from the hole,
+    through no figure, and may cross the drawing - 'broken' says whether it
+    breaks any of the rules a leader keeps by its hole ('leader_broken'), for
+    the sheet to say. An
+    entry with no room in either column is left out of the answer.
+    """
+    placed = {}
+    lowest = {}
+    ordered = sorted(entries, key=lambda entry: (entry[4], -entry[2][1], entry[2][0]))
+    per_view = {}
+    for entry in entries:
+        per_view[entry[4]] = per_view.get(entry[4], 0) + 1
+    for index, text, centre, radius, view in ordered:
+        nearer = 1.0 if view[2] - centre[0] <= centre[0] - view[0] else -1.0
+        found = None
+        # Beside the view - as high as it is, and as much lower as its own
+        # figures need - further out where that has no room, and only then
+        # anywhere down the sheet; at each, a place whose leader breaks no
+        # rule, else one that crosses no other leader, else any.
+        wanted = (
+            lambda geometry: not leader_broken(centre, radius, geometry, circles, room),
+            lambda geometry: not any(
+                _crosses(a, b, c, d) for a, b in (geometry[:2], geometry[1:3]) for c, d in room.leaders
+            ),
+            lambda geometry: True,
+        )
+        for floor in (view[1] - COLUMN_STEP * per_view[view], inside[1]):
+            for accept in wanted:
+                for side in (nearer, -nearer):
+                    found = _column_slot(text, centre, radius, view, side, floor, lowest, room, inside, accept)
+                    if found is not None:
+                        break
+                if found is not None:
+                    break
+            if found is not None:
+                break
+        if found is None:
+            continue
+        column, geometry = found
+        lowest[column] = geometry[1][1]
+        placed[index] = [column, geometry, centre, radius, text]
+        # The next figure keeps clear of this one, and its leader of this leader.
+        _hold(room, geometry)
+    _uncross(placed, room, inside)
+    # What each leader breaks, asked with every other figure of the columns in
+    # the room, as they will all be drawn; and then the room as it was.
+    answer = {}
+    for index, (_column, geometry, centre, radius, _text) in placed.items():
+        _release(room, geometry)
+        answer[index] = (geometry, leader_broken(centre, radius, geometry, circles, room))
+        _hold(room, geometry)
+    for geometry, _broken in answer.values():
+        _release(room, geometry)
+    return answer
+
+
+def _hold(room, geometry):
+    room.add_box(geometry[4])
+    room.leaders += [(geometry[0], geometry[1]), (geometry[1], geometry[2])]
+
+
+def _release(room, geometry):
+    room.boxes.remove(geometry[4])
+    room.leaders.remove((geometry[0], geometry[1]))
+    room.leaders.remove((geometry[1], geometry[2]))
+
+
+def _uncross(placed, room, inside):
+    """Two leaders of one column that cross trade places, where both figures are as clear at the other's place.
+
+    A column's figures go top to bottom in the order of their holes, which keeps
+    leaders side by side where the column is beside the holes; where it runs
+    on below them, the hole nearer the column wants the higher place, and two
+    leaders taken in the other order cross.
+    """
+    for _round in range(len(placed) * len(placed)):
+        swapped = False
+        indices = sorted(placed)
+        for i in indices:
+            for j in indices:
+                if j <= i or placed[i][0] != placed[j][0]:
                     continue
-                # Its rim, and its centre mark's reach.
-                if _near_segment(other, other_radius + CENTRE_OVERSHOOT + SLACK, tip, knee):
-                    broken += 1
-                if _overlaps(box, _circle_box(other, other_radius + CENTRE_OVERSHOOT)):
-                    broken += 1
-            crossed = room.crossings(tip, knee)
-            score = (crossed, reach, order)
-            if broken == 0:
-                if best is None or score < best[0]:
-                    best = (score, angle, reach)
-            elif fallback is None or (broken, score) < fallback[0]:
-                fallback = ((broken, score), angle, reach)
-        if best is not None and best[0][0] == 0:
-            # Nothing crossed: no longer leader does better.
-            break
-    if best is not None:
-        return best[1], best[2], True, (0,) + best[0]
-    return fallback[1], fallback[2], False, fallback[0]
+                gi, gj = placed[i][1], placed[j][1]
+                if not _crosses(gi[0], gi[1], gj[0], gj[1]):
+                    continue
+                side = placed[i][0][1]
+                ti = column_leader(placed[i][2], placed[i][3], gj[1], side, placed[i][4])
+                tj = column_leader(placed[j][2], placed[j][3], gi[1], side, placed[j][4])
+                if _crosses(ti[0], ti[1], tj[0], tj[1]):
+                    continue
+                _release(room, gi)
+                _release(room, gj)
+                fits = figures_clear(ti, room, inside) and not any(room.boxes_met(a, b) for a, b in (ti[:2], ti[1:3]))
+                if fits:
+                    _hold(room, ti)
+                    fits = figures_clear(tj, room, inside) and not any(
+                        room.boxes_met(a, b) for a, b in (tj[:2], tj[1:3])
+                    )
+                    _release(room, ti)
+                if fits:
+                    placed[i][1], placed[j][1] = ti, tj
+                    _hold(room, ti)
+                    _hold(room, tj)
+                    swapped = True
+                else:
+                    _hold(room, gi)
+                    _hold(room, gj)
+        if not swapped:
+            return
+
+
+def _column_slot(text, centre, radius, view, side, floor, lowest, room, inside, accept):
+    """The first clear place for a figure in a column on 'side' of 'view', no lower than 'floor': '(column, geometry)'.
+
+    The column nearest the view that has one, each under the figures already in
+    it, its leader one 'accept' takes; None where none down to 'floor' has.
+    """
+    offset = COLUMN_OFFSET
+    while True:
+        x = view[2] + offset if side > 0 else view[0] - offset
+        if not inside[0] <= x <= inside[2]:
+            return None
+        column = (view, side, offset)
+        y = min(lowest.get(column, view[3] + COLUMN_STEP), inside[3]) - COLUMN_STEP
+        while y >= max(floor, inside[1]):
+            geometry = column_leader(centre, radius, (x, y), side, text)
+            # Its leader may cross lines, never a figure: one struck through
+            # is one nobody reads.
+            if (
+                figures_clear(geometry, room, inside)
+                and not any(room.boxes_met(a, b) for a, b in ((geometry[0], geometry[1]), (geometry[1], geometry[2])))
+                and accept(geometry)
+            ):
+                return column, geometry
+            y -= COLUMN_STEP / 2
+        offset += COLUMN_FURTHER
 
 
 def _circle_box(centre, radius):
@@ -1175,10 +1377,10 @@ def diameter_text(value, count):
     return "%dx %s" % (count, text) if count > 1 else text
 
 
-def draw_diameter(sheet, room, centre, radius, value, text, angle, reach):
+def draw_diameter(sheet, room, centre, radius, value, text, geometry):
     """A diameter: a leader from outside the circle, its arrow on the rim pointing at the centre, and the figures on its shoulder."""
     sheet.begin("diameter", text, value)
-    tip, knee, shoulder, origin, box = leader(centre, radius, angle, reach, text)
+    tip, knee, shoulder, origin, box = geometry
     sheet.line(draft_sheet.DIMENSIONS, tip, knee)
     sheet.line(draft_sheet.DIMENSIONS, knee, shoulder)
     towards = (centre[0] - tip[0], centre[1] - tip[1]) if radius > 0 else (-1.0, 0.0)
@@ -1397,28 +1599,60 @@ def layout(request):
         for name in ("front", "top", "right"):
             view = views.get(name)
             for centre_point, radius, _line in view.circles if view is not None else ():
-                seen.setdefault(_quantum(2 * radius), []).append((view, centre_point, radius))
+                seen.setdefault(_quantum(2 * radius), []).append((name, view, centre_point, radius))
         beyond, unseen = [], []
-        drawn = 0
+        # Where each size goes, in the order the sizes are drawn: by one of its
+        # holes where a place there is clear; else in a column beside a view,
+        # once every size that has a clear place by its holes has taken it.
+        placed, crowded = {}, []
         for key in sorted(counted, key=lambda k: (-value[k], k)):
             if key not in seen:
                 unseen.append(value[key])
                 continue
-            if drawn >= MAX_HOLE_DIMENSIONS:
+            if len(placed) + len(crowded) >= MAX_HOLE_DIMENSIONS:
                 beyond.append(value[key])
                 continue
             text = diameter_text(value[key], len(counted[key]))
             chosen = None
-            for view, centre_point, radius in seen[key]:
+            for name, view, centre_point, radius in seen[key]:
                 at = paper(centre_point, view)
-                turn, reach, clear, score = place_leader(at, radius * factor, text, circles, space, inside)
-                if chosen is None or (not clear, score) < (not chosen[3], chosen[4]):
-                    chosen = (at, radius * factor, (turn, reach), clear, score)
-            at, rim, (turn, reach), clear, _score = chosen
-            if not clear:
-                warnings.append("the diameter '%s' found no place clear of the drawing, and is drawn over it" % text)
-            draw_diameter(sheet, space, at, rim, value[key], text, turn, reach)
-            drawn += 1
+                found = place_leader(at, radius * factor, text, circles, space, inside)
+                if found is not None and (chosen is None or found[2] < chosen[3]):
+                    chosen = (at, radius * factor, leader(at, radius * factor, found[0], found[1], text), found[2])
+            if chosen is None:
+                crowded.append(key)
+                continue
+            at, rim, geometry, _score = chosen
+            draw_diameter(sheet, space, at, rim, value[key], text, geometry)
+            placed[key] = True
+        if crowded:
+            # Each crowded size by the hole nearest an edge of its view: the
+            # shortest leader into a column beside it.
+            entries = []
+            for key in crowded:
+                text = diameter_text(value[key], len(counted[key]))
+                near = None
+                for name, view, centre_point, radius in seen[key]:
+                    at, box = paper(centre_point, view), on_paper(view)
+                    distance = min(box[2] - at[0], at[0] - box[0])
+                    if near is None or distance < near[0]:
+                        near = (distance, name, at, radius * factor, box)
+                entries.append((key, text, near[2], near[3], near[4], near[1]))
+            columns = place_columns([entry[:5] for entry in entries], space, inside, circles)
+            for key, text, at, rim, box, name in entries:
+                if key in columns:
+                    geometry, broken = columns[key]
+                    if broken:
+                        warnings.append(
+                            "the diameter '%s' has no clear place by its holes, and is set beside the %s view, "
+                            "its leader across the drawing" % (text, name)
+                        )
+                else:
+                    warnings.append(
+                        "the diameter '%s' found no place clear of the drawing, and is drawn over it" % text
+                    )
+                    geometry = leader(at, rim, *least_broken_leader(at, rim, text, circles, space, inside), text)
+                draw_diameter(sheet, space, at, rim, value[key], text, geometry)
         if beyond or unseen:
             count = len(beyond) + len(unseen)
             note = "%d more size%s of hole %s not dimensioned" % (

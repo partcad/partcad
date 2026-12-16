@@ -121,6 +121,36 @@ def test_the_frame_is_the_one_the_editor_reads(framing):
     )
 
 
+@pytest.mark.parametrize("attachments", [True, False])
+def test_a_lone_surrogate_crosses_as_the_escape_json_has_for_it(framing, tmp_path, attachments):
+    """A str can hold one, UTF-8 cannot: the message goes as ASCII and reads back the same (review M8).
+
+    Before, the request of a drawing titled "A\\uD800B" ended in a bare
+    "'utf-8' codec can't encode character" after the run, with nothing drawn
+    and nothing said of where it came from.
+    """
+    data = b"\x00\xff" * 9
+    attached = framing.FileAttachment.open(_file(tmp_path, data))
+    picture = b"<svg/>"
+    message = {"title": "A\ud800B caf\u00e9", "picture": picture, "again": picture, "file": attached}
+    stream = io.BytesIO()
+    framing.write_message(stream, message, attachments=attachments)
+    frame = stream.getvalue()
+    header, body = frame.split(b"\r\n\r\n", 1)
+    assert b"\\ud800" in body and b"\\u00e9" in body
+    read = framing.read_message(io.BytesIO(frame))
+    assert read["title"] == "A\ud800B caf\u00e9"
+    if attachments:
+        # Numbered once, as if encoded the first time: the escape changes nothing else.
+        assert b"Attachment-Lengths: 6,18" in header
+        assert read["picture"] == picture and read["again"] is read["picture"] and read["file"] == data
+    else:
+        assert base64.b64decode(read["file"]) == data and base64.b64decode(read["picture"]) == picture
+    # A message UTF-8 holds is sent as it always was: non-ASCII as itself.
+    plain = _frame(framing, {"title": "caf\u00e9"}, attachments=attachments)
+    assert "caf\u00e9".encode("utf-8") in plain
+
+
 def test_one_object_named_twice_is_sent_once(framing):
     picture = b"<svg/>" * 100
     frame = framing.encode_message({"a": picture, "b": [picture, picture]}, attachments=True)

@@ -154,13 +154,39 @@ def _pdf(path, sheet, request):
 
 # The most pixels a sheet is rasterized to, by name: an A3 sheet at 1200 dpi
 # was 19843 by 14031 pixels - 278 million, a minute of drawing and a file nobody
-# opens. A hundred million is A3 at 719 dpi and A0 at 254.
+# opens. A hundred million is A4 at 1017 dpi, A3 at 719 and A0 at 254.
 MAX_PIXELS = 100_000_000
+# The fewest and the most dots per inch any sheet is rasterized at; a large
+# sheet's most is lower, where MAX_PIXELS stops it first ('most_dpi').
+DPI_RANGE = (10, 1200)
 
 
-def dpi_of(request) -> float:
-    """The 'dpi' asked for, as a number of dots per inch: unset, DPI; refused, by name, where it is none."""
+def most_dpi(sheet) -> int:
+    """The most dots per inch 'sheet' is rasterized at: 1200, or fewer where its pixels would pass MAX_PIXELS."""
+    square_inches = (sheet.width / 25.4) * (sheet.height / 25.4)
+    return min(DPI_RANGE[1], int(math.sqrt(MAX_PIXELS / square_inches)))
+
+
+def sheet_named(sheet) -> str:
+    """'sheet' as a message names it: 'an A3 sheet', or its size where it is none of the ISO pages."""
+    size = sorted((round(sheet.width, 1), round(sheet.height, 1)))
+    for name, sides in draft_layout.PAGES.items():
+        if size == sorted(sides):
+            return "an %s sheet" % name.upper()
+    return "a sheet %g by %g mm" % (sheet.width, sheet.height)
+
+
+def dpi_of(request, sheet) -> float:
+    """The 'dpi' asked for 'sheet', as a number of dots per inch: unset, DPI; refused, by name, where it is none.
+
+    The range said is this sheet's (review M8): an A3 sheet stops at 719 dpi,
+    where its pixels would pass MAX_PIXELS, so '10 to 1200' would be false of it.
+    """
     value = request.get("dpi")
+    fewest, most = DPI_RANGE[0], most_dpi(sheet)
+    bound = "%s is rasterized at %d to %d dots per inch" % (sheet_named(sheet), fewest, most)
+    if most < DPI_RANGE[1]:
+        bound += ", which is %d million pixels (MAX_PIXELS)" % (MAX_PIXELS // 1_000_000)
     if value in (None, ""):
         return float(DPI)
     try:
@@ -168,23 +194,10 @@ def dpi_of(request) -> float:
             raise ValueError
         dpi = float(value)
     except (TypeError, ValueError):
-        raise ValueError("'dpi' is %r; it is a number of dots per inch, from 10 to 1200" % (value,)) from None
-    if not 10 <= dpi <= 1200:
-        raise ValueError("'dpi' is %r; a sheet is rasterized at 10 to 1200 dots per inch" % (value,))
+        raise ValueError("'dpi' is %r; it is a number of dots per inch, and %s" % (value, bound)) from None
+    if not fewest <= dpi <= most:
+        raise ValueError("'dpi' is %r; %s" % (value, bound))
     return dpi
-
-
-def raster_size(sheet, dpi):
-    """'(width, height)' in pixels of 'sheet' rasterized at 'dpi'; refused, naming the bound, past MAX_PIXELS."""
-    width = int(round(sheet.width / 25.4 * dpi))
-    height = int(round(sheet.height / 25.4 * dpi))
-    if width * height > MAX_PIXELS:
-        most = int(math.sqrt(MAX_PIXELS / ((sheet.width / 25.4) * (sheet.height / 25.4))))
-        raise ValueError(
-            "at %g dpi the sheet is %d by %d pixels, more than the %d million a sheet is rasterized to "
-            "(MAX_PIXELS); this sheet takes at most %d dpi" % (dpi, width, height, MAX_PIXELS // 1_000_000, most)
-        )
-    return width, height
 
 
 def with_resolution(path, dpi):
@@ -222,8 +235,7 @@ def with_resolution(path, dpi):
 def _png(path, sheet, request):
     # Asked before anything is imported to draw it: what is wrong with the
     # request is said whatever the sandbox has.
-    dpi = dpi_of(request)
-    raster_size(sheet, dpi)
+    dpi = dpi_of(request, sheet)
     from reportlab.graphics import renderPM
 
     renderPM.drawToFile(_drawing(sheet), path, fmt="PNG", dpi=dpi, bg=0xFFFFFF)
@@ -286,11 +298,23 @@ GIVEN = frozenset(
 
 
 def unread(request):
-    """The parameters a request carries that a sheet has none of - 'titel: Bracket' - each named once, sorted."""
+    """The parameters a request carries that a sheet has none of - 'titel: Bracket' - each named once, sorted.
+
+    Only of what was written for the sheet, where PartCAD says what that was
+    ('__said__': the keys of the layers naming the draft's script, and the
+    command line): a default another package's layer gives the type of the same
+    name - //builtin/render's 'flatten' and 'line_weight' for its 'svg' - is no
+    misspelling of anybody's (review M4).
+    """
+    said = request.get("__said__")
+    said = set(said) if isinstance(said, list) else None
     return sorted(
         name
         for name in request
-        if name not in PARAMETERS and name not in GIVEN and not str(name).startswith(("shape_", "_"))
+        if name not in PARAMETERS
+        and name not in GIVEN
+        and not str(name).startswith(("shape_", "_"))
+        and (said is None or name in said)
     )
 
 

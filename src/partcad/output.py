@@ -412,10 +412,21 @@ def is_document_format(format_name: str, section_obj) -> bool:
 # installed beside the implementing package's own (see
 # 'Implementation.python_requirements'). Internal: never written in a file.
 CALLER_REQUIREMENTS_KEY = "__callerRequirements__"
+# The keys of the layers written for the script that runs - those that name it
+# with a 'package' and a 'path', the implementing package's own declaration
+# among them - worked out where the layers are told apart ('Shape.
+# _output_getopts'). Internal: never written in a file, and no parameter.
+OWN_KEYS_KEY = "__ownKeys__"
+# What a script is handed of that, with what the command line gave besides: the
+# names a script may say "is no parameter of" of, and no others - never a
+# default of another package's layer, nor a caller's key for the same type name
+# (review M4). Starts with '_', so that no script takes it for a parameter.
+SAID_KEY = "__said__"
 
 IMPLEMENTATION_KEYS = frozenset(
     {
         CALLER_REQUIREMENTS_KEY,
+        OWN_KEYS_KEY,
         "path",
         "package",
         "pythonRequirements",
@@ -1851,6 +1862,19 @@ def declares(config_objs, format_name: str, section: str) -> bool:
     )
 
 
+def gives_script(config_obj, format_name: str) -> bool:
+    """Whether a configuration gives a file type a script of its own ('path') in either section."""
+    if not isinstance(config_obj, dict):
+        return False
+    for section in SECTIONS:
+        section_obj = config_obj.get(section)
+        if isinstance(section_obj, dict) and format_name in section_obj:
+            declaration = section_obj[format_name]
+            if isinstance(declaration, dict) and declaration.get("path"):
+                return True
+    return False
+
+
 def type_section(ctx, format_name: str, config_objs=(), impl_project=None, verb=None) -> str:
     """Whether a file type is an 'export:' or a 'render:' one: which of the two verbs writes it.
 
@@ -1881,9 +1905,14 @@ def type_section(ctx, format_name: str, config_objs=(), impl_project=None, verb=
     run, and its answer is kept by nobody.
     """
     if impl_project is not None:
-        for candidate in SECTIONS:
-            if format_name in format_names(impl_project.config_obj.get(candidate)):
-                return candidate
+        # The named package's own sections; one it declares under both verbs
+        # (//builtin/render's 'svg' and 'dxf') is the verb's, the render where
+        # none is said (review M2).
+        declared = [s for s in SECTIONS if format_name in format_names(impl_project.config_obj.get(s))]
+        if len(declared) > 1:
+            return verb if verb in declared else RENDER
+        if declared:
+            return declared[0]
 
     section = section_of(ctx, format_name, verb)
     if section is not None:

@@ -202,7 +202,7 @@ def test_an_exact_projection_opens_a_window_the_client_waits_in_and_a_fast_one_n
     _export(washer, "dxf")
     opened = [marker for marker in markers() if marker["kind"] == "timeout_start"]
     assert len(opened) == 1 and opened[0]["seconds"] == output.PROJECTION_WINDOW_SECONDS
-    assert "the exact hidden-line way (dxf)" in opened[0]["reason"] and opened[0]["item"] == "washer"
+    assert opened[0]["reason"] == "projecting the 'dxf' file of washer exactly" and opened[0]["item"] == "washer"
     assert [marker["kind"] for marker in markers()] == ["timeout_start", "timeout_end"]
 
     context, part, tmp_path = washer
@@ -276,3 +276,32 @@ def test_without_a_size_for_the_run_the_package_s_sides_are_what_is_drawn(tmp_pa
     request = _request_for(tmp_path, {"size": None})
 
     assert request["width"] == 256 and request["height"] == 192
+
+
+@pytest.mark.parametrize(
+    "kind, types, said",
+    [
+        (
+            "part",
+            ["svg"],
+            "projecting the 'svg' file exactly, with the hidden lines worked out from the part's surfaces",
+        ),
+        (
+            "assembly",
+            ["svg", "dxf"],
+            "projecting the 'dxf' and 'svg' files exactly, with the hidden lines worked out from the "
+            "assembly's surfaces: minutes rather than seconds for an assembly",
+        ),
+        ("sketch", ["drawing"], "projecting the 'drawing' file exactly, from the sketch's own curves"),
+    ],
+)
+def test_an_exact_projection_is_said_once_of_what_the_object_is(kind, types, said):
+    """A type called 'drawing' is not 'drawing drawing'; a sketch has no hidden lines; only an assembly takes minutes (M8)."""
+    from types import SimpleNamespace
+
+    from partcad import shape as shape_module
+
+    outputs = [SimpleNamespace(impl=SimpleNamespace(format_name=name)) for name in types]
+    assert shape_module._exact_projection(kind, outputs) == said
+    assert said.count("drawing") <= 1 and ("hidden" in said) == (kind != "sketch")
+    assert ("minutes" in said) == (kind == "assembly")

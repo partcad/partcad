@@ -511,6 +511,21 @@ def test_the_dxf_is_the_svg_s_drawing_on_layers_of_its_own(draft, tmp_path):
     # Read from the text: 'ezdxf.readfile' stamps its own clock on what it reads.
     lines = (tmp_path / "plate.dxf").read_text(encoding="utf-8").splitlines()
     assert float(lines[lines.index("$TDCREATE") + 2]) == 2451545.0
+    # The layer table holds what is drawn and nothing else (M8).
+    assert {layer.dxf.name for layer in document.layers} - {"0", "Defpoints"} == layers
+
+
+@pytest.mark.cad
+def test_a_sheet_drawn_without_the_credit_has_no_credit_layer(draft, tmp_path):
+    """M8: an exported sheet DXF (no credit, as every export) kept an empty "Credit" layer in its table."""
+    import ezdxf
+
+    _draft_layout, _sheet, render_draft = draft
+    _write(render_draft, tmp_path / "plate.dxf", _request(_plate(), credit=False))
+    document = ezdxf.readfile(str(tmp_path / "plate.dxf"))
+    assert "Credit" not in {layer.dxf.name for layer in document.layers}
+    assert "Credit" not in {entity.dxf.layer for entity in document.modelspace()}
+    assert {layer.dxf.name for layer in document.layers} >= {"Visible", "Frame", "Title block"}
 
 
 # --------------------------------------------------------------------------- #
@@ -856,6 +871,66 @@ def test_no_figure_is_drawn_over_anything(draft, make, kind, asked):
     assert not [warning for warning in warnings if "found no place" in warning]
 
 
+def _twenty():
+    """Twenty sizes of hole, from 3 to 12.5, in two staggered rows along a plate 240 by 60: eight more than are drawn."""
+    import build123d as b3d
+
+    plate = b3d.Box(240, 60, 6)
+    for index in range(20):
+        plate -= b3d.Pos(-114 + 12 * index, (index % 2) * 14 - 7, 0) * b3d.Cylinder(1.5 + 0.25 * index, 12)
+    return plate
+
+
+@pytest.mark.cad
+@pytest.mark.parametrize(
+    "make, asked",
+    [(_crowded, {"page": "a3", "scale": "1:5"}), (_twenty, {"page": "a3", "scale": "1:5"}), (_twenty, {})],
+    ids=["13x3-a3-1:5", "20-a3-1:5", "20"],
+)
+def test_every_hole_figure_is_legible_while_the_sheet_has_room(draft, make, asked):
+    """M6: on a sheet that is mostly empty, '3x ⌀7' was printed over '3x ⌀6' and five figures said they were drawn
+    over the drawing. Measured on paper: no figure over another figure, or over any line - of a view, a centre mark, a
+    dimension, a leader, its own included; no leader across another; and a figure set in a column beside its view,
+    whose leader passes other holes, is one the sheet's warnings name."""
+    draft_layout, _sheet, _render = draft
+    sheet, warnings, _info = draft_layout.layout(_request(make(), reproducible=True, **asked))
+    diameters = [index for index, group in enumerate(sheet.groups) if group["kind"] == "diameter"]
+    assert len(diameters) == draft_layout.MAX_HOLE_DIMENSIONS
+    boxes = {index: _figure_box(sheet, index) for index in range(len(sheet.groups))}
+    for index in diameters:
+        text = sheet.groups[index]["text"]
+        for other, box in boxes.items():
+            assert other == index or not draft_layout._overlaps(boxes[index], box, slack=0.25), (text, other)
+        for layer, item, owner in sheet.items:
+            if layer in ("Title block", "Frame", "Credit") or (owner == index and item[0] == "text"):
+                continue
+            assert not any(
+                draft_layout._box_meets(boxes[index], a, b, slack=0.25) for a, b in draft_layout.segments_of(item)
+            ), (text, layer, item[0])
+    leaders = {
+        index: [item[1] for _l, item, owner in sheet.items if owner == index and item[0] == "polyline"]
+        for index in diameters
+    }
+    for index in diameters:
+        for other in diameters:
+            if other > index:
+                assert not any(
+                    draft_layout._crosses(a[0], a[1], b[0], b[1]) for a in leaders[index] for b in leaders[other]
+                ), (sheet.groups[index]["text"], sheet.groups[other]["text"])
+    holes = [item for layer, item, _ in sheet.items if layer == "Visible" and item[0] == "circle"]
+    beside = [warning for warning in warnings if "is set beside the" in warning]
+    for index in diameters:
+        tip, knee = leaders[index][0][0], leaders[index][0][1]
+        past = [
+            centre
+            for _kind, centre, radius in holes
+            if math.dist(centre, tip) > radius + 1e-6 and draft_layout._near_segment(centre, radius, tip, knee)
+        ]
+        if past:
+            assert any("'%s'" % sheet.groups[index]["text"] in warning for warning in beside), sheet.groups[index]
+    assert not [warning for warning in warnings if "found no place" in warning]
+
+
 @pytest.mark.cad
 @pytest.mark.parametrize(
     "size, scale, where",
@@ -1165,8 +1240,16 @@ def test_a_png_says_its_resolution(draft, tmp_path):
         ({"dpi": "abc"}, "'dpi' is 'abc'; it is a number of dots per inch"),
         ({"dpi": [150]}, "'dpi' is [150]; it is a number of dots per inch"),
         ({"dpi": True}, "'dpi' is True; it is a number of dots per inch"),
-        ({"dpi": 5}, "a sheet is rasterized at 10 to 1200 dots per inch"),
-        ({"dpi": 1200}, "the 100 million a sheet is rasterized to (MAX_PIXELS); this sheet takes at most 719 dpi"),
+        # The range said is the page's (M8): A3 stops at 719, where its pixels pass MAX_PIXELS.
+        (
+            {"dpi": 5},
+            "'dpi' is 5; an A3 sheet is rasterized at 10 to 719 dots per inch, "
+            "which is 100 million pixels (MAX_PIXELS)",
+        ),
+        ({"dpi": 1200}, "'dpi' is 1200; an A3 sheet is rasterized at 10 to 719 dots per inch"),
+        ({"dpi": 720}, "'dpi' is 720; an A3 sheet is rasterized at 10 to 719 dots per inch"),
+        ({"dpi": 1200, "page": "A4"}, "'dpi' is 1200; an A4 sheet is rasterized at 10 to 1017 dots per inch"),
+        ({"dpi": 300, "page": "A0"}, "'dpi' is 300; an A0 sheet is rasterized at 10 to 254 dots per inch"),
         ({"iso": "nonsense"}, "'iso' is 'nonsense'; it is true or false"),
         ({"hidden_lines": [1]}, "'hidden_lines' is [1]; it is true or false"),
     ],
@@ -1178,6 +1261,24 @@ def test_a_parameter_is_refused_by_name_in_words(draft, asked, said):
     result = render_draft.process(os.devnull + ".png", _request(_box(), **asked))
     assert result["success"] is False
     assert said in result["exception"], result["exception"]
+
+
+@pytest.mark.cad
+def test_the_most_dpi_is_the_page_s_and_is_taken(draft):
+    """M8: the bound said is the one this page has; at it, nothing is refused; a small sheet keeps 1200."""
+    from types import SimpleNamespace
+
+    _layout, _sheet, render_draft = draft
+    caps = {name: render_draft.most_dpi(SimpleNamespace(width=w, height=h)) for name, (w, h) in _layout.PAGES.items()}
+    assert caps == {"a0": 254, "a1": 359, "a2": 508, "a3": 719, "a4": 1017}
+    a3 = SimpleNamespace(width=420.0, height=297.0)
+    assert render_draft.dpi_of({"dpi": 719}, a3) == 719.0 and render_draft.dpi_of({}, a3) == render_draft.DPI
+    small = SimpleNamespace(width=100.0, height=50.0)
+    with pytest.raises(ValueError) as refused:
+        render_draft.dpi_of({"dpi": 1201}, small)
+    assert str(refused.value) == "'dpi' is 1201; a sheet 100 by 50 mm is rasterized at 10 to 1200 dots per inch"
+    # Upright A4 is named as A4 too.
+    assert render_draft.sheet_named(SimpleNamespace(width=210.0, height=297.0)) == "an A4 sheet"
 
 
 @pytest.mark.cad

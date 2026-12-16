@@ -152,7 +152,9 @@ group is for). The Digital Thread opens on Design:
     ``//pub/feature/cad/cadcraft``, or type another; draftwright and CADCraft dimension theirs too, SolidCraft does
     not. The formats are whatever it declares (SVG, PDF, PNG and DXF for PartCAD's own; PDF, SVG and DXF for
     draftwright, PNG for SolidCraft and CADCraft, and DWG for CADCraft). One of the index's takes a few minutes
-    the first time, while PartCAD installs the package.
+    the first time, while PartCAD installs the package. What the package says of the format reaches the tab as
+    it reaches ``pc design render``, except that 2D and Draft draw the fast projection unless ``reproducible``
+    is said, and draw the object on screen even where a package's ``exclude`` leaves it out of a run.
 
   - **CMF** — for a part, an assembly or a scene: the colour, material and finish of each item it is made of,
     set by set with a swatch of each colour, what is unspecified, and what keeps it from being made -- the items
