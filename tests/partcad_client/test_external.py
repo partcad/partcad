@@ -20,7 +20,10 @@ process, and both are replaced. `test_external_live.py` runs a container.
 
 import os
 import re
+import shutil
+import socket
 import sys
+import tempfile
 
 import pytest
 
@@ -48,6 +51,13 @@ def no_local_tools(monkeypatch):
     monkeypatch.setattr(external.platform, "system", lambda: "Linux")
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.delenv("XAUTHORITY", raising=False)
+    # Whether an X server answers on that display is the machine's business
+    # too, and most of the machines running this have none. A test that asks
+    # puts `REAL_DISPLAY_PROBLEM` back.
+    monkeypatch.setattr(external, "_display_problem", lambda _display: None)
+
+
+REAL_DISPLAY_PROBLEM = external._display_problem
 
 
 class Launched(list):
@@ -652,6 +662,101 @@ def test_linux_without_a_display_says_so_before_creating_anything(part, docker, 
         external.open_file(str(part), use_docker=True)
     assert "DISPLAY" in str(caught.value)
     assert docker.specs == []
+
+
+def test_a_display_nothing_answers_on_is_refused_before_creating_anything(part, docker, monkeypatch):
+    # PartCAD's dev container said DISPLAY=127.0.0.1:0 with nothing behind it:
+    # the container was made, told to dial the host, and the user was left with
+    # xterm's "Can't open display: host.docker.internal:0".
+    monkeypatch.setattr(external, "_display_problem", REAL_DISPLAY_PROBLEM)
+    asked = []
+    monkeypatch.setattr(external, "_probe", lambda address: asked.append(address) or "Connection refused")
+    monkeypatch.setenv("DISPLAY", "127.0.0.1:0")
+    with pytest.raises(external.ExternalToolError) as caught:
+        external.open_file(str(part), use_docker=True)
+    message = str(caught.value)
+    assert "DISPLAY is '127.0.0.1:0'" in message
+    assert "127.0.0.1:6000 (Connection refused) or host.docker.internal:6000 (Connection refused)" in message
+    assert "/tmp/.X11-unix" in message
+    # Asked here, and as the host the container would have been sent to.
+    assert asked == [("127.0.0.1", 6000), ("host.docker.internal", 6000)]
+    assert docker.specs == []
+
+
+def test_a_loopback_display_that_answers_as_the_host_is_used(part, docker, monkeypatch):
+    # In a container on Docker Desktop, 127.0.0.1 is the container's own and the
+    # X server is on the host, where the container is sent.
+    monkeypatch.setattr(external, "_display_problem", REAL_DISPLAY_PROBLEM)
+    monkeypatch.setattr(
+        external, "_probe", lambda address: None if address[0] == "host.docker.internal" else "Connection refused"
+    )
+    monkeypatch.setenv("DISPLAY", "127.0.0.1:0")
+    external.open_file(str(part), use_docker=True)
+    assert docker.last["env"]["DISPLAY"] == "host.docker.internal:0"
+
+
+@pytest.mark.parametrize(
+    "display, asked",
+    [
+        ("localhost:10.0", [("localhost", 6010), ("host.docker.internal", 6010)]),
+        ("workstation.local:1", [("workstation.local", 6001)]),
+        ("/private/tmp/com.apple.launchd.7Uu/org.xquartz:0", [("host.docker.internal", 6000)]),
+    ],
+)
+def test_a_tcp_display_is_asked_where_the_container_will_reach_it(monkeypatch, display, asked):
+    seen = []
+    monkeypatch.setattr(external, "_probe", lambda address: seen.append(address) or "Connection refused")
+    assert REAL_DISPLAY_PROBLEM(display).startswith("nothing answers on ")
+    assert seen == asked
+
+
+def test_a_display_of_an_unknown_form_is_left_to_the_x_client(monkeypatch):
+    monkeypatch.setattr(external, "_probe", lambda address: pytest.fail("asked about %r" % (address,)))
+    assert REAL_DISPLAY_PROBLEM("weird") is None
+    assert REAL_DISPLAY_PROBLEM(":x") is None
+
+
+def test_a_local_display_with_no_socket_here_is_named(monkeypatch, tmp_path):
+    monkeypatch.setattr(external, "X11_SOCKET_DIR", str(tmp_path))
+    assert REAL_DISPLAY_PROBLEM(":3.0") == "there is no X server socket at %s on this machine" % (tmp_path / "X3")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="an X server's socket is a unix socket")
+def test_a_local_display_s_socket_is_asked_whether_anything_answers(monkeypatch):
+    # Under /tmp rather than tmp_path: a unix socket's path has to fit in about
+    # a hundred bytes, which a pytest directory on macOS does not.
+    directory = tempfile.mkdtemp(prefix="x11-", dir="/tmp")
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        monkeypatch.setattr(external, "X11_SOCKET_DIR", directory)
+        server.bind(os.path.join(directory, "X5"))
+        # A socket left by an X server that is gone: there, and refusing.
+        assert REAL_DISPLAY_PROBLEM(":5").startswith("nothing answers on %s" % os.path.join(directory, "X5"))
+        server.listen(1)
+        assert REAL_DISPLAY_PROBLEM(":5") is None
+        assert REAL_DISPLAY_PROBLEM("unix:5.0") is None
+    finally:
+        server.close()
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def test_a_tcp_display_is_asked_whether_anything_answers():
+    # Bound for the whole test, so that nothing else can come to listen on it.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.bind(("127.0.0.1", 0))
+        address = server.getsockname()
+        assert external._probe(address)
+        server.listen(1)
+        assert external._probe(address) is None
+
+
+def test_a_macos_display_passed_into_a_linux_container_is_reached_as_the_host(part, docker, monkeypatch):
+    # A dev container on a macOS host is given the host's DISPLAY: the path of
+    # XQuartz's launchd socket, which names nothing in a Linux container.
+    monkeypatch.setenv("DISPLAY", "/private/tmp/com.apple.launchd.7Uu/org.xquartz:0")
+    external.open_file(str(part), use_docker=True)
+    assert docker.last["env"]["DISPLAY"] == "host.docker.internal:0"
+    assert docker.spec.extra_hosts == {"host.docker.internal": "host-gateway"}
 
 
 def test_macos_without_an_x_server_names_the_one_to_install(part, docker, monkeypatch):
