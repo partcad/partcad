@@ -68,6 +68,7 @@ import os
 import platform
 import shlex
 import shutil
+import socket
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -1511,10 +1512,34 @@ def _workspace_for(path: str) -> str:
 # Getting the window onto the user's screen
 # ---------------------------------------------------------------------------
 
+# Where an X server on this machine keeps its sockets, display N's being "X<N>"
+# -- the same path in every container, which is why it is bound at that path --
+# and the TCP port of display 0, display N's being this plus N.
+X11_SOCKET_DIR = "/tmp/.X11-unix"
+X11_TCP_PORT = 6000
+
+# How long an X server has to accept a connection before PartCAD says that
+# nothing answers on its display: enough for one on another machine.
+X11_PROBE_TIMEOUT = 3.0
+
+# The names a display on this machine's loopback goes by, which a container
+# has to reach as the host instead.
+_LOOPBACK_HOSTS = ("localhost", "127.0.0.1")
+
+_IN_A_CONTAINER = (
+    "In a container, the display is the host's: bind the host's /tmp/.X11-unix into it and pass the host's "
+    "DISPLAY on -- or, with an X server on macOS or Windows, set DISPLAY=host.docker.internal:0."
+)
+
 _LINUX_NO_DISPLAY = (
     "There is no X display to show {name} on (DISPLAY is not set).\n"
     "Run `pc ide open` from a graphical session, or set DISPLAY to the X server to use.\n"
-    "Under Wayland, install XWayland so that X applications have a display."
+    "Under Wayland, install XWayland so that X applications have a display.\n" + _IN_A_CONTAINER
+)
+
+_LINUX_DEAD_DISPLAY = (
+    "DISPLAY is '{display}', but {problem}, so {name} would have nowhere to open its window.\n"
+    "Set DISPLAY to the display of an X server that is running.\n" + _IN_A_CONTAINER
 )
 
 _MACOS_NO_DISPLAY = (
@@ -1538,8 +1563,9 @@ _MACOS_ADVICE = "If no window appears, run `xhost + 127.0.0.1` in a terminal and
 _WINDOWS_ADVICE = "If no window appears, check that the X server is running with access control disabled."
 _LINUX_ADVICE = "If the application reports 'Authorization required', run `xhost +local:` to let the container connect."
 _LINUX_TCP_ADVICE = (
-    "The display is reached over TCP, so the container connects to it as host.docker.internal; "
-    "run `xhost +` on the machine running the X server if it is refused."
+    "The container reaches the display over TCP, as {display}. If no window appears: an X server listening on "
+    "the loopback only -- as the one `ssh -X` forwards does -- cannot be reached from a container, and one that "
+    "refuses the container lets it in after `xhost +` on the machine it runs on."
 )
 
 
@@ -1550,9 +1576,11 @@ def _x11_forwarding(spec: Tool) -> Tuple[Dict[str, str], Dict[str, Dict[str, str
     rather than its files, so they are given in either transfer mode -- and
     dropped by `containers.acquire` when the daemon is another machine.
 
-    Raises with instructions when there is nothing to reach. That message is the
-    reason this runs before the container is created: an unusable container that
-    starts and shows nothing is worse than a command that says what to install.
+    Raises with instructions when there is nothing to reach -- on Linux, that
+    includes a DISPLAY nothing answers on (see `_display_problem`). That message
+    is the reason this runs before the container is created: an unusable
+    container that starts and shows nothing is worse than a command that says
+    what to install.
     """
     system = platform.system()
     display = os.environ.get("DISPLAY", "").strip()
@@ -1572,26 +1600,33 @@ def _x11_forwarding(spec: Tool) -> Tuple[Dict[str, str], Dict[str, Dict[str, str
 
     if not display:
         raise ExternalToolError(_LINUX_NO_DISPLAY.format(name=spec.display_name))
+    problem = _display_problem(display)
+    if problem:
+        raise ExternalToolError(_LINUX_DEAD_DISPLAY.format(display=display, problem=problem, name=spec.display_name))
 
     host = display.rsplit(":", 1)[0] if ":" in display else ""
-    if host not in ("", "unix") and not host.startswith("/"):
+    if host not in ("", "unix"):
         # A display reached over TCP -- an SSH-forwarded one, or an X server on
         # another machine. There is no socket to share, so the container is
         # given the address instead; `host-gateway` is what makes "the host"
-        # resolvable from inside a container on Linux.
+        # resolvable from inside a container on Linux. That includes the path
+        # of XQuartz's launchd socket, which is what DISPLAY holds in a Linux
+        # container on a macOS host that passes the host's DISPLAY on: it names
+        # nothing in here, and the X server is XQuartz, over TCP on the host.
+        container_display = _host_display(display)
         return (
-            {"DISPLAY": _host_display(display)},
+            {"DISPLAY": container_display},
             {},
             {"host.docker.internal": "host-gateway"},
-            _LINUX_TCP_ADVICE,
+            _LINUX_TCP_ADVICE.format(display=container_display),
         )
 
     env = {"DISPLAY": display}
     binds = {}
-    if os.path.isdir("/tmp/.X11-unix"):
+    if os.path.isdir(X11_SOCKET_DIR):
         # The display is a socket on this machine, so it can simply be shared --
         # no TCP, no listening X server, nothing for the user to configure.
-        binds["/tmp/.X11-unix"] = {"bind": "/tmp/.X11-unix", "mode": "rw"}
+        binds[X11_SOCKET_DIR] = {"bind": X11_SOCKET_DIR, "mode": "rw"}
     xauthority = os.environ.get("XAUTHORITY")
     if xauthority and os.path.isfile(xauthority):
         # Both the file and the variable naming it: an X client that cannot find
@@ -1621,9 +1656,73 @@ def _host_display(display: str) -> str:
     """
     screen = display.rsplit(":", 1)[-1] if ":" in display else "0"
     host = display.rsplit(":", 1)[0] if ":" in display else ""
-    if host in ("", "localhost", "127.0.0.1", "unix") or host.startswith("/"):
+    if host in ("", "unix", *_LOOPBACK_HOSTS) or host.startswith("/"):
         return "host.docker.internal:" + screen
     return display
+
+
+def _display_problem(display: str) -> Optional[str]:
+    """Why nothing here answers on ``display``, as the end of a sentence; ``None`` when something does.
+
+    Asked before the container is made, from where `pc` runs. The image of
+    PartCAD's own dev container used to say DISPLAY=127.0.0.1:0 with no X
+    server behind it, and every application opened from there failed inside
+    its container, with only the application's own "Can't open display" to say
+    why -- after the image had been fetched and the container started.
+
+    Checked from here, since the container does not exist yet, so this proves a
+    display dead and never alive: an X server that answers here can still
+    refuse a container, or listen on a loopback the container does not share.
+    A display on this machine's loopback is asked as the host as well, which is
+    where the container is sent: in a container on Docker Desktop, 127.0.0.1 is
+    the container's own and the X server is on the host. A DISPLAY of a form
+    this does not know is let through, for the X client to say what it thinks.
+    """
+    host, _, number = display.rpartition(":")
+    number = number.split(".", 1)[0]
+    if not number.isdigit():
+        return None
+    if host in ("", "unix"):
+        path = os.path.join(X11_SOCKET_DIR, "X" + number)
+        if not os.path.exists(path):
+            return "there is no X server socket at %s on this machine" % path
+        error = _probe(path)
+        return "nothing answers on %s (%s)" % (path, error) if error else None
+
+    port = X11_TCP_PORT + int(number)
+    if host in _LOOPBACK_HOSTS:
+        candidates = [host, "host.docker.internal"]
+    elif host.startswith("/"):
+        candidates = ["host.docker.internal"]
+    else:
+        candidates = [host]
+    failures = []
+    for candidate in candidates:
+        error = _probe((candidate, port))
+        if not error:
+            return None
+        failures.append("%s:%d (%s)" % (candidate, port, error))
+    return "nothing answers on " + " or ".join(failures)
+
+
+def _probe(address) -> Optional[str]:
+    """``None`` when something accepts a connection at ``address`` -- a socket's path, or (host, port) -- else why not.
+
+    Connects and hangs up without saying anything: an X server takes that as a
+    client that went away, and nothing more.
+    """
+    try:
+        if isinstance(address, str):
+            if not hasattr(socket, "AF_UNIX"):  # pragma: no cover - only Linux asks about a socket
+                return None
+            with contextlib.closing(socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)) as connection:
+                connection.settimeout(X11_PROBE_TIMEOUT)
+                connection.connect(address)
+        else:
+            socket.create_connection(address, timeout=X11_PROBE_TIMEOUT).close()
+    except OSError as e:
+        return e.strerror or str(e) or type(e).__name__
+    return None
 
 
 # ---------------------------------------------------------------------------

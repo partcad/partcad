@@ -8,9 +8,28 @@
     // TODO: poetry-* hooks are source of unnecessary conflicts in PRs and should be handled by dependabot.
     "SKIP": "behave,prepare-commit-msg,poetry-install,poetry-lock,poetry-export"
   },
+  // The host's X display, for what opens a window from in here -- `pc ide open`
+  // runs FreeCAD and the like in containers of their own, on the host's daemon,
+  // and hands them this container's DISPLAY, X sockets and cookie (see
+  // '_x11_forwarding' in src/partcad_client/external.py). The sockets and the
+  // cookie are the last two "-v" under runArgs below.
+  //
+  // On a Linux host that is ":0" or the like, and the sockets make it work. On
+  // macOS it is XQuartz's launchd socket, which PartCAD reaches as
+  // host.docker.internal; on Windows it is unset unless you set it there, e.g.
+  // to host.docker.internal:0 for VcXsrv. Unset, PartCAD says so -- it is no
+  // longer the image's DISPLAY=127.0.0.1:0, which nothing served, so that every
+  // application failed in its container with "Can't open display". There is no
+  // default here on purpose: "${localEnv:DISPLAY:...}" splits its default at
+  // the first colon, and a display without one is not a display.
+  "containerEnv": {
+    "DISPLAY": "${localEnv:DISPLAY}",
+    "XAUTHORITY": "/run/host-xauthority"
+  },
   // Runs on the host, before the container exists: resolves the Docker socket
-  // of a host that does not keep one at the standard path, and the running SSH
-  // agent. See the second and third "-v" under runArgs below. Named ".cmd"
+  // of a host that does not keep one at the standard path, the running SSH
+  // agent, spacenavd and the X display. See the "-v" under runArgs below, all
+  // but the first. Named ".cmd"
   // rather than ".sh" because this runs in the host's own shell and a failure
   // here aborts `devcontainer up`: the file is a polyglot that cmd.exe reads as
   // a batch script doing nothing and /bin/sh reads as a wrapper around
@@ -70,8 +89,18 @@
     // again once the container has been restarted too. Where there is no spacenavd
     // the script leaves an empty file rather than nothing -- its comment says why.
     // On Windows and macOS the viewer reads the device itself and needs none of it.
-    "-v", "/tmp/partcad-devcontainer-${localEnv:USER}/spnav.sock:/var/run/spnav.sock"
-    // All four are "-v" rather than "mounts" entries deliberately: "mounts"
+    "-v", "/tmp/partcad-devcontainer-${localEnv:USER}/spnav.sock:/var/run/spnav.sock",
+    // The host's X display: the directory of its sockets, resolved by the same
+    // script, and a copy of its cookie the script makes valid from any machine
+    // -- the host's is for the host's name, which no container has. Bound at
+    // the paths X clients and "containerEnv" above name, so that PartCAD finds
+    // them where an X server would have put them, and hands them on to the
+    // containers it starts on the host's daemon from where the host has them.
+    // Where there is no X server the directory is empty and the cookie is an
+    // empty file, which X clients read as nothing there.
+    "-v", "/tmp/partcad-devcontainer-${localEnv:USER}/X11-unix:/tmp/.X11-unix",
+    "-v", "/tmp/partcad-devcontainer-${localEnv:USER}/Xauthority:/run/host-xauthority"
+    // All six are "-v" rather than "mounts" entries deliberately: "mounts"
     // turns into "--mount", which aborts `devcontainer up` when the source does
     // not exist, whereas "-v" leaves an empty directory in its place, which the
     // container side reads as "nothing here" and passes over in silence.
