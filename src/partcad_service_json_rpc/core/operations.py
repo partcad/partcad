@@ -8634,6 +8634,15 @@ def qual_sim_render(session, params):
                 "result, not a simulation's run" % where,
             )
         used = _say_unread(pc, impl, dict(options, **camera) if feeding else options, where)
+        if feeding and not camera and not any((impl.config or {}).get(key) for key in pc_simulation.VIEWPOINT_KEYS):
+            # Asked no viewpoint, and none of its type's layers says one: drawn
+            # from where its pictures are taken - the simulation's own 'render:',
+            # over its scene's (specification 15, review E2 of the N re-check) -
+            # as the tab's pictures of it are; where neither says, from the
+            # drawing's own corner, as before.
+            default = pc_simulation.said_viewpoint(ctx, shape, found, declaration)
+            if default:
+                used = dict(used, **default)
         planned[declaration.name] = (impl, impl_plugin, used, feeding, recorded_from, not feeding and not recorded)
 
     with pc.records.holding():
@@ -11950,27 +11959,34 @@ def _visuals(pc, params):
 
 
 def _recorded_from_where(declaration) -> str:
-    """How a run of 'declaration' comes to be recorded from another viewpoint (review D13): the one way there is.
+    """How a run of 'declaration' comes to be recorded from another viewpoint (reviews D13 and E2): the ways there are.
 
-    A run is recorded from where the scene it runs in is rendered from - the
-    'viewport_origin' and 'viewport_up' of its 'render: png:', or its package's
-    (specification 15, 'simulation.snapshot_request') - and run again for it,
-    since the viewpoint is part of the run's question. The built-in world a
-    simulation that names no scene runs in says none, and is nobody's to edit:
-    there the way is a scene of the package's own.
+    A run is recorded from where the simulation's own 'render:' says - its
+    'qual: sim:' entry's, the object's or its package's 'simulation: render:'
+    ('record_render.own_viewpoint') - and, where that says nothing, from where
+    the scene it runs in is rendered from (specification 15,
+    'simulation.snapshot_request'); and it is run again for it, since the
+    viewpoint is part of the run's question. The built-in world a simulation
+    that names no scene runs in says none, and is nobody's to edit: there the
+    other way is a scene of the package's own.
     """
     from partcad import simulation as pc_simulation
 
     again = "and run the simulation again ('pc qual test --simulation')"
+    own = (
+        "say this viewpoint in the simulation's own 'render:' - 'viewport_origin' and 'viewport_up' under its "
+        "'qual: sim: %s: render: png:', or its package's 'simulation: render: png:' -" % declaration.name
+    )
     if declaration.scene == pc_simulation.DEFAULT_SCENE:
         return (
-            "a run is recorded from where the scene it runs in is rendered from, and it runs in the built-in '%s', "
-            "which says no viewpoint - name a scene of the package's own for it ('scene:'), say this viewpoint "
-            "under that scene's 'render: png:' ('viewport_origin' and 'viewport_up'), %s" % (declaration.scene, again)
+            "a run is recorded from where the simulation's own 'render:' says, and else from where the scene it "
+            "runs in is rendered from - the built-in '%s', which says no viewpoint: %s or name a scene of the "
+            "package's own for it ('scene:') and say it under that scene's 'render: png:', %s"
+            % (declaration.scene, own, again)
         )
     return (
-        "a run is recorded from where its scene '%s' is rendered from - say this viewpoint under that scene's "
-        "'render: png:' ('viewport_origin' and 'viewport_up', or its package's), %s" % (declaration.scene, again)
+        "a run is recorded from where the simulation's own 'render:' says, and else from where its scene '%s' is "
+        "rendered from: %s or say it under that scene's 'render: png:', %s" % (declaration.scene, own, again)
     )
 
 

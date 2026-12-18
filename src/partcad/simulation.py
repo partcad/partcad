@@ -661,7 +661,7 @@ def run_directory(ctx, object_name: str, simulation_name: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def snapshot_request(ctx, scene, viewport: typing.Optional[dict] = None) -> dict:
+def snapshot_request(ctx, scene, viewport: typing.Optional[dict] = None, own: typing.Optional[dict] = None) -> dict:
     """What the plugin is asked to draw of the scene, and from where.
 
     The camera is the one the scene is *rendered* from: ``viewport_origin`` and
@@ -681,25 +681,19 @@ def snapshot_request(ctx, scene, viewport: typing.Optional[dict] = None) -> dict
     plugin is handed as ``path``; see 'collect_snapshots' for what is done with
     what the plugin reports.
 
-    'viewport' overrides where they are taken from for one run, as
+    'own' is where the simulation's own ``render:`` says it is looked at from
+    ('record_render.own_viewpoint'), over the scene's (specification 15, review
+    E2 of the N re-check); 'viewport' overrides both for one run, as
     'render.resolve_viewport' answers - ``viewport_origin`` and ``viewport_up``,
-    either or both - on top of whatever the scene says: what the IDE's
-    Simulation tab sends when its viewpoint is moved. It is part of the question
-    a run is cached under, as everything here is.
+    either or both: what the IDE's Simulation tab sends when its viewpoint is
+    moved. Both are part of the question a run is cached under, as everything
+    here is.
     """
-    options = {}
-    try:
-        scene_project = ctx.get_project(scene.project_name)
-        impl, _ = scene.output_getopts(ctx, SNAPSHOT_FORMAT, project=scene_project)
-        options = impl.parameters or {}
-    except Exception as e:  # pylint: disable=broad-except
-        # A scene that cannot say how it is rendered still simulates: the
-        # pictures are taken from the default corner, and the run is what the
-        # user asked for.
-        pc_logging.debug(
-            "The scene %s:%s says nothing usable about how it is rendered: %s" % (scene.project_name, scene.name, e)
-        )
-
+    options = _scene_camera(ctx, scene)
+    if own:
+        # The simulation's own word, whole: both keys of where it said, or none.
+        options = {key: value for key, value in dict(options).items() if key not in VIEWPOINT_KEYS}
+        options.update({key: value for key, value in own.items() if value is not None})
     if viewport:
         options = dict(options)
         options.update({key: value for key, value in viewport.items() if value is not None})
@@ -1085,7 +1079,7 @@ async def run_async(
             # that a scene looked at from somewhere else -- or a video wanted
             # at another size -- is not answered with what was made for the
             # old one.
-            snapshot = snapshot_request(ctx, scene, viewport)
+            snapshot = snapshot_request(ctx, scene, viewport, own=_own_viewpoint(ctx, shape, declaration))
             result.snapshot = snapshot
             video = video_request(ctx, snapshot)
             # A plugin that writes its poses is asked for them instead: no
@@ -1404,7 +1398,7 @@ async def question_key_async(ctx, shape, kind: str, declaration: SimulationDecla
         # that will fail, and nothing is remembered about one.
         await scene.prepare_async()
         world = scene.world_facts(ctx)
-        snapshot = snapshot_request(ctx, scene)
+        snapshot = snapshot_request(ctx, scene, own=_own_viewpoint(ctx, shape, declaration))
         video = video_request(ctx, snapshot)
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("%s: the simulation '%s' has no key: %s" % (object_name, declaration.name, e))
@@ -1422,10 +1416,56 @@ async def recording_viewpoint_async(ctx, shape, kind: str, declaration: Simulati
     """
     try:
         scene = _resolve_scene_of(ctx, shape, kind, declaration)
-        return snapshot_request(ctx, scene)
+        return snapshot_request(ctx, scene, own=_own_viewpoint(ctx, shape, declaration))
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("%s: the simulation '%s' has no viewpoint to say: %s" % (shape.name, declaration.name, e))
         return None
+
+
+def _scene_camera(ctx, scene) -> dict:
+    """What the scene's 'render: png:' says - its own over its package's ('Shape.output_getopts') - or empty."""
+    try:
+        scene_project = ctx.get_project(scene.project_name)
+        impl, _ = scene.output_getopts(ctx, SNAPSHOT_FORMAT, project=scene_project)
+        return dict(impl.parameters or {})
+    except Exception as e:  # pylint: disable=broad-except
+        # A scene that cannot say how it is rendered still simulates: the
+        # pictures are taken from the default corner, and the run is what the
+        # user asked for.
+        pc_logging.debug(
+            "The scene %s:%s says nothing usable about how it is rendered: %s" % (scene.project_name, scene.name, e)
+        )
+        return {}
+
+
+def said_viewpoint(ctx, shape, kind: str, declaration) -> typing.Optional[dict]:
+    """Where a run's pictures are taken from where something says so - the simulation's own 'render:', else its
+    scene's - as 'snapshot_request' takes them; None where neither says, and the built-in corner would be all.
+
+    What a run drawn from its poses is drawn from when it is asked for no
+    viewpoint and its type's layers say none (specification 15, review E2 of
+    the N re-check): the viewpoint its pictures in the tab are taken from.
+    """
+    try:
+        scene = _resolve_scene_of(ctx, shape, kind, declaration)
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("%s: the simulation '%s' has no viewpoint to say: %s" % (shape.name, declaration.name, e))
+        return None
+    own = _own_viewpoint(ctx, shape, declaration)
+    if not own and not any(_scene_camera(ctx, scene).get(key) for key in VIEWPOINT_KEYS):
+        return None
+    return viewpoint_of(snapshot_request(ctx, scene, own=own))
+
+
+def _own_viewpoint(ctx, shape, declaration) -> dict:
+    """'record_render.own_viewpoint' of a declaration: where the simulation's own 'render:' looks from, or empty."""
+    from . import record_render
+
+    try:
+        return record_render.own_viewpoint(ctx, shape, getattr(declaration, "config", None))
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The simulation '%s' says no viewpoint of its own: %s" % (declaration.name, e))
+        return {}
 
 
 def _empty(directory) -> bool:

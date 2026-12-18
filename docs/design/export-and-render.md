@@ -1325,7 +1325,11 @@ assemblies:
   same scripts with that subject's defaults (lines on white at 512 for a part; unlit with a legend for a result;
   shaded at HD for a run).
 - **View options are said once.** A scene's `render: png: viewport_origin` already aims a simulation's pictures
-  (built). That becomes the rule: the object's own `render:` entry of the same type is a layer under the domain's, for
+  (built), and the simulation's own `render:` comes before it (built, review E2 of the N re-check:
+  `record_render.own_viewpoint` - the `qual: sim:` entry's, then the object's and its package's `simulation: render:`,
+  each `png` and then `webm`), for the viewpoint a recording is made from (`simulation.snapshot_request`) and the
+  default one a run drawn from its poses is drawn from (`simulation.said_viewpoint`; where neither says, the
+  drawing's own corner, as before). That becomes the rule: the object's own `render:` entry of the same type is a layer under the domain's, for
   the camera, the canvas and the background.
 - **`nickname`** (decided; built in the schema and on the built-in types) is a new key of every declaration that a
   person picks from a list - an output type, a `cae:` implementation, a `simulation:` plugin: a few words, shown as

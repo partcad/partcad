@@ -25,6 +25,7 @@ import base64
 import glob
 import logging
 import os
+import shutil
 import sys
 
 import pytest
@@ -293,6 +294,73 @@ def test_one_viewpoint_aims_the_design_and_both_renders_of_its_run(fed, asked):
     _render(session, format="png", credit=False)
     video, sheet = asked
     assert video["viewport_origin"] == [1, 0, 0] and sheet["viewport_origin"] == [0, -1, 0.2]
+
+
+def test_a_fed_run_asked_no_viewpoint_is_drawn_from_the_simulation_s_own_over_its_scene_s(
+    fed, asked, tmp_path, monkeypatch
+):
+    """Review E2 of the N re-check (specification 15): a run drawn from its poses and asked for no viewpoint is drawn
+    from where its pictures are taken - the simulation's own 'render:' over its scene's 'render: png:' - and from
+    the drawing's own corner where neither says one, as before. Asked for the 'webm', the simulation's own 'png' is
+    its camera too."""
+    session, runs = fed
+
+    def drawn():
+        del asked[:]
+        _render(session, format="webm", size="160x120")
+        (request,) = asked
+        return request.get("viewport_origin")
+
+    # Nothing says one - the built-in world, and a block whose design says no camera: the drawing's own corner,
+    # as before, with nothing put in its request.
+    del session.partcad_ctx.get_part("//sim:block").config["render"]
+    assert drawn() is None
+    # A scene of the package's own rendered from A, and a block saying no camera of its design.
+    root = os.path.dirname(session.partcad_ctx.get_project("//sim").config_path)
+    builtin = os.path.join(os.path.dirname(partcad.__file__), "builtin", "scene")
+    shutil.copy(os.path.join(builtin, "subject.assy"), os.path.join(root, "world.assy"))
+    with open(os.path.join(root, "partcad.yaml"), encoding="utf-8") as f:
+        declared = f.read()
+    declared = declared.replace(
+        "    render:\n      png:\n        viewport_origin: [0, -1, 0.2]\n        viewport_up: [0, 0, 1]\n", "", 1
+    )
+    assert "viewport_origin" not in declared
+    declared = declared.replace(
+        "          path: :feeding\n", "          path: :feeding\n          scene: //sim:world\n", 1
+    )
+    declared += (
+        "scenes:\n"
+        "  world:\n"
+        "    type: assy\n"
+        "    path: world.assy\n"
+        "    render: {png: {viewport_origin: [50, 50, 300], viewport_up: [0, 1, 0]}}\n"
+        "    parameters:\n"
+        "      subject: {type: string, default: ''}\n"
+        "      subject_kind: {type: string, default: part}\n"
+        "      subject_offset: {type: string, default: '0 0 0 0 0 1 0'}\n"
+    )
+    with open(os.path.join(root, "partcad.yaml"), "w", encoding="utf-8") as f:
+        f.write(declared)
+    session.partcad_ctx = partcad.Context(root)
+    sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+    # The scene's.
+    assert drawn() == [50.0, 50.0, 300.0]
+    # The package's 'simulation: render: png:', the simulation's own, over the scene's.
+    package = session.partcad_ctx.get_project("//sim")
+    package.config_obj.setdefault("simulation", {})["render"] = {"png": {"viewport_origin": [0, -300, 40]}}
+    assert drawn() == [0.0, -300.0, 40.0]
+    # The 'qual: sim:' entry's over the package's.
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["falls"]["render"] = {"png": {"viewport_origin": [0, -200, 60]}}
+    assert drawn() == [0.0, -200.0, 60.0]
+    # Asked for one, that one.
+    del asked[:]
+    _render(session, format="webm", size="160x120", viewport_origin=[1, 2, 3])
+    assert asked[0]["viewport_origin"] == [1, 2, 3]
+    # Run once in each world - a world is part of a run's question - and drawn from every viewpoint after from the
+    # frames the cache holds: no viewpoint is part of a fed run's question.
+    assert _runs(runs) == 2
 
 
 @pytest.fixture

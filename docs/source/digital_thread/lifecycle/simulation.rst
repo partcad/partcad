@@ -929,11 +929,30 @@ it once, for both:
            viewport_origin: [0, -100, 30]   # from the front, a little above
            viewport_up: [0, 0, 1]
 
+Unless the simulation's own ``render:`` says otherwise: its ``qual: sim:``
+entry's ``render:``, then the object's and then its package's
+``simulation: render:`` -- the ``viewport_origin`` and ``viewport_up`` of its
+``png`` or, where that says none, of its ``webm`` -- comes before the scene's,
+for the pictures, for the recording, and for the picture or video of a run
+drawn from its poses when no viewpoint is asked for:
+
+.. code-block:: yaml
+
+   assemblies:
+     rover:
+       qual:
+         sim:
+           climbs:
+             path: //pub/feature/simulate/mujoco:mujoco
+             render:
+               png:
+                 viewport_origin: [0, -100, 30]
+
 A simulation that names no ``scene:`` runs in the built-in
 ``//builtin/scene:subject``, which says no viewpoint and is nobody's to edit, so
-its runs are recorded from that corner; to record them from somewhere else,
-name a scene of the package's own for it, like ``workcell`` above, and run it
-again. The viewpoint is part of what
+its runs are recorded from that corner unless its own ``render:`` says one; to
+record them from somewhere else, say it there, or name a scene of the package's
+own for it, like ``workcell`` above, and run it again. The viewpoint is part of what
 a run is cached under, so a run recorded from one viewpoint is not picked for
 another: ``pc qual sim render`` refuses one no run was recorded from, and says
 this.

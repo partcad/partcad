@@ -136,6 +136,39 @@ CAMERA_TYPE = "png"
 CAMERA_FIELDS = output.OPTION_GROUPS["camera"]
 
 
+# The types of a simulation's own 'render:' whose camera aims its recording and
+# the default picture of a run drawn from its poses, in the order asked: the
+# camera type first, then the recording's own.
+OWN_VIEWPOINT_TYPES = ("png", "webm")
+VIEWPOINT_FIELDS = ("viewport_origin", "viewport_up")
+
+
+def own_viewpoint(ctx, shape, declaration) -> dict:
+    """Where a simulation's own 'render:' says it is looked at from: '{viewport_origin, viewport_up}' of it, or empty.
+
+    Specification 15 (review E2 of the N re-check): a scene's 'render: png:'
+    viewpoint aims a simulation's pictures unless the simulation's own
+    'render:' says otherwise - and that is, nearest first, the declaration's
+    ('qual: sim: <name>: render:'), the object's 'simulation: render:', and its
+    package's (section 8). Of each, 'png' and then 'webm' ('OWN_VIEWPOINT_TYPES');
+    the first that says either key says both of its own, and nothing below it
+    is asked. What a recording is made from ('simulation.snapshot_request'),
+    and what a run drawn from its poses is drawn from by default.
+    """
+    package = ctx.get_project(shape.project_name) if shape is not None else None
+    layers_ = [
+        own_render(declaration),
+        section(getattr(shape, "config", None), SIMULATE),
+        section(getattr(package, "config_obj", None), SIMULATE),
+    ]
+    for layer in layers_:
+        for format_name in OWN_VIEWPOINT_TYPES:
+            entry = output.normalize(layer.get(format_name))
+            if isinstance(entry, dict) and any(entry.get(key) for key in VIEWPOINT_FIELDS):
+                return {key: entry[key] for key in VIEWPOINT_FIELDS if entry.get(key)}
+    return {}
+
+
 def camera_only(declaration) -> dict:
     """What a design's 'render:' entry says of where a picture is looked from: its camera alone."""
     return {key: value for key, value in view_only(declaration).items() if key in CAMERA_FIELDS}

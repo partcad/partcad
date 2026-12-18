@@ -1032,12 +1032,18 @@ def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_r
         said = str(refused.value)
         assert "the run is recorded from one viewpoint - looking from (0, -200, 60), (0, 0, 1) up - not " in said, said
         assert "picked from what it recorded, not drawn again" in said, said
-        # Review D13: the way there is to record from another viewpoint - the 'render:' viewpoint of the scene a run
-        # is in (specification 15) - and not the Simulation tab, which sends none with a run any more. This one runs
-        # in the built-in world, which is nobody's to edit: a scene of the package's own is the way.
-        assert "it runs in the built-in '//builtin/scene:subject', which says no viewpoint" in said, said
-        assert "name a scene of the package's own for it ('scene:')" in said, said
-        assert "under that scene's 'render: png:' ('viewport_origin' and 'viewport_up')" in said, said
+        # Reviews D13 and E2: the ways there are to record from another viewpoint - the simulation's own 'render:',
+        # else that of the scene a run is in (specification 15) - and not the Simulation tab, which sends none with
+        # a run any more. This one runs in the built-in world, which is nobody's to edit: a scene of the package's
+        # own is the other way.
+        assert (
+            "else from where the scene it runs in is rendered from - the built-in '//builtin/scene:subject', which "
+            "says no viewpoint" in said
+        ), said
+        assert "'viewport_origin' and 'viewport_up' under its 'qual: sim: stays: render: png:'" in said, said
+        assert (
+            "name a scene of the package's own for it ('scene:') and say it under that scene's 'render: png:'" in said
+        )
         assert "run the simulation again ('pc qual test --simulation')" in said, said
         assert "3D view" not in said and "Simulation tab" not in said, said
     # A look is refused naming the viewpoint the run is recorded from, not the scene's own.
@@ -1100,8 +1106,70 @@ def test_the_way_the_refusal_names_to_record_from_another_viewpoint_is_one_that_
     with pytest.raises(JsonRpcError) as refused:
         _sim_render(session, format="png", viewport_origin=[1, 2, 3])
     said = str(refused.value)
-    assert "a run is recorded from where its scene '//sim:world' is rendered from" in said, said
+    # Both ways (review E2): the simulation's own 'render:' first, then that scene's.
+    assert "a run is recorded from where the simulation's own 'render:' says, and else from where its scene" in said
+    assert "'//sim:world' is rendered from" in said, said
+    assert "'qual: sim: stays: render: png:', or its package's 'simulation: render: png:'" in said, said
     assert _runs(runs) == 2
+
+
+def _recorded_from(session):
+    """Where a run of the block's simulation is asked to be recorded from, as 'qual.simulate' answers it."""
+    answer = operations.qual_simulate(session, {"object": "block", "exact": True, "inline": True, "pictures": False})
+    return answer["simulations"][0]["viewport"]
+
+
+def test_a_simulation_s_own_render_says_where_its_run_is_recorded_from_before_its_scene(
+    simulated, tmp_path, monkeypatch
+):
+    """Review E2 of the N re-check (specification 15): a scene's 'render: png:' viewpoint aims a simulation's
+    pictures unless the simulation's own 'render:' says otherwise - its 'qual: sim:' entry's, over its package's
+    'simulation: render:' - over the built-in corner. A recording is made from there."""
+    session, runs = simulated
+    # Nothing says: the built-in corner.
+    assert _recorded_from(session) == {"viewport_origin": [100.0, -100.0, 100.0], "viewport_up": [0.0, 0.0, 1.0]}
+    # A scene of the package's own, rendered from A.
+    root = os.path.dirname(session.partcad_ctx.get_project("//sim").config_path)
+    builtin = os.path.join(os.path.dirname(partcad.__file__), "builtin", "scene")
+    shutil.copy(os.path.join(builtin, "subject.assy"), os.path.join(root, "world.assy"))
+    with open(os.path.join(root, "partcad.yaml"), encoding="utf-8") as f:
+        declared = f.read()
+    declared = declared.replace("          path: :stub\n", "          path: :stub\n          scene: //sim:world\n", 1)
+    declared += (
+        "scenes:\n"
+        "  world:\n"
+        "    type: assy\n"
+        "    path: world.assy\n"
+        "    render: {png: {viewport_origin: [50, 50, 300], viewport_up: [0, 1, 0]}}\n"
+        "    parameters:\n"
+        "      subject: {type: string, default: ''}\n"
+        "      subject_kind: {type: string, default: assembly}\n"
+        "      subject_offset: {type: string, default: '0 0 0 0 0 1 0'}\n"
+    )
+    with open(os.path.join(root, "partcad.yaml"), "w", encoding="utf-8") as f:
+        f.write(declared)
+    session.partcad_ctx = partcad.Context(root)
+    sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+    scene = {"viewport_origin": [50.0, 50.0, 300.0], "viewport_up": [0.0, 1.0, 0.0]}
+    assert _recorded_from(session) == scene
+    # The package's 'simulation: render:' is the simulation's own, over the scene's.
+    package = session.partcad_ctx.get_project("//sim")
+    package.config_obj["simulation"]["render"] = {"png": {"viewport_origin": [0, -300, 40], "viewport_up": [0, 0, 1]}}
+    assert _recorded_from(session) == {"viewport_origin": [0.0, -300.0, 40.0], "viewport_up": [0.0, 0.0, 1.0]}
+    # And the 'qual: sim:' entry's over the package's - its 'webm' where its 'png' says nothing.
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["stays"]["render"] = {"webm": {"viewport_origin": [0, -200, 60]}}
+    assert _recorded_from(session) == {"viewport_origin": [0.0, -200.0, 60.0], "viewport_up": [0.0, 0.0, 1.0]}
+    # Each recorded once: the viewpoint is part of the run's question.
+    assert _runs(runs) == 4
+    # And drawn from where it was recorded, asked for no viewpoint.
+    answer = _sim_render(session, format="png", at="after")
+    assert answer["failed"] == [] and _runs(runs) == 4
+    # Gone again, the scene's: the run recorded from there before is served, and nothing runs.
+    del block.config["qual"]["sim"]["stays"]["render"]
+    del package.config_obj["simulation"]["render"]
+    assert _recorded_from(session) == scene and _runs(runs) == 4
 
 
 def test_a_render_of_a_simulation_no_run_of_is_recorded_runs_it_and_says_so(simulated, caplog):
