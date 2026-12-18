@@ -294,6 +294,7 @@ CALLS = [
             "start": 0,
             "end": 1,
             "preset": "fast",
+            "fps": 14,
             "params": {"size": 12},
             "impl_params": {"timestep": 0.001},
         },
