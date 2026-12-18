@@ -505,6 +505,71 @@ def _content(answer):
     return answer["exports"][0]["files"][0]["content"]
 
 
+def _staying(session, steps=10):
+    """The block falls 'steps' frames of 0.4 mm: ten stay inside the picture a run is framed on as it starts (the
+    10 mm block with as much room again around it), twenty-five - the stub's own - leave it."""
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["falls"]["params"] = {"steps": steps}
+
+
+def _frames(content, tmp_path, name):
+    """The frames of a video as arrays of pixels, 160 by 120, at 25 a second."""
+    import numpy as np
+
+    path = tmp_path / name
+    path.write_bytes(content)
+    return [np.asarray(frame, dtype=np.int16) for frame in video_encode.decode_frames(str(path), 160, 120, 25)]
+
+
+def _drawn_whole(monkeypatch):
+    """Render requests asked from now on draw again rather than read the render cache - their run read back as ever."""
+    from partcad import cache_artifacts
+
+    original = cache_artifacts.restore_async
+
+    async def unread(store, key, *args, **kwargs):
+        if "render" in (kwargs.get("files") or {}):
+            return None
+        return await original(store, key, *args, **kwargs)
+
+    monkeypatch.setattr(cache_artifacts, "restore_async", unread)
+
+
+def test_a_stored_watch_and_a_whole_draw_of_the_same_run_agree_frame_for_frame(
+    fed, client, drawn, tmp_path, monkeypatch
+):
+    """Review H4 of the G re-check: a watch that passed over nothing was stored as the run's video, and served - but
+    framed otherwise than a whole draw of that run, the stack about half the size: the answer to one request depended
+    on whether the run had been watched. A whole draw is framed as a live one is - on where the bodies start, with
+    room - wherever the run stays inside that, so the two are one video."""
+    session, runs = fed
+    _staying(session)
+    watched = _render(session, format="webm", size="160x120", codec="vp8", live=True, keep_up=True)
+    assert watched["failed"] == [] and "skipped" not in watched["exports"][0]
+    served = _render(session, format="webm", size="160x120", codec="vp8")
+    assert _content(served) == _content(watched) and drawn == ["webm"]
+    _drawn_whole(monkeypatch)
+    whole = _render(session, format="webm", size="160x120", codec="vp8")
+    assert drawn == ["webm", "webm"] and _runs(runs) == 1
+    live, after = _frames(_content(watched), tmp_path, "live.webm"), _frames(_content(whole), tmp_path, "whole.webm")
+    assert len(live) == len(after) == 11, (len(live), len(after))
+    for index, (one, other) in enumerate(zip(live, after)):
+        # The same pictures, encoded twice: what differs is the encoder's, a level or two in a pixel.
+        assert abs(one - other).mean() < 2.0, (index, abs(one - other).mean())
+
+
+def test_a_watch_a_body_left_the_picture_of_is_not_the_run_s_video(fed, client, drawn, tmp_path):
+    """Review H4: a run that goes further than the picture it starts in leaves the picture drawn live, and is framed
+    on all it went through drawn whole - so the watch is not stored, and the request draws the whole video, once."""
+    session, runs = fed
+    watched = _render(session, format="webm", size="160x120", codec="vp8", live=True, keep_up=True)
+    assert watched["failed"] == [] and "skipped" not in watched["exports"][0] and drawn == ["webm"]
+    whole = _render(session, format="webm", size="160x120", codec="vp8")
+    assert drawn == ["webm", "webm"] and _runs(runs) == 1 and _content(whole) != _content(watched)
+    assert _content(_render(session, format="webm", size="160x120", codec="vp8")) == _content(whole)
+    assert drawn == ["webm", "webm"]
+
+
 def test_a_watch_that_kept_up_is_the_run_s_video_and_saving_it_draws_nothing_again(fed, client, drawn):
     """Review G3 of the D re-check: the file a completed watch grew was not what the cache held, so the first
     'qual.sim.render -t webm' after it - "Save to ..." - drew everything again (55.3 s on four cores). A watch that
@@ -512,10 +577,12 @@ def test_a_watch_that_kept_up_is_the_run_s_video_and_saving_it_draws_nothing_aga
     from partcad_utils import feed
 
     session, runs = fed
+    # A run that stays inside the picture it starts in (review H4: one that leaves it is drawn whole, below).
+    _staying(session)
     watched = _render(session, format="webm", size="160x120", codec="vp8", live=True, keep_up=True)
     assert watched["failed"] == [] and "skipped" not in watched["exports"][0]
     (end,) = [event for event in _feed(client) if event["kind"] == feed.END_EVENT]
-    assert "skipped" not in end and end["frames"] == 26
+    assert "skipped" not in end and end["frames"] == 11
     assert drawn == ["webm"]
     saved = _render(session, format="webm", size="160x120", codec="vp8")
     # Neither run again nor drawn again: the watched file, byte for byte.
@@ -527,8 +594,7 @@ def test_a_video_pc_drew_as_the_run_went_is_its_answer_the_next_time_too(fed, cl
     """The same for 'pc qual sim render -t webm', which grows its file as the run goes and never passes a frame over:
     the next ask of the same video - its run read back - is the file, not a second drawing of it."""
     session, runs = fed
-    block = session.partcad_ctx.get_part("//sim:block")
-    block.config["qual"]["sim"]["falls"]["params"] = {"steps": 100}
+    _staying(session)
     first = _render(session, format="webm", size="160x120", live=True)
     assert first["failed"] == [] and "skipped" not in first["exports"][0]
     again = _render(session, format="webm", size="160x120")

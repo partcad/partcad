@@ -22,13 +22,14 @@ not name stays where it last was: PartCAD completes every frame with it as the
 frames land ('partcad.feeds.Spool'), so each frame drawn here names it; a body no
 frame names - one welded to the world - stays where the scene has it.
 
-**What a run is framed on.** Drawn afterwards, on everything the bodies moved
-through in the stretch drawn, so that the camera stands still and nothing leaves
-the picture; the two pictures of the sheet, on both of theirs, so that they can
-be read against each other. Drawn live, beside a run whose end is not known yet,
-on the bodies where they start with as much room again around them
-('LIVE_ROOM'): a run that goes further leaves the picture, and the same video
-drawn afterwards is framed on all of it.
+**What a run is framed on.** On the bodies where they start with as much room
+again around them ('LIVE_ROOM'), drawn live - beside a run whose end is not known
+yet - or afterwards, so that a video is framed one way however it was drawn
+(review H4 of the G re-check). Where the run goes further than that, drawn
+afterwards it is framed on everything the bodies moved through in the stretch
+drawn, so that the camera stands still and nothing leaves the picture; drawn
+live, it leaves the picture, and says so ('left_frame'). The two pictures of the
+sheet are framed on both of theirs, so that they can be read against each other.
 
 **What the engine added.** The manifest says what the producer added to the
 scene PartCAD wrote, so that what is drawn is what the engine saw: a ground
@@ -61,6 +62,15 @@ import numpy as np
 sys.path.append(os.path.dirname(__file__))
 import raster_scene  # noqa: E402
 import render_raster  # noqa: E402
+
+
+def within(box, frame) -> bool:
+    """Whether 'box' ('(low, high)') lies inside 'frame', to within a millionth of the frame's size."""
+    low, high = np.asarray(box[0], dtype=np.float64), np.asarray(box[1], dtype=np.float64)
+    frame_low, frame_high = np.asarray(frame[0], dtype=np.float64), np.asarray(frame[1], dtype=np.float64)
+    slack = 1e-6 * float(np.max(frame_high - frame_low)) if frame_high.size else 0.0
+    return bool(np.all(low >= frame_low - slack) and np.all(high <= frame_high + slack))
+
 
 # The marker PartCAD writes into a directory of frames once the run is over:
 # '{"error": <how it failed, or null>, "frames": <how many there are>}'.

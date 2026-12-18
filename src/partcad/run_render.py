@@ -659,9 +659,10 @@ async def _kept_as_drawn(ctx, impl, request, path, result, fuser, after_run, dra
     """Store a video drawn live as the answer to its request without 'live', where it is the run's video.
 
     That is where it passed over none of its frames ('skipped'), of a run that
-    ended well and that its bound did not cut: it then holds every frame, as the
-    video drawn afterwards would (framed on where the bodies start, with room,
-    rather than on everything they moved through). The first 'pc qual sim render
+    ended well and that its bound did not cut, and no body left the picture
+    ('left_frame'): it then holds every frame, framed as the video drawn
+    afterwards is - on where the bodies start, with room, wherever the run stays
+    inside that (review H4 of the G re-check). The first 'pc qual sim render
     -t webm' after a watch - "Save to ..." - drew all of it again (55.3 s on four
     cores); now it is read back. A preview is not stored: the whole video is
     drawn when it is asked for, once (review G3 of the D re-check).
@@ -669,7 +670,10 @@ async def _kept_as_drawn(ctx, impl, request, path, result, fuser, after_run, dra
     video = (drawn or {}).get("video") or {} if isinstance(drawn, dict) else {}
     if result.error is not None or not isinstance(drawn, dict) or not drawn.get("success"):
         return
-    if video.get("skipped") or drawn.get("run_error"):
+    # Nor one a body left the picture of: drawn afterwards, it is framed on all
+    # the run went through (review H4 of the G re-check). A renderer that does
+    # not say is taken to have.
+    if video.get("skipped") or video.get("left_frame", True) or drawn.get("run_error"):
         return
     summary = (result.result or {}).get("feed") or {}
     if pc_feeds.cut_of(summary) is not None or not getattr(result, "artifact_key", None):

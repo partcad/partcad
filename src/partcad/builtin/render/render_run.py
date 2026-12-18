@@ -756,10 +756,19 @@ def _drawn_video(path, request):
         manifest = poses.manifest() or {}
         rate = float(manifest.get("rate") or rate)
         frame_box = run.roomier(run.box([opening["bodies"]]), run_poses.LIVE_ROOM)
+        # Whether a body left that box: the same video drawn afterwards is then
+        # framed on all the run went through, and this one is not its answer.
+        left = []
 
         def taken():
             yield opening
             for each in source:
+                if (
+                    not left
+                    and each is not run_poses.HELD
+                    and not run_poses.within(run.box([each["bodies"]]), frame_box)
+                ):
+                    left.append(True)
                 yield each
 
         frames = taken()
@@ -778,7 +787,15 @@ def _drawn_video(path, request):
         if not frames:
             raise OptionError("there is no frame of the run from %g s to %g s" % (start, end))
         manifest = poses.manifest() or {}
+        # Framed as a live drawing of it is - on where the bodies start, with
+        # room - wherever the run stays inside that; on all it went through
+        # where it does not (review H4 of the G re-check: a watch stored as the
+        # run's video was framed otherwise than the same video drawn afterwards,
+        # the stack half the size, so one request had two answers).
         frame_box = run.box([each["bodies"] for each in frames])
+        at_rest = run.roomier(run.box([frames[0]["bodies"]]), run_poses.LIVE_ROOM)
+        if run_poses.within(frame_box, at_rest):
+            frame_box = at_rest
     run.build(frame_box, manifest.get("added"))
     credit = wrapper_common.credit_frame_drawer(width, height, None) if wrapper_common.credit_wanted(request) else None
     painters = [run.painter() for _ in range(_threads(request))]
@@ -826,6 +843,9 @@ def _drawn_video(path, request):
         # How many of its frames a watch passed over to keep up with the run: a
         # preview where any, which is no answer to the request without 'live'.
         result["video"]["skipped"] = skipped
+        # And whether a body left the picture, which is framed otherwise then
+        # when it is drawn afterwards: no answer to that request either.
+        result["video"]["left_frame"] = bool(left)
     if live and poses.ended() and poses.error:
         # The video plays what ran; whoever asked is told how the run ended.
         result["run_error"] = poses.error

@@ -190,10 +190,13 @@ is being drawn until it is. A watch shows the run as it happens: where drawing
 falls more than a second behind the run, it goes to the newest frame that has
 landed, holding the picture before it, so that the video still lasts as long as
 the run. Such a video is a **preview**, and says so: in the page, above its player, and in
-its title. A watch that passed over no frame is the run's video: it is the file
-**Save to ...** writes for a WebM -- in VP8, with the credit line, at the type's
-own size -- and saving it after watching it reads it back rather than drawing it
-again. A preview is drawn whole when it is saved, once. So is the first run of an editor session, whose
+its title. A run's video is framed on where its bodies start, with as much room
+again around them, whether it is drawn as the run goes or afterwards; only a run
+that goes further than that is framed afterwards on all it went through. So a
+watch that passed over no frame of a run that stayed in its picture is the run's
+video, and asking for that same video again reads it back rather than drawing it
+again; a watch a body left the picture of is drawn whole when it is asked for,
+once. A preview is drawn whole when it is saved, once. So is the first run of an editor session, whose
 plugin PartCAD has not loaded yet: it is asked for as a watch, and drawn as it
 lands or, for a plugin that records its run, as it was recorded. Leaving a
 simulation that is being watched for another takes nothing back of it; a watch

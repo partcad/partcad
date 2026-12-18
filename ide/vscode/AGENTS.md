@@ -604,7 +604,9 @@ what its page shows stay with each tab. Three things about Simulation are load-b
   (`simulation3d.ts`, handed in as `player3d` for the reason `videoPlayer.ts` is). A run is asked for only once
   what its types read is known: one whose types list a glb and a webm is **watched** (`qual.sim.render -t webm`
   with `live` and `keep_up`: drawn to keep up with the run, going to the newest frame where it falls a second
-  behind, and then a preview its `feed_end` says `skipped` of; review G3 of the D re-check). The run's video is asked
+  behind, and then a preview its `feed_end` says `skipped` of; review G3 of the D re-check). One that skipped
+  nothing of a run that stayed in the picture it started in is stored as the run's video - a whole draw is framed
+  the same way wherever the run stays inside it (review H4 of the G re-check). The run's video is asked
   as "Save to ..." asks a WebM from the tab - VP8, with the credit line, no size - so that one watched whole is the
   saved file, read back from the cache; a picture shown is asked with `credit: false`. Its feed events - `log` notifications of the kinds `feed_*` - go from `extension.ts` to
   `PartcadViewer.feedEvent` to the panel (`payloads.feedForPanel`: no poses, the video's pieces as bytes), not to
