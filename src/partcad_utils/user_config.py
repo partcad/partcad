@@ -1358,7 +1358,11 @@ class UserConfig(vyper.Vyper):
         self.cache = self.get_bool("cacheFiles")
 
         # option: cacheFilesMaxEntrySize
-        # description: the maximum size of a single file cache entry in bytes
+        # description: the maximum size of a single file cache entry in bytes,
+        #              as it is stored: an answer whose files are larger is
+        #              packed to see whether it fits, and one whose files are
+        #              more than eight times it is not cached and not packed
+        #              (no real model or result packs that small)
         # values: >0
         # default: 50*1024*1024 (50MB)
         self.bind_env("cacheFilesMaxEntrySize", "PC_CACHE_FILES_MAX_ENTRY_SIZE")

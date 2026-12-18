@@ -368,10 +368,13 @@ to its idle size, within 48 MB, over three files crafted against it, and within 
 started (review R2 of the N re-check: against the warm baseline alone, the file cache's growth hid inside the bound).
 An entry of the file cache is packed into a temporary file in the cache's own directory and copied into its tier a
 megabyte at a time (`cache_artifacts._pack`, `Cache.write_file_async`), and put back from the entry's file, read a
-piece at a time (`Cache.open_data_async`); a remote tier is still handed bytes, its protocol being bytes. An answer
-whose files are over the entry limit (`cacheFilesMaxEntrySize`, 50 MB) is known to be before a byte is packed, a
-single file as a record - so a render that compresses to less than the limit while its file is larger is no longer
-cached (an 85 MB `glb` of half a million points, 29.5 MB packed: drawn again, 6.7 s, rather than put back). Before,
+piece at a time (`Cache.open_data_async`); a remote tier is still handed bytes, its protocol being bytes. The entry
+limit (`cacheFilesMaxEntrySize`, 50 MB) is on what is stored: an answer whose files are larger is packed to see
+whether it fits, a single file as a record (an 85 MB `glb` of half a million points packs to 29.5 MB, and is put back
+rather than drawn again), and one whose files are more than `cache_artifacts.UNPACKED_MULTIPLE` (8) times the limit
+is refused from their sizes before a byte is read (review E3 of the N re-check). The multiple is from what the
+entries of real runs packed from on a working machine: 1.0 times smaller (a video, a picture) to 7.2 (an export),
+a 44 MB result's record 5.9, CalculiX's `.frd` 3. Before,
 each went through a buffer of up to the entry's size, copied once more to be handed on, and was read back whole: over
 a cached run of half a million points that compress badly the daemon grew from 91 MB cold to 221 MB in seven
 requests (`fea`, `png` three times, `glb` twice, `fea` again). Measured again from cold (2026-12-18, by

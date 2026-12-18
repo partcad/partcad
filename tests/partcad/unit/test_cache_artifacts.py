@@ -442,9 +442,10 @@ def test_an_entry_is_packed_stored_and_put_back_without_being_held_in_memory(tmp
     assert [name.rsplit(".", 1)[1] for name in left] == ["artifact", "name"], left
 
 
-def test_a_file_over_the_entry_limit_is_not_packed_to_find_that_out(tmp_path, monkeypatch):
-    """Review R2 of the N re-check: what the sizes say was asked before packing only of a record's directory, so a
-    render of one file - an 85 MB model - was compressed whole to find it too large. A single file is asked too."""
+def test_a_file_far_over_the_entry_limit_is_not_packed_to_find_that_out(tmp_path, monkeypatch):
+    """Review R2 and E3 of the N re-check: what the sizes say was asked before packing only of a record's directory,
+    so a render of one file was compressed whole to find whether it fitted. A single file is asked too, and refused
+    unpacked above 'UNPACKED_MULTIPLE' times the limit, which no real model or result packs below."""
     cache = _cache(tmp_path, max_size=1 << 20)
     render = tmp_path / "picture.glb"
     with open(render, "wb") as f:
@@ -486,6 +487,31 @@ class _BytesTier:
 
     async def read_async(self, names):
         return {name: self.held[name] for name in names if name in self.held}
+
+
+def test_a_file_over_the_entry_limit_that_packs_to_less_is_cached(tmp_path, monkeypatch):
+    """Review E3 of the N re-check: the limit is on what is stored, so an 85 MB model that packs to 29.5 MB under a
+    limit of 50 MB is cached - packed into a file to see, which costs no memory - and drawn from the cache again."""
+    limit = 1 << 20
+    cache = _cache(tmp_path, max_size=limit)
+    render = tmp_path / "picture.glb"
+    # Three times the limit, packing to a fraction of it as a real model does.
+    render.write_bytes(b"".join(b"vertex %08d 0.0 0.0 1.0\n" % k for k in range(3 * limit // 30)))
+    assert limit < render.stat().st_size < cache_artifacts.UNPACKED_MULTIPLE * limit
+    calls = []
+    pack = cache_artifacts._pack
+    monkeypatch.setattr(cache_artifacts, "_pack", lambda *a, **k: calls.append(1) or pack(*a, **k))
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, files={"render": str(render)})) is True
+    assert calls == [1]
+    again = tmp_path / "again.glb"
+    assert _run(cache_artifacts.restore_async(cache, _hash(), files={"render": str(again)})) == {"success": True}
+    assert again.read_bytes() == render.read_bytes()
+
+    # One that does not pack to less is packed until it is known not to fit, and not stored.
+    noise = tmp_path / "noise.glb"
+    noise.write_bytes(os.urandom(2 * limit))
+    assert _run(cache_artifacts.store_async(cache, _hash("noise"), {"success": True}, files={"x": str(noise)})) is False
+    assert calls == [1, 1]
 
 
 def test_a_tier_that_takes_no_file_is_handed_the_entry_s_bytes_and_read_back_from_them(tmp_path):

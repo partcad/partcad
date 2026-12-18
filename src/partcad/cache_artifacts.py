@@ -229,6 +229,18 @@ _STAGING_SUFFIX = ".partcad-staging"
 _RESPONSE = "response"
 
 
+# How many times the entry limit what an answer's files hold may be and still be
+# packed to see whether it fits (review E3 of the N re-check): the limit is on
+# what is stored, so an answer larger than it that packs to less is cached - an
+# 85 MB model of half a million points packs to 29.5 MB. Above this many times
+# it, no real model or result packs small enough, and it is refused from its
+# sizes before a byte is read: the entries of real runs on a working machine
+# packed from 1.0 times smaller (a video, a picture) to 7.2 (an export), a
+# 44 MB result's record 5.9, CalculiX's '.frd' 3; a sparse file of gigabytes
+# would pack into nothing and was read whole to find that out.
+UNPACKED_MULTIPLE = 8
+
+
 class _TooLarge(Exception):
     """The packed entry outgrew every tier that could have taken it."""
 
@@ -1069,17 +1081,18 @@ async def store_async(
     limit = _limit(cache)
     where = cache.scratch_dir() if hasattr(cache, "scratch_dir") else None
     # What the files hold is known by asking the file system, before anything
-    # is read: an answer whose files alone are over the limit is not packed -
-    # read, every byte of it - to find that out, on every run that cannot cache
-    # it. A sparse file of gigabytes compresses into a buffer that never fills,
-    # so packing it was reading all of it. That holds for a single file as for a
-    # record (review R2 of the N re-check: a render's 85 MB model was compressed
-    # whole to find it too large for a tier of 50 MB).
+    # is read: an answer whose files are more than 'UNPACKED_MULTIPLE' times
+    # the limit is not packed - read, every byte of it - to find that out, on
+    # every run that cannot cache it. A sparse file of gigabytes compresses into
+    # a file that never fills, so packing it was reading all of it. Below that
+    # it is packed, into a file and never into memory, and stored if what it
+    # packs to fits (review R2 and E3 of the N re-check): the same for a single
+    # file as for a record.
     # A record holding nothing besides what it cannot be without is packed whole,
     # however large its files: there is nothing to leave out (review N8 - an
     # entry stored whole was said to have left out files it never kept).
     whole = essential is not None and directory and not (set(_directory_files(directory)) - set(essential))
-    if limit and not whole and _files_size(files or {}, directory) > limit:
+    if limit and not whole and _files_size(files or {}, directory) > UNPACKED_MULTIPLE * limit:
         if essential is None or not directory:
             pc_logging.debug("The result of %s is larger than any cache tier takes" % hash.name)
             return False
