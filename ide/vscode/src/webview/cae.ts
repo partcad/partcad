@@ -57,6 +57,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { CaeResultView } from './analysis';
+import { drawLegend } from './caeLegend';
 import { drawResults, rowsOf } from './caeResults';
 import { DEFAULT_COLOR } from './appearance';
 import {
@@ -1026,7 +1027,7 @@ export class CaeResult implements CaeResultView {
     private readonly model = el('div', 'cae-model');
     /** Where the model itself is drawn, or why it is not. */
     private readonly stage = el('div', 'cae-stage');
-    /** The column beside the model: the conditions drawn on it, there only while there are any. */
+    /** The column beside the model: its legend and the conditions drawn on it, there only while there is either. */
     private readonly side = el('div', 'cae-side');
     private readonly findings = el('div', 'cae-findings');
     private imageView: ImageView | undefined;
@@ -1101,6 +1102,7 @@ export class CaeResult implements CaeResultView {
             // Called what the list calls its analysis: the FEA tab draws three.
             const label = isAnalysis(data.analysis) ? ANALYSIS_LABELS[data.analysis] : data.analysis;
             this.imageView.show(data.content, IMAGE_TYPES[extension], `${label} result for ${data.object}`);
+            this.showSide(data, [], false);
             return;
         }
 
@@ -1113,7 +1115,7 @@ export class CaeResult implements CaeResultView {
             // model they are of - a picture is the implementation's, and has
             // none drawn on it here.
             view.setMarks([...conditions, ...pins]);
-            this.showConditions(conditions, conditions.length + pins.length > 0);
+            this.showSide(data, conditions, conditions.length + pins.length > 0);
             void view.show(data.content, extension).catch((error: unknown) => {
                 if (shown !== this.shown) {
                     // A later run already replaced this band. Reporting now
@@ -1230,7 +1232,7 @@ export class CaeResult implements CaeResultView {
         this.meshView?.dispose();
         this.meshView = undefined;
         empty(this.stage);
-        this.showConditions([], false);
+        this.showSide(undefined, [], false);
         this.shown += 1;
         // After the band is emptied and before whatever replaces it is drawn,
         // which says so again.
@@ -1285,13 +1287,15 @@ export class CaeResult implements CaeResultView {
     }
 
     /**
-     * The column beside the model: each condition drawn on it, in the colour
-     * it is drawn in, and a box to leave the marks off - there only while
-     * there are marks ('any').
+     * The column beside the model: the legend of 5.1 ('caeLegend.ts'), where
+     * the answer has one; then each condition drawn on the model, in the
+     * colour it is drawn in, and a box to leave the marks off, where there
+     * are marks ('any'). There only while it has either.
      */
-    private showConditions(conditions: Mark[], any: boolean): void {
+    private showSide(data: CaeData | undefined, conditions: Mark[], any: boolean): void {
         empty(this.side);
-        this.side.hidden = !any;
+        const legend = data !== undefined && drawLegend(this.side, data);
+        this.side.hidden = !legend && !any;
         if (!any) {
             return;
         }

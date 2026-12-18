@@ -2415,6 +2415,59 @@ a {
     font-weight: 600;
 }
 
+/* The legend of 5.1: the rows a picture of the run says, then its colour bar. */
+.cae-legend {
+    margin-bottom: 0.6rem;
+}
+
+.cae-legend-row {
+    padding: 0.1em 0;
+    overflow-wrap: anywhere;
+}
+
+.cae-legend-title {
+    font-weight: 600;
+}
+
+.cae-legend-subtitle,
+.cae-legend-note {
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-legend-passed {
+    color: var(--vscode-testing-iconPassed, var(--vscode-foreground));
+    font-weight: 600;
+}
+
+.cae-legend-failed {
+    color: var(--vscode-errorForeground, var(--vscode-foreground));
+    font-weight: 600;
+}
+
+.cae-legend-bar {
+    position: relative;
+    height: 0.9rem;
+    margin-top: 0.4rem;
+    border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+/* The limit, across the bar where it falls. */
+.cae-legend-mark {
+    position: absolute;
+    top: -0.2rem;
+    bottom: -0.2rem;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--vscode-foreground);
+}
+
+.cae-legend-ends {
+    display: flex;
+    justify-content: space-between;
+    color: var(--vscode-descriptionForeground);
+    font-variant-numeric: tabular-nums;
+}
+
 .cae-marks-toggle {
     display: block;
     color: var(--vscode-descriptionForeground);

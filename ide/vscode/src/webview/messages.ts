@@ -1643,6 +1643,31 @@ export interface CaeData {
      * and from an older daemon.
      */
     scale?: CaeScale | null;
+    /**
+     * What the legend of 5.1 says beside the model's colour bar - its ends,
+     * where its limit is marked, the rows above it - in the words a picture
+     * says it in ('scale_said'); absent where 'scale' is.
+     */
+    bar?: { ends?: string[] | null; mark?: number | null; rows?: { text: string; role?: string }[] } | null;
+    /** The legend's rows, as a picture of the same run says them ('operations.result_legend'). */
+    legend?: { text: string; role?: string }[];
+    /** What else of the result there is to draw: its fields, the steps of each, whether it can be drawn deformed. */
+    choices?: CaeChoices | null;
+}
+
+/** What a result offers to draw: 'cae_result.choices', as the daemon holds it. */
+export interface CaeChoices {
+    fields: {
+        field: string;
+        quantity: string;
+        unit: string;
+        kind: string;
+        /** Each step as '--step' takes it ('number': a mode by its number) and as a legend says it. */
+        steps: { number: number; said: string | null }[];
+        /** How many steps there are past those listed. */
+        more: number;
+    }[];
+    deformable: boolean;
 }
 
 /** One port a boundary condition landed on, as 'cae.analyze' says it. */
