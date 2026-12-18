@@ -14,7 +14,7 @@
 
 import * as assert from 'assert';
 
-import { conditionMarks, figures, findingMarks, MAX_MARKS } from '../../webview/caeMarks';
+import { conditionMarks, figures, findingMarks, MAX_MARKS, resolveInward } from '../../webview/caeMarks';
 
 /** The two records 'cae.analyze' answers for the cantilever of feature_cae's 'tip-load'. */
 const CANTILEVER = [
@@ -52,6 +52,34 @@ suite('Digital Thread Analysis marks', () => {
         );
         // A magnitude is applied straight down, whatever the port's axis.
         assert.deepStrictEqual(marks[1].direction, [0, 0, -1]);
+    });
+
+    test("a flow's drive at an inlet points into the part, whichever way the port's frame was written", () => {
+        // The pipe of 'examples/feature_cae': its bore from z -50 to 50, the
+        // inlet at the bottom with its frame along the flow, and the same
+        // inlet written the other way, out of the surface.
+        const inlet = (axis: number[]) => ({
+            interface_label: 'pipe-inlet',
+            location: [[0, 0, -50], axis, 0],
+            load: 0.005,
+        });
+        const bounds = { min: [-5, -5, -50], max: [5, 5, 50] };
+        for (const axis of [
+            [0, 0, 1],
+            [0, 0, -1],
+        ]) {
+            const [mark] = resolveInward(conditionMarks([inlet(axis)], 'cfd'), bounds);
+            assert.deepStrictEqual(mark.direction, [0, 0, 1], `written ${axis}`);
+            assert.strictEqual(mark.label, 'pipe-inlet: 0.005 N');
+        }
+        // A static load given as a magnitude still pulls straight down, as the solvers apply it.
+        const [pulled] = resolveInward(conditionMarks([inlet([0, 0, 1])], 'fea'), bounds);
+        assert.deepStrictEqual(pulled.direction, [0, 0, -1]);
+        // Without the model's bounds, as written.
+        assert.deepStrictEqual(
+            resolveInward(conditionMarks([inlet([0, 0, -1])], 'cfd'), undefined)[0].direction,
+            [0, 0, -1],
+        );
     });
 
     test("a load with a direction points the way its 'force' pulls, and says its magnitude", () => {

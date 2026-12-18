@@ -71,7 +71,7 @@ import {
     readViewpoint,
     toStage,
 } from './cameraView';
-import { MARK_COLORS, Mark, Point, conditionMarks, cssColor, findingMarks, pinColor } from './caeMarks';
+import { MARK_COLORS, Mark, Point, conditionMarks, cssColor, findingMarks, pinColor, resolveInward } from './caeMarks';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LOOK_CHANGED } from './look';
@@ -481,7 +481,7 @@ class MeshView {
         }
         // Sized by the result they are on, whatever units it came in: what
         // 'frame' measured it as.
-        this.marks = markObjects(this.marksWanted, this.frameOf, this.sphere.radius || 1);
+        this.marks = markObjects(resolveInward(this.marksWanted, this.bounds()), this.frameOf, this.sphere.radius || 1);
         this.marks.visible = this.marksOn;
         this.scene.add(this.marks);
         if (this.pointedAt !== undefined) {
@@ -1115,7 +1115,7 @@ export class CaeResult implements CaeResultView {
         // whatever the implementation logged about them.
         drawResults(this.results, rowsOf(data));
         const findings = data.findings ?? [];
-        const conditions = conditionMarks(data.boundary);
+        const conditions = conditionMarks(data.boundary, data.analysis);
         const pins = findingMarks(findings, data.scale?.limits);
         this.showFindings(findings, pins);
         const shown = this.clearModel();

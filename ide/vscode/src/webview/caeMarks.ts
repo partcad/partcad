@@ -41,12 +41,47 @@ export interface Mark {
      * stand on the port's axis.
      */
     direction?: Point;
+    /**
+     * Whether 'direction' is a port's axis that the mark points along into the
+     * part, whichever way the axis was written: a CFD inlet's drive, which
+     * pushes the fluid in ('resolveInward', with the model's bounds).
+     */
+    inward?: boolean;
     /** What the list beside the model calls it: 'root: fixed', 'tip: 100 N'. */
     label: string;
     /** For a finding: its severity, which is its colour. */
     severity?: string;
     /** For a pin: its number, as the findings list says it. */
     number?: number;
+}
+
+/** A component turned the other way, a zero staying zero rather than becoming -0. */
+function flipped(component: number): number {
+    return component === 0 ? 0 : -component;
+}
+
+/**
+ * The marks with each 'inward' one pointing into the part: along its axis or
+ * against it, whichever way the centre of the part's bounds is from where it
+ * lands. A part's inlet is on its outside, so the centre is inside of it.
+ * Without bounds, or for a mark at the centre itself, it is left as written.
+ */
+export function resolveInward(marks: Mark[], bounds: { min: number[]; max: number[] } | undefined): Mark[] {
+    if (bounds === undefined) {
+        return marks;
+    }
+    const centre = [0, 1, 2].map((i) => (bounds.min[i] + bounds.max[i]) / 2);
+    return marks.map((mark) => {
+        if (!mark.inward || mark.direction === undefined) {
+            return mark;
+        }
+        const towards = mark.direction.reduce((sum, component, i) => sum + component * (centre[i] - mark.at[i]), 0);
+        const direction: Point =
+            towards < 0
+                ? [flipped(mark.direction[0]), flipped(mark.direction[1]), flipped(mark.direction[2])]
+                : mark.direction;
+        return { ...mark, direction };
+    });
 }
 
 /** The colour each kind of mark is drawn in, as CSS and as three takes it. */
@@ -129,7 +164,7 @@ function portName(record: Record<string, unknown>): string {
  * a port, where the port is. A record that says no place, or a role that is
  * not set ('fix: false', 'load: 0'), draws nothing.
  */
-export function conditionMarks(boundary: unknown): Mark[] {
+export function conditionMarks(boundary: unknown, analysis?: string): Mark[] {
     if (!Array.isArray(boundary)) {
         return [];
     }
@@ -162,10 +197,24 @@ export function conditionMarks(boundary: unknown): Mark[] {
             // alone - straight down, which is how an implementation applies
             // one ('partcad.cae.unread_by': "every load pulled straight
             // down"); a negative one up.
-            const direction: Point =
-                (force !== undefined ? unit(force) : undefined) ?? (finite(load) && load < 0 ? [0, 0, 1] : [0, 0, -1]);
+            const vector = force !== undefined ? unit(force) : undefined;
             const newtons = force !== undefined ? Math.hypot(...force) : Math.abs(load as number);
-            marks.push({ kind: 'load', at, direction, label: `${name}: ${figures(newtons)} N` });
+            if (vector === undefined && analysis === 'cfd') {
+                // A flow's drive, given as a magnitude: a force on the inlet's
+                // surface pushing the fluid in - along the port's axis, into
+                // the part, however the port's frame was written (the solver
+                // takes the face's own normal; 'resolveInward').
+                marks.push({
+                    kind: 'load',
+                    at,
+                    direction: axis,
+                    inward: true,
+                    label: `${name}: ${figures(newtons)} N`,
+                });
+            } else {
+                const direction: Point = vector ?? (finite(load) && load < 0 ? [0, 0, 1] : [0, 0, -1]);
+                marks.push({ kind: 'load', at, direction, label: `${name}: ${figures(newtons)} N` });
+            }
         }
         for (const [key, words] of [
             ['temperature', (v: number) => `held at ${figures(v)} °C`],
