@@ -841,7 +841,7 @@ def _drawn_video(path, request):
         live=live,
     )
     try:
-        _before, written = pipeline.run(told.counting(_drawn_frames(run, frames, painters, credit), pulled))
+        _before, written = pipeline.run(told.counting(_drawn_frames(run, frames, painters, credit, live), pulled))
         skipped = poses.skipped if live else 0
         if not live:
             os.replace(target, path)
@@ -1054,13 +1054,18 @@ def _threads(request):
     return int(render_raster.number(request, "threads", default, low=1, high=64, integer=True))
 
 
-def _drawn_frames(run, frames, painters, credit):
+def _drawn_frames(run, frames, painters, credit, live=False):
     """Each of 'frames' drawn by 'run', by as many threads as there are 'painters', handed out in order.
 
     numpy lets go of the interpreter while it works on whole arrays, which is
     most of what drawing a frame is, so frames drawn side by side take less time
     than one after the other. Never more than two a painter ahead of the one
     being encoded: frames that are still landing are drawn as they land.
+
+    'live': 'frames' are a run's as they land, and are taken by a thread of
+    their own, so that a frame drawn is handed on at once - not once the
+    window behind it has filled, which held a watch eight frames behind its
+    run whatever drawing one cost (review H5 of the G re-check).
     """
     import concurrent.futures
     import queue
@@ -1090,6 +1095,9 @@ def _drawn_frames(run, frames, painters, credit):
             yield last
         return
     window = 2 * len(painters)
+    if live:
+        yield from _drawn_as_they_land(frames, draw, len(painters), window)
+        return
     source = iter(frames)
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(painters)) as executor:
         pending = []
@@ -1104,3 +1112,66 @@ def _drawn_frames(run, frames, painters, credit):
                 pending.append(executor.submit(draw, following))
             last = last if image is run_poses.HELD else image
             yield last
+
+
+def _drawn_as_they_land(frames, draw, threads, window):
+    """'frames' - landing as a run goes - each drawn by 'draw' on 'threads' threads, handed on in order as it is done.
+
+    A thread of its own takes each frame as it lands and has it drawn, never
+    more than 'window' ahead of the one handed on; this one hands on each
+    drawing the moment it is done. A frame passed over ('run_poses.HELD') is
+    the picture before it.
+    """
+    import concurrent.futures
+    import queue
+    import threading
+
+    import run_poses
+
+    done = object()
+    stop = threading.Event()
+    drawing = queue.Queue(maxsize=window)
+
+    def put(item):
+        while not stop.is_set():
+            try:
+                drawing.put(item, timeout=0.1)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=threads) as executor:
+
+        def take():
+            try:
+                for frame in frames:
+                    if stop.is_set() or not put(executor.submit(draw, frame)):
+                        return
+            except BaseException as e:  # pylint: disable=broad-except
+                put(e)
+                return
+            put(done)
+
+        taker = threading.Thread(target=take, name="partcad-frames", daemon=True)
+        taker.start()
+        last = None
+        try:
+            while True:
+                item = drawing.get()
+                if item is done:
+                    break
+                if isinstance(item, BaseException):
+                    raise item
+                image = item.result()
+                last = last if image is run_poses.HELD else image
+                yield last
+        finally:
+            stop.set()
+            while True:
+                try:
+                    item = drawing.get_nowait()
+                except queue.Empty:
+                    break
+                if isinstance(item, concurrent.futures.Future):
+                    item.cancel()

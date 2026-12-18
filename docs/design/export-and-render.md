@@ -652,7 +652,16 @@ reason `timeouts` and `staging` are there.
   one that is sent its files is not waited for. One started for a run that fails before its first frame stands down
   (`run_render._stand_down`), the run's own error its answer. Each frame is a cluster of its own
   (`video_encode.LIVE_CLUSTER_MS` 1), so a piece is flushed as each frame is drawn, and the daemon looks for what
-  the file grew by every `VIDEO_POLL_SECONDS` (0.1). Every draw of a run's video says how far it has got - a whole
+  the file grew by every `VIDEO_POLL_SECONDS` (0.1). And a live run's frames are taken as they land by a thread of
+  their own (`render_run._drawn_as_they_land`), each drawing handed on as it is done: four painters keep eight frames
+  in flight, and a live video waited for eight frames to land before it handed on the first, which held a watch eight
+  frames behind its run (0.57 s at 14 a second, 1.6 s at 5) whatever drawing one cost. Measured on four cores
+  through the daemon, with a stub plugin handing over 251 frames over 10 s in real time and the tab's request for a
+  pane 640, 960 and 1280 wide (640x360 at 14, 960x540 at 8, 1280x720 at 5): warm, the picture is 0.21-0.36,
+  0.25-0.50 and 0.40-0.60 s behind the run at 3, 6 and 9 s, all 141, 81 and 51 frames drawn, none passed over, and
+  "Save to ..." after it read back in 0.13 s; from a fresh state directory the renderer's layer is installed before
+  the run starts - its first frame lands 37.6 s after the request, 9.5 s after the layer's install began - and the
+  picture is 0.14-0.21 s behind. Every draw of a run's video says how far it has got - a whole
   one "drawing a video of N frames", its progress frames drawn of N; a live one "drawing the video of the run as it
   goes", its progress frames drawn of the frames the run has handed over (`render_run._Told`,
   `record_render._drawn_watched`). The whole video is drawn when it is asked for, once. **Where the renderer is sent its files** - the

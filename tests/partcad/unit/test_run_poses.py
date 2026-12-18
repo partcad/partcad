@@ -686,3 +686,43 @@ def test_a_video_drawn_as_the_run_goes_says_it_is_ready_before_its_first_frame_a
     assert result["video"]["fps"] == 10.0 and result["video"]["frames"] == 8, result["video"]
     said = json.loads(progress.read_text())
     assert said["live"] is True and said["done"] == said["landed"] == 8 and said["of"] is None, said
+
+
+def test_a_frame_drawn_as_the_run_goes_is_handed_on_at_once_not_once_a_window_of_frames_has_landed(tmp_path):
+    """Review H5: four painters keep up to eight frames in flight, and a live video waited for eight frames to land
+    before it handed on the first - a watch was eight frames behind its run whatever drawing one cost. With two
+    frames landed, the video grows."""
+    import feed
+
+    frames = tmp_path / "frames"
+    _write_frames(frames, 2, end=False)
+    out = tmp_path / "live.webm"
+    grew = []
+
+    def produce():
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not (out.exists() and b"\x1f\x43\xb6\x75" in out.read_bytes()):
+            time.sleep(0.05)
+        grew.append(out.exists() and b"\x1f\x43\xb6\x75" in out.read_bytes())
+        for index in range(2, 12):
+            _put(frames, feed.frame_name(index), feed.encode(feed.frame(index, index / 25.0, _pose(15 - index * 0.2))))
+        _put(frames, "end.json", json.dumps({"error": None, "frames": 12}).encode("utf-8"))
+
+    producer = threading.Thread(target=produce)
+    producer.start()
+    result = _render(
+        out,
+        _request(
+            output_format="video",
+            container_format="webm",
+            poses=str(frames),
+            poses_live=True,
+            feed_rate=25.0,
+            size="160x120",
+            threads=4,
+        ),
+    )
+    producer.join()
+    assert result["success"], result.get("exception")
+    assert grew == [True], "the video did not grow until more frames had landed"
+    assert result["video"]["frames"] == 12
