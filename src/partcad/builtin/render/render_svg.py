@@ -556,7 +556,18 @@ def _materials(request):
     return [([cluster["name"]], tuple(cluster["at"])) for cluster in found]
 
 
-def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None):
+def overlays_asked(request) -> bool:
+    """Whether a request asks for anything drawn over the object: the ports, the interfaces, the callouts."""
+    return bool(
+        request.get("with_ports")
+        or request.get("with_interfaces")
+        or request.get(COMPONENT_NAMES_KEY)
+        or request.get(COMPONENT_PRICES_KEY)
+        or request.get(MATERIALS_KEY)
+    )
+
+
+def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None, depth=None):
     """What "pc render" can be asked to draw on top, as (layer, colour, edges) triples.
 
     'request["ports"]' is what 'partcad.render_overlay' worked out: every port of
@@ -579,6 +590,9 @@ def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None):
     a material rather than once per face or per part (see '_materials').
     'counted', when given, is told how many of those clusters there were
     ('counted["materials"]'), for a caller with nothing else to say none.
+    'depth', when given, is how far along the line of sight every name is put -
+    for a picture in perspective, which draws a name nearer the eye larger: at
+    one depth they are drawn as they were laid out, and none runs into another.
 
     Every name, of any of them, is written around the object rather than on
     it, and joined to what it names by a leader: see 'label_layout'. They are
@@ -667,9 +681,9 @@ def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None):
     # where it is drawn; it is put level with what it names.
     normal = _cross(right, up)
     for (layer, rows, targets, _anchor), label in zip(names, labels):
-        depth = _dot(targets[0], normal)
+        level = _dot(targets[0], normal) if depth is None else depth
 
-        def lift(point, depth=depth):
+        def lift(point, depth=level):
             """A point of the picture's plane, back in 3D at 'depth'."""
             return tuple(point[0] * right[axis] + point[1] * up[axis] + depth * normal[axis] for axis in range(3))
 
@@ -1390,13 +1404,7 @@ def draw(path, request, writer):
         # The ports and the interfaces, and the callouts on the components,
         # when they were asked for. Drawing them cannot cost the picture: an
         # overlay that fails is reported and the projection is still written.
-        if (
-            request.get("with_ports")
-            or request.get("with_interfaces")
-            or request.get(COMPONENT_NAMES_KEY)
-            or request.get(COMPONENT_PRICES_KEY)
-            or request.get(MATERIALS_KEY)
-        ):
+        if overlays_asked(request):
             try:
                 right, upward = _camera_axes(origin, up, look_at)
                 # The object, as a box in the plane of the picture, which is

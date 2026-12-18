@@ -501,10 +501,15 @@ def _shaded(path, request, fmt, config_pil):
     warnings = []
     width, height = size_of(request)
     shaded = Shaded(request, width, height).build(warnings)
+    # The ports, the interfaces and the callouts asked for, drawn over the
+    # picture (the review of T, U1: a shaded picture drew none of them, and the
+    # log said it had) - laid out first, so that the camera frames them too.
+    overlays = shaded_overlays(shaded, request, warnings)
     image = shaded.draw()
     # 'transparent' is renderPM's, which the lines style is written through.
     options = {key: value for key, value in (config_pil or {}).items() if key != "transparent"}
     picture = Image.fromarray(image, "RGB")
+    draw_overlays(picture, shaded, overlays)
     if wrapper_common.credit_wanted(request):
         # "Rendered by PartCAD", into the corner of the picture once it is drawn
         # (see 'credit'): not one other pixel of it changes.
@@ -519,6 +524,122 @@ def _shaded(path, request, fmt, config_pil):
     # 'render_svg.VIEWPORT_KEY'): the object turned is the camera turned back.
     result[render_svg.VIEWPORT_KEY] = shaded.viewport()
     return result
+
+
+# How many points a curved edge of an overlay - a hole's boundary - is drawn through.
+OVERLAY_CURVE_POINTS = 48
+
+
+def shaded_overlays(shaded, request, warnings):
+    """The overlays and callouts asked of a shaded picture, as '[(colour, [polyline, ...])]' in the object's frame.
+
+    The very ones a projection draws ('render_svg._overlay_edges', and the
+    boundaries of the interfaces' ports, '_interface_shapes') - each port as its
+    frame, each interface's name with its leaders, each component's and
+    material's callout - laid out around the object in the plane the picture is
+    looked at in. The camera is framed on them as well as on the object, as a
+    picture of lines is drawn as large as its names make it, so that no name
+    runs off the picture. Nothing for a request that asks for none, and nothing
+    but a warning for an overlay that cannot be laid out: the picture is still
+    the picture. A curve is drawn through 'OVERLAY_CURVE_POINTS' points.
+    """
+    if not render_svg.overlays_asked(request):
+        return []
+    try:
+        import numpy as np
+
+        raster_scene = shaded.raster_scene
+        scene = shaded.scene
+        basis, _eye = shaded.camera.turned(raster_scene.rotation(shaded.turn))
+        right = tuple(float(c) for c in basis[0])
+        up = tuple(float(c) for c in basis[1])
+        center = np.asarray(scene.center, dtype=np.float64)
+        # The object as a box in the plane of the picture, in the coordinates
+        # '_overlay_edges' lays the names out in: the object's frame, flattened.
+        if len(scene.points):
+            whole = np.asarray(scene.points, dtype=np.float64) + center
+            across, upward = whole @ basis[0], whole @ basis[1]
+            keep_out = (float(across.min()), float(upward.min()), float(across.max()), float(upward.max()))
+        else:
+            c_r, c_u = float(center @ basis[0]), float(center @ basis[1])
+            keep_out = (c_r - scene.radius, c_u - scene.radius, c_r + scene.radius, c_u + scene.radius)
+        counted = {}
+        # Every name at the depth of the object's middle (see 'depth' there).
+        overlays = render_svg._overlay_edges(
+            request, 2.0 * scene.radius, right, up, keep_out, counted, depth=float(center @ basis[2])
+        )
+        if request.get(render_svg.MATERIALS_KEY) and not counted.get("materials"):
+            warnings.append(render_svg.NO_MATERIALS)
+        shapes = {"Interfaces": render_svg._interface_shapes(request)}
+        drawn = []
+        for layer, colour, edges in overlays:
+            polylines = []
+            for item in list(edges) + list(shapes.get(layer, [])):
+                for edge in item.edges() if hasattr(item, "edges") else [item]:
+                    try:
+                        kind = getattr(edge.geom_type, "name", edge.geom_type)
+                        if str(kind).upper() == "LINE":
+                            points = [edge @ 0.0, edge @ 1.0]
+                        else:
+                            points = [edge @ (k / (OVERLAY_CURVE_POINTS - 1)) for k in range(OVERLAY_CURVE_POINTS)]
+                    except Exception:  # pylint: disable=broad-except
+                        continue
+                    polylines.append([(p.X, p.Y, p.Z) for p in points])
+            if polylines:
+                drawn.append((tuple(colour[:3]), polylines))
+        # Framed on what is drawn over the object as well as on it: how far out
+        # of the middle each point is across the picture and up it - across
+        # counting for less in a picture wider than it is tall - and never
+        # tighter than the object alone is framed.
+        aspect = shaded.width / float(shaded.height)
+        points = [point for _c, lines in drawn for line in lines for point in line]
+        if points:
+            offsets = np.asarray(points, dtype=np.float64) - center
+            across = np.abs(offsets @ basis[0]) / max(aspect, 1.0)
+            upward = np.abs(offsets @ basis[1]) * min(aspect, 1.0)
+            reach = float(max(across.max(), upward.max()))
+            if reach > scene.sphere:
+                shaded.camera = shaded.camera_for(reach)
+        return drawn
+    except Exception as e:  # pylint: disable=broad-except
+        wrapper_common.handle_exception(e)
+        warnings.append("The overlays asked for could not be drawn on the shaded picture: %s" % e)
+        return []
+
+
+def overlay_pixels(shaded, overlays):
+    """'shaded_overlays' in the picture's pixels, with its camera: '[(colour, [((x0, y0), (x1, y1)), ...])]'."""
+    import numpy as np
+
+    raster_scene = shaded.raster_scene
+    basis, eye = shaded.camera.turned(raster_scene.rotation(shaded.turn))
+    center = np.asarray(shaded.scene.center, dtype=np.float64)
+    drawn = []
+    for colour, polylines in overlays:
+        flat = np.asarray([point for line in polylines for point in line], dtype=np.float64) - center
+        sx, sy, _depth = raster_scene._project(flat, basis, eye, shaded.width, shaded.height, shaded.camera)
+        segments, at = [], 0
+        for line in polylines:
+            xs, ys = sx[at : at + len(line)], sy[at : at + len(line)]
+            at += len(line)
+            segments.extend(
+                ((float(xs[k]), float(ys[k])), (float(xs[k + 1]), float(ys[k + 1]))) for k in range(len(line) - 1)
+            )
+        drawn.append((colour, segments))
+    return drawn
+
+
+def draw_overlays(picture, shaded, overlays):
+    """Draw 'shaded_overlays' over the shaded picture, with its camera and at its line width."""
+    if not overlays:
+        return
+    from PIL import ImageDraw
+
+    pen = ImageDraw.Draw(picture)
+    width = max(1, int(round(shaded.line_width)))
+    for colour, lines in overlay_pixels(shaded, overlays):
+        for start, end in lines:
+            pen.line([start, end], fill=colour, width=width)
 
 
 def _lines(path, request, fmt, config_pil):
