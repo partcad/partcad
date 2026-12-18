@@ -361,7 +361,10 @@ Host commands
     removes, whatever is asked, the copies of models a PartCAD process that has ended kept for the Analysis tab's
     sections: each process keeps them in a directory of its own, ``models/<pid>-<token>``, under its workspace's
     daemon directory (``workspaces/<user>/<workspace>/``), held the same way while it lives; one a killed daemon
-    left is nobody's, and is removed too by the next daemon of that workspace as it starts.
+    left is nobody's, and is removed too by the next daemon of that workspace as it starts. So, again whatever is
+    asked, is a cache entry a process killed while it stored it left half written beside the cache's entries
+    (``cache/<tier>/<entry>.<id>.tmp``) that nothing has written for an hour -- the cache is every process's at
+    once, so its age is what says nobody is writing it -- which a daemon also sweeps as it starts.
     Only what carries PartCAD's labels (see ``tools/containers/README.md``), so an image somebody else put on
     the machine is never touched — and neither is a third-party sandbox image whose author did not adopt the
     convention, which has to be removed by hand. ``--stale`` narrows it to what is out of date: images built

@@ -13,6 +13,9 @@ encode on the way in and nothing to decode on the way out.
 
 import asyncio
 import os
+import re
+import stat
+import time
 import uuid
 from pathlib import Path
 
@@ -32,6 +35,51 @@ FILES_AT_ONCE = 32
 # How much of an entry is held at once as it is copied in from a file
 # ('write_file_async').
 COPY_CHUNK = 1 << 20
+
+# What a write of an entry puts beside it until it is whole: '<entry>.<uuid>.tmp'.
+_PARTIAL = re.compile(r"\.[0-9a-f]{32}\.tmp\Z")
+
+# How long a partial entry may go unwritten before it is a dead process's: a
+# writer writes it a piece at a time, and a piece is a megabyte at most.
+PARTIAL_SECONDS = 3600.0
+
+
+def sweep_partial(cache_root, older_than: float = PARTIAL_SECONDS, now=None) -> tuple:
+    """Remove the partial entries under each tier of 'cache_root' nothing has written for 'older_than': '(count, bytes)'.
+
+    A write puts an entry beside it under a name of its own and renames it into
+    place once it is whole ('write_file_async', '_write_async'), and removes it
+    where the write fails - but a process killed meanwhile leaves it for good
+    (review G5 of the D re-check: 22 MB of an artifact, in 'cache/artifacts').
+    The cache is every process's of this user at once, so a partial entry is
+    a dead process's only by its age. Asked where a dead daemon's leavings are
+    swept: as a daemon starts, and by 'pc system prune'. Nothing is reached
+    through a link; never raises.
+    """
+    now = time.time() if now is None else now
+    removed, size = 0, 0
+    try:
+        tiers = [entry for entry in os.scandir(cache_root) if entry.is_dir(follow_symlinks=False)]
+    except OSError:
+        return 0, 0
+    for tier in tiers:
+        try:
+            entries = list(os.scandir(tier.path))
+        except OSError:
+            continue
+        for entry in entries:
+            if not _PARTIAL.search(entry.name):
+                continue
+            try:
+                found = entry.stat(follow_symlinks=False)
+                if not stat.S_ISREG(found.st_mode) or now - found.st_mtime < older_than:
+                    continue
+                os.unlink(entry.path)
+            except OSError:
+                continue
+            removed += 1
+            size += found.st_size
+    return removed, size
 
 
 @telemetry.instrument()

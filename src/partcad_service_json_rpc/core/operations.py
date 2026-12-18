@@ -6478,6 +6478,16 @@ def adopt_daemon_directory(session, wdir) -> None:
 
     session.daemon_directory = wdir
     sweep_held_models(pc, workspace.held_models_dir(wdir))
+    # And the cache entries a process killed while it stored them left beside
+    # them, which nothing else ever removes (review G5 of the D re-check).
+    from partcad import cache_backend_files
+    from partcad_utils.user_config import user_config
+
+    state_dir = getattr(user_config, "internal_state_dir", None)
+    if state_dir:
+        count, size = cache_backend_files.sweep_partial(os.path.join(state_dir, "cache"))
+        if count:
+            pc.logging.debug("Removed %d partial cache entry(ies), %d bytes, processes that ended left" % (count, size))
 
 
 def _models_directory(pc, session, ctx) -> str:

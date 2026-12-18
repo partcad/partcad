@@ -52,6 +52,9 @@ def cli(cli_ctx, stale: bool) -> None:
             # those of one that has ended go whatever was asked (review R5 of
             # the N re-check).
             _remove_held_models(pc.user_config.internal_state_dir)
+            # And the cache entries a process killed while it stored them left
+            # half written, whatever was asked (review G5 of the D re-check).
+            _remove_partial_cache_entries(pc.user_config.internal_state_dir)
             if not runtime.docker_available():
                 pc.logging.info("No container runtime here, so there is nothing of PartCAD's to remove.")
                 return
@@ -161,6 +164,19 @@ def _remove_records(state_dir) -> None:
                 pc.logging.info("Left %d %s a run is using, in %s: %s" % (len(in_use), held, path, ", ".join(in_use)))
             if failed:
                 pc.logging.error("Could not remove the records of runs in %s: %s" % (path, "; ".join(failed)))
+
+
+def _remove_partial_cache_entries(state_dir) -> None:
+    """Remove the cache entries processes killed while they stored them left half written ('sweep_partial')."""
+    from partcad import cache_backend_files
+
+    root = os.path.join(state_dir, "cache")
+    count, size = cache_backend_files.sweep_partial(root)
+    if count:
+        pc.logging.info(
+            "Removed %d partial cache entry(ies), %.1f MB, left by PartCAD processes that ended: %s"
+            % (count, size / 1e6, root)
+        )
 
 
 def _remove_held_models(state_dir) -> None:
