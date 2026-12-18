@@ -607,6 +607,12 @@ export interface TabDataMessage {
     token: number;
     data?: unknown;
     error?: string;
+    /**
+     * The request was taken back before it was answered - a newer one of the
+     * same run took its place, or the panel moved on - and nothing of it will
+     * come: what was waiting for it is told so, and can ask again (review D2).
+     */
+    cancelled?: true;
 }
 
 /**
@@ -966,6 +972,12 @@ export interface FetchTabMessage {
         format: string;
         at?: string;
         live?: boolean;
+        /**
+         * With 'live': false where a watch the tab takes back is to be stopped
+         * at once - nobody plays the video of what ran - rather than closed for
+         * it, as 'pc' after Ctrl-C has it ('close_on_cancel').
+         */
+        closeOnCancel?: boolean;
         /**
          * On an analysis tab: what of its run to draw - the field, the step or
          * mode, the range ('auto', 'allowable' or '<low>:<high>') and the

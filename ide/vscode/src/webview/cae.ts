@@ -1057,6 +1057,8 @@ export class CaeResult implements CaeResultView {
     private recoloured = false;
     /** Whether the result is drawn cut to a section, while which nothing is coloured otherwise ('setSectioned'). */
     private sectioned = false;
+    /** The choice asked last and not answered yet ('askDraw'): what the controls say is being drawn. */
+    private asked: CaeDrawAsk | undefined;
     /** "Play"'s video over the model, while it plays: the element and its Blob URL. */
     private video: { element: HTMLVideoElement; url: string } | undefined;
     /**
@@ -1186,6 +1188,7 @@ export class CaeResult implements CaeResultView {
         if (this.onDraw === undefined) {
             return;
         }
+        this.asked = ask;
         this.controls.say(ask.format === MODEL_TYPE ? 'Colouring it again…' : 'Drawing it as a video…');
         this.onDraw(ask);
     }
@@ -1195,10 +1198,22 @@ export class CaeResult implements CaeResultView {
      * again, in place of the one on screen and looked at from where it was,
      * with its legend - or "Play"'s video over it - or why not.
      */
-    public showDrawn(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string): void {
+    public showDrawn(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string, stopped = false): void {
         if (this.sectioned) {
             // Asked before the result was cut: a cut is drawn in the run's own colours.
             return;
+        }
+        if (stopped) {
+            // Taken back before it was drawn (review D2): no longer said to be
+            // drawing, unless a newer choice is - which says so itself.
+            if (this.asked === ask) {
+                this.asked = undefined;
+                this.controls.say(undefined);
+            }
+            return;
+        }
+        if (this.asked === ask) {
+            this.asked = undefined;
         }
         const drawn = answer?.exports?.[0];
         const content = drawn?.files?.[0]?.content;

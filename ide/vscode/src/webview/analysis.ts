@@ -128,7 +128,7 @@ export interface CaeResultView {
     /** Asked for whenever its controls are changed: the run drawn otherwise ('cae.render'); set by the analysis view. */
     onDraw?: ((ask: CaeDrawAsk) => void) | undefined;
     /** What a choice of its controls drew, or why not. */
-    showDrawn?(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string): void;
+    showDrawn?(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string, stopped?: boolean): void;
     /** What the result's types read, once known: what its controls are enabled by. */
     setReads?(reads: TypeReads | undefined): void;
     /** Whether the result is drawn cut to a section, which nothing is coloured otherwise while it is. */
@@ -794,6 +794,12 @@ export class AnalysisView extends RunsPane<RunState> {
         );
     }
 
+    /** A run taken back before it was answered (review D2): not said to be running, and run again by "Analyse". */
+    public stopped(analysis: AnalysisId, scenario: string, implementation?: string, remesh?: RemeshAsk): void {
+        const row = rowKey({ analysis, scenario });
+        this.forgetRun(row, this.key(row, implementation, remesh));
+    }
+
     /** A run PartCAD could not even start: the request failed rather than the scenario. */
     public showRunError(
         analysis: AnalysisId,
@@ -893,6 +899,7 @@ export class AnalysisView extends RunsPane<RunState> {
         ask: CaeDrawAsk,
         answer: CaeDrawData | undefined,
         error?: string,
+        stopped = false,
     ): void {
         const row = this.selected;
         const selected = row === undefined ? undefined : this.row(row);
@@ -904,7 +911,7 @@ export class AnalysisView extends RunsPane<RunState> {
         ) {
             return;
         }
-        this.result.showDrawn?.(ask, answer, error);
+        this.result.showDrawn?.(ask, answer, error, stopped);
     }
 
     /** What a run's result's types read ('onReads'): kept for the run, and handed to its view while it is on screen. */
@@ -1030,7 +1037,9 @@ export class AnalysisView extends RunsPane<RunState> {
         }
         this.drawToolbar(row!, scenario);
         const state = this.runState(row!);
-        if (state === undefined) {
+        if (state === undefined && this.wasStopped(row!)) {
+            this.busy(this.stoppedText);
+        } else if (state === undefined) {
             this.busy('Select this tab to run the analysis.');
         } else if (state.state === 'running') {
             this.busy(working('Running the analysis…'));

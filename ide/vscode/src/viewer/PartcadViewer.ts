@@ -228,11 +228,60 @@ interface FetchTabRequest extends RenderRequest {
      * On the Simulation tab, with 'scenario': a picture of its run drawn rather
      * than the run - the file type and the moment ('SIMULATION_DRAW').
      */
-    draw?: { format: string; at?: string; live?: boolean };
+    draw?: { format: string; at?: string; live?: boolean; closeOnCancel?: boolean };
 }
 
 /** What a tab asks the daemon with when it asks for the file types of its subject ('outputFormatsRequest'). */
 const OUTPUT_FORMATS = 'partcad.outputFormats';
+
+/** A value of a key, as one that cannot be told apart from another value is not: JSON, and nothing for absent. */
+function keyed(value: unknown): string {
+    return value === undefined ? '' : JSON.stringify(value);
+}
+
+/**
+ * What a request a tab makes is kept in flight under, which a newer request
+ * under the same key takes back ('InFlight'), or undefined for one nothing
+ * takes back - a run. Exported for the tests.
+ *
+ * It names the run it is about (review D2): a watch, a picture or an animated
+ * glTF of one simulation, run with one plugin; a drawing of one scenario's run,
+ * by one solver and one remesh; the file types of one question. Keyed by the
+ * tab and the type alone, choosing simulation B while A was watched cancelled
+ * A's watch, and the row of A was left running for good.
+ *
+ * A picture of a run is one of each moment: the newer 'before' takes back the
+ * older 'before' of that run, and no run, no 'after', and nothing of another
+ * run. An analysis's run drawn again is one of each type: a model coloured anew
+ * takes back the one still being coloured of that run, and not the video.
+ */
+export function inFlightKey(
+    message: Pick<FetchTabRequest, 'tab' | 'formats' | 'scenario' | 'plugin' | 'implementation' | 'remesh' | 'draw'> & {
+        ops?: { method?: string };
+    },
+    command: string,
+    operations: string | undefined,
+): string | undefined {
+    const { tab } = message;
+    if (message.formats) {
+        return `${tab}:formats:${keyed(message.formats)}`;
+    }
+    if (command === SIMULATION_RUN || (ANALYSES.has(tab) && command !== CAE_DRAW)) {
+        return undefined;
+    }
+    if (command === SIMULATION_DRAW) {
+        const run = `${keyed(message.scenario)}\u0000${keyed(message.plugin)}`;
+        return `${tab}:draw:${run}:${message.draw?.format ?? ''}:${message.draw?.at ?? ''}`;
+    }
+    if (command === CAE_DRAW) {
+        const run = `${keyed(message.scenario)}\u0000${keyed(message.implementation)}\u0000${keyed(message.remesh)}`;
+        return `${tab}:draw:${run}:${message.draw?.format ?? ''}`;
+    }
+    if (operations !== undefined) {
+        return `${tab}:${message.ops?.method ?? operations}`;
+    }
+    return tab;
+}
 
 /** A file a render tab is showing, kept until the next one replaces it. */
 interface RenderedFile {
@@ -593,7 +642,7 @@ export class PartcadViewer implements vscode.Disposable {
         const analysis = ANALYSES.has(tab);
         // Every file in the answer as bytes, which the panel makes a Blob URL
         // of, whether the daemon sent it so or as base64 (see 'payloads.ts').
-        const post = (payload: { data?: unknown; error?: string }) => {
+        const post = (payload: { data?: unknown; error?: string; cancelled?: true }) => {
             filesAsBytes(tab, payload.data);
             void this.panel?.webview.postMessage({ type: 'tabData', tab, token, ...payload });
         };
@@ -624,28 +673,14 @@ export class PartcadViewer implements vscode.Disposable {
             return;
         }
 
-        // Replacing whatever this tab asked for last, unless this is a run: see
-        // 'inFlight'.
-        const run = (analysis && command !== CAE_DRAW) || command === SIMULATION_RUN;
-        // An Operations tab asks several questions, and a newer one of each kind
-        // replaces only an older one of the same kind: comparing another
-        // revision does not take back the list it was chosen from.
-        // What a tab's types read is a question of its own as well: asking it
-        // takes back no picture, and a picture asked takes back no answer.
-        // A picture of a run is one of each moment: the newer 'before' takes back
-        // the older 'before', and no run and no 'after'. An analysis's run drawn
-        // again is one of each type: a model coloured anew takes back the one
-        // still being coloured, and not the video being made.
-        const key = message.formats
-            ? `${tab}:formats`
-            : command === SIMULATION_DRAW
-              ? `${tab}:draw:${message.draw?.format ?? ''}:${message.draw?.at ?? ''}`
-              : command === CAE_DRAW
-                ? `${tab}:draw:${message.draw?.format ?? ''}`
-                : operations
-                  ? `${tab}:${message.ops?.method ?? OPS_TABS[tab]}`
-                  : tab;
-        const request = this.inFlight.begin(run ? undefined : key);
+        // Replacing whatever this tab asked for last of the same run, unless
+        // this is a run: see 'inFlightKey'. An Operations tab asks several
+        // questions, and a newer one of each kind replaces only an older one of
+        // the same kind: comparing another revision does not take back the list
+        // it was chosen from. What a tab's types read is a question of its own
+        // as well: asking it takes back no picture, and a picture asked takes
+        // back no answer.
+        const request = this.inFlight.begin(inFlightKey(message, command, operations ? OPS_TABS[tab] : undefined));
         try {
             // The commands are registered by the backend, so an absent one means
             // no PartCAD is connected -- which is worth saying plainly rather
@@ -851,7 +886,12 @@ export class PartcadViewer implements vscode.Disposable {
             post({ data: await vscode.commands.executeCommand(command, args) });
         } catch (error: any) {
             if (isCancellation(error)) {
-                // Cancelled because the renderer is no longer waiting for it.
+                // Cancelled because the renderer is no longer waiting for it -
+                // or because a newer request of the same run took its place. It
+                // is told either way (review D2): a row whose request was taken
+                // back is not left saying it is running, nor a picture that it
+                // is being drawn, and can be asked again.
+                post({ cancelled: true });
                 return;
             }
             traceError(`Digital Thread: failed to fetch the '${tab}' tab: ${error?.message ?? error}`);

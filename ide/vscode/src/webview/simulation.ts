@@ -516,6 +516,66 @@ export class SimulationView extends RunsPane<RunState> {
         }
     }
 
+    /**
+     * A picture of a run asked and taken back before it was drawn (review D2):
+     * no longer said to be drawing, and asked again once it is the one on
+     * screen - a picture left "drawing" was never asked for again.
+     */
+    public forgetDrawn(
+        scenario: string,
+        plugin: string | undefined,
+        viewpoint: Viewpoint | undefined,
+        at: Moment,
+    ): void {
+        const key = this.drawnKey(this.key(scenario, plugin), viewpoint, at);
+        if (this.drawn.get(key)?.state !== 'drawing') {
+            return;
+        }
+        this.drawn.delete(key);
+        if (scenario === this.selected) {
+            this.drawFrom(scenario);
+            this.showSelected();
+        }
+    }
+
+    /** A run's animated glTF asked and taken back before it was drawn: asked again when 3D is next chosen. */
+    public forgetModel(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.models.get(key)?.state !== 'drawing') {
+            return;
+        }
+        this.models.delete(key);
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
+    }
+
+    /**
+     * A run - or the watch of one - taken back before it was answered (review
+     * D2): its row no longer says it is running, and the button runs it again.
+     * Nothing of it is kept: it is a run not made.
+     */
+    public stopped(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.runs.get(key)?.state === 'running') {
+            this.watches.delete(key);
+            this.deferred.delete(key);
+            this.forgetRun(scenario, key);
+        }
+    }
+
+    /** What a run's types read, asked and taken back before it was answered: asked again where it is still wanted. */
+    public forgetReads(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.reads.get(key) !== 'asking') {
+            return;
+        }
+        this.reads.delete(key);
+        if (scenario === this.selected || this.deferred.has(key)) {
+            this.drawFrom(scenario);
+        }
+    }
+
     /** Where a picture drawn of the run 'run' from 'viewpoint' (undefined: the run's own) at 'at' is kept. */
     private drawnKey(run: string, viewpoint: Viewpoint | undefined, at: Moment): string {
         const from = viewpoint === undefined ? '' : `${formatVector(viewpoint.origin)}/${formatVector(viewpoint.up)}`;
@@ -887,6 +947,8 @@ export class SimulationView extends RunsPane<RunState> {
             const shownWatch = this.watchView(runKey, watch);
             watching = shownWatch.view;
             body.appendChild(shownWatch.element);
+        } else if (state === undefined && this.wasStopped(scenario.name)) {
+            body.appendChild(placeholder(this.stoppedText));
         } else if (state === undefined || state.state === 'running') {
             body.appendChild(working(RUNNING));
         } else if (state.state === 'failed') {

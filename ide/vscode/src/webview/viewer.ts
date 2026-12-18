@@ -496,6 +496,8 @@ const opsAnswers = new Map<number, OpsAnswer>();
  * controls by (docs/design/export-and-render.md, 7.2 and 10.2; 'reads.ts').
  */
 const formatsAnswers = new Map<number, (answer: FormatsAnswer | undefined, error: string | undefined) => void>();
+/** What to do, by token, where such a question is taken back before it is answered ('onTabCancelled'). */
+const formatsCancels = new Map<number, () => void>();
 
 /**
  * Ask what the file types of 'tab''s subject read, about the object on screen.
@@ -505,6 +507,7 @@ function askFormats(
     tab: FetchedId,
     query: FormatsQuery,
     answer: (answer: FormatsAnswer | undefined, error: string | undefined) => void,
+    cancelled?: () => void,
 ): void {
     if (shown === undefined) {
         return;
@@ -516,6 +519,13 @@ function askFormats(
             answer(data, error);
         }
     });
+    if (cancelled !== undefined) {
+        formatsCancels.set(lastToken, () => {
+            if (shown !== undefined && identify(shown) === about) {
+                cancelled();
+            }
+        });
+    }
     fetchTab({ type: 'fetchTab', tab, token: lastToken, formats: query });
 }
 /**
@@ -663,6 +673,7 @@ const simulationView = new SimulationView(panes.simulation, {
                 simulationView.setReads(scenario, plugin, new TypeReads(error === undefined ? answer : undefined));
                 updateViewPanels();
             },
+            () => simulationView.forgetReads(scenario, plugin),
         ),
     // "Save to ...": the run's record, to a file type and a place - a picture or
     // a video of it from where the tab's pictures are taken.
@@ -3609,7 +3620,9 @@ function watchSimulation(scenario: string, plugin: string | undefined): void {
         token: lastToken,
         scenario,
         plugin,
-        draw: { format: 'webm', live: true },
+        // Stopped at once if the tab takes it back: nobody is left to play the
+        // video of what ran (review D2).
+        draw: { format: 'webm', live: true, closeOnCancel: false },
     });
 }
 
@@ -3998,11 +4011,84 @@ function onLeafSelected(tab: TabId): void {
     request(tab);
 }
 
+/**
+ * A request taken back before it was answered (review D2): what was waiting for
+ * it is told so - a row is no longer running, a picture no longer being drawn
+ * - and can ask again. A tab's own question (the request it refills itself
+ * with) is asked again when the tab is next looked at.
+ */
+function onTabCancelled(tab: FetchedId, token: number): void {
+    const formatted = formatsCancels.get(token);
+    formatsAnswers.delete(token);
+    formatsCancels.delete(token);
+    if (formatted !== undefined) {
+        formatted();
+        return;
+    }
+    const run = simulationRuns.get(token) ?? simulationWatches.get(token);
+    if (tab === 'simulation' && run !== undefined) {
+        simulationRuns.delete(token);
+        simulationWatches.delete(token);
+        simulationView.stopped(run.scenario, run.plugin);
+        return;
+    }
+    const modelled = tab === 'simulation' ? simulationModels.get(token) : undefined;
+    if (modelled !== undefined) {
+        simulationModels.delete(token);
+        simulationView.forgetModel(modelled.scenario, modelled.plugin);
+        return;
+    }
+    const drawing = tab === 'simulation' ? simulationDraws.get(token) : undefined;
+    if (drawing !== undefined) {
+        simulationDraws.delete(token);
+        simulationView.forgetDrawn(drawing.scenario, drawing.plugin, drawing.viewpoint, drawing.at);
+        return;
+    }
+    const redrawn = isAnalysis(tab) ? analysisDraws.get(token) : undefined;
+    if (redrawn !== undefined) {
+        analysisDraws.delete(token);
+        const { analysis, scenario, implementation, remesh, ask } = redrawn;
+        caeViews[analysisTabOf(analysis)]?.showDrawn(
+            analysis,
+            scenario,
+            implementation,
+            remesh,
+            ask,
+            undefined,
+            undefined,
+            true,
+        );
+        return;
+    }
+    const analysed = isAnalysis(tab) ? analysisRuns.get(token) : undefined;
+    if (analysed !== undefined) {
+        analysisRuns.delete(token);
+        if (analysed.section === undefined) {
+            caeViews[analysisTabOf(analysed.analysis)]?.stopped(
+                analysed.analysis,
+                analysed.scenario,
+                analysed.implementation,
+                analysed.remesh,
+            );
+        }
+        return;
+    }
+    opsAnswers.delete(token);
+    if (isAnalysis(tab)) {
+        return;
+    }
+    if (awaiting.get(tab) === token) {
+        awaiting.delete(tab);
+        requested.delete(tab);
+    }
+}
+
 function onTabData(tab: FetchedId, token: number, data: unknown, error: string | undefined): void {
     const formatted = formatsAnswers.get(token);
     if (formatted !== undefined) {
         // What a tab's types read, asked under a token of its own: see 'askFormats'.
         formatsAnswers.delete(token);
+        formatsCancels.delete(token);
         formatted(data as FormatsAnswer | undefined, error);
         return;
     }
@@ -4656,7 +4742,11 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         geometryCache.receive(message);
         show(message);
     } else if (message.type === 'tabData') {
-        onTabData(message.tab, message.token, message.data, message.error);
+        if (message.cancelled === true) {
+            onTabCancelled(message.tab, message.token);
+        } else {
+            onTabData(message.tab, message.token, message.data, message.error);
+        }
     } else if (message.type === 'feed') {
         // A run watched as it happens says how far it has got.
         simulationView.feed(message.event);

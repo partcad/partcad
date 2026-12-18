@@ -3523,7 +3523,11 @@ class Shape(ShapeConfiguration):
             # A video drawn as a run lands is the one thing given time to finish:
             # the run is stopped at once and told over, and this draws what
             # landed and closes the file, which is the video of what ran.
-            closing = pc_feed.CLOSE_SECONDS if not together and outputs[0].request.get("poses_live") else None
+            closing = (
+                outputs[0].request.get("poses_closing", pc_feed.CLOSE_SECONDS) or None
+                if not together and outputs[0].request.get("poses_live")
+                else None
+            )
             # Said once an exact projection has run for 'output.EXACT_SAID_AFTER'
             # seconds, and once a request whatever runs past it (review P6): a
             # line for every object and file type was noise where each took a

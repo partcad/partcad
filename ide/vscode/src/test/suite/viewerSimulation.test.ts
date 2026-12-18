@@ -635,6 +635,66 @@ suite('Digital Thread Simulation tab', () => {
         assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
     });
 
+    test('a watch taken back is no longer running, says so, and "Simulate" runs it again (review D2)', () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario) => asked.push(`run ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        assert.deepStrictEqual(asked, ['watch falls']);
+        assert.strictEqual(view.state().simulations[0].verdict, 'running');
+        // Taken back - the panel moved on, or a newer request of the same run took its place.
+        view.stopped('falls', undefined);
+        assert.strictEqual(view.state().simulations[0].verdict, null);
+        assert.strictEqual(root.find('simulation-watch').length, 0);
+        assert.match(root.text(), /Stopped before it was answered: "Simulate" runs it again\./);
+        assert.strictEqual(root.find('simulation-run')[0].disabled, false);
+        // Nothing of the watch that was taken back is played if its events arrive late.
+        view.feed({ kind: 'feed_frame', simulation: 'falls', index: 3, time: 0.12 });
+        assert.strictEqual(root.find('simulation-watch').length, 0);
+        root.find('simulation-run')[0].fire('click');
+        assert.deepStrictEqual(asked, ['watch falls', 'watch falls']);
+        assert.doesNotMatch(root.text(), /Stopped before/);
+    });
+
+    test('a picture taken back before it was drawn is asked again when it is the one on screen (review D2)', () => {
+        const root = new FakeElement('div');
+        const drawn: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: (scenario, _plugin, viewpoint, at) =>
+                drawn.push(`${scenario} ${viewpoint?.origin.join(',') ?? 'own'} ${at}`),
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        view.showRun('falls', ran('falls', true));
+        const there: {
+            origin: [number, number, number];
+            up: [number, number, number];
+            target: [number, number, number];
+        } = { origin: [1, 0, 0], up: [0, 0, 1], target: [0, 0, 0] };
+        view.setViewpoint(there);
+        assert.deepStrictEqual(drawn, ['falls 1,0,0 before', 'falls 1,0,0 after']);
+        // Its "before" was taken back: it is not left "drawing", and is asked again.
+        view.forgetDrawn('falls', undefined, there, 'before');
+        assert.deepStrictEqual(drawn, ['falls 1,0,0 before', 'falls 1,0,0 after', 'falls 1,0,0 before']);
+        view.forgetDrawn('falls', undefined, there, 'before');
+        view.showDrawn('falls', undefined, there, 'before', {
+            filename: 'b.png',
+            extension: 'png',
+            content: bytes('B'),
+        });
+        view.forgetDrawn('falls', undefined, there, 'before');
+        assert.strictEqual(drawn.length, 4);
+    });
+
     test('a watch that could not run is said as a run that failed, and asks for no verdict', () => {
         const root = new FakeElement('div');
         const asked: string[] = [];

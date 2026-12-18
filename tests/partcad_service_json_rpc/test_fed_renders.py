@@ -735,6 +735,59 @@ def test_a_render_stopped_halfway_stops_the_run_closes_the_video_of_what_ran_and
     assert found["width"] == 160 and abs(found["duration"] - 9 / 25.0) < 0.1
 
 
+def test_a_watch_its_client_stopped_watching_stops_at_once_and_closes_nothing(fed, client, tmp_path, monkeypatch):
+    """Review D2: a watch the Digital Thread cancels ('close_on_cancel': false) is stopped at once - run and
+    renderer - and nobody is kept waiting while the video of what ran is closed: the tab that stopped watching is
+    waiting for none of it. The renderer is given no time to close (Ctrl-C of 'pc' keeps its time: the test above)."""
+    import threading
+    import time
+
+    import psutil
+
+    from partcad_utils import feed, interruption
+
+    session, _runs_file = fed
+    monkeypatch.setattr(session.partcad_ctx, "get_python_runtime", lambda *a, **k: feed_fixtures._KillingHostRuntime())
+    monkeypatch.setenv("PC_TEST_GATE", str(tmp_path / "never"))
+    pidfile = tmp_path / "plugin.pid"
+    monkeypatch.setenv("PC_TEST_PIDFILE", str(pidfile))
+    graces = []
+    original = interruption.interruptible
+
+    def interruptible(coroutine, grace=None):
+        graces.append(grace)
+        return original(coroutine, grace=grace)
+
+    monkeypatch.setattr(interruption, "interruptible", interruptible)
+    scope = interruption.Scope()
+
+    def stop_on_the_first_piece():
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if any(event.get("kind") == feed.VIDEO_EVENT for event in list(client)):
+                scope.interrupt("the client stopped watching")
+                return
+            time.sleep(0.02)
+
+    watcher = threading.Thread(target=stop_on_the_first_piece, daemon=True)
+    watcher.start()
+    with interruption.serving(scope):
+        with pytest.raises(interruption.Interrupted):
+            _render(session, format="webm", size="160x120", live=True, close_on_cancel=False)
+    watcher.join(timeout=5)
+    pid = int(pidfile.read_text())
+    assert not psutil.pid_exists(pid) or psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    # Every sandbox of the request - the plugin's and the renderer's - was stopped where it waited, none given time.
+    assert graces and feed.CLOSE_SECONDS not in graces and not any(graces)
+
+
+def test_close_on_cancel_is_a_flag(fed):
+    session, _runs_file = fed
+    with pytest.raises(JsonRpcError) as refused:
+        _render(session, format="webm", live=True, close_on_cancel="sometimes")
+    assert "close_on_cancel" in refused.value.message
+
+
 # --- The trajectory, written by PartCAD from the poses (7.2) -------------------------
 
 

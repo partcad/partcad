@@ -124,6 +124,11 @@ export function simulateDrawRequest(a: any): Record<string, unknown> {
         // The run told of as it happens, on this request's notification stream:
         // each frame, and each piece the video grows by (the feed events).
         live: a.draw?.live === true ? true : undefined,
+        // And, said by a client that only watches it grow, that a watch it
+        // cancels is stopped at once rather than closed for it (review D2):
+        // what the tab stopped watching nobody is waiting to play.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        close_on_cancel: a.draw?.live === true && a.draw?.closeOnCancel === false ? false : undefined,
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_origin: a.viewportOrigin,
         // eslint-disable-next-line @typescript-eslint/naming-convention

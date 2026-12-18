@@ -402,6 +402,7 @@ async def render_async(
     events: typing.Optional[typing.Callable[[dict], None]] = None,
     on_video: typing.Optional[typing.Callable[[int, bytes], None]] = None,
     after_run: typing.Optional[typing.Callable[[object], dict]] = None,
+    closing: float = CLOSE_SECONDS,
 ):
     """Make (or read back) one simulation's run and draw it with 'impl' into 'path': '(run result, render result)'.
 
@@ -413,6 +414,13 @@ async def render_async(
     render result is None where nothing could be drawn - the run failed before
     it handed over a frame - and a video drawn live of a run that failed is
     what ran: its result says so ('run_error').
+
+    'closing' is how long a video drawn live is given to close once the request
+    is stopped from outside: the video of what ran, for whoever stopped it to
+    keep - 'pc qual sim render' with Ctrl-C. None, or 0, stops it at once: a
+    client that was watching it grow and stopped watching is waiting for nothing
+    of it (review D2 - the Digital Thread drew 26 seconds more of a run nobody
+    was looking at any more, with the next request waiting behind it).
     """
     scene = pc_simulation.scene_of(ctx, shape, kind, declaration)
     wrapped = await scene.get_wrapped(ctx)
@@ -429,7 +437,7 @@ async def render_async(
         def start():
             # The run is being made: its video is drawn beside it, from the
             # frames as they land, into the file asked for.
-            asked = dict(request, poses_live=True, feed_rate=pc_simulation.FEED_RATE)
+            asked = dict(request, poses_live=True, feed_rate=pc_simulation.FEED_RATE, poses_closing=closing or 0)
             if remote is not None:
                 # Sent the spool as it stands, which is then written no more
                 # here: what lands after is sent into the sandbox.
@@ -500,9 +508,12 @@ async def render_async(
         if task is not None and not task.done():
             # Stopped from outside while the run went on: its end is written
             # ('feeds.Run.finish'), and the renderer is given the time to close
-            # the video of what ran - which is the video somebody most wants.
+            # the video of what ran - which is the video somebody most wants,
+            # unless whoever asked said there is nobody to want it ('closing').
             try:
-                await asyncio.wait_for(asyncio.shield(task), CLOSE_SECONDS)
+                if not closing:
+                    raise asyncio.TimeoutError()
+                await asyncio.wait_for(asyncio.shield(task), closing)
             except BaseException:  # pylint: disable=broad-except
                 task.cancel()
         try:

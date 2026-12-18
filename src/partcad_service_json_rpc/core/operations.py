@@ -7263,7 +7263,7 @@ class _NoSuchRender(JsonRpcError):
 _RECORD_RENDER_ONLY = frozenset(
     {"view", "viewport_origin", "viewport_up", "turn", "section", "style", "background", "size", "quality"}
     | {"reproducible", "credit", "legend", "field", "range", "deformation", "step", "fps", "duration", "speed"}
-    | {"preset", "from", "to", "live", "either"}
+    | {"preset", "from", "to", "live", "close_on_cancel", "either"}
 )
 
 
@@ -8184,7 +8184,22 @@ def _run_inputs(pc, result, directory, where):
 
 
 def _draw_fed_run(
-    pc, ctx, shape, kind, declaration, impl, impl_plugin, used, stem, plugin, impl_params, live, budget, exports, failed
+    pc,
+    ctx,
+    shape,
+    kind,
+    declaration,
+    impl,
+    impl_plugin,
+    used,
+    stem,
+    plugin,
+    impl_params,
+    live,
+    budget,
+    exports,
+    failed,
+    closes=True,
 ):
     """One run of a plugin that writes its poses, drawn by PartCAD ('partcad.run_render'): its answer added to 'exports'.
 
@@ -8193,6 +8208,8 @@ def _draw_fed_run(
     is told of each frame and of each piece the video grew by, on this request's
     notification stream ('partcad_utils.feed'). A run that fails halfway leaves
     the video of what ran: it is answered, and the run is named under 'failed'.
+    Cancelled, the video of what ran is closed for whoever cancelled it, unless
+    'closes' is false: then it is stopped at once ('close_on_cancel').
     """
     import asyncio
     import base64
@@ -8243,6 +8260,7 @@ def _draw_fed_run(
                     events=events if live else None,
                     on_video=on_video if live else None,
                     after_run=lambda result: {"sheet": run_legend(pc, result, label)},
+                    closing=run_render.CLOSE_SECONDS if closes else 0,
                 )
             )
         except Exception as e:  # pylint: disable=broad-except
@@ -8288,6 +8306,11 @@ def qual_sim_render(session, params):
     the IDE's Simulation tab shows and saves - read back from the cache or run as
     any run is. A section or a look is refused, naming the viewpoint the run is
     from; a time past its end is refused with its length.
+
+    With ``live`` the client is told of each frame and each piece of the video
+    as they land; such a request cancelled closes the video of what ran, which
+    is answered - unless ``close_on_cancel`` is false, when it is stopped at
+    once: the Digital Thread's watch, which nobody waits on once it is stopped.
 
     Answered as 'cae.render' is - and, with ``either``, a type no render of the
     run declares as 'qual.sim.export' answers it. A render judges nothing:
@@ -8339,6 +8362,15 @@ def qual_sim_render(session, params):
     viewport = _viewport(params) or None
     try:
         live = pc.output.as_flag(params["live"], "live") if params.get("live") is not None else False
+        # Whether a video drawn live is closed when the request is cancelled -
+        # the video of what ran, which 'pc' keeps after Ctrl-C - or stopped at
+        # once: a client that watched it grow and stopped watching is waiting for
+        # nothing of it (review D2).
+        closes = (
+            pc.output.as_flag(params["close_on_cancel"], "close_on_cancel")
+            if params.get("close_on_cancel") is not None
+            else True
+        )
     except ValueError as e:
         raise JsonRpcError(INVALID_PARAMS, str(e)) from e
 
@@ -8503,6 +8535,7 @@ def qual_sim_render(session, params):
                         budget,
                         exports,
                         failed,
+                        closes=closes,
                     )
                     continue
                 extra = {"impl_params": impl_params} if impl_params else {}

@@ -71,8 +71,13 @@ export abstract class RunsPane<State extends RunLike> {
     protected readonly runs = new Map<string, State>();
     /** Who each row is to be run by, as chosen or typed; absent, whoever runs it unasked. */
     protected readonly chosen = new Map<string, string>();
+    /** The runs taken back before they were answered, by which run they are ('forgetRun'), until run again. */
+    protected readonly stoppedRuns = new Set<string>();
+    /** What the page of a run taken back says: that it was, and which button runs it again. */
+    protected readonly stoppedText: string;
 
     protected constructor(parts: RunsPaneParts) {
+        this.stoppedText = `Stopped before it was answered: "${parts.runText}" runs it again.`;
         this.list = new ScenarioList(parts.kind, (row) => this.select(row));
         this.toolbar = el('div', `render-header ${parts.toolbarClass}`);
         this.picker = new PackagePicker({
@@ -234,6 +239,7 @@ export abstract class RunsPane<State extends RunLike> {
             return;
         }
         const key = this.runKey(row);
+        this.stoppedRuns.delete(key);
         this.runs.set(key, { state: 'running' } as State);
         this.beforeRun(row, key);
         this.drawList();
@@ -252,6 +258,31 @@ export abstract class RunsPane<State extends RunLike> {
             this.follow(row);
             this.showSelected();
         }
+    }
+
+    /**
+     * The run 'key' of 'row' taken back before it was answered - the panel
+     * moved on, or a newer request took its place (review D2): no longer said
+     * to be running, nothing of it kept, and its page says so and which button
+     * runs it again. Not run again by itself: the reader chose something else.
+     * False where it was not running, which leaves everything as it was.
+     */
+    protected forgetRun(row: string, key: string): boolean {
+        if (this.runs.get(key)?.state !== 'running') {
+            return false;
+        }
+        this.runs.delete(key);
+        this.stoppedRuns.add(key);
+        this.drawList();
+        if (row === this.selected) {
+            this.showSelected();
+        }
+        return true;
+    }
+
+    /** Whether the run 'row' is set to was taken back before it was answered, and has not been run since. */
+    protected wasStopped(row: string): boolean {
+        return this.stoppedRuns.has(this.runKey(row));
     }
 
     protected drawList(): void {
