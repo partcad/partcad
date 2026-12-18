@@ -702,11 +702,13 @@ carry it:
   deformation where its controls drew it otherwise than the run did, and a simulation's moment where its time slider
   was let go somewhere (``--at``; a video, which reads no moment, says so and is the whole run).
 
-A video saved from either tab is the video the tab plays: a WebM is saved in VP8, the codec the editor's player
-plays, where ``pc cae render`` and ``pc qual sim render`` write the type's own, VP9, unless ``--codec`` says
-otherwise. A run the Simulation tab watched is saved at the size and the rate it was watched at -- its pane's, at no
-more frames a second than are drawn there -- and is then the video watched, read back rather than drawn again; for
-the type's own size and rate, write it from the command line.
+A video is saved as the command line writes it, from what the tab shows: the type's own file -- its own size, rate
+and codec, exactly what ``pc qual sim render -t <type>`` or ``pc cae render -t <type>`` writes for the same run --
+with the tab's viewpoint, moment or range, field, step, deformation, section and remesh carried as above. What the
+tab plays is a preview at the pane's size: the pane's width, at no more frames a second than are drawn there, in
+VP8, the codec the editor's player plays, and with no credit line. So a video saved is drawn once, under the
+notification, which says so many of so many frames drawn and whose **Cancel** stops it, and is kept: saved again,
+it is read back.
 
 An export takes none of that: it is the object's data, as ``pc design export`` writes it. The file comes back to the
 editor as bytes, from a daemon on this machine or another; no path on the daemon's side is named, in or out.

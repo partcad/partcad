@@ -60,6 +60,14 @@ export interface ActionView {
     percent?: number;
 }
 
+/** How far a running action of the daemon's has got: a percentage, and the count it is of where it said one. */
+export interface ActionProgress {
+    percent?: number;
+    /** So many ('done') of so many ('of'): frames of a video drawn. */
+    done?: number;
+    of?: number;
+}
+
 /** One message shown, until it expires. */
 export interface MessageView {
     id: string;
@@ -95,6 +103,10 @@ export interface DaemonEvent {
     levelno?: number;
     levelname?: string;
     message?: string;
+    /** An 'action_progress''s: how far, from 0 to 1, and of what count where it is one. */
+    progress?: number;
+    done?: number;
+    of?: number;
 }
 
 /** The levels of Python's `logging`, as the daemon sends them. */
@@ -133,6 +145,8 @@ interface Work {
     target: string;
     start: number;
     percent?: number;
+    done?: number;
+    of?: number;
 }
 
 interface Process extends Work {
@@ -228,6 +242,20 @@ export class Activity {
                 }
                 break;
             }
+            case 'action_progress': {
+                // How far an action has got, and of what count, where it said one:
+                // what "Save to ..." says while a video is drawn ('saveTo.ts').
+                const action = this.actions.get(`daemon:${actionKey(op, pkg, event.item)}`);
+                if (action === undefined || typeof event.progress !== 'number' || !Number.isFinite(event.progress)) {
+                    return;
+                }
+                action.percent = Math.round(Math.min(1, Math.max(0, event.progress)) * 100);
+                const counted =
+                    Number.isInteger(event.done) && Number.isInteger(event.of) && event.of! > 0 && event.done! >= 0;
+                action.done = counted ? Math.min(event.done!, event.of!) : undefined;
+                action.of = counted ? event.of : undefined;
+                break;
+            }
             case 'action_end': {
                 const id = `daemon:${actionKey(op, pkg, event.item)}`;
                 if (this.actions.delete(id)) {
@@ -249,6 +277,20 @@ export class Activity {
                 return;
         }
         this.changed();
+    }
+
+    /**
+     * How far the daemon's running action 'op' on 'target' has got, or
+     * undefined while none is running: for the one notification that says it
+     * of its own request ("Save to ..." drawing a video).
+     */
+    public daemonAction(op: string, target: string): ActionProgress | undefined {
+        for (const action of this.actions.values()) {
+            if (action.id.startsWith('daemon:') && action.op === op && action.target === target) {
+                return { percent: action.percent, done: action.done, of: action.of };
+            }
+        }
+        return undefined;
     }
 
     /** The daemon went away, or this window moved to another: whatever it was doing is no longer known. */

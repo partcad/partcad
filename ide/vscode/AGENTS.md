@@ -610,9 +610,11 @@ what its page shows stay with each tab. Three things about Simulation are load-b
   pane's size and rate (`watchSize`, `watchRate` in `simulation.ts`: the `.simulation-content` pane's width, sixteen
   by nine, 320 to 1280 wide; four fifths of what four painting threads draw there, 4 to 25 a second - review H5 of
   the G re-check), remembered per run (`simulationWatched` in `viewer.ts`); the run's video is asked again
-  (`videoSimulation`) and saved ("Save to ...", `shown.size` and `shown.fps`, for a type the tab plays only) at the
-  same, and as "Save to ..." asks a WebM from the tab - VP8, with the credit line - so that one watched whole is the
-  saved file, read back from the cache; a picture shown is asked with `credit: false`. Its feed events - `log` notifications of the kinds `feed_*` - go from `extension.ts` to
+  (`videoSimulation`) at the same, so that one watched whole is read back from the cache. What a tab plays - a
+  picture, or a video at its pane's size - is asked with `credit: false`. "Save to ..." sends none of that: a video
+  saved from a tab is the type's own file, with no codec, size or rate of the tab's own (`saveRequest`; the review of
+  H6), and its notification says so many of so many frames drawn from the daemon's `Video` action of the object
+  (`framesDrawn`, `Activity.daemonAction`, which reads `action_progress`'s `done` and `of`). Its feed events - `log` notifications of the kinds `feed_*` - go from `extension.ts` to
   `PartcadViewer.feedEvent` to the panel (`payloads.feedForPanel`: no poses, the video's pieces as bytes), not to
   the activity model; when the watch is over the run is asked for its verdict, which the cache answers.
 

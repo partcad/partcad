@@ -147,10 +147,11 @@ export function simulateDrawRequest(a: any): Record<string, unknown> {
         viewport_origin: a.viewportOrigin,
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_up: a.viewportUp,
-        // A picture shown is no file handed out, and carries no credit line;
-        // the run's video is the file "Save to ..." writes, and carries it, so
-        // that saving it after watching it draws nothing again (review G3).
-        credit: playedCodec(a.draw?.format) === undefined ? false : undefined,
+        // What the tab shows is no file handed out - a picture, or a video
+        // played as a preview at the pane's size - and carries no credit line:
+        // "Save to ..." writes the type's own file, which does (the review of
+        // H6, which took G3's "the video saved is the one watched" back).
+        credit: false,
         codec: playedCodec(a.draw?.format),
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
@@ -159,10 +160,9 @@ export function simulateDrawRequest(a: any): Record<string, unknown> {
 /**
  * The codec a video the Digital Thread plays is asked in (review E1 of the N
  * re-check): VP8 for a WebM, which VS Code's webview plays - its player plays
- * VP8 and H.264 and not VP9, which a WebM is written in by default. A run's
- * video saved from the Simulation tab is asked in it too: what the tab plays is
- * what is saved, and one request is one cache entry (review G3 of the D
- * re-check). Anything else saved keeps its type's own.
+ * VP8 and H.264 and not VP9, which a WebM is written in by default. Only what a
+ * tab plays: a video "Save to ..." writes keeps its type's own codec, size and
+ * rate, as the command line writes it (the review of H6).
  */
 export const PLAYED_CODECS: Record<string, string> = { webm: 'vp8' };
 

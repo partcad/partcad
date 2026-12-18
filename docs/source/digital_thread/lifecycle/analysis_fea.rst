@@ -81,7 +81,10 @@ keeps), and pictures of the result, by those ``pc cae render`` draws (PNG, JPEG,
 the binary glTF of the coloured model, and the videos for a result of values) --
 each as ``<nickname> (<package>)``, the package being whoever writes it. A picture
 is drawn as the tab shows it: from its viewpoint, cut where its section cuts.
-Before the scenario has run there is nothing to save, and the dialog says so.
+A video is the type's own file -- its own size, rate and codec, what ``pc cae
+render -t <type>`` writes -- of what the tab shows (the field, step, range,
+deformation and section), drawn once under a notification that says so many of
+so many frames drawn, and kept. Before the scenario has run there is nothing to save, and the dialog says so.
 
 Beside it, **Remeshed with** says whether the part is remade by a remesh plugin
 before it is meshed (see `Remeshing it first`_), and with which: ticked, with

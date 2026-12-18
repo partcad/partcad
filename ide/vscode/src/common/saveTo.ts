@@ -21,7 +21,11 @@
 //    'qual.sim.export|render', which answer with the files themselves. A render
 //    is saved as the tab shows it, as far as a render can carry it (what each
 //    tab sends is said where it composes it: 'shown'); an export takes none of
-//    that. Under a progress notification whose Cancel stops the daemon's work.
+//    that. A video is the type's own file, as the command line writes it - its
+//    own size, rate and codec - of what the tab shows; what a tab plays is a
+//    preview at its pane's size (the review of H6). Under a progress
+//    notification whose Cancel stops the daemon's work, and which says so many
+//    of so many frames drawn while a video is.
 // 3. The place, asked once what came back is known: one file is saved where
 //    the save dialog says, several (a type that writes files beside its own -
 //    a glTF's '.bin' - a run's whole directory, or every scenario of an
@@ -36,7 +40,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { activity } from './activity';
-import { playedCodec, renderInlineRequest, SAVE_METHODS, SAVE_REQUEST_COMMAND } from './backend';
+import { renderInlineRequest, SAVE_METHODS, SAVE_REQUEST_COMMAND } from './backend';
 import { isCancellation } from './cancellation';
 import { bytesOf } from './framing';
 import * as names from './exportedNames';
@@ -336,10 +340,9 @@ export function recordShown(shown: Record<string, unknown> | undefined): Record<
         range: shown.range,
         deformation: shown.deformation,
         // And of a simulation's run, the moment its time slider shows (10.2 item 3).
+        // Not the size or the rate a video was watched at: a video saved is the
+        // type's own file (the review of H6).
         at: typeof shown.at === 'number' ? String(shown.at) : shown.at,
-        // And the size and the rate its video was watched at, where it was (review H5).
-        size: typeof shown.size === 'string' ? shown.size : undefined,
-        fps: typeof shown.fps === 'number' ? shown.fps : undefined,
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
 }
@@ -355,10 +358,9 @@ export function saveRequest(
     const either = choice.verb === 'either';
     const shown = render ? (target.shown ?? {}) : {};
     if (target.subject === 'cae') {
-        // A video is saved as the tab plays it, in its codec, as the Simulation
-        // tab's is: a render is saved as the tab shows it (review H6 of the G
-        // re-check). The command line writes the type's own.
-        const codec = render ? playedCodec(choice.extension) : undefined;
+        // A video is the type's own file, in its own codec, as 'pc cae render
+        // -t <type>' writes it, of what the tab shows: what the tab plays is a
+        // preview (the review of H6, which took H6 back).
         return {
             method: render ? 'cae.render' : 'cae.export',
             params: {
@@ -372,25 +374,19 @@ export function saveRequest(
                 format: choice.type,
                 ...(either ? { either: true } : {}),
                 ...shown,
-                ...(codec !== undefined ? { codec } : {}),
             },
         };
     }
     if (target.subject === 'simulation') {
-        // A run's video is the one the tab plays, in its codec: saved after it
-        // was watched, it is read back rather than drawn again (review G3 of the
-        // D re-check). And a moment is a picture's: a video or a 3D video is the
-        // stretch of the run, which the time slider's place is no part of.
-        const codec = render ? playedCodec(choice.extension) : undefined;
+        // A run's video is the type's own file - its own size, rate and codec -
+        // as 'pc qual sim render -t <type>' writes it, from where the tab's
+        // pictures are taken: not the preview the tab plays, at its pane's size
+        // (the review of H6, which took G3's "saved as the tab plays it" back).
+        // And a moment is a picture's: a video or a 3D video is the stretch of
+        // the run, which the time slider's place is no part of.
         const moment = choice.kind === undefined || choice.kind === 'picture';
-        // And at the size and the rate it was watched at, where it was - a video
-        // the tab plays: the same video, read back (review H5 of the G re-check).
-        const { at, size, fps, ...rest } = shown;
-        const watched = Object.fromEntries(
-            Object.entries({ size, fps }).filter(([, value]) => codec !== undefined && value !== undefined),
-        );
-        const stretch = { ...rest, ...watched };
-        const picture = { ...rest, at };
+        const { at, ...stretch } = shown;
+        const picture = { ...stretch, at };
         return {
             method: render ? 'qual.sim.render' : 'qual.sim.export',
             params: {
@@ -406,7 +402,6 @@ export function saveRequest(
                 format: choice.type,
                 ...(either ? { either: true } : {}),
                 ...(moment ? picture : stretch),
-                ...(codec !== undefined ? { codec } : {}),
             },
         };
     }
@@ -550,8 +545,11 @@ export interface SaveUi {
     chooseFile(name: string, extension: string | undefined, title: string): Promise<vscode.Uri | undefined>;
     /** The folder several files go under. */
     chooseFolder(count: number, title: string): Promise<vscode.Uri | undefined>;
-    /** Saving under way, said with a way to stop it. */
-    progress<T>(title: string, task: (token: vscode.CancellationToken) => Promise<T>): Promise<T>;
+    /** Saving under way, said with a way to stop it, and how far it has got where 'report' is told. */
+    progress<T>(
+        title: string,
+        task: (token: vscode.CancellationToken, report?: (message: string) => void) => Promise<T>,
+    ): Promise<T>;
     write(uri: vscode.Uri, data: Uint8Array): Promise<void>;
     /** Whether something is at 'uri' already. */
     exists(uri: vscode.Uri): Promise<boolean>;
@@ -766,7 +764,8 @@ async function asked(
     let stopped = false;
     let reply: any;
     try {
-        reply = await ui.progress(title, async (token) => {
+        reply = await ui.progress(title, async (token, report) => {
+            const unwatch = report !== undefined ? framesDrawn(params, report) : undefined;
             try {
                 const answered = await send(method, params, token);
                 stopped = token.isCancellationRequested;
@@ -774,6 +773,8 @@ async function asked(
             } catch (error) {
                 stopped = token.isCancellationRequested || isCancellation(error);
                 throw error;
+            } finally {
+                unwatch?.();
             }
         });
     } catch (error) {
@@ -784,6 +785,30 @@ async function asked(
         throw STOPPED;
     }
     return reply;
+}
+
+/**
+ * Say, as the daemon draws a video of what is saved, so many of so many frames
+ * drawn: its 'Video' action of the object, which says its count with its
+ * progress ('record_render._drawn_watched'). The function answered stops it.
+ */
+function framesDrawn(params: Record<string, unknown>, report: (message: string) => void): () => void {
+    if (typeof params.package !== 'string' || typeof params.object !== 'string') {
+        return () => undefined;
+    }
+    const target = `${params.package}:${params.object}`;
+    let said = '';
+    return activity.onChange(() => {
+        const drawing = activity.daemonAction('Video', target);
+        const message =
+            drawing?.of !== undefined && drawing.done !== undefined
+                ? `${drawing.done} of ${drawing.of} frames drawn`
+                : '';
+        if (message !== '' && message !== said) {
+            said = message;
+            report(message);
+        }
+    });
 }
 
 /** A failure, said in the daemon's words. */
@@ -956,7 +981,7 @@ export const editorUi: SaveUi = {
         return Promise.resolve(
             vscode.window.withProgress(
                 { location: vscode.ProgressLocation.Notification, title: `${title}...`, cancellable: true },
-                (_progress, token) => task(token),
+                (progress, token) => task(token, (message) => progress.report({ message })),
             ),
         );
     },

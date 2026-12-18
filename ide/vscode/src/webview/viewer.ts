@@ -692,14 +692,13 @@ const simulationView = new SimulationView(panes.simulation, {
             scenario,
             plugin,
             // And the moment its time slider shows, where it was moved: the
-            // frame at it, as 'pc qual sim render --at' draws one.
-            // And a video at the size and the rate it was watched at, where it
-            // was: as the tab shows it, and read back (review H5).
+            // frame at it, as 'pc qual sim render --at' draws one. A video is
+            // the type's own file, not the preview the tab plays at its pane's
+            // size and rate (the review of H6).
             shown: {
                 viewportOrigin: viewpoint?.origin,
                 viewportUp: viewpoint?.up,
                 at,
-                ...(simulationWatched.get(watchedKey(scenario, plugin)) ?? {}),
             },
             nothingYet: ran ? undefined : `Nothing to save yet: simulate '${scenario}' first.`,
         }),
@@ -3632,9 +3631,10 @@ const simulationWatches = new Map<number, { scenario: string; plugin: string | u
 
 /**
  * The size and the rate each run's video was watched at, by run - its
- * simulation and plugin: what its video is asked at again, and saved at, so
- * that a watch that is the run's video is read back rather than drawn again
- * (reviews G3 of the D re-check and H5 of the G re-check).
+ * simulation and plugin: what its video is played at again, so that a watch
+ * that skipped nothing is read back rather than drawn again (reviews G3 of the
+ * D re-check and H5 of the G re-check). Not what "Save to ..." writes, which is
+ * the type's own file (the review of H6).
  */
 const simulationWatched = new Map<string, { size: string; fps: number }>();
 

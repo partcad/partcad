@@ -80,6 +80,10 @@ def test_a_video_says_what_it_draws_opens_a_window_for_its_work_and_says_how_far
     # Inside the action it moves, and to its end.
     progress = [e[logging_remote_server.PROGRESS] for e in announced if e["kind"] == "action_progress"]
     assert progress and progress[-1] == 1.0 and 0.4 in progress, progress
+    # And of what count: so many of the frames drawn, which "Save to ..." says
+    # in words (the review of H6).
+    counted = [(e.get("done"), e.get("of")) for e in announced if e["kind"] == "action_progress"]
+    assert (2, 5) in counted and counted[-1] == (5, 5), counted
     starts = [(e["op"], e["item"]) for e in announced if e["kind"] == "action_start"]
     assert ("Video", "beam") in starts, starts
     # What it wrote is gone once it is over.

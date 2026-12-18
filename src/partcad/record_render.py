@@ -626,7 +626,9 @@ async def _drawn_watched(shape, ctx, impl, script, full, path):
                 )
                 state["window"].__enter__()
             if isinstance(done, int) and isinstance(of, int) and of > 0:
-                pc_logging.progress(min(1.0, done / of))
+                # And the count, which the editor's "Save to ..." says: so many
+                # of so many frames drawn (review of H6).
+                pc_logging.progress(min(1.0, done / of), done=min(done, of), of=of)
 
     with pc_logging.Action("Video", shape.project_name, shape.name):
         watcher = asyncio.ensure_future(watch())

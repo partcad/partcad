@@ -32,8 +32,12 @@ from .logging import ops, release_held_warnings
 # before it ignores a kind it does not know.
 PC_EVENTS = ("process_start", "process_end", "action_start", "action_end", "action_progress")
 
-# What an 'action_progress' marker carries besides the action it is about.
+# What an 'action_progress' marker carries besides the action it is about: the
+# fraction, and - where it is a fraction of a count, frames of a video - the
+# count, so many ('done') of so many ('of'), which a client may say in words.
 PROGRESS = "progress"
+DONE = "done"
+OF = "of"
 
 # The ops this backend takes over, and gives back in 'fini'. The timeout window
 # markers travel the same way as the others but are not in 'PC_EVENTS': they
@@ -75,10 +79,12 @@ def _action_end(op: str, package: str, item: str = None) -> None:
     _emit_event("action_end", op, package, item)
 
 
-def _action_progress(op: str, package: str, item: str = None, fraction: float = 0.0) -> None:
+def _action_progress(op: str, package: str, item: str = None, fraction: float = 0.0, done=None, of=None) -> None:
+    extra = {"pc_event": "action_progress", "op": op, "package": package, "item": item, PROGRESS: fraction}
+    if done is not None and of is not None:
+        extra[DONE], extra[OF] = done, of
     logging.getLogger("partcad").critical(
-        "action_progress: %s: %s: %s: %s" % (op, package, item, fraction),
-        extra={"pc_event": "action_progress", "op": op, "package": package, "item": item, PROGRESS: fraction},
+        "action_progress: %s: %s: %s: %s" % (op, package, item, fraction), extra=extra
     )
 
 
@@ -147,6 +153,8 @@ def record_to_event(record: logging.LogRecord) -> dict:
         }
         if pc_event == "action_progress":
             event[PROGRESS] = getattr(record, PROGRESS, None)
+            if getattr(record, OF, None) is not None:
+                event[DONE], event[OF] = getattr(record, DONE, None), getattr(record, OF)
         return event
     return {
         "kind": "log",

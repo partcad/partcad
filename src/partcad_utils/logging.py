@@ -280,7 +280,9 @@ _progress_lock = threading.Lock()
 _progress_said: dict = {}
 
 
-def default_action_progress(self_ops, op: str, package: str, item: str | None, fraction: float):
+def default_action_progress(
+    self_ops, op: str, package: str, item: str | None, fraction: float, done: int | None = None, of: int | None = None
+):
     """How far an action has got, in a plain log: a line each time it passes another tenth of the way.
 
     ``PROGRESS: <op>: <package>[: <item>]: <percent>%`` -- the shape of the
@@ -288,7 +290,9 @@ def default_action_progress(self_ops, op: str, package: str, item: str | None, f
     report: a report can come several times a second, and a plain log is read
     after the fact, by a person or an agent, for where the time went. The ANSI
     footer, which redraws in place, shows every one (see
-    'partcad_utils.logging_ansi_terminal').
+    'partcad_utils.logging_ansi_terminal'). The count a report may carry -- so
+    many of so many frames drawn -- is for a client that says it in words (the
+    editor's "Save to ..."), not for this line.
     """
     tenth = int(_clamped(fraction) * 10)
     key = (op, package, item)
@@ -308,6 +312,12 @@ def forget_progress(op: str, package: str, item: str | None = None) -> None:
     """Drop what 'default_action_progress' kept about an action, which has ended."""
     with _progress_lock:
         _progress_said.pop((op, package, item), None)
+
+
+def _counted(done, of) -> bool:
+    """Whether 'done' of 'of' is a count to carry: two whole numbers, none below nought and 'of' above it."""
+    whole = all(isinstance(n, int) and not isinstance(n, bool) for n in (done, of))
+    return whole and 0 <= done <= of and of > 0
 
 
 def _clamped(fraction) -> float:
@@ -441,18 +451,19 @@ class Process(object):
 _current_action: contextvars.ContextVar = contextvars.ContextVar("partcad_current_action", default=None)
 
 
-def progress(fraction: float) -> None:
+def progress(fraction: float, done: int | None = None, of: int | None = None) -> None:
     """Say how far the action open in this context has got, from 0 to 1; nothing when none is.
 
     For code that does the work but did not open the action -- a download
     inside a step that is someone else's -- and so has no `Action` to call
     `Action.progress` on. The ANSI footer shows it as ``[42%]`` on that
     action's line, and a plain log as a ``PROGRESS`` line every tenth of the
-    way.
+    way. 'done' of 'of' is the count it is a fraction of, where it is one --
+    frames of a video -- which a client may say in words.
     """
     action = _current_action.get()
     if action is not None:
-        action.progress(fraction)
+        action.progress(fraction, done=done, of=of)
 
 
 class Action(object):
@@ -496,9 +507,17 @@ class Action(object):
         _current_action.set(self)
         return self
 
-    def progress(self, fraction: float) -> None:
-        """Say how far this action has got, from 0 to 1: ``[42%]`` on its line of the ANSI footer."""
-        ops.action_progress(self.op, self.package, self.item, _clamped(fraction))
+    def progress(self, fraction: float, done: int | None = None, of: int | None = None) -> None:
+        """Say how far this action has got, from 0 to 1: ``[42%]`` on its line of the ANSI footer.
+
+        And of what count, where it is one ('done' of 'of'), carried to a client
+        beside the fraction. Passed on only when given: a logging plugin from
+        before it takes four arguments.
+        """
+        if _counted(done, of):
+            ops.action_progress(self.op, self.package, self.item, _clamped(fraction), done=done, of=of)
+        else:
+            ops.action_progress(self.op, self.package, self.item, _clamped(fraction))
 
     async def __aexit__(self, *args):
         self.__exit__(*args)

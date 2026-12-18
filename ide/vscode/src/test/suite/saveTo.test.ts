@@ -21,6 +21,7 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 
+import { activity } from '../../common/activity';
 import { checkedSaveRequest, SAVE_METHODS } from '../../common/backend';
 import {
     chosenFormat,
@@ -256,103 +257,110 @@ suite('"Save to ...": the file types', () => {
         assert.strictEqual(chosenFormat('design', '   ', ENTRIES), undefined);
     });
 
-    test("a run's video watched is saved at the size and the rate it was watched at, and nothing else is (review H5)", () => {
+    test("a video saved from a tab is the type's own file, of what the tab shows (the review of H6)", () => {
+        const WEBM: FormatChoice = { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' };
+        // What the Simulation tab shows of a run it watched at its pane's size
+        // and rate: none of that reaches a save, which is not the preview.
         const shown = recordShown({ viewportOrigin: [0, -1, 0], at: 2.5, size: '640x360', fps: 14 });
-        assert.strictEqual(shown.size, '640x360');
-        assert.strictEqual(shown.fps, 14);
-        const webm = saveRequest(
-            { ...RUN, shown },
-            { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' },
-        );
-        assert.strictEqual(webm.params.size, '640x360');
-        assert.strictEqual(webm.params.fps, 14);
-        assert.strictEqual(webm.params.codec, 'vp8');
-        // A picture, a 3D video, a video the tab does not play and an export take neither.
-        for (const choice of [
-            { type: 'png', verb: 'render', label: 'PNG', extension: 'png', kind: 'picture' },
-            { type: 'glb', verb: 'render', label: 'glTF', extension: 'glb', kind: 'model' },
-            { type: 'mp4', verb: 'render', label: 'MP4', extension: 'mp4', kind: 'video' },
-            { type: 'webm', verb: 'export', label: 'WebM', extension: 'webm' },
-        ]) {
-            const params = saveRequest({ ...RUN, shown }, choice).params;
-            assert.ok(!('size' in params) && !('fps' in params), JSON.stringify({ choice, params }));
+        assert.ok(!('size' in shown) && !('fps' in shown));
+        const webm = saveRequest({ ...RUN, shown }, WEBM).params;
+        // No codec, size or rate of the tab's own, and as a stretch of the run:
+        // what 'pc qual sim render -t webm' writes, from where the tab's
+        // pictures are taken.
+        for (const key of ['codec', 'size', 'fps', 'at']) {
+            assert.ok(!(key in webm), `${key} in ${JSON.stringify(webm)}`);
         }
-        // A run never watched is saved at the type's own size and rate.
-        const unwatched = saveRequest(
-            { ...RUN, shown: recordShown({ at: 2.5 }) },
-            { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' },
-        ).params;
-        assert.ok(!('size' in unwatched) && !('fps' in unwatched));
-    });
-
-    test("a run's video is saved as the tab plays it, and a moment only with a picture (review G3)", () => {
-        const shown = { viewport_origin: [0, -1, 0], viewport_up: [0, 0, 1], at: '2.5' };
-        const webm = saveRequest(
-            { ...RUN, shown },
-            { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' },
-        );
-        // In the codec the tab played it in, so that one watched is read back; and as a stretch of the run.
-        assert.strictEqual(webm.params.codec, 'vp8');
-        assert.ok(!('at' in webm.params));
-        assert.deepStrictEqual(webm.params.viewport_origin, [0, -1, 0]);
-        const glb = saveRequest(
-            { ...RUN, shown },
+        assert.deepStrictEqual(webm.viewport_origin, [0, -1, 0]);
+        assert.strictEqual(webm.format, 'webm');
+        // Whatever a caller put beside what it shows, a save says no codec.
+        const handed = saveRequest({ ...RUN, shown: { viewport_origin: [0, -1, 0], size: '640x360', fps: 14 } }, WEBM);
+        assert.ok(!('codec' in handed.params));
+        // Every other video, a 3D video and an export alike: no codec.
+        for (const choice of [
+            { type: 'mp4', verb: 'render', label: 'MP4', extension: 'mp4', kind: 'video' },
             { type: 'glb', verb: 'render', label: 'glTF', extension: 'glb', kind: 'model' },
-        );
-        assert.ok(!('at' in glb.params) && !('codec' in glb.params));
+            { type: 'webm', verb: 'export', label: 'WebM', extension: 'webm' },
+        ] as FormatChoice[]) {
+            assert.ok(!('codec' in saveRequest({ ...RUN, shown }, choice).params), JSON.stringify(choice));
+        }
+        // A picture keeps the moment the time slider shows, at the view's own size.
         const png = saveRequest(
             { ...RUN, shown },
             { type: 'png', verb: 'render', label: 'PNG', extension: 'png', kind: 'picture' },
         );
         assert.strictEqual(png.params.at, '2.5');
-        assert.ok(!('codec' in png.params));
-        // An export, or a type typed in, takes neither: what the list did not say is the daemon's.
-        assert.ok(
-            !('codec' in saveRequest(RUN, { type: 'webm', verb: 'export', label: 'WebM', extension: 'webm' }).params),
-        );
+        assert.ok(!('codec' in png.params) && !('size' in png.params));
         assert.strictEqual(saveRequest({ ...RUN, shown }, chosenFormat('simulation', 'mcap', [])!).params.at, '2.5');
-        // An analysis's video too: a video saved from a tab is the one the tab
-        // plays, on both tabs (review H6 of the G re-check). Its export, and a
-        // type the tab does not play, keep the type's own.
-        assert.strictEqual(
-            saveRequest(FEA, { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' }).params
-                .codec,
-            'vp8',
-        );
-        assert.ok(
-            !(
-                'codec' in
-                saveRequest(FEA, { type: 'mp4', verb: 'render', label: 'MP4', extension: 'mp4', kind: 'video' }).params
-            ),
-        );
-        assert.ok(
-            !('codec' in saveRequest(FEA, { type: 'webm', verb: 'export', label: 'WebM', extension: 'webm' }).params),
+        // The Analysis tab's too: the field, the step, the range, the
+        // deformation, the section and the remesh the tab shows, and no codec.
+        const analysis = saveRequest(
+            {
+                ...FEA,
+                remesh: 'fine',
+                shown: recordShown({
+                    viewportOrigin: [1, 0, 0],
+                    field: 'von_mises',
+                    step: 3,
+                    range: [0, 10],
+                    deformation: 50,
+                    section: { axis: 'x', at: 0.5 },
+                }),
+            },
+            WEBM,
+        ).params;
+        assert.ok(!('codec' in analysis) && !('size' in analysis) && !('fps' in analysis));
+        assert.deepStrictEqual(
+            [analysis.field, analysis.step, analysis.range, analysis.deformation, analysis.section, analysis.remesh],
+            ['von_mises', 3, [0, 10], 50, { axis: 'x', at: 0.5 }, 'fine'],
         );
     });
 
-    test('a type typed in as either verb is asked so that the daemon decides it', () => {
-        const typed = chosenFormat('design', '//own/impl:svg', ENTRIES)!;
-        const design = saveRequest({ ...BRACKET, shown: { viewport_origin: [1, 0, 0] } }, typed);
-        // 'render.inline' with no verb: the daemon's own rule for '-t'.
-        assert.deepStrictEqual(design, {
-            method: 'render.inline',
-            params: {
+    test('a video saved says so many of so many frames drawn as the daemon draws it, and nothing once it is done', async () => {
+        const reported: string[] = [];
+        const ui: SaveUi = {
+            ...fakeUi().ui,
+            pickFormat: async () => ({
+                type: 'webm',
+                verb: 'render',
+                label: 'WebM',
+                extension: 'webm',
+                kind: 'video',
+            }),
+            progress: (_title, task) => task(new vscode.CancellationTokenSource().token, (m) => reported.push(m)),
+        };
+        const video = { op: 'Video', package: '//p', item: 'arm' };
+        const send: SaveSend = async (method) => {
+            if (method === 'output.formats') {
+                return { formats: [] };
+            }
+            // The daemon's 'Video' action of the object, as it forwards it.
+            activity.onDaemonEvent({ kind: 'action_start', ...video });
+            activity.onDaemonEvent({ kind: 'action_progress', ...video, progress: 0.25, done: 30, of: 120 });
+            activity.onDaemonEvent({ kind: 'action_progress', ...video, progress: 0.25, done: 30, of: 120 });
+            // Another object's video is not this save's.
+            activity.onDaemonEvent({ kind: 'action_start', op: 'Video', package: '//p', item: 'other' });
+            activity.onDaemonEvent({
+                kind: 'action_progress',
+                op: 'Video',
                 package: '//p',
-                object: 'bracket',
-                kind: 'part',
-                format: '//own/impl:svg',
-                reproducible: false,
-                viewport_origin: [1, 0, 0],
-            },
-        });
-        const analysis = saveRequest(FEA, chosenFormat('cae', 'png', [])!);
-        assert.strictEqual(analysis.method, 'cae.render');
-        assert.strictEqual(analysis.params.either, true);
-        const run = saveRequest(RUN, chosenFormat('simulation', 'mcap', [])!);
-        assert.strictEqual(run.method, 'qual.sim.render');
-        assert.strictEqual(run.params.either, true);
-        // A listed type is asked by its own verb, with no 'either'.
-        assert.ok(!('either' in saveRequest(FEA, { type: 'png', verb: 'render', label: 'PNG' }).params));
+                item: 'other',
+                progress: 0.5,
+                done: 1,
+                of: 2,
+            });
+            activity.onDaemonEvent({ kind: 'action_progress', ...video, progress: 1, done: 120, of: 120 });
+            activity.onDaemonEvent({ kind: 'action_end', ...video });
+            activity.onDaemonEvent({ kind: 'action_end', op: 'Video', package: '//p', item: 'other' });
+            return { files: [{ name: 'arm.webm', data: 'AAAA' }] };
+        };
+        await saveTo(RUN, ui, send);
+        // Once each, in order; the other object's not at all.
+        assert.deepStrictEqual(reported, ['30 of 120 frames drawn', '120 of 120 frames drawn']);
+        // And the save stops listening once it is answered.
+        activity.onDaemonEvent({ kind: 'action_start', ...video });
+        activity.onDaemonEvent({ kind: 'action_progress', ...video, progress: 0.5, done: 60, of: 120 });
+        activity.onDaemonEvent({ kind: 'action_end', ...video });
+        assert.strictEqual(reported.length, 2);
     });
 
     test('the list opens on what the tab shows, then groups the rest by sort, videos last (review T7)', () => {

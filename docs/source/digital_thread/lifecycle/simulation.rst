@@ -160,9 +160,12 @@ which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
   as it came: it is drawn again in VP8 from what the run left (``pc qual sim
   render -t webm --codec vp8``), saying so over the still until it is. An editor
   whose player cannot play even that says so over the still, naming the codec
-  and the ones it plays. **Save** writes a WebM as the tab plays it, in VP8; an
-  MP4, in its type's own codec, plays elsewhere, and ``pc qual sim render``
-  writes a WebM in its type's own, VP9, unless ``--codec`` says otherwise.
+  and the ones it plays. What the tab plays is a preview at the pane's size;
+  **Save** writes a video as the command line writes it -- the type's own file,
+  its own size, rate and codec (a WebM in VP9), exactly what ``pc qual sim
+  render -t <type>`` writes for the run -- from where the tab's pictures are
+  taken, drawn once under a notification that says so many of so many frames
+  drawn and can be cancelled, and kept, so that saving it again reads it back.
 - **Pictures** are those two side by side: before anything moved on the left,
   when the run was over on the right, with an arrow between them, each zoomed
   with the wheel about the pointer and moved by dragging (a double-click puts it
@@ -203,8 +206,9 @@ second than PartCAD's painter draws there (on four cores, 5 at 1280x720, 8 at
 960x540, 14 at 640x360), each the run's frame nearest it, so that it keeps up
 where it can and lasts as long as the run either way; its renderer is started
 and ready before the run is, so that the first frame waits for nothing. The
-video of a run watched is asked again, and saved, at that size and rate: the
-same video, read back. A preview is drawn whole when it is saved, once. So is the first run of an editor session, whose
+video of a run watched is asked again at that size and rate: the same video,
+read back. A video saved is not that preview but the type's own file, drawn
+once (see **Video** above). The first run of an editor session, whose
 plugin PartCAD has not loaded yet: it is asked for as a watch, and drawn as it
 lands or, for a plugin that records its run, as it was recorded. Leaving a
 simulation that is being watched for another takes nothing back of it; a watch

@@ -633,8 +633,9 @@ reason `timeouts` and `staging` are there.
   frames no longer digested (`unkeyed`): they are what that key stands for, and a live spool and the one read back
   afterwards are never the same files. That moved every cached drawing of a run once. It is framed on where the
   bodies start, with room, as a live video is, where one drawn afterwards is framed on everything they moved
-  through: either is the run's video. The tab asks the watch as "Save to ..." asks a WebM from it - VP8, which it
-  plays (review E1); the credit line, which a saved file carries - so one watched whole is the saved file. PartCAD's
+  through: either is the run's video. The tab asked the watch as "Save to ..." asked a WebM from it - VP8, which it
+  plays (review E1); the credit line, which a saved file carries - so one watched whole was the saved file; the
+  review of H6 took that back, below. PartCAD's
   software painter draws the run's scene (a block over a floor, `tests/partcad/unit/test_run_poses.py`) at 6.8
   frames a second at 1280x720 on four cores, 10.3 at 960x540 and 17.7 at 640x360, so no size keeps up with 25 a
   second there. **So a watch is asked at its pane's size and rate** (review H5 of the G re-check: asked at
@@ -644,8 +645,16 @@ reason `timeouts` and `staging` are there.
   1280x720, 8 at 960x540, 14 at 640x360 (`watchSize`, `watchRate`). A request's `fps` is now read by a run's video
   types, drawn from poses or trimmed from a recording: fewer frames a second than the run's are each the run's
   nearest (`render_run._sampled`), so the video lasts as long as the run; more is the run's own. The tab remembers
-  the size and rate each run was watched at and asks its video again, and "Save to ..." saves it, at the same -
-  "a render is saved as the tab shows it" - so one watched whole is still read back. The renderer of a live video
+  the size and rate each run was watched at and asks its video again at the same, so one watched whole is
+  still read back. **What "Save to ..." writes is not that** (the review of H6, which took H6 and G3's "the video
+  saved is the one watched" back, with the fact this measurement adds: a watch is at the pane's size and at 5 to 14
+  frames a second, right for watching and wrong for a file somebody keeps): a video saved from a tab is the type's
+  own file - its own size, rate and codec, what `pc qual sim render -t <type>` or `pc cae render -t <type>` writes
+  for the same run - with what the tab shows carried as before (viewpoint, moment or range, field, step,
+  deformation, section, remesh); drawn once, under a notification that can be cancelled and says so many of so
+  many frames drawn (the `Video` action's progress now carries its count, `done` of `of`, and the activity model
+  reads `action_progress`), and kept in the cache. What a tab plays is a preview, then, and carries no credit
+  line, as a picture shown does not. The renderer of a live video
   is started before the run: `feeds.Listener.ready_async`, awaited by `simulation.run_async` before the plugin of a
   run that is made (not one read back), starts it, and where it shares this machine's files waits - up to
   `run_render.READY_SECONDS` - until it writes `poses_ready` beside its file, its scene loaded and its sandbox made;
@@ -1629,11 +1638,10 @@ Decided in review; built in stage 8 (part B1), as written below, with these part
     of a run recorded from elsewhere (review H3 of the G re-check) - and an analysis's section. Since
     10.2 is built, what of a run is drawn as well: an analysis's field, step, range and deformation where its controls
     drew it otherwise than the run did, and a simulation's moment where its time slider was let go somewhere (`--at`,
-    which a video does not read and says so). A video saved from either tab is the video the tab plays - a WebM in
-    VP8, the codec the editor plays - where the command line writes the type's own, VP9, unless `--codec` says
-    otherwise (review H6 of the G re-check: the Simulation tab's Save asked VP8 so that a watch was reused, and the
-    Analysis tab's wrote VP9); and a run the Simulation tab watched is saved at the size and rate it was watched at
-    (review H5). An export takes none of those; an analysis's remesh where "Remeshed
+    which a video does not read and says so). A video is saved as the command line writes it, from what the tab
+    shows: the type's own file, its own size, rate and codec; what the tab plays is a preview at the pane's size
+    (the review of H6, which took back H6 of the G re-check - a video saved from either tab saved as the tab plays
+    it, VP8 - and the size and rate of a watch that H5 had saved it at). An export takes none of those; an analysis's remesh where "Remeshed
     with" says otherwise than the scenario is part of which run it is, and goes with an export as much as a render
     (it was left out, and a remeshed run was saved as the scenario's own: found in stage 8 part B2).
   - The file crosses as bytes and the extension writes it (`showSaveDialog`), as the 2D tab's "Save..." does today:
