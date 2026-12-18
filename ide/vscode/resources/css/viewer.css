@@ -2899,12 +2899,56 @@ input.switch:focus-visible {
     margin: 0;
 }
 
+/* A picture's band, which the picture is zoomed and moved inside ('ImageView'):
+   it takes the room the figure has, so that the picture is as large as it fits. */
 .simulation-image {
+    flex: 1 1 0;
+    width: 100%;
+    height: auto;
     min-height: 0;
-    max-width: 100%;
-    max-height: 100%;
     border: 1px solid var(--vscode-panel-border, transparent);
-    object-fit: contain;
+}
+
+/* What a run's page shows - its video, or its pictures - as a row of two
+   buttons over it, the one shown pressed. */
+.simulation-shows {
+    display: flex;
+    flex: 0 0 auto;
+    align-self: center;
+    gap: 0;
+    margin-bottom: 0.5rem;
+}
+
+.simulation-show {
+    padding: 0.15rem 0.8rem;
+    border: 1px solid var(--vscode-button-secondaryBackground, var(--vscode-panel-border));
+    background: transparent;
+    color: var(--vscode-foreground);
+    font: inherit;
+    cursor: pointer;
+}
+
+.simulation-show + .simulation-show {
+    border-left: none;
+}
+
+.simulation-show:first-child {
+    border-radius: 2px 0 0 2px;
+}
+
+.simulation-show:last-child {
+    border-radius: 0 2px 2px 0;
+}
+
+.simulation-show.current {
+    background: var(--vscode-button-secondaryBackground, var(--vscode-list-activeSelectionBackground));
+    color: var(--vscode-button-secondaryForeground, var(--vscode-list-activeSelectionForeground));
+    cursor: default;
+}
+
+.simulation-show:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: 1px;
 }
 
 .simulation-figure figcaption {

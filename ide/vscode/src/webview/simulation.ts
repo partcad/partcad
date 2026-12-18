@@ -16,17 +16,19 @@
 //   * the verdict of its 'validation:' expression, as a symbol before its name
 //     in the list, in green or red -- the one place it is said, so the list
 //     reads as a summary of every run and the page as the detail of one;
-//   * the video of the run the simulation plugin recorded, in a player with the
-//     usual controls -- play, pause and replay, a step back and forward, a
-//     position to drag, the speed, full screen -- whose still, until it is
-//     played, is the two pictures the plugin took of the scene: the one before
-//     anything moved on the left and the one when the run was over on the
-//     right, with an arrow between them. The player is 'videoPlayer.ts', handed
-//     in as 'SimulationCallbacks.player'. A run with no video -- a plugin that
-//     predates them, a machine set to record none -- shows the two pictures as
-//     they are, side by side with the arrow between. All of it is taken from
-//     where the scene is looked at when it is rendered (its 'render: png:'
-//     viewpoint), and framed alike, so what moved is seen to have moved;
+//   * the video of the run, in a player with the usual controls -- play, pause
+//     and replay, a step back and forward, a position to drag, the speed, full
+//     screen -- whose still, until it is played, is the run's two pictures: the
+//     one before anything moved on the left and the one when the run was over on
+//     the right, with an arrow between them. The player is 'videoPlayer.ts',
+//     handed in as 'SimulationCallbacks.player'. Or the two pictures themselves,
+//     side by side with the arrow between, each zoomed with the wheel about the
+//     pointer and moved by dragging ('ImageView', as the 2D tabs' pictures are;
+//     a double-click puts it back) -- which is all a run with no video shows. A
+//     switch over the page says which ('SimulationShow'), offered where a run
+//     has more than one, and kept from one simulation to the next. All of it is
+//     taken from where the scene is looked at when it is rendered (its 'render:
+//     png:' viewpoint), and framed alike, so what moved is seen to have moved;
 //   * and, folded away under them, what the verdict is made of: the criteria
 //     (the 'validation:' expression), and the 'before' and 'after' objects the
 //     plugin reported, which are what that expression is evaluated over.
@@ -54,8 +56,8 @@
 // asked for as data.
 //
 
-import { ObjectUrls } from './blobs';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
+import { IMAGE_TYPES, ImageView } from './image';
 import {
     SIMULATION_PLUGINS,
     SimulationImage,
@@ -142,6 +144,18 @@ const RUNNING = 'Running the simulation… The first run takes a while: PartCAD 
 /** The folded views under the pictures, in the order their titles are drawn. */
 export type SimulationDetail = 'criteria' | 'before' | 'after';
 
+/** What a run's page shows of it: its two pictures, or its video. */
+export type SimulationShow = 'pictures' | 'video';
+
+const SHOWS: { id: SimulationShow; label: string; title: string }[] = [
+    { id: 'video', label: 'Video', title: 'The run, played' },
+    {
+        id: 'pictures',
+        label: 'Pictures',
+        title: 'Before and after, side by side: the wheel zooms, a drag moves, a double-click puts them back',
+    },
+];
+
 const DETAILS: { id: SimulationDetail; label: string }[] = [
     { id: 'criteria', label: 'Criteria' },
     { id: 'before', label: 'Before' },
@@ -177,8 +191,6 @@ export class SimulationView {
     private requested: string | undefined;
     /** What is known of each run, by simulation and plugin (see 'key'). */
     private readonly runs = new Map<string, RunState>();
-    /** The pictures of those runs, which go with them. */
-    private readonly urls = new ObjectUrls();
     /** The plugin each simulation is to be run with, by name, as chosen or typed; absent, the one it names. */
     private readonly plugins = new Map<string, string>();
     /** The folded view that is open, if any; kept across simulations and objects. */
@@ -193,6 +205,10 @@ export class SimulationView {
     private details: HTMLElement | undefined;
     /** The player on the page on screen, if it plays a video; stopped when the page is drawn again. */
     private player: SimulationPlayer | undefined;
+    /** The pictures on the page on screen, each zoomed and moved on its own; let go of when it is drawn again. */
+    private views: ImageView[] = [];
+    /** What the page shows of a run, as last chosen; undefined until one is, which is its video where it has one. */
+    private show: SimulationShow | undefined;
 
     constructor(
         private readonly root: HTMLElement,
@@ -241,6 +257,24 @@ export class SimulationView {
     /** The folded view that is open under the pictures, if any. */
     public get openDetail(): SimulationDetail | undefined {
         return this.detail;
+    }
+
+    /** What the page of the run on screen shows of it, if it shows a run. */
+    public get shown(): SimulationShow | undefined {
+        const state = this.selected === undefined ? undefined : this.runState(this.selected);
+        return state?.state === 'done' && state.run !== undefined ? this.showOf(state.run) : undefined;
+    }
+
+    /** What a run's page shows of it: what was chosen, where the run has it, and otherwise its video, or its pictures. */
+    private showOf(run: SimulationRun): SimulationShow {
+        const offered = this.offered(run);
+        return this.show !== undefined && offered.includes(this.show) ? this.show : offered[0];
+    }
+
+    /** What there is to show of a run, in the order the switch offers it. */
+    private offered(run: SimulationRun): SimulationShow[] {
+        const playable = run.recording?.content !== undefined && this.callbacks.player !== undefined;
+        return playable ? ['video', 'pictures'] : ['pictures'];
     }
 
     /**
@@ -356,7 +390,6 @@ export class SimulationView {
         this.scenarios = [];
         this.selected = undefined;
         this.runs.clear();
-        this.urls.revoke();
         this.plugins.clear();
         this.list.draw([], undefined);
         this.list.element.hidden = true;
@@ -378,7 +411,6 @@ export class SimulationView {
     public setScenarios(data: SimulationListData): void {
         this.scenarios = data.simulations ?? [];
         this.runs.clear();
-        this.urls.revoke();
         this.plugins.clear();
         this.selected = firstSelected(
             this.scenarios.map((scenario) => scenario.name),
@@ -478,6 +510,8 @@ export class SimulationView {
         // what gives up room when one of them is opened.
         const body = el('div', 'simulation-body');
         let player: SimulationPlayer | undefined;
+        /** The pictures of this page, which the page drawn before it lets go of its own for. */
+        const views: ImageView[] = [];
         if (scenario.desc?.trim()) {
             body.appendChild(el('p', 'simulation-desc', scenario.desc.trim()));
         }
@@ -500,12 +534,18 @@ export class SimulationView {
             if (state.run.error) {
                 body.appendChild(el('p', 'error', state.run.error));
             }
-            const recording = state.run.recording;
-            if (recording?.content && this.callbacks.player !== undefined) {
-                player = this.callbacks.player(recording, state.run.images ?? {});
+            const run = state.run;
+            const show = this.showOf(run);
+            const offered = this.offered(run);
+            if (offered.length > 1) {
+                body.appendChild(this.switch(offered, show));
+            }
+            const recording = run.recording;
+            if (show === 'video' && recording?.content && this.callbacks.player !== undefined) {
+                player = this.callbacks.player(recording, run.images ?? {});
                 body.appendChild(player.element);
             } else {
-                body.appendChild(pictures(state.run, this.urls));
+                body.appendChild(this.pictures(run, views));
             }
         }
         page.appendChild(body);
@@ -513,7 +553,7 @@ export class SimulationView {
         this.details = el('div', 'simulation-details');
         this.drawDetails(scenario);
         page.appendChild(this.details);
-        this.showMain(page);
+        this.showMain(page, views);
         this.player = player;
     }
 
@@ -605,9 +645,65 @@ export class SimulationView {
             : 'Nothing to save yet: simulate it first';
     }
 
-    /** Put this on the page in place of whatever was there, a player included. */
-    private showMain(content: HTMLElement): void {
+    /** The switch between what there is to show of a run: choosing one draws the page again, showing it. */
+    private switch(offered: SimulationShow[], current: SimulationShow): HTMLElement {
+        const strip = el('div', 'simulation-shows');
+        strip.setAttribute('role', 'radiogroup');
+        strip.setAttribute('aria-label', 'Show');
+        for (const show of SHOWS.filter((entry) => offered.includes(entry.id))) {
+            const on = show.id === current;
+            const button = el('button', `simulation-show${on ? ' current' : ''}`, show.label);
+            button.type = 'button';
+            button.dataset.show = show.id;
+            button.title = show.title;
+            button.setAttribute('role', 'radio');
+            button.setAttribute('aria-checked', String(on));
+            button.addEventListener('click', () => {
+                if (!on) {
+                    this.show = show.id;
+                    this.showSelected();
+                }
+            });
+            strip.appendChild(button);
+        }
+        return strip;
+    }
+
+    /**
+     * The two pictures, before on the left and after on the right, with an arrow
+     * between them; each zooms and moves on its own. A picture the run has not
+     * got is said to be missing in its place, so the two never swap sides.
+     */
+    private pictures(run: SimulationRun, views: ImageView[]): HTMLElement {
+        const row = el('div', 'simulation-pictures');
+        const before = run.images?.before;
+        const after = run.images?.after;
+        if (before === undefined && after === undefined) {
+            row.appendChild(
+                placeholder(
+                    run.error
+                        ? 'There are no pictures: the simulation did not run.'
+                        : 'The simulation plugin took no pictures of the scene. A newer version of it may.',
+                ),
+            );
+            return row;
+        }
+        row.appendChild(figure(before, 'Before', views));
+        const arrow = el('div', 'simulation-arrow', '→');
+        arrow.setAttribute('aria-hidden', 'true');
+        row.appendChild(arrow);
+        row.appendChild(figure(after, 'After', views));
+        return row;
+    }
+
+    /**
+     * Put this on the page in place of whatever was there, a player and the
+     * pictures included; 'views' are the pictures of what is put there.
+     */
+    private showMain(content: HTMLElement, views: ImageView[] = []): void {
         this.stopPlayer();
+        this.views.forEach((view) => view.dispose());
+        this.views = views;
         empty(this.content);
         this.content.appendChild(content);
     }
@@ -617,33 +713,6 @@ export class SimulationView {
         this.player?.dispose();
         this.player = undefined;
     }
-}
-
-/**
- * The two pictures, before on the left and after on the right, with an arrow
- * between them. A picture the plugin did not take is said to be missing in its
- * place, so the two never swap sides.
- */
-function pictures(run: SimulationRun, urls: ObjectUrls): HTMLElement {
-    const row = el('div', 'simulation-pictures');
-    const before = run.images?.before;
-    const after = run.images?.after;
-    if (before === undefined && after === undefined) {
-        row.appendChild(
-            placeholder(
-                run.error
-                    ? 'There are no pictures: the simulation did not run.'
-                    : 'The simulation plugin took no pictures of the scene. A newer version of it may.',
-            ),
-        );
-        return row;
-    }
-    row.appendChild(figure(before, 'Before', urls));
-    const arrow = el('div', 'simulation-arrow', '→');
-    arrow.setAttribute('aria-hidden', 'true');
-    row.appendChild(arrow);
-    row.appendChild(figure(after, 'After', urls));
-    return row;
 }
 
 /** How long a line an array of plain values may be put on, at most. */
@@ -666,30 +735,25 @@ export function prettyJson(value: unknown): string {
     });
 }
 
-function figure(image: SimulationImage | undefined, caption: string, urls: ObjectUrls): HTMLElement {
+/** One picture and what it is of, zoomed and moved as the 2D tabs' are ('ImageView'), added to 'views'. */
+function figure(image: SimulationImage | undefined, caption: string, views: ImageView[]): HTMLElement {
     const figure = el('figure', 'simulation-figure');
     if (image === undefined) {
         figure.appendChild(placeholder('No picture.'));
     } else {
-        const picture = el('img', 'simulation-image');
-        picture.src = urls.of(image.content, mimeType(image.extension));
-        picture.alt = `The scene ${caption.toLowerCase()} the simulation`;
-        figure.appendChild(picture);
+        const host = el('div', 'simulation-image');
+        const view = new ImageView(host);
+        view.show(image.content, mimeType(image.extension), `The scene ${caption.toLowerCase()} the simulation`);
+        views.push(view);
+        figure.appendChild(host);
     }
     figure.appendChild(el('figcaption', undefined, caption));
     return figure;
 }
 
+/** A picture's media type, by its extension: a PNG unless it says otherwise. */
 function mimeType(extension: string): string {
-    switch ((extension || '').toLowerCase()) {
-        case 'jpg':
-        case 'jpeg':
-            return 'image/jpeg';
-        case 'svg':
-            return 'image/svg+xml';
-        default:
-            return 'image/png';
-    }
+    return IMAGE_TYPES[(extension || '').toLowerCase()] ?? 'image/png';
 }
 
 /** How a run is marked in the list: the symbol, and what it means. */

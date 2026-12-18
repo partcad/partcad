@@ -34,11 +34,19 @@ class FakeElement {
     public alt = '';
     public value = '';
     public selected = false;
+    public draggable = true;
+    public readonly style: Record<string, string> = {};
     public readonly dataset: Record<string, string> = {};
     public readonly attributes: Record<string, string> = {};
     public readonly classList = {
         add: (...names: string[]) => {
             this.className = [...this.className.split(' ').filter(Boolean), ...names].join(' ');
+        },
+        remove: (...names: string[]) => {
+            this.className = this.className
+                .split(' ')
+                .filter((existing) => existing && !names.includes(existing))
+                .join(' ');
         },
         toggle: (name: string, on?: boolean) => {
             const names = this.className.split(' ').filter((existing) => existing && existing !== name);
@@ -73,9 +81,19 @@ class FakeElement {
         (this.listeners[name] ??= []).push(handler);
     }
 
-    /** Raise an event the way the user would. */
-    public fire(name: string): void {
-        (this.listeners[name] ?? []).forEach((handler) => handler());
+    /** Raise an event the way the user would, with what the browser would say of it. */
+    public fire(name: string, event?: unknown): void {
+        (this.listeners[name] ?? []).forEach((handler) => handler(event));
+    }
+
+    public remove(): void {
+        this.removed = true;
+    }
+
+    public removed = false;
+
+    public getBoundingClientRect(): { left: number; top: number } {
+        return { left: 0, top: 0 };
     }
 
     /** Everything under this element with this class, in the order it is drawn. */
@@ -351,9 +369,11 @@ suite('Digital Thread Simulation tab', () => {
             row.children.map((child) => child.className),
             ['simulation-figure', 'simulation-arrow', 'simulation-figure'],
         );
-        const [before, after] = root.find('simulation-image');
+        const [before, after] = root.find('image-view');
         assert.deepStrictEqual(await blobAt(before.src), { type: 'image/png', text: 'BEFORE' });
         assert.deepStrictEqual(await blobAt(after.src), { type: 'image/png', text: 'AFTER' });
+        // No switch: there is nothing but the pictures to show.
+        assert.strictEqual(root.find('simulation-shows').length, 0);
         assert.deepStrictEqual(
             row.children.filter((child) => child.tagName === 'figure').map((figure) => figure.children[1].textContent),
             ['Before', 'After'],
@@ -384,6 +404,58 @@ suite('Digital Thread Simulation tab', () => {
         detailTitle(root, 'after').fire('click');
         assert.strictEqual(players.length, 1);
         assert.strictEqual(player.disposed, false);
+    });
+
+    test('a run with a video offers its pictures too: each zooms about the pointer and moves, and the choice is kept', () => {
+        const { root, view, players } = pane(true);
+        view.setScenarios(LIST);
+        view.start();
+        view.showRun('falls', filmed('falls', true));
+
+        // The video first, and a switch to the pictures.
+        const switches = () => root.find('simulation-show');
+        assert.deepStrictEqual(
+            switches().map((button) => [button.dataset.show, button.attributes['aria-checked']]),
+            [
+                ['video', 'true'],
+                ['pictures', 'false'],
+            ],
+        );
+        assert.strictEqual(view.shown, 'video');
+        switches()[1].fire('click');
+        assert.strictEqual(view.shown, 'pictures');
+        assert.strictEqual(players[0].disposed, true);
+        assert.strictEqual(root.find('fake-player').length, 0);
+        const hosts = root.find('simulation-image');
+        assert.strictEqual(hosts.length, 2);
+        assert.ok(hosts.every((host) => host.className.includes('image-host')));
+
+        // The wheel zooms the picture under the pointer about the pointer; a drag
+        // moves it; a double-click puts it back. The other picture is left alone.
+        const [before, after] = root.find('image-view');
+        let prevented = false;
+        hosts[0].fire('wheel', { deltaY: -400, clientX: 100, clientY: 50, preventDefault: () => (prevented = true) });
+        assert.ok(prevented);
+        assert.match(before.style.transform, /scale\(2\.71/);
+        assert.match(before.style.transform, /translate\(-171\.8\d*px, -85\.9\d*px\)/);
+        assert.strictEqual(after.style.transform, 'translate(0px, 0px) scale(1)');
+        hosts[0].fire('dblclick');
+        assert.strictEqual(before.style.transform, 'translate(0px, 0px) scale(1)');
+
+        // Kept from one simulation to the next, where the next has pictures to show.
+        rows(root)[1].fire('click');
+        view.showRun('falls_in_gazebo', filmed('falls_in_gazebo', null));
+        assert.strictEqual(view.shown, 'pictures');
+        assert.strictEqual(players.length, 1);
+        // And back to the video.
+        switches()[0].fire('click');
+        assert.strictEqual(view.shown, 'video');
+        assert.strictEqual(players.length, 2);
+        // A page drawn again lets go of its pictures.
+        switches()[1].fire('click');
+        const [held] = root.find('image-view');
+        rows(root)[0].fire('click');
+        assert.ok(held.removed);
     });
 
     test('a player is stopped when the page it is on is drawn again, or put away', () => {
@@ -611,7 +683,7 @@ suite('Digital Thread Simulation tab', () => {
 
         view.showRun('falls', ran('falls', false, false));
 
-        assert.strictEqual(root.find('simulation-image').length, 0);
+        assert.strictEqual(root.find('image-view').length, 0);
         assert.match(root.find('simulation-pictures')[0].text(), /took no pictures/);
         assert.strictEqual(mark(rows(root)[0]).textContent, '✗');
         assert.ok(mark(rows(root)[0]).className.includes('simulation-failed'));
