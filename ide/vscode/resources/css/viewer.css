@@ -3180,7 +3180,9 @@ input.switch:focus-visible {
 
 .simulation-show {
     padding: 0.15rem 0.8rem;
-    border: 1px solid var(--vscode-button-secondaryBackground, var(--vscode-panel-border));
+    /* The button colour, not the secondary one: a theme may give that one the
+       panel's own colour, and then nothing says which of the two is pressed. */
+    border: 1px solid var(--vscode-button-background);
     background: transparent;
     color: var(--vscode-foreground);
     font: inherit;
@@ -3200,8 +3202,8 @@ input.switch:focus-visible {
 }
 
 .simulation-show.current {
-    background: var(--vscode-button-secondaryBackground, var(--vscode-list-activeSelectionBackground));
-    color: var(--vscode-button-secondaryForeground, var(--vscode-list-activeSelectionForeground));
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
     cursor: default;
 }
 
