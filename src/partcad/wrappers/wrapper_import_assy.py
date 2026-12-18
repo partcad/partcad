@@ -49,6 +49,7 @@ sys.path.append(os.path.dirname(__file__))
 import step_cmf
 import step_kinematics
 import step_metadata
+import step_products
 import step_repair
 import wrapper_common
 
@@ -58,7 +59,9 @@ import wrapper_common
 # definitions state (see step_cmf), and an instance's own colour is said of the
 # link that places it. 3: a colour is read as the sRGB its file states. 4: a
 # file PartCAD wrote keeps PartCAD's references (see step_cmf).
-CACHE_VERSION = 4
+# 5: each node says what its product is (see step_products), and the root how
+# the file says its occurrences are mated.
+CACHE_VERSION = 5
 
 # signature -> path of the STEP file written for the first shape with it. A later
 # shape whose signature matches reuses that file rather than writing a new one.
@@ -468,24 +471,35 @@ def read_mechanism(text: str):
     return mechanism, []
 
 
-def describe(node, descriptions):
-    """Say what each node of a flattened tree is, where the file's products say so (see 'step_metadata.descriptions').
+def describe(node, descriptions, products=None):
+    """Say what each node of a flattened tree is, where the file's products say so.
 
     A node is described by the product its occurrence uses, and the root by the
-    product nothing uses. The solids a product is split into are parts of it
-    rather than it, and are left alone.
+    product nothing uses (see 'step_metadata.descriptions'). What else the file
+    says that product is - its part number, its version, whether it is made or
+    bought and from whom, its density, what its writer measured of it (see
+    'step_products') - is the node's 'product'. The solids a product is split
+    into are parts of it rather than it, and are left alone.
     """
 
     def walk(node):
         description = descriptions["occurrences"].get(node.get("occurrence"))
         if description:
             node["description"] = description
+        if products is not None and node.get("occurrence") is not None:
+            facts = step_products.of_occurrence(products, node["occurrence"])
+            if facts:
+                node["product"] = facts
         for child in node.get("links", []):
             walk(child)
 
     walk(node)
     if descriptions.get("root") and "occurrence" not in node:
         node["description"] = descriptions["root"]
+    if products is not None and "occurrence" not in node:
+        facts = step_products.of_occurrence(products, None)
+        if facts:
+            node["product"] = facts
     return node
 
 
@@ -560,7 +574,8 @@ def process(request):
 
     mechanism, warnings = read_mechanism(text) if request.get("mechanism") else (None, [])
     descriptions = step_metadata.descriptions(text)
-    if mechanism is not None or descriptions["occurrences"]:
+    products = step_products.read(text)
+    if mechanism is not None or descriptions["occurrences"] or step_products.informative(products):
         # Read so that every node knows the occurrence that placed it: what a
         # link is made of, and what a product says it is, are said of those.
         with step_kinematics.tagged(assembly_file, text) as tagged_path:
@@ -587,7 +602,11 @@ def process(request):
         placed = place_mechanism(mechanism, final_structure)
     elif warnings:
         placed = {"warnings": warnings, "links": [], "pairs": []}
-    return describe(flatten(final_structure, output_folder, precision), descriptions), placed
+    root = describe(flatten(final_structure, output_folder, precision), descriptions, products)
+    mated = step_products.matings(text)
+    if mated["mated"] or mated["constraints"]:
+        root["matings"] = mated
+    return root, placed
 
 
 if __name__ == "__main__":

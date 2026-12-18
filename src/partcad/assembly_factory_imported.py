@@ -288,6 +288,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
             # are just not part of this static configuration.
             for node in root.get("parts") or []:
                 self.part_for(node)
+            self.report_components(part.name for part in self._parts.values())
 
             if not assembly.children:
                 pc_logging.warning("%s is empty" % self.OBJECT_KIND.capitalize())
@@ -661,7 +662,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         properties = node_properties(node)
         if properties:
             config[shape_envelope.KEY_PROPERTIES] = properties
-        return config
+        return self.with_components(config)
 
     def part_for(self, node):
         """The Part for one node, registering it on first use."""
@@ -675,7 +676,7 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         full_name = "%s:%s" % (self.project.name, part_name)
         config = PartConfiguration.normalize(part_name, config, full_name, self.ctx.user_config)
         try:
-            part = self.project.materialize_part_by_config(config)
+            part = self.declared_part(part_name) or self.project.materialize_part_by_config(config)
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.error("%s: failed to add the part '%s': %s" % (self.name, part_name, e))
             return None

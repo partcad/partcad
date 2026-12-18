@@ -1,0 +1,79 @@
+desc: STEP assembly examples - the same file used as it is, and imported
+
+docs:
+  usage: |
+    `bracket.step` is an AP242 STEP assembly of the kind a supplier ships: a
+    plate and two cap screws, and besides their shapes what its PLM system
+    knows of each - a part number and a version, whether it is made or bought
+    and from whom, a density, user-defined attributes, what its writer measured
+    of each solid, and that each screw is mated to the plate by a bolted joint.
+    The package uses it both ways.
+
+    **As it is** - `bracket_step` is declared `type: step`, so the file stays
+    what says what the assembly is, and is read every time it is used. Its
+    parts are this package's parts, listed with the ones it declares, before
+    anything has built the assembly:
+
+    ```shell
+    pc list parts                      # bracket_step/plate, bracket_step/bolt_left, ...
+    pc info bracket_step/bolt_left     # its part number, supplier and attributes
+    pc bom :bracket_step               # the screws by vendor and SKU, the plate made
+    pc info -a bracket_step            # its matings: each screw holds the plate
+    ```
+
+    What the file says of a product becomes what PartCAD says of the part made
+    of it: a product the file says is bought, from an organization in a
+    supplier's role, has that `vendor` and its part number as its `sku`; a
+    density is the part's `properties.physics.density`, which is what weighs it;
+    what the writer measured is its `validation:`, which `pc qual test` holds
+    the geometry to; and the rest - the part number, the version, the
+    categories, the attributes - is its `stepProduct`. `components:` says what
+    the file does not, part by part, without taking the parts over.
+
+    **Imported** - `bracket/bracket` is what `pc import assembly bracket.step`
+    wrote: a STEP file per part and an ASSY that places them, under
+    `bracket/`. They are the package's now, to edit, connect and re-arrange;
+    the STEP file is no longer read.
+
+    ```shell
+    pc import assembly bracket.step
+    ```
+parts:
+  bracket/plate:
+    type: step
+    desc: Mounting plate with two 5.5 mm clearance holes
+  bracket/bolt_left:
+    type: step
+    desc: Socket head cap screw ISO 4762 M5 x 20
+assemblies:
+  bracket/bracket:
+    type: assy
+    desc: 'Bracket assembly: a plate and the two cap screws that hold it'
+    # What the import wrote, kept as it wrote it: a record of the file, which
+    # places its parts and connects none of them.
+    manufacturable: false
+
+  # The same file, as it is. It is a record of a supplier's file rather than a
+  # design somebody here builds: 'manufacturable: false' has 'pc qual test'
+  # report what it finds - two screws nobody in this package sells - rather
+  # than fail on it.
+  bracket_step:
+    type: step
+    path: bracket.step
+    desc: The supplier's bracket assembly, read from its AP242 STEP file every time it is used
+    manufacturable: false
+    # What the file does not say of its parts, said here without taking them
+    # over: how the plate is made. The file says it is made, what it measures
+    # and how dense it is; how it is made is somebody's decision.
+    components:
+      plate:
+        manufacturing:
+          method: subtractive
+
+render:
+  readme:
+  svg:
+    # Checked in, so the same file every time it is rendered (see
+    # 'examples/partcad.yaml').
+    reproducible: true
+    prefix: ./

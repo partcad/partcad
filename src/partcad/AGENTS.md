@@ -1270,6 +1270,27 @@ at all).
   building every STEP assembly to answer that is not what saving a file should cost. Package-wide `pc render` and
   `pc export` render what `render:` declares, as before; an implicit part is rendered by naming it.
 
+- **A STEP product says what its part is** (`wrappers/step_products.py`, `assembly_factory_step._from_product`,
+  `AssemblyFactory.with_components`, `qual/basic/validation.py`): the PDM half of a STEP file -- a `PRODUCT`'s id
+  (its part number), its formation's version and `make_or_buy`, its categories, the organizations assigned to it by
+  role, its user-defined attributes, a `material property` density, and the CAx-IF geometric validation properties
+  -- read as text in the import wrapper and handed on each node (`node["product"]`, by the occurrence the tagged read
+  tells it), where it becomes the part's `stepProduct`, its `vendor`/`sku` (bought, from a supplier's role),
+  `properties.physics.density` and `validation:`. `validation:` is checked by the `validation` qual test at the
+  CAx-IF thresholds, and only reported where the file did not state the unit (`<key>UnitStated`): a misread unit
+  is a power of a thousand. A file is read tagged only when a product says more than its name
+  (`step_products.informative`), so FreeCAD's files read as they did. Units are the file's, as `step_kinematics`
+  reads them; OCCT writes its own density as `g^3 cm^2`, so a density's powers are not trusted, only its units'
+  sizes. User attributes go on the product definition *shape*, never the definition: OCCT takes every
+  descriptive item on a definition's properties for its material's name. `components:` adds to what a part the
+  file makes is declared as (never its `type`, `name` or `path`), in both factories; a part the package declares
+  under that name is placed instead (`declared_part`), and nothing is built to resolve it. AP242 edition 2's
+  mated occurrences become a connection (`{"target", "mating"}`) and `attached`, so connectivity sees what holds a
+  part; assembly constraints are counted, not placed. A `type: step` mechanism is built in a named pose with
+  `;pose=<name>` (`step_mechanism.pose`): each joint's free steps take the pose's values (mapped as `_joint`
+  checks a file's one state: signs for a reversed pair, X/Z for a reversed universal one) and each link is placed
+  at its parent's placement times `contact * motion * plug^-1`, walked from the ground.
+
 - **A STEP file's mechanism comes in as joints** (`wrappers/step_kinematics.py`, `wrappers/wrapper_import_assy.py`,
   `actions/assembly/import_mechanism.py`): AP242's kinematics (ISO 10303-105) -- links, the pairs between them, their
   frames, ranges and state -- read as text in the import wrapper, for `step_metadata`'s reason and one more: OCP binds

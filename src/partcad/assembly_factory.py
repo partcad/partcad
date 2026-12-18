@@ -9,10 +9,17 @@
 
 import typing
 
-from . import cmf, factory, telemetry
+from . import cmf, factory
+from . import logging as pc_logging
+from . import telemetry
 from .assembly import Assembly
 from .shape_config import NO_DEFAULT
 from .shape_factory import ShapeFactory
+
+# What an object that makes parts of its own file may add to each of them (see
+# 'AssemblyFactory.with_components'), and what of a part it may not change.
+COMPONENTS_KEY = "components"
+FIXED_COMPONENT_KEYS = ("type", "name", "orig_name", "path")
 
 
 @telemetry.instrument()
@@ -151,6 +158,82 @@ class AssemblyFactory(ShapeFactory):
         built, and no geometry but what the reader writes for itself is made.
         """
         return {}
+
+    def with_components(self, config: dict) -> dict:
+        """'config', the declaration of a part this object makes, with what 'components:' adds to it.
+
+        A file says what its parts are; it does not say everything a package
+        wants said of them -- what one is made of, how it is made, the ports it
+        connects by, a tolerance, who sells it. ``components: {<name>:
+        {...}}`` in the object's declaration says that for the part
+        ``<object>/<name>``, without taking the part over (see
+        'docs/source/config_assemblies.rst', ``assembly_step``). What it may not
+        change is what the part *is* -- its type, its name, the file it is read
+        from -- which is the source's. 'properties' are merged one level deep, so
+        a material added keeps the density the file states.
+        """
+        declared = self.config.get(COMPONENTS_KEY)
+        if not isinstance(declared, dict):
+            return config
+        entry = declared.get(config["name"][len(self.implicit_part_prefix()) + 1 :])
+        if not isinstance(entry, dict):
+            return config
+        merged = dict(config)
+        for key, value in entry.items():
+            if key in FIXED_COMPONENT_KEYS:
+                continue
+            if key == "properties" and isinstance(value, dict) and isinstance(merged.get(key), dict):
+                merged[key] = {**merged[key], **value}
+            else:
+                merged[key] = value
+        return merged
+
+    def implicit_part_prefix(self) -> str:
+        """What the parts this object makes of its file are named under: '<this>/<element>'.
+
+        The object's own name, parameters and all, by default: a source that is
+        a template makes other parts for other values. A format whose source is
+        never rendered makes the same parts whatever its instance says, and
+        names them after its declaration instead.
+        """
+        return self.name
+
+    def report_components(self, made) -> None:
+        """Say what of 'components:' names no part this object made, or what it may not change.
+
+        'made' is the names of the parts the build registered. Said once, by the
+        build, so that listing the package does not repeat it.
+        """
+        declared = self.config.get(COMPONENTS_KEY)
+        if not isinstance(declared, dict):
+            return
+        made = {name[len(self.implicit_part_prefix()) + 1 :] for name in made}
+        for name, entry in declared.items():
+            if name not in made:
+                pc_logging.warning(
+                    "%s: 'components' names '%s', which is no part its file makes (%s)"
+                    % (self.name, name, ", ".join(sorted(made)) or "it makes none")
+                )
+            elif isinstance(entry, dict):
+                fixed = sorted(key for key in entry if key in FIXED_COMPONENT_KEYS)
+                if fixed:
+                    pc_logging.warning(
+                        "%s: 'components: %s' cannot change %s: what the part is, is its file's"
+                        % (self.name, name, ", ".join("'%s'" % key for key in fixed))
+                    )
+
+    def declared_part(self, part_name: str):
+        """The part the package itself declares under 'part_name', or None.
+
+        A package that declares one of the names its object makes a part under
+        has taken that part over: the object places the package's part, as the
+        listing lists it (see 'partcad.implicit_parts'). Created through the
+        package's own lookup and not through 'get_part', which would build this
+        very object to find it.
+        """
+        if part_name not in self.project.object_names("part"):
+            return None
+        return self.project._part_object(part_name)
 
     async def implicit_parts_inputs_async(self) -> typing.Optional[dict]:
         """What the answer of 'implicit_parts_async' depends on besides the declaration, or None.

@@ -3198,6 +3198,11 @@ class Project(project_config.Configuration):
         """
         if part_name in self.objects("part"):
             return None
+        if part_name.split(";")[0] in (self._object_configs.get("part") or {}):
+            # Declared by the package: its own declaration makes it, and the
+            # object that would otherwise make it places this one (see
+            # 'AssemblyFactory.declared_part').
+            return None
         owner = self._derived_part_owner(part_name)
         if owner is None:
             return None
