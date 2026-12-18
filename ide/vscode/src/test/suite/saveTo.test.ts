@@ -26,8 +26,10 @@ import {
     chosenFormat,
     describe,
     designShown,
+    editorUi,
     FormatChoice,
     FormatEntry,
+    formatPick,
     formatsRequest,
     labelOf,
     orderedEntries,
@@ -299,6 +301,60 @@ suite('"Save to ...": the file types', () => {
         assert.deepStrictEqual(preferredTypes('fea'), ['png']);
         assert.deepStrictEqual(preferredTypes('simulation'), ['png', 'mp4', 'webm']);
         assert.deepStrictEqual(preferredTypes(undefined), ['png', 'step', 'stl']);
+    });
+
+    test("typed into the editor's list: narrows it, Enter takes the first left, 'As typed' last and only for text naming none (review T4)", async function () {
+        this.timeout(20000);
+        /** Wait until 'ready' holds, or fail saying what was waited for. */
+        const until = async (what: string, ready: () => boolean) => {
+            for (let tries = 0; tries < 200 && !ready(); tries++) {
+                await new Promise((resolve) => setTimeout(resolve, 25));
+            }
+            assert.ok(ready(), what);
+        };
+        const create = formatPick.create;
+        try {
+            const typedAndEntered = async (typed: string) => {
+                let pick: vscode.QuickPick<vscode.QuickPickItem & { choice?: FormatChoice }> | undefined;
+                formatPick.create = () => (pick = create());
+                const chosen = editorUi.pickFormat('design', 'Save', Promise.resolve(ENTRIES), preferredTypes('3d'));
+                await until('the list is shown and listed', () => pick !== undefined && !pick.busy);
+                const shown = pick!;
+                // Opened on what the tab shows, selected.
+                await until('PNG selected', () => shown.activeItems[0]?.choice?.type === 'png');
+                const before = shown.items;
+                shown.value = typed;
+                // The list is made again for the text (the editor says it changed
+                // asynchronously), the editor narrows it to what matches and
+                // selects the first left - an item of the list made again.
+                await until(`the list made again for '${typed}'`, () => shown.items !== before);
+                await until(`an item selected for '${typed}'`, () => shown.items.includes(shown.activeItems[0]));
+                const labels = shown.items.filter((item) => item.choice !== undefined).map((item) => item.label);
+                const active = shown.activeItems[0].label;
+                await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+                return { labels, active, choice: await chosen };
+            };
+
+            // 'pn' names no type: it narrows to PNG, which Enter takes; 'As
+            // typed' is offered, last, and not what Enter takes.
+            const pn = await typedAndEntered('pn');
+            assert.strictEqual(pn.active, 'PNG (//builtin/render)');
+            assert.strictEqual(pn.labels[pn.labels.length - 1], 'As typed');
+            assert.deepStrictEqual([pn.choice?.type, pn.choice?.verb], ['png', 'render']);
+
+            // 'PNG' names one, in any case: no 'As typed' at all.
+            const png = await typedAndEntered('PNG');
+            assert.ok(!png.labels.includes('As typed'), png.labels.join(', '));
+            assert.deepStrictEqual([png.choice?.type, png.choice?.verb], ['png', 'render']);
+
+            // Text that matches nothing listed is the one item left, and is
+            // asked as '-t' asks it: by either verb.
+            const other = await typedAndEntered('//pub/notloaded:sheet');
+            assert.strictEqual(other.active, 'As typed');
+            assert.deepStrictEqual([other.choice?.type, other.choice?.verb], ['//pub/notloaded:sheet', 'either']);
+        } finally {
+            formatPick.create = create;
+        }
     });
 
     test('a type the package leaves out of its own runs is marked, and still offered (review T5)', () => {

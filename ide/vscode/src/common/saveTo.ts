@@ -724,12 +724,25 @@ function startFolder(): vscode.Uri | undefined {
     return vscode.workspace.workspaceFolders?.[0]?.uri;
 }
 
+/** An item of the file type list: an entry, the text as typed, or a separator. */
+type FormatItem = vscode.QuickPickItem & { choice?: FormatChoice };
+
+/**
+ * Where the file type list's quick pick comes from: the editor's, always. A
+ * test wraps it to hold the real one and type into it, which is how typing to
+ * narrow the list and Enter taking the first type left are tested in the
+ * editor rather than in a copy of its matching (review T4 of stage 8 part B1).
+ */
+export const formatPick = {
+    create: (): vscode.QuickPick<FormatItem> => vscode.window.createQuickPick<FormatItem>(),
+};
+
 /** The editor's own: a quick pick that takes what is typed, the save and open dialogs, a progress notification. */
 export const editorUi: SaveUi = {
     pickFormat(subject, title, entries, preferred) {
         return new Promise((resolve) => {
-            type Item = vscode.QuickPickItem & { choice?: FormatChoice };
-            const pick = vscode.window.createQuickPick<Item>();
+            type Item = FormatItem;
+            const pick = formatPick.create();
             pick.title = title;
             pick.placeholder = "A file type, or type one as '-t' takes it: <type>, or <package>:<type>";
             pick.matchOnDescription = true;
