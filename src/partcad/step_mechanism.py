@@ -164,6 +164,7 @@ class Layout:
     unclaimed: dict = None
     order: list = field(default_factory=list)
     states: list = field(default_factory=list)
+    pose_warning: str = None
     warnings: list = field(default_factory=list)
 
     @property
@@ -298,10 +299,14 @@ def layout(root, mechanism) -> Layout:
                 "left out" % pair["name"]
             )
     if len(result.states) > 1:
-        result.warnings.append(
+        # Kept apart as well as said, for a reader that can do something with
+        # the poses: a 'type: step' assembly is built in one when asked (see
+        # 'pose'), and says so instead.
+        result.pose_warning = (
             "The file names %d poses (%s): each joint starts where the file draws it, and the poses are not kept"
             % (len(result.states), ", ".join("'%s'" % state["name"] for state in result.states))
         )
+        result.warnings.append(result.pose_warning)
     return result
 
 
@@ -741,3 +746,80 @@ def _packed(location, precision):
         [_rounded(v, precision) for v in axis],
         _rounded(angle, precision),
     ]
+
+
+def pose_values(joint: Joint, state: dict):
+    """The values the named pose 'state' gives the joint's freedoms, in their order, or None.
+
+    None when the pose says nothing of the pair, or says it of freedoms in an
+    order the joint does not have them in -- the same test, the same signs and
+    the same swap the check of a file's one state against its frames makes in
+    '_joint'. A freedom the pose leaves out keeps the value the file draws it
+    at; one that follows another (a screw's move) follows it.
+    """
+    stated_values = (state.get("values") or {}).get(joint.name)
+    freedoms = joint.freedoms
+    if not stated_values or not freedoms:
+        return None
+    names = [freedom.name for freedom in freedoms]
+    order = stated(joint.kind, joint.axis) if any(freedom.bounded for freedom in freedoms) else names
+    if joint.kind not in COMMUTING and names not in (order, list(reversed(order))):
+        return None
+    sign = -1.0 if joint.reverse else 1.0
+    swap = {"turnX": "turnZ", "turnZ": "turnX"} if joint.kind == "universal" and joint.reverse else {}
+    values = [freedom.value for freedom in freedoms]
+    for name, value in stated_values.items():
+        name = swap.get(name, name)
+        for index, freedom in enumerate(freedoms):
+            if freedom.name == name:
+                values[index] = sign * value
+    for index, freedom in enumerate(freedoms):
+        if freedom.follows is not None:
+            values[index] = freedom.ratio * values[freedom.follows]
+    return values
+
+
+def posed(joint: Joint, values) -> Joint:
+    """The joint with its freedoms at 'values': it starts there, its frames as the file draws them."""
+    from dataclasses import replace
+
+    return replace(joint, freedoms=[replace(freedom, value=value) for freedom, value in zip(joint.freedoms, values)])
+
+
+def relative(joint: Joint) -> Location:
+    """Where the joint puts its child link against its parent's, at its freedoms' values: nothing as drawn."""
+    return joint.contact * motion(joint.freedoms) * joint.plug.inverse()
+
+
+def pose(laid: Layout, name: str):
+    """Each link's placement and joint in the named pose: '({link: Location}, {link: Joint}, warnings)'.
+
+    Walked from the ground in the order 'laid.order' places the links, so a link
+    moves with the one it is joined to. A link a weld holds stays where its
+    holder puts it, and a pair the pose says nothing of stays as drawn. Raises
+    'KeyError' for a pose the file does not name.
+    """
+    state = next((state for state in laid.states if state["name"] == name), None)
+    if state is None:
+        raise KeyError(name)
+    placements, joints, warnings = {}, {}, []
+    for link, how in laid.order:
+        parent = getattr(how, "parent", None)
+        at = placements.get(parent, Location()) if parent is not None else Location()
+        if isinstance(how, Joint):
+            values = pose_values(how, state)
+            if values is not None:
+                how = posed(how, values)
+                for freedom in how.freedoms:
+                    tolerance = TOLERANCE_DEG if freedom.kind == TURN else TOLERANCE_MM
+                    if (freedom.lower is not None and freedom.value < freedom.lower - tolerance) or (
+                        freedom.upper is not None and freedom.value > freedom.upper + tolerance
+                    ):
+                        warnings.append(
+                            "The pose '%s' puts the pair '%s' at %s = %g, outside its own range"
+                            % (name, how.name, freedom.name, freedom.value)
+                        )
+            joints[link] = how
+            at = at * relative(how)
+        placements[link] = at
+    return placements, joints, warnings

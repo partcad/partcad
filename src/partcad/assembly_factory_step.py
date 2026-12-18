@@ -49,20 +49,93 @@ of truth (a vendor's file, one that is regenerated, one pulled from a URL); run
 import asyncio
 import hashlib
 import os
+import threading
 
 from . import assembly_step_reader
 from . import joint as pc_joint
 from . import logging as pc_logging
-from . import step_mechanism, telemetry
+from . import step_mechanism, telemetry, wrapper
 from .assembly import Assembly, AssemblyChild
 from .assembly_factory_file import AssemblyFactoryFile
+from .cache_hash import file_digest
 from .geom import Location
 from .part_config import PartConfiguration
+
+
+def _from_product(product: dict) -> dict:
+    """What a part's declaration says of what its STEP product says it is (see 'wrappers/step_products').
+
+    Its identity and supply facts as they are stated ('stepProduct'); its
+    density, from which PartCAD weighs it ('properties.physics.density', see
+    'partcad.physics'); what the file measured of it ('validation'); and -- for
+    a product the file says is bought, from an organization in a supplier's
+    role -- the 'vendor' and the 'sku' PartCAD orders it by, the part number
+    being what is ordered.
+    """
+    config = {}
+    facts = {key: product[key] for key in _PRODUCT_FACTS if product.get(key)}
+    if facts:
+        config[PRODUCT_KEY] = facts
+    density = product.get("density")
+    if isinstance(density, (int, float)) and density > 0:
+        config["properties"] = {"physics": {"density": float(density)}}
+    if isinstance(product.get("validation"), dict) and product["validation"]:
+        config[VALIDATION_KEY] = dict(product["validation"])
+    organizations = product.get("organizations") or {}
+    suppliers = [name for role in SUPPLIER_ROLES for name in organizations.get(role) or []]
+    if product.get("makeOrBuy") == "bought" and suppliers and product.get("id"):
+        config["vendor"] = suppliers[0]
+        config["sku"] = product["id"]
+    return config
+
+
+def _mated_by(root) -> dict:
+    """'{<occurrence>: mating}' of the occurrences the file mates to another one (see 'step_products.matings')."""
+    mated = {}
+    for mating in (root.get("matings") or {}).get("mated") or []:
+        if mating.get("related") is not None and mating.get("relating") is not None:
+            mated.setdefault(mating["related"], mating)
+    return mated
+
+
+def _part_nodes(tree):
+    """Every part node of 'tree', depth first, in the order 'handle_node' reaches them.
+
+    A function rather than a method: 'telemetry.instrument' wraps every method
+    of the class, and a generator is no span.
+    """
+    if tree is None:
+        return
+    if tree["type"] == "assembly":
+        for node in tree.get("links") or []:
+            yield from _part_nodes(node)
+    else:
+        yield tree
+
+
+# The roles of an organization a part bought from it is bought from: the PDM
+# Schema Usage Guide's for a supplier, a manufacturer and a reseller.
+SUPPLIER_ROLES = ("supplier", "manufacturer", "vendor", "wholesaler")
+
+# Where a part keeps what its STEP product says it is, beyond its name and its
+# description: its part number ('id'), version, whether it is made or bought,
+# its categories, who supplies or owns it, and its user-defined attributes.
+PRODUCT_KEY = "stepProduct"
+_PRODUCT_FACTS = ("id", "version", "makeOrBuy", "categories", "organizations", "attributes")
+
+# What the file says it measured of a part (see 'qual.basic.validation').
+VALIDATION_KEY = "validation"
+
+# The named pose of the mechanism to build the assembly in (see '_posed').
+POSE_PARAMETER = "pose"
 
 
 @telemetry.instrument()
 class AssemblyFactoryStep(AssemblyFactoryFile):
     WRAPPERS = ("import_assy.py",)
+    # 'pose': which of the poses the file names the mechanism is built in -- its
+    # 'MECHANISM_STATE_REPRESENTATION's. Unset, it is the one the file draws.
+    ACCEPTED_OBJECT_TYPE_PARAMETERS = {**AssemblyFactoryFile.ACCEPTED_OBJECT_TYPE_PARAMETERS, POSE_PARAMETER: None}
 
     def __init__(self, ctx, source_project, target_project, config):
         with pc_logging.Action("InitSTEP", source_project.name, config["name"]):
@@ -78,6 +151,16 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             # file and not by the node: the reader deduplicates by geometry, so
             # the same shape placed twice is one part in two places.
             self._parts = {}
+            # What the last read of the file found, with the digest of the file
+            # it was read from, so that a listing of the package and a build of
+            # the assembly read an unchanged file once between them (see
+            # '_read_once_async'). The event is set by whoever is reading it.
+            self._read = None
+            self._read_lock = threading.Lock()
+            self._reading = None
+            # What a caller holds is the object, so it is what points back here,
+            # as an 'import:' type's does ('import_factory').
+            self.assembly.step_factory = self
 
     def instantiate(self, assembly):
         asyncio.run(self.instantiate_async(assembly))
@@ -86,27 +169,148 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         await super().instantiate(assembly)
 
         with pc_logging.Action("STEP", assembly.project_name, assembly.name):
-            root, mechanism = await self._read_async()
+            root, mechanism = await self._read_once_async()
             if not self.config.get("desc") and root.get("description"):
                 assembly.desc = root["description"]
 
-            laid = None
-            if mechanism:
-                laid = step_mechanism.layout(root, mechanism)
-                for warning in laid.warnings:
-                    pc_logging.warning("%s: %s" % (self.name, warning))
-                if not laid.trees:
-                    laid = None
-
+            laid = self._laid(root, mechanism, report=True)
+            if laid is None and self._pose_asked():
+                # Said, as a pose the file does not name is: an asked-for pose
+                # quietly not taken is a picture of something nobody asked for.
+                pc_logging.error(
+                    "%s: the file states no mechanism to pose as '%s': it is built as drawn"
+                    % (self.name, self._pose_asked())
+                )
+            self._mated = _mated_by(root)
             if laid is None:
                 await self.handle_tree(assembly, root)
             else:
                 await self.handle_mechanism(assembly, laid)
+            self.report_components(self._parts_made())
+            self._report_constraints(root)
 
             if not assembly.children:
                 pc_logging.warning("Assembly is empty")
 
             self.count_instantiated()
+
+    def _parts_made(self) -> list:
+        return [part.name for part in self._parts.values()]
+
+    def _report_constraints(self, root) -> None:
+        """Say that the file states assembly constraints, which are not read into connections."""
+        constraints = (root.get("matings") or {}).get("constraints") or {}
+        if constraints:
+            pc_logging.info(
+                "%s: the file states %s; they say how its parts were mated in the CAD tool that wrote it, and "
+                "are reported by 'pc info' rather than kept: what places each part is where the file draws it"
+                % (
+                    self.name,
+                    ", ".join("%d %s" % (count, kind.replace("_", " ")) for kind, count in constraints.items()),
+                )
+            )
+
+    def _laid(self, root, mechanism, report=False):
+        """The mechanism the file states laid out over 'root', or None for a file that states none.
+
+        'report' logs what the layout could not keep; only a build does, so
+        that listing the package says nothing the build is not also going to say.
+        """
+        if not mechanism:
+            return None
+        laid = step_mechanism.layout(root, mechanism)
+        if report:
+            for warning in laid.warnings:
+                if warning is laid.pose_warning:
+                    continue
+                pc_logging.warning("%s: %s" % (self.name, warning))
+            if laid.states and not self._pose_asked():
+                pc_logging.info(
+                    "%s: the file names %d pose(s) (%s): it is built where the file draws it, and "
+                    "'%s;%s=<name>' builds it in one of them"
+                    % (
+                        self.name,
+                        len(laid.states),
+                        ", ".join("'%s'" % state["name"] for state in laid.states),
+                        self.name,
+                        POSE_PARAMETER,
+                    )
+                )
+        return laid if laid.trees else None
+
+    def _pose_asked(self):
+        """The pose this object is to be built in, or None for the one the file draws."""
+        pose = self.assembly.get_object_type_parameter(POSE_PARAMETER)
+        return pose if isinstance(pose, str) and pose else None
+
+    def _posed(self, laid):
+        """'({link: Location}, {link: Joint})' of the pose asked for, or two empty mappings.
+
+        A pose the file does not name is an error, said with the ones it does:
+        the assembly is then built as drawn rather than in something nobody
+        asked for.
+        """
+        pose = self._pose_asked()
+        if pose is None:
+            return {}, {}
+        try:
+            placements, joints, warnings = step_mechanism.pose(laid, pose)
+        except KeyError:
+            named = ", ".join("'%s'" % state["name"] for state in laid.states) or "none"
+            pc_logging.error(
+                "%s: the file names no pose '%s' (it names %s): it is built as drawn" % (self.name, pose, named)
+            )
+            return {}, {}
+        for warning in warnings:
+            pc_logging.warning("%s: %s" % (self.name, warning))
+        return placements, joints
+
+    async def _read_once_async(self):
+        """'_read_async', once for as long as the file holds what it held when it was read.
+
+        A listing of the package asks which parts the file makes and a build
+        then makes them, often in the same process, one after the other: the
+        reader is a sandbox run, and the second one would be the first again.
+        Keyed by the file's *content*, so a file that changed is read again
+        however recently it was read.
+
+        Two callers at once - the IDE's explorer listing the package while its
+        3D view builds the assembly - share one read rather than each running
+        the reader: it writes the part files into one directory, and a second
+        run would be rewriting them while the first one's are being read.
+        Waited for by polling, as a derived part's build is
+        ('Project._materialize_derived_part_async'): the two are on different
+        loops, and the wait is for a sandbox run.
+        """
+        await self.download_file_async(self.assembly)
+        while True:
+            digest = file_digest(self.path)
+            with self._read_lock:
+                if self._read is not None and self._read[0] == digest:
+                    return self._read[1]
+                reading = self._reading
+                if reading is None:
+                    self._reading = done = threading.Event()
+            if reading is not None:
+                while not reading.is_set():
+                    await asyncio.sleep(0.01)
+                # A read that failed failed for whoever was waiting on it too:
+                # running it again for each of them is the same failure again.
+                if getattr(reading, "error", None) is not None:
+                    raise reading.error
+                continue
+            try:
+                found = await self._read_async()
+                with self._read_lock:
+                    self._read = (digest, found)
+                return found
+            except Exception as e:
+                done.error = e
+                raise
+            finally:
+                with self._read_lock:
+                    self._reading = None
+                done.set()
 
     async def _read_async(self):
         """Run the STEP reader in a sandbox: its data tree, and the mechanism the file states (None if none)."""
@@ -152,8 +356,10 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             taken.add(name)
             names[link] = name
 
+        placements, posed = self._posed(laid)
         built = set()
         for link, how in laid.order:
+            how = posed.get(link, how)
             item = Assembly(
                 assembly.project_name,
                 {
@@ -193,7 +399,48 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                     attachment["attached"] = names[how.parent]
             elif isinstance(how, step_mechanism.Weld):
                 attachment["attached"] = names[how.parent]
-            assembly.children.append(AssemblyChild(item, names[link], Location(), **attachment))
+            assembly.children.append(AssemblyChild(item, names[link], placements.get(link, Location()), **attachment))
+
+    def _trees(self, root, laid):
+        """The trees the parts are registered from, in the order a build registers them.
+
+        The file's own tree, or - for a mechanism - what no link holds and then
+        each link's, which is the order 'handle_mechanism' walks them in. The
+        order matters: products that share their geometry share a part, named
+        and described after the first of them that is reached.
+        """
+        if laid is None:
+            return [root]
+        return [laid.unclaimed] + [laid.trees[link] for link, _ in laid.order]
+
+    async def implicit_parts_async(self) -> dict:
+        """'{name: config}' of the part each distinct shape of the STEP file becomes (see 'AssemblyFactory').
+
+        From the tree the build registers them from, walked in the same order
+        and keyed as it is - by the file the reader wrote for the shape - so
+        the two cannot disagree about which parts there are, what each is
+        called, or which product describes the ones that share a geometry.
+        """
+        root, mechanism = await self._read_once_async()
+        parts = {}
+        seen = set()
+        for tree in self._trees(root, self._laid(root, mechanism)):
+            for node in _part_nodes(tree):
+                part_file = os.path.abspath(node["part_file"])
+                if part_file in seen:
+                    continue
+                seen.add(part_file)
+                config = self._part_config(node)
+                parts[config["name"]] = config
+        return parts
+
+    async def implicit_parts_inputs_async(self):
+        """The STEP file by content, and the code that reads it and lays it out (see 'AssemblyFactory')."""
+        return {
+            "files": [self.path],
+            "scripts": [wrapper.get("import_assy.py"), __file__, step_mechanism.__file__],
+            "question": {"reader": "import_assy"},
+        }
 
     def info(self, shape):
         """The usual shape info, plus the joints of the mechanism the file states, as an ASSY assembly shows its own.
@@ -208,9 +455,30 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         except Exception as e:
             pc_logging.error("%s: could not read the STEP file: %s" % (self.name, e))
             return info
+        info.update(self.stated_info(shape))
+        return info
+
+    def stated_info(self, shape) -> dict:
+        """What 'pc info' adds for a built STEP assembly: its joints, its poses, its matings and its constraints."""
+        info = {}
         joints = {joint.name: joint.info(prefix) for prefix, joint in shape.joints()}
         if joints:
             info["Joints"] = joints
+        if self._read is not None:
+            root, mechanism = self._read[1]
+            poses = [state["name"] for state in (mechanism or {}).get("states") or []]
+            if poses:
+                info["Poses"] = poses
+            matings = root.get("matings") or {}
+            if matings.get("constraints"):
+                info["AssemblyConstraints"] = dict(matings["constraints"])
+        mated = [
+            {"part": child.name, "to": child.connection["target"], "by": child.connection.get("mating") or []}
+            for child in shape.connected_children()
+            if isinstance(child.connection, dict) and "mating" in child.connection
+        ]
+        if mated:
+            info["Matings"] = mated
         return info
 
     def _generated_dir(self):
@@ -225,10 +493,44 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         return os.path.join(self.ctx.user_config.internal_state_dir, "step", digest)
 
     async def handle_node_list(self, assembly, nodes):
+        placed = []
         for node in nodes:
             child = await self.handle_node(assembly, node)
             if child is not None:
                 assembly.children.append(child)
+                placed.append((node.get("occurrence"), child))
+        self._mate(placed)
+
+    def _mate(self, placed) -> None:
+        """Hold each of 'placed' that the file says is mated to a sibling by what mates them.
+
+        AP242's mating structure says which two occurrences of an assembly are
+        joined and how - bolted, welded, glued, pressed (see
+        'step_products.matings'). That is a connection: it says what holds the
+        part, which is what an assembly that is to be made has to say of each
+        part it does not start from (see 'qual.basic.connectivity'). It places
+        nothing - the file's placement does - and it is rigid: the part is
+        attached to the one it is mated to, and moves with it.
+        """
+        mated = getattr(self, "_mated", None)
+        if not mated:
+            return
+        by_occurrence = {occurrence: child for occurrence, child in placed if occurrence is not None}
+        for occurrence, child in placed:
+            mating = mated.get(occurrence)
+            if mating is None or mating["relating"] not in by_occurrence:
+                continue
+            target = by_occurrence[mating["relating"]]
+            if target is child or child.joint is not None:
+                continue
+            types = mating.get("types") or []
+            child.connection = {"target": target.name, "mating": list(types)}
+            child.attached = target.name
+            if not child.comment:
+                child.comment = "Mated to %s by the STEP file%s" % (
+                    target.name,
+                    ": %s" % ", ".join(types) if types else "",
+                )
 
     async def handle_node(self, assembly, node):
         """Turn one node of the reader's tree into an AssemblyChild."""
@@ -280,7 +582,35 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         unique (a second, different 'Plate' lands in 'Plate_1.step'). It is also
         exactly the name 'pc import assembly' gives the very same part.
         """
-        return "%s/%s" % (self.name, os.path.splitext(os.path.basename(part_file))[0])
+        return "%s/%s" % (self.implicit_part_prefix(), os.path.splitext(os.path.basename(part_file))[0])
+
+    def implicit_part_prefix(self) -> str:
+        """The declaration's name: a STEP file is never rendered, so every instance of it makes the same parts.
+
+        'Arm;pose=reach' is the arm in another pose, made of the parts 'Arm/...'
+        that 'Arm' is made of - not of parts named after a parameter.
+        """
+        return self.orig_name
+
+    def _part_config(self, node) -> dict:
+        """The declaration of the part one shape of the STEP file becomes, as it is registered.
+
+        Shared by the build ('part_for') and the listing
+        ('implicit_parts_async'), so that what a package lists is what it then
+        makes.
+        """
+        part_file = os.path.abspath(node["part_file"])
+        part_name = self.part_name(part_file)
+        config = {
+            "type": "step",
+            "name": part_name,
+            "orig_name": part_name,
+            "path": part_file,
+            "desc": node.get("description")
+            or "Component '%s' of the STEP assembly '%s'" % (node.get("name") or part_name, self.name),
+        }
+        config.update(_from_product(node.get("product") or {}))
+        return self.with_components(config)
 
     def part_for(self, node):
         """The Part for one shape of the STEP file, registering it on first use.
@@ -293,20 +623,12 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         if part_file in self._parts:
             return self._parts[part_file]
 
-        part_name = self.part_name(part_file)
-        config = {
-            "type": "step",
-            "name": part_name,
-            "orig_name": part_name,
-            "path": part_file,
-            "desc": node.get("description")
-            or "Component '%s' of the STEP assembly '%s'" % (node.get("name") or part_name, self.name),
-        }
-
+        config = self._part_config(node)
+        part_name = config["name"]
         full_name = "%s:%s" % (self.project.name, part_name)
         config = PartConfiguration.normalize(part_name, config, full_name, self.ctx.user_config)
         try:
-            part = self.project.materialize_part_by_config(config)
+            part = self.declared_part(part_name) or self.project.materialize_part_by_config(config)
         except Exception as e:
             pc_logging.error("%s: failed to add the part '%s': %s" % (self.name, part_name, e))
             return None

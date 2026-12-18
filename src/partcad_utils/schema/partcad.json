@@ -2970,6 +2970,16 @@
                   "minimum": 0,
                   "description": "How precisely this part has to be made, in millimetres. Only for the part types that take it -- 'step' and 'kicad' -- whose file may state a tolerance of its own; every other type states this as the 'tolerance' parameter instead. What is declared here is what is used; the file is read only when nothing is."
                 },
+                "validation": {
+                  "type": "object",
+                  "description": "What this part's geometry has to measure, as a STEP file's geometric validation properties state it: 'pc qual test' fails a part more than 10% off in volume, or whose centroid is more than 1% of its diagonal (5 mm on a part under 20 mm across) from 'centroid', and reports one more than a tenth of that off. A part a 'type: step' assembly makes carries what its file states here.",
+                  "properties": {
+                    "volume": { "type": "number", "exclusiveMinimum": 0, "description": "mm^3" },
+                    "area": { "type": "number", "exclusiveMinimum": 0, "description": "mm^2" },
+                    "centroid": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "mm, in the part's own frame" }
+                  },
+                  "additionalProperties": false
+                },
                 "private": { "$ref": "#/definitions/object-private" },
                 "visual": { "$ref": "#/definitions/part-visual" },
                 "unless": { "$ref": "#/definitions/unless" },
@@ -3076,6 +3086,11 @@
                   "minimum": 0,
                   "default": 5,
                   "description": "The number of decimal places the placement of each component is rounded to ('step' type only)"
+                },
+                "components": {
+                  "type": "object",
+                  "description": "What to say of the parts an assembly makes of its own file -- a 'step' assembly's components, an 'import:' type's elements -- that the file does not: '<name>: {...}' adds to the declaration of the part '<assembly>/<name>' (its material, manufacturing, ports, tolerance, vendor and sku, description), and may not change its type, its name or its path.",
+                  "additionalProperties": { "type": "object" }
                 },
                 "ignoreCollision": {
                   "oneOf": [
