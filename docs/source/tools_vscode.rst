@@ -398,7 +398,7 @@ and a finding that says where it is is **pinned** there in amber, numbered as it
 which points at its pin when pointed at.
 
 Under them is what the result can be drawn as -- **Field**, **Step** (a mode by its number and frequency, or a moment
-of a transient), **Range** (its own, up to its limit, or from ... to ...) and **Deformed** -- set to what the run drew.
+of a transient), **Range** (its own, up to its limit, or from ... to ...) and **Deformation** (how many times its displacement the shape is drawn moved by) -- set to what the run drew.
 Choosing any of them colours the model again from what the run kept, as ``pc cae render -t glb`` colours it: in its
 place, looked at from where it was, with its legend drawn again, and the scenario is not solved again. **Play**
 draws the mode swinging or the steps played as a video over the model, as ``pc cae render -t webm`` draws it, until

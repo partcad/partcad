@@ -1584,7 +1584,7 @@ As built:
   the 3D view, orbited while it plays.
 - **Analysis**: beside a 3D result, the legend of 5.1 as the daemon composed it (`cae.analyze` answers `legend`, `bar`
   and `choices` for the result it hands over, from its file, once: N1 stands), the conditions drawn where `boundary`
-  says they land and the findings pinned where they say (`at`), numbered as listed; Field, Step, Range and Deformed
+  says they land and the findings pinned where they say (`at`), numbered as listed; Field, Step, Range and Deformation
   colour the model again through `cae.render -t glb` - in its place, from where it is looked at, with the run's
   solver and remesh, which is what makes it that run - and Play is its `webm`. While a section is set the result is
   drawn in the run's own colours and the controls are disabled, saying so. The mesh stays unlit.

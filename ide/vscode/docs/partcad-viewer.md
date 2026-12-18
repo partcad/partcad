@@ -544,7 +544,7 @@ the protocol has no authentication.
 | `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: what it worked out, the result model, whole, cut or clipped, coloured again or played, the column beside it, and the findings |
 | `src/webview/caeLegend.ts` | The legend beside an analysis's model, as the daemon composed it (`legend`, `bar`): its rows, and the colour bar in PartCAD's ramp with its ends and the limit marked |
 | `src/webview/caeMarks.ts` | The conditions drawn where `boundary` says they land, and the findings pinned where they say, as marks the model's view draws |
-| `src/webview/caeControls.ts` | Field, Step, Range, Deformed and Play beside an analysis's model: each a question to `cae.render` about the run on screen, enabled by what its type reads |
+| `src/webview/caeControls.ts` | Field, Step, Range, Deformation and Play beside an analysis's model: each a question to `cae.render` about the run on screen, enabled by what its type reads |
 | `src/webview/caeResults.ts` | The band above an analysis result: *Key: value unit* per number the run worked out |
 | `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section: solid from the volume `cae_support` keeps inside it, or hollow from any glTF or STL |
 | `src/partcad/builtin/render/result_prepare.py` | Where that cut is made: the drawing process, handed the path of the copy the daemon holds |

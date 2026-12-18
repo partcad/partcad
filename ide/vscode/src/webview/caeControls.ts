@@ -77,7 +77,7 @@ export class CaeControls {
     private readonly low = el('input', 'cae-control-low');
     private readonly high = el('input', 'cae-control-high');
     private readonly deformation = el('input', 'cae-control-deformation');
-    private readonly play = el('button', 'cae-control-play');
+    private readonly play = el('button', 'render-save cae-control-play');
     private readonly note = el('div', 'cae-control-note');
     private choices: CaeChoices | undefined;
     private reads: TypeReads | undefined;
@@ -135,6 +135,7 @@ export class CaeControls {
         this.deformation.step = 'any';
         this.deformation.min = '0';
         this.deformation.placeholder = 'Undeformed';
+        this.deformation.title = "Drawn deformed: the displacement times this ('pc cae render --deformation')";
         this.deformation.value = typeof scale?.deformation === 'number' ? String(scale.deformation) : '';
 
         const row = (label: string, ...controls: HTMLElement[]) => {
@@ -151,7 +152,7 @@ export class CaeControls {
         const stepRow = row('Step', this.step);
         stepRow.hidden = !this.manySteps();
         row('Range', this.range, this.low, this.high);
-        const deformRow = row('Deformed ×', this.deformation);
+        const deformRow = row('Deformation', this.deformation);
         deformRow.hidden = !this.choices.deformable;
         this.play.textContent = 'Play';
         this.host.appendChild(this.play);

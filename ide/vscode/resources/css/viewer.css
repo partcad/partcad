@@ -2468,6 +2468,77 @@ a {
     font-variant-numeric: tabular-nums;
 }
 
+/*
+ * What of the result to draw ('caeControls.ts'): a line per control - its
+ * words, then the control, which takes what width is left - and Play under
+ * them, in the editor's own colours, as the toolbar's fields are.
+ */
+.cae-controls[hidden] {
+    display: none;
+}
+
+.cae-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3em 0.4em;
+    margin: 0.25em 0;
+}
+
+.cae-control[hidden] {
+    display: none;
+}
+
+.cae-control-label {
+    flex: 0 0 6.5em;
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-control select,
+.cae-control input {
+    flex: 1 1 4em;
+    min-width: 0;
+    padding: 0.15em 0.3em;
+    border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border, transparent));
+    border-radius: 2px;
+    background: var(--vscode-dropdown-background);
+    color: var(--vscode-dropdown-foreground);
+    font-family: inherit;
+    font-size: inherit;
+}
+
+.cae-control input {
+    border-color: var(--vscode-input-border, var(--vscode-panel-border, transparent));
+    background: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+}
+
+.cae-control input[hidden] {
+    display: none;
+}
+
+.cae-control select:disabled,
+.cae-control input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Play is a button of the toolbar's kind ('render-save'), on a line of its own. */
+.cae-control-play {
+    display: block;
+    margin: 0.4em 0 0.2em 0;
+}
+
+.cae-control-note {
+    margin-bottom: 0.3em;
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.9em;
+}
+
+.cae-control-note[hidden] {
+    display: none;
+}
+
 .cae-marks-toggle {
     display: block;
     color: var(--vscode-descriptionForeground);
