@@ -176,7 +176,8 @@ it runs, the page says how far it has got -- its time, of the length its plugin
 said the run lasts, and its frame -- and plays the video PartCAD draws of it as
 each frame lands (``pc qual sim render -t webm`` asked live). Once it is over the
 verdict is asked for alone and is there at once, and the video is the one just
-watched; the two pictures are drawn when **Pictures** is chosen, each saying it
+watched, written again as a file that says how long it is, so that its player
+shows its length and moves to any moment of it; the two pictures are drawn when **Pictures** is chosen, each saying it
 is being drawn until it is. So is the first run of an editor session, whose
 plugin PartCAD has not loaded yet: it is asked for as a watch, and drawn as it
 lands or, for a plugin that records its run, as it was recorded. Leaving a

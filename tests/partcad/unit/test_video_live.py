@@ -128,3 +128,72 @@ def test_a_matroska_file_is_as_long_as_its_clusters_whatever_its_header_said(tmp
     # Anything that is no Matroska file is not asked of.
     (tmp_path / "not.webm").write_bytes(b"not a video")
     assert video_encode.matroska_length(str(tmp_path / "not.webm")) is None
+
+
+def _encoder(monkeypatch, backend):
+    monkeypatch.setenv(video_encode.ENCODER_VAR, backend)
+    try:
+        video_encode.backend()
+    except video_encode.GStreamerError:
+        pytest.skip("%s is not installed here" % backend)
+
+
+@pytest.mark.parametrize("backend", ["gstreamer", "ffmpeg"])
+def test_a_video_written_live_is_written_again_once_closed_as_one_that_says_how_long_it_is(
+    tmp_path, monkeypatch, backend
+):
+    """Review D12: a live WebM says no Duration and has no Cues, so a player shows its length as unknown until it has
+    read it to the end (Chromium's 'video.duration' is Infinity). Once it is closed it is written again with both -
+    and with every cluster's size - and plays the same frames."""
+    _encoder(monkeypatch, backend)
+    out = tmp_path / "live.webm"
+    video_encode.pipeline(str(out), "webm", 160, 120, 25, live=True).run(_frame(k) for k in range(75))
+    streamed = out.read_bytes()
+    assert DURATION not in streamed[: streamed.index(CLUSTER)] and CUES not in streamed
+    monkeypatch.delenv(video_encode.ENCODER_VAR)
+    frames_before = [bytes(f) for f in video_encode.decode_frames(str(out), 160, 120, 25)]
+
+    assert video_encode.matroska_finish(str(out)) is True
+    whole = out.read_bytes()
+    head = whole[: whole.index(CLUSTER)]
+    assert DURATION in head and CUES in whole[whole.rindex(CLUSTER) :]
+    said = struct.unpack(">d", head[head.index(DURATION + b"\x01") + 10 :][:8])[0]
+    scale = 1e6  # Both muxers keep Matroska's default timecode scale, a millisecond.
+    assert said * scale / 1e9 == pytest.approx(3.0, abs=0.001)
+    assert video_encode.matroska_length(str(out)) == pytest.approx(3.0, abs=0.001)
+    # The segment and every cluster say their size: nothing in it is "not known".
+    assert b"\x01\xff\xff\xff\xff\xff\xff\xff" not in whole
+    assert [bytes(f) for f in video_encode.decode_frames(str(out), 160, 120, 25)] == frames_before
+    # Finished again, it is the same file.
+    assert video_encode.matroska_finish(str(out)) is True
+    assert out.read_bytes() == whole
+
+
+@pytest.mark.parametrize("backend", ["gstreamer", "ffmpeg"])
+def test_a_video_cut_off_while_it_was_written_live_is_finished_as_far_as_it_goes(tmp_path, monkeypatch, backend):
+    """What a client killed half way holds is finished as what it is: as long as its whole clusters, and no longer."""
+    _encoder(monkeypatch, backend)
+    out = tmp_path / "live.webm"
+    video_encode.pipeline(str(out), "webm", 160, 120, 25, live=True).run(_frame(k) for k in range(100))
+    data = out.read_bytes()
+    clusters = [k for k in range(len(data)) if data.startswith(CLUSTER, k)]
+    cut = tmp_path / "cut.webm"
+    # Cut inside a cluster: the half of it that came is no cluster to keep.
+    cut.write_bytes(data[: clusters[len(clusters) // 2] + 40])
+    held = video_encode.matroska_length(str(cut))
+    assert video_encode.matroska_finish(str(cut)) is True
+    finished = video_encode.matroska_length(str(cut))
+    assert 0.5 < finished <= held + 0.001
+    monkeypatch.delenv(video_encode.ENCODER_VAR)
+    decoded = sum(1 for _ in video_encode.decode_frames(str(cut), 160, 120, 25))
+    assert decoded == round(finished * 25)
+
+
+def test_what_is_no_matroska_file_is_left_as_it_is(tmp_path):
+    for name, data in (("not.webm", b"not a video"), ("empty.webm", b""), ("ebml-only.webm", b"\x1a\x45\xdf\xa3\x80")):
+        path = tmp_path / name
+        path.write_bytes(data)
+        assert video_encode.matroska_finish(str(path)) is False
+        assert path.read_bytes() == data
+    assert video_encode.matroska_finish(str(tmp_path / "missing.webm")) is False
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ebml-only.webm", "empty.webm", "not.webm"]

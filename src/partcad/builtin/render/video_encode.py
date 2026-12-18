@@ -143,6 +143,9 @@ CONTAINERS = {
     "ogg": {"muxer": "oggmux", "video": ("theora",), "audio": ("vorbis", "opus"), "state_tag": None, "comments": True},
 }  # fmt: skip
 
+# The containers that are Matroska: what a video written live in is written as a stream ('matroska_finish').
+MATROSKA_CONTAINERS = ("mkv", "webm")
+
 # The codecs, by name: the encoders that write each one, best first, the parser
 # that has to follow the encoder for the muxer to accept what it writes, and the
 # caps between them.
@@ -736,6 +739,331 @@ def _matroska_length(data):
     if not 0.0 <= length <= MATROSKA_MAX_SECONDS:
         return None
     return length
+
+
+# What 'matroska_finish' writes and leaves out: the segment's index of its own
+# elements and its cue points, the length in the segment's information, and what
+# a cluster may say of where it is (its position, the previous one's size),
+# which a cluster moved no longer is - with the checksums of what is rewritten.
+_SEEK_HEAD, _SEEK, _SEEK_ID, _SEEK_POSITION = 0x114D9B74, 0x4DBB, 0x53AB, 0x53AC
+_CUES, _CUE_POINT, _CUE_TIME, _CUE_TRACK_POSITIONS = 0x1C53BB6B, 0xBB, 0xB3, 0xB7
+_CUE_TRACK, _CUE_CLUSTER_POSITION = 0xF7, 0xF1
+_DURATION, _VOID, _CRC32, _POSITION, _PREV_SIZE = 0x4489, 0xEC, 0xBF, 0xA7, 0xAB
+_REFERENCE_BLOCK = 0xFB
+_DROPPED_IN_CLUSTER = (_VOID, _CRC32, _POSITION, _PREV_SIZE)
+# The segment's own elements copied as they are, after its information and
+# tracks: tags, chapters and attachments.
+_KEPT_TOP = (0x1254C367, 0x1043A770, 0x1941A469)
+
+
+def _ebml_id(ident):
+    return ident.to_bytes((ident.bit_length() + 7) // 8, "big")
+
+
+def _ebml_size(size):
+    """'size' as an EBML size eight bytes wide: wide enough for any, and one width for every element written."""
+    return ((1 << 56) | size).to_bytes(8, "big")
+
+
+def _ebml_uint(ident, value):
+    body = value.to_bytes(max(1, (value.bit_length() + 7) // 8), "big")
+    return _ebml_id(ident) + _ebml_size(len(body)) + body
+
+
+def _ebml_element(ident, body):
+    return _ebml_id(ident) + _ebml_size(len(body)) + body
+
+
+def matroska_finish(path) -> bool:
+    """Write the Matroska or WebM file at 'path', written live, again as one that says how long it plays; whether it did.
+
+    A file written as a stream ('streamable=true', FFmpeg's '-live 1') says no
+    length and has no index: a player shows its duration as unknown until it
+    has read it to its end, and seeks in it by reading. Once it is closed, it is
+    written again - its header and tracks as they are, its information with a
+    'Duration' ('matroska_length'), every cluster with its size, and after them
+    the cue points (one at each cluster's first key frame of the video track)
+    and, before everything, the index of where those are - and put in place of
+    it. What is in each cluster is copied as it is, but for what says where it
+    is, which it no longer is (review D12).
+
+    Read in pieces, a cluster at a time - no more held than one cluster - and
+    bounded as 'matroska_length' is. A file that is no Matroska file, or says
+    what it does not do live, is left as it is: False.
+    """
+    try:
+        with open(path, "rb") as f:
+            data = _Pieces(f, os.fstat(f.fileno()).st_size)
+            plan = _finish_plan(data)
+            if plan is None:
+                return False
+            length = _matroska_length(data)
+            if length is None:
+                return False
+            directory = os.path.dirname(os.path.abspath(path))
+            fd, partial = tempfile.mkstemp(prefix=".%s." % os.path.basename(path), suffix=".partial", dir=directory)
+            try:
+                with os.fdopen(fd, "wb") as out:
+                    _finish_write(f, data, plan, length, out)
+                os.replace(partial, path)
+            except BaseException:
+                if os.path.exists(partial):
+                    os.remove(partial)
+                raise
+    except OSError:
+        return False
+    return True
+
+
+def _finish_plan(data):
+    """What 'matroska_finish' writes, read from the headers: None where the file is not one it can write again."""
+    ident, length = _vint(data, 0, True)
+    if ident != _EBML:
+        return None
+    size, width = _vint(data, length, False)
+    if size is None or size is _UNKNOWN:
+        return None
+    header = (0, length + width + size)
+    at = header[1]
+    ident, length = _vint(data, at, True)
+    size, width = _vint(data, at + length, False)
+    if ident != _SEGMENT or size is None:
+        return None
+    at += length + width
+    end = data.size if size is _UNKNOWN else min(data.size, at + size)
+    plan = {"header": header, "info": None, "tracks": None, "kept": [], "clusters": [], "scale": 1000000}
+    video = None
+    walked = 0
+    while at < end:
+        walked += 1
+        if walked > MATROSKA_MAX_ELEMENTS:
+            return None
+        ident, length = _vint(data, at, True)
+        size, width = _vint(data, at + length, False)
+        if ident is None or size is None:
+            break
+        body = at + length + width
+        if ident == _CLUSTER:
+            cluster = {"children": [], "time": None, "cue": None}
+            child = body
+            stop = end if size is _UNKNOWN else min(end, body + size)
+            while child < stop:
+                walked += 1
+                if walked > MATROSKA_MAX_ELEMENTS:
+                    return None
+                kind, kind_length = _vint(data, child, True)
+                if kind is None or (size is _UNKNOWN and kind in _SEGMENT_CHILDREN):
+                    # Of no size of its own, it ends where the segment's next element starts.
+                    stop = child
+                    break
+                kind_size, kind_width = _vint(data, child + kind_length, False)
+                if (
+                    kind_size is None
+                    or kind_size is _UNKNOWN
+                    or child + kind_length + kind_width + kind_size > data.size
+                ):
+                    # Cut off, or no size of its own: the cluster ends where it can be read to.
+                    stop = child
+                    break
+                inner = child + kind_length + kind_width
+                if kind == _CLUSTER_TIMECODE:
+                    cluster["time"] = _uint(data, inner, kind_size)
+                elif kind in (_SIMPLE_BLOCK, _BLOCK_GROUP) and cluster["cue"] is None:
+                    key = _key_block(data, inner, kind_size, kind == _SIMPLE_BLOCK)
+                    if key is not None and (video is None or key[0] == video):
+                        cluster["cue"] = key
+                if kind not in _DROPPED_IN_CLUSTER:
+                    cluster["children"].append((child, inner + kind_size))
+                child = inner + kind_size
+            if cluster["time"] is None:
+                return None
+            plan["clusters"].append(cluster)
+            at = stop if size is _UNKNOWN else body + size
+            continue
+        if size is _UNKNOWN:
+            return None
+        if ident == _INFO:
+            plan["info"] = (body, body + size)
+            scale = _info_scale(data, body, body + size)
+            if scale:
+                plan["scale"] = scale
+        elif ident == _TRACKS:
+            plan["tracks"] = (at, body + size)
+            video = _video_track(data, body, body + size)
+        elif ident in _KEPT_TOP:
+            plan["kept"].append((at, body + size))
+        at = body + size
+    if plan["info"] is None or plan["tracks"] is None or not plan["clusters"]:
+        return None
+    return plan
+
+
+def _info_scale(data, start, stop):
+    at = start
+    while at < stop:
+        ident, length = _vint(data, at, True)
+        size, width = _vint(data, at + length, False)
+        if ident is None or size is None or size is _UNKNOWN:
+            return None
+        if ident == _TIMECODE_SCALE:
+            return _uint(data, at + length + width, size)
+        at += length + width + size
+    return None
+
+
+def _video_track(data, start, stop):
+    """The number of the first video track among the tracks from 'start' to 'stop', or None."""
+    at = start
+    while at < stop:
+        ident, length = _vint(data, at, True)
+        size, width = _vint(data, at + length, False)
+        if ident is None or size is None or size is _UNKNOWN:
+            return None
+        body = at + length + width
+        if ident == _TRACK_ENTRY:
+            number = kind = None
+            child = body
+            while child < body + size:
+                kind_id, kind_length = _vint(data, child, True)
+                kind_size, kind_width = _vint(data, child + kind_length, False)
+                if kind_id is None or kind_size is None or kind_size is _UNKNOWN:
+                    return None
+                inner = child + kind_length + kind_width
+                if kind_id == _TRACK_NUMBER:
+                    number = _uint(data, inner, kind_size)
+                elif kind_id == _TRACK_TYPE:
+                    kind = _uint(data, inner, kind_size)
+                child = inner + kind_size
+            if kind == _VIDEO_TRACK and number is not None:
+                return number
+        at = body + size
+    return None
+
+
+def _key_block(data, start, size, simple):
+    """'(track, relative time)' of the block from 'start' when it is a key frame; None when it is not, or not readable."""
+    if not simple:
+        # A group's block is a key frame where it refers to no other.
+        at, block, referred = start, None, False
+        while at < start + size:
+            ident, length = _vint(data, at, True)
+            body_size, width = _vint(data, at + length, False)
+            if ident is None or body_size is None or body_size is _UNKNOWN:
+                return None
+            if ident == _BLOCK:
+                block = (at + length + width, body_size)
+            elif ident == _REFERENCE_BLOCK:
+                referred = True
+            at += length + width + body_size
+        if block is None or referred:
+            return None
+        start, size = block
+    track, track_width = _vint(data, start, False)
+    head = data.get(start + track_width, 3)
+    if track is None or track is _UNKNOWN or len(head) < 3:
+        return None
+    if simple and not head[2] & 0x80:
+        return None
+    return track, int.from_bytes(head[:2], "big", signed=True)
+
+
+def _finish_write(f, data, plan, length, out):
+    """'matroska_finish''s file, written to 'out' from 'f' as 'plan' says."""
+    import struct
+
+    def copy(start, stop):
+        f.seek(start)
+        left = stop - start
+        while left > 0:
+            piece = f.read(min(_PIECE, left))
+            if not piece:
+                raise OSError("the file ended before its element did")
+            out.write(piece)
+            left -= len(piece)
+
+    def read(start, stop):
+        f.seek(start)
+        return f.read(stop - start)
+
+    # The information, with its length and without a length or a checksum it had.
+    info = b""
+    at, stop = plan["info"]
+    while at < stop:
+        ident, id_length = _vint(data, at, True)
+        size, width = _vint(data, at + id_length, False)
+        end = at + id_length + width + size
+        if ident not in (_DURATION, _CRC32, _VOID):
+            info += read(at, end)
+        at = end
+    duration = length * 1e9 / plan["scale"]
+    info = _ebml_element(_INFO, info + _ebml_id(_DURATION) + _ebml_size(8) + struct.pack(">d", duration))
+    tracks = read(*plan["tracks"])
+    kept = [read(*span) for span in plan["kept"]]
+    clusters = []
+    for cluster in plan["clusters"]:
+        clusters.append(sum(stop - start for start, stop in cluster["children"]))
+    # Where each is, from the start of the segment's body: the index first, of
+    # a size known before any position is, since every position in it is eight
+    # bytes wide.
+    seek_entries = 3 + len(kept)
+    seek_entry = len(
+        _ebml_element(_SEEK, _ebml_element(_SEEK_ID, b"\0" * 4) + _ebml_element(_SEEK_POSITION, b"\0" * 8))
+    )
+    seek_size = len(_ebml_id(_SEEK_HEAD)) + 8 + seek_entries * seek_entry
+    position = seek_size
+    info_at = position
+    position += len(info)
+    tracks_at = position
+    position += len(tracks)
+    kept_at = []
+    for element in kept:
+        kept_at.append(position)
+        position += len(element)
+    cluster_at = []
+    for body in clusters:
+        cluster_at.append(position)
+        position += len(_ebml_id(_CLUSTER)) + 8 + body
+    cues = b""
+    cued = any(cluster["cue"] is not None for cluster in plan["clusters"])
+    for cluster, place in zip(plan["clusters"], cluster_at):
+        if cluster["cue"] is None:
+            continue
+        track, relative = cluster["cue"]
+        positions = _ebml_uint(_CUE_TRACK, track) + _ebml_uint(_CUE_CLUSTER_POSITION, place)
+        cues += _ebml_element(
+            _CUE_POINT,
+            _ebml_uint(_CUE_TIME, max(0, cluster["time"] + relative)) + _ebml_element(_CUE_TRACK_POSITIONS, positions),
+        )
+    cues_element = _ebml_element(_CUES, cues) if cued else b""
+    cues_at = position
+    position += len(cues_element)
+
+    def seek(ident, where):
+        return _ebml_element(
+            _SEEK, _ebml_element(_SEEK_ID, _ebml_id(ident)) + _ebml_element(_SEEK_POSITION, where.to_bytes(8, "big"))
+        )
+
+    entries = seek(_INFO, info_at) + seek(_TRACKS, tracks_at)
+    for element, where in zip(kept, kept_at):
+        ident, _length = _vint(element, 0, True)
+        entries += seek(ident, where)
+    # Without cues, the index's last entry points at the first cluster.
+    entries += seek(_CUES, cues_at) if cues_element else seek(_CLUSTER, cluster_at[0])
+    seek_head = _ebml_element(_SEEK_HEAD, entries)
+    assert len(seek_head) == seek_size, (len(seek_head), seek_size)
+
+    copy(*plan["header"])
+    out.write(_ebml_id(_SEGMENT) + _ebml_size(position))
+    out.write(seek_head)
+    out.write(info)
+    out.write(tracks)
+    for element in kept:
+        out.write(element)
+    for cluster, body in zip(plan["clusters"], clusters):
+        out.write(_ebml_id(_CLUSTER) + _ebml_size(body))
+        for start, stop in cluster["children"]:
+            copy(start, stop)
+    out.write(cues_element)
 
 
 def _gst_discover(path):

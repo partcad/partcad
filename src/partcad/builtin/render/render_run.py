@@ -776,6 +776,11 @@ def _drawn_video(path, request):
         _before, written = pipeline.run(_drawn_frames(run, frames, painters, credit))
         if not live:
             os.replace(target, path)
+        elif container in video_encode.MATROSKA_CONTAINERS:
+            # Written as a stream, it says no length; whole now, it is written
+            # again as a file that does, with its index (review D12) - and the
+            # pieces that changed reach whoever grew a copy of it.
+            video_encode.matroska_finish(path)
     finally:
         if not live and os.path.exists(target):
             os.remove(target)

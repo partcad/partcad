@@ -916,7 +916,10 @@ Object commands
   scene's own viewpoint aims the run's pictures as it aims the design's. A video is drawn as the run goes and
   written as it grows -- a run that fails, times out or is stopped leaves the video of what ran -- in a sandbox
   that shares this machine's files and in one that is sent them (``useDockerRemote``, the ``remote`` sandbox)
-  alike: there the frames are sent in as they land and the video is read out as it grows. A
+  alike: there the frames are sent in as they land and the video is read out as it grows. While it grows a WebM or
+  Matroska file says no length -- it is written as a stream, so that what has arrived plays -- and once it is closed
+  it is written again as a file that says how long it is and where each moment is, and the pieces that changed are
+  sent again, so the file written here is that one. A
   ``partcad-service-remote-docker`` older than this release draws it once the run is over. A run read back from
   the cache is drawn straight away. It takes the object, ``-a``, ``-S``, ``-f``,
   ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``simulation:

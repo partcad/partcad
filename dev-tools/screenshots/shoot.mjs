@@ -26,6 +26,7 @@ import {
     command,
     expand,
     filled,
+    hideSave,
     installExtension,
     launch,
     layout,
@@ -44,8 +45,8 @@ import {
     terminal,
     terminalShows,
     tidy,
-    hideSave,
     trimmed,
+    videoMetadata,
     viewer,
     viewPanel,
     webviewFrame,
@@ -449,6 +450,7 @@ function tutorialStandShots() {
                     editor: 260,
                 });
                 await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+                await videoMetadata(page);
                 const frame = await webviewFrame(page, 'button.simulation-detail-tab[data-detail="after"]');
                 await frame.locator('button.simulation-detail-tab[data-detail="after"]').first().evaluate((b) => b.click());
                 await sleep(1500);
@@ -945,6 +947,7 @@ const SHOTS = {
             await showStill(page, 'stable', 2);
             await tab(page, 'qualification', 'simulation', 8000);
             await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+            await videoMetadata(page);
             await tidy(page);
             await shot(page, out('dt-validation-simulation'), await panel(page));
         });
@@ -1044,6 +1047,7 @@ const SHOTS = {
             await showStill(page, 'pendulum', 2);
             await tab(page, 'qualification', 'simulation', 8000);
             await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+            await videoMetadata(page);
             await tidy(page);
             await shot(page, out('sim-example-pendulum'), await panel(page));
         });
@@ -1059,6 +1063,7 @@ const SHOTS = {
             await showStill(page, 'arm', 2);
             await tab(page, 'qualification', 'simulation', 8000);
             await filled(page, '.simulation-figure, .simulation-video-media, .simulation-pictures');
+            await videoMetadata(page);
             await tidy(page);
             await shot(page, out('sim-example-arm'), await panel(page));
         });

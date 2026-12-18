@@ -538,6 +538,29 @@ export async function filled(page, selector, timeout = 900000) {
     await sleep(2000);
 }
 
+/**
+ * Wait until every video on screen in the Digital Thread knows how long it is.
+ *
+ * A video's controls read "0:00 / 0:00" until its metadata has loaded, and a
+ * headless editor takes its time over that: the Simulation pictures were all
+ * taken of that poster (review D12), of a file ten seconds long. So a picture
+ * with a video in it waits for 'loadedmetadata' - a 'readyState' of at least
+ * HAVE_METADATA and a finite 'duration' - and a video that never gets there in
+ * 'timeout' is an error, not a picture of its poster.
+ */
+export async function videoMetadata(page, timeout = 120000) {
+    const frame = await viewer(page);
+    await frame.waitForFunction(
+        () =>
+            [...document.querySelectorAll('video')]
+                .filter((video) => video.offsetParent !== null)
+                .every((video) => video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0),
+        undefined,
+        { timeout },
+    );
+    await sleep(500);
+}
+
 /** Where the 3D view is drawn, on the page. */
 /**
  * Hide the 3D view's floating "Save to ..." button, for a picture cut to what is

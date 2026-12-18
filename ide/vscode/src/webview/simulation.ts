@@ -237,7 +237,9 @@ interface WatchView {
     key: string;
     line: HTMLElement;
     video: HTMLVideoElement;
+    /** How many pieces of the video had come, and how large it was, when it was last shown. */
     shown: number;
+    shownSize: number;
     at: number;
 }
 
@@ -249,10 +251,18 @@ interface Watch {
     length: number | undefined;
     video: Uint8Array;
     size: number;
+    /** How many pieces of the video have come: one that goes back over what came changes no size. */
+    pieces: number;
     ended: boolean;
     error: string | null;
     /** The video as the watch's answer had it, whole, once it is over: what is played afterwards (review D4). */
     finished?: Uint8Array;
+    /**
+     * Whether a piece has gone back over what came: the file written again, once
+     * closed, as one that says how long it is (review D12). Until its end is told
+     * what is held is part the old file and part the new, and is not shown.
+     */
+    settling?: boolean;
 }
 
 const SHOWS: { id: SimulationShow; label: string; title: string }[] = [
@@ -831,6 +841,7 @@ export class SimulationView extends RunsPane<RunState> {
                 length: undefined,
                 video: new Uint8Array(0),
                 size: 0,
+                pieces: 0,
                 ended: false,
                 error: null,
             });
@@ -881,12 +892,16 @@ export class SimulationView extends RunsPane<RunState> {
             watch.time = event.time;
         } else if (event.kind === 'feed_video') {
             const end = event.offset + event.data.length;
+            if (event.offset < watch.size) {
+                watch.settling = true;
+            }
             if (end > watch.video.length) {
                 const grown = new Uint8Array(Math.max(end, watch.video.length * 2));
                 grown.set(watch.video.subarray(0, watch.size));
                 watch.video = grown;
             }
             watch.video.set(event.data, event.offset);
+            watch.pieces += 1;
             watch.size = Math.max(watch.size, end);
         } else {
             watch.ended = true;
@@ -941,7 +956,7 @@ export class SimulationView extends RunsPane<RunState> {
         video.controls = true;
         video.hidden = true;
         element.append(line, video);
-        const view = { key, line, video, shown: 0, at: 0 };
+        const view = { key, line, video, shown: 0, shownSize: 0, at: 0 };
         this.tellWatch(watch, true, view);
         return { element, view };
     }
@@ -952,8 +967,8 @@ export class SimulationView extends RunsPane<RunState> {
             return;
         }
         view.line.textContent = watchText(watch);
-        const due = now || Date.now() - view.at >= WATCH_REFRESH_MS;
-        if (watch.size > 0 && watch.size !== view.shown && due) {
+        const due = now || (!watch.settling && Date.now() - view.at >= WATCH_REFRESH_MS);
+        if (watch.size > 0 && (watch.pieces !== view.shown || watch.size !== view.shownSize) && due) {
             // What has been drawn so far, as one file: a stream PartCAD's live
             // encoder writes so that what has arrived plays (4.3).
             const playing = view.video.currentTime || 0;
@@ -961,7 +976,8 @@ export class SimulationView extends RunsPane<RunState> {
             view.video.src = this.watchUrls.of(watch.video.slice(0, watch.size), 'video/webm');
             view.video.hidden = false;
             view.video.currentTime = playing;
-            view.shown = watch.size;
+            view.shown = watch.pieces;
+            view.shownSize = watch.size;
             view.at = Date.now();
         }
     }

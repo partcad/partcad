@@ -640,12 +640,26 @@ suite('Digital Thread Simulation tab', () => {
         view.feed({ kind: 'feed_frame', simulation: 'falls_in_gazebo', index: 300, time: 9 });
         assert.match(line(), /frame 62/);
 
-        // The video as it grows: each piece at its offset, one gone back over too.
-        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMxxxx') });
-        assert.strictEqual(video().hidden, false);
-        assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMxxxx' });
-        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 8, data: bytes('MORE') });
-        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 4, data: bytes('head') });
+        // The video as it grows: each piece at its offset, shown at most once a second.
+        const realNow = Date.now;
+        let clock = realNow();
+        Date.now = () => clock;
+        try {
+            view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMxxxx') });
+            assert.strictEqual(video().hidden, false);
+            assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMxxxx' });
+            clock += 2000;
+            view.feed({ kind: 'feed_video', simulation: 'falls', offset: 8, data: bytes('MORE') });
+            assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMxxxxMORE' });
+            // Gone back over, once it is closed: the file written again as one that
+            // says how long it is (review D12) - part old and part new until the
+            // end is told, and not shown meanwhile, however long that takes.
+            clock += 2000;
+            view.feed({ kind: 'feed_video', simulation: 'falls', offset: 4, data: bytes('head') });
+            assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMxxxxMORE' });
+        } finally {
+            Date.now = realNow;
+        }
         view.feed({ kind: 'feed_end', simulation: 'falls', frames: 250, error: null, video_size: 12 });
         assert.strictEqual(line(), 'The run is over: 250 frames. Judging it…');
         assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMheadMORE' });

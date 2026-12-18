@@ -337,16 +337,22 @@ def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed
     assert {event["simulation"] for event in events} == {"falls"}
     assert events[end]["frames"] == 26 and events[end]["error"] is None
     # The video drawn beside the run grew on the client as it went, under the
-    # name the answer carries: piece by piece, each where the last one ended -
-    # it is written as a stream, nothing gone back over (review of the
-    # re-check, W4), so what a client holds at any moment plays as far as it
-    # got. A piece sent again over what came is 'test_growing_video''s.
+    # name the answer carries: piece by piece, each where the last one ended
+    # while the run was drawn - it is written as a stream, nothing gone back
+    # over (review of the re-check, W4), so what a client holds at any moment
+    # plays as far as it got. Once it is closed it is written again as a file
+    # that says how long it is (review D12), and what changed is sent again
+    # over what came: the one time a piece goes back.
     pieces = [event for event in events if event["kind"] == feed.VIDEO_EVENT]
     assert pieces and pieces[0]["offset"] == 0
-    reach = 0
-    for piece in pieces:
-        assert piece["offset"] == reach
-        reach += len(base64.b64decode(piece["data"]))
+    reach, back = 0, None
+    for at, piece in enumerate(pieces):
+        if back is None and piece["offset"] < reach:
+            back = at
+        if back is None:
+            assert piece["offset"] == reach
+        reach = max(reach, piece["offset"] + len(base64.b64decode(piece["data"])))
+    assert back is not None and back > 1, "the finished file was never sent: %s" % back
     out = tmp_path / "out"
     out.mkdir()
     growing = exported.Growing(str(out))
@@ -360,6 +366,9 @@ def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed
     assert events[end]["name"] == name and events[end]["video_size"] == len(whole)
     assert (out / name).read_bytes() == whole
     assert video_encode.discover(str(out / name))["width"] == 160
+    # It says its length, and has its index: what the Simulation tab's player shows the length of.
+    head = whole[: whole.index(b"\x1f\x43\xb6\x75")]
+    assert b"\x44\x89" in head and b"\x1c\x53\xbb\x6b" in whole
     # A client that knows nothing of them passes them over, saying nothing.
     for event in events:
         logging_remote_client.handle(event)
@@ -485,9 +494,7 @@ def test_the_verdict_after_a_watch_is_the_verdict_alone_drawn_of_nothing_and_run
     assert watched["failed"] == [] and _runs(runs) == 1
     drawn = []
     monkeypatch.setattr(run_render, "pictures_async", lambda *a, **k: drawn.append(a) or {})
-    answer = handed_out.read(
-        operations.qual_simulate(session, {"object": "block", "inline": True, "pictures": False})
-    )
+    answer = handed_out.read(operations.qual_simulate(session, {"object": "block", "inline": True, "pictures": False}))
     (entry,) = answer["simulations"]
     assert drawn == [] and _runs(runs) == 1
     assert "images" not in entry and "recording" not in entry
