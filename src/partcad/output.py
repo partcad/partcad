@@ -49,7 +49,7 @@ import posixpath
 import re
 from typing import Optional
 
-from partcad_utils.utils import format_parameterized_name, parse_parameterized_name
+from partcad_utils.utils import format_parameterized_name, parse_parameterized_name, redacted_url
 
 from . import logging as pc_logging
 from . import sandbox_versions
@@ -1163,6 +1163,22 @@ def as_flag(value, name: str = REPRODUCIBLE_KEY) -> bool:
     raise ValueError("'%s' must be true or false, got: %r" % (name, value))
 
 
+def gpu_argument(impl) -> dict:
+    """What 'Context.get_python_runtime' is told of an implementation's GPU: {'gpu': True} where it declares one.
+
+    Nothing where it does not, so that a sandbox asked for exactly as it always
+    was is asked for in the same words.
+    """
+    return {"gpu": True} if getattr(impl, "gpu", False) else {}
+
+
+def use_index_urls(runtime, session, index_urls) -> None:
+    """Have a session's layer resolved against these indexes besides PyPI, where there are any ('pythonIndexUrls')."""
+    urls = list(index_urls or ())
+    if urls and session is not None:
+        runtime.use_index_urls(session, urls)
+
+
 class Implementation:
     """Who writes a file of a given type, and with what.
 
@@ -1536,6 +1552,54 @@ class Implementation:
         if isinstance(declared, str):
             declared = [declared]
         return frozenset(str(entry) for entry in declared or ())
+
+    @property
+    def gpu(self) -> bool:
+        """Whether this implementation needs an NVIDIA GPU: 'gpu: true'.
+
+        A simulator that solves or renders on the GPU -- Isaac Sim does both,
+        and will not start without one -- says so, and two things follow from
+        it. Where it runs: a sandbox that can reach this machine's GPU (see
+        'Context.get_python_runtime'), which a container is only through the
+        NVIDIA Container Toolkit and in an image that carries a graphics stack.
+        And what its not running costs: on a machine with no GPU at all it was
+        never asked, and its check is skipped rather than failed (see
+        'ImplementationTest._verdict'). The implementing package's word, as its
+        requirements and its image are.
+        """
+        return self._declared("gpu") is True
+
+    @property
+    def python_index_urls(self) -> list:
+        """Package indexes pip searches besides PyPI for this implementation's requirements: 'pythonIndexUrls'.
+
+        For a requirement only its publisher's index serves -- NVIDIA's
+        'https://pypi.nvidia.com' carries what Isaac Sim depends on and PyPI
+        does not. Searched besides PyPI, never instead of it (pip's
+        '--extra-index-url'), and only for this implementation's own layer of
+        the sandbox, which is named after them too: what another
+        implementation installs is never resolved against an index it did not
+        name. Only 'https': what an index serves is installed and run, and over
+        plain HTTP anybody between here and there could serve it. Anything
+        else is reported and left out, so the install fails on the requirement
+        it cannot find rather than finding it somewhere nobody vouched for.
+        """
+        declared = self._declared("pythonIndexUrls")
+        if isinstance(declared, str):
+            declared = [declared]
+        urls = []
+        for url in declared or ():
+            if isinstance(url, str) and url.startswith("https://") and len(url) > len("https://"):
+                if url not in urls:
+                    urls.append(url)
+            else:
+                # Redacted: an index refused for its scheme may still carry
+                # whatever it signs in with (see 'runtime.loggable_command').
+                pc_logging.warning(
+                    "The '%s' implementation names %r as a package index; only an 'https://' one is searched"
+                    % (self.format_name, redacted_url(url) if isinstance(url, str) else url)
+                )
+        return urls
 
     @property
     def python_requirements(self) -> list:

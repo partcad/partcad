@@ -235,6 +235,9 @@ class Transcoder:
         self._taken = set()
         self._to = {}
         self._from = {}
+        # What each entry was asked to be written as: its own name, or the
+        # 'preferred' one an exporter chose for it (see 'claim').
+        self._asked = {}
 
     def _free(self, base):
         """The first of 'base', 'base-2', 'base-3' ... that is valid and not taken."""
@@ -265,9 +268,11 @@ class Transcoder:
         """
         entry = (kind, str(name))
         if entry not in self._to:
-            internal = self._free(transcode(self.rules, name if preferred is None else preferred, fallback))
+            asked = str(name if preferred is None else preferred)
+            internal = self._free(transcode(self.rules, asked, fallback))
             self._to[entry] = internal
             self._from[internal] = entry
+            self._asked[entry] = asked
         return self._to[entry]
 
     def claim_all(self, names, kind=None):
@@ -289,6 +294,7 @@ class Transcoder:
         entry = self._from.pop(internal, None)
         if entry is not None:
             del self._to[entry]
+            self._asked.pop(entry, None)
 
     def internal(self, name, kind=None):
         return self._to.get((kind, str(name)))
@@ -306,8 +312,18 @@ class Transcoder:
         return out
 
     def renamed(self):
-        """(kind, PartCAD name, internal name) of every name written differently from PartCAD's, in claim order."""
-        return [(kind, name, internal) for (kind, name), internal in self._to.items() if internal != name]
+        """(kind, PartCAD name, internal name) of every name the format would not take as asked, in claim order.
+
+        As asked: the PartCAD name, or the 'preferred' one the exporter chose
+        for it (a URDF root link named after its one part). A name written as
+        its exporter chose is not one the format refused, and is not reported
+        as one; the sidecar still says what it was written as.
+        """
+        return [
+            (kind, name, internal)
+            for (kind, name), internal in self._to.items()
+            if internal != self._asked.get((kind, name), name)
+        ]
 
 
 def renamed_warning(rules, *transcoders):

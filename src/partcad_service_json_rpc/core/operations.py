@@ -3859,7 +3859,7 @@ def activate(session, params):
     """Load PartCAD, verify version, run health checks, and signal readiness."""
     try:
         session.load_partcad()
-        if session.partcad.__version__ not in SpecifierSet(">=0.10.100"):
+        if session.partcad.__version__ not in SpecifierSet(">=0.10.107"):
             session.emitter.error("Failed to activate PartCAD: PartCAD Python module is not up-to-date.")
             session.emitter.signal(events.ACTIVATE_FAILED)
             return None
@@ -6158,8 +6158,10 @@ def cae_analyze(session, params):
     --json`` prints. One scenario's failure is that entry's and does not stop
     the next: somebody fixing one wants to know about the others now.
 
-    Each entry carries what its implementation ``measurements`` and, where the
-    scenario states a ``validation:``, what that made of them (see
+    Each entry carries what its implementation ``measurements`` -- and, as
+    ``results``, the rows a client shows them in: a label and a value, a range
+    or a list of values, in a unit (see ``partcad.cae.results``) -- and, where
+    the scenario states a ``validation:``, what that made of them (see
     ``partcad.cae.validate``) -- a validation that does not hold is listed among
     the findings too -- and ``ok``, the scenario's verdict by the rule
     ``pc qual test`` judges it by (``partcad.cae.judge``). The answer's ``ok`` is
@@ -6325,6 +6327,7 @@ def cae_analyze(session, params):
             "filepath",
             "extension",
             "measurements",
+            "results",
             "validation",
             "boundary",
             "content",
@@ -6529,6 +6532,8 @@ async def _cae_scenario_async(
         "extension": None,
         "findings": [],
         "measurements": {},
+        # What was measured as the rows a client shows it in (see 'partcad.cae.results').
+        "results": [],
         "validation": None,
         "boundary": [],
         "error": None,
@@ -9613,6 +9618,7 @@ def supply_quote_cart(session, params):
     unless ``json`` is set. None when the provider named is not found.
     """
     from partcad.render_overlay import price_label
+    from partcad.supply_quote import as_price
 
     ctx = _ctx(session, params)
     if ctx is None:
@@ -9652,12 +9658,15 @@ def supply_quote_cart(session, params):
                     if not quote.result:
                         pc.logging.info(f"\t\t{supplier}: No quote received")
                         continue
-                    price = quote.result["price"]
-                    cart_id = quote.result["cartId"]
+                    price = as_price(quote.result.get("price"))
+                    cart_id = quote.result.get("cartId")
                     # In the currency it is in, which PartCAD has made sure
                     # every quote says (see 'plugin_provider.with_currency').
                     currency = quote.result.get("currency")
-                    pc.logging.info(f"\t\t{supplier}: {cart_id}: {price_label(price, currency)}")
+                    # A quote may come with no price: a supplier that publishes
+                    # none says in its message what to ask for instead.
+                    label = "no price" if price is None else price_label(price, currency)
+                    pc.logging.info(f"\t\t{supplier}: {cart_id}: {label}")
                     # What the price is of, where the supplier says: the
                     # parts alone, before shipping and tax, say.
                     if quote.result.get("message"):
@@ -9740,7 +9749,9 @@ def cmf_clusters(session, params):
     cluster's material and what a person reads it as, the point of it the callout
     is pinned to in the frame of the object, the path of every node of the
     object's tree with a face in it (the paths the viewer's tree names its nodes
-    by), and how many faces it is. A face nothing names a material for is in none.
+    by), and how many faces it is. A face nothing names a material for is in none,
+    and an object none of whose faces has one is said, as a WARNING, in the words
+    ``pc render --with-materials`` says it in (``render_overlay.NO_MATERIALS``).
 
     ``section`` is the cross-section the 3D view shows the object cut to, as
     ``render.inline`` takes one: the tree is cut to it first, so that a callout
@@ -9790,10 +9801,17 @@ def cmf_clusters(session, params):
     with pc.logging.Process("Materials", package, object_name):
         clusters = asyncio.run(_material_clusters_async(ctx, shape, float(distance), section))
         materials = {cluster.get("material") for cluster in clusters}
-        pc.logging.info(
-            "%s: %d cluster(s) of %d material(s), %g mm apart at most"
-            % (path, len(clusters), len(materials), float(distance))
-        )
+        if clusters:
+            pc.logging.info(
+                "%s: %d cluster(s) of %d material(s), %g mm apart at most"
+                % (path, len(clusters), len(materials), float(distance))
+            )
+        else:
+            # Asked for the materials and given none: said here, in the log,
+            # where every client hears it - the IDE shows a warning of the
+            # daemon's in front of the user - and in the words 'pc render
+            # --with-materials' says it in, rather than by each client.
+            pc.logging.warning("%s: %s" % (path, render_overlay.NO_MATERIALS))
     return {"object": path, "distance": float(distance), "section": section, "clusters": clusters}
 
 

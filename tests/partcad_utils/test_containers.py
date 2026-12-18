@@ -1032,3 +1032,39 @@ def test_a_reporter_that_fails_is_its_own_error_and_not_the_pulls(daemon, monkey
     with pytest.raises(BrokenPipeError, match="the reader went away"):
         containers.ensure_image(IMAGE, client=daemon, progress=broken)
     assert pulled == [IMAGE + "-amd64"]
+
+
+# --------------------------------------------------------------------------- #
+# A container handed the GPU                                                   #
+# --------------------------------------------------------------------------- #
+
+
+def test_a_container_handed_the_gpu_is_another_container_and_every_other_keeps_its_name():
+    assert containers.identity(spec(gpus=True)) != containers.identity(spec())
+    # The identity of one never handed a GPU is what it was before there was a
+    # way to ask for one: no running container is replaced by this.
+    assert "gpus" not in json.dumps({"described": containers.identity(spec())}) and containers.identity(
+        spec()
+    ) == containers.identity(spec(gpus=False))
+
+
+def test_a_container_handed_the_gpu_asks_the_daemon_for_every_gpu_and_every_driver_capability(daemon):
+    containers.acquire(spec(gpus=True), client=daemon, ping=ready)
+    created = daemon.created[0][1]
+    (request,) = created["device_requests"]
+    assert request["Count"] == -1 and request["Capabilities"] == [["gpu"]]
+    assert created["environment"]["NVIDIA_DRIVER_CAPABILITIES"] == containers.GPU_CAPABILITIES
+
+
+def test_a_container_not_handed_the_gpu_asks_for_none(daemon):
+    containers.acquire(spec(), client=daemon, ping=ready)
+    created = daemon.created[0][1]
+    assert created.get("device_requests") is None
+    assert "NVIDIA_DRIVER_CAPABILITIES" not in created["environment"]
+
+
+def test_a_spec_that_states_its_own_driver_capabilities_keeps_them(daemon):
+    containers.acquire(
+        spec(gpus=True, environment={"NVIDIA_DRIVER_CAPABILITIES": "compute"}), client=daemon, ping=ready
+    )
+    assert daemon.created[0][1]["environment"]["NVIDIA_DRIVER_CAPABILITIES"] == "compute"

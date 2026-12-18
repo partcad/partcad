@@ -257,6 +257,19 @@ def test_a_urdf_body_called_world_is_written_under_another_name_and_said_to_be()
     assert "'world' as 'world-2'" in said and "'a b' as 'a_b'" in said and "'cube'" not in said
 
 
+def test_a_name_written_as_its_exporter_chose_is_not_reported_as_refused():
+    """A URDF root link is named after its one part: URDF refused nothing, so nothing is said."""
+    transcoder = naming.Transcoder(export_urdf.URDF_NAMES)
+    assert transcoder.claim("subject", "body", "link", preferred="frame") == "frame"
+    assert transcoder.claim("a b", "body", "link", preferred="arm") == "arm"
+    assert transcoder.renamed() == []
+    # What was preferred and is refused all the same is: said as what it became.
+    assert transcoder.claim("other", "body", "link", preferred="world") == "world-2"
+    assert transcoder.renamed() == [("body", "other", "world-2")]
+    # The sidecar's mapping still says what each was written as.
+    assert transcoder.mapping()["body"] == {"subject": "frame", "a b": "arm", "other": "world-2"}
+
+
 def test_a_massless_link_yields_its_name_to_a_body_called_that():
     """A chain's massless link is '<joint>_link1', unless a body somebody named that has it."""
     import urdf_common

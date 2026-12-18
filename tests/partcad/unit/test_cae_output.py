@@ -930,6 +930,18 @@ def test_the_wrapper_carries_measurements_back(wrapper_export, tmp_path):
     assert cae.normalize_measurements(result["measurements"]) == {"peak_von_mises": 20.0, "reaction": 98}
 
 
+def test_the_wrapper_carries_the_units_of_an_implementation_s_own_measurements(wrapper_export, tmp_path):
+    """Without them a number of the implementation's own is shown with no unit beside it."""
+    script = _script(
+        tmp_path,
+        "def process(path, request):\n"
+        "    open(path, 'w').write('model')\n"
+        "    return {'success': True, 'measurements': {'heat_input': 5.0}, 'units': {'heat_input': 'W'}}\n",
+    )
+    result = wrapper_export.process(script, str(tmp_path / "out.glb"), {"analysis": "thermal"})
+    assert result["units"] == {"heat_input": "W"}
+
+
 def test_no_findings_is_a_pass_and_carries_nothing(wrapper_export, tmp_path):
     """An empty array does not travel: 'normalize_findings' answers [] anyway."""
     script = _script(tmp_path, "def process(path, request):\n    return {'success': True, 'findings': []}\n")
@@ -1497,6 +1509,7 @@ def _measured_run(part, monkeypatch, answers):
             "filepath": "model",
             "findings": answer.get("findings", []),
             "measurements": answer.get("measurements", {}),
+            "units": answer.get("units", {}),
         }
 
     monkeypatch.setattr(part, "_analysis_run_async", run_async)
@@ -1533,6 +1546,27 @@ def test_a_validation_is_judged_after_the_run_and_never_sent(scenarios, monkeypa
     }
     # Not a condition, not a parameter: the implementation is asked what it always was.
     assert "validation" not in str(asked)
+
+
+def test_a_run_answers_with_its_numbers_as_the_rows_a_client_shows(scenarios, monkeypatch):
+    """'Key: value unit', worked out from what was measured: the IDE draws these and '--json' prints them."""
+    part = _bracket(scenarios)
+    _measured_run(
+        part,
+        monkeypatch,
+        {
+            "finer": {
+                "measurements": {"peak_von_mises": 58.28, "reaction": 49, "elements": 5208},
+                "units": {"elements": ""},
+            }
+        },
+    )
+    result = asyncio.run(part.analyze_async(scenarios, cae.FEA, scenario="finer"))
+    assert [(row["label"], row.get("value"), row["unit"]) for row in result["results"]] == [
+        ("Peak von Mises stress", 58.28, "MPa"),
+        ("Reaction force", 49, "N"),
+        ("Elements", 5208, ""),
+    ]
 
 
 def test_a_scenario_that_states_no_validation_is_judged_as_it_always_was(scenarios, monkeypatch):

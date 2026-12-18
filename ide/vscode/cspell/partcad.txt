@@ -195,6 +195,7 @@ git
 globs
 gltf
 gm
+gpu
 gravity
 has
 hash
@@ -218,6 +219,7 @@ import
 imports
 in
 include
+index
 inertia
 infill
 inherits
@@ -504,6 +506,7 @@ up
 upper
 urdf
 url
+urls
 us
 usage
 usd

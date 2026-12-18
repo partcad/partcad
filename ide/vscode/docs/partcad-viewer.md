@@ -123,7 +123,10 @@ per show, with the section the view is cut to, so that a cut object is called ou
 cluster comes back with the point of it nearest the middle of it, in the frame of the whole tree, and the paths of
 the nodes it is of; its callout hangs from the show's root and shows while the tree draws any of those nodes. An
 answer to a box ticked while the show is still loading is held until its geometry is on the stage (`held.ts`). The
-2D tab's picture finds its own clusters, of what its filter keeps.
+2D tab's picture finds its own clusters, of what its filter keeps. An object nothing of which states what it is made
+of is not the pane's to say: the daemon says it, as a WARNING, in the words `pc render --with-materials` says it in
+(`render_overlay.NO_MATERIALS`), and the panel shows it as it shows every warning of the daemon's - the card in the
+middle of the panel, or a notification while the panel is off screen.
 
 **Comments** is the sixth box, and the 3D view's alone (`RENDER_LABEL_BOXES` leaves it off the 2D tab, whose picture
 is a file nobody clicks into). A package and every object it declares may carry `comments:` — threads of comments,
@@ -534,7 +537,8 @@ the protocol has no authentication.
 | `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
 | `src/webview/analysis.ts` | The Analysis tabs (FEA, with its Static, Dynamic and Thermal groups, and CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
 | `src/webview/packagePicker.ts` | The package field "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
-| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: the result model, whole, cut or clipped, and the findings |
+| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: what it worked out, the result model, whole, cut or clipped, and the findings |
+| `src/webview/caeResults.ts` | The band above an analysis result: *Key: value unit* per number the run worked out |
 | `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section: solid from the volume `cae_support` keeps inside it, or hollow from any glTF or STL |
 | `src/partcad/builtin/render/result_prepare.py` | Where that cut is made: the drawing process, handed the path of the copy the daemon holds |
 | `src/webview/scenarioList.ts` | The list of declared entries the Simulation and Analysis tabs share: rows, verdict marks, the keyboard |
@@ -981,6 +985,14 @@ Three things about the selected scenario are worth knowing:
   double-click to reset). Anything else is named, along with what could have been drawn, and the path the
   model was written to (`<part>.<analysis>.<scenario>.<extension>`). The model arrives as bytes rather than as
   that path: a webview has no file system in reach, and the daemon may not even be on this machine.
+* **What the run worked out is a band above the model, for as long as the model is on screen** (`caeResults.ts`):
+  *Key: value unit* per number - *Peak von Mises stress: 58.28 MPa*, *Temperature: 21 – 85.31 °C*, *Natural
+  frequencies: 813.3, 1650 Hz* - with what each one is as its tooltip. The rows are data from PartCAD
+  (`results`, `partcad.cae.results`): the label, a value, a range or a list, and a unit, from the
+  `measurements` the implementation reported - not the sentence it wrote for the log, which PartCAD logs as
+  `INFO` and this tab does not show. A number is said to four significant figures, as a power of ten
+  (`1.551×10⁻⁶ m³/s`) outside a thousandth to a million; a daemon older than the rows sends its measurements
+  alone, which are shown by name, without a unit. No band when nothing was measured.
 * **The findings are the bottom fifth of the pane, and only when there are any.** An analysis that found
   nothing is a pass, and a pass gives the model the whole pane. This is also what `pc qual test` checks: its `fea`,
   `dynamic`, `thermal` and `cfd` tests fail a part whose analysis produced any finding.

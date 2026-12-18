@@ -6,7 +6,7 @@
 [![Discord](https://img.shields.io/discord/1308854595987968051?logo=discord&logoColor=white&label=Discord&labelColor=353c43&color=31c151)](https://discord.gg/h5qhbHtygj)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/partcad/partcad/blob/main/LICENSE.txt)
 
-**[PartCAD] is the programming language for manufacturable things.**
+**[PartCAD] is a free engineering harness for AI and a unified command center for humans to drive their entire engineering toolchain, at any stage of the product lifecycle.**
 
 A package is a Git repository with a `partcad.yaml` that declares parts (CAD scripts or files), assemblies,
 materials and requirements. PartCAD renders, tests, simulates, analyses and documents them, and produces the

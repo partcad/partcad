@@ -11,8 +11,12 @@
 // The pane is the part's scenarios down the left and, on the right, the field
 // naming which solver runs the selected one over two bands: that much is
 // 'analysis.ts', which lists and runs the scenarios and hands each answer here.
-// This file is the two bands, top to bottom:
+// This file is the three bands, top to bottom:
 //
+//   * what the run worked out, as 'Key: value unit' - the peak stress, the
+//     natural frequencies, the temperature from coldest to hottest
+//     ('caeResults.ts') - for as long as its model is on screen, and only when
+//     it measured something;
 //   * the model. Which of the two viewers draws it is decided by the file
 //     extension, because *which format* is the implementation's choice and not
 //     PartCAD's: a 3D field is turned and zoomed with an orbit camera, a 2D plot
@@ -53,6 +57,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { CaeResultView } from './analysis';
+import { drawResults, rowsOf } from './caeResults';
 import { DEFAULT_COLOR } from './appearance';
 import {
     SceneFrame,
@@ -846,8 +851,8 @@ function dispose(object: THREE.Object3D): void {
 }
 
 /**
- * What one analysis tab shows of the scenario selected in it: the model band and
- * the findings band.
+ * What one analysis tab shows of the scenario selected in it: the results band,
+ * the model band and the findings band.
  *
  * Built into the host 'analysis.ts' gives it - under the implementation field,
  * beside the list of scenarios - and owned for the life of the panel, as that
@@ -855,6 +860,7 @@ function dispose(object: THREE.Object3D): void {
  * what it is handed, and ends whatever it drew before.
  */
 export class CaeResult implements CaeResultView {
+    private readonly results = el('div', 'cae-results');
     private readonly model = el('div', 'cae-model');
     private readonly findings = el('div', 'cae-findings');
     private imageView: ImageView | undefined;
@@ -876,6 +882,7 @@ export class CaeResult implements CaeResultView {
     public onViewChange: (() => void) | undefined;
 
     constructor(host: HTMLElement) {
+        host.appendChild(this.results);
         host.appendChild(this.model);
         host.appendChild(this.findings);
         this.setBusy(working('Waiting for PartCAD…'));
@@ -883,6 +890,7 @@ export class CaeResult implements CaeResultView {
 
     /** The pane while the solver is running, which is not a quick thing. */
     public setBusy(text: Waiting): void {
+        drawResults(this.results, []);
         this.showFindings([]);
         this.clearModel();
         this.model.appendChild(waitingLine(text));
@@ -890,12 +898,16 @@ export class CaeResult implements CaeResultView {
 
     /** A refusal, which for these tabs is usually the answer itself. */
     public showError(message: string): void {
+        drawResults(this.results, []);
         this.showFindings([]);
         this.clearModel();
         this.model.appendChild(el('p', 'error', message));
     }
 
     public render(data: CaeData): void {
+        // What it worked out, above the model it explains: the numbers as data,
+        // whatever the implementation logged about them.
+        drawResults(this.results, rowsOf(data));
         this.showFindings(data.findings ?? []);
         const shown = this.clearModel();
 
@@ -1056,11 +1068,11 @@ export class CaeResult implements CaeResultView {
     private showFindings(findings: CaeFinding[]): void {
         empty(this.findings);
         this.findings.hidden = findings.length === 0;
-        this.model.style.height = findings.length === 0 ? '100%' : `calc(100% - ${FINDINGS_SHARE})`;
         if (findings.length === 0) {
             return;
         }
-        this.findings.style.height = FINDINGS_SHARE;
+        // The model takes what the results above it and this leave (see '.cae-body').
+        this.findings.style.flex = `0 0 ${FINDINGS_SHARE}`;
 
         const heading = el(
             'div',

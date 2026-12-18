@@ -1,6 +1,6 @@
 FROM mcr.microsoft.com/devcontainers/base:bookworm
 
-ARG IMAGE_VERSION=0.10.100
+ARG IMAGE_VERSION=0.10.107
 
 # https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#labelling-container-images
 # https://github.com/opencontainers/image-spec/blob/main/annotations.md
@@ -11,7 +11,9 @@ LABEL org.opencontainers.image.licenses "Apache 2.0"
 LABEL org.opencontainers.image.documentation "https://partcad.readthedocs.io"
 
 # Set environment variables here (before any RUN commands) to keep them cached.
-ENV DISPLAY=127.0.0.1:0
+# DISPLAY is not one of them: devcontainer.json passes the host's on, with its
+# X sockets. A display baked in here was one nothing served, and `pc ide open`
+# sent every containerised application to it.
 # TODO: Find a way to use ARG $USER_ID
 # https://code.visualstudio.com/remote/advancedcontainers/add-nonroot-user#_creating-a-nonroot-user
 ENV XDG_RUNTIME_DIR=/run/user/1000

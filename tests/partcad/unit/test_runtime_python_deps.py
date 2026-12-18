@@ -18,6 +18,7 @@ import pytest
 from packaging.requirements import Requirement
 
 import partcad as pc
+from partcad import runtime as pc_runtime
 from partcad import sandbox_versions
 from partcad.runtime_python import (
     BASE_SITE_DIRS_COMMAND,
@@ -316,6 +317,124 @@ def test_runs_adding_the_same_packages_share_a_layer(tmp_path):
 
     assert part["path"] == export["path"]
     assert other["path"] != part["path"]
+
+
+NVIDIA = "https://pypi.nvidia.com"
+
+
+def test_a_layer_resolved_against_another_index_is_another_layer(tmp_path):
+    """The same requirements from PyPI alone and from PyPI and NVIDIA's index are not one environment."""
+    runtime = _provisioned_runtime(tmp_path)
+    plain = PythonRuntime.get_session(runtime, "simulation:plain")
+    nvidia = PythonRuntime.get_session(runtime, "simulation:isaac")
+    PythonRuntime.use_index_urls(runtime, nvidia, [NVIDIA])
+
+    _ask(runtime, plain, "isaacsim==6.2.0.0")
+    _ask(runtime, nvidia, "isaacsim==6.2.0.0")
+
+    assert plain["path"] != nvidia["path"]
+    # And the layer of PyPI alone is named as it always was.
+    unnamed = PythonRuntime.get_session(runtime, "simulation:other")
+    _ask(runtime, unnamed, "isaacsim==6.2.0.0")
+    assert unnamed["path"] == plain["path"]
+
+
+def test_an_index_named_after_the_requirements_still_names_the_layer(tmp_path):
+    runtime = _provisioned_runtime(tmp_path)
+    first = PythonRuntime.get_session(runtime, "simulation:one")
+    second = PythonRuntime.get_session(runtime, "simulation:two")
+    PythonRuntime.use_index_urls(runtime, first, [NVIDIA])
+    _ask(runtime, first, "isaacsim==6.2.0.0")
+    _ask(runtime, second, "isaacsim==6.2.0.0")
+    PythonRuntime.use_index_urls(runtime, second, [NVIDIA, NVIDIA])
+    assert second["index_urls"] == [NVIDIA]
+    assert first["path"] == second["path"]
+
+
+def test_pip_searches_an_index_besides_pypi_never_instead_of_it(tmp_path):
+    runtime = _bare_runtime(tmp_path)
+    runtime.pip_flags, runtime.pip_install_flags = [], []
+    command = PythonRuntime.pip_install_command(runtime, "isaacsim==6.2.0.0", False, [NVIDIA])
+    assert command[command.index("--extra-index-url") + 1] == NVIDIA
+    assert "--index-url" not in command and command[-1] == "isaacsim==6.2.0.0"
+    assert "--extra-index-url" not in PythonRuntime.pip_install_command(runtime, "isaacsim==6.2.0.0", False)
+
+
+# An index that signs in in its URL: a token in its userinfo, another in its query.
+SIGNED_INDEX = "https://reader:s3cret@index.example/simple?token=t0k3n"
+SIGNED_INDEX_SHOWN = "https://...@index.example/simple?..."
+
+
+def test_a_logged_command_carries_no_credentials_of_an_index():
+    command = ["python", "-m", "pip", "install", "--extra-index-url", SIGNED_INDEX, "--index-url=" + SIGNED_INDEX, "x"]
+    shown = pc_runtime.loggable_command(command)
+    assert shown == [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "--extra-index-url",
+        SIGNED_INDEX_SHOWN,
+        "--index-url=" + SIGNED_INDEX_SHOWN,
+        "x",
+    ]
+    # The process is still handed it whole: pip needs what it signs in with.
+    assert command[5] == SIGNED_INDEX
+    # Saying it twice says it once, and nothing that is not an index is touched.
+    assert pc_runtime.loggable_command(shown) == shown
+    assert pc_runtime.loggable_command(["python", "-c", "pass", SIGNED_INDEX]) == ["python", "-c", "pass", SIGNED_INDEX]
+
+
+def test_a_command_run_with_an_index_is_logged_without_its_credentials(tmp_path, monkeypatch, caplog):
+    """As it starts, as it answers, as it writes to stderr, and as it dies."""
+    runtime = _bare_runtime(tmp_path)
+    runtime.endpoint = None
+    runtime.python_flags = []
+    monkeypatch.setattr(PythonRuntime, "get_venv_python_path", lambda self, session=None, path=None: sys.executable)
+    script = "import sys; print('answered'); sys.stderr.write('said so')"
+    with caplog.at_level("DEBUG", logger="partcad"):
+        exitcode, _, _ = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
+        # A death of native code is logged as a warning, which leaves no error behind for the next test.
+        pc_runtime.log_failure_output(["-m", "pip", "--extra-index-url", SIGNED_INDEX], "died", -signal.SIGABRT)
+    assert exitcode == 0
+    # Each of the four said, in 'process_crash's words for the last two.
+    assert "Running:" in caplog.text and "Output of" in caplog.text
+    assert "wrote to its standard error: said so" in caplog.text
+    assert "failed: died" in caplog.text
+    assert "s3cret" not in caplog.text and "t0k3n" not in caplog.text
+    assert SIGNED_INDEX_SHOWN in caplog.text
+
+
+def test_the_remote_sandbox_says_which_indexes_it_cannot_search_without_their_credentials(caplog):
+    from partcad.runtime_python_remote import RemotePythonRuntime
+
+    remote = RemotePythonRuntime.__new__(RemotePythonRuntime)
+    with caplog.at_level("WARNING", logger="partcad"):
+        RemotePythonRuntime.use_index_urls(remote, {}, [SIGNED_INDEX])
+    assert SIGNED_INDEX_SHOWN in caplog.text and "s3cret" not in caplog.text
+
+
+def test_a_layer_installs_what_it_adds_from_the_indexes_its_session_names(tmp_path, monkeypatch):
+    runtime = _provisioned_runtime(tmp_path)
+    session = PythonRuntime.get_session(runtime, "simulation:isaac")
+    PythonRuntime.use_index_urls(runtime, session, [NVIDIA])
+    _ask(runtime, session, "isaacsim==6.2.0.0")
+    installed = []
+    monkeypatch.setattr(
+        type(runtime),
+        "ensure_onced_locked",
+        lambda self, requirement, session=None, path=None, force=False, index_urls=(): installed.append(
+            (requirement, path, tuple(index_urls))
+        ),
+        raising=False,
+    )
+    monkeypatch.setattr(type(runtime), "run_onced_locked", lambda *a, **k: (0, "", ""), raising=False)
+    os.makedirs(session["path"], exist_ok=True)
+    from partcad.runtime_python import LAYER_GUARD, get_guard_path
+
+    pathlib.Path(get_guard_path(session["path"], LAYER_GUARD)).touch()
+    PythonRuntime.provision_layer_onced_locked(runtime, session)
+    assert installed == [("isaacsim==6.2.0.0", session["path"], (NVIDIA,))]
 
 
 def test_a_session_never_installs_into_the_base(tmp_path, monkeypatch):

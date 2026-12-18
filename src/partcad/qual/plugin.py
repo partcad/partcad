@@ -383,8 +383,11 @@ class PluginQualification(Qualification):
         # Not held down to the CAD ceiling: the subject arrives as a file and
         # nothing in 'wrapper_qual' imports OCP. A check that writes geometry
         # brings its own kernel, in what it declares.
-        runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image, cad=False)
+        runtime = ctx.get_python_runtime(
+            version=impl.python_version(), image=impl.docker_image, cad=False, **output.gpu_argument(impl)
+        )
         session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
+        output.use_index_urls(runtime, session, impl.python_index_urls)
         await runtime.prepare_for_package(impl.project, session=session)
         for dep in impl.python_requirements:
             await runtime.ensure_async(dep, session=session)

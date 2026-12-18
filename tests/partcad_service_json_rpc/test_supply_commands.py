@@ -298,6 +298,11 @@ def test_quote_asks_the_provider_it_is_given_and_lists_what_came_back(monkeypatc
                 {"//:spacer": _Item("//:spacer", 2, via="//:spacer-pack")},
             ),
             "//:closed": _Quote(None, {}),
+            # A supplier that publishes no prices, and says what to ask for.
+            "//:maker": _Quote(
+                {"price": None, "cartId": "AKR135G=2", "currency": "EUR", "message": "Ask the maker for 2 x AKR135G."},
+                {"//:bracket": _Item("//:bracket", 2)},
+            ),
             "": _Quote(None, {"//:plate": _Item("//:plate", 1)}),
         }
 
@@ -311,10 +316,12 @@ def test_quote_asks_the_provider_it_is_given_and_lists_what_came_back(monkeypatc
 
     assert asked == ["//:shop"]
     assert answer["leftOut"] == [{"name": "//:spacer", "count": 2}]
-    assert set(answer["quotes"]) == {"//:shop", "//:closed", ""}
+    assert set(answer["quotes"]) == {"//:shop", "//:closed", "//:maker", ""}
     text = caplog.text
     assert "The following quotes are received:" in text
     assert "//:shop: C-1:" in text
+    assert "//:maker: AKR135G=2: no price" in text
+    assert "Ask the maker for 2 x AKR135G." in text
     assert "//:spacer#2 (as //:spacer-pack: acme S-1)" in text
     assert "//:closed: No quote received" in text
     assert "No provider found:" in text

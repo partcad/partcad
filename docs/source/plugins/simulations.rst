@@ -97,6 +97,8 @@ and the parameters it is handed:
       formatOptions: <(optional) export parameters for that conversion>
       pythonVersion: <(optional) the sandbox interpreter>
       pythonRequirements: <(optional) what that sandbox needs installed>
+      pythonIndexUrls: <(optional) package indexes searched besides PyPI for them, https only>
+      gpu: <(optional) true for an engine that needs an NVIDIA GPU>
       parameters: <(optional) the long form of its parameters: a type, bounds, allowed values, a description each>
       <anything else>: <a parameter handed to the script, with its default>
 
@@ -114,11 +116,37 @@ and a package that re-tunes that export for its own scenes still wins.
 ``formatOptions:`` is how the plugin asks for the export -- a physics run wants
 every body free to move, the opposite of what a scene means on its own.
 
+An engine that reads URDF needs no exporter of its own: ``format: urdf`` is
+PartCAD's built-in one, and ``formatOptions: {names_file: true}`` has it write
+``<file>.names.json`` beside the URDF -- which URDF name each PartCAD body and
+joint became, each joint's map back to PartCAD's units, and, since a URDF
+states no starting position, the value each joint starts at (``initial``) and
+where each body starts (``pose``). The MJCF and SDFormat plugins' exporters
+write the same file; PartCAD's ``naming`` and ``kinematics`` read it.
+
+An engine that needs an NVIDIA GPU says ``gpu: true``. It runs where it can
+reach one: in a container of the image it names, handed the GPU through the
+NVIDIA Container Toolkit, and otherwise -- no toolkit, no image of its own
+(PartCAD's carries no graphics stack), a container on another machine -- in
+the next best sandbox on the host. A ``docker`` sandbox somebody chose
+(``pythonSandbox``, ``useDocker``) is kept instead: the plugin runs in it, handed
+the GPU where it can be and otherwise without one, and PartCAD warns why. On a
+machine with no NVIDIA GPU its check is skipped rather than failed, as one that
+names an image is on a machine with no container runtime. A requirement only its
+publisher's index serves is found through ``pythonIndexUrls``
+(``https://pypi.nvidia.com`` for Isaac Sim's), searched besides PyPI and never
+instead of it.
+
 The script runs in a PartCAD sandbox with two globals. ``request`` holds the
 plugin's declared parameters, overridden by the ``params:`` of the declaration
 being run, and then ``scene_file`` (the absolute path of the exported scene),
 ``scene_format``, ``scene_name``, ``subject`` (the full path of the object being
-simulated), ``subject_kind`` and ``simulation`` (the declaration's name).
+simulated), ``subject_kind`` and ``simulation`` (the declaration's name)
+-- and, for a scene that states one, ``world``: its ``gravity`` in m/s^2 and the
+``medium`` it is filled with, a material with its ``density`` and
+``viscosity``. A scene format that writes the world down (MJCF, SDFormat) has it
+in the file too; one that cannot (URDF) has it only here. A ``gravity`` among
+the parameters is the declaration's own, and wins over the scene's.
 ``path`` is a directory the run may write anything into -- a trajectory, a log
 -- which is kept and cached with the result: the run's *record*, which
 ``request`` names under ``record`` too. What the plugin wants an export to hand

@@ -144,6 +144,10 @@ PORT_NAMES_KEY = "port_names"
 INTERFACE_NAMES_KEY = "interface_names"
 MATERIALS_KEY = "materials"
 
+# What a picture asked for its materials says when nothing drawn has one: a copy of
+# 'partcad.render_overlay.NO_MATERIALS', which 'test_render_callouts.py' holds it to.
+NO_MATERIALS = "Nothing drawn here states what it is made of: give a part a material to see where each one is"
+
 # The colour an annotation is drawn in, dashed.
 ANNOTATIONS_COLOR = (192, 64, 64)
 
@@ -1408,8 +1412,11 @@ def draw(path, request, writer):
                 counted = {}
                 overlays = _overlay_edges(request, max_dimension, right, upward, keep_out, counted)
                 if request.get(MATERIALS_KEY) and not counted.get("materials"):
-                    # A picture with no material on it cannot say why.
-                    warnings.append("Nothing drawn here states what it is made of: no material to call out")
+                    # A picture with no material on it cannot say why. The words
+                    # are 'partcad.render_overlay.NO_MATERIALS', which the 3D
+                    # view's "Materials" says too: copied, since the sandbox
+                    # cannot import PartCAD, and held to it by a test.
+                    warnings.append(NO_MATERIALS)
                 shapes = {"Interfaces": _interface_shapes(request)}
                 for layer, color, layer_edges in overlays:
                     layer_shapes = layer_edges + shapes.get(layer, [])

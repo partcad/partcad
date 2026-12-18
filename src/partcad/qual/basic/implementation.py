@@ -68,6 +68,14 @@ class ImplementationTest(BasicQualification):
         image = impl.docker_image or (container or {}).get("image")
         return bool(image), image
 
+    @staticmethod
+    def _needs_a_gpu(impl) -> bool:
+        """Whether the implementation says it needs an NVIDIA GPU ('gpu: true', see 'output.Implementation.gpu')."""
+        try:
+            return bool(impl is not None and impl.gpu)
+        except Exception:
+            return False
+
     def _verdict(self, ctx, shape, impl, report: str) -> bool:
         """What an implementation that produced no answer costs: a failure, or a skip.
 
@@ -77,8 +85,14 @@ class ImplementationTest(BasicQualification):
         simulator, a crash -- the object has no answer, and a check that passed
         anyway would make `fea:` or `qual: sim:` decoration.
 
-        **There is one excuse**, and it is the case where the implementation was
-        never given the environment it says it needs. An implementation that
+        **There are two excuses**, and both are the case where the implementation
+        was never given the environment it says it needs. The first is a GPU:
+        an implementation that declares 'gpu: true' (a simulator that solves or
+        renders on one, as Isaac Sim does) on a machine with no NVIDIA GPU at
+        all was asked nowhere it could answer -- and only there: a machine with
+        a GPU is a machine it was supposed to work on, so a driver too old, a
+        GPU with too little memory or a container that could not be handed one
+        is a failure somebody can fix. The second is a container. An implementation that
         names a `container:` or a `dockerImage` is stating that a container is
         how what pip cannot install arrives -- a solver, a mesher, the shared
         libraries under them. On a machine with no container runtime that
@@ -119,6 +133,17 @@ class ImplementationTest(BasicQualification):
         said, and which platform it did not work on. A skip that said less than
         a failure would be a way of not finding out.
         """
+        if self._needs_a_gpu(impl):
+            has_one, why = pc_runtime.gpu_available()
+            if not has_one:
+                return self.skipped(
+                    shape,
+                    "%s\n\t%s",
+                    report,
+                    "This implementation needs an NVIDIA GPU ('gpu: true'), and this machine has none: %s. Run it"
+                    " on a machine that has one to have it answer here." % why,
+                )
+
         declares_one, image = self._declared_image(impl)
         if not declares_one or self._a_container_was_available(ctx):
             return self.failed(shape, "%s", report)

@@ -509,6 +509,10 @@ def process(script, path, request):
     # nothing worth reporting arrived at -- and is logged as INFO where
     # 'warnings' is logged as WARNING (see 'output.report_messages').
     #
+    # 'units' is a 'cae:' implementation's, beside 'measurements': the unit of
+    # each measurement of its own, which PartCAD shows beside the number (see
+    # 'partcad.cae.UNITS_KEY').
+    #
     # 'video', 'glb', 'drawn' and 'run_error' are a record's render's
     # ('render_run.py'): what a video or a 3D video of a run came to - how many
     # frames, how long - where the sheet put each thing it says, and how the run
@@ -529,6 +533,7 @@ def process(script, path, request):
         "unsupported",
         "findings",
         "measurements",
+        "units",
         "stats",
         "viewport",
         "product",

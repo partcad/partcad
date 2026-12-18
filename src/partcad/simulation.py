@@ -1169,6 +1169,7 @@ async def run_async(
                         kind,
                         snapshot=snapshot,
                         video=video,
+                        world=world,
                         # Only when there are any: a run with none is asked as it always was.
                         **({"impl_params": run_params} if run_params else {}),
                         **({"feed": feed_run} if feed_run is not None else {}),
@@ -1915,10 +1916,17 @@ async def _plugin_runtime_async(ctx, impl):
     #
     # Not held down to the CAD ceiling: the scene goes in as a file and JSON
     # comes out, so the wrapper never imports OCP (see 'wrapper_simulate').
-    runtime = ctx.get_python_runtime(version=impl.python_version(), image=impl.docker_image, cad=False)
+    #
+    # A plugin that needs a GPU ('gpu: true') runs where it can reach one (see
+    # 'Context.get_python_runtime').
+    runtime = ctx.get_python_runtime(
+        version=impl.python_version(), image=impl.docker_image, cad=False, **output.gpu_argument(impl)
+    )
     # In a layer over the sandbox's own environment, as an output
-    # implementation's are (see 'Shape._run_implementation_locked').
+    # implementation's are (see 'Shape._run_implementation_locked'), resolved
+    # against the indexes the plugin names besides PyPI.
     session = runtime.get_session("%s:%s" % (impl.section, impl.format_name))
+    output.use_index_urls(runtime, session, impl.python_index_urls)
     await runtime.prepare_for_package(impl.project, session=session)
     # One at a time rather than with asyncio.gather(), for the reason
     # 'Shape._run_implementation_locked' installs them that way: the order a
@@ -1928,30 +1936,39 @@ async def _plugin_runtime_async(ctx, impl):
     return runtime, session
 
 
-async def _run_plugin_async(
-    ctx,
+def plugin_request(
     impl,
-    directory: str,
-    scene_file: str,
     declaration,
+    scene_file: str,
     subject: str,
     kind: str,
+    budget: float,
     snapshot=None,
     video=None,
+    world=None,
     impl_params=None,
     feed: typing.Optional[pc_feeds.Run] = None,
 ) -> dict:
-    """Start the plugin in its sandbox and return the JSON it produced.
+    """What a simulation plugin is handed as 'request' (see 'wrapper_simulate').
 
-    Never waits longer than the run's budget (see 'run_budget') and a grace
-    period beside it, and never returns anything but an answer: a run that did
-    not finish raises 'SimulationTimeout', a plugin that ended without an answer
-    'SimulationCrash'.
+    The plugin's own parameters, then the declaration's 'params' over them,
+    then one run's '--impl-param' over both, then what this run is: the scene
+    file and what it is of, the budget, and -- only where there is one to ask
+    for -- the pictures, the video, the scene's world and the feed to write.
+
+    'world' is the scene's, as 'Shape.world_facts()' resolved it: the gravity
+    it states, in m/s^2, and the fluid it is filled with, as the material it
+    names with that material's density and viscosity (see 'scene_world.facts').
+    It is what an exporter that asked for 'properties' is handed as well, so a
+    plugin whose scene format writes the world down -- MJCF, SDFormat -- finds
+    it in the file, and one whose format cannot -- URDF has no gravity and no
+    fluid -- finds it here rather than running every scene under its engine's
+    own Earth in a vacuum. Left out for a scene that states neither, which is
+    what a run of it has always been handed. A 'gravity' in the declaration's
+    'params' is beside it rather than folded in: which of the two wins is the
+    plugin's to apply, and every plugin applies it the same way -- the
+    declaration's over the scene's.
     """
-    script = await output.materialize_script(ctx, impl)
-    plugin_name = "%s:%s" % (impl.project.name, impl.format_name) if impl.project is not None else impl.format_name
-    budget, budget_source = run_budget(ctx, impl, declaration)
-
     request = dict(impl.parameters)
     request.update(declaration.params)
     # One run's '--impl-param' over both: the more specific answer.
@@ -1975,9 +1992,42 @@ async def _run_plugin_async(
     if video:
         # The video to record of the whole run; see 'video_request'.
         request["video"] = video
+    if world:
+        request[output.WORLD_KEY] = world
     if feed is not None:
         # The feed to write, into the spool PartCAD takes it out of as it runs.
         request.update(feed.request())
+    return request
+
+
+async def _run_plugin_async(
+    ctx,
+    impl,
+    directory: str,
+    scene_file: str,
+    declaration,
+    subject: str,
+    kind: str,
+    snapshot=None,
+    video=None,
+    world=None,
+    impl_params=None,
+    feed: typing.Optional[pc_feeds.Run] = None,
+) -> dict:
+    """Start the plugin in its sandbox and return the JSON it produced.
+
+    Never waits longer than the run's budget (see 'run_budget') and a grace
+    period beside it, and never returns anything but an answer: a run that did
+    not finish raises 'SimulationTimeout', a plugin that ended without an answer
+    'SimulationCrash'. What the plugin is handed is 'plugin_request()'.
+    """
+    script = await output.materialize_script(ctx, impl)
+    plugin_name = "%s:%s" % (impl.project.name, impl.format_name) if impl.project is not None else impl.format_name
+    budget, budget_source = run_budget(ctx, impl, declaration)
+
+    request = plugin_request(
+        impl, declaration, scene_file, subject, kind, budget, snapshot, video, world, impl_params, feed
+    )
 
     runtime, session = await _plugin_runtime_async(ctx, impl)
 

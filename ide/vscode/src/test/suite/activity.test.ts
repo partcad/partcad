@@ -230,6 +230,19 @@ suite('What PartCAD is doing: the notifications, while the Digital Thread is off
         );
     });
 
+    test('a notification is plain text: a message is said without its ANSI codes', () => {
+        const clock = new HandClock();
+        const activity = new Activity(clock);
+        activity.error('\x1b[1;31mdiverged\x1b[0m after 12 steps', {
+            title: '\x1b[1mElmer\x1b[22m failed',
+            details: ['\x1b[2mstep 3\x1b[0m'],
+        });
+        assert.deepStrictEqual(
+            noticeLines(activity.snapshot(), clock.now()).map((line) => line.text),
+            ['Error: Elmer failed: diverged after 12 steps (step 3)'],
+        );
+    });
+
     test('partcad.showNotifications says how much is notified: work only with "always"', () => {
         const clock = new HandClock();
         const activity = new Activity(clock);

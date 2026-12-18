@@ -80,6 +80,16 @@ of several hang off it by ``floating`` joints.
     'maxVelocity' where it states them, and the declaration's 'effort' and
     'velocity' (see partcad.yaml) where it does not.
 
+**The sidecar.** With ``names_file`` -- what a simulation that reads URDF asks
+for in its 'formatOptions', as the engine plugins writing MJCF and SDFormat do
+-- the export also writes '<file>.names.json' beside the URDF ('naming'): which
+URDF name each PartCAD body and joint became, each body's parts, and each URDF
+joint's joint map ('kinematics.joint_map()'), so that a run reports under
+PartCAD's names and in PartCAD's terms. A URDF keeps PartCAD's zero, so it adds
+what the file cannot say and a run needs: the value every joint starts at, and
+where every body starts and sits in its link (see 'sidecar'). The starting
+values are then carried, not lost, and are not reported as lost.
+
 Units convert at the boundary and nowhere else: PartCAD's millimetres and
 degrees to URDF's metres and radians (``<dynamics>`` is per radian or per metre
 in SI already, as PartCAD states it). Meshes are written in millimetres and
@@ -172,6 +182,13 @@ COMPOSITES = (COMPOSITES_REFUSE, COMPOSITES_MASSLESS)
 # The options this exporter had and does not: what a link of a mass nobody
 # measured weighed. Reported where a package still passes one.
 RETIRED_OPTIONS = ("dummyMass", "dummyInertia")
+
+# What the sidecar calls this format ('naming.write_sidecar'), and what joins a
+# joint's name to one of its parameters where the joint is written as several
+# URDF joints and each is reported on its own -- MJCF's spelling of the same
+# ('<joint>.<parameter>'), so one validation reads either.
+SIDECAR_FORMAT = "urdf"
+FREEDOM_SEPARATOR = "."
 
 # How far away a bound URDF cannot leave open is written, in PartCAD's units
 # (degrees, millimetres). URDF's 'lower' and 'upper' default to nought and are
@@ -440,6 +457,10 @@ class Planner:
             "effort": options.get("effort", DEFAULT_EFFORT),
             "velocity": options.get("velocity", DEFAULT_VELOCITY),
             "composites": composites,
+            # Whether the sidecar is written beside the file (see 'sidecar'):
+            # a simulation's export, whose run starts every joint where the
+            # sidecar says, so no start is lost and none is reported lost.
+            "names_file": bool(options.get("names_file")),
         }
         # Links and joints are two namespaces, as urdfdom checks them, and
         # "<parent>_to_<child>" collides on its own: "a" -> "b_to_c" and
@@ -456,6 +477,10 @@ class Planner:
         self._link_of = {}
         self._written = {}
         self._mimics = []
+        # The name a run reports each URDF joint written for a PartCAD joint
+        # under -> its sidecar entry: where it is, which PartCAD joint it is a
+        # freedom of, its joint map and the values it starts at (see 'sidecar').
+        self.reported = {}
         # What is reported once, grouped, at the end; and what is refused.
         self._started = []
         self._defaults = []
@@ -510,6 +535,44 @@ class Planner:
             self.warnings.append(renamed)
         return self
 
+    def sidecar_bodies(self) -> dict:
+        """The sidecar's 'bodies': each PartCAD body's link, its parts, where it starts, and its frame in its link.
+
+        Beside the 'path' and 'parts' every exporter's sidecar says (see
+        'naming'), a URDF's says two things a run needs and the file cannot:
+
+          pose   the body's frame in the world where the assembly shows it,
+                 '[[w, x, y, z], [x, y, z]]' in millimetres -- where a free body
+                 starts, which the file holds a floating joint's child at its
+                 zero away from
+          frame  the body's frame in its link's, in the same terms: where to
+                 read the body's pose off the link's, and to put the link to
+                 start the body at 'pose'. The identity but for a free root
+                 that is the URDF's root link, whose frame is the tree's own
+                 origin, and a body whose link is its joint's moving frame.
+          displacement
+                 what the body displaces, as 'mass_properties.displacement_of()'
+                 has it -- 'volume' in mm^3 and 'centerOfVolume' in mm, in the
+                 body's frame -- where PartCAD knows it: what a fluid's lift on
+                 the body is worked out from, and where it acts. MJCF and
+                 SDFormat write it into the model; a URDF has nowhere to.
+        """
+        found = {}
+        for link in self.links:
+            body = link.body
+            if body is None or body.name is None:
+                continue
+            entry = {
+                "path": [link.name],
+                "parts": kinematics.parts_entry(body),
+                "pose": [list(body.world[0]), list(body.world[1])],
+                "frame": [list(part) for part in kinematics.inverse(link.frame)],
+            }
+            if body.displacement:
+                entry["displacement"] = {key: value for key, value in body.displacement.items()}
+            found[body.name] = entry
+        return found
+
     def link_label(self, body) -> str:
         if body.is_root and body.kind == kinematics.ASSEMBLY:
             return sole_child_label(body) or body.name
@@ -544,6 +607,7 @@ class Planner:
             plan = self.single(joint.name, joint, freedom, parent.name, name, kinematics.compose(undo, joint.origin))
             self.joint_record(plan, joint, freedom)
             self._written[joint.name] = [(plan.name, freedom.kind)]
+            self.report(joint.name, plan.name, joint, kinematics.joint_map(joint, start=False), [freedom.value])
             return
 
         if kind in (kinematics.PLANAR, kinematics.FLOATING):
@@ -581,9 +645,32 @@ class Planner:
                     % (kind, joint.name, kind)
                 )
             self._written[joint.name] = [(plan.name, None)]
+            if kind == kinematics.PLANAR:
+                # One URDF joint of three coordinates, PartCAD's three freedoms
+                # in their own order, each from PartCAD's zero.
+                mapped = kinematics.joint_map(joint, start=False)
+                self.report(joint.name, plan.name, joint, mapped, [freedom.value for freedom in joint.freedoms])
+            else:
+                # A free body, read from its own pose against its parent's;
+                # where it starts is its body's pose (see 'sidecar').
+                self.report(joint.name, plan.name, joint, kinematics.joint_map(joint), None)
             return
 
         self.chain(body, name, parent, undo)
+
+    def report(self, reported, written, joint, mapped, initial):
+        """Record one URDF joint written for 'joint' for the sidecar (see 'sidecar').
+
+        'reported' is the name a run reports it under, 'written' its name in
+        the URDF, 'mapped' its joint map ('kinematics.joint_map()'), and
+        'initial' the PartCAD value each of the map's coordinates starts at, in
+        its order -- or None for a floating joint, which starts where its body
+        does.
+        """
+        entry = {"path": [written], "joint": joint.name, "map": mapped}
+        if initial is not None:
+            entry["initial"] = [float(value) for value in initial]
+        self.reported[reported] = entry
 
     def chain(self, body, name, parent, undo):
         """A joint URDF has no type for, as one single-axis joint per freedom through massless links.
@@ -622,6 +709,15 @@ class Planner:
                 plan.damping = plan.friction = None
                 plan.gazebo = {}
             written.append(plan.name)
+            # Reported as MJCF reports a joint it writes as several: the
+            # joint's name and the freedom's parameter, one coordinate each.
+            self.report(
+                joint.name + FREEDOM_SEPARATOR + joint.parameter_names()[index],
+                plan.name,
+                joint,
+                kinematics.joint_map(joint, [index], start=False),
+                [freedom.value],
+            )
             previous = child
         self._written[joint.name] = [(written[i], freedoms[i].kind) for i in range(len(freedoms))]
 
@@ -745,7 +841,10 @@ class Planner:
             )
 
     def _report(self):
-        if self._started:
+        # Not lost where a sidecar is written: it carries every joint's start
+        # ('initial') and every free body's pose, and the run that asked for it
+        # starts each one there (see 'sidecar').
+        if self._started and not self.options["names_file"]:
             self.warnings.append(
                 "A URDF states no starting position, so every joint is written at zero; these start elsewhere in "
                 "the assembly: %s" % ", ".join(self._started)
@@ -1104,6 +1203,7 @@ def process(path, request):
     warnings.extend(found.problems)
     options = {key: _number(request.get(key)) for key in ("effort", "velocity")}
     options["composites"] = request.get("composites")
+    options["names_file"] = bool(request.get("names_file"))
     for key in RETIRED_OPTIONS:
         options[key] = request.get(key)
     # Planned before anything is written: a refusal ('Refused') leaves nothing
@@ -1146,22 +1246,63 @@ def process(path, request):
     with open(path, "w", encoding="utf-8") as f:
         f.write(with_gazebo(robot.to_xml_string(), state["gazebo"]))
 
+    # The meshes, as what was written besides 'path' (see
+    # 'wrapper_export.FILES_KEY'): relative to the URDF's own directory, which
+    # is what each mesh reference in it is relative to as well.
+    files = sorted(set(state["meshes"].values()))
+    if planner.options["names_file"]:
+        sidecar(path, planner, robot_name, root)
+        files.append(os.path.basename(naming.sidecar_path(path)))
+    else:
+        # One left from an earlier export to this path names another file's
+        # links and joints, and a reader cannot tell.
+        naming.remove_sidecar(path)
+
     return {
         "success": True,
         "exception": None,
         "robot_name": robot_name,
         "mesh_dir": mesh_dir,
         "meshes": sorted(set(state["meshes"].values())),
-        # The meshes again, as what was written besides 'path' (see
-        # 'wrapper_export.FILES_KEY'): relative to the URDF's own directory,
-        # which is what each mesh reference in it is relative to as well.
-        "files": sorted(set(state["meshes"].values())),
+        "files": files,
         "warnings": warnings,
         # Properties PartCAD holds and URDF cannot state. Reported at info
         # level by the caller: nothing is wrong with the file, it just says
         # less than the package does.
         "unsupported": sorted(state["unsupported"]),
     }
+
+
+def sidecar(path, planner, robot_name, root):
+    """Write the sidecar a simulation reads PartCAD's names and starts back out of (see 'naming').
+
+    The same file the MJCF and SDFormat exporters of the engine plugins write
+    when a simulation's 'formatOptions' ask for 'names_file': which URDF name
+    each PartCAD body and joint became; each body's link and parts
+    ('kinematics.parts_entry()'); and each URDF joint written for a PartCAD
+    joint, with its joint map ('kinematics.joint_map()') -- which PartCAD
+    joint and parameters it is, in what units. One file from the exporter to
+    the simulation, as section 8.13.5 of docs/design/simulation.md decided.
+
+    A URDF keeps PartCAD's zero of every joint (8.13.9, decision 2), so every
+    map's 'start' is nought and a run reads an engine's value as PartCAD's once
+    its units are converted -- and it says, as nothing in the file can, where
+    the mechanism starts:
+
+      * each joint entry's 'initial': the PartCAD value each of the map's
+        coordinates starts at, in its order (degrees, millimetres), which a run
+        sets its engine's joints to before anything moves;
+      * each body entry's 'pose' and 'frame' (see 'Planner.sidecar_bodies'):
+        where a free body starts -- the file holds a floating joint's child at
+        its zero -- and where the body's frame is in its link; and its
+        'displacement', what a fluid's lift on it is worked out from.
+
+    A free body of a scene hung off 'world' is no PartCAD joint and is not
+    reported, as an MJCF '<freejoint>' of one is not: its pose is its body's.
+    """
+    names = naming.merged_mapping(planner.names, planner.joint_names)
+    names["scene"] = {str(root.get("label") or robot_name): robot_name}
+    return naming.write_sidecar(path, SIDECAR_FORMAT, names, planner.sidecar_bodies(), dict(planner.reported))
 
 
 def with_gazebo(xml, blocks):

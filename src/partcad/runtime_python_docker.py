@@ -351,13 +351,16 @@ def exec_status(returncode):
     return returncode
 
 
-def sandbox_spec(image: str, mounts) -> containers.ContainerSpec:
+def sandbox_spec(image: str, mounts, gpus: bool = False) -> containers.ContainerSpec:
     """The container a ``mount``-mode sandbox for ``image`` with ``mounts`` runs in.
 
     One per image and mount set, as ever: processes needing the same mounts see
     the same files and may share a container, and processes needing different
     ones each get their own (see 'client_mounts' for why a dev container asks
     for one set). The name is derived from this by 'containers.container_name'.
+    'gpus' hands it this machine's GPUs, for an implementation that declares
+    'gpu: true' (see 'containers.ContainerSpec.gpus'), and is a container of
+    its own.
     """
     return containers.ContainerSpec(
         role="sandbox",
@@ -366,6 +369,7 @@ def sandbox_spec(image: str, mounts) -> containers.ContainerSpec:
         mounts=dict(mounts),
         user=container_mounts.host_user(),
         allowed_commands={CONTAINER_PYTHON: None},
+        gpus=gpus,
     )
 
 
@@ -453,7 +457,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
     # 'runtime_python_remote.RemotePythonRuntime').
     EXTRA_BASE_REQUIREMENTS = runtime_python_remote.RemotePythonRuntime.EXTRA_BASE_REQUIREMENTS
 
-    def __init__(self, ctx, version=None, image=None):
+    def __init__(self, ctx, version=None, image=None, gpus=False):
         own_image = image is None
         if own_image:
             image = image_for(version or runtime_python.sandbox_versions.DEFAULT_PYTHON_VERSION)
@@ -462,15 +466,21 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         # native libraries underneath, and two images do not have the same ones
         # -- so two images at one Python version are two sandboxes, and sharing
         # a directory between them would mean each finding the other's builds.
-        super().__init__(ctx, "docker-" + _short(image), version)
+        # A container handed the GPU is a sandbox of its own too: it is another
+        # container, and its environments are not built under the same locks as
+        # the one beside it of the same image.
+        super().__init__(ctx, "docker-" + _short(image) + ("-gpu" if gpus else ""), version)
 
         self.image = image
+        self.gpus = bool(gpus)
         # Named after the image and the mounts -- see 'sandbox_spec'. Worked
         # out here for an ordinary host, where it is final; '_start' works it
         # out again from what the daemon really sees, which differs only in a
         # dev container. It outlives the process that started it, so the next
         # 'pc' command with the same mounts finds it warm.
-        self.container_name = containers.container_name(sandbox_spec(image, docker_mount.mounts(self._mounted)))
+        self.container_name = containers.container_name(
+            sandbox_spec(image, docker_mount.mounts(self._mounted), gpus=self.gpus)
+        )
         self._container = None
         # The directories '_container' was started with (see '_start').
         self._started_with = None
@@ -576,7 +586,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         # from it rather than only what this context asked for -- see
         # 'client_mounts'. Either way the container is named after the result.
         mounts = docker_mount.mounts(paths) if sources is None else client_mounts(sources)
-        self.container_name = containers.container_name(sandbox_spec(self.image, mounts))
+        self.container_name = containers.container_name(sandbox_spec(self.image, mounts, gpus=self.gpus))
         return mounts
 
     @property
@@ -675,7 +685,7 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
 
         with self._start_guard:
             if self._container is None or self._started_with != _mount_set(paths):
-                endpoint = container_mounts.acquire(sandbox_spec(self.image, mounts), client=client)
+                endpoint = container_mounts.acquire(sandbox_spec(self.image, mounts, gpus=self.gpus), client=client)
                 self.container_name = endpoint.name
                 self._container = endpoint.container
                 self._started_with = _mount_set(paths)

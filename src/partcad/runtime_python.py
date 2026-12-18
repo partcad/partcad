@@ -415,6 +415,18 @@ def provisioning_flags(version: str) -> list:
     return ["-sOOu"] if has_safe_path else ["-sOOIu"]
 
 
+def _indexes(index_urls) -> dict:
+    """The 'index_urls' a pip command is given: only where there are any, so it is built as it always was otherwise."""
+    urls = list(index_urls or ())
+    return {"index_urls": urls} if urls else {}
+
+
+def _index_argument(session) -> dict:
+    """The 'index_urls' an install into a session's layer is given: only where the session names any."""
+    urls = list(session.get("index_urls") or ())
+    return {"index_urls": urls} if urls else {}
+
+
 class PythonRuntime(runtime.Runtime):
     # Whether a wrapper this sandbox runs may be forked from a zygote of its
     # environment instead of starting an interpreter of its own (see
@@ -628,7 +640,7 @@ class PythonRuntime(runtime.Runtime):
             exitcode, _, stderr = self.run_onced_locked([*LINK_LAYER_COMMAND, *site_dirs], path=path)
             layer_linked(path, exitcode, stderr)
         for requirement in session["missing"]:
-            self.ensure_onced_locked(requirement, path=path)
+            self.ensure_onced_locked(requirement, path=path, **_index_argument(session))
         if created:
             self.check_deps_onced_locked(path=path)
 
@@ -659,7 +671,7 @@ class PythonRuntime(runtime.Runtime):
             exitcode, _, stderr = await self.run_async_onced_locked([*LINK_LAYER_COMMAND, *site_dirs], path=path)
             layer_linked(path, exitcode, stderr)
         for requirement in session["missing"]:
-            await self.ensure_async_onced_locked(requirement, path=path)
+            await self.ensure_async_onced_locked(requirement, path=path, **_index_argument(session))
         if created:
             await self.check_deps_async_onced_locked(path=path)
 
@@ -837,14 +849,15 @@ class PythonRuntime(runtime.Runtime):
 
             python_path = self.get_venv_python_path(session, path)
             cmd = [python_path, *self.flags_for(cmd), *cmd]
-            pc_logging.debug("Running: %s", cmd)
+            shown = runtime.loggable_command(cmd)
+            pc_logging.debug("Running: %s", shown)
             # pc_logging.debug("stdin: %s", stdin)
             with (
                 sandbox_lock.process_slots.slot(),
                 telemetry.start_as_current_span("PythonRuntime.run_onced.*{subprocess.Popen}") as span,
             ):
                 # Strip user home directory from the path, if any
-                sanitized_cmd = copy.copy(cmd)
+                sanitized_cmd = copy.copy(shown)
                 sanitized_cmd[0] = os.path.join("...", os.path.basename(sanitized_cmd[0]))
                 span.set_attribute("cmd", " ".join(sanitized_cmd))
                 argv, spawn_cwd, spawn_env = self._spawn(cmd, cwd, self._subprocess_env())
@@ -878,13 +891,13 @@ class PythonRuntime(runtime.Runtime):
             returncode, stderr = self._ended(p.returncode, stderr)
 
             if stdout:
-                pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
+                pc_logging.debug("Output of %s: %s", shown, loggable(stdout))
             if stderr:
                 if returncode == 0:
-                    pc_logging.warning(process_crash.stderr_said(cmd, stderr))
+                    pc_logging.warning(process_crash.stderr_said(shown, stderr))
                     stderr = ""
                 else:
-                    runtime.log_failure_output(cmd, stderr, returncode)
+                    runtime.log_failure_output(shown, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")
@@ -927,7 +940,8 @@ class PythonRuntime(runtime.Runtime):
 
         python_path = self.get_venv_python_path(session, path)
         cmd = [python_path, *self.flags_for(cmd), *cmd]
-        pc_logging.debug("Running: %s", cmd)
+        shown = runtime.loggable_command(cmd)
+        pc_logging.debug("Running: %s", shown)
         # pc_logging.debug("stdin: %s", stdin)
         exitcode, stdout, stderr = super().run(cmd, stdin=stdin, cwd=cwd)
         return exitcode, stdout, stderr
@@ -961,12 +975,13 @@ class PythonRuntime(runtime.Runtime):
 
             python_path = self.get_venv_python_path(session, path)
             cmd = [python_path, *self.flags_for(cmd), *cmd]
-            pc_logging.debug("Running: %s", cmd)
+            shown = runtime.loggable_command(cmd)
+            pc_logging.debug("Running: %s", shown)
             # pc_logging.debug("stdin: %s", stdin)
             async with sandbox_lock.process_slots.slot_async():
                 with telemetry.start_as_current_span("PythonRuntime.run_async_onced.*{subprocess.Popen}") as span:
                     # Strip user home directory from the path, if any
-                    sanitized_cmd = copy.copy(cmd)
+                    sanitized_cmd = copy.copy(shown)
                     sanitized_cmd[0] = os.path.join("...", os.path.basename(sanitized_cmd[0]))
                     span.set_attribute("cmd", " ".join(sanitized_cmd))
                     argv, spawn_cwd, spawn_env = self._spawn(cmd, cwd, self._subprocess_env())
@@ -1008,13 +1023,13 @@ class PythonRuntime(runtime.Runtime):
                 stderr = note if not stderr else stderr.rstrip() + "\n" + note
 
             if stdout:
-                pc_logging.debug("Output of %s: %s", cmd, loggable(stdout))
+                pc_logging.debug("Output of %s: %s", shown, loggable(stdout))
             if stderr:
                 if returncode == 0:
-                    pc_logging.warning(process_crash.stderr_said(cmd, stderr))
+                    pc_logging.warning(process_crash.stderr_said(shown, stderr))
                     stderr = ""
                 else:
-                    runtime.log_failure_output(cmd, stderr, returncode)
+                    runtime.log_failure_output(shown, stderr, returncode)
 
             # TODO(clairbee): remove the below when a better troubleshooting mechanism is introduced
             # f = open("/tmp/log", "w")
@@ -1084,7 +1099,8 @@ class PythonRuntime(runtime.Runtime):
 
         python_path = self.get_venv_python_path(session, path)
         cmd = [python_path, *self.flags_for(cmd), *cmd]
-        pc_logging.debug("Running: %s", cmd)
+        shown = runtime.loggable_command(cmd)
+        pc_logging.debug("Running: %s", shown)
         exitcode, stdout, stderr = await super().run_async(cmd, stdin=stdin, cwd=cwd)
         return exitcode, stdout, stderr
 
@@ -1217,7 +1233,7 @@ class PythonRuntime(runtime.Runtime):
         finally:
             _INSTALLS_SAID.reset(token)
 
-    def pip_install_command(self, python_package, force):
+    def pip_install_command(self, python_package, force, index_urls=()):
         return [
             "-m",
             "pip",
@@ -1226,6 +1242,8 @@ class PythonRuntime(runtime.Runtime):
             *self.pip_install_flags,
             *self.get_constraints_flags(),
             *(FORCE_REINSTALL_FLAGS if force else []),
+            # Besides PyPI, never instead of it: see 'use_index_urls'.
+            *[flag for url in index_urls for flag in ("--extra-index-url", url)],
             python_package,
         ]
 
@@ -1247,23 +1265,25 @@ class PythonRuntime(runtime.Runtime):
         # above are about, one level up. The next wrapper starts a new one.
         sandbox_zygote.retire(path)
 
-    def install_onced_locked(self, python_package, path, force=False):
+    def install_onced_locked(self, python_package, path, force=False, index_urls=()):
         """Install one package. The environment's write lock is already held."""
         if self.installed_onced(python_package, path, force):
             return
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
-            exitcode, _, stderr = self.run_onced_locked(self.pip_install_command(python_package, force), path=path)
+            exitcode, _, stderr = self.run_onced_locked(
+                self.pip_install_command(python_package, force, **_indexes(index_urls)), path=path
+            )
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
-    async def install_async_onced_locked(self, python_package, path, force=False):
+    async def install_async_onced_locked(self, python_package, path, force=False, index_urls=()):
         """The asynchronous twin of install_onced_locked()."""
         if self.installed_onced(python_package, path, force):
             return
         label = self.install_label(python_package, path)
         with pc_logging.Action("PipInst", self.version, label), self.install_window(label, "installing " + label):
             exitcode, _, stderr = await self.run_async_onced_locked(
-                self.pip_install_command(python_package, force), path=path
+                self.pip_install_command(python_package, force, **_indexes(index_urls)), path=path
             )
         self.record_install_unless_killed(python_package, path, exitcode, stderr)
 
@@ -1301,7 +1321,7 @@ class PythonRuntime(runtime.Runtime):
             )
         self.record_install(python_package, path)
 
-    def ensure_onced_locked(self, python_package, session=None, path=None, force=False):
+    def ensure_onced_locked(self, python_package, session=None, path=None, force=False, index_urls=()):
         python_package = self.reconcile_requirement(python_package)
         if path is None:
             path = self.path
@@ -1310,7 +1330,7 @@ class PythonRuntime(runtime.Runtime):
         if session:
             self.ask_of_session(session, python_package, path)
         else:
-            self.install_onced_locked(python_package, path, force)
+            self.install_onced_locked(python_package, path, force, index_urls)
 
     async def ensure_async(self, python_package, session=None, path=None, force=False):
         await self.once_async()
@@ -1331,7 +1351,7 @@ class PythonRuntime(runtime.Runtime):
                 async with self.async_lock_install():
                     await self.install_async_onced_locked(python_package, path, force)
 
-    async def ensure_async_onced_locked(self, python_package, session=None, path=None, force=False):
+    async def ensure_async_onced_locked(self, python_package, session=None, path=None, force=False, index_urls=()):
         python_package = self.reconcile_requirement(python_package)
         if path is None:
             path = self.path
@@ -1342,7 +1362,7 @@ class PythonRuntime(runtime.Runtime):
         if session:
             self.ask_of_session(session, python_package, path)
         else:
-            await self.install_async_onced_locked(python_package, path, force)
+            await self.install_async_onced_locked(python_package, path, force, index_urls)
 
     def installing_unless_layered(self, requirements, session):
         """'installing' for a set installed into the sandbox's own environment; nothing for one a layer takes.
@@ -1459,7 +1479,25 @@ class PythonRuntime(runtime.Runtime):
             "deps": [],
             # What of 'deps' the base does not hold: what the layer adds.
             "missing": [],
+            # Where besides PyPI the layer's requirements may come from: see
+            # 'use_index_urls'.
+            "index_urls": [],
         }
+
+    def use_index_urls(self, session, index_urls) -> None:
+        """Search these package indexes besides PyPI for what a session's layer adds ('pythonIndexUrls').
+
+        Asked before the session's requirements are, so that the layer is named
+        after them from the first (see 'place_session'): a layer resolved
+        against an index is not the one of the same requirements resolved
+        against PyPI alone, and must not be found by a run that named none. The
+        base never is: it is shared by every run of the sandbox, and an index
+        one implementation names is no business of the others'.
+        """
+        urls = [url for url in index_urls or () if url]
+        session["index_urls"] = list(dict.fromkeys(urls))
+        if session["missing"]:
+            self.place_session(session)
 
     def place_session(self, session) -> None:
         """Name the layer a session runs in after what it adds to the base.
@@ -1467,9 +1505,14 @@ class PythonRuntime(runtime.Runtime):
         The name is a digest of those requirements as a set, so every run that
         adds the same ones -- every CadQuery part, whatever its package, and the
         3MF export -- shares one layer, and a package whose parts ask for
-        nothing the base lacks has none.
+        nothing the base lacks has none. And of the indexes it may come from,
+        where there are any (see 'use_index_urls'), so that a layer of
+        PyPI's alone keeps the name it always had.
         """
-        digest = hashlib.sha256("\n".join(sorted(set(session["missing"]))).encode()).hexdigest()[:16]
+        named = "\n".join(sorted(set(session["missing"])))
+        if session.get("index_urls"):
+            named += "\n--extra-index-url\n" + "\n".join(session["index_urls"])
+        digest = hashlib.sha256(named.encode()).hexdigest()[:16]
         session["hash"] = digest
         session["path"] = os.path.join(self.path, VENV_PREFIX + digest)
 

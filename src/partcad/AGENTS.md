@@ -770,7 +770,12 @@ at all).
   gives, one row per analysis -- for `fea`: `peak_von_mises` MPa, `peak_displacement` mm, `reaction` N; for
   `dynamic`: `first_frequency` and `frequencies` Hz; for `thermal`: `peak_temperature` and `min_temperature` C;
   for `cfd`: `flow_rate`, `peak_speed`, `mean_speed`, `pressure_drop`, `reynolds` in SI. Each row is what every
-  implementation in the index can work out, not what one of them could. A scenario's `validation:` is a
+  implementation in the index can work out, not what one of them could. A measurement of the implementation's
+  own is reported beside them, and its unit in `units` (`cae.UNITS_KEY`). `cae.results()` turns a run's
+  measurements into the rows every client shows -- a label, and a value, a range or a list of values, in a
+  unit (`MEASUREMENT_LABELS`, `RESULT_RANGES`, `RESULT_COVERED_BY`) -- and `Shape.analyze_async` answers with
+  them as `results`: the IDE draws them above the model as *Key: value unit*, and `pc cae --json` prints them.
+  The implementation's `notes` (its summary sentence, logged at INFO) are for the log. A scenario's `validation:` is a
   Python expression over those, evaluated by `partcad.validation` (which `qual: sim:` shares) after the run and
   outside its cached answer, and a scenario that states one is judged by it **and** by every finding it does not
   replace -- a finding made by one of the implementation's thresholds names it as `limit` (`cae.LIMIT_KEY`) and
