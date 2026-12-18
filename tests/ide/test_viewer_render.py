@@ -487,6 +487,7 @@ def test_an_analysis_draws_its_conditions_and_pins_its_findings_on_the_result(br
     summary = {key: value for key, value in marked.items() if key != "picture"}
     print("analysisMarks: %s" % json.dumps(summary))
     assert marked["error"] is None, summary
+    assert marked["beam"] > 0 and plain["beam"] > 0, "the result was not drawn: %s" % summary
     assert marked["fix"] > 20 and marked["load"] > 20 and marked["pin"] > 20, summary
     assert plain["error"] is None, plain.get("error")
     assert plain["fix"] == 0 and plain["load"] == 0 and plain["pin"] == 0, {
