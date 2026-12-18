@@ -104,6 +104,33 @@ export function simulateRunRequest(a: any): Record<string, unknown> {
 }
 
 /**
+ * What the Simulation tab asks 'qual.sim.render' for when it draws a picture of
+ * a run from another viewpoint: that simulation's run, read back from the
+ * cache, drawn as 'pc qual sim render -t <format> --at <at>' draws it - never
+ * running it again (docs/design/export-and-render.md, 10.2) - without the
+ * credit line, since it is shown inside PartCAD.
+ */
+export function simulateDrawRequest(a: any): Record<string, unknown> {
+    const request: Record<string, unknown> = {
+        package: a.pkg,
+        object: a.name,
+        assembly: a.kind === 'assembly',
+        scene: a.kind === 'scene',
+        filter: a.scenario,
+        exact: true,
+        plugin: a.plugin,
+        format: a.draw?.format,
+        at: a.draw?.at,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_origin: a.viewportOrigin,
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        viewport_up: a.viewportUp,
+        credit: false,
+    };
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
+
+/**
  * What the Design tab's 2D and Draft tabs ask 'render.inline' for: one object rendered to one file.
  *
  * Out here, and exported, so that what a tab sends is tested as the request it
@@ -210,6 +237,7 @@ export function outputFormatsRequest(a: any): Record<string, unknown> {
         scenario: a.scenario,
         implementation: a.implementation,
         filter: a.filter,
+        exact: a.exact,
         plugin: a.plugin,
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
@@ -1175,6 +1203,7 @@ class JsonRpcBackend implements PartcadBackend {
             this.send('qual.simulations', { package: a.pkg, object: a.name, kind: a.kind }, a.cancellation),
         );
         reg('partcad.simulateRun', (a) => this.send('qual.simulate', simulateRunRequest(a), a.cancellation));
+        reg('partcad.simulateDraw', (a) => this.send('qual.sim.render', simulateDrawRequest(a), a.cancellation));
         // The Design tab's 2D and Draft tabs: one object rendered to one file,
         // which comes back as bytes, since the daemon may be on another machine.
         // 'plugin' is the package that implements the file type, as 'pc render

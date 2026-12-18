@@ -133,6 +133,13 @@ const TAB_COMMANDS: Record<string, string> = {
 const SIMULATION_RUN = 'partcad.simulateRun';
 
 /**
+ * What the Simulation tab asks for a picture of a run from another viewpoint:
+ * 'pc qual sim render -t png --at <moment>', drawn from what the run left and
+ * never running it again (see 'FetchTabRequest.draw').
+ */
+const SIMULATION_DRAW = 'partcad.simulateDraw';
+
+/**
  * What the view panel's section sliders ask, on the 3D and CAM tabs - and the 3D
  * tab's "Extra details" box, and the CAM tab's settings: show the object again,
  * cut, drawn finely or not, or what its machine makes.
@@ -209,6 +216,11 @@ interface FetchTabRequest extends RenderRequest {
      * webview's 'messages.ts').
      */
     formats?: { subject: string; verb?: string } & Record<string, unknown>;
+    /**
+     * On the Simulation tab, with 'scenario': a picture of its run drawn rather
+     * than the run - the file type and the moment ('SIMULATION_DRAW').
+     */
+    draw?: { format: string; at?: string };
 }
 
 /** What a tab asks the daemon with when it asks for the file types of its subject ('outputFormatsRequest'). */
@@ -581,13 +593,15 @@ export class PartcadViewer implements vscode.Disposable {
         const asked = operations && message.ops ? OPS_COMMANDS[message.ops.method] : undefined;
         const command = message.formats
             ? OUTPUT_FORMATS
-            : tab === 'simulation' && message.scenario
-              ? SIMULATION_RUN
-              : operations && message.ops
-                ? asked && !asked.writes
-                    ? asked.command
-                    : undefined
-                : TAB_COMMANDS[tab];
+            : tab === 'simulation' && message.scenario && message.draw
+              ? SIMULATION_DRAW
+              : tab === 'simulation' && message.scenario
+                ? SIMULATION_RUN
+                : operations && message.ops
+                  ? asked && !asked.writes
+                      ? asked.command
+                      : undefined
+                  : TAB_COMMANDS[tab];
         if (command === undefined) {
             post({ error: `There is nothing to fill the '${tab}' tab with.` });
             return;
@@ -606,11 +620,15 @@ export class PartcadViewer implements vscode.Disposable {
         // revision does not take back the list it was chosen from.
         // What a tab's types read is a question of its own as well: asking it
         // takes back no picture, and a picture asked takes back no answer.
+        // A picture of a run is one of each moment: the newer 'before' takes back
+        // the older 'before', and no run and no 'after'.
         const key = message.formats
             ? `${tab}:formats`
-            : operations
-              ? `${tab}:${message.ops?.method ?? OPS_TABS[tab]}`
-              : tab;
+            : command === SIMULATION_DRAW
+              ? `${tab}:draw:${message.draw?.at ?? ''}`
+              : operations
+                ? `${tab}:${message.ops?.method ?? OPS_TABS[tab]}`
+                : tab;
         const request = this.inFlight.begin(run ? undefined : key);
         try {
             // The commands are registered by the backend, so an absent one means
@@ -744,6 +762,8 @@ export class PartcadViewer implements vscode.Disposable {
                 // And where its pictures are taken from, when the view panel says.
                 args.viewportOrigin = message.viewportOrigin;
                 args.viewportUp = message.viewportUp;
+                // A picture of its run, drawn rather than run: the type and the moment.
+                args.draw = message.draw;
                 post({ data: await vscode.commands.executeCommand(command, args) });
                 return;
             }

@@ -207,6 +207,8 @@ import {
     SectionShownMessage,
     ShowMessage,
     SimulationListData,
+    SimulationDrawData,
+    SimulationImage,
     SimulationRunData,
     StateReplyMessage,
     SupplyData,
@@ -249,7 +251,7 @@ import {
     uncutNote,
 } from './section';
 import { onToggle } from './sidePanel';
-import { SimulationView } from './simulation';
+import { Moment, SimulationView } from './simulation';
 import { createVideoPlayer } from './videoPlayer';
 import { spaceMouse } from './spacemouse';
 import { controlValues, snapshot } from './state';
@@ -618,7 +620,23 @@ function eachTestView(say: (view: TestView) => void): void {
 // on screen: a run is a simulator started in a sandbox, and switching back to a
 // simulation already run must not start it again.
 const simulationView = new SimulationView(panes.simulation, {
-    onRun: (scenario, plugin, viewpoint) => runSimulation(scenario, plugin, viewpoint),
+    onRun: (scenario, plugin) => runSimulation(scenario, plugin),
+    // A picture of a run from another viewpoint, drawn by PartCAD from what the
+    // run left: 'qual.sim.render', never a run (10.2).
+    onDraw: (scenario, plugin, viewpoint, at) => drawSimulation(scenario, plugin, viewpoint, at),
+    // What its types read, which the view panel's viewpoint is enabled by.
+    onReads: (scenario, plugin) =>
+        askFormats(
+            'simulation',
+            { subject: 'simulation', verb: 'render', filter: scenario, exact: true, plugin },
+            (answer, error) => {
+                // A daemon from before 'output.formats', or one that could not
+                // say: nothing is known, and the viewpoint is not disabled on a
+                // guess.
+                simulationView.setReads(scenario, plugin, new TypeReads(error === undefined ? answer : undefined));
+                updateViewPanels();
+            },
+        ),
     // "Save to ...": the run's record, to a file type and a place - a picture or
     // a video of it from where the tab's pictures are taken.
     onSave: (scenario, plugin, viewpoint, ran) =>
@@ -629,14 +647,17 @@ const simulationView = new SimulationView(panes.simulation, {
             shown: { viewportOrigin: viewpoint?.origin, viewportUp: viewpoint?.up },
             nothingYet: ran ? undefined : `Nothing to save yet: simulate '${scenario}' first.`,
         }),
-    // Where the pictures on screen were taken from, for the view panel beside them.
-    onShown: (viewpoint) =>
+    // Where the pictures on screen are from, for the view panel beside them,
+    // and whether its viewpoint does anything for this simulation.
+    onShown: (viewpoint) => {
         viewPanels.simulation?.setViewpoint(
             viewpoint,
             viewpoint === undefined
                 ? 'From where the scene is rendered from: said once the simulation has run'
                 : undefined,
-        ),
+        );
+        viewPanels.simulation?.setCapabilities(capabilitiesOf('simulation'));
+    },
     // The video of a run, in Video.js; full screen, where the webview cannot go
     // full screen itself, is the host's to do.
     player: (recording, still) => createVideoPlayer(recording, still, { onFullscreen: (on) => videoFullscreen(on) }),
@@ -1754,8 +1775,8 @@ for (const tab of ANALYSIS_TABS) {
 
 viewPanels.simulation = new ViewPanel(
     {
-        // Run again with the pictures taken from there, once it is settled: the
-        // pictures are taken by the run, as choosing a plugin runs it again.
+        // The pictures drawn again from there, once it is settled: from what the
+        // run left, never running it again (10.2).
         onViewpoint: (viewpoint, final) => {
             if (final) {
                 simulationView.setViewpoint(viewpoint);
@@ -2018,11 +2039,11 @@ function capabilitiesOf(tab: TabId): ViewCapabilities {
             opacity: 'An analysis result is drawn in the colours the solver gave it, which are the answer',
         };
     }
-    // Simulation.
-    const pictures = "The pictures are the simulation plugin's, of the whole scene";
+    // Simulation: the viewpoint where the run's pictures read one ('output.formats').
+    const pictures = 'The pictures are of the whole scene, as the run moved it';
     return {
-        viewpoint: simulated(shown) ? true : 'This declares no simulations',
-        projection: "The pictures are taken with the simulation plugin's own camera, in perspective",
+        viewpoint: simulated(shown) ? simulationView.viewpointReading() : 'This declares no simulations',
+        projection: 'The pictures are drawn in perspective, as a camera sees the scene',
         section: pictures,
         animate: pictures,
         opacity: pictures,
@@ -2472,10 +2493,13 @@ let manufacturing: { data: BvbData; result: BvbResult } | 'failed' | undefined;
  */
 let simulations: SimulationListData | 'failed' | undefined;
 
-/** The simulation each run in flight is of, and the plugin and the viewpoint it was asked for with, by its token. */
-const simulationRuns = new Map<
+/** The simulation each run in flight is of, and the plugin it was asked for with, by its token. */
+const simulationRuns = new Map<number, { scenario: string; plugin: string | undefined }>();
+
+/** The picture each drawing of a run in flight is of - the run, the viewpoint, the moment - by its token. */
+const simulationDraws = new Map<
     number,
-    { scenario: string; plugin: string | undefined; viewpoint: Viewpoint | undefined }
+    { scenario: string; plugin: string | undefined; viewpoint: Viewpoint; at: Moment }
 >();
 
 /**
@@ -3434,6 +3458,7 @@ function onAnalyses(data: CaeListData | undefined, error: string | undefined): v
 function resetSimulations(text: Waiting): void {
     simulations = undefined;
     simulationRuns.clear();
+    simulationDraws.clear();
     simulationView.setBusy(text);
 }
 
@@ -3445,24 +3470,51 @@ function resetSimulations(text: Waiting): void {
  * next has asked for both, and each answer belongs to the simulation it is of.
  * The daemon runs them one after another either way.
  */
-function runSimulation(scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined): void {
+function runSimulation(scenario: string, plugin: string | undefined): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
-    simulationRuns.set(lastToken, { scenario, plugin, viewpoint });
+    simulationRuns.set(lastToken, { scenario, plugin });
     // 'plugin' is the field the Draft tab names its drawing package in, and
-    // means the same here: who does the work instead of the default. The
-    // viewpoint is the view panel's, when it has been moved.
+    // means the same here: who does the work instead of the default.
+    fetchTab({ type: 'fetchTab', tab: 'simulation', token: lastToken, scenario, plugin });
+}
+
+/**
+ * Draw a run's picture at 'at' from 'viewpoint' - 'pc qual sim render -t png
+ * --at <at>' - from what the run left, never running it again.
+ */
+function drawSimulation(scenario: string, plugin: string | undefined, viewpoint: Viewpoint, at: Moment): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    simulationDraws.set(lastToken, { scenario, plugin, viewpoint, at });
     fetchTab({
         type: 'fetchTab',
         tab: 'simulation',
         token: lastToken,
         scenario,
         plugin,
-        viewportOrigin: viewpoint?.origin,
-        viewportUp: viewpoint?.up,
+        viewportOrigin: viewpoint.origin,
+        viewportUp: viewpoint.up,
+        draw: { format: 'png', at },
     });
+}
+
+/** The one picture a drawing of a run answered ('qual.sim.render'), as the tab shows a picture; undefined for none. */
+export function drawnImage(data: SimulationDrawData | undefined): SimulationImage | undefined {
+    const file = data?.exports?.[0]?.files?.[0];
+    if (file === undefined || !(file.content instanceof Uint8Array)) {
+        return undefined;
+    }
+    const dot = file.name.lastIndexOf('.');
+    return {
+        filename: file.name,
+        extension: dot < 0 ? '' : file.name.slice(dot + 1).toLowerCase(),
+        content: file.content,
+    };
 }
 
 /** What the object declares under 'qual: sim:' has arrived: list it, and rebuild the strips it decides. */
@@ -3836,15 +3888,26 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         // A run, which is answered under a token of its own: see 'runSimulation'.
         simulationRuns.delete(token);
         if (error !== undefined) {
-            simulationView.showRunError(asked.scenario, error, asked.plugin, asked.viewpoint);
+            simulationView.showRunError(asked.scenario, error, asked.plugin);
         } else {
-            simulationView.showRun(
-                asked.scenario,
-                data as SimulationRunData | undefined,
-                asked.plugin,
-                asked.viewpoint,
-            );
+            simulationView.showRun(asked.scenario, data as SimulationRunData | undefined, asked.plugin);
         }
+        return;
+    }
+    const drawing = tab === 'simulation' ? simulationDraws.get(token) : undefined;
+    if (drawing !== undefined) {
+        // A picture of a run, drawn under a token of its own: see 'drawSimulation'.
+        simulationDraws.delete(token);
+        const { scenario, plugin, viewpoint, at } = drawing;
+        const answer = data as SimulationDrawData | undefined;
+        simulationView.showDrawn(
+            scenario,
+            plugin,
+            viewpoint,
+            at,
+            error === undefined ? drawnImage(answer) : undefined,
+            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
+        );
         return;
     }
     if (isAnalysis(tab)) {

@@ -97,6 +97,12 @@ export function filesAsBytes(tab: string, data: unknown): unknown {
                     inBytes(run.recording, 'content');
                 }
             }
+            // A picture of a run drawn from another viewpoint ('qual.sim.render').
+            for (const drawn of records(data.exports)) {
+                for (const file of records(drawn.files)) {
+                    inBytes(file, 'content');
+                }
+            }
             break;
         case 'assembly':
         case 'build':

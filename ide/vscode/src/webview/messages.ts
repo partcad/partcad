@@ -954,6 +954,20 @@ export interface FetchTabMessage {
      * ('FormatsQuery').
      */
     formats?: FormatsQuery;
+    /**
+     * On the Simulation tab, instead of running 'scenario': a picture of its run
+     * drawn by PartCAD from what the run left - 'pc qual sim render -t <format>
+     * --at <at>', from 'viewportOrigin'/'viewportUp' - never running it again
+     * (docs/design/export-and-render.md, 10.2). Answered as 'qual.sim.render'
+     * answers ('SimulationDrawData').
+     */
+    draw?: { format: string; at?: string };
+}
+
+/** What a drawing of a run answers ('qual.sim.render'): the files drawn, by run, and the runs that drew none. */
+export interface SimulationDrawData {
+    exports?: { stem?: string; files?: { name: string; content: Uint8Array | string | null }[] }[];
+    failed?: string[];
 }
 
 /**
@@ -967,6 +981,8 @@ export interface FormatsQuery {
     scenario?: string;
     implementation?: string;
     filter?: string;
+    /** With 'filter': the simulation of that name and no other, where 'filter' alone is a prefix. */
+    exact?: boolean;
     plugin?: string;
 }
 

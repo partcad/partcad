@@ -19,6 +19,7 @@ import * as assert from 'assert';
 import { resolveObjectURL } from 'buffer';
 
 import { SimulationImage, SimulationListData, SimulationRunData, groupOf } from '../../webview/messages';
+import { FormatsAnswer, TypeReads } from '../../webview/reads';
 import { SimulationPlayer, SimulationStill, SimulationView, pluginChoices, prettyJson } from '../../webview/simulation';
 
 class FakeElement {
@@ -136,6 +137,18 @@ async function blobAt(url: string): Promise<{ type: string; text: string }> {
     assert.ok(blob, `${url} names nothing`);
     return { type: blob.type, text: await blob.text() };
 }
+
+/** What 'output.formats' answers of a run whose pictures PartCAD draws from its poses: a viewpoint among them. */
+const DRAWN_READS: FormatsAnswer = {
+    formats: [{ name: 'png', type: 'png', package: '//builtin/render', verb: 'render', reads: ['camera', 'moment'] }],
+    groups: { camera: ['viewport_origin', 'viewport_up', 'turn'], moment: ['at', 'from', 'to'] },
+};
+
+/** And of a run its plugin recorded, whose pictures are picked from the recording: no viewpoint. */
+const RECORDED_READS: FormatsAnswer = {
+    formats: [{ name: 'png', type: 'png', package: '//builtin/render', verb: 'render', reads: ['moment'] }],
+    groups: DRAWN_READS.groups,
+};
 
 const RECORDING: SimulationImage = { filename: 'video.webm', extension: 'webm', content: bytes('WEBM') };
 
@@ -275,16 +288,24 @@ suite('Digital Thread Simulation tab', () => {
         assert.ok(listed.every((row) => row.className.split(' ').includes('build-item')));
     });
 
-    test('a viewpoint chosen in the view panel runs it again, its pictures taken from there', () => {
+    test('a viewpoint chosen draws the two pictures again from there, where they read one, and never runs it (10.2)', async () => {
         const root = new FakeElement('div');
-        const asked: { scenario: string; viewpoint: unknown }[] = [];
+        const runs: string[] = [];
+        const draws: { scenario: string; viewpoint: unknown; at: string }[] = [];
+        const reads: [string, string | undefined][] = [];
         const shownFrom: unknown[] = [];
         const view = new SimulationView(root as unknown as HTMLElement, {
-            onRun: (scenario, _plugin, viewpoint) => asked.push({ scenario, viewpoint }),
+            onRun: (scenario) => runs.push(scenario),
+            onDraw: (scenario, _plugin, viewpoint, at) => draws.push({ scenario, viewpoint, at }),
+            onReads: (scenario, plugin) => reads.push([scenario, plugin]),
             onShown: (viewpoint) => shownFrom.push(viewpoint),
         });
         view.setScenarios(LIST);
         view.start();
+        // What its types read is asked once, beside the run.
+        assert.deepStrictEqual(runs, ['falls']);
+        assert.deepStrictEqual(reads, [['falls', undefined]]);
+        assert.strictEqual(view.viewpointReading(), "Asking PartCAD what this simulation's pictures read");
         // Where the scene says it is looked at from, which the run says.
         const answer = ran('falls', true);
         // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -295,51 +316,128 @@ suite('Digital Thread Simulation tab', () => {
             up: [0, 0, 1],
             target: [0, 0, 0],
         });
+        // PartCAD draws its pictures, from its poses: they read a viewpoint.
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        assert.strictEqual(view.viewpointReading(), true);
 
         const top = { origin: [0, 0, 100] as [number, number, number], up: [0, 1, 0] as [number, number, number] };
         view.setViewpoint({ ...top, target: [0, 0, 0] });
+        // Drawn, both of them, from there; nothing runs.
+        assert.deepStrictEqual(runs, ['falls']);
         assert.deepStrictEqual(
-            asked.map((run) => run.scenario),
-            ['falls', 'falls'],
+            draws.map((draw) => [draw.scenario, draw.at, draw.viewpoint]),
+            [
+                ['falls', 'before', { ...top, target: [0, 0, 0] }],
+                ['falls', 'after', { ...top, target: [0, 0, 0] }],
+            ],
         );
-        assert.deepStrictEqual(asked[1].viewpoint, { ...top, target: [0, 0, 0] });
-        // Running: nothing is known of where this one's pictures were taken but what was asked.
         assert.deepStrictEqual(shownFrom[shownFrom.length - 1], { ...top, target: [0, 0, 0] });
-        // And going back to where the scene says shows the run already answered,
-        // without running it again.
+        const figures = () => root.find('simulation-figure');
+        assert.deepStrictEqual(
+            figures().map((figure) => figure.text()),
+            ['Drawing it from there…Before', 'Drawing it from there…After'],
+        );
+
+        // Each picture as it arrives; one that could not be drawn says why, in its place.
+        view.showDrawn('falls', undefined, { ...top, target: [0, 0, 0] }, 'before', {
+            filename: 'unstable.falls.before.png',
+            extension: 'png',
+            content: bytes('BEFORE FROM THE TOP'),
+        });
+        view.showDrawn('falls', undefined, { ...top, target: [0, 0, 0] }, 'after', undefined, 'The frames are gone');
+        const [drawn] = root.find('image-view');
+        assert.deepStrictEqual(await blobAt(drawn.src), { type: 'image/png', text: 'BEFORE FROM THE TOP' });
+        assert.match(figures()[1].text(), /The frames are gone/);
+
+        // The same viewpoint again draws nothing again: what was drawn is kept.
+        view.setViewpoint({ ...top, target: [0, 0, 0] });
+        assert.strictEqual(draws.length, 2);
+        // Back to where the scene says: the run's own pictures, still with no run.
         view.setViewpoint(undefined);
-        assert.strictEqual(asked.length, 2);
-        assert.strictEqual(root.find('simulation-pictures').length, 1);
+        assert.deepStrictEqual(runs, ['falls']);
+        assert.strictEqual(draws.length, 2);
+        const [before] = root.find('image-view');
+        assert.deepStrictEqual(await blobAt(before.src), { type: 'image/png', text: 'BEFORE' });
+
+        // Run afresh: what was drawn of the last run is not of this one.
+        view.setViewpoint({ ...top, target: [0, 0, 0] });
+        root.find('simulation-run')[0].fire('click');
+        assert.deepStrictEqual(runs, ['falls', 'falls']);
+        view.showRun('falls', ran('falls', true));
+        assert.strictEqual(draws.length, 4);
     });
 
-    test('Save names the run on screen: the viewpoint it was run from, or none where the scene says (review T2)', () => {
+    test("a recording's pictures read no viewpoint: the panel says which type does not, and moving it draws nothing", () => {
+        const root = new FakeElement('div');
+        const runs: string[] = [];
+        const draws: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario) => runs.push(scenario),
+            onDraw: (_scenario, _plugin, _viewpoint, at) => draws.push(at),
+            onReads: () => undefined,
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.showRun('falls', filmed('falls', true));
+        view.setReads('falls', undefined, new TypeReads(RECORDED_READS));
+        assert.strictEqual(view.viewpointReading(), 'PNG (//builtin/render) does not read --viewport-origin');
+
+        view.setViewpoint({ origin: [0, 0, 100], up: [0, 1, 0], target: [0, 0, 0] });
+        assert.deepStrictEqual(runs, ['falls']);
+        assert.deepStrictEqual(draws, []);
+        // Its video is still offered: nothing was drawn from elsewhere.
+        assert.strictEqual(view.shown, 'video');
+    });
+
+    test('a video is not offered beside pictures drawn from another viewpoint, which the page says', () => {
+        const root = new FakeElement('div');
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.showRun('falls', filmed('falls', true));
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        assert.strictEqual(view.shown, 'video');
+        view.setViewpoint({ origin: [0, 0, 100], up: [0, 1, 0], target: [0, 0, 0] });
+        assert.strictEqual(view.shown, 'pictures');
+        assert.strictEqual(root.find('simulation-shows').length, 0);
+        assert.match(root.find('simulation-note')[0].textContent, /video is from where the scene is rendered from/);
+        view.setViewpoint(undefined);
+        assert.strictEqual(view.shown, 'video');
+    });
+
+    test('Save names the run on screen, and the viewpoint its pictures are drawn from (review T2, 10.2)', () => {
         const root = new FakeElement('div');
         const saved: { scenario: string; viewpoint: unknown; ran: boolean }[] = [];
         const view = new SimulationView(root as unknown as HTMLElement, {
             onRun: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
             onSave: (scenario, _plugin, viewpoint, ran) => saved.push({ scenario, viewpoint, ran }),
         });
         view.setScenarios(LIST);
         view.start();
         const answer = ran('falls', true);
         // Where the scene says it is looked at from: shown in the panel, and not
-        // sent - naming it would name another run than the one the tab made.
+        // sent - it is what a picture of the run is drawn from anyway.
         // eslint-disable-next-line @typescript-eslint/naming-convention
         answer.simulations[0].viewport = { viewport_origin: [100, -100, 100], viewport_up: [0, 0, 1] };
         view.showRun('falls', answer);
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
         const save = root.find('simulation-save')[0];
         save.fire('click');
         assert.deepStrictEqual(saved[0], { scenario: 'falls', viewpoint: undefined, ran: true });
 
-        // From a viewpoint chosen in the panel: that run, with that viewpoint.
+        // From a viewpoint chosen in the panel: the same run, drawn from there.
         const top = { origin: [0, 0, 100] as [number, number, number], up: [0, 1, 0] as [number, number, number] };
         view.setViewpoint({ ...top, target: [0, 0, 0] });
         save.fire('click');
-        // Not run from there yet: nothing to save, and said so by the caller.
-        assert.deepStrictEqual(saved[1], { scenario: 'falls', viewpoint: { ...top, target: [0, 0, 0] }, ran: false });
-        view.showRun('falls', ran('falls', true), undefined, { ...top, target: [0, 0, 0] });
-        save.fire('click');
-        assert.deepStrictEqual(saved[2], { scenario: 'falls', viewpoint: { ...top, target: [0, 0, 0] }, ran: true });
+        assert.deepStrictEqual(saved[1], { scenario: 'falls', viewpoint: { ...top, target: [0, 0, 0] }, ran: true });
     });
 
     test('runs the selected simulation when the tab is opened, and once for the object', () => {
