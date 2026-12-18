@@ -534,7 +534,10 @@ editor that does not. It is one command, ``pc adhoc ide open``, run **on your
 machine**: the window does not go near the PartCAD daemon, which may be
 somewhere else entirely, and there is no RPC method for opening a window. (A
 PartCAD from before that command is asked with ``pc ide open``, as it was then.)
-``pc ide open <object>`` is the same from a terminal, by the object's name.
+``pc ide open <object>`` is the same from a terminal, by the object's name --
+except that an object with no file of its own the application can open, or none
+this machine has, is opened as a copy its package writes, and an edit to the copy
+does not change the object.
 
 Seven applications, each offered for the objects it can actually open:
 

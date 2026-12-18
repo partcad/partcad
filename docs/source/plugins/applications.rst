@@ -46,7 +46,8 @@ Both **block until the application closes**, and an edit to a converted copy is
 converted back over the object's source when that source is a file. An object
 with no file of its own the application can take -- a script, an assembly, a
 scene -- is written by its package in a format the application opens, and an
-edit to that copy stays in it. The VS Code extension's per-part "Open in..." menu
+edit to that copy is kept under a name of its own, which the next open does not
+write over. The VS Code extension's per-part "Open in..." menu
 runs ``pc adhoc ide open`` on the object's file.
 
 Writing one

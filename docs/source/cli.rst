@@ -2198,8 +2198,10 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
     with values. The daemon writes it in the first format on the application's list PartCAD can write such an
     object into -- STEP for FreeCAD, STL for Blender, and a scene in the format its application reads, by the
     package that declares the application (``<package>:mjcf``) -- and sends the file itself, so a daemon on
-    another machine works too. The copy is kept under this workspace's own directory, and an edit to it stays
-    there: its path is printed, since the object has no file it could be written back into.
+    another machine works too. The copy is kept under this workspace's own directory. An edit to it is kept
+    beside it, under the copy's name with ``-edited-<time>`` added, so that the next open of the object, which
+    writes a fresh copy, writes over nothing; its path is printed, since the object has no file it could be
+    written back into.
 
   A file is still opened as a file by ``pc ide open`` -- one that is there, or one spelled as a file (a path,
   or an extension an application opens) -- for an editor older than ``pc adhoc ide open``, with a note on

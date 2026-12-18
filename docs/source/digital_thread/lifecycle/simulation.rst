@@ -1867,7 +1867,7 @@ its own format only.
 
 ``pc ide open`` on a scene has the package that declares the engine write it in
 the engine's format -- ``<package>:mjcf`` for MuJoCo -- and opens that copy; an
-edit to it stays in the copy. A file is handed over only when it already is in
+edit to it is kept beside it, under a name of its own. A file is handed over only when it already is in
 the engine's format. MuJoCo reads MJCF and nothing else, and
 ``pc adhoc ide open`` converts no file into it: MJCF is written by the MuJoCo
 plugin's exporter, and a file on its own has no package around it to reach that

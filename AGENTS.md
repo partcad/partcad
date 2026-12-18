@@ -205,7 +205,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   thing `pc adhoc ide open` asks the daemon for, because a CAD wrapper is what does it. `pc ide open` asks one
   more question first, which object a name is (`object.source`: its kind, type and file), and opens that file
   where it is the workspace's own and the application can take it, and otherwise a copy the daemon writes
-  (`render.inline`, the bytes, so a remote daemon works too), whose edits stay in it. The window still opens
+  (`render.inline`, the bytes, so a remote daemon works too), an edit to which is kept under a name of its own
+  that no later open writes over. The window still opens
   here, and the registry still has no `open` method. Which object types are meshes is `object_types`, an inlined copy of PartCAD's own tables (a
   client must stay cheap to import) that a completeness test keeps honest.
 

@@ -355,7 +355,7 @@ def test_an_edit_to_a_copy_is_said_to_stay_in_it(click_runner, workspace, daemon
     monkeypatch.setattr(external, "open_file", open_file)
     result = _invoke(click_runner, workspace, "cube")
     assert result.exit_code == 0, result.output
-    assert "the copy is where the changes stay" in result.output
+    assert "where no later open writes over them" in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -377,15 +377,66 @@ def test_a_file_is_still_opened_as_a_file_with_a_note(click_runner, workspace, d
     assert "object.source" not in daemon.methods()
 
 
-def test_a_missing_file_is_still_reported_as_a_file(click_runner, workspace, daemon, monkeypatch) -> None:
-    """Spelled as a file, it is one: 'No such file', rather than an object nobody declared."""
-    result = _invoke(click_runner, workspace, "--json", "cube.step")
+def test_a_missing_file_outside_a_workspace_is_still_reported_as_a_file(click_runner, tmp_path, daemon) -> None:
+    """There is nothing to look an object up in: 'No such file', and no daemon asked about a name."""
+    result = click_runner.invoke(cli, ["--no-ansi", "-p", str(tmp_path), "ide", "open", "--json", "cube.step"])
     assert result.exit_code == 1
     assert "No such file" in json.loads(result.stdout)["error"]
+    assert "object.source" not in daemon.methods()
 
 
-def test_a_file_with_the_options_of_an_object_is_refused(click_runner, workspace, daemon, opened) -> None:
-    result = _invoke(click_runner, workspace, "-P", "//pub/std", "x.step")
+def test_a_missing_file_given_a_file_s_type_is_still_reported_as_a_file(click_runner, workspace, daemon) -> None:
+    """'--type' is what an editor from before `pc adhoc ide open` passes with a file, and only a file takes it."""
+    result = _invoke(click_runner, workspace, "--json", "--type", "step", "gone.step")
+    assert result.exit_code == 1
+    assert "No such file" in json.loads(result.stdout)["error"]
+    assert "object.source" not in daemon.methods()
+
+
+@pytest.mark.parametrize("name", ["structure/u_channel_2", "bracket.step"])
+def test_a_name_spelled_like_a_file_is_looked_up_as_an_object_in_a_workspace(
+    click_runner, workspace, daemon, opened, name
+) -> None:
+    """An object's name may hold a '/' or a dot; one that is no file here is the package graph's to say."""
+    daemon.answers["object.source"] = _source(workspace, object="//ws:" + name, name=name)
+    result = _invoke(click_runner, workspace, "--json", name)
+    assert result.exit_code == 0, result.output
+    assert daemon.params("object.source")["object"] == name
+    assert "deprecated" not in result.stderr
+    assert len(opened) == 1
+
+
+def test_a_name_that_is_neither_a_file_nor_an_object_says_both(click_runner, workspace, daemon, opened) -> None:
+    result = _invoke(click_runner, workspace, "--json", "robot/forearm")
+    assert result.exit_code == 1
+    error = json.loads(result.stdout)["error"]
+    assert "robot/forearm is no file here, and no object of this workspace either" in error
+    assert "pc adhoc ide open" in error
+    assert opened == []
+
+
+def test_a_name_spelled_like_a_file_with_the_options_of_an_object_is_one(
+    click_runner, tmp_path, daemon, opened, state
+) -> None:
+    """'-P' says it is an object, even where there is no workspace to have guessed it from."""
+    daemon.answers["object.source"] = _source(tmp_path, object="//pub/std:bracket.step", path=None, kind="assembly")
+    result = click_runner.invoke(
+        cli, ["--no-ansi", "-p", str(tmp_path), "ide", "open", "--json", "-P", "//pub/std", "bracket.step"]
+    )
+    assert result.exit_code == 0, result.output
+    assert daemon.params("object.source") == {
+        "object": "bracket.step",
+        "package": "//pub/std",
+        "sketch": False,
+        "assembly": False,
+        "scene": False,
+        "params": [],
+    }
+
+
+def test_a_file_that_is_there_with_the_options_of_an_object_is_refused(click_runner, workspace, daemon, opened) -> None:
+    path = str(workspace / "my parts" / "my cube.step")
+    result = _invoke(click_runner, workspace, "-P", "//pub/std", path)
     assert result.exit_code == 2
     assert "pc adhoc ide open" in result.output
     assert opened == []
