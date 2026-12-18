@@ -503,7 +503,7 @@ def test_an_analysis_result_coloured_again_is_drawn_in_place_and_played(browser)
     field chosen asks 'cae.render' for the model coloured by it - only what the glb reads, and nothing the reader
     left as it was - and what comes back is drawn in place of the run's own model, from where it was looked at
     rather than framed afresh (the beam that comes back twice as long is drawn longer), with its legend beside it;
-    "Play" draws the video over the model and "Stop" takes it away."""
+    "Play" draws the video over the model and "Stop" takes it away, as does another choice made while it plays."""
     answer = _evaluate(browser, "analysisRedrawn()")
     picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
     if picture and answer.get("picture"):
@@ -523,3 +523,5 @@ def test_an_analysis_result_coloured_again_is_drawn_in_place_and_played(browser)
     assert answer["asks"][1] == {"format": "webm", "field": "displacement"}, summary
     assert answer["video"] is True and answer["playSays"] == "Stop", summary
     assert answer["stopped"] is True and answer["playSaysAfter"] == "Play", summary
+    # Another choice while it plays: the video was of the choice before.
+    assert answer["videoAfterChoice"] is False and answer["playSaysAfterChoice"] == "Play", summary

@@ -815,6 +815,28 @@ async function analysisRedrawn(): Promise<Record<string, unknown>> {
     play?.click();
     answer.stopped = stage.querySelector('.cae-video') === null;
     answer.playSaysAfter = play?.textContent ?? null;
+
+    // Played again, then another field chosen: the video was of the choice
+    // before, and goes when the model is coloured again.
+    play?.click();
+    for (let tries = 0; tries < 40 && stage.querySelector('.cae-video') === null; tries++) {
+        await wait(25);
+    }
+    result.onDraw = (ask) =>
+        setTimeout(() =>
+            result.showDrawn(ask, {
+                exports: [{ stem: 'x', files: [{ name: 'x.glb', content: longer }] }],
+            }),
+        );
+    if (field !== null) {
+        field.value = 'von_mises';
+        field.dispatchEvent(new Event('change'));
+    }
+    for (let tries = 0; tries < 40 && stage.querySelector('.cae-video') !== null; tries++) {
+        await wait(25);
+    }
+    answer.videoAfterChoice = stage.querySelector('.cae-video') !== null;
+    answer.playSaysAfterChoice = play?.textContent ?? null;
     host.remove();
     return answer;
 }

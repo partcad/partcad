@@ -1217,6 +1217,8 @@ export class CaeResult implements CaeResultView {
         const view = this.meshView;
         const shown = this.shown;
         this.recoloured = true;
+        // A video playing is of the choice before this one.
+        this.stopPlaying();
         void view.show(content, 'glb', false).catch((failure: unknown) => {
             if (shown === this.shown) {
                 this.controls.say(`Failed to display the model: ${failure}`);
