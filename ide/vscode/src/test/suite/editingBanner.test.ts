@@ -156,7 +156,7 @@ suite('Editing an object in another application', () => {
         });
         assert.ok(details.includes('Command: /usr/bin/freecad /w/bracket.step'));
         assert.ok(details.includes('FreeCAD exited with status 1.'));
-        assert.ok(details.includes('pc ide open exited with status 1.'));
+        assert.ok(details.includes('pc adhoc ide open exited with status 1.'));
         assert.ok(details.includes('KeyError: OSType'));
         assert.ok(details.includes('bug in PartCAD'));
     });

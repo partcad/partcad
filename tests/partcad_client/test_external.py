@@ -29,6 +29,10 @@ import pytest
 
 from partcad_client import external
 
+# What FreeCAD is run with before the file: its Start page left unloaded, so that
+# it does not come up over the file (see `//builtin/open`).
+FREECAD_ARGS = ("--disable-addon", "Start")
+
 
 @pytest.fixture(autouse=True)
 def no_local_tools(monkeypatch):
@@ -219,7 +223,7 @@ def test_a_local_installation_is_used_when_there_is_one(monkeypatch, spawned, pa
     monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/" + name if name == "freecad" else None)
     result = external.open_file(str(part))
     assert result.method == "native"
-    assert spawned == [["/usr/bin/freecad", str(part)]]
+    assert spawned == [["/usr/bin/freecad", *FREECAD_ARGS, str(part)]]
 
 
 def test_a_local_installation_wins_even_when_docker_is_allowed(monkeypatch, spawned, part, docker):
@@ -356,7 +360,7 @@ def test_a_container_without_the_application_is_refused_with_the_way_out(part, d
 
 def test_the_application_is_run_in_the_container_on_the_host_file(part, docker):
     external.open_file(str(part), use_docker=True, mode="mount")
-    assert docker.last["command"] == ["freecad", str(part)]
+    assert docker.last["command"] == ["freecad", *FREECAD_ARGS, str(part)]
     assert docker.last["env"]["DISPLAY"] == ":0"
     # Until it is closed: that is what lets what was done in it be brought back.
     assert docker.last["timeout"] is None
@@ -424,7 +428,7 @@ def test_the_attempt_names_the_local_installation_it_ran(monkeypatch, spawned, p
     attempt = external.OpenAttempt()
     external.open_file(str(part), attempt=attempt)
     assert (attempt.method, attempt.runner) == ("native", "/usr/bin/freecad")
-    assert attempt.command == ["/usr/bin/freecad", str(part)]
+    assert attempt.command == ["/usr/bin/freecad", *FREECAD_ARGS, str(part)]
     assert attempt.summary() == "PartCAD tried to run FreeCAD installed on this machine (/usr/bin/freecad)."
     # And the progress lines say it too, as it happens: the editor shows them.
     assert any("installed on this machine (/usr/bin/freecad)" in step for step in attempt.steps)
@@ -1004,7 +1008,7 @@ def test_only_the_tool_that_declares_companions_swaps_the_file(monkeypatch, spaw
 
     external.open_file(str(step), tool="freecad")
 
-    assert spawned == [["/usr/bin/freecad", str(step)]]
+    assert spawned == [["/usr/bin/freecad", *FREECAD_ARGS, str(step)]]
 
 
 def test_a_launcher_that_is_not_the_program_supplies_its_own_arguments():
@@ -1308,7 +1312,7 @@ def test_the_other_applications_are_still_handed_the_file_itself(monkeypatch, sp
     """Only Blender imports; converting for FreeCAD would be a loss, not a favour."""
     monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/" + name if name == "freecad" else None)
     external.open_file(str(part), tool="freecad")
-    assert spawned == [["/usr/bin/freecad", str(part)]]
+    assert spawned == [["/usr/bin/freecad", *FREECAD_ARGS, str(part)]]
 
 
 # ---------------------------------------------------------------------------
@@ -1967,3 +1971,329 @@ def test_a_sketch_for_an_application_that_opens_no_drawing_is_refused(monkeypatc
 
     assert "writes a sketch into none of them" in str(error.value)
     assert converter.calls == []
+
+
+# ---------------------------------------------------------------------------
+# Arguments a release of the application may not accept
+# ---------------------------------------------------------------------------
+
+
+def _refusing_once(monkeypatch, code=1):
+    """A local FreeCAD that exits ``code`` at once on its first launch -- as 1.0 does on an unknown option."""
+    started = []
+
+    def launch(args):
+        started.append(list(args))
+        return code if len(started) == 1 else 0
+
+    monkeypatch.setattr(external, "_launch", launch)
+    return started
+
+
+def test_freecad_is_told_not_to_load_its_start_page(monkeypatch, spawned, part):
+    """Its Start page comes up over the file it is handed; the module is left unloaded for this session."""
+    _installed(monkeypatch, "freecad")
+    external.open_file(str(part))
+    assert spawned == [["/usr/bin/freecad", "--disable-addon", "Start", str(part)]]
+
+
+def test_an_application_that_refuses_its_optional_arguments_is_opened_again_without(monkeypatch, part):
+    _installed(monkeypatch, "freecad")
+    started = _refusing_once(monkeypatch)
+    attempt = external.OpenAttempt()
+
+    result = external.open_file(str(part), attempt=attempt)
+
+    assert started == [["/usr/bin/freecad", "--disable-addon", "Start", str(part)], ["/usr/bin/freecad", str(part)]]
+    assert result.command == ["/usr/bin/freecad", str(part)]
+    assert attempt.command == ["/usr/bin/freecad", str(part)]
+    assert result.exit_code == 0
+    assert any("does not accept --disable-addon Start" in step for step in attempt.steps)
+
+
+def test_an_application_that_exited_cleanly_is_not_opened_again(monkeypatch, spawned, part):
+    """A clean exit at once is a hand-off to a copy already running, said as one -- not a refusal."""
+    _installed(monkeypatch, "freecad")
+    result = external.open_file(str(part))
+    assert len(spawned) == 1
+    assert "returned at once" in result.detail
+
+
+def test_an_application_that_changed_the_file_is_not_opened_again(monkeypatch, spawned, part):
+    """It ran: something was saved. Its exit status is reported, and it is not started a second time."""
+    _installed(monkeypatch, "freecad")
+    spawned.returncode = 1
+    spawned.edit = lambda command: open(command[-1], "a").write("saved\n")
+    result = external.open_file(str(part))
+    assert len(spawned) == 1
+    assert result.changed
+
+
+def test_an_application_that_ran_a_while_is_not_opened_again(monkeypatch, part):
+    """An error after somebody used it is the application's own, and starting it again would be a surprise."""
+    _installed(monkeypatch, "freecad")
+    started = _refusing_once(monkeypatch)
+    clock = iter([0.0, external.HANDOFF_SECONDS + 60.0])
+    monkeypatch.setattr(external.time, "monotonic", lambda: next(clock, external.HANDOFF_SECONDS + 60.0))
+    external.open_file(str(part))
+    assert len(started) == 1
+
+
+def test_an_application_with_no_optional_arguments_is_never_opened_again(monkeypatch, mesh):
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    started = _refusing_once(monkeypatch)
+    external.open_file(str(mesh), tool="blender")
+    assert len(started) == 1
+
+
+def test_a_container_that_refuses_the_optional_arguments_is_asked_again_without(part, docker):
+    codes = iter([1, 0])
+    docker.edit = lambda command: setattr(docker, "exit_code", next(codes))
+    docker.exit_code = 1
+    external.open_file(str(part), use_docker=True)
+    assert [run["command"] for run in docker.runs] == [
+        ["freecad", "--disable-addon", "Start", str(part)],
+        ["freecad", str(part)],
+    ]
+
+
+def test_a_container_whose_service_refused_the_command_is_not_asked_again(part, docker):
+    """A refusal by the service is not the application's: it is reported as it always was."""
+    docker.exit_code = 1
+    docker.stderr = "the service refused the command"
+    with pytest.raises(external.ExternalToolError):
+        external.open_file(str(part), use_docker=True)
+    assert len(docker.runs) == 1
+
+
+def test_optional_arguments_are_declared_like_any_other():
+    tool = external.tool_from_declaration("viewer", {"args": ["-a"], "optionalArgs": ["--no-splash"]})
+    assert tool.optional_args == ("--no-splash",)
+    assert tool.command_line(["/usr/bin/viewer"], "/w/x.step") == ["/usr/bin/viewer", "-a", "--no-splash", "/w/x.step"]
+    assert tool.command_line(["/usr/bin/viewer"], "/w/x.step", optional=False) == ["/usr/bin/viewer", "-a", "/w/x.step"]
+
+
+def test_open_a_hands_the_application_its_arguments_after_args():
+    """`open -a` opens what it is given as documents, and passes on only what follows `--args`."""
+    freecad = external.TOOLS["freecad"]
+    launcher = ["open", "-W", "-n", "-a", "/Applications/FreeCAD.app"]
+    assert freecad.command_line(launcher, "/w/my cube.step") == [
+        *launcher,
+        "/w/my cube.step",
+        "--args",
+        "--disable-addon",
+        "Start",
+    ]
+    # Nothing to pass on, nothing after it.
+    plain = external.tool_from_declaration("plain", {})
+    assert plain.command_line(launcher, "/w/x.step") == [*launcher, "/w/x.step"]
+
+
+def test_freecad_on_macos_is_its_bundle_s_executable_when_it_has_one(monkeypatch):
+    """Run directly, so that its arguments reach it and its own exit status is the one read."""
+    monkeypatch.setattr(external.platform, "system", lambda: "Darwin")
+    bundle = os.path.join("/Applications", "FreeCAD.app")
+    executable = os.path.join(bundle, "Contents/MacOS/FreeCAD")
+    monkeypatch.setattr(external.os.path, "isdir", lambda path: path == bundle)
+    monkeypatch.setattr(external.os.path, "isfile", lambda path: path == executable)
+    assert external.native_command(external.TOOLS["freecad"]) == [executable]
+
+
+# ---------------------------------------------------------------------------
+# A file name with spaces in it
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def spaced(tmp_path):
+    """A STEP file in a workspace, in a directory and under a name with spaces -- and a quote -- in them."""
+    (tmp_path / "partcad.yaml").write_text("name: test\n")
+    directory = tmp_path / "my parts"
+    directory.mkdir()
+    path = directory / "Bob's cube.step"
+    path.write_text("ISO-10303-21;\n")
+    return path
+
+
+def test_a_file_name_with_spaces_is_one_argument_of_a_local_application(monkeypatch, spawned, spaced):
+    _installed(monkeypatch, "freecad")
+    result = external.open_file(str(spaced))
+    assert spawned == [["/usr/bin/freecad", *FREECAD_ARGS, str(spaced)]]
+    # And it is quoted where a person is told what to run.
+    assert external.shell_command(result.command).endswith(external.shell_command([str(spaced)]))
+
+
+def test_a_file_name_with_spaces_is_one_argument_in_a_container(spaced, docker):
+    external.open_file(str(spaced), use_docker=True)
+    assert docker.last["command"] == ["freecad", *FREECAD_ARGS, str(spaced)]
+    assert docker.last["cwd"] == str(spaced.parent)
+    assert _visible(docker.spec, spaced.parent)
+
+
+def test_a_file_name_with_spaces_is_sent_as_it_is_in_upload_mode(spaced, docker):
+    external.open_file(str(spaced), use_docker=True, mode="upload")
+    assert docker.last["input_files"] == [str(spaced)]
+    assert docker.last["output_files"] == [str(spaced)]
+    assert docker.last["command"][-1] == str(spaced)
+
+
+def test_a_file_name_with_spaces_is_converted_and_brought_back(monkeypatch, spawned, spaced, converter):
+    """A STEP for Blender: the copy keeps the name, and the edit goes back over the file the user named."""
+    monkeypatch.setattr(external.shutil, "which", lambda name: "/usr/bin/blender" if name == "blender" else None)
+    spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
+
+    result = external.open_file(str(spaced), tool="blender", transcode=converter)
+
+    copy = converter.calls[0][2]
+    assert os.path.basename(copy).startswith("Bob's cube-")
+    assert spawned[0][-1] == copy
+    assert converter.calls[1][:2] == (copy, "stl")
+    assert converter.calls[1][2] == str(spaced)
+    assert result.written_back == str(spaced)
+
+
+# ---------------------------------------------------------------------------
+# What `pc ide open <object>` needs of this module
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "target, is_a_file",
+    [
+        ("cube", False),
+        ("//pub/std/metric/m:bolt", False),
+        ("sub/package:bolt", False),
+        ("bolt;length=10", False),
+        (":cube", False),
+        # Spelled as a file, whether or not it is there.
+        ("cube.step", True),
+        ("board.kicad_pro", True),
+        ("model.blend", True),
+        ("my parts/cube", True),
+        ("./cube", True),
+        ("~/cube", True),
+        # A dot that is no extension an application opens.
+        ("m3.5", False),
+    ],
+)
+def test_a_file_is_told_from_the_name_of_an_object(target, is_a_file):
+    assert external.names_a_file(target) is is_a_file
+
+
+def test_a_file_that_is_there_is_a_file_whatever_it_is_called(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "cube").write_text("")
+    assert external.names_a_file("cube") is True
+
+
+def test_a_copy_of_an_object_is_named_after_it_and_kept_apart_from_its_namesakes(workspace_socket, tmp_path):
+    first = external.object_copy_path(str(tmp_path), "//one:cube", "step")
+    second = external.object_copy_path(str(tmp_path), "//two:cube", "step")
+    assert os.path.basename(first).startswith("cube-")
+    assert first.endswith(".step")
+    assert first != second
+    assert os.path.dirname(first) == str(workspace_socket / "open")
+    # The values are not in the file's name, but they are in what it is kept apart by.
+    assert external.object_copy_path(str(tmp_path), "//one:cube;size=3", "step") != first
+    # Nothing a file name may not hold.
+    odd = os.path.basename(external.object_copy_path(str(tmp_path), "//one:a/b\\c*d", "step"))
+    assert odd.startswith("a_b_c_d-")
+
+
+def test_an_object_s_own_file_is_opened_where_it_is_when_it_can_be(tmp_path):
+    freecad, blender = external.TOOLS["freecad"], external.TOOLS["blender"]
+    step = str(tmp_path / "cube.step")
+    assert external.opens_in_place(freecad, step, "step", "part")
+    # Converted there and back.
+    assert external.opens_in_place(blender, step, "step", "part")
+    # Nothing to write an edit back into.
+    assert not external.opens_in_place(freecad, str(tmp_path / "cube.py"), "cadquery", "part")
+    assert not external.opens_in_place(freecad, str(tmp_path / "pair.assy"), "assy", "assembly")
+    assert not external.opens_in_place(freecad, str(tmp_path / "scene.assy"), "assy", "scene")
+
+
+def test_a_copy_is_asked_for_in_what_the_application_opens(monkeypatch):
+    assert external.copy_format(external.TOOLS["freecad"], "part") == ("step", "step")
+    assert external.copy_format(external.TOOLS["freecad"], "assembly") == ("step", "step")
+    assert external.copy_format(external.TOOLS["blender"], "part") == ("stl", "stl")
+    assert external.copy_format(external.TOOLS["freecad"], "sketch") == (None, "")
+    drafter = external.tool_from_declaration("drafter", {"formats": ["dxf"]})
+    assert external.copy_format(drafter, "sketch") == ("dxf", "dxf")
+    # Handed whatever it is asked to open: a solid is exchanged as STEP.
+    assert external.copy_format(external.tool_from_declaration("any", {}), "part") == ("step", "step")
+
+
+def test_a_scene_copy_is_asked_of_the_package_that_declares_the_application(monkeypatch):
+    monkeypatch.setattr(external, "TOOLS", dict(external.TOOLS))
+    monkeypatch.setattr(external, "TOOL_PACKAGES", {})
+    declared = {"mujoco": {"formats": ["mjcf"], "sceneType": "mjcf", "sceneExtensions": [".xml"]}}
+    external.use_tools(declared, {"mujoco": "//pub/sim/mujoco"})
+    assert external.copy_format(external.TOOLS["mujoco"], "scene") == ("//pub/sim/mujoco:mjcf", "xml")
+    # A daemon from before it said which package: the bare type, for the daemon to resolve.
+    external.use_tools(declared)
+    assert external.copy_format(external.TOOLS["mujoco"], "scene") == ("mjcf", "xml")
+
+
+def test_every_application_is_described_with_where_it_comes_from(monkeypatch):
+    monkeypatch.setattr(external, "TOOLS", dict(external.TOOLS))
+    monkeypatch.setattr(external, "TOOL_PACKAGES", {})
+    external.use_tools({"viewer": {"displayName": "Viewer", "binaries": ["viewer"]}}, {"viewer": "//pub/viewer"})
+    _installed(monkeypatch, "viewer")
+    described = {entry["name"]: entry for entry in external.describe_tools()}
+    assert described["viewer"] == {
+        "name": "viewer",
+        "displayName": "Viewer",
+        "formats": [],
+        "sceneType": None,
+        "package": "//pub/viewer",
+        "installed": "/usr/bin/viewer",
+        "image": None,
+    }
+    assert described["freecad"]["package"] == "//builtin/open"
+    assert described["freecad"]["installed"] is None
+    assert described["freecad"]["image"] == "linuxserver/freecad:latest"
+
+
+def test_a_copy_of_an_object_is_never_written_back(monkeypatch, spawned, tmp_path, workspace_socket):
+    """An edit to a copy is kept where it was made: the object has no file it could go into."""
+    _installed(monkeypatch, "freecad")
+    copy = workspace_socket / "open" / "pair-0123.step"
+    copy.parent.mkdir()
+    copy.write_text("ISO-10303-21;\n")
+    spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
+
+    result = external.open_file(str(copy), copy_of="//test:pair", workspace=str(tmp_path))
+
+    assert result.changed
+    assert result.edited == str(copy)
+    assert result.written_back is None
+    assert result.object == "//test:pair"
+    assert result.to_dict()["object"] == "//test:pair"
+
+
+def test_the_workspace_a_copy_belongs_to_is_the_one_mounted(docker, tmp_path, workspace_socket):
+    """A copy is in the workspace's state directory, which is in no workspace of its own."""
+    (tmp_path / "partcad.yaml").write_text("name: test\n")
+    copy = workspace_socket / "open" / "pair-0123.step"
+    copy.parent.mkdir()
+    copy.write_text("ISO-10303-21;\n")
+    external.open_file(str(copy), use_docker=True, copy_of="//test:pair", workspace=str(tmp_path))
+    assert _visible(docker.spec, tmp_path)
+    assert _visible(docker.spec, copy)
+
+
+def test_only_a_file_of_the_workspace_itself_is_its_own(tmp_path, monkeypatch):
+    from partcad_utils import workspace as workspace_module
+
+    state = tmp_path / "state"
+    (state / "imported").mkdir(parents=True)
+    root = tmp_path / "ws"
+    root.mkdir()
+    (root / "cube.step").write_text("")
+    (state / "imported" / "bolt.step").write_text("")
+    monkeypatch.setattr(external, "resolved_state_dir", lambda: str(state))
+    monkeypatch.setattr(workspace_module, "resolved_state_dir", lambda: str(state))
+    assert external.own_file(str(root / "cube.step"), str(root))
+    assert not external.own_file(str(root / "missing.step"), str(root))
+    assert not external.own_file(str(state / "imported" / "bolt.step"), str(state))
+    assert not external.own_file(str(tmp_path / "elsewhere.step"), str(root))

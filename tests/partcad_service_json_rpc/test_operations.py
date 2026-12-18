@@ -3463,7 +3463,11 @@ def test_open_tools_reports_the_applications_a_package_declares():
     """
     declared = open_tools_of({"//plugin": {"open": {"gazebo": {"displayName": "Gazebo", "sceneType": "world"}}}})
 
-    assert declared == {"tools": {"gazebo": {"displayName": "Gazebo", "sceneType": "world"}}}
+    assert declared == {
+        "tools": {"gazebo": {"displayName": "Gazebo", "sceneType": "world"}},
+        # Which package declared it: the one that writes a scene in its format.
+        "packages": {"gazebo": "//plugin"},
+    }
 
 
 def test_open_tools_does_not_send_the_built_in_table_over_the_wire():
@@ -3483,7 +3487,75 @@ def test_open_tools_does_not_send_the_built_in_table_over_the_wire():
 
 
 def test_a_package_with_no_open_section_contributes_nothing():
-    assert open_tools_of({"//other": {"parts": {"cube": {"type": "step"}}}}) == {"tools": {}}
+    assert open_tools_of({"//other": {"parts": {"cube": {"type": "step"}}}}) == {"tools": {}, "packages": {}}
+
+
+# ---- object.source -------------------------------------------------------------
+
+
+def test_object_source_says_which_object_a_name_is_and_the_file_it_is_read_from():
+    """What `pc ide open <object>` asks: the package graph's half of opening it, and no more."""
+    session, _ = make_session()
+    session.partcad_ctx.shapes[("part", "//:cube")] = FakeObject(
+        "cube", config={"type": "step"}, path="/w/my parts/my cube.step"
+    )
+
+    found = operations.object_source(session, {"object": "cube"})
+
+    assert found == {
+        "object": "//:cube",
+        "package": "//",
+        "name": "cube",
+        "kind": "part",
+        "type": "step",
+        "path": "/w/my parts/my cube.step",
+        "parameters": False,
+    }
+
+
+def test_object_source_of_an_object_read_from_no_file_says_so():
+    session, _ = make_session()
+    session.partcad_ctx.shapes[("assembly", "//:pair")] = FakeObject("pair", config={"type": "alias"})
+
+    found = operations.object_source(session, {"object": "pair", "assembly": True})
+
+    assert (found["kind"], found["type"], found["path"]) == ("assembly", "alias", None)
+
+
+def test_object_source_says_the_name_assigns_values():
+    """No file holds them, so the client has the package write a copy instead."""
+    session, _ = make_session()
+    session.partcad_ctx.shapes[("part", "//:cube;size=3")] = FakeObject("cube", config={"type": "cadquery"})
+
+    found = operations.object_source(session, {"object": "cube", "params": ["size=3"]})
+
+    assert found["object"] == "//:cube;size=3"
+    assert found["parameters"] is True
+
+
+@pytest.mark.parametrize("params", [{"object": "port", "interface": True}, {"object": "port", "kind": "interface"}])
+def test_object_source_refuses_what_is_not_written_to_a_file(params):
+    session, _ = make_session()
+    with pytest.raises(operations.JsonRpcError) as caught:
+        operations.object_source(session, params)
+    assert caught.value.code == operations.USAGE_ERROR
+    assert "'interface' is none of them" in caught.value.message
+
+
+def test_object_source_of_a_name_that_is_nothing_says_it_is_not_found():
+    session, _ = make_session()
+    with pytest.raises(operations.JsonRpcError) as caught:
+        operations.object_source(session, {"object": "nothing"})
+    assert caught.value.message == "Part //:nothing is not found"
+
+
+def test_object_source_is_registered_and_opens_nothing():
+    """There is still no method that opens anything: the registry has a question about a name, not an opening."""
+    from partcad_service_json_rpc.rpc.methods import build_registry
+
+    registry = build_registry()
+    assert "object.source" in registry
+    assert not [method for method in registry if method.split(".")[-1] == "open"]
 
 
 def fake_output_module(builtin=("svg",)):
