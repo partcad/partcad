@@ -495,8 +495,9 @@ sections stay four in `partcad.yaml`, and `pc cae` four commands: what an analys
 implements. A show may still name `dynamic` or `thermal` as its tab (`pc ide view --analysis-dynamic`), which is
 an alias (`TAB_ALIASES`, kept equal to `partcad_ide_client.protocol.TAB_ALIASES` by a test) for the FEA tab on
 that group. A part's section for an analysis is a map of named scenarios, as `qual: sim:` is a map of
-simulations, so each tab is a list of them, laid out and run like the Simulation tab (`src/webview/analysis.ts`,
-`AnalysisView`). What a part declares for all four is asked once per show (`partcad.caeList` -> `cae.list`,
+simulations, so each tab is a list of them, laid out and run as the Simulation tab is -- by one pane for a list of
+runs, `RunsPane` (`src/webview/runsPane.ts`), which `AnalysisView` (`src/webview/analysis.ts`) and `SimulationView`
+both extend. What a part declares for all four is asked once per show (`partcad.caeList` -> `cae.list`,
 fetched under the group's own id, `analysis`, beside the `partcad.cae` runs each analysis's id fetches -- the
 list-then-run split Simulation has with `SIMULATION_RUN`); a tab is enabled only when the part declares a
 scenario it lists, or has a section that cannot be read, which the tab then says -- on the FEA tab, as a row of
@@ -572,7 +573,10 @@ The Simulation tab acts too. It sits in the Qualification group after Basic and 
 enabled -- every object has tests -- so the group always is, and opens on Basic; Other comes after Simulation, and
 Process Emulation, last, is a placeholder and always disabled. Its list is `src/webview/scenarioList.ts`, which the Analysis tabs list their
 scenarios with as well: one widget, so that the rows, the verdict marks and the keyboard cannot come to differ
-between them. Three things about Simulation are load-bearing:
+between them. And the pane around the list is one too (`RunsPane`, `src/webview/runsPane.ts`): the field naming who
+runs a row, the button that runs it afresh, Save, and which run an answer is kept as -- the row and who ran it, and
+whatever else a tab says makes a run another one (an analysis's remesh). What a run is, what decides its verdict and
+what its page shows stay with each tab. Three things about Simulation are load-bearing:
 
 - **Whether Simulation applies is asked on every show.** `qual.simulations` reads the simulations the object
   declares (`qual: sim:`) and runs nothing, so it is as cheap as `manufacturing.tree`, and it is asked for the same reason:

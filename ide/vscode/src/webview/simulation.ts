@@ -89,9 +89,10 @@ import {
     SimulationRunData,
     SimulationScenario,
 } from './messages';
-import { PackageChoice, PackagePicker, quickChoices, unaskedChoice } from './packagePicker';
+import { PackageChoice, quickChoices } from './packagePicker';
 import { Reading, TypeReads } from './reads';
-import { ScenarioList, Verdict, firstSelected } from './scenarioList';
+import { RunsPane } from './runsPane';
+import { ScenarioRow, Verdict, firstSelected } from './scenarioList';
 import { Viewpoint, formatVector } from './viewpoint';
 
 export interface SimulationCallbacks {
@@ -260,37 +261,22 @@ const DETAILS: { id: SimulationDetail; label: string }[] = [
     { id: 'after', label: 'After' },
 ];
 
-export class SimulationView {
-    private readonly list = new ScenarioList('simulation', (name) => this.select(name));
+/**
+ * The Simulation tab: the simulations an object declares, one pane for a list
+ * of runs ('runsPane.ts') - each run with the plugin "Simulated by" names, and
+ * what its page shows of it.
+ */
+export class SimulationView extends RunsPane<RunState> {
     private readonly main = el('div', 'simulation-main');
-    /**
-     * The toolbar, made once and kept: an answer arriving redraws the page under
-     * it, and must not take the field away from somebody typing a plugin's name.
-     */
-    private readonly toolbar = el('div', 'render-header simulation-toolbar');
-    private readonly picker = new PackagePicker({
-        label: 'Simulated by',
-        title: 'The simulation plugin that runs it',
-        className: 'simulation-plugin',
-        onCommit: (plugin) => this.choose(plugin),
-    });
-    private readonly simulate = el('button', 'render-save simulation-run', 'Simulate');
-    /** "Save", after the button that runs (10.1): the run on screen, saved through "Save to ...". */
-    private readonly saveButton = el('button', 'render-save simulation-save', 'Save');
     /** What the toolbar is over: the page of the simulation selected, or why there is none. */
     private readonly content = el('div', 'simulation-content');
     private scenarios: SimulationScenario[] = [];
-    private selected: string | undefined;
     /**
      * The simulation a show asked for ('pc ide view --qualification-simulation
      * --scenario <name>'), to select instead of the first once the list is
      * known; see 'request'.
      */
     private requested: string | undefined;
-    /** What is known of each run, by simulation and plugin (see 'key'). */
-    private readonly runs = new Map<string, RunState>();
-    /** The plugin each simulation is to be run with, by name, as chosen or typed; absent, the one it names. */
-    private readonly plugins = new Map<string, string>();
     /** The folded view that is open, if any; kept across simulations and objects. */
     private detail: SimulationDetail | undefined;
     /**
@@ -331,39 +317,33 @@ export class SimulationView {
         private readonly root: HTMLElement,
         private readonly callbacks: SimulationCallbacks,
     ) {
-        root.classList.add('simulation');
-        this.toolbar.appendChild(el('span', 'render-label', 'Simulated by'));
-        this.toolbar.appendChild(this.picker.element);
-        this.simulate.type = 'button';
-        this.simulate.title = 'Run this simulation afresh, with the plugin named';
-        // Pressed without leaving the field, so that a name typed and not yet
-        // entered is the one it runs with, once.
-        this.simulate.addEventListener('mousedown', (event?: { preventDefault?: () => void }) =>
-            event?.preventDefault?.(),
-        );
-        this.simulate.addEventListener('click', () => this.afresh());
-        this.saveButton.type = 'button';
-        this.saveButton.disabled = true;
-        this.saveButton.addEventListener('click', () => {
-            const name = this.selected;
-            if (name !== undefined) {
-                this.callbacks.onSave?.(
-                    name,
-                    this.override(name),
-                    this.viewpoint,
-                    this.runState(name)?.state === 'done',
-                );
-            }
+        super({
+            kind: 'simulation',
+            toolbarClass: 'simulation-toolbar',
+            label: 'Simulated by',
+            pickerTitle: 'The simulation plugin that runs it',
+            pickerClass: 'simulation-plugin',
+            runText: 'Simulate',
+            runTitle: 'Run this simulation afresh, with the plugin named',
+            runClass: 'simulation-run',
+            saveClass: 'simulation-save',
         });
-        // One group, as on the analysis tabs: a narrow toolbar wraps the two
-        // together, and Save stays after Simulate.
-        const actions = el('span', 'render-actions');
-        actions.appendChild(this.simulate);
-        actions.appendChild(this.saveButton);
-        this.toolbar.appendChild(actions);
+        root.classList.add('simulation');
+        this.endToolbar();
         this.toolbar.hidden = true;
         this.main.append(this.toolbar, this.content);
         root.append(this.list.element, this.main);
+    }
+
+    protected save(): void {
+        const name = this.selected;
+        if (name !== undefined) {
+            this.callbacks.onSave?.(name, this.override(name), this.viewpoint, this.runState(name)?.state === 'done');
+        }
+    }
+
+    protected isRun(scenario: string | undefined): scenario is string {
+        return scenario !== undefined && this.scenarios.some((entry) => entry.name === scenario);
     }
 
     /** The simulation selected, which is the one on screen. */
@@ -444,7 +424,7 @@ export class SimulationView {
                 const verdict = verdictOf(this.runState(scenario.name)).state;
                 return {
                     name: scenario.name,
-                    plugin: this.pluginOf(scenario.name),
+                    plugin: this.valueOf(scenario.name),
                     verdict: verdict === 'unrun' ? null : verdict,
                 };
             }),
@@ -453,7 +433,7 @@ export class SimulationView {
 
     /** Whether this simulation has been asked for with the plugin it is set to, and its answer is kept or awaited. */
     public has(scenario: string): boolean {
-        return this.runs.has(this.key(scenario, this.override(scenario)));
+        return this.hasRun(scenario);
     }
 
     /**
@@ -587,53 +567,13 @@ export class SimulationView {
     }
 
     /** The quick choices of a simulation's "Simulated by". */
-    private choices(scenario: string): PackageChoice[] {
+    protected choices(scenario: string): PackageChoice[] {
         return pluginChoices(this.scenarios.find((entry) => entry.name === scenario)?.simulation);
     }
 
-    /** The plugin a simulation is set to run with: the one it names, unless another was chosen or typed. */
-    private pluginOf(scenario: string): string {
-        return this.plugins.get(scenario) ?? unaskedChoice(this.choices(scenario))?.value ?? '';
-    }
-
-    /** What to ask the daemon to run a simulation with: undefined while that is the one it names. */
-    private override(scenario: string): string | undefined {
-        const unasked = unaskedChoice(this.choices(scenario));
-        const plugin = this.pluginOf(scenario);
-        return unasked?.configured && plugin === unasked.value ? undefined : plugin || undefined;
-    }
-
-    /** A plugin was chosen or typed into "Simulated by": run the simulation on screen with it, unless it has. */
-    private choose(plugin: string): void {
-        if (this.selected === undefined) {
-            return;
-        }
-        this.plugins.set(this.selected, plugin);
-        this.drawList();
-        this.showSelected();
-        this.start();
-    }
-
-    /** "Simulate": the simulation on screen, afresh, with what "Simulated by" says. */
-    private afresh(): void {
-        if (this.selected === undefined) {
-            return;
-        }
-        const typed = this.picker.value;
-        if (typed !== '') {
-            this.plugins.set(this.selected, typed);
-        }
-        this.run(this.selected);
-    }
-
-    /** Which run of a simulation this is: the simulation and the plugin it is run with. */
+    /** Which run of a simulation this is: the simulation and the plugin it is run with ('runKey'). */
     private key(scenario: string, plugin: string | undefined): string {
         return `${scenario}\u0000${plugin ?? ''}`;
-    }
-
-    /** What is known of the run a simulation is set to, with the plugin it is set to. */
-    private runState(scenario: string): RunState | undefined {
-        return this.runs.get(this.key(scenario, this.override(scenario)));
     }
 
     /**
@@ -662,10 +602,8 @@ export class SimulationView {
         this.deferred.clear();
         this.watchUrls.revoke();
         this.reads.clear();
-        this.plugins.clear();
-        this.list.draw([], undefined);
-        this.list.element.hidden = true;
-        this.toolbar.hidden = true;
+        this.chosen.clear();
+        this.clearList();
         this.showMain(waitingLine(text));
     }
 
@@ -690,7 +628,7 @@ export class SimulationView {
         this.deferred.clear();
         this.watchUrls.revoke();
         this.reads.clear();
-        this.plugins.clear();
+        this.chosen.clear();
         this.selected = firstSelected(
             this.scenarios.map((scenario) => scenario.name),
             this.requested,
@@ -704,20 +642,6 @@ export class SimulationView {
             return;
         }
         this.showSelected();
-    }
-
-    /**
-     * The tab came on screen, or a simulation was selected: run the selected
-     * one, unless it has run or is running already.
-     */
-    public start(): void {
-        if (this.selected === undefined) {
-            return;
-        }
-        if (!this.has(this.selected)) {
-            this.run(this.selected);
-        }
-        this.drawFrom(this.selected);
     }
 
     /**
@@ -735,30 +659,32 @@ export class SimulationView {
     }
 
     private answered(scenario: string, plugin: string | undefined, state: RunState): void {
-        const run = this.key(scenario, plugin);
-        this.runs.set(run, state);
+        this.answer(scenario, this.key(scenario, plugin), state);
+    }
+
+    /** An answer replaces what was drawn of the run before it. */
+    protected answeredRun(_scenario: string, run: string): void {
         // Drawn from another viewpoint again, of this run rather than the last.
         for (const key of [...this.drawn.keys()].filter((drawn) => drawn.startsWith(`${run}\u0000`))) {
             this.drawn.delete(key);
         }
         // And played in 3D again, of this run.
         this.models.delete(run);
-        this.drawList();
-        if (scenario === this.selected) {
-            this.drawFrom(scenario);
-            this.showSelected();
-        }
     }
 
-    private run(scenario: string): void {
+    /** The run on screen drawn from the view panel's viewpoint, once it has run (see 'drawFrom'). */
+    protected follow(scenario: string): void {
+        this.drawFrom(scenario);
+    }
+
+    /** A run afresh is watched afresh. */
+    protected beforeRun(_scenario: string, key: string): void {
+        this.watches.delete(key);
+    }
+
+    protected ask(scenario: string): void {
         const plugin = this.override(scenario);
         const key = this.key(scenario, plugin);
-        this.runs.set(key, { state: 'running' });
-        this.watches.delete(key);
-        this.drawList();
-        if (scenario === this.selected) {
-            this.showSelected();
-        }
         const reads = this.reads.get(key);
         if (!(reads instanceof TypeReads) && this.callbacks.onReads !== undefined) {
             // Whether it can be watched is what its types say: asked first.
@@ -906,25 +832,15 @@ export class SimulationView {
         }
     }
 
-    private select(scenario: string): void {
-        this.selected = scenario;
-        this.drawList();
-        this.showSelected();
-        this.start();
+    protected rows(): ScenarioRow[] {
+        return this.scenarios.map((scenario) => ({
+            name: scenario.name,
+            desc: scenario.desc,
+            verdict: verdictOf(this.runState(scenario.name)),
+        }));
     }
 
-    private drawList(): void {
-        this.list.draw(
-            this.scenarios.map((scenario) => ({
-                name: scenario.name,
-                desc: scenario.desc,
-                verdict: verdictOf(this.runState(scenario.name)),
-            })),
-            this.selected,
-        );
-    }
-
-    private showSelected(): void {
+    protected showSelected(): void {
         const scenario = this.scenarios.find((entry) => entry.name === this.selected);
         if (scenario === undefined) {
             return;
@@ -1091,17 +1007,11 @@ export class SimulationView {
      * unless it already has, for this object.
      */
     private drawToolbar(scenario: SimulationScenario): void {
-        this.toolbar.hidden = false;
-        this.picker.set(this.pluginOf(scenario.name), this.choices(scenario.name));
-        const running = this.runState(scenario.name)?.state === 'running';
-        this.simulate.disabled = running;
+        this.drawActions(scenario.name, {
+            save: 'Save to ...: this run, as a file type and to a place of your choosing',
+            nothingYet: 'Nothing to save yet: simulate it first',
+        });
         this.picker.disabled = false;
-        // What there is to save: a run that ended with an answer.
-        const ran = this.runState(scenario.name)?.state === 'done';
-        this.saveButton.disabled = !ran;
-        this.saveButton.title = ran
-            ? 'Save to ...: this run, as a file type and to a place of your choosing'
-            : 'Nothing to save yet: simulate it first';
     }
 
     /** The switch between what there is to show of a run: choosing one draws the page again, showing it. */

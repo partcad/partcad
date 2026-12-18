@@ -93,7 +93,8 @@ import {
     analysisName,
 } from './messages';
 import { PackageChoice, PackagePicker, quickChoices, unaskedChoice } from './packagePicker';
-import { ScenarioGroup, ScenarioList, ScenarioRow, Verdict, firstSelected } from './scenarioList';
+import { RunsPane } from './runsPane';
+import { ScenarioGroup, ScenarioRow, Verdict, firstSelected } from './scenarioList';
 import { Bounds, Section, clipBox, describeSection, sameSection, sectionRequest } from './section';
 import { TypeReads } from './reads';
 import { TabSpec } from './tabs';
@@ -356,23 +357,12 @@ export function remeshChoices(own: string | null | undefined): PackageChoice[] {
  * to make again on every show. Fetching is the shell's job ('viewer.ts'), the
  * same as for every other tab.
  */
-export class AnalysisView {
+export class AnalysisView extends RunsPane<RunState> {
     /** The analyses this tab lists, in the order it lists them: one group each, when there is more than one. */
     private readonly analyses: AnalysisId[];
-    private readonly list = new ScenarioList('cae', (key) => this.select(key));
-    /**
-     * The Simulation tab's toolbar, made once and kept: an answer arriving
-     * redraws what is under it, and must not take the field away from somebody
-     * typing a solver's name.
-     */
-    private readonly toolbar = el('div', 'render-header cae-toolbar');
-    private readonly picker: PackagePicker;
     /** "Remeshed with": whether the scenario is remeshed before it is meshed, and the field naming with which. */
     private readonly remeshBox = el('input', 'cae-remesh-on');
     private readonly remeshPicker: PackagePicker;
-    private readonly analyse = el('button', 'render-save cae-run', 'Analyse');
-    /** "Save", after the button that runs (10.1): the run on screen, saved through "Save to ...". */
-    private readonly saveButton = el('button', 'render-save cae-save', 'Save');
     /** What the selected scenario says it is, under the toolbar. */
     private readonly desc = el('p', 'simulation-desc cae-desc');
     private readonly result: CaeResultView;
@@ -384,14 +374,8 @@ export class AnalysisView {
     private unreadable: Partial<Record<AnalysisId, string>> = {};
     /** What each analysis runs under when neither the user nor the scenario says. */
     private configured: Partial<Record<AnalysisId, string>> = {};
-    /** The row selected, by its key (see 'rowKey'). */
-    private selected: string | undefined;
     /** What a show asked to select instead of the first once the list is known; see 'request'. */
     private requested: { analysis: AnalysisId; scenario: string | undefined } | undefined;
-    /** What is known of each run, by scenario and implementation (see 'key'). */
-    private readonly runs = new Map<string, RunState>();
-    /** The implementation each scenario is to be run with, by row, as chosen or typed; absent, the one it runs with unasked. */
-    private readonly chosen = new Map<string, string>();
     /** Whether each scenario is to be remeshed, by row, as ticked; absent, as it says itself ('remesh:'). */
     private readonly remeshOn = new Map<string, boolean>();
     /** The remesh plugin each scenario is to be remeshed with, by row, as chosen or typed; absent, its own or the first. */
@@ -424,19 +408,21 @@ export class AnalysisView {
         private readonly callbacks: AnalysisCallbacks,
         result: (host: HTMLElement) => CaeResultView,
     ) {
-        this.analyses = ANALYSES_ON[tab];
-        root.classList.add('cae');
-
         // The label where a person reads it, the id where they would type it:
         // 'pc cae thermal' is the command, "Thermal" is what the group says.
-        this.picker = new PackagePicker({
+        super({
+            kind: 'cae',
+            toolbarClass: 'cae-toolbar',
             label: 'Analysed by',
-            title: this.pickerTitle(this.analyses[0]),
-            className: 'cae-implementation',
-            onCommit: (implementation) => this.choose(implementation),
+            pickerTitle: pickerTitleOf(ANALYSES_ON[tab][0]),
+            pickerClass: 'cae-implementation',
+            runText: 'Analyse',
+            runTitle: 'Run this scenario afresh, with the implementation named, remeshed as the toolbar says',
+            runClass: 'cae-run',
+            saveClass: 'cae-save',
         });
-        this.toolbar.appendChild(el('span', 'render-label', 'Analysed by'));
-        this.toolbar.appendChild(this.picker.element);
+        this.analyses = ANALYSES_ON[tab];
+        root.classList.add('cae');
 
         // The box and its words are one label, so that a click on either ticks it.
         this.remeshBox.type = 'checkbox';
@@ -455,28 +441,7 @@ export class AnalysisView {
             className: 'cae-remesh',
             onCommit: (plugin) => this.chooseRemesh(plugin),
         });
-        this.toolbar.appendChild(remeshLabel);
-        this.toolbar.appendChild(this.remeshPicker.element);
-
-        this.analyse.type = 'button';
-        this.analyse.title = 'Run this scenario afresh, with the implementation named, remeshed as the toolbar says';
-        // Pressed without leaving the field, so that a name typed and not yet
-        // entered is the one it runs with, once.
-        this.analyse.addEventListener('mousedown', (event?: { preventDefault?: () => void }) =>
-            event?.preventDefault?.(),
-        );
-        this.analyse.addEventListener('click', () => this.afresh());
-
-        this.saveButton.type = 'button';
-        this.saveButton.disabled = true;
-        this.saveButton.addEventListener('click', () => this.saveSelected());
-        // The two buttons are one group, so that a toolbar too narrow for one
-        // line wraps them together: Save is after Analyse, never on a line of
-        // its own.
-        const actions = el('span', 'render-actions');
-        actions.appendChild(this.analyse);
-        actions.appendChild(this.saveButton);
-        this.toolbar.appendChild(actions);
+        this.endToolbar(remeshLabel, this.remeshPicker.element);
 
         const body = el('div', 'cae-body');
         const main = el('div', 'cae-main');
@@ -523,7 +488,7 @@ export class AnalysisView {
                 return {
                     analysis: entry.analysis,
                     name: entry.scenario,
-                    implementation: this.implementationOf(row) || null,
+                    implementation: this.valueOf(row) || null,
                     remesh: this.remeshedOf(row) ? this.remeshPluginOf(row) : null,
                     verdict: verdict === 'unrun' ? null : verdict,
                 };
@@ -538,10 +503,6 @@ export class AnalysisView {
     }
 
     /** What the toolbar's field says it is, for a scenario of 'analysis'. */
-    private pickerTitle(analysis: AnalysisId): string {
-        return `The implementation that runs this ${analysisName(analysis)} scenario: 'pc cae ${analysis} --implementation'`;
-    }
-
     /** The scenario a row is, or undefined for one that is not a scenario - or no row. */
     private row(key: string | undefined): (ScenarioRef & { declared: CaeScenario }) | undefined {
         return key === undefined ? undefined : this.scenarios.find((entry) => rowKey(entry) === key);
@@ -552,50 +513,23 @@ export class AnalysisView {
         return this.analyses.find((analysis) => this.unreadable[analysis] && key === unreadableKey(analysis));
     }
 
+    protected isRun(key: string | undefined): key is string {
+        return this.row(key) !== undefined;
+    }
+
     /** The quick choices of a scenario's "Analysed by". */
-    private choices(key: string): PackageChoice[] {
+    protected choices(key: string): PackageChoice[] {
         const row = this.row(key);
         const analysis = row?.analysis ?? this.analyses[0];
         return implementationChoices(analysis, row?.declared.implementation, this.configured[analysis]);
     }
 
-    /** The implementation a scenario is set to run with: the one it runs with unasked, unless another was chosen or typed. */
-    private implementationOf(key: string): string {
-        return this.chosen.get(key) ?? unaskedChoice(this.choices(key))?.value ?? '';
-    }
-
-    /** What to ask the daemon to run a scenario with: undefined while that is the one it runs with unasked. */
-    private override(key: string): string | undefined {
-        const unasked = unaskedChoice(this.choices(key));
-        const implementation = this.implementationOf(key);
-        return unasked?.configured && implementation === unasked.value ? undefined : implementation || undefined;
-    }
-
-    /** A solver was chosen or typed into "Analysed by": run the scenario on screen with it, unless it has. */
-    private choose(implementation: string): void {
-        if (this.row(this.selected) === undefined) {
-            return;
-        }
-        this.chosen.set(this.selected!, implementation);
-        this.drawList();
-        this.showSelected();
-        this.start();
-    }
-
-    /** "Analyse": the scenario on screen, afresh, with what "Analysed by" says. */
-    private afresh(): void {
-        if (this.row(this.selected) === undefined) {
-            return;
-        }
-        const typed = this.picker.value;
-        if (typed !== '') {
-            this.chosen.set(this.selected!, typed);
-        }
+    /** "Analyse" takes the remesh plugin typed into "Remeshed with" as well, where it is ticked. */
+    protected typed(key: string): void {
         const remesh = this.remeshPicker.value;
-        if (this.remeshedOf(this.selected!) && remesh !== '') {
-            this.remeshChosen.set(this.selected!, remesh);
+        if (this.remeshedOf(key) && remesh !== '') {
+            this.remeshChosen.set(key, remesh);
         }
-        this.run(this.selected!);
     }
 
     /** The quick choices of a scenario's "Remeshed with". */
@@ -837,16 +771,6 @@ export class AnalysisView {
     }
 
     /**
-     * The tab came on screen, or a scenario was selected: run the selected one,
-     * unless it has run or is running already.
-     */
-    public start(): void {
-        if (this.row(this.selected) !== undefined && !this.hasRow(this.selected!)) {
-            this.run(this.selected!);
-        }
-    }
-
-    /**
      * A run's answer: 'pc cae <analysis> -f <name> --json' for one scenario, run
      * with 'implementation' (undefined: its own). A daemon from before analyses
      * had scenarios answers with the one model at the top level, which is read
@@ -885,11 +809,6 @@ export class AnalysisView {
         this.result.resize();
     }
 
-    /** Whether a row's scenario has been asked for with the implementation it is set to. */
-    private hasRow(row: string): boolean {
-        return this.runs.has(this.key(row, this.override(row), this.remeshOverride(row)));
-    }
-
     /** Which run: the scenario, the implementation and the remesh it is asked with. No plugin is called '\u0001'. */
     private key(row: string, implementation: string | undefined, remesh?: RemeshAsk): string {
         const remeshed = remesh === undefined ? '' : remesh === false ? '\u0001' : remesh;
@@ -901,39 +820,29 @@ export class AnalysisView {
         return `${this.key(row, implementation, remesh)}\u0000${JSON.stringify(sectionRequest(section))}`;
     }
 
-    /** What is known of the run a scenario is set to, with the implementation and the remesh it is set to. */
-    private runState(row: string): RunState | undefined {
-        return this.runs.get(this.key(row, this.override(row), this.remeshOverride(row)));
+    /** Which run a scenario is set to: with the implementation and the remesh it is set to. */
+    protected runKey(row: string): string {
+        return this.key(row, this.override(row), this.remeshOverride(row));
     }
 
-    private run(row: string): void {
-        const scenario = this.row(row);
-        if (scenario === undefined) {
-            return;
-        }
-        const implementation = this.override(row);
-        const remesh = this.remeshOverride(row);
-        this.runs.set(this.key(row, implementation, remesh), { state: 'running' });
-        // A run afresh is a result afresh, and what was cut of the last one is not
-        // of it - nor was its failure, if it failed, said of this one's cut.
+    /** A run afresh is a result afresh, and what was cut of the last one is not of it - nor its failure, if it failed. */
+    protected beforeRun(row: string): void {
         if (this.section !== null) {
-            const cut = this.cutKey(row, implementation, this.section, remesh);
+            const cut = this.cutKey(row, this.override(row), this.section, this.remeshOverride(row));
             this.cuts.delete(cut);
             this.toldCuts.delete(cut);
         }
-        this.drawList();
-        if (row === this.selected) {
-            this.showSelected();
+    }
+
+    protected ask(row: string): void {
+        const scenario = this.row(row);
+        if (scenario !== undefined) {
+            this.callbacks.onRun(scenario.analysis, scenario.scenario, this.override(row), this.remeshOverride(row));
         }
-        this.callbacks.onRun(scenario.analysis, scenario.scenario, implementation, remesh);
     }
 
     private answered(row: string, implementation: string | undefined, state: RunState, remesh?: RemeshAsk): void {
-        this.runs.set(this.key(row, implementation, remesh), state);
-        this.drawList();
-        if (row === this.selected) {
-            this.showSelected();
-        }
+        this.answer(row, this.key(row, implementation, remesh), state);
     }
 
     private cutAnswered(
@@ -1017,7 +926,7 @@ export class AnalysisView {
     }
 
     /** "Save to ..." for the scenario on screen. */
-    private saveSelected(): void {
+    protected save(): void {
         const row = this.selected;
         const scenario = row === undefined ? undefined : this.row(row);
         if (row === undefined || scenario === undefined) {
@@ -1033,19 +942,12 @@ export class AnalysisView {
         );
     }
 
-    private select(row: string): void {
-        this.selected = row;
-        this.drawList();
-        this.showSelected();
-        this.start();
-    }
-
     /**
      * What the list draws: a row per scenario, analysis by analysis, and a row
      * for each section that cannot be read - grouped by analysis on a tab that
      * lists more than one.
      */
-    private rows(): ScenarioRow[] {
+    protected rows(): ScenarioRow[] {
         const rows: ScenarioRow[] = [];
         for (const analysis of this.analyses) {
             const error = this.unreadable[analysis];
@@ -1076,18 +978,13 @@ export class AnalysisView {
     }
 
     /** The groups the list is drawn under: an analysis each with something to list, on a tab that lists several. */
-    private groups(rows: ScenarioRow[]): ScenarioGroup[] | undefined {
+    protected groups(rows: ScenarioRow[]): ScenarioGroup[] | undefined {
         if (this.analyses.length < 2) {
             return undefined;
         }
         return this.analyses
             .filter((analysis) => rows.some((row) => row.group === analysis))
             .map((analysis) => ({ id: analysis, label: ANALYSIS_LABELS[analysis], desc: GROUP_DESCS[analysis] }));
-    }
-
-    private drawList(): void {
-        const rows = this.rows();
-        this.list.draw(rows, this.selected, this.groups(rows));
     }
 
     private hideToolbar(): void {
@@ -1101,28 +998,23 @@ export class AnalysisView {
      * is, as under a simulation's.
      */
     private drawToolbar(row: string, scenario: ScenarioRef & { declared: CaeScenario }): void {
-        this.toolbar.hidden = false;
-        this.picker.retitle(this.pickerTitle(scenario.analysis));
-        this.picker.set(this.implementationOf(row), this.choices(row));
+        this.picker.retitle(pickerTitleOf(scenario.analysis));
+        this.drawActions(row, {
+            save: "Save to ...: this scenario's run, as a file type and to a place of your choosing",
+            nothingYet: 'Nothing to save yet: analyse this scenario first',
+        });
         // The field says the remesh it would be, ticked or not, and is enabled while it is.
         const remeshed = this.remeshedOf(row);
         this.remeshBox.checked = remeshed;
         this.remeshPicker.set(this.remeshPluginOf(row), this.remeshChoicesOf(row));
         this.remeshPicker.disabled = !remeshed;
-        this.analyse.disabled = this.runState(row)?.state === 'running';
-        // What there is to save: a run that ended with an answer.
-        const ran = this.runState(row)?.state === 'done';
-        this.saveButton.disabled = !ran;
-        this.saveButton.title = ran
-            ? "Save to ...: this scenario's run, as a file type and to a place of your choosing"
-            : 'Nothing to save yet: analyse this scenario first';
 
         const desc = scenario.declared.desc?.trim() ?? '';
         this.desc.textContent = desc;
         this.desc.hidden = desc === '';
     }
 
-    private showSelected(): void {
+    protected showSelected(): void {
         const row = this.selected;
         const unreadable = this.unreadableRow(row);
         if (unreadable !== undefined) {
@@ -1322,6 +1214,11 @@ export class AnalysisView {
  * sections of one part may share ('loaded' under 'fea:' and under 'thermal:').
  * An analysis is a word with no ':' in it, so the two cannot run together.
  */
+/** What "Analysed by" says it is for, of a scenario of 'analysis'. */
+function pickerTitleOf(analysis: AnalysisId): string {
+    return `The implementation that runs this ${analysisName(analysis)} scenario: 'pc cae ${analysis} --implementation'`;
+}
+
 function rowKey(ref: ScenarioRef): string {
     return `${ref.analysis}:${ref.scenario}`;
 }
