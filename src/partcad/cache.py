@@ -214,6 +214,20 @@ class Cache:
                 return str(directory)
         return None
 
+    def unstored(self, error: Exception) -> None:
+        """An entry could not be stored before any tier was written - packing it beside the files tier, say.
+
+        Told as a write a tier refused is told ('CacheBackend.unstored'), by the
+        tier it was being packed for: once in each request where it is the file
+        system's refusal (review H2 of the G re-check - with the files tier
+        full, an analysis's result failed in its packing, before the guarded
+        write, and every ask solved it again with nothing said).
+        """
+        for backend in self.backends:
+            if getattr(backend, "cache_dir", None) is not None:
+                backend.unstored(error)
+                return
+
     async def open_data_async(self, hash: CacheHash, key: str):
         """The entry 'key' under 'hash' as a binary file to read, from the nearest tier that holds it, or None.
 

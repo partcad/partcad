@@ -200,3 +200,42 @@ def test_a_write_that_fails_otherwise_than_by_the_file_system_says_nothing_more(
     with caplog.at_level(logging.WARNING):
         assert asyncio.run(backend.write_file_async("big", Broken())) is False
     assert not [r for r in caplog.records if "Nothing could be stored" in r.getMessage()]
+
+
+def test_an_entry_that_cannot_even_be_packed_beside_a_full_cache_says_so_once_in_each_request(
+    tmp_path, monkeypatch, caplog
+):
+    """Review H2 of the G re-check: G6 did not hold for an analysis - with the cache full, 'pc cae fea' three times and
+    'cae render' said nothing and solved again each time: its result is packed into a temporary file beside the files
+    tier first, that failed with ENOSPC before any tier was written, and only '--verbose' said so."""
+    import asyncio
+    import logging
+    import types
+
+    from partcad import cache_artifacts
+    from partcad.cache import Cache
+    from partcad_utils import interruption
+
+    monkeypatch.setattr(cache_backend_files, "_TOLD_UNSTORED", set())
+    config = types.SimpleNamespace(
+        cache=True, internal_state_dir=str(tmp_path / "state"), cache_min_entry_size=1, cache_max_entry_size=1 << 20
+    )
+    cache = Cache("artifacts", config)
+    record = tmp_path / "record"
+    record.mkdir()
+    (record / "result.json").write_text("{}")
+    question = cache_artifacts.question_hash("//pkg:obj#fea", "subject-key", {"question": 1})
+    monkeypatch.setattr(cache_artifacts.tempfile, "TemporaryFile", _no_room)
+
+    async def ask():
+        for _ in range(2):
+            stored = await cache_artifacts.store_async(cache, question, {"success": True}, directory=str(record))
+            assert stored is False
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(3):
+            with interruption.serving(interruption.Scope()):
+                asyncio.run(ask())
+    said = [r.getMessage() for r in caplog.records if "Nothing could be stored in the cache" in r.getMessage()]
+    assert len(said) == 3, said
+    assert str(tmp_path / "state" / "cache") in said[0] and "No space left on device" in said[0], said

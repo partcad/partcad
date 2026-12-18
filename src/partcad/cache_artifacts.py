@@ -1056,6 +1056,13 @@ async def restore_async(cache, hash: Optional[CacheHash], files: dict = None, di
     return result
 
 
+def _unstored(cache, error: Exception) -> None:
+    """Packing an entry failed: said as a tier's refused write is, where it is the file system's ('Cache.unstored')."""
+    told = getattr(cache, "unstored", None)
+    if callable(told):
+        told(error)
+
+
 async def store_async(
     cache, hash: Optional[CacheHash], result: dict, files: dict = None, directory: str = None, essential=None
 ):
@@ -1103,6 +1110,7 @@ async def store_async(
             return TOO_LARGE
         except Exception as e:
             pc_logging.debug("The essential part of the result of %s cannot be cached either: %s" % (hash.name, e))
+            _unstored(cache, e)
             return False
         stored = PARTIAL
     else:
@@ -1123,9 +1131,11 @@ async def store_async(
                 return TOO_LARGE
             except Exception as e:
                 pc_logging.debug("The essential part of the result of %s cannot be cached either: %s" % (hash.name, e))
+                _unstored(cache, e)
                 return False
         except Exception as e:
             pc_logging.debug("Failed to pack the result of %s for the cache: %s" % (hash.name, e))
+            _unstored(cache, e)
             return False
     entry, size = packed
     with entry:
