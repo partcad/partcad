@@ -99,9 +99,10 @@ def quiet_occt():
     banners in front of the user, as a warning, about nothing. Whether a
     transfer worked is what its return value says, and every caller checks it.
 
-    Called by 'handle_input()' when OCP is already loaded, and by every wrapper
-    beside the reader or writer it is about to use, since most import OCP only
-    there. Idempotent and cheap; a sandbox without OCP has nothing to quieten.
+    'handle_input()' has it done for every wrapper the moment OCP is loaded,
+    by whatever loads it ('quiet_occt_when_loaded()'); a wrapper calling it
+    again beside a reader or a writer does no harm. Idempotent and cheap; a
+    sandbox without OCP has nothing to quieten.
     """
     try:
         from OCP.Message import Message, Message_Gravity
@@ -109,6 +110,51 @@ def quiet_occt():
         return
     for printer in Message.DefaultMessenger_s().Printers():
         printer.SetTraceLevel(Message_Gravity.Message_Fail)
+
+
+class _QuietWhenOcctLoads:
+    """A finder on 'sys.meta_path' that quietens OCCT as OCP is first imported, by whoever imports it.
+
+    Most wrappers load OCP only as they decode their request, or as the script
+    they run imports a CAD library, after 'handle_input()' could look for it:
+    one call there saw nothing to quieten, and a call of its own in one wrapper
+    left the other twenty saying OCCT's banners (review T8 of stage 8 B1). So
+    the loader of OCP is wrapped, once, to quieten OCCT when it is done, and
+    the finder takes itself off the path then.
+    """
+
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname != "OCP":
+            return None
+        for finder in list(sys.meta_path):
+            if finder is self or not hasattr(finder, "find_spec"):
+                continue
+            spec = finder.find_spec(fullname, path, target)
+            if spec is not None:
+                break
+        else:
+            return None
+        loader = spec.loader
+        if loader is None or not hasattr(loader, "exec_module"):
+            return spec
+        exec_module = loader.exec_module
+
+        def exec_and_quiet(module):
+            exec_module(module)
+            if self in sys.meta_path:
+                sys.meta_path.remove(self)
+            quiet_occt()
+
+        loader.exec_module = exec_and_quiet
+        return spec
+
+
+def quiet_occt_when_loaded():
+    """Quieten OCCT now if OCP is loaded, or the moment it is: the one place every wrapper passes through."""
+    if "OCP" in sys.modules:
+        quiet_occt()
+    elif not any(isinstance(finder, _QuietWhenOcctLoads) for finder in sys.meta_path):
+        sys.meta_path.insert(0, _QuietWhenOcctLoads())
 
 
 def handle_input(decode=True):
@@ -128,8 +174,8 @@ def handle_input(decode=True):
 
     # Before the script runs, and before anything it imports can print.
     protect_response_channel()
-    if "OCP" in sys.modules:
-        quiet_occt()
+    # Before the request is decoded, which is what loads OCP for most.
+    quiet_occt_when_loaded()
 
     try:
         locale.setlocale(locale.LC_ALL, "en_US.UTF-8")

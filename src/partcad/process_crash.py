@@ -123,9 +123,23 @@ def _ran_as_typed(command):
     return "'%s'" % " ".join(parts) if parts else "a command"
 
 
-# A terminal's control sequences: CSI ('ESC [' ... a final byte: colours, cursor
-# moves), OSC ('ESC ]' ... BEL or ESC \: titles, links) and the two-byte rest.
-_ESCAPES = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+# ECMA-48's control functions, each whole (review T9 of stage 8 part B1). In
+# order: a control string - DCS, SOS, OSC, PM or APC, introduced by ESC and a
+# letter or by its C1 control - through its terminator (ST, or the BEL xterm
+# ends an OSC with) or the end of the text; a control sequence - CSI, by
+# 'ESC [' or its C1 control - with its parameters, intermediates and final, or
+# as far as it got; any other escape sequence - ESC, its intermediates and its
+# final ('ESC ( B', 'ESC 7', 'ESC c') - or a lone ESC; and any other C1
+# control. A byte of a C1 control that arrived undecoded, as a surrogate
+# ('surrogateescape'), is one too.
+_C1 = "\x80-\x9f\udc80-\udc9f"
+_ESCAPES = re.compile(
+    "(?:\x1b[PX\\]^_]|[\x90\x98\x9d\x9e\x9f\udc90\udc98\udc9d\udc9e\udc9f])"
+    "[^\x07\x1b\x9c\udc9c]*(?:\x07|\x1b\\\\|[\x9c\udc9c])?"
+    "|(?:\x1b\\[|[\x9b\udc9b])[0-?]*[ -/]*[@-~]?"
+    "|\x1b[ -/]*[0-~]?"
+    "|[" + _C1 + "]"
+)
 
 
 def without_escapes(text) -> str:
@@ -135,9 +149,13 @@ def without_escapes(text) -> str:
     STEP writer did, its banners in green - and PartCAD quotes that text in a
     log line, which '--no-ansi' promises carries no escape code, and in the
     Digital Thread, which drew each ESC as a box (found taking the stage-8
-    screenshots).
+    screenshots). Bytes are read as UTF-8, and what is not UTF-8 is said with
+    the replacement character - never as the bytes' repr.
     """
-    return _ESCAPES.sub("", str(text or ""))
+    if isinstance(text, (bytes, bytearray)):
+        text = bytes(text).decode("utf-8", "surrogateescape")
+    stripped = _ESCAPES.sub("", str(text or ""))
+    return stripped.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
 
 
 def stderr_said(command, stderr) -> str:

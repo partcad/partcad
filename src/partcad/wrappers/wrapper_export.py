@@ -589,13 +589,9 @@ def run(script, path, request, shared=None, decoded=None):
     # look it up in. A format that declares no 'properties: true' never asked
     # for either.
     request.pop(PHYSICS_KEY, None)
+    # Decoding loads OCP, which 'handle_input' had OCCT quietened for as it
+    # loads ('wrapper_common.quiet_occt_when_loaded').
     request = decode(request, shared)
-    # OCCT is loaded by now - decoding the request is what loads it, which is
-    # why 'handle_input' found nothing to quieten - and the implementation is
-    # about to run: a solver writing the part out as STEP for its mesher put
-    # OCCT's transfer banners on standard error, which PartCAD reports as a
-    # warning, drawn over the analysis's model in the Digital Thread.
-    wrapper_common.quiet_occt()
     if decoded is not None:
         decoded()
     # An analysis has its ports turned into faces before the implementation

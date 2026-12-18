@@ -84,29 +84,100 @@ def process(path, request):
     return {"success": True}
 """
 
-THROUGH_THE_WRAPPER = """
-import sys
-sys.path.insert(0, %(wrappers)r)
-import wrapper_export
-result = wrapper_export.run(%(script)r, %(path)r, {})
-assert result["success"], result
+WRITE_STEP = """
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+
+writer = STEPControl_Writer()
+writer.Transfer(BRepPrimAPI_MakeBox(1, 2, 3).Shape(), STEPControl_AsIs)
+assert writer.Write(%(path)r) == IFSelect_RetDone
+"""
+
+BUILD123D = """
+from build123d import Box
+%(write)s
+show_object(Box(1, 2, 3))
+"""
+
+PLUGIN = """
+%(write)s
+output = {"result": "written"}
 """
 
 
-def test_an_implementation_run_by_the_export_wrapper_writes_step_without_a_banner(tmp_path):
-    """Found taking the stage-8 screenshots: the FEA tab drew OCCT's STEP banners over the model.
+def _through(tmp_path, wrapper, arguments, request):
+    from partcad import shape_envelope
 
-    The index's CalculiX writes the part out as STEP for its mesher. OCCT is
-    loaded only once the request is decoded, after 'handle_input' looked for it,
-    so nothing had quietened it and the banners reached standard error - a
-    warning, in the Digital Thread a card over the model, escape codes and all.
+    command = [sys.executable, os.path.join(WRAPPERS, wrapper), *arguments]
+    ran = subprocess.run(command, input=shape_envelope.serialize(request), capture_output=True, timeout=300)
+    assert ran.returncode == 0, ran.stderr.decode(errors="replace")
+    return ran.stdout.decode(errors="replace") + ran.stderr.decode(errors="replace")
+
+
+QUALIFICATION = """
+%(write)s
+output = {"success": True}
+"""
+
+
+@pytest.mark.parametrize(
+    "wrapper", ["wrapper_export.py", "wrapper_plugin.py", "wrapper_qual.py", "wrapper_build123d.py"]
+)
+def test_every_wrapper_has_occt_quietened_whatever_loads_it(tmp_path, wrapper):
+    """Review T8 of stage 8 B1: in the one place every wrapper passes through, not in one wrapper.
+
+    Each of these loads OCP only once 'handle_input' has run - an
+    implementation, a part's script and a plugin each importing it themselves -
+    and each writes a STEP file, which OCCT announces with a banner on standard
+    error unless it is quietened ('wrapper_common.quiet_occt_when_loaded').
+    Found taking the stage-8 screenshots: the FEA tab drew those banners over
+    the model, as a warning.
     """
     pytest.importorskip("OCP")
-    script = tmp_path / "solver.py"
-    script.write_text(IMPLEMENTATION)
-    code = THROUGH_THE_WRAPPER % {"wrappers": WRAPPERS, "script": str(script), "path": str(tmp_path / "part.step")}
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
-    assert result.returncode == 0, result.stderr
-    said = result.stdout + result.stderr
-    assert (tmp_path / "part.step").stat().st_size > 0
+    written = tmp_path / "written.step"
+    write = WRITE_STEP % {"path": str(written)}
+    if wrapper == "wrapper_export.py":
+        script = tmp_path / "solver.py"
+        script.write_text(IMPLEMENTATION)
+        said = _through(tmp_path, wrapper, [str(written), str(tmp_path), str(script)], {})
+    elif wrapper == "wrapper_qual.py":
+        script = tmp_path / "check.py"
+        script.write_text(QUALIFICATION % {"write": write})
+        said = _through(tmp_path, wrapper, [str(tmp_path / "run"), str(tmp_path), str(script)], {})
+    elif wrapper == "wrapper_build123d.py":
+        # A sandbox's: its stub of 'ocp_vscode' needs 'ocp_tessellate'.
+        pytest.importorskip("build123d")
+        pytest.importorskip("ocp_tessellate")
+        script = tmp_path / "part.py"
+        script.write_text(BUILD123D % {"write": write})
+        said = _through(tmp_path, wrapper, [str(script), str(tmp_path)], {})
+    else:
+        script = tmp_path / "plugin.py"
+        script.write_text(PLUGIN % {"write": write})
+        said = _through(tmp_path, wrapper, [str(script), str(tmp_path)], {"api": "anything"})
+    assert written.stat().st_size > 0
     assert "Statistics on Transfer" not in said and "Write Done" not in said, said
+
+
+def test_occt_loaded_before_handle_input_is_quietened_at_once_and_the_hook_goes_once_it_has_run():
+    """Both ways in: OCP loaded already is quietened there and then; otherwise one finder waits, and leaves."""
+    import importlib
+
+    sys.path.insert(0, WRAPPERS)
+    try:
+        wrapper_common = importlib.import_module("wrapper_common")
+    finally:
+        sys.path.remove(WRAPPERS)
+    before = list(sys.meta_path)
+    try:
+        if "OCP" in sys.modules:
+            wrapper_common.quiet_occt_when_loaded()
+            assert sys.meta_path == before
+        else:
+            wrapper_common.quiet_occt_when_loaded()
+            wrapper_common.quiet_occt_when_loaded()
+            hooks = [f for f in sys.meta_path if isinstance(f, wrapper_common._QuietWhenOcctLoads)]
+            assert len(hooks) == 1
+    finally:
+        sys.meta_path[:] = before

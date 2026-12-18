@@ -181,3 +181,32 @@ def test_what_a_process_wrote_is_quoted_without_its_terminal_escapes():
     assert "\x1b" not in process_crash.failure_said(["ccx"], coloured)
     assert "\x1b" not in process_crash.failure_detail(coloured, 1)
     assert process_crash.without_escapes("plain [32m text") == "plain [32m text"
+
+
+@pytest.mark.parametrize(
+    "written, said",
+    [
+        # Review T9 of stage 8 B1: ECMA-48 whole, not the two forms most seen.
+        ("a\x1b\nb", "a\nb"),  # a lone ESC, before what is no final of a sequence
+        ("a\x1bb", "a"),  # where 'ESC b' is one: EMI, an independent control function
+        ("end\x1b", "end"),  # and at the end
+        ("\x1bcreset", "reset"),  # RIS
+        ("\x1b(Bplain", "plain"),  # what 'tput sgr0' writes: G0 to ASCII
+        ("\x1b7saved\x1b8", "saved"),  # DECSC, DECRC
+        ("\x1b=keypad", "keypad"),  # DECKPAM
+        ("cut \x1b[32", "cut "),  # a CSI that never got to its final
+        ("\x9b31mred\x9b0m", "red"),  # CSI as its C1 control
+        ("\x9d0;title\x07after", "after"),  # OSC as its C1 control
+        ("\x1bPpayload\x1b\\after", "after"),  # DCS through ST
+        ("\x1bPq#0;2;0;0;0", ""),  # DCS (a sixel) never terminated: to the end
+        ("\x1b]8;;https://example.invalid", ""),  # an OSC never terminated
+        ("\x1b_apc\x9cafter", "after"),  # APC through the C1 ST
+        ("\x1bXsos\x1b\\ \x1b^pm\x07x", " x"),  # SOS and PM
+        ("\x85next", "next"),  # NEL, a C1 control
+        (b"\x1b[1mbold\x1b[0m \xff", "bold \ufffd"),  # bytes: read as UTF-8, never as their repr
+        (b"\x9b1mloud", "loud"),  # a C1 byte that is no UTF-8
+        ("caf\u00e9 \u2192 ok", "caf\u00e9 \u2192 ok"),  # text is left as it is
+    ],
+)
+def test_every_control_function_is_taken_out_whole(written, said):
+    assert process_crash.without_escapes(written) == said
