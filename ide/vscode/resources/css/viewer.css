@@ -2909,6 +2909,31 @@ input.switch:focus-visible {
     border: 1px solid var(--vscode-panel-border, transparent);
 }
 
+/* A run played in 3D: its stage, and under it play and pause and the time. */
+.simulation-3d {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+}
+
+.simulation-3d-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--vscode-panel-border, transparent);
+}
+
+.simulation-3d-stage canvas {
+    display: block;
+}
+
+.simulation-3d-play {
+    min-width: 4.5rem;
+}
+
 /* The pictures of a run, and the time slider under them. */
 .simulation-timed {
     display: flex;

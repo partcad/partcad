@@ -39,7 +39,11 @@
 //     time slider over the run's length (the time its 'after' says, or its
 //     feed's) asks for the frame at that time - 'pc qual sim render -t png --at
 //     <seconds>', from the panel's viewpoint where it has one - and shows it
-//     between the two, where the run's PNG reads '--at';
+//     between the two, where the run's PNG reads '--at'. And, where the run's
+//     types list an animated glTF ('glb', which PartCAD draws of a run whose
+//     plugin hands over its poses), the run played in 3D on a stage of its own,
+//     turned while it plays ('simulation3d.ts', handed in as
+//     'SimulationCallbacks.player3d');
 //   * and, folded away under them, what the verdict is made of: the criteria
 //     (the 'validation:' expression), and the 'before' and 'after' objects the
 //     plugin reported, which are what that expression is evaluated over.
@@ -122,6 +126,14 @@ export interface SimulationCallbacks {
      * what a run with no video is shown as anyway.
      */
     player?: (recording: SimulationImage, still: SimulationStill) => SimulationPlayer;
+    /**
+     * Ask for the animated glTF of this simulation's run - 'pc qual sim render
+     * -t glb', drawn from what the run left - which comes back through
+     * 'showModel'.
+     */
+    onModel?: (scenario: string, plugin: string | undefined) => void;
+    /** A player for that glTF, on a stage of its own ('simulation3d.ts'). Absent, no run is played in 3D. */
+    player3d?: (glb: Uint8Array) => SimulationPlayer;
 }
 
 /** A moment of a run a picture is of: before it, after it, or a time in seconds into it ('--at'). */
@@ -185,11 +197,15 @@ const RUNNING = 'Running the simulation… The first run takes a while: PartCAD 
 /** The folded views under the pictures, in the order their titles are drawn. */
 export type SimulationDetail = 'criteria' | 'before' | 'after';
 
-/** What a run's page shows of it: its two pictures, or its video. */
-export type SimulationShow = 'pictures' | 'video';
+/** What a run's page shows of it: its two pictures, its video, or the run played in 3D. */
+export type SimulationShow = 'pictures' | 'video' | '3d';
+
+/** The type of the run played in 3D: the animated glTF. */
+const MODEL_TYPE = 'glb';
 
 const SHOWS: { id: SimulationShow; label: string; title: string }[] = [
     { id: 'video', label: 'Video', title: 'The run, played' },
+    { id: '3d', label: '3D', title: 'The run played in 3D: drag to turn it while it plays' },
     {
         id: 'pictures',
         label: 'Pictures',
@@ -249,6 +265,11 @@ export class SimulationView {
     private readonly reads = new Map<string, TypeReads | 'asking'>();
     /** The time each run's slider was let go at, by run ('key'): the frame shown between its two pictures. */
     private readonly times = new Map<string, number>();
+    /** The animated glTF of each run, by run ('key'): being drawn, drawn, or why it could not be. */
+    private readonly models = new Map<
+        string,
+        { state: 'drawing' } | { state: 'done'; glb: Uint8Array } | { state: 'failed'; error: string }
+    >();
     /** Where the folded views are drawn on the page on screen, to redraw them alone. */
     private details: HTMLElement | undefined;
     /** The player on the page on screen, if it plays a video; stopped when the page is drawn again. */
@@ -319,6 +340,27 @@ export class SimulationView {
         return this.show !== undefined && offered.includes(this.show) ? this.show : offered[0];
     }
 
+    /** Whether a run's types list the animated glTF it is played in 3D from, and there is a player for it. */
+    private playable3d(scenario: string): boolean {
+        const reads = this.reads.get(this.key(scenario, this.override(scenario)));
+        return (
+            this.callbacks.player3d !== undefined && reads instanceof TypeReads && reads.entry(MODEL_TYPE) !== undefined
+        );
+    }
+
+    /** The animated glTF of a run ('onModel'), or why it could not be drawn. */
+    public showModel(scenario: string, plugin: string | undefined, glb: Uint8Array | undefined, error?: string): void {
+        this.models.set(
+            this.key(scenario, plugin),
+            glb !== undefined
+                ? { state: 'done', glb }
+                : { state: 'failed', error: error ?? 'PartCAD drew nothing of it.' },
+        );
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
+    }
+
     /**
      * What there is to show of a run, in the order the switch offers it. Not its
      * video while the pictures are drawn from another viewpoint: the video is
@@ -326,7 +368,11 @@ export class SimulationView {
      */
     private offered(run: SimulationRun): SimulationShow[] {
         const playable = run.recording?.content !== undefined && this.callbacks.player !== undefined && !this.redrawn();
-        return playable ? ['video', 'pictures'] : ['pictures'];
+        const shows: SimulationShow[] = playable ? ['video', 'pictures'] : ['pictures'];
+        if (this.selected !== undefined && this.playable3d(this.selected)) {
+            shows.push('3d');
+        }
+        return shows;
     }
 
     /** Whether the pictures on screen are drawn from a viewpoint the panel set, rather than taken by the run. */
@@ -559,6 +605,7 @@ export class SimulationView {
         this.runs.clear();
         this.drawn.clear();
         this.times.clear();
+        this.models.clear();
         this.reads.clear();
         this.plugins.clear();
         this.list.draw([], undefined);
@@ -583,6 +630,7 @@ export class SimulationView {
         this.runs.clear();
         this.drawn.clear();
         this.times.clear();
+        this.models.clear();
         this.reads.clear();
         this.plugins.clear();
         this.selected = firstSelected(
@@ -635,6 +683,8 @@ export class SimulationView {
         for (const key of [...this.drawn.keys()].filter((drawn) => drawn.startsWith(`${run}\u0000`))) {
             this.drawn.delete(key);
         }
+        // And played in 3D again, of this run.
+        this.models.delete(run);
         this.drawList();
         if (scenario === this.selected) {
             this.drawFrom(scenario);
@@ -714,7 +764,22 @@ export class SimulationView {
                 body.appendChild(this.switch(offered, show));
             }
             const recording = run.recording;
-            if (show === 'video' && recording?.content && this.callbacks.player !== undefined) {
+            const runKey = this.key(scenario.name, this.override(scenario.name));
+            const model = this.models.get(runKey);
+            if (show === '3d') {
+                if (model === undefined || model.state === 'drawing') {
+                    if (model === undefined) {
+                        this.models.set(runKey, { state: 'drawing' });
+                        this.callbacks.onModel?.(scenario.name, this.override(scenario.name));
+                    }
+                    body.appendChild(working('Drawing the run in 3D…'));
+                } else if (model.state === 'failed') {
+                    body.appendChild(el('p', 'error', model.error));
+                } else if (this.callbacks.player3d !== undefined) {
+                    player = this.callbacks.player3d(model.glb);
+                    body.appendChild(player.element);
+                }
+            } else if (show === 'video' && recording?.content && this.callbacks.player !== undefined) {
                 player = this.callbacks.player(recording, run.images ?? {});
                 body.appendChild(player.element);
             } else {

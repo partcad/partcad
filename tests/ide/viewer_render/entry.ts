@@ -22,6 +22,8 @@ import { opaqueRgb, pageRgb } from '../../../ide/vscode/src/webview/background';
 import { SceneLight, linearOf } from '../../../ide/vscode/src/webview/look';
 import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
 import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
+import { playRun3d } from '../../../ide/vscode/src/webview/simulation3d';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 // 'ROOM_LIGHT' and 'STAGE_INTENSITY' of 'scene.ts', and the rig 'frame()' places
 // for an object of radius 1.
@@ -457,6 +459,63 @@ async function glassOnTheSurface(background: [number, number, number], glow: num
     };
 }
 
+/**
+ * The Simulation tab's run played in 3D ('simulation3d.ts'): a box that slides
+ * two units along X in two seconds, exported by three as the animated glTF a run
+ * is drawn as, played by the tab's own player on a stage 200 by 150 pixels.
+ * What it said of the run after a while of playing, and after its slider was
+ * moved to one second: its length, the time it showed, and that it drew.
+ */
+async function playRun(): Promise<Record<string, unknown>> {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshStandardMaterial({ color: 0xdaa520 }));
+    box.name = 'block';
+    const scene = new THREE.Scene();
+    scene.add(box);
+    const track = new THREE.VectorKeyframeTrack('block.position', [0, 2], [-1, 0, 0, 1, 0, 0]);
+    const clip = new THREE.AnimationClip('run', 2, [track]);
+    const glb = await new Promise<ArrayBuffer>((resolve, reject) =>
+        new GLTFExporter().parse(scene, (result) => resolve(result as ArrayBuffer), reject, {
+            binary: true,
+            animations: [clip],
+        }),
+    );
+    const player = playRun3d(new Uint8Array(glb));
+    player.element.style.width = '200px';
+    player.element.style.height = '200px';
+    player.element.style.display = 'flex';
+    player.element.style.flexDirection = 'column';
+    const stage = player.element.querySelector('.simulation-3d-stage') as HTMLElement;
+    stage.style.flex = '1 1 auto';
+    stage.style.height = '150px';
+    document.body.appendChild(player.element);
+    const slider = player.element.querySelector('.simulation-3d-time') as HTMLInputElement;
+    const said = player.element.querySelector('.simulation-time-value') as HTMLElement;
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    for (let tries = 0; tries < 100 && slider.max === ''; tries++) {
+        await wait(50);
+    }
+    const first = said.textContent;
+    await wait(700);
+    const played = said.textContent;
+    slider.value = '1';
+    slider.dispatchEvent(new Event('input'));
+    const sought = said.textContent;
+    slider.dispatchEvent(new Event('change'));
+    const canvas = stage.querySelector('canvas');
+    const error = player.element.querySelector('.error')?.textContent ?? null;
+    player.dispose();
+    player.element.remove();
+    return {
+        max: slider.max,
+        first,
+        played,
+        sought,
+        drew: canvas !== null && canvas.width > 0 && canvas.height > 0,
+        error,
+    };
+}
+
+(window as unknown as { playRun: typeof playRun }).playRun = playRun;
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;
 (window as unknown as { glass: typeof glass }).glass = glass;

@@ -147,6 +147,15 @@ const DRAWN_READS: FormatsAnswer = {
     groups: { camera: ['viewport_origin', 'viewport_up', 'turn'], moment: ['at', 'from', 'to'] },
 };
 
+/** And of a run PartCAD draws, with its animated glTF listed. */
+const WITH_GLB: FormatsAnswer = {
+    ...DRAWN_READS,
+    formats: [
+        ...(DRAWN_READS.formats ?? []),
+        { name: 'glb', type: 'glb', package: '//builtin/render', verb: 'render', reads: ['from', 'to'] },
+    ],
+};
+
 /** PartCAD's PNG of a run, as 'output.formats' lists it. */
 const PNG = { name: 'png', type: 'png', package: '//builtin/render', verb: 'render' };
 
@@ -497,6 +506,68 @@ suite('Digital Thread Simulation tab', () => {
         silent.simulations[0].result = { before: BEFORE, after: { bodies: AFTER.bodies }, feed: { duration: 4 } };
         view.showRun('falls', silent);
         assert.strictEqual(root.find('simulation-time-slider')[0].max, '4');
+    });
+
+    test('a run whose types list an animated glTF is played in 3D: asked once per run, its player ended with its page', () => {
+        const root = new FakeElement('div');
+        const models: [string, string | undefined][] = [];
+        const players3d: { glb: Uint8Array; disposed: boolean }[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
+            onModel: (scenario, plugin) => models.push([scenario, plugin]),
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+            player3d: (glb) => {
+                const played = { glb, disposed: false };
+                players3d.push(played);
+                return {
+                    element: new FakeElement('fake-3d') as unknown as HTMLElement,
+                    dispose: () => {
+                        played.disposed = true;
+                    },
+                };
+            },
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.showRun('falls', filmed('falls', true));
+        const shows = () => root.find('simulation-show').map((button) => button.dataset.show);
+        // No glTF listed: no 3D.
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        assert.deepStrictEqual(shows(), ['video', 'pictures']);
+        view.setReads('falls', undefined, new TypeReads(WITH_GLB));
+        assert.deepStrictEqual(shows(), ['video', '3d', 'pictures']);
+        assert.deepStrictEqual(models, []);
+
+        // Chosen: asked for, and said to be drawn meanwhile.
+        root.find('simulation-show')[1].fire('click');
+        assert.deepStrictEqual(models, [['falls', undefined]]);
+        assert.strictEqual(view.shown, '3d');
+        assert.match(root.text(), /Drawing the run in 3D…/);
+        view.showModel('falls', undefined, bytes('GLB'));
+        assert.strictEqual(players3d.length, 1);
+        assert.deepStrictEqual(players3d[0].glb, bytes('GLB'));
+        assert.strictEqual(
+            root.find('simulation-body')[0].children.some((child) => child.tagName === 'fake-3d'),
+            true,
+        );
+
+        // Another choice ends the player; coming back plays the same glTF, asked no more.
+        root.find('simulation-show')[2].fire('click');
+        assert.strictEqual(players3d[0].disposed, true);
+        root.find('simulation-show')[1].fire('click');
+        assert.strictEqual(players3d.length, 2);
+        assert.strictEqual(models.length, 1);
+
+        // Run afresh: a new run is a new glTF.
+        root.find('simulation-run')[0].fire('click');
+        assert.strictEqual(players3d[1].disposed, true);
+        view.showRun('falls', filmed('falls', true));
+        assert.strictEqual(view.shown, '3d');
+        assert.strictEqual(models.length, 2);
+        view.showModel('falls', undefined, undefined, 'The frames are gone');
+        assert.match(root.text(), /The frames are gone/);
     });
 
     test('Save names the run on screen, and the viewpoint its pictures are drawn from (review T2, 10.2)', () => {

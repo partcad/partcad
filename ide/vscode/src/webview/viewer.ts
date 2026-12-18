@@ -252,6 +252,7 @@ import {
 } from './section';
 import { onToggle } from './sidePanel';
 import { Moment, SimulationView } from './simulation';
+import { playRun3d } from './simulation3d';
 import { createVideoPlayer } from './videoPlayer';
 import { spaceMouse } from './spacemouse';
 import { controlValues, snapshot } from './state';
@@ -624,6 +625,9 @@ const simulationView = new SimulationView(panes.simulation, {
     // A picture of a run from another viewpoint, drawn by PartCAD from what the
     // run left: 'qual.sim.render', never a run (10.2).
     onDraw: (scenario, plugin, viewpoint, at) => drawSimulation(scenario, plugin, viewpoint, at),
+    // The run played in 3D: its animated glTF, drawn by PartCAD from its poses.
+    onModel: (scenario, plugin) => modelSimulation(scenario, plugin),
+    player3d: (glb) => playRun3d(glb),
     // What its types read, which the view panel's viewpoint is enabled by.
     onReads: (scenario, plugin) =>
         askFormats(
@@ -3459,6 +3463,7 @@ function resetSimulations(text: Waiting): void {
     simulations = undefined;
     simulationRuns.clear();
     simulationDraws.clear();
+    simulationModels.clear();
     simulationView.setBusy(text);
 }
 
@@ -3507,6 +3512,19 @@ function drawSimulation(
         viewportUp: viewpoint?.up,
         draw: { format: 'png', at: String(at) },
     });
+}
+
+/** The run each animated glTF in flight is of, by its token: see 'modelSimulation'. */
+const simulationModels = new Map<number, { scenario: string; plugin: string | undefined }>();
+
+/** Ask for a run's animated glTF - 'pc qual sim render -t glb' - from what the run left, never running it again. */
+function modelSimulation(scenario: string, plugin: string | undefined): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    simulationModels.set(lastToken, { scenario, plugin });
+    fetchTab({ type: 'fetchTab', tab: 'simulation', token: lastToken, scenario, plugin, draw: { format: 'glb' } });
 }
 
 /** The one picture a drawing of a run answered ('qual.sim.render'), as the tab shows a picture; undefined for none. */
@@ -3898,6 +3916,20 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         } else {
             simulationView.showRun(asked.scenario, data as SimulationRunData | undefined, asked.plugin);
         }
+        return;
+    }
+    const modelled = tab === 'simulation' ? simulationModels.get(token) : undefined;
+    if (modelled !== undefined) {
+        // A run's animated glTF, under a token of its own: see 'modelSimulation'.
+        simulationModels.delete(token);
+        const answer = data as SimulationDrawData | undefined;
+        const glb = error === undefined ? drawnImage(answer)?.content : undefined;
+        simulationView.showModel(
+            modelled.scenario,
+            modelled.plugin,
+            glb,
+            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
+        );
         return;
     }
     const drawing = tab === 'simulation' ? simulationDraws.get(token) : undefined;

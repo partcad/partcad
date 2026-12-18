@@ -453,3 +453,16 @@ def test_a_colour_setting_is_read_whatever_css_it_is_written_in(browser, css, rg
         assert answer is None
     else:
         assert answer is not None and all(abs(got - want) <= 2 for got, want in zip(answer, rgb)), answer
+
+
+def test_a_run_s_animated_gltf_plays_in_the_simulation_tab_s_3d_view(browser):
+    """The Simulation tab's 3D player ('simulation3d.ts'), in a real browser with the real three: a run's animated
+    glTF is read, its length is the slider's, its time moves while it plays, and the slider moves it to a time."""
+    answer = _evaluate(browser, "playRun()")
+    print("playRun: %s" % json.dumps(answer))
+    assert answer["error"] is None, answer
+    assert answer["drew"], answer
+    assert answer["max"] == "2", answer
+    assert answer["first"].endswith("of 2 s"), answer
+    assert answer["played"] != answer["first"], "the run did not play: %s" % answer
+    assert answer["sought"] == "1 s of 2 s", answer
