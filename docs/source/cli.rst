@@ -1544,7 +1544,8 @@ Object commands
   result says is not held and no finding of the run says so is a warning of its own (``Warning: ... past its ...;
   the run reported no finding of it``), never under a headline that says nothing was found -- the run passes on
   its findings, and its headline says ``reported no finding - 1 warning from its record`` -- and PartCAD says it
-  when it reads such a record. Then the
+  when it reads such a record, and the command's summary line under that warning says the same
+  (``<part>: FEA 'loaded' reported no finding - 1 warning from its record``). Then the
   scale: what is coloured, in which unit and over which range (``Colour: von Mises stress (MPa), from nought to
   its yield strength``), the step or mode (``Mode 3, 412 Hz``), the deformation (``Deformed x50``), and a colour
   bar, low to high, with its numbers and unit at its ends and **the limit marked** on it as a line across it --

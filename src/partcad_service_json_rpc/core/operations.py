@@ -6312,7 +6312,14 @@ def cae_analyze(session, params):
             named = None if entry.get("legacy") else entry["scenario"]
             pc.logging.info(
                 pc.cae.findings_report(
-                    path, analysis, entry["findings"], scenario=named, validated=bool(entry.get(pc.cae.VALIDATION))
+                    path,
+                    analysis,
+                    entry["findings"],
+                    scenario=named,
+                    validated=bool(entry.get(pc.cae.VALIDATION)),
+                    # Said as warnings as the run was answered: the summary under
+                    # them does not say nothing was found (review G8).
+                    unreported=len(entry.get("unreported") or ()),
                 )
             )
             if entry.get(pc.cae.VALIDATION):

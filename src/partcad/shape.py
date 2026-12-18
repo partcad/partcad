@@ -364,6 +364,11 @@ NO_MODEL_KEY = "__no_model__"
 # What a run's result had said of it, cached with the answer and said again from
 # there ('Shape._model_from_result_async').
 RESULT_NOTES_KEY = "__result_notes__"
+# The limits a run's result says are not held and none of its findings says so
+# ('cae.unreported_limits'), cached with the answer as its notes are: what the
+# command's summary line says beside "no finding" (review G8), whatever the
+# answer's 'scale' is.
+UNREPORTED_KEY = "__unreported_limits__"
 # The range the model PartCAD drew from a run's result is drawn over, cached with
 # the answer: "allowable" or "auto" (review N10). Not in the run's key.
 DRAWN_RANGE_KEY = "__drawn_range__"
@@ -5022,6 +5027,7 @@ class Shape(ShapeConfiguration):
         check=False,
         drawn=None,
         findings=None,
+        unreported=None,
     ):
         """Write the model of an analysis from the result its record holds, where there is one and the model is a '.glb'.
 
@@ -5042,7 +5048,8 @@ class Shape(ShapeConfiguration):
         what else there is to draw of the result ('DRAWN_SCALE_KEY'). A limit
         the result says is not held, and none of the run's 'findings' says so,
         is said (review D14): the run passes on its findings, and a picture of
-        it says the limit as a warning.
+        it says the limit as a warning. 'unreported', a list, is given each such
+        limit, for the command's summary line (review G8).
         """
         prefix = "%s:%s: the %s run's result" % (self.project_name, self.name, analysis.upper())
         # What is said of the result goes into 'notes' as well: cached with the
@@ -5125,6 +5132,8 @@ class Shape(ShapeConfiguration):
             limits = (prepared["scale"] or {}).get("limits") or prepared["limits"]
             for limit in pc_cae.unreported_limits(limits, findings):
                 said(pc_cae.unreported_sentence(prefix, limit))
+                if unreported is not None:
+                    unreported.append(limit)
             if prepared["error"] is not None:
                 # Read, and not drawn - past what a drawing may hold or make,
                 # among the rest: the run is not lost for it (review K2).
@@ -5407,6 +5416,9 @@ class Shape(ShapeConfiguration):
                         )
                     # What was said of the run's result, cached with it.
                     notes = []
+                    # And the limits it says are not held with no finding of
+                    # them ('UNREPORTED_KEY').
+                    unreported = []
                     if record.still_there():
                         # A solver that wrote its result as values and no model of
                         # its own: the model an analysis hands back - what 'pc cae
@@ -5426,11 +5438,16 @@ class Shape(ShapeConfiguration):
                             notes = [n for n in notes if isinstance(n, str)] if isinstance(notes, list) else []
                             for note in notes:
                                 pc_logging.warning(note)
+                            unreported = result.pop(UNREPORTED_KEY, None)
+                            unreported = (
+                                [u for u in unreported if isinstance(u, dict)] if isinstance(unreported, list) else []
+                            )
                         elif not modelless:
                             # Drawn from the result: a run's own, or one put back
                             # from the cache without the model its drawing failed
                             # to make - what is said of it is said as it is drawn.
                             result.pop(RESULT_NOTES_KEY, None)
+                            result.pop(UNREPORTED_KEY, None)
                             result.pop(DRAWN_RANGE_KEY, None)
                             result.pop(DRAWN_SCALE_KEY, None)
                             result.pop(DRAWN_BY_KEY, None)
@@ -5451,6 +5468,7 @@ class Shape(ShapeConfiguration):
                                 check=not draw_model,
                                 drawn=drawn,
                                 findings=result.get("findings"),
+                                unreported=unreported,
                             )
                         if missing is not None and missing[0] == "unread":
                             result_unread = missing[1]
@@ -5505,7 +5523,11 @@ class Shape(ShapeConfiguration):
                         stored = await cache_artifacts.store_async(
                             cache,
                             artifact,
-                            {**result, RESULT_NOTES_KEY: notes} if notes else result,
+                            {
+                                **result,
+                                **({RESULT_NOTES_KEY: notes} if notes else {}),
+                                **({UNREPORTED_KEY: unreported} if unreported else {}),
+                            },
                             directory=record,
                             essential=(
                                 (held, records.MANIFEST, records.RESULT)
@@ -5615,6 +5637,10 @@ class Shape(ShapeConfiguration):
             # result was larger than a result may be, or could not be drawn.
             "no_model": modelless or None,
             "findings": pc_cae.normalize_findings(result.get("findings")),
+            # The limits its result says are not held, and none of the findings
+            # says so - said as warnings already (review D14): what the
+            # command's summary line counts (review G8).
+            "unreported": unreported,
             # What the part was remade as before it was meshed, by its full
             # name; None where it was meshed as it is.
             "remesh": remesh.name if remesh is not None else None,

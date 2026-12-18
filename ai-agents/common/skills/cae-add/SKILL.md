@@ -241,7 +241,9 @@ Read four things in the log:
 
 - the measurement, logged as a warning even when it passes:
   `Peak von Mises stress 5.95 MPa (15% of the allowable 40 MPa), peak displacement 1.04 mm`;
-- the findings, or `... found nothing to report`;
+- the findings, or `... found nothing to report` -- or `... reported no finding - 1 warning from its
+  record`, under a warning that the result's record says a limit is not held: the run passes, and that
+  warning is still the one to read;
 - with a `validation:`, whether it holds, the expression, and every measurement
   it was judged on, each with its unit;
 - every other warning: a condition that reached no surface did nothing, and the

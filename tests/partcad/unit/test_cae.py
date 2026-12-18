@@ -951,6 +951,16 @@ def test_each_scenario_writes_a_model_of_its_own():
 def test_the_reports_name_the_scenario():
     assert cae.findings_report("//p:q", "fea", [], scenario="loaded") == "//p:q: FEA 'loaded' found nothing to report"
     assert cae.findings_report("//p:q", "fea", []) == "//p:q: FEA found nothing to report"
+    # A limit the record says is not held, said as a warning, with no finding of
+    # it: never "found nothing" under it (review G8).
+    assert cae.findings_report("//p:q", "fea", [], scenario="loaded", unreported=1) == (
+        "//p:q: FEA 'loaded' reported no finding - 1 warning from its record"
+    )
+    assert cae.findings_report("//p:q", "fea", [], unreported=2).endswith("- 2 warnings from its record")
+    # Findings are said as findings, whatever else the record says.
+    assert cae.findings_report("//p:q", "fea", [{"message": "m"}], unreported=1).splitlines()[0] == (
+        "//p:q: FEA findings:"
+    )
     report = cae.findings_report("//p:q", "fea", [{"message": "too much"}], scenario="loaded")
     assert report.startswith("//p:q: FEA 'loaded' findings:")
     assert cae.dysfunction_report("//p:q", "fea", "//x:fea", Exception("no ccx"), scenario="loaded").startswith(

@@ -2443,14 +2443,29 @@ def titled(analysis: str, scenario: Optional[str]) -> str:
 
 
 def findings_report(
-    name: str, analysis: str, findings: list, scenario: Optional[str] = None, validated: bool = False
+    name: str,
+    analysis: str,
+    findings: list,
+    scenario: Optional[str] = None,
+    validated: bool = False,
+    unreported: int = 0,
 ) -> str:
     """The findings as `pc cae` prints them: one line each, worst first, under the scenario they are of.
 
     A finding of one of the implementation's thresholds says which (`LIMIT_KEY`),
     and -- `validated`, when the scenario states a 'validation:' -- that the
-    validation decides in its place.
+    validation decides in its place. 'unreported' is how many limits the run's
+    record says are not held with no finding saying so ('unreported_limits'),
+    each said as a warning already: a run with none of its own findings is then
+    not said to have found nothing, as its legend does not say it (review G8).
     """
+    if not findings and unreported:
+        return "%s: %s reported no finding - %d warning%s from its record" % (
+            name,
+            titled(analysis, scenario),
+            unreported,
+            "" if unreported == 1 else "s",
+        )
     if not findings:
         return "%s: %s found nothing to report" % (name, titled(analysis, scenario))
 

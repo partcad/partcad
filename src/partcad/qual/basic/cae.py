@@ -386,7 +386,17 @@ class CaeTest(ImplementationTest):
             return self._validated(shape, name, named, result, validation, findings, test_ctx)
         if findings:
             return self.failed(shape, "%s", pc_cae.findings_report(name, self.analysis, findings, scenario=named))
-        if named is not None:
+        unreported = len((result or {}).get("unreported") or ())
+        if unreported:
+            # Passed on its findings, which are none; its record says more, and
+            # that was said as a warning (review G8).
+            self.debug(
+                shape,
+                "the scenario '%s' reported no finding - %d warning(s) from its record",
+                named or self.analysis,
+                unreported,
+            )
+        elif named is not None:
             self.debug(shape, "the scenario '%s' found nothing to report", named)
         return self.TEST_PASSED
 

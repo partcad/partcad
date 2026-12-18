@@ -4427,7 +4427,7 @@ class FakeCae:
     cae_remesh = _real.cae_remesh
 
     @staticmethod
-    def findings_report(path, analysis, findings, scenario=None, validated=False):
+    def findings_report(path, analysis, findings, scenario=None, validated=False, unreported=0):
         return "%s %s%s: %d finding(s)" % (path, analysis, "" if scenario is None else " " + scenario, len(findings))
 
 

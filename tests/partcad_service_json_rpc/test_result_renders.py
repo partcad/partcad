@@ -459,6 +459,35 @@ def test_a_limit_not_held_that_no_finding_says_is_a_warning_never_under_nothing_
     assert "von Mises stress peaks at 200 MPa, past its yield strength of 150 MPa" in said[0], said
 
 
+def test_the_commands_summary_line_says_the_warnings_of_the_record_not_nothing_found(valued, caplog):
+    """Review G8: 'pc cae fea' said "INFO: ... FEA 'loaded' found nothing to report" under the WARNING that a limit
+    of the run's record is not held and no finding says so. The summary line keeps the legend's rule (D14) - solved
+    and answered from the cache alike, since what the run's record says is cached with its answer."""
+    session, fake, _renders = valued
+    fake.result_options = {"threshold": 150.0, "peak": 200.0}
+    fake.findings = []
+    for _ in range(2):
+        caplog.clear()
+        with caplog.at_level(logging.INFO):
+            answer = _analyze(session)
+        said = [r.getMessage() for r in caplog.records]
+        assert any("the run reported no finding of it: it passes" in line for line in said), said
+        assert any("FEA 'loaded' reported no finding - 1 warning from its record" in line for line in said), said
+        assert not any("found nothing to report" in line for line in said), said
+        (entry,) = answer["analyses"]
+        assert answer["ok"] is True and len(entry["unreported"]) == 1, entry.get("unreported")
+    assert fake.runs == 1
+
+
+def test_a_run_whose_record_holds_its_limits_still_found_nothing_to_report(valued, caplog):
+    session, fake, _renders = valued
+    fake.findings = []
+    with caplog.at_level(logging.INFO):
+        answer = _analyze(session)
+    assert any("FEA 'loaded' found nothing to report" in r.getMessage() for r in caplog.records)
+    assert answer["analyses"][0]["unreported"] == []
+
+
 def test_a_field_or_a_step_the_result_has_not_is_refused_with_what_it_has(valued, caplog):
     session, _fake, _renders = valued
     with caplog.at_level(logging.ERROR):
