@@ -113,7 +113,9 @@ export function kindProblem(kind: unknown): string | undefined {
  * Python's 'key' does - 'STRASSE' and 'straße' are one name on both sides.
  */
 export function key(name: string): string {
-    return name.normalize('NFC').toUpperCase().toLowerCase().normalize('NFC');
+    // Twice: the capital sharp s, 'ẞ', is 'ß' in lower case and 'SS' only in
+    // upper, so 'ẞ.x' came to 'ß.x' and 'ß.x' to 'ss.x' (the review of T, U7).
+    return name.normalize('NFC').toUpperCase().toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 }
 
 /**

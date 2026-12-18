@@ -115,7 +115,9 @@ def key(name: str) -> str:
     case fold of its own would be a table to keep in step.
     """
     upper = unicodedata.normalize("NFC", name).upper()
-    return unicodedata.normalize("NFC", upper.lower())
+    # Twice: the capital sharp s, 'ẞ', is 'ß' in lower case and 'SS' only in
+    # upper, so 'ẞ.x' came to 'ß.x' and 'ß.x' to 'ss.x' (the review of T, U7).
+    return unicodedata.normalize("NFC", upper.lower().upper().lower())
 
 
 def collision(names) -> Optional[str]:

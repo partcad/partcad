@@ -392,6 +392,20 @@
     },
     {
       "names": [
+        "ẞ.inp",
+        "ß.inp"
+      ],
+      "problem": "it names 'ẞ.inp' and 'ß.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
+        "ẞ.inp",
+        "ss.inp"
+      ],
+      "problem": "it names 'ẞ.inp' and 'ss.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
         "case",
         "case/system/controlDict"
       ],
