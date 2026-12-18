@@ -28,7 +28,7 @@ import {
     stoppedMessage,
 } from './editingBanner';
 import { pathKey } from './common/paths';
-import { SaveTarget, saveTo } from './common/saveTo';
+import { preferredTypes, SaveTarget, saveTo } from './common/saveTo';
 import {
     PartcadItem,
     PartConfig,
@@ -1006,6 +1006,13 @@ export class PartcadExplorer implements vscode.TreeDataProvider<PartcadItem> {
     /** What a row's object is, as "Save to ..." asks for it. */
     public saveTarget(item: PartcadItem): SaveTarget {
         const params = item.params !== undefined && Object.keys(item.params).length > 0 ? item.params : undefined;
-        return { subject: 'design', package: item.pkg, object: item.name, kind: item.itemType, params };
+        return {
+            subject: 'design',
+            package: item.pkg,
+            object: item.name,
+            kind: item.itemType,
+            params,
+            preferred: preferredTypes(undefined),
+        };
     }
 }

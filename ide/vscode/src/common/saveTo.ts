@@ -8,19 +8,25 @@
 //
 // 1. The file types: every one the current context can write for what is
 //    saved, from the daemon's 'output.formats' - built in, and from every
-//    package the context has loaded - each '<nickname> (<package>)'. The list
-//    is editable: what is typed is taken as '-t' takes it, so
-//    '<package>:<type>' reaches a package that is not loaded yet.
+//    package the context has loaded - each '<nickname> (<package>)'. It opens
+//    on what the tab shows, selected, and then lists the rest by what sort of
+//    file each is - pictures and drawings, CAD data, models and documents,
+//    videos last ('orderedEntries'). Typing narrows the list, and Enter takes
+//    the first that is left; text that names no type listed is offered last,
+//    and taken as the hidden 'pc render -t' takes a type, by whichever verb
+//    declares it, so '<package>:<type>' reaches a package not loaded yet.
 // 2. The file, made by the daemon and handed back as bytes - never a path on
 //    its machine, in or out (specification 20): 'design.export' or
 //    'design.render' with 'inline', or the record's 'cae.export|render' and
 //    'qual.sim.export|render', which answer with the files themselves. A render
-//    is saved as the tab shows it (its viewpoint, section, links, callouts); an
-//    export takes none of that. Under a progress notification that cancels.
+//    is saved as the tab shows it, as far as a render can carry it (what each
+//    tab sends is said where it composes it: 'shown'); an export takes none of
+//    that. Under a progress notification whose Cancel stops the daemon's work.
 // 3. The place, asked once what came back is known: one file is saved where
-//    the save dialog says, several (a run's whole directory, or every scenario
-//    of an analysis) under the folder chosen, by the names `pc` writes them
-//    under ('exportedNames.ts').
+//    the save dialog says, several (a type that writes files beside its own -
+//    a glTF's '.bin' - a run's whole directory, or every scenario of an
+//    analysis) under the folder chosen, by the names `pc` writes them under
+//    ('exportedNames.ts'), after asking once before any file there is replaced.
 //
 // Every state is said: nothing to save yet, a type that cannot be written for
 // this object and why (the daemon's sentence), saving under way and how to stop
@@ -31,6 +37,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { activity } from './activity';
 import { renderInlineRequest, SAVE_METHODS, SAVE_REQUEST_COMMAND } from './backend';
+import { isCancellation } from './cancellation';
 import { bytesOf } from './framing';
 import * as names from './exportedNames';
 
@@ -55,6 +62,12 @@ export interface SaveTarget {
     /** The values an instance of a design is named by ('-p'), as the Explorer's row has them. */
     params?: Record<string, string>;
     /**
+     * The types the list opens on, the first selected: what the tab shows,
+     * then what is most often saved from it ('-t' each, as 'output.formats'
+     * lists it).
+     */
+    preferred?: string[];
+    /**
      * What the tab shows, as the request keys a render reads ('viewport_origin',
      * 'section', 'filter', 'with_ports', ...). Sent with a render; an export takes none.
      */
@@ -74,9 +87,17 @@ export interface FormatEntry {
     verb: string;
     extension?: string;
     reads?: string[] | null;
+    /** Left out of the package's own runs for this kind of object: marked, and saved all the same. */
+    excluded?: boolean;
+    /** What sort of file it is: picture, drawing, model, video, document or data. */
+    kind?: string;
 }
 
-/** The type chosen: an entry, or what was typed, whose verb is then worked out ('chosenFormat'). */
+/**
+ * The type chosen: an entry, or what was typed. A typed type that names no
+ * entry is asked as 'either' verb, and the daemon takes it as the hidden 'pc
+ * render -t' takes one - whichever verb declares it, the render where both do.
+ */
 export interface FormatChoice {
     type: string;
     verb: string;
@@ -120,33 +141,126 @@ export function formatsRequest(target: SaveTarget): Record<string, unknown> {
         };
     }
     if (target.subject === 'simulation') {
-        return { subject: 'simulation', ...common, kind: target.kind, filter: target.scenario, plugin: target.plugin };
+        return {
+            subject: 'simulation',
+            ...common,
+            kind: target.kind,
+            filter: target.scenario,
+            exact: target.scenario ? true : undefined,
+            plugin: target.plugin,
+        };
     }
     return { subject: 'design', ...common, kind: target.kind };
+}
+
+/** The entry that 'text' names - by its '-t', or by its label - whatever the case it is typed in. */
+function named(text: string, entries: FormatEntry[]): FormatEntry | undefined {
+    const folded = text.toLowerCase();
+    return (
+        entries.find((e) => e.type === text) ??
+        entries.find((e) => e.type.toLowerCase() === folded) ??
+        entries.find((e) => labelOf(e).toLowerCase() === folded)
+    );
 }
 
 /**
  * What was chosen or typed, as a type and a verb.
  *
- * An entry's own. Typed, the entry it names - by its '-t', by its label, or a
- * '<package>:<name>' whose name an entry has - else the verb a subject's types
- * mostly are: a picture of a design ('pc design render'), what a run kept of a
- * record ('pc cae export').
+ * An entry's own, where the text names one (its '-t' or its label, in any
+ * case). Text that names none is asked as 'either' verb: the daemon takes it as
+ * the hidden 'pc render -t' takes a type, by whichever verb the package it
+ * names declares it under - never by guessing from the names listed, which sent
+ * '<package>:svg' as the export because '//builtin/export' lists an 'svg'
+ * (review T4 of stage 8 part B1).
  */
-export function chosenFormat(subject: Subject, typed: string, entries: FormatEntry[]): FormatChoice | undefined {
+export function chosenFormat(_subject: Subject, typed: string, entries: FormatEntry[]): FormatChoice | undefined {
     const text = typed.trim();
     if (!text) {
         return undefined;
     }
-    const entry =
-        entries.find((e) => e.type === text) ??
-        entries.find((e) => labelOf(e) === text) ??
-        entries.find((e) => text.includes(':') && e.name === text.slice(text.lastIndexOf(':') + 1));
-    if (entry !== undefined && (entry.type === text || labelOf(entry) === text)) {
+    const entry = named(text, entries);
+    if (entry !== undefined) {
         return { type: entry.type, verb: entry.verb, label: labelOf(entry), extension: entry.extension };
     }
-    const verb = entry?.verb ?? (subject === 'design' ? 'render' : 'export');
-    return { type: text, verb, label: text, extension: entry?.extension };
+    return { type: text, verb: 'either', label: text };
+}
+
+/** The sorts of file the list groups by, in its order: what is looked at, then data, then the rest, videos last. */
+const GROUPS: readonly { title: string; kinds: readonly string[] }[] = [
+    { title: 'Pictures and drawings', kinds: ['picture', 'drawing'] },
+    { title: 'CAD data', kinds: ['data'] },
+    { title: 'Models and documents', kinds: ['model', 'document'] },
+    { title: 'Videos', kinds: ['video'] },
+];
+
+/** Videos most often saved, first among the videos. */
+const FIRST_VIDEOS = ['mp4', 'webm'];
+
+/**
+ * The list as the dialog shows it (review T7 of stage 8 part B1): the types
+ * 'preferred' names, in its order, under no heading - what the tab shows, which
+ * the list opens on - and then the rest grouped by what sort of file each is,
+ * in 'output.formats' order within a group but for MP4 and WebM, first among
+ * the videos. A sort the daemon does not say goes with the data.
+ */
+export function orderedEntries(
+    entries: FormatEntry[],
+    preferred: string[] = [],
+): { title: string | undefined; entries: FormatEntry[] }[] {
+    const first = preferred
+        .map((type) => entries.find((e) => e.type === type))
+        .filter((e): e is FormatEntry => e !== undefined);
+    const rest = entries.filter((e) => !first.includes(e));
+    const groups = GROUPS.map((group) => ({
+        title: group.title as string | undefined,
+        entries: rest.filter((e) => group.kinds.includes(e.kind ?? 'data') || (group.title === 'CAD data' && !e.kind)),
+    }));
+    const videos = groups[groups.length - 1].entries;
+    videos.sort((a, b) => rank(a) - rank(b));
+    const listed = new Set(groups.flatMap((group) => group.entries));
+    const unsorted = rest.filter((e) => !listed.has(e));
+    if (unsorted.length > 0) {
+        groups[1].entries.push(...unsorted);
+    }
+    return [{ title: undefined, entries: first }, ...groups].filter((group) => group.entries.length > 0);
+}
+
+/** Where a video goes among the videos: MP4 and WebM first, the rest as listed. */
+function rank(entry: FormatEntry): number {
+    const at = FIRST_VIDEOS.indexOf(entry.name);
+    return at < 0 ? FIRST_VIDEOS.length : at;
+}
+
+/** What an entry's line says beside its label: its extension, its verb, its '-t', and whether its package leaves it out. */
+export function describe(entry: FormatEntry): string {
+    const said = `.${entry.extension ?? entry.name}  ${entry.verb}  -t ${entry.type}`;
+    // Marked, and saved all the same: a tab saves what it is asked (review T5).
+    return entry.excluded ? `${said}  (left out of this package's own runs)` : said;
+}
+
+/**
+ * The types the list opens on for a tab, the first selected (review T7 of
+ * stage 8 part B1): what the tab shows, then what is most often saved from it.
+ * The Explorer's "Export..." opens as the 3D tab does.
+ */
+export function preferredTypes(tab: string | undefined, shown?: Record<string, unknown>): string[] {
+    switch (tab) {
+        case '2d':
+            // The SVG of its lines, or the PNG where it is shaded (10.2).
+            return shown?.style === 'shaded' ? ['png', 'svg'] : ['svg', 'png'];
+        case 'draft':
+            return ['//builtin/draft:svg', '//builtin/draft:pdf', '//builtin/draft:png', '//builtin/draft:dxf'];
+        case 'simulation':
+            // The sheet, then the recording.
+            return ['png', 'mp4', 'webm'];
+        case 'fea':
+        case 'dynamic':
+        case 'thermal':
+        case 'cfd':
+            return ['png'];
+        default:
+            return ['png', 'step', 'stl'];
+    }
 }
 
 /** The design keys a render tab shows - its viewpoint, section, links, overlays, callouts - as 'render.inline' reads them. */
@@ -186,6 +300,9 @@ export function saveRequest(
     choice: FormatChoice,
 ): { method: string; params: Record<string, unknown> } {
     const render = choice.verb !== 'export';
+    // A type typed in that names none listed: as a render that falls back on
+    // the export where no render declares it ('either'), the daemon's call.
+    const either = choice.verb === 'either';
     const shown = render ? (target.shown ?? {}) : {};
     if (target.subject === 'cae') {
         return {
@@ -197,6 +314,7 @@ export function saveRequest(
                 scenario: target.scenario,
                 implementation: target.implementation,
                 format: choice.type,
+                ...(either ? { either: true } : {}),
                 ...shown,
             },
         };
@@ -210,8 +328,30 @@ export function saveRequest(
                 assembly: target.kind === 'assembly',
                 scene: target.kind === 'scene',
                 filter: target.scenario,
+                // The one simulation the tab shows, not every one whose name
+                // begins with it (review T2 of stage 8 part B1).
+                exact: target.scenario ? true : undefined,
                 plugin: target.plugin,
                 format: choice.type,
+                ...(either ? { either: true } : {}),
+                ...shown,
+            },
+        };
+    }
+    if (either) {
+        // 'render.inline' with no verb: the daemon's own rule for '-t', either
+        // verb, whichever the named package declares it under.
+        return {
+            method: 'render.inline',
+            params: {
+                package: target.package,
+                object: target.object,
+                kind: target.kind,
+                ...(target.params !== undefined && Object.keys(target.params).length > 0
+                    ? { params: target.params }
+                    : {}),
+                format: choice.type,
+                reproducible: false,
                 ...shown,
             },
         };
@@ -236,10 +376,13 @@ export function saveRequest(
 /**
  * The files an answer holds, by the names they are written under.
  *
- * A design's: the one file, by its name ('render.inline'). A record's: each
+ * A design's: its file, by its name ('render.inline'), and every file the type
+ * wrote beside it ('beside': a glTF's '.bin', a URDF's meshes), by the names
+ * it refers to them by - all of them under a folder then. A record's: each
  * run's files, '<stem>.<type>' or under '<stem>.<type>/' for a run's whole
  * directory, as 'pc cae export' writes them. A name that is absolute, climbs
- * out of the place chosen or that Windows cannot hold is refused, naming it.
+ * out of the place chosen or that Windows cannot hold is refused, naming it,
+ * and so is an answer naming two files one file system takes for one.
  */
 export function producedOf(subject: Subject, answer: any, choice: FormatChoice): Produced {
     const failed: string[] = Array.isArray(answer?.failed) ? answer.failed.map(String) : [];
@@ -254,9 +397,25 @@ export function producedOf(subject: Subject, answer: any, choice: FormatChoice):
         if (reason !== undefined) {
             throw new Error(`The daemon named the file '${name}': ${reason}.`);
         }
-        return { files: [{ name, data }], single: true, failed, errors };
+        const files: ProducedFile[] = [{ name, data }];
+        // Every file the type wrote: one dropped was a glTF without its
+        // buffers, saved as "Saved cube.json" (review T1 of stage 8 part B1).
+        for (const entry of Array.isArray(answer?.beside) ? answer.beside : []) {
+            const besideName = entry?.name;
+            const besideProblem = names.problem(besideName);
+            if (besideProblem !== undefined) {
+                throw new Error(`The daemon named a file beside '${name}' '${besideName}': ${besideProblem}.`);
+            }
+            files.push({ name: besideName, data: bytesOf(entry.content) ?? new Uint8Array() });
+        }
+        refuseCollisions(files);
+        return { files, single: files.length === 1, failed, errors };
     }
     const kind = String(answer?.extension || choice.type.slice(choice.type.lastIndexOf(':') + 1));
+    const kindProblem = names.kindProblem(kind);
+    if (kindProblem !== undefined) {
+        throw new Error(`The daemon named the type of the files '${kind}': ${kindProblem}.`);
+    }
     const files: ProducedFile[] = [];
     let whole = false;
     for (const run of Array.isArray(answer?.exports) ? answer.exports : []) {
@@ -280,13 +439,30 @@ export function producedOf(subject: Subject, answer: any, choice: FormatChoice):
             files.push({ name: written, data: bytesOf(entry.content) ?? new Uint8Array() });
         }
     }
+    refuseCollisions(files);
     return { files, single: files.length === 1 && !whole, failed, errors };
+}
+
+/** Refuse, by name, an answer two of whose files one file system takes for one (review T10 of stage 8 part B1). */
+function refuseCollisions(files: ProducedFile[]): void {
+    const reason = names.collision(files.map((file) => file.name));
+    if (reason !== undefined) {
+        throw new Error(`The daemon's answer cannot be written: ${reason}.`);
+    }
 }
 
 /** What the dialog shows and asks: the editor's own dialogs, a fake in the tests. */
 export interface SaveUi {
-    /** The editable list, open while 'entries' is on its way; the choice, or undefined if it was closed. */
-    pickFormat(subject: Subject, title: string, entries: Promise<FormatEntry[]>): Promise<FormatChoice | undefined>;
+    /**
+     * The editable list, open while 'entries' is on its way, on 'preferred'
+     * first ('orderedEntries'); the choice, or undefined if it was closed.
+     */
+    pickFormat(
+        subject: Subject,
+        title: string,
+        entries: Promise<FormatEntry[]>,
+        preferred: string[],
+    ): Promise<FormatChoice | undefined>;
     /** Where one file goes. */
     chooseFile(name: string, extension: string | undefined, title: string): Promise<vscode.Uri | undefined>;
     /** The folder several files go under. */
@@ -294,6 +470,10 @@ export interface SaveUi {
     /** Saving under way, said with a way to stop it. */
     progress<T>(title: string, task: (token: vscode.CancellationToken) => Promise<T>): Promise<T>;
     write(uri: vscode.Uri, data: Uint8Array): Promise<void>;
+    /** Whether something is at 'uri' already. */
+    exists(uri: vscode.Uri): Promise<boolean>;
+    /** Ask before doing 'action': true when it was chosen. */
+    confirm(text: string, action: string): Promise<boolean>;
     info(text: string): void;
     warning(text: string, title?: string): void;
     error(text: string, title: string): void;
@@ -354,7 +534,7 @@ export async function saveTo(
     listing.catch(() => undefined);
     let choice: FormatChoice | undefined;
     try {
-        choice = await ui.pickFormat(target.subject, `Save ${subject} to ...`, listing);
+        choice = await ui.pickFormat(target.subject, `Save ${subject} to ...`, listing, target.preferred ?? []);
     } catch (error) {
         ui.error(messageOf(error), `The file types of ${subject} could not be listed`);
         return undefined;
@@ -364,25 +544,37 @@ export async function saveTo(
     }
 
     const { method, params } = saveRequest(target, choice);
-    let cancelled = false;
     let answer: any;
     try {
-        answer = await ui.progress(`Saving ${subject} as ${choice.label}`, async (token) => {
-            const reply = await send(method, params, token);
-            cancelled = token.isCancellationRequested;
-            return reply;
-        });
+        answer = await asked(ui, send, `Saving ${subject} as ${choice.label}`, method, params);
     } catch (error) {
-        if (cancelled) {
+        if (error === STOPPED) {
             ui.info(`Saving ${subject} as ${choice.label} was stopped; nothing was written.`);
-        } else {
-            ui.error(messageOf(error), `${subject} was not saved as ${choice.label}`);
+            return undefined;
         }
-        return undefined;
-    }
-    if (cancelled) {
-        ui.info(`Saving ${subject} as ${choice.label} was stopped; nothing was written.`);
-        return undefined;
+        if (unmanufacturable(error) && (method === 'design.render' || method === 'render.inline')) {
+            // The command line's sentence names '--ignore-manufacturability',
+            // which the dialog cannot be typed into: what it can do is ask.
+            const anyway = await ui.confirm(
+                `${messageOf(error)}\nThe instructions can be written all the same, marked as not manufacturable.`,
+                'Save it all the same',
+            );
+            if (!anyway) {
+                ui.info(`${subject} was not saved as ${choice.label}.`);
+                return undefined;
+            }
+            try {
+                answer = await asked(ui, send, `Saving ${subject} as ${choice.label}`, method, {
+                    ...params,
+                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    ignore_manufacturability: true,
+                });
+            } catch (again) {
+                return said(ui, again, subject, choice);
+            }
+        } else {
+            return said(ui, error, subject, choice);
+        }
     }
 
     let produced: Produced;
@@ -399,6 +591,7 @@ export async function saveTo(
     }
 
     let places: { uri: vscode.Uri; data: Uint8Array }[];
+    let under: vscode.Uri | undefined;
     if (produced.single) {
         const file = produced.files[0];
         const uri = await ui.chooseFile(
@@ -407,8 +600,12 @@ export async function saveTo(
             `Save ${file.name}`,
         );
         if (uri === undefined) {
+            // The file was made and is let go of: said, rather than gone with
+            // nothing to show for it (review T15 of stage 8 part B1).
+            ui.info(`${subject} was not saved: no place was chosen for ${file.name}.`);
             return undefined;
         }
+        // The save dialog asks itself before it replaces a file.
         places = [{ uri, data: file.data }];
     } else {
         const folder = await ui.chooseFolder(
@@ -416,12 +613,33 @@ export async function saveTo(
             `Save the ${produced.files.length} files of ${subject} under`,
         );
         if (folder === undefined) {
+            ui.info(`${subject} was not saved: no folder was chosen for its ${produced.files.length} files.`);
             return undefined;
         }
+        under = folder;
         places = produced.files.map((file) => ({
             uri: vscode.Uri.joinPath(folder, ...file.name.split(names.SEPARATOR)),
             data: file.data,
         }));
+        // A folder picker asks nothing about what is in it: asked here, once,
+        // before anything there is replaced (review T10 of stage 8 part B1).
+        const there: string[] = [];
+        for (const place of places) {
+            if (await ui.exists(place.uri)) {
+                there.push(path.posix.relative(folder.path, place.uri.path));
+            }
+        }
+        if (there.length > 0) {
+            const listed = there.slice(0, 5).join(', ') + (there.length > 5 ? `, and ${there.length - 5} more` : '');
+            const replace = await ui.confirm(
+                `${there.length} of the ${places.length} files are there already: ${listed}. Replace them?`,
+                'Replace',
+            );
+            if (!replace) {
+                ui.info(`${subject} was not saved: nothing under ${folder.fsPath} was replaced.`);
+                return undefined;
+            }
+        }
     }
     const written: string[] = [];
     try {
@@ -433,11 +651,7 @@ export async function saveTo(
         ui.error(messageOf(error), written.length ? `Only part of ${subject} was saved` : `${subject} was not saved`);
         return written.length ? written : undefined;
     }
-    ui.info(
-        written.length === 1
-            ? `Saved ${written[0]}`
-            : `Saved ${written.length} files under ${path.dirname(written[0])}`,
-    );
+    ui.info(under === undefined ? `Saved ${written[0]}` : `Saved ${written.length} files under ${under.fsPath}`);
     if (produced.failed.length > 0) {
         ui.warning(
             [...produced.failed, ...produced.errors].join('\n'),
@@ -447,6 +661,59 @@ export async function saveTo(
     return written;
 }
 
+/** Thrown out of 'asked' for a request that was cancelled, however the daemon answered it. */
+const STOPPED = Symbol('stopped');
+
+/**
+ * Ask the daemon under the progress notification, and tell a stop from a
+ * failure: the backend rejects a cancelled request (-32800), which used to be
+ * said as "was not saved ... Request cancelled" (review T3 of stage 8 part B1).
+ */
+async function asked(
+    ui: SaveUi,
+    send: SaveSend,
+    title: string,
+    method: string,
+    params: Record<string, unknown>,
+): Promise<any> {
+    let stopped = false;
+    let reply: any;
+    try {
+        reply = await ui.progress(title, async (token) => {
+            try {
+                const answered = await send(method, params, token);
+                stopped = token.isCancellationRequested;
+                return answered;
+            } catch (error) {
+                stopped = token.isCancellationRequested || isCancellation(error);
+                throw error;
+            }
+        });
+    } catch (error) {
+        throw stopped || isCancellation(error) ? STOPPED : error;
+    }
+    if (stopped) {
+        // Answered after it was stopped: nothing of it is written.
+        throw STOPPED;
+    }
+    return reply;
+}
+
+/** A failure, said in the daemon's words. */
+function said(ui: SaveUi, error: unknown, subject: string, choice: FormatChoice): undefined {
+    if (error === STOPPED) {
+        ui.info(`Saving ${subject} as ${choice.label} was stopped; nothing was written.`);
+    } else {
+        ui.error(messageOf(error), `${subject} was not saved as ${choice.label}`);
+    }
+    return undefined;
+}
+
+/** Whether the daemon refused an assembly's instructions as not manufacturable, naming the command line's way past it. */
+function unmanufacturable(error: unknown): boolean {
+    return error !== STOPPED && messageOf(error).includes('--ignore-manufacturability');
+}
+
 /** Where a dialog starts: the first workspace folder. */
 function startFolder(): vscode.Uri | undefined {
     return vscode.workspace.workspaceFolders?.[0]?.uri;
@@ -454,34 +721,63 @@ function startFolder(): vscode.Uri | undefined {
 
 /** The editor's own: a quick pick that takes what is typed, the save and open dialogs, a progress notification. */
 export const editorUi: SaveUi = {
-    pickFormat(subject, title, entries) {
+    pickFormat(subject, title, entries, preferred) {
         return new Promise((resolve) => {
-            const pick = vscode.window.createQuickPick<vscode.QuickPickItem & { choice?: FormatChoice }>();
+            type Item = vscode.QuickPickItem & { choice?: FormatChoice };
+            const pick = vscode.window.createQuickPick<Item>();
             pick.title = title;
             pick.placeholder = "A file type, or type one as '-t' takes it: <type>, or <package>:<type>";
             pick.matchOnDescription = true;
-            pick.matchOnDetail = true;
+            pick.matchOnDetail = false;
+            // The order is the dialog's (review T7 of stage 8 part B1), not the
+            // match's: what the tab shows first, then by what sort of file. Not
+            // in every editor's API; where it is not, a match sorts first.
+            (pick as { sortByLabel?: boolean }).sortByLabel = false;
             pick.busy = true;
             let listed: FormatEntry[] = [];
             const items = () => {
                 const typed = pick.value.trim();
-                const entries = listed.map((entry) => ({
-                    label: labelOf(entry),
-                    description: `.${entry.extension ?? entry.name}  ${entry.verb}  -t ${entry.type}`,
-                    detail: entry.desc ?? undefined,
-                    choice: { type: entry.type, verb: entry.verb, label: labelOf(entry), extension: entry.extension },
-                }));
-                const known = listed.some((entry) => entry.type === typed || labelOf(entry) === typed);
-                if (typed && !known) {
-                    const choice = chosenFormat(subject, typed, listed);
-                    entries.unshift({
-                        label: typed,
-                        description: `as typed: -t ${typed}`,
-                        detail: `Asked as '${choice?.verb ?? 'render'}', as '-t ${typed}' asks it`,
-                        choice,
-                    } as any);
+                const shown: Item[] = [];
+                for (const group of orderedEntries(listed, preferred)) {
+                    if (group.title !== undefined) {
+                        shown.push({ label: group.title, kind: vscode.QuickPickItemKind.Separator });
+                    }
+                    for (const entry of group.entries) {
+                        shown.push({
+                            label: labelOf(entry),
+                            description: describe(entry),
+                            detail: entry.desc ?? undefined,
+                            choice: {
+                                type: entry.type,
+                                verb: entry.verb,
+                                label: labelOf(entry),
+                                extension: entry.extension,
+                            },
+                        });
+                    }
                 }
-                pick.items = entries;
+                // Text that names no type listed, offered last: typing narrows
+                // the list, and Enter takes the first type left (review T4).
+                if (typed && named(typed, listed) === undefined) {
+                    // Labelled so that a type the text matches sorts before it
+                    // wherever the editor sorts by the label's match.
+                    shown.push({
+                        label: 'As typed',
+                        description: `-t ${typed}`,
+                        detail: "Asked as '-t' asks a type: by whichever verb its package declares it under",
+                        alwaysShow: true,
+                        choice: chosenFormat(subject, typed, listed),
+                    });
+                }
+                const active = pick.activeItems[0]?.choice?.type;
+                pick.items = shown;
+                if (!typed) {
+                    // What the tab shows, selected - or what was, before the list changed.
+                    const opened = shown.find((item) => item.choice && item.choice.type === (active ?? preferred[0]));
+                    if (opened !== undefined) {
+                        pick.activeItems = [opened];
+                    }
+                }
             };
             entries.then(
                 (found) => {
@@ -501,7 +797,10 @@ export const editorUi: SaveUi = {
             let done = false;
             pick.onDidChangeValue(() => items());
             pick.onDidAccept(() => {
-                const chosen = pick.selectedItems[0]?.choice ?? chosenFormat(subject, pick.value, listed);
+                const chosen =
+                    pick.activeItems[0]?.choice ??
+                    pick.selectedItems[0]?.choice ??
+                    chosenFormat(subject, pick.value, listed);
                 done = true;
                 pick.hide();
                 resolve(chosen);
@@ -546,6 +845,17 @@ export const editorUi: SaveUi = {
     async write(uri, data) {
         await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(uri, '..'));
         await vscode.workspace.fs.writeFile(uri, data);
+    },
+    async exists(uri) {
+        try {
+            await vscode.workspace.fs.stat(uri);
+            return true;
+        } catch {
+            return false;
+        }
+    },
+    async confirm(text, action) {
+        return (await vscode.window.showWarningMessage(text, { modal: true }, action)) === action;
     },
     // Said through the activity model, as everything the Digital Thread does is:
     // a banner over the tab, and a notification when the window is elsewhere.

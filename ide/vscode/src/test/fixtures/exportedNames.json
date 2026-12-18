@@ -96,17 +96,17 @@
       "problem": "it holds the control character U+0009"
     },
     {
-      "name": "rtl\u202eexe",
+      "name": "rtl‮exe",
       "onePart": false,
       "problem": "it holds the control character U+202E"
     },
     {
-      "name": "a\u2028b",
+      "name": "a b",
       "onePart": false,
       "problem": "it holds the control character U+2028"
     },
     {
-      "name": "zero\u200bwidth",
+      "name": "zero​width",
       "onePart": false,
       "problem": "it holds the control character U+200B"
     },
@@ -146,9 +146,9 @@
       "problem": "'CONIN$' is a device on Windows"
     },
     {
-      "name": "COM\u00b9.txt",
+      "name": "COM¹.txt",
       "onePart": false,
-      "problem": "'COM\u00b9.txt' is a device on Windows"
+      "problem": "'COM¹.txt' is a device on Windows"
     },
     {
       "name": "lpt9",
@@ -166,22 +166,22 @@
       "problem": null
     },
     {
-      "name": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+      "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
       "onePart": false,
       "problem": "a part of it is longer than the 255 bytes a file's name may be"
     },
     {
-      "name": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9a",
+      "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééa",
       "onePart": false,
       "problem": null
     },
     {
-      "name": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
       "onePart": false,
       "problem": "a part of it is longer than the 255 bytes a file's name may be"
     },
     {
-      "name": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00abc",
+      "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀abc",
       "onePart": false,
       "problem": null
     },
@@ -211,24 +211,39 @@
       "problem": null
     },
     {
-      "name": "caf\u00e9.vtu",
+      "name": "café.vtu",
       "onePart": true,
       "problem": null
     },
     {
       "name": "C:/x",
       "onePart": false,
-      "refused": true
+      "problem": "it is absolute"
     },
     {
       "name": "C:x",
       "onePart": false,
-      "refused": true
+      "problem": "it holds a ':'"
     },
     {
       "name": "\\\\server\\share",
       "onePart": false,
-      "refused": true
+      "problem": "it is absolute"
+    },
+    {
+      "name": "C:\\x",
+      "onePart": false,
+      "problem": "it is absolute"
+    },
+    {
+      "name": "\\x",
+      "onePart": false,
+      "problem": "it is absolute"
+    },
+    {
+      "name": "c:/Windows",
+      "onePart": false,
+      "problem": "it is absolute"
     }
   ],
   "single": [
@@ -299,6 +314,103 @@
       "kind": "case",
       "name": "0/U",
       "written": "bracket.cfd.flow.case/0/U"
+    }
+  ],
+  "kind": [
+    {
+      "kind": "inp",
+      "problem": null
+    },
+    {
+      "kind": "case",
+      "problem": null
+    },
+    {
+      "kind": "draft.svg",
+      "problem": null
+    },
+    {
+      "kind": "../x",
+      "problem": "it holds a '/'"
+    },
+    {
+      "kind": "a b",
+      "problem": "a type is letters, digits, '_', '-' and '.' alone"
+    },
+    {
+      "kind": "x$",
+      "problem": "a type is letters, digits, '_', '-' and '.' alone"
+    },
+    {
+      "kind": "nul",
+      "problem": "'nul' is a device on Windows"
+    },
+    {
+      "kind": "",
+      "problem": "it is empty"
+    },
+    {
+      "kind": ".",
+      "problem": "it has a '.' part"
+    }
+  ],
+  "collision": [
+    {
+      "names": [
+        "bracket.fea.loaded.inp",
+        "bracket.fea.light.inp"
+      ],
+      "problem": null
+    },
+    {
+      "names": [
+        "job.inp",
+        "job.inp"
+      ],
+      "problem": "it names 'job.inp' twice"
+    },
+    {
+      "names": [
+        "job.inp",
+        "Job.inp"
+      ],
+      "problem": "it names 'job.inp' and 'Job.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
+        "café.inp",
+        "café.inp"
+      ],
+      "problem": "it names 'café.inp' and 'café.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
+        "STRASSE.inp",
+        "straße.inp"
+      ],
+      "problem": "it names 'STRASSE.inp' and 'straße.inp', which are one file where case is not told apart"
+    },
+    {
+      "names": [
+        "case",
+        "case/system/controlDict"
+      ],
+      "problem": "it names 'case' both as a file and as a directory"
+    },
+    {
+      "names": [
+        "Case/system/controlDict",
+        "case"
+      ],
+      "problem": "it names 'case' both as a file and as a directory"
+    },
+    {
+      "names": [
+        "cube.json",
+        "cube.bin",
+        "cube_meshes/cube.stl"
+      ],
+      "problem": null
     }
   ]
 }

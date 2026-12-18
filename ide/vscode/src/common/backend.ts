@@ -227,35 +227,103 @@ export const SAVE_METHODS: readonly string[] = [
     'output.formats',
     'design.export',
     'design.render',
+    'render.inline',
     'cae.export',
     'cae.render',
     'qual.sim.export',
     'qual.sim.render',
 ];
 
-/** The keys that would name a place on the daemon's machine: never in a request of "Save to ...". */
-const DAEMON_PLACES = ['output_dir', 'path', 'output'];
+/** What names the object of a design. */
+const DESIGN_OBJECT = ['package', 'object', 'kind', 'params'];
+
+/** What a render tab shows, as 'render.inline' reads it ('renderInlineRequest'). */
+const DESIGN_SHOWN = [
+    'viewport_origin',
+    'viewport_up',
+    'view',
+    'turn',
+    'section',
+    'filter',
+    'with_ports',
+    'with_interfaces',
+    'with_internals',
+    'ports',
+    'with_component_names',
+    'with_component_prices',
+    'with_materials',
+    'with_port_names',
+    'with_interface_names',
+    'single_view',
+    'visuals',
+    'style',
+    'background',
+    'size',
+    'reproducible',
+    'credit',
+    'ignore_manufacturability',
+];
+
+/** What names an analysis's runs, and a simulation's. */
+const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation'];
+const SIM_RUNS = ['package', 'object', 'assembly', 'scene', 'filter', 'exact', 'plugin'];
+
+/** What a picture of a record reads: where it is looked from, what it is cut to, and what of it is drawn. */
+const RECORD_SHOWN = ['viewport_origin', 'viewport_up', 'view', 'turn', 'section', 'size', 'credit', 'legend'];
+
+/**
+ * The keys each method of "Save to ..." may be sent, and no others (review T11
+ * of stage 8 part B1): a list of what the dialog sends, so that nothing naming
+ * a place on the daemon's machine - 'output_dir', 'outputDir', 'O', 'prefix',
+ * 'append', 'materialize', or one nested in an object - goes however it is
+ * spelled, where a list of what may not go always missed one spelling.
+ */
+/* eslint-disable @typescript-eslint/naming-convention -- the daemon's method names */
+export const SAVE_KEYS: Readonly<Record<string, readonly string[]>> = {
+    'output.formats': ['subject', 'verb', ...CAE_RUNS, 'kind', 'filter', 'exact', 'plugin'],
+    'design.export': [...DESIGN_OBJECT, 'format', 'inline'],
+    'design.render': [...DESIGN_OBJECT, 'format', 'inline', ...DESIGN_SHOWN],
+    'render.inline': [...DESIGN_OBJECT, 'format', ...DESIGN_SHOWN],
+    'cae.export': [...CAE_RUNS, 'format'],
+    'cae.render': [...CAE_RUNS, 'format', 'either', ...RECORD_SHOWN, 'field', 'range', 'deformation', 'step'],
+    'qual.sim.export': [...SIM_RUNS, 'format', 'at'],
+    'qual.sim.render': [...SIM_RUNS, 'format', 'either', ...RECORD_SHOWN, 'at', 'from', 'to'],
+};
+/* eslint-enable @typescript-eslint/naming-convention */
+
+/** The methods that take 'inline' and answer with a path without it: asked inline whatever the caller said. */
+const INLINE_METHODS = ['design.export', 'design.render'];
 
 /**
  * A request of "Save to ..." as 'partcad.saveRequest' sends it, or an error.
  *
  * One of SAVE_METHODS, and the file back as bytes, never written to a place on
  * the daemon's machine - which may be somebody else's (docs/design/
- * export-and-render.md, specification 20): a design's is asked 'inline', and a
- * key naming a place is refused rather than sent.
+ * export-and-render.md, specification 20): only the keys SAVE_KEYS lists for
+ * the method, an object of them, and 'inline' wherever the method takes it.
  */
 export function checkedSaveRequest(a: any): { method: string; params: Record<string, unknown> } {
     const method = a?.method;
     if (typeof method !== 'string' || !SAVE_METHODS.includes(method)) {
         throw new Error(`"Save to ..." does not ask '${method}'.`);
     }
-    const params: Record<string, unknown> = { ...(a?.params ?? {}) };
-    for (const key of DAEMON_PLACES) {
-        if (key in params) {
-            throw new Error(`"Save to ..." sends no '${key}': the file comes back as bytes, and is written here.`);
+    const given = a?.params ?? {};
+    if (typeof given !== 'object' || Array.isArray(given)) {
+        throw new Error(`"Save to ..." sends '${method}' an object of parameters, not ${JSON.stringify(given)}.`);
+    }
+    const allowed = SAVE_KEYS[method] ?? [];
+    const params: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(given)) {
+        if (!allowed.includes(key)) {
+            throw new Error(
+                `"Save to ..." sends '${method}' no '${key}': the file comes back as bytes, and is written here.`,
+            );
+        }
+        if (value !== undefined) {
+            params[key] = value;
         }
     }
-    if (method === 'design.export' || method === 'design.render') {
+    if (INLINE_METHODS.includes(method)) {
         params.inline = true;
     }
     return { method, params };

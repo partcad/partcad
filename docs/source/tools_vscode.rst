@@ -644,21 +644,43 @@ It lists, first, every file type PartCAD can write of what is saved, each as ``<
 ``PNG (//builtin/render)``, ``Drawing, PDF (//builtin/draft)``, ``STEP (//builtin/export)`` -- from what the
 packages declare: PartCAD's own, the object's package's, and every type a loaded package implements. It is the
 daemon's ``output.formats`` (see :doc:`/ai_agents/mcp`), which builds and fetches nothing to answer, so a package not
-loaded yet is not in the list; the list is editable, and what is typed into it is taken as ``-t`` takes it,
-so ``//pub/feature/render/draftwright:pdf`` reaches that package all the same. A type the object's package
-excludes for its kind is marked so, and refused as the command line refuses it.
+loaded yet is not in the list. The list opens on what the tab shows, selected -- the 2D tab's SVG, or its PNG where
+the picture is shaded; Draft's drawing, its SVG first; an analysis's or a simulation's PNG, then MP4 and WebM; the 3D
+tab's and the Explorer's PNG, then STEP and STL -- and lists the rest by what sort of file each is: pictures and
+drawings, CAD data, models and documents, and videos last, MP4 and WebM first among them. A type the object's
+package leaves out of its own runs for its kind is marked so, and is saved all the same: a tab saves what it is asked.
 
-Then PartCAD makes the file, under a notification that says what is being saved and can be cancelled. A
-render is saved as the tab shows it -- from its viewpoint, cut where its section cuts, with its links and
-callouts -- and an export takes none of that: it is the object's data, as ``pc design export`` writes it. The
-file comes back to the editor as bytes, from a daemon on this machine or another; no path on the daemon's
-side is named, in or out.
+Typing narrows the list, and Enter takes the first type left. Text that names no type listed is offered last, and is
+taken as ``pc render -t`` takes a type: by whichever verb its package declares it under, the render where it declares
+both -- so ``//pub/feature/render/draftwright:pdf`` reaches that package before it is loaded.
 
-Last, it asks where: a file, for one; a folder, for a type that writes several -- a run's whole record, or
-every scenario of an analysis -- which are written in it under the names ``pc`` gives them.
+Then PartCAD makes the file, under a notification that says what is being saved, whose **Cancel** stops the daemon's
+work; nothing is written then, and that is what is said. A render is saved as the tab shows it, as far as a render can
+carry it:
 
-Every state is said: that there is nothing to save yet (an analysis or a simulation that has not run), that a
-type cannot be written for this object and why, in the daemon's words, and a failure as the daemon put it.
+* from the **3D** tab: from where it is looked at and which way is up, cut where its section cuts, with the links it
+  shows, shaded, with the ports, interfaces and callouts that are ticked, at the view's own size in pixels (up to the
+  7680 a side a picture may have). Not its perspective, its pan or its zoom -- a render frames the whole object, in the
+  projection its file type gives it -- nor its opacity: it is drawn solid;
+* from the **2D** tab: what its panel says -- the viewpoint, the section, the links and overlays, the callouts, and its
+  picture options (style, background, size, turn);
+* from **Draft**: its section and its links; the drawing lays out its own views;
+* from an **analysis** tab and the **Simulation** tab: the run on screen, from its viewpoint -- for a simulation the
+  viewpoint is part of which run it is -- and an analysis's section.
+
+An export takes none of that: it is the object's data, as ``pc design export`` writes it. The file comes back to the
+editor as bytes, from a daemon on this machine or another; no path on the daemon's side is named, in or out.
+
+Last, it asks where: a file, for one; a folder, for several -- a type that writes files beside its own (a glTF's
+``.bin``, a URDF's meshes, an MJCF's), a run's whole record, or every scenario of an analysis -- which are written in it
+under the names ``pc`` gives them. Before it replaces any file already in that folder it asks, once, naming them; an
+answer naming two files one file system takes for one (``Job.inp`` and ``job.inp``) is refused by name, and nothing is
+written.
+
+Every state is said: that there is nothing to save yet (an analysis or a simulation that has not run), that a type
+cannot be written for this object and why, in the daemon's words, that saving was stopped, that a file made was not
+saved because no place was chosen, and a failure as the daemon put it. An assembly's instructions refused because it is
+not manufacturable can be saved all the same, marked so, after it asks.
 
 An engine's own scene format -- a **Gazebo world** (SDFormat), a **MuJoCo model** (MJCF) -- is written by the
 plugin package that implements it, so it is listed once that package is loaded, and can always be typed:

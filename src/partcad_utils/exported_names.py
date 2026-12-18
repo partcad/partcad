@@ -37,7 +37,6 @@ holds to 'kind_problem'), so that what the schema refuses and what PartCAD
 refuses are one answer.
 """
 
-import os
 import re
 import unicodedata
 from typing import Optional
@@ -92,13 +91,67 @@ def part_problem(part) -> Optional[str]:
     return None
 
 
+def _absolute(name: str) -> bool:
+    """Whether 'name' is absolute on any machine a daemon or a client may be on, whichever this one is.
+
+    Rooted ('/x', '\\x'), a drive and its root ('C:/x', 'C:\\x') or a share
+    ('\\\\server\\share'). 'C:x' is not - its part holds a ':', which is said as
+    that. One answer on every platform, which 'os.path.isabs' is not: the
+    editor's twin of this said "it is absolute" where Linux said "it holds a
+    ':'" (review T14 of stage 8 part B1).
+    """
+    return name.startswith((SEPARATOR, "\\")) or re.match(r"^[A-Za-z]:[\\/]", name) is not None
+
+
+def key(name: str) -> str:
+    """What a file system may take 'name' for: one file whatever its case or its Unicode form, on every platform.
+
+    macOS and Windows take 'Job.inp' and 'job.inp' for one file, and macOS 'e'
+    with its accent composed and decomposed: two names one of them takes for one
+    file are one name here wherever this runs. Upper case and then lower, by
+    Unicode's full mappings - 'STRASSE' and 'straße' are one name, as a case
+    fold has them - because that is what JavaScript's 'toUpperCase' and
+    'toLowerCase' do alike: the editor's twin keys names the same way, and a
+    case fold of its own would be a table to keep in step.
+    """
+    upper = unicodedata.normalize("NFC", name).upper()
+    return unicodedata.normalize("NFC", upper.lower())
+
+
+def collision(names) -> Optional[str]:
+    """What makes the names of one answer collide, or None: one named twice, or two one file system takes for one.
+
+    Exactly ('job.inp' twice), but for case or Unicode form ('job.inp' and
+    'Job.inp', one file on Windows and macOS), or a name that is a file and a
+    directory both ('case' and 'case/system'). Refused by name before anything
+    is written: written in turn, the second replaced the first, and "4 files"
+    were said for three (review T10 of stage 8 part B1).
+    """
+    seen = {}
+    for name in names:
+        found = seen.get(key(name))
+        if found is not None:
+            if found == name:
+                return "it names '%s' twice" % name
+            return "it names '%s' and '%s', which are one file where case is not told apart" % (found, name)
+        seen[key(name)] = name
+    files = set(seen)
+    for name in names:
+        parts = key(name).split(SEPARATOR)
+        for end in range(1, len(parts)):
+            directory = SEPARATOR.join(parts[:end])
+            if directory in files:
+                return "it names '%s' both as a file and as a directory" % seen[directory]
+    return None
+
+
 def problem(name, one_part: bool = False) -> Optional[str]:
     """What is wrong with 'name' as a relative name ('one_part': a single part, no '/'), or None for nothing."""
     if not isinstance(name, str):
         return "it is not text"
     if not name:
         return "it is empty"
-    if name.startswith(SEPARATOR) or os.path.isabs(name):
+    if _absolute(name):
         return "it is absolute"
     parts = name.split(SEPARATOR)
     if one_part and len(parts) > 1:

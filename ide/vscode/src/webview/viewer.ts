@@ -786,15 +786,40 @@ function saveFrom3d(): void {
     }
     const viewpoint = scene.viewpoint();
     const filter = objectTree.filter();
+    const overlay = objectTree.overlay();
     saveTo({
         tab: '3d',
+        // What the view draws, as far as a render can carry it (review T6 of
+        // stage 8 part B1): from where and which way up, cut to what, with
+        // which links, shaded, with the overlays and callouts ticked, at the
+        // view's own size. Not perspective, pan, zoom or opacity: a render
+        // frames the whole object, and draws it solid.
         shown: {
             viewportOrigin: viewpoint?.origin,
             viewportUp: viewpoint?.up,
             section: sectionRequest(designSection) ?? undefined,
             filter: filterIsEmpty(filter) ? undefined : filter,
+            style: 'shaded',
+            size: renderSize(scene.viewSize()),
+            withPorts: overlay.ports || undefined,
+            withInterfaces: overlay.interfaces || undefined,
+            withInternals: overlay.internals || undefined,
+            ports: overlay.select.length > 0 ? overlay.select : undefined,
+            ...renderOptions(labels.current),
         },
     });
+}
+
+/** The largest side a picture PartCAD renders may have, in pixels ('render_raster.MAX_SIDE'). */
+const MAX_RENDER_SIDE = 7680;
+
+/** The view's size as a render is asked for it, '<width>x<height>', scaled down to fit the renderer's bound. */
+function renderSize(size: [number, number] | undefined): string | undefined {
+    if (size === undefined) {
+        return undefined;
+    }
+    const scale = Math.min(1, MAX_RENDER_SIDE / Math.max(size[0], size[1]));
+    return `${Math.max(16, Math.round(size[0] * scale))}x${Math.max(16, Math.round(size[1] * scale))}`;
 }
 
 /**

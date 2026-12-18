@@ -24,11 +24,14 @@ import * as vscode from 'vscode';
 import { checkedSaveRequest, SAVE_METHODS } from '../../common/backend';
 import {
     chosenFormat,
+    describe,
     designShown,
     FormatChoice,
     FormatEntry,
     formatsRequest,
     labelOf,
+    orderedEntries,
+    preferredTypes,
     producedOf,
     recordShown,
     SaveSend,
@@ -69,7 +72,8 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 
 /** What the fake editor was asked and said, in order. */
 interface Seen {
-    picked: { subject: string; title: string }[];
+    picked: { subject: string; title: string; preferred: string[] }[];
+    asked: { text: string; action: string }[];
     files: { name: string; extension: string | undefined }[];
     folders: number[];
     progress: string[];
@@ -86,13 +90,19 @@ interface FakeUiOptions {
     cancel?: boolean;
     /** Fail the write of the file at this index. */
     failWrite?: number;
+    /** What is at a place already, by its path. */
+    existing?: string[];
+    /** The answer to every question asked before something is done. */
+    confirm?: boolean;
+    /** The daemon is cancelled from inside the request, as Cancel does while it works. */
+    cancelDuring?: boolean;
 }
 
 function fakeUi(options: FakeUiOptions = {}): { ui: SaveUi; seen: Seen } {
-    const seen: Seen = { picked: [], files: [], folders: [], progress: [], written: [], said: [] };
+    const seen: Seen = { picked: [], asked: [], files: [], folders: [], progress: [], written: [], said: [] };
     const ui: SaveUi = {
-        async pickFormat(subject, title, entries) {
-            seen.picked.push({ subject, title });
+        async pickFormat(subject, title, entries, preferred) {
+            seen.picked.push({ subject, title, preferred });
             const listed = await entries;
             return options.pick ? options.pick(listed) : undefined;
         },
@@ -117,6 +127,13 @@ function fakeUi(options: FakeUiOptions = {}): { ui: SaveUi; seen: Seen } {
                 throw new Error(`EACCES: permission denied, open '${uri.fsPath}'`);
             }
             seen.written.push({ path: uri.path, text: new TextDecoder().decode(data) });
+        },
+        async exists(uri) {
+            return (options.existing ?? []).includes(uri.path);
+        },
+        async confirm(text, action) {
+            seen.asked.push({ text, action });
+            return options.confirm === true;
         },
         info: (text) => seen.said.push({ level: 'info', text }),
         warning: (text, title) => seen.said.push({ level: 'warning', text, title }),
@@ -180,35 +197,106 @@ suite('"Save to ...": the file types', () => {
             object: 'arm',
             kind: 'assembly',
             filter: 'drop',
+            // The one simulation the tab shows (review T2 of stage 8 B1).
+            exact: true,
             plugin: '//pub/sim/mujoco:sim',
         });
     });
 
-    test("what is typed is taken as '-t' takes it", () => {
-        // An entry, by its '-t' or by its label.
+    test("what is typed is an entry where it names one, in any case, and otherwise either verb, as '-t' takes it", () => {
+        // An entry, by its '-t' or by its label, whatever the case it is typed in.
         assert.deepStrictEqual(chosenFormat('design', 'step', ENTRIES), {
             type: 'step',
             verb: 'export',
             label: 'STEP (//builtin/export)',
             extension: 'step',
         });
+        assert.strictEqual(chosenFormat('design', 'STEP', ENTRIES)?.type, 'step');
+        assert.strictEqual(chosenFormat('design', 'png (//builtin/render)', ENTRIES)?.verb, 'render');
         assert.strictEqual(
             chosenFormat('design', 'Drawing, PDF (//builtin/draft)', ENTRIES)?.type,
             '//builtin/draft:pdf',
         );
-        // '<package>:<type>' reaches a package that is not loaded: sent as typed,
-        // with the verb of the type of that name the list has.
-        assert.deepStrictEqual(chosenFormat('design', ' //pub/feature/render/draftwright:pdf ', ENTRIES), {
-            type: '//pub/feature/render/draftwright:pdf',
-            verb: 'render',
-            label: '//pub/feature/render/draftwright:pdf',
-            extension: 'pdf',
-        });
-        // Nothing like it listed: a design's is a picture, a record's what a run kept.
-        assert.strictEqual(chosenFormat('design', '//mine/draw:dwg', [])?.verb, 'render');
-        assert.strictEqual(chosenFormat('cae', 'frd', [])?.verb, 'export');
-        assert.strictEqual(chosenFormat('simulation', 'mcap', [])?.verb, 'export');
+        // Review T4 of stage 8 B1: text that names no entry is asked as either
+        // verb - never the verb of a listed type of the same bare name, which
+        // sent '<package>:svg' as the export because '//builtin/export' lists one.
+        for (const typed of ['//own/impl:svg', '//own/impl:dxf', '//pub/notloaded:step', '//pub/notloaded:sheet']) {
+            assert.deepStrictEqual(chosenFormat('design', typed, ENTRIES), {
+                type: typed,
+                verb: 'either',
+                label: typed,
+            });
+        }
+        assert.strictEqual(chosenFormat('cae', 'png', [])?.verb, 'either');
+        assert.strictEqual(chosenFormat('simulation', 'mcap', [])?.verb, 'either');
         assert.strictEqual(chosenFormat('design', '   ', ENTRIES), undefined);
+    });
+
+    test('a type typed in as either verb is asked so that the daemon decides it', () => {
+        const typed = chosenFormat('design', '//own/impl:svg', ENTRIES)!;
+        const design = saveRequest({ ...BRACKET, shown: { viewport_origin: [1, 0, 0] } }, typed);
+        // 'render.inline' with no verb: the daemon's own rule for '-t'.
+        assert.deepStrictEqual(design, {
+            method: 'render.inline',
+            params: {
+                package: '//p',
+                object: 'bracket',
+                kind: 'part',
+                format: '//own/impl:svg',
+                reproducible: false,
+                viewport_origin: [1, 0, 0],
+            },
+        });
+        const analysis = saveRequest(FEA, chosenFormat('cae', 'png', [])!);
+        assert.strictEqual(analysis.method, 'cae.render');
+        assert.strictEqual(analysis.params.either, true);
+        const run = saveRequest(RUN, chosenFormat('simulation', 'mcap', [])!);
+        assert.strictEqual(run.method, 'qual.sim.render');
+        assert.strictEqual(run.params.either, true);
+        // A listed type is asked by its own verb, with no 'either'.
+        assert.ok(!('either' in saveRequest(FEA, { type: 'png', verb: 'render', label: 'PNG' }).params));
+    });
+
+    test('the list opens on what the tab shows, then groups the rest by sort, videos last (review T7)', () => {
+        const listed: FormatEntry[] = [
+            { name: 'ogv', type: 'ogv', verb: 'render', kind: 'video' },
+            { name: 'webm', type: 'webm', verb: 'render', kind: 'video' },
+            { name: 'step', type: 'step', verb: 'export', kind: 'data' },
+            { name: 'mp4', type: 'mp4', verb: 'render', kind: 'video' },
+            { name: 'glb', type: 'glb', verb: 'render', kind: 'model' },
+            { name: 'svg', type: 'svg', verb: 'render', kind: 'picture' },
+            { name: 'png', type: 'png', verb: 'render', kind: 'picture' },
+            { name: 'pdf', type: '//builtin/draft:pdf', verb: 'render', kind: 'drawing' },
+            { name: 'readme', type: 'readme', verb: 'render', kind: 'document' },
+            { name: 'stl', type: 'stl', verb: 'export', kind: 'data' },
+            { name: 'odd', type: 'odd', verb: 'render' },
+        ];
+        const groups = orderedEntries(listed, preferredTypes('3d'));
+        assert.deepStrictEqual(
+            groups.map((group) => [group.title, group.entries.map((e) => e.type)]),
+            [
+                [undefined, ['png', 'step', 'stl']],
+                ['Pictures and drawings', ['svg', '//builtin/draft:pdf']],
+                ['CAD data', ['odd']],
+                ['Models and documents', ['glb', 'readme']],
+                // MP4 and WebM first among the videos, the rest as listed.
+                ['Videos', ['mp4', 'webm', 'ogv']],
+            ],
+        );
+        // What each tab opens on, the first selected.
+        assert.deepStrictEqual(preferredTypes('2d'), ['svg', 'png']);
+        assert.deepStrictEqual(preferredTypes('2d', { style: 'shaded' }), ['png', 'svg']);
+        assert.strictEqual(preferredTypes('draft')[0], '//builtin/draft:svg');
+        assert.deepStrictEqual(preferredTypes('fea'), ['png']);
+        assert.deepStrictEqual(preferredTypes('simulation'), ['png', 'mp4', 'webm']);
+        assert.deepStrictEqual(preferredTypes(undefined), ['png', 'step', 'stl']);
+    });
+
+    test('a type the package leaves out of its own runs is marked, and still offered (review T5)', () => {
+        const dxf: FormatEntry = { name: 'dxf', type: 'dxf', verb: 'render', extension: 'dxf', excluded: true };
+        assert.strictEqual(describe(dxf), ".dxf  render  -t dxf  (left out of this package's own runs)");
+        assert.strictEqual(describe({ ...dxf, excluded: false }), '.dxf  render  -t dxf');
+        assert.strictEqual(chosenFormat('design', 'dxf', [dxf])?.verb, 'render');
     });
 });
 
@@ -293,13 +381,14 @@ suite('"Save to ...": what the daemon is asked', () => {
         assert.strictEqual(video.params.assembly, true);
         assert.strictEqual(video.params.scene, false);
         assert.strictEqual(video.params.filter, 'drop');
+        assert.strictEqual(video.params.exact, true);
         assert.deepStrictEqual(video.params.viewport_origin, [1, 0, 0]);
         const kept = saveRequest({ ...RUN, kind: 'scene' }, { type: 'mcap', verb: 'export', label: 'mcap' });
         assert.strictEqual(kept.method, 'qual.sim.export');
         assert.strictEqual(kept.params.scene, true);
     });
 
-    test("the backend sends only the dialog's methods, and nothing that names a place on the daemon's machine", () => {
+    test("the backend sends only the dialog's methods, and only the keys each takes (review T11)", () => {
         assert.deepStrictEqual([...SAVE_METHODS].sort(), [
             'cae.export',
             'cae.render',
@@ -308,6 +397,7 @@ suite('"Save to ...": what the daemon is asked', () => {
             'output.formats',
             'qual.sim.export',
             'qual.sim.render',
+            'render.inline',
         ]);
         assert.throws(
             () => checkedSaveRequest({ method: 'render.objects', params: {} }),
@@ -315,20 +405,57 @@ suite('"Save to ...": what the daemon is asked', () => {
         );
         assert.throws(() => checkedSaveRequest({ method: 'package.add', params: {} }), /does not ask/);
         assert.throws(() => checkedSaveRequest({ params: {} }), /does not ask/);
-        assert.throws(
-            () => checkedSaveRequest({ method: 'design.export', params: { output_dir: '/tmp' } }),
-            /sends no 'output_dir'/,
-        );
-        assert.throws(() => checkedSaveRequest({ method: 'cae.export', params: { path: '/x' } }), /sends no 'path'/);
-        // A design's always comes back as bytes, whoever forgot to ask.
+        // Whatever spelling names a place on the daemon's machine, and anything
+        // else the method is not sent by the dialog: an allow-list, not a deny-list.
+        for (const [method, key] of [
+            ['design.export', 'output_dir'],
+            ['design.export', 'outputDir'],
+            ['design.render', 'O'],
+            ['design.render', 'prefix'],
+            ['cae.export', 'append'],
+            ['cae.export', 'path'],
+            ['qual.sim.export', 'materialize'],
+            ['cae.render', 'options'],
+            ['render.inline', 'output'],
+        ]) {
+            assert.throws(
+                () => checkedSaveRequest({ method, params: { format: 'png', [key]: '/tmp' } }),
+                new RegExp(`sends '${method.replace('.', '\\.')}' no '${key}'`),
+                `${method} ${key}`,
+            );
+        }
+        // An object of parameters, not a string spread into one.
+        assert.throws(() => checkedSaveRequest({ method: 'design.render', params: 'str' }), /an object of parameters/);
+        assert.throws(() => checkedSaveRequest({ method: 'design.render', params: ['a'] }), /an object of parameters/);
+        // A design's always comes back as bytes, whoever forgot to ask, or asked otherwise.
         assert.deepStrictEqual(checkedSaveRequest({ method: 'design.render', params: { format: 'png' } }), {
             method: 'design.render',
             params: { format: 'png', inline: true },
         });
+        assert.deepStrictEqual(
+            checkedSaveRequest({ method: 'design.export', params: { format: 'step', inline: false } }).params.inline,
+            true,
+        );
         assert.deepStrictEqual(checkedSaveRequest({ method: 'output.formats' }), {
             method: 'output.formats',
             params: {},
         });
+        // Every request the dialog itself composes passes the list.
+        for (const [target, choice] of [
+            [
+                { ...BRACKET, shown: designShown({ viewportOrigin: [1, 0, 0], style: 'shaded', size: '640x480' }) },
+                'png',
+            ],
+            [BRACKET, 'step'],
+            [BRACKET, '//own/impl:svg'],
+            [{ ...FEA, shown: recordShown({ viewportOrigin: [1, 0, 0], section: { z: [0, 1] } }) }, 'png'],
+            [{ ...RUN, shown: recordShown({ viewportOrigin: [1, 0, 0] }) }, 'mp4'],
+            [RUN, 'mcap'],
+        ] as [SaveTarget, string][]) {
+            const asked = saveRequest(target, chosenFormat(target.subject, choice, ENTRIES)!);
+            assert.doesNotThrow(() => checkedSaveRequest(asked), JSON.stringify(asked));
+            assert.doesNotThrow(() => checkedSaveRequest({ method: 'output.formats', params: formatsRequest(target) }));
+        }
     });
 });
 
@@ -392,6 +519,36 @@ suite('"Save to ...": the files the answer holds', () => {
         assert.deepStrictEqual(produced.errors, ['bracket.fea.cold: the run kept no inp']);
     });
 
+    test('an answer naming two files one file system takes for one is refused by name (review T10)', () => {
+        const INP = { type: 'inp', verb: 'export', label: 'inp' };
+        const runs = (...files: string[]) => ({
+            exports: [{ stem: 's', whole: true, files: files.map((name) => ({ name, content: bytes('x') })) }],
+        });
+        assert.throws(() => producedOf('cae', runs('job.inp', 'job.inp'), INP), /names 's\.inp\/job\.inp' twice/);
+        assert.throws(
+            () => producedOf('cae', runs('job.inp', 'Job.inp'), INP),
+            /one file where case is not told apart/,
+        );
+        assert.throws(
+            () =>
+                producedOf(
+                    'design',
+                    {
+                        filename: 'cube.json',
+                        content: bytes('{}'),
+                        beside: [{ name: 'CUBE.JSON', content: bytes('x') }],
+                    },
+                    INP,
+                ),
+            /cannot be written: it names 'cube\.json' and 'CUBE\.JSON'/,
+        );
+        // A type the daemon names is a type, or nothing is composed from it.
+        assert.throws(
+            () => producedOf('cae', { extension: '../x', exports: [] }, INP),
+            /named the type of the files '\.\.\/x'/,
+        );
+    });
+
     test('a name that could lead anywhere else is refused before anything is written', () => {
         const answer = (stem: unknown, name: unknown, whole = false) => ({
             exports: [{ stem, whole, files: [{ name, content: bytes('x') }] }],
@@ -424,7 +581,7 @@ suite('"Save to ...": every state is said', () => {
         const { send, sent } = fakeDaemon({});
         assert.strictEqual(await saveTo(BRACKET, ui, send), undefined);
         assert.deepStrictEqual(sent, [{ method: 'output.formats', params: formatsRequest(BRACKET) }]);
-        assert.deepStrictEqual(seen.picked, [{ subject: 'design', title: 'Save //p:bracket to ...' }]);
+        assert.deepStrictEqual(seen.picked, [{ subject: 'design', title: 'Save //p:bracket to ...', preferred: [] }]);
         assert.deepStrictEqual(seen.said, []);
     });
 
@@ -446,7 +603,8 @@ suite('"Save to ...": every state is said', () => {
         const refusal = "'//mine/draw' declares no file type 'dwg': it renders pdf and svg";
         const { send, sent } = fakeDaemon(new Error(refusal));
         assert.strictEqual(await saveTo(BRACKET, ui, send), undefined);
-        assert.strictEqual(sent[1].method, 'design.render');
+        // A type typed in that names none listed: either verb, the daemon's call.
+        assert.strictEqual(sent[1].method, 'render.inline');
         assert.strictEqual(sent[1].params.format, '//mine/draw:dwg');
         assert.deepStrictEqual(seen.progress, ['Saving //p:bracket as //mine/draw:dwg']);
         assert.deepStrictEqual(seen.said, [
@@ -479,12 +637,177 @@ suite('"Save to ...": every state is said', () => {
         ]);
     });
 
-    test('closing the save dialog writes nothing and says nothing', async () => {
+    test('closing the save dialog writes nothing, and says the file made was not saved (review T15)', async () => {
         const { ui, seen } = fakeUi({ pick: pickType('png'), file: undefined });
         const { send } = fakeDaemon({ filename: 'bracket.png', content: bytes('picture') });
         assert.strictEqual(await saveTo(BRACKET, ui, send), undefined);
         assert.deepStrictEqual(seen.written, []);
-        assert.deepStrictEqual(seen.said, []);
+        assert.deepStrictEqual(seen.said, [
+            { level: 'info', text: '//p:bracket was not saved: no place was chosen for bracket.png.' },
+        ]);
+        const folder = fakeUi({ pick: () => ({ type: 'case', verb: 'export', label: 'case' }), folder: undefined });
+        const several = fakeDaemon({
+            exports: [
+                {
+                    stem: 's',
+                    whole: true,
+                    files: [
+                        { name: 'a', content: bytes('a') },
+                        { name: 'b', content: bytes('b') },
+                    ],
+                },
+            ],
+        });
+        assert.strictEqual(await saveTo(FEA, folder.ui, several.send), undefined);
+        assert.match(folder.seen.said[0].text, /was not saved: no folder was chosen for its 2 files\.$/);
+    });
+
+    test('stopped while the daemon works, which rejects the request as the real backend does, is a stop (review T3)', async () => {
+        const { ui, seen } = fakeUi({ pick: pickType('png'), cancel: true });
+        const send: SaveSend = async (method, _params, token) => {
+            if (method === 'output.formats') {
+                return { formats: ENTRIES };
+            }
+            if (token?.isCancellationRequested) {
+                throw Object.assign(new Error('Request cancelled'), { code: -32800 });
+            }
+            return { filename: 'bracket.png', content: bytes('picture') };
+        };
+        assert.strictEqual(await saveTo(BRACKET, ui, send), undefined);
+        assert.deepStrictEqual(seen.written, []);
+        assert.deepStrictEqual(seen.said, [
+            { level: 'info', text: 'Saving //p:bracket as PNG (//builtin/render) was stopped; nothing was written.' },
+        ]);
+        // A rejection that is a cancellation, whatever the token says, is one too.
+        const other = fakeUi({ pick: pickType('png') });
+        const rejecting: SaveSend = async (method) => {
+            if (method === 'output.formats') {
+                return { formats: ENTRIES };
+            }
+            throw Object.assign(new Error('Request cancelled'), { code: -32800 });
+        };
+        await saveTo(BRACKET, other.ui, rejecting);
+        assert.match(other.seen.said[0].text, /was stopped; nothing was written\.$/);
+        assert.strictEqual(other.seen.said[0].level, 'info');
+    });
+
+    test('a type that writes files beside its own is saved whole, under a folder (review T1)', async () => {
+        for (const [type, answer, names] of [
+            [
+                'gltf',
+                { filename: 'cube.json', content: bytes('{}'), beside: [{ name: 'cube.bin', content: bytes('b') }] },
+                ['cube.json', 'cube.bin'],
+            ],
+            [
+                'urdf',
+                {
+                    filename: 'cube.urdf',
+                    content: bytes('<robot/>'),
+                    beside: [{ name: 'cube_meshes/cube.stl', content: bytes('solid') }],
+                },
+                ['cube.urdf', 'cube_meshes/cube.stl'],
+            ],
+            [
+                '//pub/feature/simulate/mujoco:mjcf',
+                {
+                    filename: 'cube.xml',
+                    content: bytes('<mujoco/>'),
+                    beside: [
+                        { name: 'meshes/cube.stl', content: bytes('solid') },
+                        { name: 'cube.names.json', content: bytes('{}') },
+                    ],
+                },
+                ['cube.xml', 'meshes/cube.stl', 'cube.names.json'],
+            ],
+        ] as [string, unknown, string[]][]) {
+            const { ui, seen } = fakeUi({ pick: pickType(type) });
+            const { send } = fakeDaemon(answer);
+            const written = await saveTo(BRACKET, ui, send);
+            assert.deepStrictEqual(seen.files, [], type);
+            assert.deepStrictEqual(seen.folders, [names.length], type);
+            assert.deepStrictEqual(
+                seen.written.map((w) => w.path),
+                names.map((name) => `/saved/${name}`),
+                type,
+            );
+            assert.strictEqual(written?.length, names.length, type);
+            assert.deepStrictEqual(seen.said, [
+                { level: 'info', text: `Saved ${names.length} files under ${vscode.Uri.file('/saved').fsPath}` },
+            ]);
+        }
+    });
+
+    test('files already in the folder are not replaced until asked once, and a no writes nothing (review T10)', async () => {
+        const answer = {
+            exports: [
+                {
+                    stem: 's',
+                    whole: true,
+                    files: [
+                        { name: 'a', content: bytes('a') },
+                        { name: 'b', content: bytes('b') },
+                    ],
+                },
+            ],
+        };
+        const declined = fakeUi({
+            pick: () => ({ type: 'case', verb: 'export', label: 'case' }),
+            existing: ['/saved/s.case/b'],
+            confirm: false,
+        });
+        assert.strictEqual(await saveTo(RUN, declined.ui, fakeDaemon(answer).send), undefined);
+        assert.deepStrictEqual(declined.seen.asked, [
+            { text: '1 of the 2 files are there already: s.case/b. Replace them?', action: 'Replace' },
+        ]);
+        assert.deepStrictEqual(declined.seen.written, []);
+        assert.match(declined.seen.said[0].text, /was not saved: nothing under .* was replaced\.$/);
+
+        const accepted = fakeUi({
+            pick: () => ({ type: 'case', verb: 'export', label: 'case' }),
+            existing: ['/saved/s.case/b'],
+            confirm: true,
+        });
+        assert.strictEqual((await saveTo(RUN, accepted.ui, fakeDaemon(answer).send))?.length, 2);
+        assert.strictEqual(accepted.seen.asked.length, 1);
+        // Nothing there: nothing asked.
+        const fresh = fakeUi({ pick: () => ({ type: 'case', verb: 'export', label: 'case' }) });
+        await saveTo(RUN, fresh.ui, fakeDaemon(answer).send);
+        assert.deepStrictEqual(fresh.seen.asked, []);
+    });
+
+    test('instructions refused as not manufacturable can be saved all the same, asked (review T15)', async () => {
+        const refusal =
+            "Assembly //p:frame is not manufacturable: 'bolt' cannot be bought or made. Pass " +
+            "'--ignore-manufacturability' to write the instructions anyway";
+        const pdf = { type: 'pdf', verb: 'render', label: 'Assembly instructions, PDF (PartCAD)' };
+        const frame: SaveTarget = { ...BRACKET, object: 'frame', kind: 'assembly' };
+        const asking = (confirm: boolean) => {
+            const sent: Record<string, unknown>[] = [];
+            const send: SaveSend = async (method, params) => {
+                if (method === 'output.formats') {
+                    return { formats: [] };
+                }
+                sent.push(params);
+                if (!params.ignore_manufacturability) {
+                    throw new Error(refusal);
+                }
+                return { filename: 'frame.pdf', content: bytes('%PDF') };
+            };
+            return { send, sent, ...fakeUi({ pick: () => pdf, confirm }) };
+        };
+        const no = asking(false);
+        assert.strictEqual(await saveTo(frame, no.ui, no.send), undefined);
+        assert.strictEqual(no.sent.length, 1);
+        assert.strictEqual(no.seen.asked[0].action, 'Save it all the same');
+        assert.deepStrictEqual(no.seen.said, [
+            { level: 'info', text: '//p:frame was not saved as Assembly instructions, PDF (PartCAD).' },
+        ]);
+        const yes = asking(true);
+        assert.strictEqual((await saveTo(frame, yes.ui, yes.send))?.length, 1);
+        assert.deepStrictEqual(
+            yes.sent.map((params) => params.ignore_manufacturability),
+            [undefined, true],
+        );
     });
 
     test('several files go under the folder chosen, and a run that made none is said', async () => {

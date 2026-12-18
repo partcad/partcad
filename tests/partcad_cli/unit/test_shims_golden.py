@@ -155,24 +155,48 @@ def _pc(src, workspace, state, args, timeout=600):
 # A line of the log under '--no-ansi': the time it was said, its level, the logger.
 _LOGGED = re.compile(r"^(?:\S+Z )?(WARNING|ERROR|CRITICAL):(?:partcad[\w.]*:)?(.*)$")
 
-# What a sandbox says as it installs, which the table leaves out (see the module's
-# docstring): pip's standard error quoted, and an install into a sandbox's base.
-_INSTALLING = ("-m pip install", "sandbox's own environment after it was provisioned")
+# What a sandbox announces as it installs, which the table leaves out (see the
+# module's docstring): pip's standard error quoted as a warning, and an install
+# into a sandbox's base. Only the announcements: an ERROR of an install that
+# failed is kept, which matching any line naming 'pip install' dropped (review
+# T15 of stage 8 part B1).
+_ANNOUNCED = (
+    re.compile(r"^WARNING: .*-m pip install.* wrote to its standard error"),
+    re.compile(r"^WARNING: .*sandbox's own environment after it was provisioned"),
+)
+
+# Any line of the log under '--no-ansi', of whatever level: what ends the lines
+# that continue a warning or an error.
+_ANY_LOGGED = re.compile(r"^(?:\S+Z )?[A-Z]+:")
+
+# What click begins the lines of a usage error with.
+_CLICK = ("\u256d", "Error:", "Usage:", "Try '", "Aborted")
+
+# A duration a run measured - '... took 1.25s' - which differs from run to run;
+# not a duration the run was told ('after 300s'), which is what it says.
+_MEASURED = re.compile(r"\btook \d+(?:\.\d+)?s\b")
 
 
 def _said(output, replacements):
     """The warnings and errors in what a command said, as the table holds them.
 
-    A logged one by its level and text, without the time; a usage error, which
-    click draws in a box as wide as the terminal, as one line; and every path
-    of the run's own (the workspace, the state directory, the sources) and
-    every duration in seconds by a name, so that the line is the same on any
-    machine and in any temporary directory.
+    A logged one by its level and text, without the time, and with the lines
+    that continue it; a usage error, which click draws in a box as wide as the
+    terminal, as one line; and every path of the run's own (the workspace, the
+    state directory, the sources) and every duration it measured by a name, so
+    that the line is the same on any machine and in any temporary directory.
     """
     said = []
     box = None
+    continued = False
     for raw in output.splitlines():
         line = raw.strip()
+        # What click writes of a usage error ends one too: its usage line, its box.
+        if continued and line and not _ANY_LOGGED.match(line) and not line.startswith(_CLICK):
+            # A warning or an error said over several lines: all of it.
+            said[-1] += "\n" + line
+            continue
+        continued = False
         if box is not None:
             if line.startswith("\u2570"):
                 said.append("Error: " + " ".join(" ".join(box).split()))
@@ -186,15 +210,16 @@ def _said(output, replacements):
         logged = _LOGGED.match(line)
         if logged:
             said.append("%s: %s" % (logged.group(1), logged.group(2).strip()))
+            continued = True
         elif line.startswith("Error:"):
             said.append(" ".join(line.split()))
     normalised = []
     for text in said:
-        if any(installing in text for installing in _INSTALLING):
+        if any(announced.match(text) for announced in _ANNOUNCED):
             continue
         for here, name in replacements:
             text = text.replace(here, name)
-        normalised.append(re.sub(r"\b\d+(?:\.\d+)?s\b", "<seconds>", text))
+        normalised.append(_MEASURED.sub("took <seconds>", text))
     return normalised
 
 
@@ -316,6 +341,14 @@ def test_what_is_said_is_normalised_to_hold_on_any_machine():
             "2026-12-16T15:55:43.318Z INFO:partcad:not a warning",
             "2026-12-16T15:55:43.400Z WARNING:partcad:'python -m pip install x' wrote to its standard error: root",
             "ERROR:partcad:no time on this one",
+            # Review T15 of stage 8 B1: an install that failed is kept, a
+            # warning over several lines is all of it, and a duration the run
+            # was told is not one it measured.
+            "ERROR:partcad:'python -m pip install x' failed: No matching distribution found for x",
+            "WARNING:partcad:the first line",
+            "  and the second",
+            "INFO:partcad:which ends it",
+            "WARNING:partcad:gave up after 300s",
             " Usage: pc render [OPTIONS] [OBJECT]",
             "\u256d\u2500 Error \u2500\u2500\u256e",
             "\u2502 Unknown output file type 'x'. Known     \u2502",
@@ -326,6 +359,9 @@ def test_what_is_said_is_normalised_to_hold_on_any_machine():
     assert _said(output, [("/w/own", "<workspace>"), ("/w/state", "<state>")]) == [
         "WARNING: '<workspace>/plate.svg' took <seconds>, in <state>/x",
         "ERROR: no time on this one",
+        "ERROR: 'python -m pip install x' failed: No matching distribution found for x",
+        "WARNING: the first line\nand the second",
+        "WARNING: gave up after 300s",
         "Error: Unknown output file type 'x'. Known types: svg",
     ]
 

@@ -22,7 +22,6 @@ interface ProblemCase {
     name: unknown;
     onePart: boolean;
     problem?: string | null;
-    refused?: boolean;
 }
 
 interface WrittenCase {
@@ -32,25 +31,47 @@ interface WrittenCase {
     written: string;
 }
 
-const TABLE: { problem: ProblemCase[]; single: WrittenCase[]; whole: WrittenCase[] } = JSON.parse(
-    fs.readFileSync(FIXTURE, 'utf8'),
-);
+interface KindCase {
+    kind: unknown;
+    problem: string | null;
+}
+
+interface CollisionCase {
+    names: string[];
+    problem: string | null;
+}
+
+const TABLE: {
+    problem: ProblemCase[];
+    single: WrittenCase[];
+    whole: WrittenCase[];
+    kind: KindCase[];
+    collision: CollisionCase[];
+} = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 
 suite('The names "Save to ..." writes a run\'s files under', () => {
     for (const c of TABLE.problem) {
         test(`${JSON.stringify(c.name)?.slice(0, 40)}${c.onePart ? ' as one part' : ''}`, () => {
-            const said = names.problem(c.name, c.onePart);
-            if (c.refused) {
-                assert.notStrictEqual(said, undefined);
-            } else {
-                assert.strictEqual(said ?? null, c.problem ?? null);
-            }
+            // One wording on every platform (review T14 of stage 8 part B1).
+            assert.strictEqual(names.problem(c.name, c.onePart) ?? null, c.problem ?? null);
         });
     }
 
     for (const c of TABLE.single) {
         test(`one file '${c.name}' kept as '${c.kind}' is '${c.written}'`, () => {
             assert.strictEqual(names.single(c.stem, c.kind, c.name), c.written);
+        });
+    }
+
+    for (const c of TABLE.kind) {
+        test(`'${String(c.kind)}' as the type of a kept file`, () => {
+            assert.strictEqual(names.kindProblem(c.kind) ?? null, c.problem);
+        });
+    }
+
+    for (const c of TABLE.collision) {
+        test(`${c.names.join(', ')} in one answer`, () => {
+            assert.strictEqual(names.collision(c.names) ?? null, c.problem);
         });
     }
 

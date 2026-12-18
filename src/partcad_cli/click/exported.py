@@ -80,7 +80,7 @@ def _key(name):
     name here wherever this runs, so that an answer is refused or written alike
     everywhere.
     """
-    return unicodedata.normalize("NFC", name).casefold()
+    return exported_names.key(name)
 
 
 def _plan(result, kind) -> tuple:

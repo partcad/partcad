@@ -288,6 +288,19 @@ container.appendChild(labelRenderer.domElement);
 const viewListeners = new Set<() => void>();
 
 /** Be told whenever the camera moves, however it was moved. */
+/**
+ * The view's own size in pixels - what a render saved from it is asked at, so
+ * that the file is the picture on screen as far as a render can be (review T6
+ * of stage 8 part B1) - or undefined while it is not laid out.
+ */
+export function viewSize(): [number, number] | undefined {
+    const canvas = surface.domElement;
+    const ratio = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const width = Math.round(canvas.clientWidth * ratio);
+    const height = Math.round(canvas.clientHeight * ratio);
+    return width > 0 && height > 0 ? [width, height] : undefined;
+}
+
 export function onViewChange(listener: () => void): void {
     viewListeners.add(listener);
 }

@@ -14,7 +14,7 @@ import { readAllChoices, readChoices, writeChoices } from '../common/garage';
 import { traceError, traceInfo, traceVerbose } from '../common/log/logging';
 import { activity, ActivitySnapshot, Level, WorkHandle } from '../common/activity';
 import { ViewerLookSettings, getViewerLookFromSetting, getViewerPerformanceDebugFromSetting } from '../common/settings';
-import { SaveTarget, designShown, recordShown, saveTo } from '../common/saveTo';
+import { SaveTarget, designShown, preferredTypes, recordShown, saveTo } from '../common/saveTo';
 import { resolvedStateDir } from '../common/stateDir';
 import * as utils from '../utils';
 import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
@@ -1477,6 +1477,7 @@ export class PartcadViewer implements vscode.Disposable {
                 scenario: message.scenario,
                 implementation: message.implementation,
                 shown: recordShown(message.shown),
+                preferred: preferredTypes(message.tab, message.shown),
                 nothingYet: message.nothingYet,
             };
         }
@@ -1487,10 +1488,17 @@ export class PartcadViewer implements vscode.Disposable {
                 scenario: message.scenario,
                 plugin: message.plugin,
                 shown: recordShown(message.shown),
+                preferred: preferredTypes(message.tab, message.shown),
                 nothingYet: message.nothingYet,
             };
         }
-        return { subject: 'design', ...common, shown: designShown(message.shown), nothingYet: message.nothingYet };
+        return {
+            subject: 'design',
+            ...common,
+            shown: designShown(message.shown),
+            preferred: preferredTypes(message.tab, message.shown),
+            nothingYet: message.nothingYet,
+        };
     }
 
     private async saveTo(message: SaveToRequest): Promise<void> {

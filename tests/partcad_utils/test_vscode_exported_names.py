@@ -36,13 +36,19 @@ with open(FIXTURE, encoding="utf-8") as _f:
 
 @pytest.mark.parametrize("case", TABLE["problem"], ids=[repr(case["name"])[:40] for case in TABLE["problem"]])
 def test_the_table_is_what_partcad_refuses(case):
-    said = exported_names.problem(case["name"], one_part=case["onePart"])
-    if case.get("refused"):
-        # Worded by the platform ('C:/x' is absolute on Windows and holds a ':'
-        # elsewhere): refused either way, which is what the table pins.
-        assert said is not None
-    else:
-        assert said == case["problem"]
+    # One wording on every platform: 'C:/x' is absolute here as on Windows
+    # (review T14 of stage 8 part B1), where it used to hold a ':' on Linux.
+    assert exported_names.problem(case["name"], one_part=case["onePart"]) == case["problem"]
+
+
+@pytest.mark.parametrize("case", TABLE["kind"], ids=[repr(case["kind"]) for case in TABLE["kind"]])
+def test_the_table_is_what_partcad_refuses_as_a_type(case):
+    assert exported_names.kind_problem(case["kind"]) == case["problem"]
+
+
+@pytest.mark.parametrize("case", TABLE["collision"], ids=[" ".join(case["names"]) for case in TABLE["collision"]])
+def test_the_table_is_which_names_of_one_answer_collide(case):
+    assert exported_names.collision(case["names"]) == case["problem"]
 
 
 @pytest.mark.parametrize("case", TABLE["single"], ids=[case["name"] for case in TABLE["single"]])
@@ -57,5 +63,5 @@ def test_the_table_is_what_partcad_writes_a_directory_as(case):
 
 def test_the_table_has_both_answers():
     # A table of names that are all fine, or all refused, holds nothing to anything.
-    answers = [case.get("problem") for case in TABLE["problem"] if not case.get("refused")]
+    answers = [case.get("problem") for case in TABLE["problem"]]
     assert None in answers and len({a for a in answers if a}) > 10
