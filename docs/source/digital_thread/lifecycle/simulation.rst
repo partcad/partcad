@@ -154,7 +154,9 @@ which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
 - **Video** plays the run's video in a player with the usual controls -- play and
   pause, replay, a step back and forward, a position to drag, the speed, and full
   screen, which takes the editor into Zen Mode while it lasts. Until it is
-  played, its still is the run's two pictures.
+  played, its still is the run's two pictures. An editor whose player cannot
+  play the video's codec says so over the still, naming the codec and the ones
+  it plays; **Save** writes the video to play elsewhere.
 - **Pictures** are those two side by side: before anything moved on the left,
   when the run was over on the right, with an arrow between them, each zoomed
   with the wheel about the pointer and moved by dragging (a double-click puts it
@@ -173,7 +175,7 @@ which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
 
 A run whose plugin hands over its poses is also **watched as it happens**: while
 it runs, the page says how far it has got -- its time, of the length its plugin
-said the run lasts, and its frame -- and plays the video PartCAD draws of it as
+said the run lasts where it said one, and its frame -- and plays the video PartCAD draws of it as
 each frame lands (``pc qual sim render -t webm`` asked live). Once it is over the
 verdict is asked for alone and is there at once, and the video is the one just
 watched, written again as a file that says how long it is, so that its player

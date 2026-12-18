@@ -27,6 +27,7 @@ up to date.
 | `dt-design-3d-extra-details.png` | The **3D** tab with **Extra details** ticked, of a printed part cut through along Y: its walls, skins and the infill the cut opens. Of a package of two parts, below - not of one in the repository | `docs/source/digital_thread/lifecycle/design_3d.rst` | by hand, see below |
 | `dt-design-cam.png` | The **CAM** tab of the same part with `infill` tried at 35%: how it is made, the printer's settings, and the print cut through | `docs/source/digital_thread/lifecycle/design_cam.rst` | by hand, see below |
 | `dt-analysis.png` | Its **Analysis > FEA** tab for `feature_cae:cantilever`: its `fea:`, `dynamic:` and `thermal:` scenarios, a group each, with the static one selected: what it worked out over the model, and beside it its legend and its conditions, drawn on it where they land. Field, Step, Range, Deformation and Play are not in it: the CalculiX the index pins colours its model itself and offers nothing to choose - retake when it pins the release that hands its result over as values | `docs/source/digital_thread/lifecycle/analysis.rst`, `analysis_fea.rst` | `shoot.mjs dt-analysis` |
+| `dt-analysis-controls.png` | The same **Analysis > FEA** tab, `tip-load` selected, with the view panel out: beside the legend what a result handed over as values can be drawn as - Field, Range, Deformation, Play (10.2) - and in the panel the viewpoint and the section. **Taken from a copy of the examples** whose `feature_cae` names this branch's CalculiX (see "Pictures that need a plugin the index does not have yet" below), which is why the solver is called `//calculix_local:fea` in it: retake from `examples/` once the index pins a CalculiX that hands its result over as values | `docs/source/digital_thread/lifecycle/analysis_fea.rst` | `PC_SCREENSHOT_EXAMPLES=<copy> shoot.mjs dt-analysis-controls` |
 | `dt-analysis-dynamic.png` | Its **Analysis > FEA** tab with the same part's `clamped` scenario selected, in the **Dynamic** group. Retake after **Remeshed with** and **Save** were added: the toolbar over the model has neither (not retaken on a machine without Elmer, which these scenarios name). Retake after the results band was added: the picture has no *Key: value unit* band over the model. Retake after the legend and the conditions were drawn beside the model (stage 8 part B2): the picture has neither | `docs/source/digital_thread/lifecycle/analysis_dynamic.rst` | `shoot.mjs dt-analysis-dynamic` |
 | `dt-analysis-thermal.png` | Its **Analysis > FEA** tab with the same part's `tip-heated` scenario selected, in the **Thermal** group. Retake after **Remeshed with** and **Save** were added: the toolbar over the model has neither (not retaken on a machine without Elmer, which these scenarios name). Retake after the results band was added: the picture has no *Key: value unit* band over the model. Retake after the legend and the conditions were drawn beside the model (stage 8 part B2): the picture has neither | `docs/source/digital_thread/lifecycle/analysis_thermal.rst` | `shoot.mjs dt-analysis-thermal` |
 | `dt-analysis-cfd.png` | Its **Analysis > CFD** tab for `feature_cae:pipe`, whose part is the fluid volume: what it worked out over the model, the inlet's drive drawn into the pipe and the outlet at its top, and the legend and the conditions beside it | `docs/source/digital_thread/lifecycle/analysis_cfd.rst` | `shoot.mjs dt-analysis-cfd` |
@@ -323,6 +324,22 @@ written (that is `dt-manufacturing-assembly`) and its Build tab is disabled.
 expiry, and the example's provider works them out from the clock. It dates the way a version number in a
 terminal does, and is retaken with the rest.
 
+### Pictures that need a plugin the index does not have yet
+
+Some of what the Digital Thread draws is drawn only for what a plugin of this branch hands over, and the index -
+which `examples/` tracks, unpinned - pins releases from before it. Until it pins these, the pictures below either
+cannot show it or have to be taken from a copy of `examples/` whose packages name a checkout of the plugin:
+`PC_SCREENSHOT_EXAMPLES` names that copy in place of `examples/`. A copy is the examples' root `partcad.yaml`
+with the plugin's checkout added as a `local` dependency, and the package the shot opens with its
+`implementation:` renamed to that dependency (`//pub/feature/cae/calculix:fea` to `//calculix_local:fea`); the
+solver's name in the picture then says so.
+
+| Picture | What it cannot show from `examples/` | The plugin it needs |
+|---|---|---|
+| `dt-analysis-controls.png` | Field, Step, Range, Deformation and Play beside the legend (taken from a copy) | `partcad-cae-calculix`, the release that hands its result over as values |
+| `dt-analysis.png`, `dt-analysis-dynamic.png`, `dt-analysis-thermal.png`, `dt-analysis-cfd.png` | The same controls, a legend with the result's own numbers, and a section cut from the result | `partcad-cae-calculix`, `partcad-cae-elmer` and `partcad-cae-openfoam`, the releases that write their result as values |
+| `dt-validation-simulation.png`, `sim-example-pendulum.png`, `sim-example-arm.png` | **3D** and the run watched as it happens, the time slider drawing a moment, and a viewpoint drawn without running again | `partcad-sim-mujoco`, the release that hands over its poses (`feed: poses`) |
+
 ### The simulation examples: `sim-example-*.png`
 
 The "Examples" section of the Simulation chapter points at three packages under `examples/`, and shows each
@@ -330,7 +347,17 @@ one's run on the **Qualification > Simulation** tab. The first of the three is `
 which is that package's `stable`; the other two have a shot each.
 
 Opening the tab runs the simulation, so these three need the engine the package names -- MuJoCo, from
-`partcad-sim-mujoco`, installed into the sandbox PartCAD runs it in. `sim-example-arm` is the most expensive
+`partcad-sim-mujoco`, installed into the sandbox PartCAD runs it in. A picture with a video in it is taken once
+the video knows how long it is (`videoMetadata`, `loadedmetadata`), and the shot fails, saying the state of each
+video and which WebM codecs the editor's player takes, when one never does.
+
+**They cannot be retaken under Xvfb with the VS Code `npm test` downloads (1.151).** Its webview plays a WebM only
+through Media Source Extensions (no `blob:` URL of a file at all: "FFmpegDemuxer: open context failed"), and
+there `MediaSource.isTypeSupported` takes VP8 and no spelling of VP9 (`vp9`, `vp09.00.10.08`, `vp9.0`) - while
+MuJoCo's recordings are VP9 WebM (10.04 s, which ffprobe and Chromium both read). So the video never loads: the
+three pictures checked in read "0:00 / 0:00" because the player was dead, not because it had not loaded yet,
+and the tab now says so over the still in such an editor ("This editor cannot play this video (VP9 WebM): its
+player plays VP8 WebM ..."). Retake them in an editor whose player takes VP9. `sim-example-arm` is the most expensive
 picture in this file: it is a real robot arm, and the run is what the FEA chapter's load case comes from.
 
 ### The plugin results: `plugin-*.png`

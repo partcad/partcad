@@ -550,14 +550,43 @@ export async function filled(page, selector, timeout = 900000) {
  */
 export async function videoMetadata(page, timeout = 120000) {
     const frame = await viewer(page);
-    await frame.waitForFunction(
-        () =>
+    // Asked again and again rather than with 'waitForFunction', which the
+    // webview's Content Security Policy refuses: it evaluates a string.
+    const deadline = Date.now() + timeout;
+    for (;;) {
+        const ready = await frame.evaluate(() =>
             [...document.querySelectorAll('video')]
                 .filter((video) => video.offsetParent !== null)
                 .every((video) => video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0),
-        undefined,
-        { timeout },
-    );
+        );
+        if (ready) {
+            break;
+        }
+        if (Date.now() > deadline) {
+            const states = await frame.evaluate(() =>
+                [...document.querySelectorAll('video')]
+                    .filter((video) => video.offsetParent !== null)
+                    .map((video) =>
+                        JSON.stringify({
+                            readyState: video.readyState,
+                            networkState: video.networkState,
+                            duration: String(video.duration),
+                            error: video.error ? `${video.error.code} ${video.error.message}` : null,
+                            src: video.currentSrc.slice(0, 12),
+                            mse:
+                                typeof MediaSource === 'undefined'
+                                    ? 'none'
+                                    : ['vp9', 'vp8', 'vp09.00.10.08', 'vp09.00.41.08', 'vp9.0', 'av01.0.08M.08'].map(
+                                          (codec) =>
+                                              `${codec}:${MediaSource.isTypeSupported(`video/webm; codecs="${codec}"`)}`,
+                                      ),
+                        }),
+                    ),
+            );
+            throw new Error(`a video on screen did not load its metadata in ${timeout / 1000} s: ${states.join(', ')}`);
+        }
+        await sleep(250);
+    }
     await sleep(500);
 }
 

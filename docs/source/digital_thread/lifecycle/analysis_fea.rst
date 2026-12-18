@@ -97,6 +97,18 @@ the scenario that way, the way another solver does.
   :align: center
   :alt: The Analysis group's FEA tab: the scenario list, the stress field, and "Analysed by"
 
+A solver that hands its result over as values -- PartCAD colours it -- offers
+beside the legend what else it can be drawn as: **Field**, **Step**, **Range**,
+**Deformation** and **Play**, each asking ``pc cae render`` for the run drawn
+that way and none of them solving again (see :doc:`/tools_vscode`). The
+view panel beside it, brought out, holds the viewpoint and the **section** the
+result is cut to, which a choice is drawn cut to as well:
+
+.. image:: /images/dt-analysis-controls.png
+  :width: 100%
+  :align: center
+  :alt: The FEA tab of a result handed over as values: Field, Range, Deformation and Play beside the legend, and the view panel out
+
 The tab is enabled for a part that declares ``fea:``, ``dynamic:`` or
 ``thermal:`` and disabled for everything else, which it says when the mouse is
 over it.

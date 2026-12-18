@@ -4620,3 +4620,16 @@ body.busy * {
     color: var(--vscode-descriptionForeground);
     overflow-wrap: anywhere;
 }
+
+/* Said in place of the player's controls when the editor cannot play the video (review D12). */
+.simulation-video-unplayable {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 6px 12px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    text-align: center;
+}

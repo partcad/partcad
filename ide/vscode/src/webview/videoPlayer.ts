@@ -55,6 +55,7 @@ import {
 } from '@videojs/html/icons';
 
 import { SimulationImage } from './messages';
+import { unplayableText, WEBM_PLAYABLE, webmCodec } from './videoCodec';
 import type { SimulationPlayer, SimulationStill } from './simulation';
 
 /** How far the step buttons and the arrow keys move, in seconds: a tenth of the default run. */
@@ -187,6 +188,30 @@ export function createVideoPlayer(
     }
     player.appendChild(container);
     element.appendChild(player);
+
+    // A video this editor cannot play - in a codec its player does not take,
+    // which a webview's has been seen to (review D12) - is said in words in
+    // place of controls that would read "0:00 / 0:00" for ever. Looked at a
+    // moment after it failed: a file Media Source Extensions refused is handed
+    // to the video once more ('feed'), and only that one failing is final.
+    let unplayable = false;
+    video.addEventListener('error', () => {
+        setTimeout(() => {
+            if (unplayable || video.error === null || video.readyState !== HTMLMediaElement.HAVE_NOTHING) {
+                return;
+            }
+            unplayable = true;
+            const plays =
+                typeof MediaSource === 'undefined'
+                    ? []
+                    : WEBM_PLAYABLE.filter(([type]) => MediaSource.isTypeSupported(type)).map(([, name]) => name);
+            // Where the controls were, over the foot of the still.
+            controls.hidden = true;
+            container.appendChild(
+                node('p', 'simulation-video-unplayable', unplayableText(webmCodec(recording.content), plays)),
+            );
+        }, UNPLAYABLE_AFTER_MS);
+    });
 
     // The player the shape of the video, once the video says what that is.
     video.addEventListener('loadedmetadata', () => {
@@ -455,10 +480,16 @@ function videoSize(video: HTMLVideoElement): Promise<{ width: number; height: nu
     });
 }
 
-function node(tag: string, className?: string): HTMLElement {
+/** How long after a video failed it is looked at again, to tell a failure that is final from one 'feed' goes past. */
+const UNPLAYABLE_AFTER_MS = 1000;
+
+function node(tag: string, className?: string, text?: string): HTMLElement {
     const created = document.createElement(tag);
     if (className) {
         created.className = className;
+    }
+    if (text !== undefined) {
+        created.textContent = text;
     }
     return created;
 }
