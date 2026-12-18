@@ -97,6 +97,8 @@ class AssemblyFactory(ShapeFactory):
         self.assembly.instantiate = lambda assembly_self: self.instantiate(assembly_self)
         self.assembly._prepare = lambda shape_self: self.prepare_async(shape_self)
         self.assembly._subassemblies = lambda assembly_self: self.subassemblies_async(assembly_self)
+        self.assembly._implicit_parts = lambda: self.implicit_parts_async()
+        self.assembly.implicit_parts_inputs_async = lambda: self.implicit_parts_inputs_async()
         self.assembly.info = lambda: self.info(self.assembly)
         self.assembly.with_ports = self.with_ports
         # Registered once the factory is built, not here (see 'factory._RegisteredOnceBuilt').
@@ -134,6 +136,35 @@ class AssemblyFactory(ShapeFactory):
         this reads them.
         """
         return []
+
+    async def implicit_parts_async(self) -> dict:
+        """'{name: config}' of the parts this object makes of its own source file, which nothing declares.
+
+        Empty by default, which is the answer for every format that places
+        other objects rather than making parts of its own: an ASSY file, an
+        alias, an enrich. A format whose file *is* the parts - a STEP assembly,
+        or any 'import:' type - says which, from the very tree its build
+        registers them from, so that a listing and a build name every part the
+        same way (see 'partcad.implicit_parts').
+
+        Reading the file is allowed here and nothing more: the object is not
+        built, and no geometry but what the reader writes for itself is made.
+        """
+        return {}
+
+    async def implicit_parts_inputs_async(self) -> typing.Optional[dict]:
+        """What the answer of 'implicit_parts_async' depends on besides the declaration, or None.
+
+        ``{"files": [...], "scripts": [...], "question": {...}}``: the files
+        whose *content* decides which parts there are (the source itself, and
+        whatever else the reader is known to read), the scripts that read them
+        (keyed by their content and the 'CACHE_VERSION' each reports, see
+        'code_version'), and anything else that changes the answer. A listing
+        of the package is cached under that (see 'partcad.implicit_parts'), so
+        what it leaves out is an answer that goes stale. None, the default, is a
+        format with nothing to cache - which is every one that makes no parts.
+        """
+        return None
 
     def post_create(self) -> None:
         # This is a base class catch-all method

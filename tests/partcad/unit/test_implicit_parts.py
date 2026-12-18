@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""Tests for 'partcad.implicit_parts': the parts an object makes of its own file, listed.
+
+A STEP assembly's components and an 'import:' type's elements are parts of the
+package that 'partcad.yaml' does not declare. Every listing lists them, from what
+the object says it makes, and that answer has to be the build's own: the same
+names, the same descriptions, the same parts when two products share a geometry.
+
+The readers are sandbox runs, which a unit test cannot count on, so the one
+method of each factory that runs its reader is replaced by one handing back the
+tree the reader returns (see 'test_assembly_step').
+"""
+
+import asyncio
+import inspect
+import os
+from pathlib import Path
+
+import pytest
+
+import partcad as pc
+from partcad import implicit_parts
+from partcad.assembly_factory_imported import AssemblyFactoryImported
+from partcad.assembly_factory_step import AssemblyFactoryStep
+from partcad.cache import Cache
+
+from .test_assembly_step import AERO_TREE, _materialize, package, stub_mechanism, stub_reader  # noqa: F401
+
+AERO_PARTS = {
+    "AeroAssembly/AeroFrameAssembly_solid1",
+    "AeroAssembly/AeroFrameAssembly_solid2",
+    "AeroAssembly/AeroFrameAssembly_solid3",
+    "AeroAssembly/AeroFrame_Plate",
+    "AeroAssembly/AeroFrame_Cap",
+    "AeroAssembly/MirrorAeroFrameAssembly_solid1",
+    "AeroAssembly/MirrorAeroFrameAssembly_solid2",
+    "AeroAssembly/MirrorAeroFrameAssembly_solid3",
+}
+
+
+@pytest.fixture(autouse=True)
+def no_shared_cache(monkeypatch):
+    """No cache but a test's own: every test here hands back a tree of its own for a file of the same bytes."""
+    # The configuration a context is made with when it is handed none.
+    default = inspect.signature(pc.Context).parameters["user_config"].default
+    monkeypatch.setattr(default, "cache_bypass", True)
+
+
+def _registered(project) -> set:
+    return {name for name in project.objects("part") if name.startswith("AeroAssembly/")}
+
+
+def _cached(ctx, tmp_path, monkeypatch):
+    """Give 'ctx' a files cache of this test's own, which a second context can be pointed at too."""
+    monkeypatch.setattr(ctx.user_config, "cache", True)
+    monkeypatch.setattr(ctx.user_config, "cache_bypass", False)
+    ctx.cache_artifacts = Cache("artifacts", user_config=ctx.user_config)
+    return ctx
+
+
+@pytest.fixture
+def counted_reads(monkeypatch, stub_reader):  # noqa: F811
+    """How many times the STEP reader ran, over the stub that stands in for it."""
+    reads = []
+    stubbed = AssemblyFactoryStep._read_async
+
+    async def _read_async(self):
+        reads.append(self.name)
+        return await stubbed(self)
+
+    monkeypatch.setattr(AssemblyFactoryStep, "_read_async", _read_async)
+    return reads
+
+
+def test_a_step_assemblys_components_are_listed_without_building_it(tmp_path, monkeypatch, stub_reader):  # noqa: F811
+    """'pc list parts' lists every component, and nothing is built or registered to do it."""
+    _, ctx = package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+
+    rows = project.object_descriptions("part")
+
+    assert set(rows) == AERO_PARTS
+    assert rows["AeroAssembly/AeroFrame_Plate"] == "Component 'AeroFrame_Plate' of the STEP assembly 'AeroAssembly'"
+    # Listed, not made: the assembly has no children and no part is registered.
+    assert ctx._get_assembly(":AeroAssembly").children == []
+    assert _registered(project) == set()
+    # Asked not to, a listing reads declarations only, as it always did.
+    assert project.object_descriptions("part", implicit=False) == {}
+
+
+def test_what_is_listed_is_what_a_build_registers(tmp_path, monkeypatch, stub_reader):  # noqa: F811
+    """The listing and the build come from one tree walked one way: the same names, the same declarations."""
+    _, ctx = package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+    listed = project.implicit_parts()
+
+    asyncio.run(ctx._get_assembly(":AeroAssembly").do_instantiate())
+
+    assert set(listed) == _registered(project)
+    for name, config in listed.items():
+        part = project.objects("part")[name]
+        assert config["type"] == part.config["type"] == "step"
+        assert config["desc"] == part.desc
+        # Where it comes from, and not the derived file it is read from.
+        assert config[implicit_parts.OWNER_KEY] == "assembly:AeroAssembly"
+        assert "path" not in config
+
+
+def test_products_sharing_a_geometry_are_one_part_described_by_the_first(tmp_path, monkeypatch):
+    """The reader writes one file for a geometry placed twice; the listing keys by it, as 'part_for' does."""
+
+    async def _read_async(self):
+        folder = self._generated_dir()
+        os.makedirs(folder, exist_ok=True)
+        shared = os.path.join(folder, "bolt.step")
+        Path(shared).write_text("ISO-10303-21;\n")
+        placed = [[0, 0, 0], [0, 0, 1], 0]
+        return {
+            "type": "assembly",
+            "name": "root",
+            "links": [
+                {"type": "part", "name": "pin", "part_file": shared, "location": placed, "description": "A pin"},
+                {"type": "part", "name": "pin 2", "part_file": shared, "location": placed, "description": "Other"},
+            ],
+        }, None
+
+    monkeypatch.setattr(AssemblyFactoryStep, "_read_async", _read_async)
+    _, ctx = package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+
+    listed = project.implicit_parts()
+    assert list(listed) == ["AeroAssembly/bolt"]
+    assert listed["AeroAssembly/bolt"]["desc"] == "A pin"
+
+    asyncio.run(ctx._get_assembly(":AeroAssembly").do_instantiate())
+    assert project.objects("part")["AeroAssembly/bolt"].desc == "A pin"
+
+
+def test_a_mechanisms_parts_are_listed_as_its_links_hold_them(tmp_path, monkeypatch, stub_mechanism):  # noqa: F811
+    """A file that states how it moves is laid out in links; the parts are the same either way."""
+    _, ctx = package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+    listed = set(project.implicit_parts())
+
+    asyncio.run(ctx._get_assembly(":AeroAssembly").do_instantiate())
+    assert listed == _registered(project)
+    assert listed
+
+
+def test_a_listing_then_a_build_reads_the_file_once(tmp_path, monkeypatch, counted_reads):
+    _, ctx = package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+
+    project.implicit_parts()
+    project.implicit_parts()
+    asyncio.run(ctx._get_assembly(":AeroAssembly").do_instantiate())
+
+    assert counted_reads == ["AeroAssembly"]
+
+
+def test_a_listing_is_cached_until_the_file_changes(tmp_path, monkeypatch, counted_reads):
+    """A context that has never read the file lists it from the cache; an edited file is read again."""
+    pkg, ctx = package(tmp_path, monkeypatch)
+    _cached(ctx, tmp_path, monkeypatch)
+    assert set(ctx.get_project("").implicit_parts()) == AERO_PARTS
+    assert counted_reads == ["AeroAssembly"]
+
+    # A second context: nothing in memory, the same cache.
+    again = _cached(pc.Context(str(pkg)), tmp_path, monkeypatch)
+    assert set(again.get_project("").implicit_parts()) == AERO_PARTS
+    assert counted_reads == ["AeroAssembly"]
+
+    (pkg / "AeroAssembly.step").write_text("ISO-10303-21;\n/* edited */\n")
+    third = _cached(pc.Context(str(pkg)), tmp_path, monkeypatch)
+    assert set(third.get_project("").implicit_parts()) == AERO_PARTS
+    assert counted_reads == ["AeroAssembly", "AeroAssembly"]
+
+
+def test_cache_false_is_listed_but_not_cached(tmp_path, monkeypatch, counted_reads):
+    pkg, ctx = package(tmp_path, monkeypatch, extra="    cache: false\n")
+    _cached(ctx, tmp_path, monkeypatch)
+    ctx.get_project("").implicit_parts()
+    again = _cached(pc.Context(str(pkg)), tmp_path, monkeypatch)
+    assert set(again.get_project("").implicit_parts()) == AERO_PARTS
+    assert counted_reads == ["AeroAssembly", "AeroAssembly"]
+
+
+def test_a_declared_part_of_the_same_name_is_the_one_listed(tmp_path, monkeypatch, stub_reader):  # noqa: F811
+    pkg, ctx = package(tmp_path, monkeypatch)
+    with open(pkg / "partcad.yaml", "a") as f:
+        f.write("parts:\n  AeroAssembly/AeroFrame_Cap:\n    type: step\n    path: AeroAssembly.step\n    desc: Mine\n")
+    ctx = pc.Context(str(pkg))
+    monkeypatch.setattr(ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+    project = ctx.get_project("")
+
+    rows = project.object_descriptions("part")
+    assert rows["AeroAssembly/AeroFrame_Cap"] == "Mine"
+    assert "AeroAssembly/AeroFrame_Cap" not in project.implicit_parts()
+    assert set(rows) == AERO_PARTS
+
+
+def test_a_file_that_cannot_be_read_costs_only_its_own_parts(tmp_path, monkeypatch):
+    async def _read_async(self):
+        raise ValueError("Failed to read STEP file")
+
+    monkeypatch.setattr(AssemblyFactoryStep, "_read_async", _read_async)
+    pkg, ctx = package(tmp_path, monkeypatch)
+    warnings = []
+    monkeypatch.setattr(
+        pc.logging, "warning", lambda message, *args: warnings.append(message % args if args else message)
+    )
+
+    assert ctx.get_project("").object_descriptions("part") == {}
+    assert any("cannot list the parts the assembly 'AeroAssembly' makes" in w for w in warnings)
+
+
+def test_an_object_left_out_is_not_read(tmp_path, monkeypatch, counted_reads):
+    """'include' decides before the file is read: what '--fast-only' leaves out costs nothing to list."""
+    _, ctx = package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+    asked = []
+
+    def include(kind, name):
+        asked.append((kind, name))
+        return False
+
+    assert project.object_descriptions("part", include=include) == {}
+    assert asked == [("assembly", "AeroAssembly")]
+    assert counted_reads == []
+
+
+def test_one_name_reads_only_its_own_object(tmp_path, monkeypatch, counted_reads):
+    _, ctx = package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+    found = asyncio.run(implicit_parts.of_name_async(project, "AeroAssembly/AeroFrame_Cap"))
+    assert found["name"] == "AeroAssembly/AeroFrame_Cap"
+    assert asyncio.run(implicit_parts.of_name_async(project, "brackets/left")) is None
+
+
+def test_search_finds_a_component(tmp_path, monkeypatch, stub_reader):  # noqa: F811
+    from partcad.actions.shape.search import search_parts
+
+    pkg, ctx = package(tmp_path, monkeypatch)
+    found = search_parts(ctx, ctx.get_project("").name, False, "MirrorAeroFrameAssembly_solid2")
+    assert [part.name for part in found] == ["AeroAssembly/MirrorAeroFrameAssembly_solid2"]
+
+
+# -- an 'import:' type ---------------------------------------------------------
+
+URDF = """<robot name="robot"><link name="base"/><link name="arm"/></robot>\n"""
+
+
+@pytest.fixture
+def stub_import_reader(monkeypatch):
+    """The 'import:' reader replaced by the tree a URDF reader returns: two placed links, and a visual it does not place."""
+    reads = []
+
+    async def _read_async(self):
+        reads.append(self.name)
+        folder = self._generated_dir()
+        os.makedirs(folder, exist_ok=True)
+
+        def part(name, link):
+            path = os.path.join(folder, name.replace("/", "_") + ".stl")
+            Path(path).write_text("solid x\nendsolid x\n")
+            return {"type": "part", "name": name, "link": link, "part_file": path, "part_type": "stl"}
+
+        return {
+            "success": True,
+            "root": {
+                "type": "assembly",
+                "name": "robot",
+                "links": [
+                    dict(part("base", "base"), location=[[0, 0, 0], [0, 0, 1], 0]),
+                    {"type": "assembly", "name": "upper", "links": [part("arm", "arm")]},
+                ],
+                "parts": [part("arm/visual", "arm")],
+            },
+        }
+
+    monkeypatch.setattr(AssemblyFactoryImported, "_read_async", _read_async)
+    return reads
+
+
+def test_an_import_types_elements_are_listed_as_a_build_registers_them(tmp_path, monkeypatch, stub_import_reader):
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "partcad.yaml").write_text("assemblies:\n  robot:\n    type: urdf\n")
+    (pkg / "robot.urdf").write_text(URDF)
+    ctx = pc.Context(str(pkg))
+    monkeypatch.setattr(ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+    project = ctx.get_project("")
+
+    listed = project.implicit_parts()
+    assert set(listed) == {"robot/base", "robot/arm", "robot/arm/visual"}
+    assert listed["robot/base"]["desc"] == "Element 'base' of the URDF assembly 'robot'"
+    assert listed["robot/base"][implicit_parts.OWNER_KEY] == "assembly:robot"
+
+    asyncio.run(ctx._get_assembly(":robot").do_instantiate())
+    registered = {name for name in project.objects("part") if name.startswith("robot/")}
+    assert registered == set(listed)
+    for name, config in listed.items():
+        assert project.objects("part")[name].desc == config["desc"]
+    # One read between the listing and the build.
+    assert stub_import_reader == ["robot"]
+
+
+def test_an_assy_file_makes_no_parts_of_its_own(tmp_path, monkeypatch):
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "partcad.yaml").write_text("assemblies:\n  thing:\n    type: assy\n")
+    (pkg / "thing.assy").write_text("links: []\n")
+    ctx = pc.Context(str(pkg))
+    project = ctx.get_project("")
+    assert implicit_parts.owners(project) == []
+    assert project.implicit_parts() == {}
+    assert asyncio.run(ctx._get_assembly(":thing").implicit_parts_async()) == {}

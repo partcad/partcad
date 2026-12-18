@@ -1254,6 +1254,22 @@ at all).
   cache entry and merges it into `pc info` **as the wrapper named it**, so the sections stay the format's own
   vocabulary and the core never learns one.
 
+- **The parts an object makes of its own file are listed with the declared ones** (`implicit_parts.py`,
+  `Assembly.implicit_parts_async`, `AssemblyFactory.implicit_parts_async` and `implicit_parts_inputs_async`): a
+  `type: step` assembly's components, and every `import:` type's elements (URDF links, glTF meshes, IFC elements, and
+  whatever a package's own reader makes), are parts of the package named `<object>/<element>` that `partcad.yaml`
+  does not declare. `Project.object_descriptions("part")` -- `pc list parts`, `pc list all`, the MCP `list` tool --
+  `_load_package_contents` (the IDE's explorer, with no `item_path`) and `pc search` list them before anything has
+  built the object. The factory answers from the very tree its build registers the parts from, walked in the same
+  order (`_part_nodes`, `_part_config`), so a listing and a build cannot disagree about a name or a description; a
+  new factory that makes parts answers the same two hooks, and an `import:` reader needs nothing at all. The answer
+  is cached in `ctx.cache_artifacts`, keyed on the declaration, the files the object reads by content and the code
+  reading them by content and `CACHE_VERSION`, and each factory reads a file at most once between a listing and a
+  build in one process (`_read_once_async`, which a second caller waits on rather than running the reader again).
+  `project.parts` is still what was declared or created: the IDE's on-save handler walks it on every save, and
+  building every STEP assembly to answer that is not what saving a file should cost. Package-wide `pc render` and
+  `pc export` render what `render:` declares, as before; an implicit part is rendered by naming it.
+
 - **A STEP file's mechanism comes in as joints** (`wrappers/step_kinematics.py`, `wrappers/wrapper_import_assy.py`,
   `actions/assembly/import_mechanism.py`): AP242's kinematics (ISO 10303-105) -- links, the pairs between them, their
   frames, ranges and state -- read as text in the import wrapper, for `step_metadata`'s reason and one more: OCP binds

@@ -49,15 +49,32 @@ of truth (a vendor's file, one that is regenerated, one pulled from a URL); run
 import asyncio
 import hashlib
 import os
+import threading
 
 from . import assembly_step_reader
 from . import joint as pc_joint
 from . import logging as pc_logging
-from . import step_mechanism, telemetry
+from . import step_mechanism, telemetry, wrapper
 from .assembly import Assembly, AssemblyChild
 from .assembly_factory_file import AssemblyFactoryFile
+from .cache_hash import file_digest
 from .geom import Location
 from .part_config import PartConfiguration
+
+
+def _part_nodes(tree):
+    """Every part node of 'tree', depth first, in the order 'handle_node' reaches them.
+
+    A function rather than a method: 'telemetry.instrument' wraps every method
+    of the class, and a generator is no span.
+    """
+    if tree is None:
+        return
+    if tree["type"] == "assembly":
+        for node in tree.get("links") or []:
+            yield from _part_nodes(node)
+    else:
+        yield tree
 
 
 @telemetry.instrument()
@@ -78,6 +95,13 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             # file and not by the node: the reader deduplicates by geometry, so
             # the same shape placed twice is one part in two places.
             self._parts = {}
+            # What the last read of the file found, with the digest of the file
+            # it was read from, so that a listing of the package and a build of
+            # the assembly read an unchanged file once between them (see
+            # '_read_once_async'). The event is set by whoever is reading it.
+            self._read = None
+            self._read_lock = threading.Lock()
+            self._reading = None
 
     def instantiate(self, assembly):
         asyncio.run(self.instantiate_async(assembly))
@@ -86,18 +110,11 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         await super().instantiate(assembly)
 
         with pc_logging.Action("STEP", assembly.project_name, assembly.name):
-            root, mechanism = await self._read_async()
+            root, mechanism = await self._read_once_async()
             if not self.config.get("desc") and root.get("description"):
                 assembly.desc = root["description"]
 
-            laid = None
-            if mechanism:
-                laid = step_mechanism.layout(root, mechanism)
-                for warning in laid.warnings:
-                    pc_logging.warning("%s: %s" % (self.name, warning))
-                if not laid.trees:
-                    laid = None
-
+            laid = self._laid(root, mechanism, report=True)
             if laid is None:
                 await self.handle_tree(assembly, root)
             else:
@@ -107,6 +124,67 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                 pc_logging.warning("Assembly is empty")
 
             self.count_instantiated()
+
+    def _laid(self, root, mechanism, report=False):
+        """The mechanism the file states laid out over 'root', or None for a file that states none.
+
+        'report' logs what the layout could not keep; only a build does, so
+        that listing the package says nothing the build is not also going to say.
+        """
+        if not mechanism:
+            return None
+        laid = step_mechanism.layout(root, mechanism)
+        if report:
+            for warning in laid.warnings:
+                pc_logging.warning("%s: %s" % (self.name, warning))
+        return laid if laid.trees else None
+
+    async def _read_once_async(self):
+        """'_read_async', once for as long as the file holds what it held when it was read.
+
+        A listing of the package asks which parts the file makes and a build
+        then makes them, often in the same process, one after the other: the
+        reader is a sandbox run, and the second one would be the first again.
+        Keyed by the file's *content*, so a file that changed is read again
+        however recently it was read.
+
+        Two callers at once - the IDE's explorer listing the package while its
+        3D view builds the assembly - share one read rather than each running
+        the reader: it writes the part files into one directory, and a second
+        run would be rewriting them while the first one's are being read.
+        Waited for by polling, as a derived part's build is
+        ('Project._materialize_derived_part_async'): the two are on different
+        loops, and the wait is for a sandbox run.
+        """
+        await self.download_file_async(self.assembly)
+        while True:
+            digest = file_digest(self.path)
+            with self._read_lock:
+                if self._read is not None and self._read[0] == digest:
+                    return self._read[1]
+                reading = self._reading
+                if reading is None:
+                    self._reading = done = threading.Event()
+            if reading is not None:
+                while not reading.is_set():
+                    await asyncio.sleep(0.01)
+                # A read that failed failed for whoever was waiting on it too:
+                # running it again for each of them is the same failure again.
+                if getattr(reading, "error", None) is not None:
+                    raise reading.error
+                continue
+            try:
+                found = await self._read_async()
+                with self._read_lock:
+                    self._read = (digest, found)
+                return found
+            except Exception as e:
+                done.error = e
+                raise
+            finally:
+                with self._read_lock:
+                    self._reading = None
+                done.set()
 
     async def _read_async(self):
         """Run the STEP reader in a sandbox: its data tree, and the mechanism the file states (None if none)."""
@@ -195,6 +273,47 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                 attachment["attached"] = names[how.parent]
             assembly.children.append(AssemblyChild(item, names[link], Location(), **attachment))
 
+    def _trees(self, root, laid):
+        """The trees the parts are registered from, in the order a build registers them.
+
+        The file's own tree, or - for a mechanism - what no link holds and then
+        each link's, which is the order 'handle_mechanism' walks them in. The
+        order matters: products that share their geometry share a part, named
+        and described after the first of them that is reached.
+        """
+        if laid is None:
+            return [root]
+        return [laid.unclaimed] + [laid.trees[link] for link, _ in laid.order]
+
+    async def implicit_parts_async(self) -> dict:
+        """'{name: config}' of the part each distinct shape of the STEP file becomes (see 'AssemblyFactory').
+
+        From the tree the build registers them from, walked in the same order
+        and keyed as it is - by the file the reader wrote for the shape - so
+        the two cannot disagree about which parts there are, what each is
+        called, or which product describes the ones that share a geometry.
+        """
+        root, mechanism = await self._read_once_async()
+        parts = {}
+        seen = set()
+        for tree in self._trees(root, self._laid(root, mechanism)):
+            for node in _part_nodes(tree):
+                part_file = os.path.abspath(node["part_file"])
+                if part_file in seen:
+                    continue
+                seen.add(part_file)
+                config = self._part_config(node)
+                parts[config["name"]] = config
+        return parts
+
+    async def implicit_parts_inputs_async(self):
+        """The STEP file by content, and the code that reads it and lays it out (see 'AssemblyFactory')."""
+        return {
+            "files": [self.path],
+            "scripts": [wrapper.get("import_assy.py"), __file__, step_mechanism.__file__],
+            "question": {"reader": "import_assy"},
+        }
+
     def info(self, shape):
         """The usual shape info, plus the joints of the mechanism the file states, as an ASSY assembly shows its own.
 
@@ -282,6 +401,24 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         """
         return "%s/%s" % (self.name, os.path.splitext(os.path.basename(part_file))[0])
 
+    def _part_config(self, node) -> dict:
+        """The declaration of the part one shape of the STEP file becomes, as it is registered.
+
+        Shared by the build ('part_for') and the listing
+        ('implicit_parts_async'), so that what a package lists is what it then
+        makes.
+        """
+        part_file = os.path.abspath(node["part_file"])
+        part_name = self.part_name(part_file)
+        return {
+            "type": "step",
+            "name": part_name,
+            "orig_name": part_name,
+            "path": part_file,
+            "desc": node.get("description")
+            or "Component '%s' of the STEP assembly '%s'" % (node.get("name") or part_name, self.name),
+        }
+
     def part_for(self, node):
         """The Part for one shape of the STEP file, registering it on first use.
 
@@ -293,16 +430,8 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         if part_file in self._parts:
             return self._parts[part_file]
 
-        part_name = self.part_name(part_file)
-        config = {
-            "type": "step",
-            "name": part_name,
-            "orig_name": part_name,
-            "path": part_file,
-            "desc": node.get("description")
-            or "Component '%s' of the STEP assembly '%s'" % (node.get("name") or part_name, self.name),
-        }
-
+        config = self._part_config(node)
+        part_name = config["name"]
         full_name = "%s:%s" % (self.project.name, part_name)
         config = PartConfiguration.normalize(part_name, config, full_name, self.ctx.user_config)
         try:

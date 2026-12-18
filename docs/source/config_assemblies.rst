@@ -551,6 +551,20 @@ simply declared by the STEP file rather than by ``partcad.yaml``:
   pc ide view :gearbox                # the assembly
   pc ide view :gearbox/output_shaft   # one component of it
 
+They are listed with the parts the package declares -- by ``pc list parts``,
+``pc list all``, the IDE's explorer, ``pc search`` and the MCP server's ``list``
+tool -- before anything has built the assembly. Listing them reads the STEP
+file, once: what it makes is cached under the file's content, the declaration
+and the code that reads it (in the same cache as every other artifact, so
+``--cache-bypass`` and the ``cache*`` settings apply), so a listing of a package
+whose files have not changed reads none of them, and an edited file is read
+again. A part the package declares under one of those names is the one listed,
+and the one the assembly places. The same is true of every other assembly or
+scene type that makes parts of its own file -- :ref:`glTF <assembly-gltf>`,
+:ref:`IFC <assembly-ifc>`, :ref:`URDF <assembly-urdf>`, :ref:`f3d and pvz
+<assembly-f3d-pvz>`, and every other ``import:`` type, including the ones a
+package declares itself.
+
 A group inside the STEP file becomes a nested assembly, so the tree PartCAD
 shows is the tree the CAD tool exported. Components that are the same geometry
 in several places are recognized as one part placed several times, which is what
