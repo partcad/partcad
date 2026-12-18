@@ -6633,6 +6633,20 @@ def _release_held_models() -> None:
 atexit.register(_release_held_models)
 
 
+def _release_kept(results, lock) -> None:
+    """Remove every model copy in a session's 'cae_results': as the session is collected, or as this process ends."""
+    with lock:
+        kept = list(results.values())
+        results.clear()
+    if not kept:
+        # Nothing to import for: see '_release_held_models'.
+        return
+    import partcad as pc
+
+    for _entry, model in kept:
+        _release_cae_model(pc, model)
+
+
 def _keep_cae_result(session, run, entry, content) -> None:
     """Remember the whole model a run sent back, and its entry as the run answered it, as the last of 'run'.
 
@@ -6646,7 +6660,12 @@ def _keep_cae_result(session, run, entry, content) -> None:
     import partcad as pc
 
     dropped = []
-    _HOLDING.add(session)
+    if session not in _HOLDING:
+        _HOLDING.add(session)
+        # And as the session goes, whenever that is: a session let go before the
+        # process ends is out of '_HOLDING' by then, and what it kept would stay
+        # in the temporary directory (review G10 of the D re-check).
+        weakref.finalize(session, _release_kept, session.cae_results, session.cae_results_lock)
     with session.cae_results_lock:
         replaced = session.cae_results.get(run)
         if replaced is not None and replaced[1] is not content:

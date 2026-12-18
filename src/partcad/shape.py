@@ -4782,6 +4782,7 @@ class Shape(ShapeConfiguration):
         implementation runs (see 'wrappers/cae_support.py'). A port drawn with
         no sketch travels as the frame it always was.
         """
+        from . import shape_ports
         from .render_overlay import Overlay, collect_async
 
         try:
@@ -4792,7 +4793,38 @@ class Shape(ShapeConfiguration):
             ) from e
 
         assigned, unmatched = pc_cae.assign_ports(config, records)
+        # The conditions' interfaces whose ports have another's names here.
+        sharing = set()
+        for port_name, interfaces in sorted((getattr(self.with_ports, "shared_ports", None) or {}).items()):
+            # Two interfaces whose ports have one name: the part has one port of
+            # it, at the place of one of them, and a condition on the other's is
+            # applied there - said, never done silently (review G10 of the D
+            # re-check). Only where a condition names one of them.
+            named = [name for name in config.interfaces if any(pc_cae._matches(i, name) for i in interfaces)]
+            if not named:
+                continue
+            sharing.update(named)
+            pc_logging.warning(
+                "%s:%s: '%s:' names the interface '%s', and the port '%s' is a port of each of %s: this object has "
+                "one port of that name, at the place of one of them, so a condition on it may be applied at the "
+                "other's port. Name the instances ('implements:', '<interface>: <instance name>') so that their "
+                "ports are told apart"
+                % (
+                    self.project_name,
+                    self.name,
+                    config.label,
+                    named[0],
+                    port_name,
+                    " and ".join("'%s'" % shape_ports.short_interface_name(i) for i in interfaces),
+                )
+            )
         for name, reason in unmatched:
+            if name in sharing and reason == pc_cae.NOT_IMPLEMENTED:
+                # It is implemented: its ports are said to be the other's (above).
+                reason = (
+                    "each port of it has the name of another interface's port, and the one port of each name is "
+                    "said to be the other's here, so nothing this states is applied"
+                )
             # A boundary condition that matched no port is silently doing
             # nothing, and a solver told to hold nothing still answers with
             # nonsense rather than with an error. The reason is carried rather

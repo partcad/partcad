@@ -25,7 +25,15 @@ import * as path from 'path';
 
 import { SimulationImage, SimulationListData, SimulationRunData, groupOf } from '../../webview/messages';
 import { FormatsAnswer, TypeReads } from '../../webview/reads';
-import { SimulationPlayer, SimulationStill, SimulationView, pluginChoices, prettyJson } from '../../webview/simulation';
+import {
+    SimulationPlayer,
+    SimulationStill,
+    SimulationView,
+    pluginChoices,
+    posedTime,
+    prettyJson,
+    runTime,
+} from '../../webview/simulation';
 
 class FakeElement {
     public readonly children: FakeElement[] = [];
@@ -315,6 +323,23 @@ suite('Digital Thread Simulation tab', () => {
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
+    });
+
+    test("the 3D player's slider at its end says the end and poses the last frame, not the first (review G10)", () => {
+        // A clock that loops the run: its end is its end, and past it the run again.
+        assert.strictEqual(runTime(10, 10), 10);
+        assert.strictEqual(runTime(0, 10), 0);
+        assert.strictEqual(runTime(4, 10), 4);
+        assert.strictEqual(runTime(14, 10), 4);
+        assert.strictEqual(runTime(3, 0), 0);
+        // A looped action posed at its length shows its first pose: the end is
+        // posed a hair before it, anywhere else where it was asked.
+        const end = posedTime(10, 10);
+        assert.ok(end < 10 && end > 9.9999, String(end));
+        assert.strictEqual(posedTime(4, 10), 4);
+        assert.strictEqual(posedTime(-1, 10), 0);
+        assert.ok(posedTime(12, 10) < 10);
+        assert.strictEqual(posedTime(5, 0), 0);
     });
 
     test('lists the simulations in the order they are declared, the first one selected', () => {

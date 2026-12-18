@@ -481,6 +481,9 @@ def test_a_run_s_animated_gltf_plays_in_the_simulation_tab_s_3d_view(browser):
     assert answer["first"].endswith("of 2 s"), answer
     assert answer["played"] != answer["first"], "the run did not play: %s" % answer
     assert answer["sought"] == "1 s of 2 s", answer
+    # At its end the slider says the end and the run is posed there, not at its start again (review G10).
+    assert answer["ended"] == "2 s of 2 s", answer
+    assert answer["endX"] is not None and answer["endX"] > 0.99, answer
 
 
 def test_a_run_played_in_3d_is_framed_on_what_moves_not_on_the_ground(browser):

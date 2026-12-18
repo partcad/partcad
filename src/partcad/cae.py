@@ -1359,6 +1359,10 @@ def _matches(record_interface: Optional[str], declared_name: str) -> bool:
     return record_interface.rsplit(":", 1)[-1] == declared_name
 
 
+# Why a condition's interface matched no port: the object has none of it.
+NOT_IMPLEMENTED = "this object does not implement it"
+
+
 def assign_ports(config: AnalysisConfig, records: list) -> tuple[list, list[str]]:
     """Attach the boundary conditions to the ports they name.
 
@@ -1475,7 +1479,7 @@ def assign_ports(config: AnalysisConfig, records: list) -> tuple[list, list[str]
             if not missing:
                 continue
             if name not in interfaces_seen:
-                unmatched.append((name, "this object does not implement it"))
+                unmatched.append((name, NOT_IMPLEMENTED))
                 continue
             named = ", ".join(sorted(str(one) for one in missing if one != EVERY_INSTANCE))
             unmatched.append((name, "no instance or port named %s" % named if named else "it names no instance of it"))

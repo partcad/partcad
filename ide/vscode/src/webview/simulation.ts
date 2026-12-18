@@ -1456,6 +1456,35 @@ function seconds(time: number): string {
     return `${Number(time.toFixed(3))} s`;
 }
 
+/**
+ * Where a run of 'length' seconds is when a clock that loops it reads 'time':
+ * the run's own time, so that its end is its end - "10 s of 10 s" with the
+ * slider there, never "0 s of 10 s" (review G10) - and the start again only once
+ * the clock has gone past it.
+ */
+export function runTime(time: number, length: number): number {
+    if (!(length > 0) || !(time > 0)) {
+        return 0;
+    }
+    return time <= length ? time : time % length;
+}
+
+/**
+ * The time to pose a run of 'length' seconds at, for 'time' on its slider: an
+ * action that loops shows its first pose at its length, so the end is posed a
+ * hair before it - the last pose, not the first again (review G10).
+ */
+export function posedTime(time: number, length: number): number {
+    if (!(length > 0)) {
+        return 0;
+    }
+    const clamped = Math.min(length, Math.max(0, time));
+    return clamped < length ? clamped : length * (1 - POSED_BEFORE_THE_END);
+}
+
+/** How far before its end the end of a looped run is posed, as a share of its length ('posedTime'). */
+const POSED_BEFORE_THE_END = 1e-6;
+
 /** What the time slider says beside it: the time chosen, of the run's length. */
 function timeText(time: number | undefined, length: number): string {
     return time === undefined ? `of ${seconds(length)}` : `${seconds(time)} of ${seconds(length)}`;

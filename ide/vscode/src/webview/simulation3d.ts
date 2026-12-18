@@ -31,6 +31,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { el } from './dom';
 import { LOOK_CHANGED } from './look';
+import { posedTime, runTime } from './simulation';
 import type { SimulationPlayer } from './simulation';
 import { Surface, createSurface, lookOf, softwareNotice } from './surface';
 
@@ -189,13 +190,15 @@ class RunPlayer3d implements SimulationPlayer {
         if (this.mixer === undefined) {
             return;
         }
-        this.mixer.setTime(Math.min(this.length, Math.max(0, time)));
-        this.showTime(this.mixer.time);
+        const asked = Math.min(this.length, Math.max(0, time));
+        this.mixer.setTime(posedTime(asked, this.length));
+        // The time asked, which at the end is the end ('runTime').
+        this.showTime(asked);
         this.dirty = true;
     }
 
     private showTime(time: number): void {
-        const at = this.length > 0 ? time % this.length : 0;
+        const at = runTime(time, this.length);
         if (!this.scrubbing) {
             this.slider.value = String(at);
         }

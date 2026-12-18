@@ -142,3 +142,32 @@ def test_pc_system_prune_removes_a_dead_process_s_copies_and_says_what_a_live_on
         assert "Left 1 directory(ies) of model copies a running PartCAD process holds, in %s" % root in said, said
     finally:
         _kill(live)
+
+
+def test_a_session_s_copies_go_with_the_session_not_only_as_the_process_ends(tmp_path):
+    """Review G10 of the D re-check: the sessions holding copies were known only as weak references, so a session let
+    go before the process ended - every test's - took its copies out of reach of the release at exit, and they stayed
+    in the temporary directory: 25 from one run of the daemon's tests. A session's copies now go as it does."""
+    import collections
+    import gc
+    import threading
+
+    source = tmp_path / "model.glb"
+    source.write_bytes(b"glTF" + bytes(60))
+
+    class Session:
+        """What a session holds copies in, as the daemon's has it."""
+
+        def __init__(self):
+            self.cae_results = collections.OrderedDict()
+            self.cae_results_lock = threading.Lock()
+
+    session = Session()
+    # Held where a context that cannot say its workspace keeps it: the temporary directory.
+    held = operations._hold_cae_model(pc, str(source), "glb")
+    operations._keep_cae_result(session, ("run",), {"findings": []}, held)
+    directory = os.path.dirname(str(held))
+    assert os.path.isfile(held)
+    del session
+    gc.collect()
+    assert not os.path.exists(directory), "a session let go left its copy behind"

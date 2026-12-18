@@ -542,6 +542,13 @@ async function playRun(): Promise<Record<string, unknown>> {
     slider.dispatchEvent(new Event('input'));
     const sought = said.textContent;
     slider.dispatchEvent(new Event('change'));
+    // The slider at its end: the end, said and posed - not the start again (review G10).
+    slider.value = slider.max;
+    slider.dispatchEvent(new Event('input'));
+    const ended = said.textContent;
+    const model = (player as unknown as { model?: THREE.Object3D }).model;
+    const endX = model?.getObjectByName('block')?.position.x ?? null;
+    slider.dispatchEvent(new Event('change'));
     const canvas = stage.querySelector('canvas');
     const error = player.element.querySelector('.error')?.textContent ?? null;
     player.dispose();
@@ -551,6 +558,8 @@ async function playRun(): Promise<Record<string, unknown>> {
         first,
         played,
         sought,
+        ended,
+        endX,
         drew: canvas !== null && canvas.width > 0 && canvas.height > 0,
         error,
     };

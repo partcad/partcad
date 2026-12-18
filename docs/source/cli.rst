@@ -1246,6 +1246,12 @@ Object commands
               convection:
                 rail: 10          # cooled by the air, W/(m^2*K)
 
+  A condition is applied to the ports of the instances it names. A part keeps one port of a name, so two
+  interfaces it implements unnamed whose ports have one name (``p`` of each) leave it one port ``p``, at the place
+  of one of them: PartCAD warns when a condition names either one, rather than applying it at the other's place
+  without a word. Naming the instances (``implements: {left: one, right: two}``) tells their ports apart
+  (``one-p``, ``two-p``).
+
   Beside its conditions, every scenario takes ``desc:``; ``feature:``, the feature of the part's
   :ref:`requirements <requirements>` it demonstrates (a name or a list, which the IDE's Requirements tab lists
   beside the simulations that name it, and which ``pc qual test`` fails when the requirements declare no such

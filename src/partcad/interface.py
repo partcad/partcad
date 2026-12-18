@@ -466,6 +466,9 @@ class Interface:
 
         self.ports = None
         self.inherits = None
+        # The port names two interfaces it takes in both give a port ('_claim_port').
+        self._port_claims = None
+        self.shared_ports = {}
         # What its last build logged and passed over ('_build_problem').
         self.build_problems = []
         self._compatible_with = set()
@@ -827,6 +830,8 @@ class Interface:
         """Back to never having been built: what 'get_ports()' and 'instantiate()' do on a failure."""
         self.ports = None
         self.inherits = None
+        self._port_claims = None
+        self.shared_ports = {}
 
     def _build_problem(self, message):
         """Log a problem with this interface's own declaration, which its build passes over.
@@ -842,6 +847,9 @@ class Interface:
         self.build_problems = []
         self.project.ctx.stats_interfaces_instantiated += 1
         self.inherits = {}
+        # Which interface each inherited port's name came from ('adopt_inherit').
+        self._port_claims = {}
+        self.shared_ports = {}
         if self.ports is None:
             # Make sure self.ports is initialized, without going through
             # 'get_ports()': that calls this method in turn, and the second pass
@@ -939,6 +947,31 @@ class Interface:
 
             self.add_mates(self.project, mates, report=self._build_problem)
 
+    def _claim_port(self, port_name: str, interface_name: str) -> None:
+        """Note that the port 'port_name' of this object comes from 'interface_name'.
+
+        An object keeps one port of a name, so two interfaces it takes in whose
+        ports come out with the same name - each implemented unnamed, each with
+        a port 'p' - leave it one port 'p', at the place of the one adopted last,
+        while what says which interface a port is of names the first
+        ('shape_ports.interface_of_port'). Nothing here changes which wins: it
+        is written down, in 'shared_ports' (port name -> the interfaces, as
+        'get_interfaces' names them), for whoever resolves a name to a port to
+        say so - a boundary condition on one of them was applied at the other's
+        place, silently (review G10 of the D re-check).
+        """
+        if ":" not in interface_name:
+            interface_name = self.project.name + ":" + interface_name
+        if getattr(self, "_port_claims", None) is None:
+            self._port_claims = {}
+            self.shared_ports = {}
+        claimed = self._port_claims.get(port_name)
+        if claimed is not None and claimed != interface_name:
+            sharing = self.shared_ports.setdefault(port_name, [claimed])
+            if interface_name not in sharing:
+                sharing.append(interface_name)
+        self._port_claims.setdefault(port_name, interface_name)
+
     def inherited_from_elsewhere(self) -> dict:
         """The interfaces this object gets from somewhere other than its own declaration.
 
@@ -1012,6 +1045,7 @@ class Interface:
                         restated_port.sketch_params,
                     )
 
+                self._claim_port(inherited_port_name, inherit.name)
                 self.ports[inherited_port_name] = InterfacePort(
                     inherited_port_name,
                     self.project,
