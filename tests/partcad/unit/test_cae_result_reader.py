@@ -522,6 +522,71 @@ def test_what_a_cut_makes_at_least_is_held_to_the_bounds_before_anything_is_cut(
         draw_bound.configure()
 
 
+def test_a_section_is_held_to_the_bounds_from_what_its_header_says_before_anything_is_cut(monkeypatch):
+    """Review R3 of the N re-check: a section through the every-stop file was 57 s of silence before its refusal - its
+    cut alone held 3 GB for 46 s. What the cut works over is read from the model's header and held to the bounds a
+    drawing is held to first, and told - for the daemon's line and window - only once it is within them."""
+    import cae_section
+    import draw_bound
+
+    model, _scale = cae_result.coloured(cae_result.load(every_stop_result(30_000)))
+    section = {"x": [0.0, 0.5]}
+    events = []
+    clip = cae_section._clip_primitive
+
+    def clipped(*args, **kwargs):
+        events.append("cut")
+        return clip(*args, **kwargs)
+
+    monkeypatch.setattr(cae_section, "_clip_primitive", clipped)
+    told = lambda counts: events.append(("told", counts))  # noqa: E731
+    try:
+        draw_bound.configure({"memory": 4 << 20})
+        with pytest.raises(draw_bound.Over) as held:
+            cae_section.cut(model, section, "glb", told=told)
+        draw_bound.configure({"triangles": 50_000})
+        with pytest.raises(draw_bound.Over) as made:
+            cae_section.cut(model, section, "glb", told=told)
+        assert events == [], "cut or told before it was refused: %r" % events
+        draw_bound.configure()
+        cae_section.cut(model, section, "glb", told=told)
+    finally:
+        draw_bound.configure()
+    assert str(held.value).startswith("cutting this result would hold more than 4.0 MB"), held.value
+    assert "the 'drawMaxMemory' setting (PC_DRAW_MAX_MEMORY)" in str(held.value)
+    assert str(made.value).startswith("cutting this result makes more than 50000 triangles"), made.value
+    assert "the 'drawMaxTriangles' setting (PC_DRAW_MAX_TRIANGLES)" in str(made.value)
+    # Within them: told what it cuts, from the header - every triangle the model has - and then cut.
+    assert events[0] == ("told", {"points": 16, "triangles": 210_000, "cells": 0, "corners": 0, "attributes": 32})
+    assert events[1:] == ["cut"]
+
+
+def test_what_a_cut_holds_is_reckoned_at_no_less_than_it_held_when_it_was_measured():
+    """The reckoning a cut is refused by ('cae_section.held_to_bounds') against what the cutter was measured to hold:
+    a hollow cut of 7 million triangles held 940 MB, one of half a million points and a million triangles 481 MB; a
+    solid one of a million hexahedra (1.03 million points, 125 thousand triangles) 572 MB, of 2 million tetrahedra
+    (360 thousand points, 62 thousand triangles) 366 MB. A reckoning below those lets a cut past its bound start."""
+    import cae_section
+    import draw_bound
+
+    draw_bound.configure()
+    try:
+        hollow = [
+            ({"points": 16, "attributes": 32, "triangles": 7_000_000, "cells": 0, "corners": 0}, 940),
+            ({"points": 504_067, "attributes": 1_008_134, "triangles": 1_005_302, "cells": 0, "corners": 0}, 481),
+        ]
+        solid = [
+            ({"points": 1_032_593, "attributes": 0, "triangles": 124_584, "cells": 1_000_000, "corners": 8 << 20}, 572),
+            ({"points": 359_531, "attributes": 0, "triangles": 62_040, "cells": 2_058_000, "corners": 8_232_000}, 366),
+        ]
+        for counts, measured in hollow:
+            assert cae_section.held_to_bounds(counts, 1, False) >= measured << 20, counts
+        for counts, measured in solid:
+            assert cae_section.held_to_bounds(counts, 1, True) >= measured << 20, counts
+    finally:
+        draw_bound.configure()
+
+
 _BELOW_BASELINE = textwrap.dedent("""
     import json, sys
     sys.path.insert(0, sys.argv[1])

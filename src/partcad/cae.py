@@ -1961,6 +1961,17 @@ DRAW_WINDOW_FROM = 8 << 20
 DRAW_WINDOW_SECONDS_PER_MB = 10.0
 DRAW_WINDOW_MIN_SECONDS = 600.0
 
+# A cut of at least this many triangles and cells together says what it cuts
+# and waits for it in a window of its own (review R3 of the N re-check): seven
+# million took 46 s in silence. A second for every 'CUT_ITEMS_PER_SECOND' of
+# them, twice over and never under a minute - measured at 2.5 microseconds a
+# triangle hollow and about one a cell solid, and 6.5 on the reviewer's machine.
+CUT_SAID_FROM = 1_000_000
+CUT_ITEMS_PER_SECOND = 100_000.0
+CUT_WINDOW_MIN_SECONDS = 60.0
+# What the file a drawing process says how far it has got in ends in, beside what it writes.
+PROGRESS_SUFFIX = ".progress"
+
 
 def draw_limits(ctx) -> dict:
     """What a process drawing a result may hold, make and write, as whoever asked set them ('draw_bound')."""
@@ -2211,14 +2222,89 @@ async def prepare_result_async(ctx, shape, operation: str, result_path: str, pat
         shape.name,
         reason="drawing a result of %s" % _records().size_said(size) if seconds else None,
     )
+    progress = None
+    if request.get("section") is not None:
+        # A cut says what it cuts before it starts, beside what it writes,
+        # for its line and its window (review R3 of the N re-check).
+        progress = os.path.join(os.path.dirname(os.path.abspath(path)), "." + os.path.basename(path) + PROGRESS_SUFFIX)
+        request["progress"] = progress
     # A draw that fails is said by whoever asked for it, each its own way - an
     # analysis as a run with no model to hand back, 'pc cae render' as its
     # error - and not here as well (review R1 and R8 of the N re-check).
     with window, process_crash.failure_said_by_caller():
-        answer = await shape._run_implementation_async(  # pylint: disable=protected-access
+        run = shape._run_implementation_async(  # pylint: disable=protected-access
             ctx, impl, script, request, os.path.abspath(path)
         )
+        answer = await (_cut_watched(run, progress, shape) if progress else run)
     return held_prepared(answer)
+
+
+async def _cut_watched(run, progress: str, shape):
+    """Await 'run', a drawing process that cuts, reading what it says it cuts: a long cut's line and window.
+
+    The process writes '{"cutting": {...}}' at 'progress' before it cuts
+    ('result_prepare._cut_told'). A cut of 'CUT_SAID_FROM' triangles and cells
+    or more is then said - so many triangles, and cells of its volume - and
+    waited for in a window sized by them ('pc_logging.Timeout'), so that a
+    client waits for it rather than its five minutes. A sandbox that shares no
+    files with this machine says nothing until it is done, and the cut is made
+    all the same.
+    """
+    import asyncio
+
+    from . import logging as pc_logging
+    from . import records
+
+    where = "%s:%s" % (shape.project_name, shape.name)
+    state = {"window": None, "said": False}
+
+    def read():
+        data = records.read_back(progress)
+        try:
+            said = json.loads(data) if data else None
+        except ValueError:
+            return None
+        cutting = said.get("cutting") if isinstance(said, dict) else None
+        return cutting if isinstance(cutting, dict) else None
+
+    async def watch():
+        while not state["said"]:
+            await asyncio.sleep(0.5)
+            cutting = read()
+            if cutting is None:
+                continue
+            state["said"] = True
+            triangles, cells = cutting.get("triangles"), cutting.get("cells")
+            triangles = triangles if isinstance(triangles, int) and triangles > 0 else 0
+            cells = cells if isinstance(cells, int) and cells > 0 else 0
+            if triangles + cells < CUT_SAID_FROM:
+                continue
+            pc_logging.info(
+                "%s: cutting a section of its result's %d triangles%s"
+                % (where, triangles, " and %d cells" % cells if cells else "")
+            )
+            seconds = max(CUT_WINDOW_MIN_SECONDS, 2.0 * (triangles + cells) / CUT_ITEMS_PER_SECOND)
+            state["window"] = pc_logging.Timeout(
+                seconds, shape.project_name, shape.name, reason="cutting a section of %d triangles" % triangles
+            )
+            state["window"].__enter__()
+
+    watcher = asyncio.ensure_future(watch())
+    try:
+        return await run
+    finally:
+        watcher.cancel()
+        try:
+            await watcher
+        except (asyncio.CancelledError, Exception):  # pylint: disable=broad-except
+            pass
+        if state["window"] is not None:
+            state["window"].__exit__(None, None, None)
+        for leftover in (progress, progress + ".partial"):
+            try:
+                os.remove(leftover)
+            except OSError:
+                pass
 
 
 async def client_model_async(

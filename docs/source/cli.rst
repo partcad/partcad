@@ -1456,7 +1456,10 @@ Object commands
   hundred thousand points took 27 seconds on the machine it was measured on, of half a million 54 and of a million
   73. A result past any of these bounds is said in one sentence naming the setting, as soon as it is known: the
   triangles a result says it has before any of it is read, and what cutting it at the scale's stops makes at
-  least, and the model that writes at least, before anything is cut. The defaults agree: whatever is inside the
+  least, and the model that writes at least, before anything is cut; and a section, what its cut would hold and
+  the triangles it works over, from the counts the model says, before any of it is cut. A cut of a million
+  triangles and cells or more says what it cuts and is waited for in a window of its own (a section of seven
+  million triangles took 46 seconds where it was measured). The defaults agree: whatever is inside the
   triangle bound is drawn inside the memory bound (twenty million triangles are made into a model in 2.3 GB and drawn
   in 2.4 GB), and one step of a result of many steps is drawn holding that step alone. A value of one of these
   settings that is no whole number above nought is said once and the default used instead; one past what a machine

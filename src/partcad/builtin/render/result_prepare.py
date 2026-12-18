@@ -166,7 +166,7 @@ def _process(path, request):
             # Cut here, where the model is, and never in the daemon (review N1).
             del loaded
             try:
-                model, _solid = cae_section.cut(model, section, "glb")
+                model, _solid = cae_section.cut(model, section, "glb", told=_cut_told(request))
             except cae_section.CutError as e:
                 answer["section_error"] = _short(e)
                 return answer
@@ -197,7 +197,7 @@ def _client(path, request):
     section = request.get("section")
     if sectionable and section is not None:
         try:
-            cut, cut_solid = cae_section.cut(data, section, extension)
+            cut, cut_solid = cae_section.cut(data, section, extension, told=_cut_told(request))
         except cae_section.CutError as e:
             answer["section_error"] = _short(e)
         except (draw_bound.Over, MemoryError):
@@ -224,6 +224,31 @@ def _client(path, request):
             pass
     _write(path, whole)
     return answer
+
+
+def _cut_told(request):
+    """What a cut says of itself before it starts, written where the daemon looks while it waits - or None.
+
+    '{"cutting": {"points", "triangles", "cells", ...}}' ('cae_section.cut_counts'),
+    written whole and put in place at 'progress' (review R3 of the N re-check):
+    the daemon says a long cut's line and opens its window from it, as it does
+    for a video ('record_render._drawn_watched'). Nothing is written where the
+    request names no such file, or where it cannot be: the cut is made all the same.
+    """
+    path = request.get("progress")
+    if not isinstance(path, str) or not path:
+        return None
+
+    def told(counts):
+        temporary = path + ".partial"
+        try:
+            with open(temporary, "w", encoding="utf-8") as f:
+                json.dump({"cutting": {key: int(value) for key, value in counts.items()}}, f)
+            os.replace(temporary, path)
+        except (OSError, TypeError, ValueError):
+            pass
+
+    return told
 
 
 def _write(path, data):

@@ -341,7 +341,7 @@ def test_write_glb_writes_what_glb_bytes_makes(tmp_path):
 def test_a_cut_that_breaks_sends_the_whole_result_and_says_why(monkeypatch):
     data = _result()
 
-    def broken(*_):
+    def broken(*_args, **_kwargs):
         raise IndexError("list index out of range")
 
     monkeypatch.setattr(cae_section, "cut", broken)
@@ -768,3 +768,25 @@ def test_the_box_is_the_one_every_cut_is_made_by():
         (2, pytest.approx(0.005), -1.0),
     ]
     assert section_box.planes(section) == [(0, -1.0, 1.0), (0, 2.0, -1.0), (2, 0.0, 1.0), (2, 5.0, -1.0)]
+
+
+def test_a_solid_cut_says_what_it_cuts_from_its_header_the_volume_s_points_cells_and_corners():
+    """Review R3 of the N re-check: what a cut works over is what the header says, before any array is read - for a
+    solid one, its volume (the points, the cells and their corners) and the triangles of its outside."""
+    points, cells = _grid(4, 8)
+    surface = cae_support.outer_triangles(cells, 8)
+    data = cae_support.glb_bytes(points, surface, [_field(p) for p in points], cells=cells, corners=8)
+    document, _binary = cae_section.split(data)
+    # The outside as written: split where its colours change, so more triangles than the surface handed in.
+    outside = document["accessors"][document["meshes"][0]["primitives"][0]["indices"]]["count"] // 3
+    assert outside > len(surface)
+    told = []
+    cut, solid = cae_section.cut(data, {"x": [0.0, 5.0]}, "glb", told=told.append)
+    assert solid and cut
+    assert told == [
+        {"points": len(points), "triangles": outside, "cells": 64, "corners": 512, "attributes": len(points)}
+    ]
+    # One that cuts nothing is told nothing: a section that names no axis is the whole result.
+    told.clear()
+    cae_section.cut(data, {}, "glb", told=told.append)
+    assert told == []

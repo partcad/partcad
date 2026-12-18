@@ -358,7 +358,12 @@ deformation may make (`drawMaxTriangles`, 20 million), the bytes it may write (`
 asked before a byte is written) and the layers a picture may draw over its pixels on average (`drawMaxOverdraw`, 64: the samples drawn against 64 times
 the frame's pixels, not a count kept for each pixel). Past any
 of them is one sentence naming the bound and its setting, said as soon as it is known, and a result over 8 MB is
-worked on inside a timeout window (10 s a megabyte, at least 600 s). `test_result_daemon_memory.py` holds the daemon
+worked on inside a timeout window (10 s a megabyte, at least 600 s). A section is held to them from the counts its
+model's header says before any of it is cut (`cae_section.cut_counts`, `held_to_bounds`: what the cutter holds, at
+the bytes a point, a triangle and a cell corner it was measured to hold), and a cut of a million triangles and cells
+or more says what it cuts and waits in a window of its own (`cae._cut_watched`, read from what the drawing process
+writes beside its file, as a video's progress is) - review R3 of the N re-check: a section through the every-stop
+file was 57 s of silence, 46 of them its cut, holding 3 GB, before the picture of it was refused. `test_result_daemon_memory.py` holds the daemon
 to its idle size, within 48 MB, over three files crafted against it, and within 32 MB of what it held cold, as it
 started (review R2 of the N re-check: against the warm baseline alone, the file cache's growth hid inside the bound).
 An entry of the file cache is packed into a temporary file in the cache's own directory and copied into its tier a

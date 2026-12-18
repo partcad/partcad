@@ -63,6 +63,7 @@ import urllib.parse
 from array import array
 
 import cae_support
+import draw_bound
 import section_box
 
 # The formats a result can be cut in, by extension: the 3D ones the analysis
@@ -498,7 +499,114 @@ def planes_of(section):
     return section_box.planes(section, 1.0 / cae_support.MM_PER_M)
 
 
-def cut(data, section, extension="glb"):
+# What a cut holds as it works, by what it works over (review R3 of the N re-check):
+# it reads a model's arrays into points, sides and triangles a piece of Python
+# each, and a cut of seven million triangles held 3 GB for 46 s before the
+# picture of it was refused. Measured on PartCAD's own models: a hollow cut
+# holds about 640 bytes a point of a primitive carrying two attributes - so
+# 320 for each attribute it carries - and 175 a triangle; a solid one about 300
+# a point of its volume, 30 a corner of its cells and 150 a triangle of its
+# outside, and a distance more for each point for each plane of the box. Each
+# is rounded up, so that what is reckoned is no less than what was measured
+# ('test_what_a_cut_holds_is_reckoned_at_no_less_than_it_held_when_it_was_measured').
+CUT_POINT_BYTES = 340
+CUT_TRIANGLE_BYTES = 180
+CUT_CORNER_BYTES = 32
+CUT_PLANE_POINT_BYTES = 32
+
+
+def _count(accessors, index) -> int:
+    """How many elements accessor 'index' says it has: 0 for none, CutError for what is no count."""
+    if index is None:
+        return 0
+    try:
+        count = accessors[int(index)].get("count")
+    except (IndexError, TypeError, ValueError, AttributeError) as e:
+        raise CutError("This result's glTF names an accessor it does not have") from e
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise CutError("This result's glTF says an accessor's count is %r" % (count,))
+    return count
+
+
+def cut_counts(data, extension="glb", solid=False) -> dict:
+    """What a cut of 'data' works over, from what its header says before any array is read.
+
+    '{"points", "triangles", "cells", "corners", "attributes"}': for a solid cut
+    the volume's points, cells and their corners, and the outside's triangles;
+    for a hollow one, every primitive the scene draws, its points (with the
+    attributes they carry summed, 'attributes') and its triangles. What
+    'held_to_bounds' holds to the bounds, and what a long cut says it cuts.
+    """
+    kind = (extension or "").lower()
+    if kind == "stl":
+        triangles = _stl_count(data)
+        return {"points": 3 * triangles, "triangles": triangles, "cells": 0, "corners": 0, "attributes": 3 * triangles}
+    if kind == "glb":
+        document, _binary = split(data)
+    else:
+        try:
+            document = json.loads(bytes(data))
+        except (ValueError, UnicodeDecodeError) as e:
+            raise CutError("This result is not a glTF: %s" % e) from e
+        if not isinstance(document, dict):
+            raise CutError("This result's glTF has no document")
+    accessors = document.get("accessors") or []
+    if solid:
+        volume = extras_of(document).get(cae_support.VOLUME_KEY)
+        primitive = _primitive(document)
+        try:
+            corners = int(volume["corners"])
+            points = int(volume["points"])
+            outside = _count(accessors, primitive.get("indices")) // 3
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            raise CutError("This result's volume is not one PartCAD wrote: %s" % e) from e
+        total = _count(accessors, volume.get("cells"))
+        return {
+            "points": max(points, 0),
+            "triangles": outside,
+            "cells": total // corners if corners > 0 else 0,
+            "corners": total,
+            "attributes": max(points, 0),
+        }
+    meshes = document.get("meshes") or []
+    points = triangles = attributes = 0
+    for mesh, _matrix in _instances(document):
+        try:
+            primitives = meshes[mesh].get("primitives") or []
+        except (IndexError, AttributeError, TypeError) as e:
+            raise CutError("This result's glTF places a mesh it does not have") from e
+        for primitive in primitives:
+            carried = {name: index for name, index in (primitive.get("attributes") or {}).items() if _carried(name)}
+            count = _count(accessors, carried.get("POSITION"))
+            points += count
+            attributes += count * len(carried)
+            indices = primitive.get("indices")
+            triangles += (_count(accessors, indices) if indices is not None else count) // 3
+    return {"points": points, "triangles": triangles, "cells": 0, "corners": 0, "attributes": attributes}
+
+
+def held_to_bounds(counts, planes, solid) -> int:
+    """Raise 'draw_bound.Over' if a cut over 'counts' would make more than a drawing makes or hold more than it may.
+
+    Asked before anything is cut, from the counts the header says
+    ('cut_counts'): a cut past the bounds is said at once rather than after
+    it has held the memory and taken the time. Answers what holding it is
+    reckoned at.
+    """
+    if solid:
+        held = (
+            counts["points"] * (CUT_POINT_BYTES + planes * CUT_PLANE_POINT_BYTES)
+            + counts["corners"] * CUT_CORNER_BYTES
+            + counts["triangles"] * CUT_TRIANGLE_BYTES
+        )
+    else:
+        held = counts["attributes"] * CUT_POINT_BYTES + counts["triangles"] * CUT_TRIANGLE_BYTES
+    draw_bound.triangles(counts["triangles"], "cutting this result")
+    draw_bound.memory(held, "cutting this result")
+    return held
+
+
+def cut(data, section, extension="glb", told=None):
     """A result cut to 'section': its bytes - an STL, or a '.glb' for any glTF - and whether the cut is solid.
 
     'section' is a normalized section ('partcad.shape_section.normalize'), in
@@ -510,16 +618,43 @@ def cut(data, section, extension="glb"):
     and a volume that turns out not to be one this reads - is cut hollow
     ('cut_shell'), which is all a surface has to show.
 
+    What it cuts is held to the bounds a drawing is held to before any of it
+    is read ('held_to_bounds'), and 'told', where given, is told what that is
+    - '(counts)' of 'cut_counts' - before the cut starts: what a long cut says
+    of itself (review R3 of the N re-check).
+
     Raises:
         CutError: the model is not one this reads, or nothing of it lies inside
             the section.
+        draw_bound.Over: what it cuts is past a bound, said naming its setting.
     """
     kind = (extension or "").lower()
+    planes = len(planes_of(section))
+    state = {"told": False}
+
+    def held(solid):
+        if not planes:
+            return
+        counts = cut_counts(data, kind, solid)
+        held_to_bounds(counts, planes, solid)
+        if told is not None and not state["told"]:
+            state["told"] = True
+            told(counts)
+
     if kind == "glb" and has_volume(data):
         try:
-            return cut_solid(data, section), True
-        except _NotAVolume:
-            pass
+            held(True)
+            readable = True
+        except CutError:
+            # A volume whose header 'cut_counts' cannot read is no volume this
+            # cuts: the surface beside it is cut, as '_Result' would have had it.
+            readable = False
+        if readable:
+            try:
+                return cut_solid(data, section), True
+            except _NotAVolume:
+                pass
+    held(False)
     return cut_shell(data, section, kind), False
 
 
