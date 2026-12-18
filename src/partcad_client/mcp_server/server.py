@@ -1463,11 +1463,18 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         all: Annotated[  # noqa: A002 -- the flag's own name, '--all'
             bool, Field(description="Every tracked dependency of every package of the workspace ('--all').")
         ] = False,
+        recursive: Annotated[
+            bool,
+            Field(
+                description="Fetch everything the dependencies import again too, and what that imports ('-r'); with "
+                "'all', every package of the tree, which for a workspace importing //pub is the whole public index."
+            ),
+        ] = False,
     ) -> CallToolResult:
         """Move tracked dependencies to the newest commit of their branches: `pc ops deps update`. Ask the user first.
 
         Each git dependency with 'track:' gets its 'revision:' rewritten to the commit its branch is at now, and
-        every import is fetched again.
+        the dependencies are fetched again -- they alone, unless 'recursive'.
         """
         if all and (package or names):
             # The workspace, or one package: an 'all' beside a narrower scope
@@ -1476,6 +1483,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         request = {"all": True} if all else {"package": package or "."}
         if names:
             request["names"] = list(names)
+        if recursive:
+            request["recursive"] = True
         return await run(ctx, "ops.deps.update", request)
 
     @server.tool(title="What uses an object or a package", annotations=_READS)

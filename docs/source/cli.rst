@@ -498,7 +498,8 @@ Package commands
 
 ``pc update``
   The old name of ``pc ops deps update --all``: every tracked dependency of the workspace moved to the newest
-  commit of its branch, then every import fetched again. Kept so that it goes on working.
+  commit of its branch, then the workspace's dependencies fetched again -- and with ``-r`` everything below them
+  too, as ``pc update`` always did. Kept so that it goes on working.
 
 ``pc lint``
   Run linting checks on the files within packages. Name the package as ``-P <package>...`` to check the
@@ -1733,16 +1734,23 @@ Object commands
 
 ``pc ops deps update``
   Move each ``git`` dependency that has ``track: <branch>`` to the newest commit of that branch, by rewriting its
-  ``revision:`` in ``partcad.yaml``, then fetch every imported package again::
+  ``revision:`` in ``partcad.yaml``, then fetch the dependencies again::
 
-    pc ops deps update [NAME...] [-P PACKAGE] [--all]
+    pc ops deps update [NAME...] [-P PACKAGE] [--all] [-r]
 
   Of the package ``-P`` selects -- only the dependencies named, when any are -- or, with ``--all``, of every
   package of the workspace. It is the one command that moves a dependency: loading a package never does (see
   :ref:`pinning-dependencies`). Only the packages of this workspace are edited -- the root and the ``local``
   packages under it -- never one that was imported. A dependency that tracks nothing but names a branch, or no
-  revision at all, is fetched to that branch's newest commit, with nothing written down. ``pc update`` is its old
-  name, for ``--all``, and still works. To upgrade the PartCAD installation itself, use ``pc upgrade``.
+  revision at all, is fetched to that branch's newest commit, with nothing written down.
+
+  What is fetched again is those dependencies -- the first level -- and nothing below them: what they import in
+  turn stays as it was downloaded, and loads when something asks for it, at the revisions they pin. ``-r``
+  (``--recursive``) fetches everything below them again as well, and what that imports, all the way down; with
+  ``--all`` that is every package of the tree, which for a workspace importing ``//pub`` is the whole public
+  index. The remotes are asked about their branches all at once, and the dependencies fetched side by side.
+  ``pc update`` is its old name, for ``--all``, and still works. To upgrade the PartCAD installation itself, use
+  ``pc upgrade``.
 
 ``pc ops used-by``
   List what uses the subject -- the Used By tab::

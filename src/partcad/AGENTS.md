@@ -2458,8 +2458,14 @@ at all).
   fixture in `test_git_track.py` emulates both rules on Linux; what is a copy is decided by the
   `.partcad.git.cloned` marker, never by the directory existing. `pc update`
   (`actions/package/update.py`) is what moves a pin: it asks each tracked branch's remote where it is
-  (`tracked_commit()`, an `ls-remote` — nothing downloaded), writes the commit into `revision:`, then reloads
-  every package (`Context.reload_all_packages()`) and fetches them all under `refresh_imports`. It edits only
+  (`tracked_commit()`, an `ls-remote` — nothing downloaded; every remote at once, on `run_detached`, and each
+  branch once), writes the commit into `revision:`, then drops every package (`Context.reload_all_packages()`)
+  and fetches the workspace's own imports again under `refresh_imports` (`Context.import_dependencies`, side by
+  side on the traversal's pool). Only that first level, unless `-r`: with it, everything below them is walked
+  and fetched again too, which is what `pc update` always did, and the whole public index for a workspace
+  importing `//pub`. Neither asks a package for its objects — `get_all_packages()` would, and a plugin's
+  catalogue under a refresh is listed again rather than read from the cache, which across `//pub` is millions of
+  parts listed to be counted. It edits only
   the workspace — the root and what is reached from it through `local` dependencies and subfolders — never a
   package that was imported. The edit is one line of text (`dependency_pin.py`), not a YAML round trip, because
   `partcad.yaml` is a Jinja2 template a person wrote; where one line is not unambiguous it refuses and says what

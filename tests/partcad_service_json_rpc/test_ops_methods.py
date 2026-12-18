@@ -356,6 +356,7 @@ def test_what_cannot_be_measured_or_tested_says_why_rather_than_failing():
         (ops.deps_add, {"name": "std", "location": "lib", "relPath": []}, "relPath is a directory, given as a string"),
         (ops.deps_add, {"name": "std", "location": "lib", "relPath": {}}, "relPath is a directory, given as a string"),
         (ops.deps_update, {"names": "std"}, "'names' is a list of dependency names"),
+        (ops.deps_update, {"recursive": "yes"}, "'recursive' is true or false"),
     ],
 )
 def test_a_parameter_that_cannot_be_what_it_names_is_refused_in_words_that_say_so(session, operation, params, said):
@@ -409,11 +410,28 @@ def test_a_dependency_the_package_did_not_take_or_give_up_is_refused(session, mo
 
 def test_an_update_that_failed_says_how_many_did(session, monkeypatch):
     stats = {"pinned": 1, "current": 0, "failed": 2}
-    monkeypatch.setattr(session.partcad.actions.package, "update", lambda ctx, package=None, names=None: dict(stats))
+    monkeypatch.setattr(
+        session.partcad.actions.package, "update", lambda ctx, package=None, names=None, recursive=False: dict(stats)
+    )
 
     answer = ops.deps_update(session, {"package": "//", "names": ["near"]})
 
     assert answer == {**stats, "package": "//"}
+
+
+@pytest.mark.parametrize("params, recursive", [({}, False), ({"recursive": True}, True), ({"all": True}, False)])
+def test_an_update_fetches_below_the_dependencies_only_when_asked_to(session, monkeypatch, params, recursive):
+    asked = []
+    monkeypatch.setattr(
+        session.partcad.actions.package,
+        "update",
+        lambda ctx, package=None, names=None, recursive=False: asked.append(recursive)
+        or {"pinned": 0, "current": 0, "failed": 0},
+    )
+
+    ops.deps_update(session, {"package": "//", **params})
+
+    assert asked == [recursive]
 
 
 def test_the_summary_of_an_object_counts_its_own_revisions_dependencies_and_users(session):
