@@ -1703,7 +1703,11 @@ def handle_tail(file, offset=0, live=None, frames=False):
     Read through no link, at most TAIL_MAX bytes, and left where it is: it
     comes back whole with the command's answer, as every output file does. A
     file the command has not written yet holds nothing. Answers
-    ``{"data": bytes, "size": n}``, base64 in the JSON dialect.
+    ``{"data": bytes, "size": n, "file": "<device>:<inode>"}``, base64 in the
+    JSON dialect, and ``file`` null where there is none yet: which file was
+    read, since one written as a stream is put in place of by the same file
+    closed (``matroska_finish``), and what that one holds past where the stream
+    ended is no more of the stream - a reader stops reading it as growth there.
     """
     if not isinstance(file, str) or not file:
         raise ExecuteError(-32602, "file must be a name the running command declared for tail")
@@ -1713,7 +1717,7 @@ def handle_tail(file, offset=0, live=None, frames=False):
     if found is None:
         raise ExecuteError(-32602, "No command running here writes %s" % file)
     top, parts = found
-    data, size = b"", 0
+    data, size, ident = b"", 0, None
     handle = None
     try:
         try:
@@ -1736,14 +1740,15 @@ def handle_tail(file, offset=0, live=None, frames=False):
         if not stat.S_ISREG(status.st_mode):
             os.close(handle)
             raise ExecuteError(-32602, "%s is not a regular file" % file)
+        ident = "%d:%d" % (status.st_dev, status.st_ino)
         with os.fdopen(handle, "rb") as f:
             size = status.st_size
             if offset < size:
                 f.seek(offset)
                 data = f.read(min(TAIL_MAX, size - offset))
     if frames:
-        return {"data": data, "size": size}
-    return {"data": base64.b64encode(data).decode("ascii"), "size": size}
+        return {"data": data, "size": size, "file": ident}
+    return {"data": base64.b64encode(data).decode("ascii"), "size": size, "file": ident}
 
 
 def handle_stop(live):

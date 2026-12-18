@@ -7403,7 +7403,7 @@ class _NoSuchRender(JsonRpcError):
 _RECORD_RENDER_ONLY = frozenset(
     {"view", "viewport_origin", "viewport_up", "turn", "section", "style", "background", "size", "quality"}
     | {"reproducible", "credit", "legend", "field", "range", "deformation", "step", "fps", "duration", "speed"}
-    | {"preset", "from", "to", "live", "close_on_cancel", "either"}
+    | {"preset", "from", "to", "codec", "live", "close_on_cancel", "either"}
 )
 
 
@@ -11091,7 +11091,7 @@ _MODEL_EXTENSIONS = frozenset({"glb", "gltf", "usd", "usda", "usdc", "usdz", "ob
 _PICTURE_EXTENSIONS = frozenset({"png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"})
 _DRAWING_EXTENSIONS = frozenset({"svg", "dxf", "pdf"})
 # The fields only a video reads.
-_VIDEO_FIELDS = frozenset({"fps", "duration", "speed", "preset"})
+_VIDEO_FIELDS = frozenset({"fps", "duration", "speed", "preset", "codec"})
 
 
 def _type_kind(pc, entry) -> str:
@@ -12007,7 +12007,9 @@ def _section(params):
 # configuration says, and handed to every file type the run renders: what one
 # means is the file type's to say - 'style', 'size' and 'background' are a PNG's
 # and a JPEG's as much as a video's, and 'quality' is a JPEG's quality too.
-VIDEO_OPTIONS = ("style", "size", "background", "fps", "duration", "speed", "append", "preset", "quality")
+# 'codec' is what an editor's player plays asked of a video type that carries more than one (review E1 of the N
+# re-check: the Digital Thread asks its WebM in VP8, which VS Code's webview plays, and VP9 it does not).
+VIDEO_OPTIONS = ("style", "size", "background", "fps", "duration", "speed", "append", "preset", "quality", "codec")
 
 
 def _video(params):

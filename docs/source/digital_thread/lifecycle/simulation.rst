@@ -154,9 +154,14 @@ which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
 - **Video** plays the run's video in a player with the usual controls -- play and
   pause, replay, a step back and forward, a position to drag, the speed, and full
   screen, which takes the editor into Zen Mode while it lasts. Until it is
-  played, its still is the run's two pictures. An editor whose player cannot
-  play the video's codec says so over the still, naming the codec and the ones
-  it plays; **Save** writes the video to play elsewhere.
+  played, its still is the run's two pictures. Every video the tab plays is asked
+  of PartCAD in VP8 WebM, the one an editor's player plays -- VS Code's plays no
+  H.264 and, in some builds, no VP9 -- so a plugin's own recording is never played
+  as it came: it is drawn again in VP8 from what the run left (``pc qual sim
+  render -t webm --codec vp8``), saying so over the still until it is. An editor
+  whose player cannot play even that says so over the still, naming the codec
+  and the ones it plays; **Save** writes the video, in its type's own codec, to
+  play elsewhere.
 - **Pictures** are those two side by side: before anything moved on the left,
   when the run was over on the right, with an arrow between them, each zoomed
   with the wheel about the pointer and moved by dragging (a double-click puts it
@@ -176,7 +181,8 @@ which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
 A run whose plugin hands over its poses is also **watched as it happens**: while
 it runs, the page says how far it has got -- its time, of the length its plugin
 said the run lasts where it said one, and its frame -- and plays the video PartCAD draws of it as
-each frame lands (``pc qual sim render -t webm`` asked live). Once it is over the
+each frame lands (``pc qual sim render -t webm --codec vp8`` asked live), fed to
+its player piece by piece as each lands. Once it is over the
 verdict is asked for alone and is there at once, and the video is the one just
 watched, written again as a file that says how long it is, so that its player
 shows its length and moves to any moment of it; the two pictures are drawn when **Pictures** is chosen, each saying it
@@ -1009,9 +1015,11 @@ runs ``pc qual test`` and has no use for one: drawing the frames is most of what
 short run of a small scene costs.
 
 The plugin is handed this in the request as ``video`` -- the format (WebM, with
-VP9 in it: the one pairing every browser plays, including the webview the IDE
-draws in, which plays no H.264), the name of the file, the frame rate, the size
-and the viewpoint -- and says whether it recorded it in its result:
+VP9 in it, which every browser plays; the webview the IDE draws in plays no
+H.264, and in some builds no VP9, which is why the Simulation tab asks for the
+run's video drawn again in VP8 rather than playing this one), the name of the
+file, the frame rate, the size and the viewpoint -- and says whether it
+recorded it in its result:
 
 .. code-block:: python
 

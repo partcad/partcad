@@ -13,6 +13,7 @@ of it, through the real service, is in 'test_fed_renders'.
 """
 
 import asyncio
+import os
 import types
 
 import pytest
@@ -181,6 +182,70 @@ def test_a_video_that_never_grew_there_is_handed_on_whole_once_it_is_back(tmp_pa
         (0, pc_feed.MAX_VIDEO_CHUNK),
         (pc_feed.MAX_VIDEO_CHUNK, 1),
     ]
+
+
+def test_what_a_closed_file_holds_past_the_stream_is_handed_on_only_after_what_it_went_back_over(tmp_path):
+    """Review E1 of the N re-check: the stream is put in place of by the same file closed, which holds its cue points
+    past where the stream ended. Read as growth, they reached a client before anything said the file was being written
+    again, and the editor's player, appending what came as a stream, found them inside a cluster and stopped. Only the
+    file first found grows; the closed one is handed on once it is closed: what it went back over first, then the rest.
+    """
+    path = tmp_path / "run.webm"
+    pieces = []
+
+    async def go():
+        done = asyncio.Event()
+        tail = asyncio.ensure_future(
+            run_render._tail(str(path), run_render._Pieces(lambda o, d: pieces.append((o, d))), done)
+        )
+        path.write_bytes(b"0123456789")
+        while sum(len(data) for _offset, data in pieces) < 10:
+            await asyncio.sleep(0.01)
+        # Closed: another file in its place, the header written again and the cue points after the stream's end.
+        closed = tmp_path / ".run.webm.partial"
+        closed.write_bytes(b"XX23456789cues")
+        os.replace(closed, path)
+        await asyncio.sleep(3 * run_render.VIDEO_POLL_SECONDS)
+        assert sum(len(data) for _offset, data in pieces) == 10, pieces
+        done.set()
+        return await asyncio.wait_for(tail, 10)
+
+    assert _run(go()) == 14
+    assert pieces == [(0, b"0123456789"), (0, b"XX23456789"), (10, b"cues")]
+
+
+def test_a_container_saying_another_file_is_read_no_further_as_the_stream(tmp_path):
+    """The same, of a video read out of a sandbox that is sent its files: its service says which file it read."""
+    sandbox = _Sandbox()
+    path = tmp_path / "run.webm"
+    pieces = []
+    files = ["1:10"]
+
+    async def tail_async(file, offset):
+        sandbox.tails.append((file, offset))
+        return bytes(sandbox.video[offset : offset + 4]), len(sandbox.video), files[-1]
+
+    sandbox.tail_async = tail_async
+
+    async def go():
+        done = asyncio.Event()
+        tail = asyncio.ensure_future(
+            run_render._tail_remote(sandbox, str(path), run_render._Pieces(lambda o, d: pieces.append((o, d))), done)
+        )
+        sandbox.video += b"01234567"
+        while sum(len(data) for _offset, data in pieces) < 8:
+            await asyncio.sleep(0.01)
+        # Closed in there: another file, longer, in its place.
+        sandbox.video[:] = b"XX234567cues"
+        files.append("1:11")
+        await asyncio.sleep(3 * run_render.VIDEO_POLL_SECONDS)
+        assert sum(len(data) for _offset, data in pieces) == 8, pieces
+        path.write_bytes(bytes(sandbox.video))
+        done.set()
+        return await asyncio.wait_for(tail, 10)
+
+    assert _run(go()) == 12
+    assert pieces == [(0, b"0123"), (4, b"4567"), (0, b"XX23"), (8, b"cues")]
 
 
 class _Runtime(runtime_python_remote.RemotePythonRuntime):

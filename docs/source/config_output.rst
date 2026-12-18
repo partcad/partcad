@@ -1789,6 +1789,13 @@ Type      What it is                              Container
 ``ogv``   Theora, Vorbis or Opus sound            Ogg
 ========  ======================================  ==========================
 
+``codec`` (``--codec``) picks among the codecs a container carries -- ``vp8`` in a
+``webm``, ``h265`` in an ``mp4`` -- and a type asked one its container does not
+carry is refused, naming those it does. Unset, a type writes the first it lists,
+which is what a file saved to be played elsewhere is written in; the Digital
+Thread asks ``vp8`` of every WebM it plays, a run's and an analysis's included,
+because its player plays VP8 and, in some builds, no VP9.
+
 None of them is written by a bare ``pc design render``, which writes what a package
 declares; a package declares one, or a command names it:
 

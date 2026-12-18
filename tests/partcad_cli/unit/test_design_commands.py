@@ -391,7 +391,8 @@ def test_the_old_names_have_every_option_they_had_spelled_typed_and_defaulted_as
 def test_the_old_names_keep_every_option_they_had_and_take_no_new_one_but_no_credit():
     """'pc render --section' is refused as it always was: the shims are what they were, and 'pc render --no-credit' is."""
     assert _options(_command("export")) == _options(_command("design", "export"))
-    assert _options(_command("design", "render")) - _options(_command("render")) == {"compound", "section"}
+    # And '--codec' (review E1 of the N re-check), new since the old name, so on the new one alone.
+    assert _options(_command("design", "render")) - _options(_command("render")) == {"codec", "compound", "section"}
     assert _options(_command("render")) <= _options(_command("design", "render"))
 
 

@@ -1475,7 +1475,8 @@ suite("The Digital Thread host, asked to draw an analysis's run again", () => {
                 credit: false,
             },
         );
-        // Nothing said, nothing sent: the type's own defaults, and the scenario's solver and remesh.
+        // Nothing said, nothing sent: the type's own defaults, and the scenario's solver and remesh - but for the
+        // codec of a video, which is the one this editor plays (review E1 of the N re-check).
         assert.deepStrictEqual(
             caeDrawRequest({
                 pkg: '//pkg',
@@ -1491,6 +1492,7 @@ suite("The Digital Thread host, asked to draw an analysis's run again", () => {
                 scenario: 'loaded',
                 format: 'webm',
                 credit: false,
+                codec: 'vp8',
             },
         );
     });
@@ -1670,6 +1672,12 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
                 'partcad.outputFormats',
                 undefined,
             ),
+            // A watch of the run and its video asked for this editor take nothing back of each other (review E1).
+            inFlightKey(
+                { tab: 'simulation', scenario: 'a', draw: { format: 'webm', live: true } },
+                'partcad.simulateDraw',
+                undefined,
+            ),
         ];
         assert.strictEqual(new Set(keys).size, keys.length, keys.join('\n'));
         // A run is kept under none: nothing takes it back but the panel moving on.
@@ -1683,6 +1691,17 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
             inFlightKey({ tab: 'fea', scenario: 'a', draw: draw('glb') }, 'partcad.caeDraw', undefined),
             keys[5],
         );
+    });
+
+    test('every video the tab plays is asked in a codec this editor plays, and nothing else asks one (review E1)', () => {
+        const run = { pkg: '//pkg', name: 'unstable', scenario: 'falls' };
+        assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'webm', live: true } }).codec, 'vp8');
+        assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'webm' } }).codec, 'vp8');
+        assert.ok(!('codec' in simulateDrawRequest({ ...run, draw: { format: 'png', at: 'after' } })));
+        assert.ok(!('codec' in simulateDrawRequest({ ...run, draw: { format: 'glb' } })));
+        const result = { pkg: '//pkg', name: 'bracket', analysis: 'fea', scenario: 'loaded' };
+        assert.strictEqual(caeDrawRequest({ ...result, draw: { format: 'webm' } }).codec, 'vp8');
+        assert.ok(!('codec' in caeDrawRequest({ ...result, draw: { format: 'glb' } })));
     });
 
     test('a watch says it is to be stopped at once if taken back, and nothing else does (review D2)', () => {

@@ -511,11 +511,13 @@ def deliver(directory: str, files: dict, live: Optional[str], timeout: Optional[
 
 
 def tail(file: str, offset: int, live: Optional[str], timeout: Optional[float] = 30.0):
-    """What the file ``file`` the command running under ``live`` declared holds from ``offset`` on: '(bytes, size)', or None.
+    """What the file ``file`` the command running under ``live`` declared holds from ``offset`` on, or None.
 
-    Asked of the container running it (its service's `tail`); None where no
-    command running here has that id or the container does not answer: the
-    file then comes back whole with the command's answer.
+    '(bytes, size, file)', ``file`` which file that is ('handle_tail'; None
+    from a container whose service does not say). Asked of the container
+    running it (its service's `tail`); None where no command running here has
+    that id or the container does not answer: the file then comes back whole
+    with the command's answer.
     """
     lease = _lease_for(live)
     if lease is None:
@@ -525,7 +527,12 @@ def tail(file: str, offset: int, live: Optional[str], timeout: Optional[float] =
         return None
     result = answer.get("result") or {}
     data = framing.as_bytes(result.get("data")) or b""
-    return data, int(result.get("size") or 0)
+    return data, int(result.get("size") or 0), _file_ident(result.get("file"))
+
+
+def _file_ident(value) -> Optional[str]:
+    """Which file a `tail` answer says it read ('<device>:<inode>'), or None where it says none."""
+    return value if isinstance(value, str) and value else None
 
 
 def stop(live: Optional[str], timeout: Optional[float] = 10.0) -> bool:

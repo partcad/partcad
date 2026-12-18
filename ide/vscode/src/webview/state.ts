@@ -4,7 +4,7 @@
 // Licensed under Apache License, Version 2.0.
 //
 // What `pc ide state` learns from the panel: a picture of the sub-tab on screen,
-// and the value of every control in a pane.
+// the value of every control in a pane, and what every video in it says of itself.
 //
 // The picture is taken of the DOM, because most of the panel is DOM: a bill of
 // materials is a table, Build vs Buy is switches, a 2D render is an <img>. The
@@ -16,6 +16,8 @@
 // clones blank, so each is replaced by an <img> of what it shows; and a form
 // control's value is a property, not an attribute, so it is written as one.
 //
+
+import { WEBM_PLAYABLE } from './videoCodec';
 
 /** A canvas's picture as a data URL, or undefined for one this should leave out. */
 export type CanvasCapture = (canvas: HTMLCanvasElement) => string | undefined;
@@ -156,6 +158,61 @@ export function controlValues(pane: HTMLElement): Record<string, string | boolea
         values[key] = value;
     }
     return values;
+}
+
+/** What a video in a pane says of itself, for `pc ide state` ('videoStates'). */
+export interface VideoState {
+    /** Which video it is: its class, as the pane names it ('simulation-watch-video' a run being watched). */
+    video: string;
+    /** Whether it is on screen: shown, in a pane that is. */
+    shown: boolean;
+    /** How far it has loaded, as 'HTMLMediaElement.readyState' says: 1 once it says how long it is. */
+    readyState: number;
+    /** How long it says it is, in seconds; null while it says nothing, or while it is a stream still growing. */
+    duration: number | null;
+    /** Whether it is a stream whose end has not come: a run being watched, as it grows. */
+    live: boolean;
+    currentTime: number;
+    /** How far into it can be sought, and how far of it is loaded, in seconds. */
+    seekable: number;
+    buffered: number;
+    /** What it is fed from - 'mse' (Media Source Extensions) or 'blob' - and in what codec, as its header says. */
+    source: string | null;
+    codec: string | null;
+    /** Why it failed, as the video says ('3 PIPELINE_ERROR_DECODE'); null for none. */
+    error: string | null;
+    /** The WebM codecs this editor's Media Source Extensions take, by name ('VP8'): what it can play at all. */
+    plays: string[];
+    /** Why Media Source Extensions were given up for a 'blob:' URL; null where they were not. */
+    refused: string | null;
+}
+
+/**
+ * Every video in a pane, as it says of itself (review E1 of the N re-check):
+ * that it loaded and how long it is, not only that it was asked for - which no
+ * control and no picture of it says.
+ */
+export function videoStates(pane: HTMLElement): VideoState[] {
+    const end = (ranges: TimeRanges) => (ranges.length > 0 ? ranges.end(ranges.length - 1) : 0);
+    const plays =
+        typeof MediaSource === 'undefined'
+            ? []
+            : WEBM_PLAYABLE.filter(([type]) => MediaSource.isTypeSupported(type)).map(([, name]) => name);
+    return Array.from(pane.querySelectorAll('video')).map((video) => ({
+        video: video.className,
+        shown: !video.hidden && video.offsetParent !== null,
+        readyState: video.readyState,
+        duration: Number.isFinite(video.duration) ? video.duration : null,
+        live: video.duration === Infinity,
+        currentTime: video.currentTime,
+        seekable: end(video.seekable),
+        buffered: end(video.buffered),
+        source: video.dataset.source ?? null,
+        codec: video.dataset.codec || null,
+        error: video.error ? `${video.error.code} ${video.error.message}`.trim() : null,
+        plays,
+        refused: video.dataset.refused ?? null,
+    }));
 }
 
 function controlName(field: HTMLElement): string | undefined {

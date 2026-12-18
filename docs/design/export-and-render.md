@@ -594,7 +594,14 @@ reason `timeouts` and `staging` are there.
   cluster's size, the header and the index once the file is closed), so once the renderer is over every piece sent
   that the closed file no longer holds is sent again at its offset (`run_render._Pieces.settle`), the rest is read
   to the end, and `feed_end` comes after all of it: when it arrives, what grew on the client is the renderer's file
-  byte for byte, cut to `video_size` - whether the run finished, failed, or was stopped halfway. While it grows, a
+  byte for byte, cut to `video_size` - whether the run finished, failed, or was stopped halfway. **Only the file first
+  found grows** (review E1 of the N re-check): the stream is put in place of by the same file closed
+  (`matroska_finish`, which writes another file and renames it over), and that one holds its cue points past where
+  the stream ended. Reread by path as it grew, they reached a client as growth before any piece said the file was
+  being written again, and the editor's player, appending what came as a stream, found cue points inside a cluster of
+  unknown size and stopped. So `_tail` reads growth only from the file - device and inode - it first found, `tail`
+  says which file it read (`file`) for `_tail_remote` to do the same, and what the closed file holds past the stream
+  comes after what it went back over. A service that does not say is read as before. While it grows, a
   Matroska or WebM cluster is closed once it holds `video_encode.LIVE_CLUSTER_MS` of video (half a second: the frame
   that would take it past that starts the next one, so at 25 frames a second a cluster is 13 frames, 520 ms; FFmpeg
   writes a cluster only once it is closed, five seconds by default), and the file is written as a stream - a header
@@ -1603,6 +1610,14 @@ As built:
   is watched as it happens where its types list the animated glTF and the video (the feed events, `live: true`); the
   time slider, let go, asks for the frame at `--at`; the pictures pan and zoom; and a run with a poses feed plays in
   the 3D view, orbited while it plays.
+- **Every video a tab plays is asked in VP8** (review E1 of the N re-check): `codec`, a field of every video type (the
+  `video` group; `--codec`), is `vp8` in every `webm` the Digital Thread asks for - the watch, a plugin's recording,
+  an analysis's Play. A VS Code webview plays a WebM only through Media Source Extensions, and the one these tests run
+  in takes VP8 and no VP9 there, so a plugin's VP9 recording is drawn again in VP8 rather than played as it came, and
+  the watched video is appended to a source buffer piece by piece as it lands (`videoFeed.LiveVideo`; a `blob:` URL of
+  what had arrived, which is what it was, never played). What is saved is in its type's own codec. `pc ide state`
+  reports what each video says of itself (`videos`: loaded, its length, what it is fed from, why it failed), which is
+  how a watched run is tested to load in the real editor (`ide/vscode/src/test/suite/viewerVideoPlays.test.ts`).
 - **Analysis**: beside a 3D result, the legend of 5.1 as the daemon composed it (`cae.analyze` answers `legend`, `bar`
   and `choices` for the result it hands over, from its file, once: N1 stands), the conditions drawn where `boundary`
   says they land and the findings pinned where they say (`at`), numbered as listed; Field, Step, Range and Deformation

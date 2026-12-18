@@ -1051,8 +1051,9 @@ def test_a_running_command_is_sent_files_and_read_from_as_it_grows(http, tmp_pat
     assert delivered["result"] == {"written": ["frame-1.json", "frame-2.json"]}
     grown = _until(url, tail(4), lambda result: result["size"] >= 10)
     assert unb64(grown["data"]) == b"onetwo"
-    # Past what it holds: nothing, and how large it is.
-    assert _call(url, tail(100)).json()["result"] == {"data": "", "size": 10}
+    # Past what it holds: nothing, and how large it is - and still the file it was as it grew (review E1).
+    assert _call(url, tail(100)).json()["result"] == {"data": "", "size": 10, "file": first["file"]}
+    assert first["file"] and grown["file"] == first["file"]
 
     _call(
         url,
@@ -1188,16 +1189,60 @@ def growing(declared, tmp_path):
     return out, video
 
 
+def _file_ident(path) -> str:
+    status = os.stat(path)
+    return "%d:%d" % (status.st_dev, status.st_ino)
+
+
 def test_tail_reads_from_an_offset_no_more_than_its_bound(growing, monkeypatch):
+    out, video = growing
+    named = _file_ident(out / "named.webm")
     monkeypatch.setattr(service, "TAIL_MAX", 4)
-    assert service.handle_tail("/callers/named.webm", 0, IDENT, frames=True) == {"data": b"0123", "size": 10}
-    assert service.handle_tail("/callers/named.webm", 8, IDENT, frames=True) == {"data": b"89", "size": 10}
-    assert service.handle_tail("/callers/named.webm", 10, IDENT, frames=True) == {"data": b"", "size": 10}
-    assert service.handle_tail("/callers/named.webm", 2, IDENT) == {"data": b64(b"2345"), "size": 10}
+    assert service.handle_tail("/callers/named.webm", 0, IDENT, frames=True) == {
+        "data": b"0123",
+        "size": 10,
+        "file": named,
+    }
+    assert service.handle_tail("/callers/named.webm", 8, IDENT, frames=True) == {
+        "data": b"89",
+        "size": 10,
+        "file": named,
+    }
+    assert service.handle_tail("/callers/named.webm", 10, IDENT, frames=True) == {
+        "data": b"",
+        "size": 10,
+        "file": named,
+    }
+    assert service.handle_tail("/callers/named.webm", 2, IDENT) == {"data": b64(b"2345"), "size": 10, "file": named}
     # In an output directory, by the name the caller gave it there.
-    assert service.handle_tail("/callers/video/run.webm", 3, IDENT, frames=True) == {"data": b"def", "size": 6}
-    # Not written yet: nothing, yet.
-    assert service.handle_tail("/callers/video/later.webm", 0, IDENT, frames=True) == {"data": b"", "size": 0}
+    assert service.handle_tail("/callers/video/run.webm", 3, IDENT, frames=True) == {
+        "data": b"def",
+        "size": 6,
+        "file": _file_ident(video / "run.webm"),
+    }
+    # Not written yet: nothing, yet, and no file.
+    assert service.handle_tail("/callers/video/later.webm", 0, IDENT, frames=True) == {
+        "data": b"",
+        "size": 0,
+        "file": None,
+    }
+
+
+def test_tail_says_which_file_it_read_so_one_put_in_place_of_it_is_told_apart(growing):
+    """Review E1 of the N re-check: a video written as a stream is put in place of by the same file closed, and what
+    that one holds past where the stream ended - its cue points - is no more of the stream. Which file was read is what
+    tells a reader so: the stream's growth is the same file, the closed one another."""
+    _out, video = growing
+    before = service.handle_tail("/callers/video/run.webm", 0, IDENT, frames=True)
+    with open(video / "run.webm", "ab") as f:
+        f.write(b"gh")
+    grown = service.handle_tail("/callers/video/run.webm", 6, IDENT, frames=True)
+    assert grown["data"] == b"gh" and grown["file"] == before["file"]
+    closed = video / ".run.webm.partial"
+    closed.write_bytes(b"ABCDEFGHcues")
+    os.replace(closed, video / "run.webm")
+    after = service.handle_tail("/callers/video/run.webm", 8, IDENT, frames=True)
+    assert after["data"] == b"cues" and after["file"] != before["file"]
 
 
 @pytest.mark.parametrize(

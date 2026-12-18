@@ -69,6 +69,22 @@ class OptionError(ValueError):
     """The picture or the video cannot be made as the request asks."""
 
 
+def video_codec(container, request):
+    """The video codec 'request' asks for ('codec'), held to what 'container' carries; None for the container's own.
+
+    What an editor's player plays is asked for by it - VS Code's webview plays
+    VP8 WebM and not VP9 (review E1 of the N re-check); a file saved keeps its
+    type's own default.
+    """
+    asked = request.get("codec")
+    if asked is None:
+        return None
+    try:
+        return video_encode.codec_for(container, asked, "video")
+    except ValueError as e:
+        raise OptionError(str(e)) from None
+
+
 def process(path, request):
     try:
         return _process(path, request)
@@ -497,6 +513,7 @@ def _video(path, request):
         fps,
         preset=request.get("preset") or video_encode.DEFAULT_PRESET,
         quality=video_encode.quality_of(request.get("quality")),
+        video_codec=video_codec(container, request),
     )
     try:
         _before, written = pipeline.run(frames())
@@ -770,6 +787,7 @@ def _drawn_video(path, request):
         rate,
         preset=request.get("preset") or video_encode.DEFAULT_PRESET,
         quality=video_encode.quality_of(request.get("quality")),
+        video_codec=video_codec(container, request),
         live=live,
     )
     try:

@@ -180,8 +180,12 @@ class Handler(BaseHTTPRequestHandler):
                 if found is None:
                     self._not_running(request_id, "No command running here writes %s" % params.get("file"), frames)
                     return
-                data, size = found
-                result = {"data": data if frames else base64.b64encode(data).decode("ascii"), "size": size}
+                data, size, ident = found
+                result = {
+                    "data": data if frames else base64.b64encode(data).decode("ascii"),
+                    "size": size,
+                    "file": ident,
+                }
             else:
                 raise ValueError(
                     "Unknown method: %r. This service serves 'execute', 'missing', 'collect', 'deliver', 'tail' "

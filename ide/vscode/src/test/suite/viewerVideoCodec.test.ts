@@ -11,7 +11,7 @@
 
 import * as assert from 'assert';
 
-import { unplayableText, webmCodec } from '../../webview/videoCodec';
+import { SHORT_VIDEO_SECONDS, shortTimeText, unplayableText, webmCodec } from '../../webview/videoCodec';
 
 /** A WebM header naming 'codec' as its video track's CodecID, among bytes that are no text. */
 function header(codec: string): Uint8Array {
@@ -44,5 +44,16 @@ suite('The Simulation tab: a video the editor cannot play (review D12)', () => {
         );
         assert.match(unplayableText(undefined, []), /cannot play this video: its player plays no WebM\./);
         assert.match(unplayableText('AV1', ['VP9', 'VP8']), /plays VP9 and VP8 WebM/);
+    });
+});
+
+suite('The Simulation tab: how long a short video is (review E1)', () => {
+    test('a video shorter than ten seconds says its time in tenths of one, not "0:00 / 0:00"', () => {
+        assert.strictEqual(SHORT_VIDEO_SECONDS, 10);
+        assert.strictEqual(shortTimeText(0, 0.6), '0.0 / 0.6 s');
+        assert.strictEqual(shortTimeText(0.34, 0.6), '0.3 / 0.6 s');
+        // Past its end - a last frame's time - it is at its end; nothing it does not know is a number.
+        assert.strictEqual(shortTimeText(0.7, 0.6), '0.6 / 0.6 s');
+        assert.strictEqual(shortTimeText(Number.NaN, 1.04), '0.0 / 1.0 s');
     });
 });

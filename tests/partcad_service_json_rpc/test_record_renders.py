@@ -44,6 +44,7 @@ import test_sim_check as sim_fixtures  # noqa: E402
 sys.path.pop(0)
 
 import handed_out  # noqa: E402 - a helper of these tests, on their path
+import webm_codec  # noqa: E402 - a helper of these tests, beside 'handed_out'
 
 from partcad_cli.click import exported  # noqa: E402
 
@@ -1209,6 +1210,21 @@ def test_a_section_is_refused_for_a_recording(simulated):
         _sim_render(session, format="png", section={"z": [0, 5]})
     assert "--section" in str(e.value)
     assert _runs(runs) == 0
+
+
+def test_a_recording_is_encoded_again_in_the_codec_asked_and_in_its_type_s_own_otherwise(simulated):
+    """Review E1 of the N re-check: the Digital Thread plays a plugin's recording by asking its run's 'webm' in VP8,
+    which the editor plays - never the plugin's file as it came (VP9 from MuJoCo). A WebM not asked a codec - what is
+    saved - is its type's own, VP9; one asked a codec the container does not carry is refused, naming those it does."""
+    session, runs = simulated
+    played = _sim_render(session, format="webm", codec="vp8")
+    saved = _sim_render(session, format="webm")
+    assert played["failed"] == [] and saved["failed"] == []
+    assert webm_codec.of(played["exports"][0]["files"][0]["content"]) == "vp8"
+    assert webm_codec.of(saved["exports"][0]["files"][0]["content"]) == "vp9"
+    refused = _sim_render(session, format="webm", codec="h264")
+    assert refused["failed"], refused
+    assert _runs(runs) == 1
 
 
 def test_a_run_is_drawn_again_and_never_simulated_again(simulated):

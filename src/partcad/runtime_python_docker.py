@@ -986,7 +986,7 @@ class _InProcessService:
                 )
                 if found is None:
                     return {"error": {"code": -32602, "message": "No command running writes %s" % params.get("file")}}
-                result = {"data": found[0], "size": found[1]}
+                result = {"data": found[0], "size": found[1], "file": found[2]}
             else:
                 result = remote_sandbox.execute(pool, environments, params, timeout=timeout, frames=True)
         except remote_sandbox.ContainerError as e:

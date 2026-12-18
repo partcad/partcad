@@ -77,7 +77,7 @@
 // own operation, asked for as data.
 //
 
-import { ObjectUrls } from './blobs';
+import { LiveVideo } from './videoFeed';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import {
@@ -146,6 +146,13 @@ export interface SimulationCallbacks {
      * 'showModel'.
      */
     onModel?: (scenario: string, plugin: string | undefined) => void;
+    /**
+     * Ask for a run's video in a codec this editor plays - 'pc qual sim render
+     * -t webm', VP8, from what the run left, never running it again (review E1
+     * of the N re-check: the editor's webview plays VP8 WebM, and a plugin's
+     * own recording is VP9). Absent, the run's recording is played as it came.
+     */
+    onVideo?: (scenario: string, plugin: string | undefined) => void;
     /** A player for that glTF, on a stage of its own ('simulation3d.ts'). Absent, no run is played in 3D. */
     player3d?: (glb: Uint8Array) => SimulationPlayer;
     /**
@@ -237,10 +244,8 @@ interface WatchView {
     key: string;
     line: HTMLElement;
     video: HTMLVideoElement;
-    /** How many pieces of the video had come, and how large it was, when it was last shown. */
-    shown: number;
-    shownSize: number;
-    at: number;
+    /** What the video is fed as it grows: through Media Source Extensions, as the editor plays one (review E1). */
+    live: LiveVideo;
 }
 
 /** A run watched as it happens: how far it has got, and the video drawn of it so far. */
@@ -324,11 +329,18 @@ export class SimulationView extends RunsPane<RunState> {
     private readonly onDemand = new Set<string>();
     /** The page's view of the run being watched, kept so that what it says is told in place. */
     private watching: WatchView | undefined;
-    private readonly watchUrls = new ObjectUrls();
     /** The animated glTF of each run, by run ('key'): being drawn, drawn, or why it could not be. */
     private readonly models = new Map<
         string,
         { state: 'drawing' } | { state: 'done'; glb: Uint8Array } | { state: 'failed'; error: string }
+    >();
+    /**
+     * The video of each run this editor plays, by run ('key'): being drawn, drawn,
+     * or why it could not be - asked for in VP8 ('onVideo'), or the one watched.
+     */
+    private readonly videos = new Map<
+        string,
+        { state: 'drawing' } | { state: 'done'; video: SimulationImage } | { state: 'failed'; error: string }
     >();
     /** Where the folded views are drawn on the page on screen, to redraw them alone. */
     private details: HTMLElement | undefined;
@@ -410,6 +422,36 @@ export class SimulationView extends RunsPane<RunState> {
             reads.known &&
             reads.entry(MODEL_TYPE) !== undefined
         );
+    }
+
+    /** A run's video drawn for this editor ('onVideo'), or why it could not be. */
+    public showVideo(
+        scenario: string,
+        plugin: string | undefined,
+        video: SimulationImage | undefined,
+        error?: string,
+    ): void {
+        this.videos.set(
+            this.key(scenario, plugin),
+            video !== undefined
+                ? { state: 'done', video }
+                : { state: 'failed', error: error ?? 'PartCAD drew no video of it.' },
+        );
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
+    }
+
+    /** A run's video asked and taken back before it was drawn: asked again when the video is next chosen. */
+    public forgetVideo(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.videos.get(key)?.state !== 'drawing') {
+            return;
+        }
+        this.videos.delete(key);
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
     }
 
     /** The animated glTF of a run ('onModel'), or why it could not be drawn. */
@@ -707,10 +749,11 @@ export class SimulationView extends RunsPane<RunState> {
         this.drawn.clear();
         this.times.clear();
         this.models.clear();
+        this.videos.clear();
         this.watches.clear();
         this.deferred.clear();
         this.onDemand.clear();
-        this.watchUrls.revoke();
+        this.watching?.live.dispose();
         this.reads.clear();
         this.chosen.clear();
         this.clearList();
@@ -734,10 +777,11 @@ export class SimulationView extends RunsPane<RunState> {
         this.drawn.clear();
         this.times.clear();
         this.models.clear();
+        this.videos.clear();
         this.watches.clear();
         this.deferred.clear();
         this.onDemand.clear();
-        this.watchUrls.revoke();
+        this.watching?.live.dispose();
         this.reads.clear();
         this.chosen.clear();
         this.selected = firstSelected(
@@ -768,8 +812,10 @@ export class SimulationView extends RunsPane<RunState> {
             // is the one watched - the file the watch answered, or what grew -
             // and the pictures are drawn when they are shown.
             const video = watch.finished ?? (watch.size > 0 ? watch.video.slice(0, watch.size) : undefined);
-            if (run.recording === undefined && video !== undefined) {
+            if (video !== undefined) {
+                // Watched in VP8, which this editor plays (review E1): played as it is.
                 run.recording = { filename: `${scenario}.webm`, extension: 'webm', content: video };
+                this.videos.set(key, { state: 'done', video: run.recording });
             }
             this.onDemand.add(key);
         } else {
@@ -799,8 +845,9 @@ export class SimulationView extends RunsPane<RunState> {
         for (const key of [...this.drawn.keys()].filter((drawn) => drawn.startsWith(`${run}\u0000`))) {
             this.drawn.delete(key);
         }
-        // And played in 3D again, of this run.
+        // And played in 3D again, and as a video, of this run.
         this.models.delete(run);
+        this.videos.delete(run);
     }
 
     /** The run on screen drawn from the view panel's viewpoint, once it has run (see 'drawFrom'). */
@@ -956,7 +1003,7 @@ export class SimulationView extends RunsPane<RunState> {
         video.controls = true;
         video.hidden = true;
         element.append(line, video);
-        const view = { key, line, video, shown: 0, shownSize: 0, at: 0 };
+        const view = { key, line, video, live: new LiveVideo(video, WATCH_REFRESH_MS) };
         this.tellWatch(watch, true, view);
         return { element, view };
     }
@@ -967,18 +1014,11 @@ export class SimulationView extends RunsPane<RunState> {
             return;
         }
         view.line.textContent = watchText(watch);
-        const due = now || (!watch.settling && Date.now() - view.at >= WATCH_REFRESH_MS);
-        if (watch.size > 0 && (watch.pieces !== view.shown || watch.size !== view.shownSize) && due) {
-            // What has been drawn so far, as one file: a stream PartCAD's live
-            // encoder writes so that what has arrived plays (4.3).
-            const playing = view.video.currentTime || 0;
-            this.watchUrls.revoke();
-            view.video.src = this.watchUrls.of(watch.video.slice(0, watch.size), 'video/webm');
+        if (watch.size > 0) {
+            // What has been drawn so far: a stream PartCAD's live encoder writes
+            // so that what has arrived plays (4.3), fed as it grows.
+            view.live.show(watch.video, watch.size, watch.pieces, now, watch.settling === true, watch.ended);
             view.video.hidden = false;
-            view.video.currentTime = playing;
-            view.shown = watch.pieces;
-            view.shownSize = watch.size;
-            view.at = Date.now();
         }
     }
 
@@ -1058,8 +1098,25 @@ export class SimulationView extends RunsPane<RunState> {
                     body.appendChild(player.element);
                 }
             } else if (show === 'video' && recording?.content && this.callbacks.player !== undefined) {
-                player = this.callbacks.player(recording, run.images ?? {});
-                body.appendChild(player.element);
+                // The video this editor plays (review E1): the one watched, or
+                // the run's drawn for it - never a plugin's recording as it came.
+                const video =
+                    this.callbacks.onVideo === undefined
+                        ? { state: 'done' as const, video: recording }
+                        : this.videos.get(runKey);
+                if (video === undefined || video.state === 'drawing') {
+                    if (video === undefined) {
+                        this.videos.set(runKey, { state: 'drawing' });
+                        this.callbacks.onVideo?.(scenario.name, this.override(scenario.name));
+                    }
+                    body.appendChild(working('Drawing its video in a format this editor plays…'));
+                } else if (video.state === 'failed') {
+                    body.appendChild(el('p', 'error', video.error));
+                    body.appendChild(this.pictures(scenario.name, run, views));
+                } else {
+                    player = this.callbacks.player(video.video, run.images ?? {});
+                    body.appendChild(player.element);
+                }
             } else {
                 if (this.redrawn() && recording?.content) {
                     // The video is of the run from where it was asked from.
@@ -1292,6 +1349,9 @@ export class SimulationView extends RunsPane<RunState> {
      */
     private showMain(content: HTMLElement, views: ImageView[] = [], watching?: WatchView): void {
         this.stopPlayer();
+        if (this.watching !== watching) {
+            this.watching?.live.dispose();
+        }
         this.watching = watching;
         this.views.forEach((view) => view.dispose());
         this.views = views;

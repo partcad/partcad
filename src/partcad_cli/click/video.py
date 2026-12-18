@@ -5,7 +5,7 @@
 #
 """The "video" options: how long a video of an object is, how fast it turns, and how it is encoded.
 
-`--fps`, `--duration`, `--speed`, `--append` and `--preset`, each a field of the
+`--fps`, `--duration`, `--speed`, `--append`, `--preset` and `--codec`, each a field of the
 video file types of `//builtin/render` ('mp4', 'mov', 'webm', ...) - which a
 package declares once in its 'render:' section and these override for one run,
 so they mean exactly what the fields mean (`docs/design/export-and-render.md`,
@@ -38,6 +38,25 @@ PANEL = "Video"
 # x264's names for the trade between encoding time and file size, fastest
 # first; the twin of 'PRESETS' in '//builtin/render/video_encode.py'.
 PRESETS = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]
+
+# The video codecs a container can be written in, by the names
+# '//builtin/render/video_encode.py' gives them (the twin of its 'VIDEO_CODECS').
+# Which of them a type's container carries is the renderer's to say, and to
+# refuse naming those it does.
+CODECS = ["h264", "h265", "vp9", "vp8", "theora", "mjpeg", "mpeg4", "wmv2"]
+
+# Where a container carries more than one (review E1 of the N re-check): what
+# the Digital Thread asks of a 'webm' it plays, since its player plays VP8 and
+# not VP9, and what anybody may ask of one written to be played somewhere.
+CODEC = click.option(
+    "--codec",
+    help=(
+        "The video codec, where the container carries more than one: 'vp9' (the default) or 'vp8' in a WebM, "
+        "'h264' (the default) or 'h265' in an MP4. The Digital Thread plays VP8 WebM"
+    ),
+    type=click.Choice(CODECS),
+    show_envvar=True,
+)
 
 
 class FiniteRange(click.FloatRange):
@@ -96,6 +115,7 @@ _VIDEO = (
 )
 
 # Every picture and video option, in the order 'pc render' has always listed them.
+# Not '--codec', which came after it: an old name keeps what it had, and only that.
 _OPTIONS = (STYLE, SIZE, BACKGROUND, *_VIDEO, QUALITY)
 
 # The ones a picture reads, which is all 'pc adhoc render' writes: how it is
@@ -130,33 +150,43 @@ _RESULT_VIDEO = (
         type=click.Choice(PRESETS),
         show_envvar=True,
     ),
+    CODEC,
 )
 
 
 def result_video_options(command):
-    """Add '--fps', '--duration' and '--preset' for a video of a result, in a panel of their own."""
-    command = click.option_panel(PANEL, options=["--fps", "--duration", "--preset"])(command)
+    """Add '--fps', '--duration', '--preset' and '--codec' for a video of a result, in a panel of their own."""
+    command = click.option_panel(PANEL, options=["--fps", "--duration", "--preset", "--codec"])(command)
     for option in reversed(_RESULT_VIDEO):
         command = option(command)
     return command
 
 
 def result_video_params(kwargs: dict) -> dict:
-    """Those three as JSON-RPC params, taken out of a command's keyword arguments."""
-    return {key: kwargs.pop(key) for key in ("fps", "duration", "preset")}
+    """Those four as JSON-RPC params, taken out of a command's keyword arguments: 'codec' only where it was given."""
+    return {**{key: kwargs.pop(key) for key in ("fps", "duration", "preset")}, **_codec_param(kwargs)}
 
 
 def video_group_options(command):
-    """Add the group to a command: '--fps', '--duration', '--speed', '--append' and '--preset'."""
-    command = click.option_panel(PANEL, options=["--fps", "--duration", "--speed", "--append", "--preset"])(command)
-    for option in reversed(_VIDEO):
+    """Add the group to a command: '--fps', '--duration', '--speed', '--append', '--preset' and '--codec'."""
+    command = click.option_panel(PANEL, options=["--fps", "--duration", "--speed", "--append", "--preset", "--codec"])(
+        command
+    )
+    for option in reversed((*_VIDEO, CODEC)):
         command = option(command)
     return command
 
 
 def video_group_params(kwargs: dict) -> dict:
-    """The group as JSON-RPC params, taken out of a command's keyword arguments."""
-    return {key: kwargs.pop(key) for key in ("fps", "duration", "speed", "append", "preset")}
+    """The group as JSON-RPC params, taken out of a command's keyword arguments: 'codec' only where it was given."""
+    params = {key: kwargs.pop(key) for key in ("fps", "duration", "speed", "append", "preset")}
+    return {**params, **_codec_param(kwargs)}
+
+
+def _codec_param(kwargs: dict) -> dict:
+    """'--codec' as a JSON-RPC param where it was given, and nothing where it was not: the type's own codec."""
+    codec = kwargs.pop("codec")
+    return {} if codec is None else {"codec": codec}
 
 
 def video_options(command):

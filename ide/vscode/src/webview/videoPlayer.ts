@@ -55,7 +55,8 @@ import {
 } from '@videojs/html/icons';
 
 import { SimulationImage } from './messages';
-import { unplayableText, WEBM_PLAYABLE, webmCodec } from './videoCodec';
+import { SHORT_VIDEO_SECONDS, shortTimeText, unplayableText, WEBM_PLAYABLE, webmCodec } from './videoCodec';
+import { feed, mimeType } from './videoFeed';
 import type { SimulationPlayer, SimulationStill } from './simulation';
 
 /** How far the step buttons and the arrow keys move, in seconds: a tenth of the default run. */
@@ -150,6 +151,10 @@ export function createVideoPlayer(
     const duration = node('media-time');
     duration.setAttribute('type', 'duration');
     time.append(current, node('media-time-separator'), duration);
+    // A video shorter than ten seconds says its time in tenths of one, which
+    // Video.js's does not: a run of 0.6 s read "0:00 / 0:00" (review E1).
+    const shortTime = node('span', 'simulation-video-time simulation-video-time-short');
+    shortTime.style.display = 'none';
 
     const spacer = node('span', 'simulation-video-spacer');
 
@@ -162,7 +167,7 @@ export function createVideoPlayer(
         icon(fullscreenExitIcon, 'show-fullscreen'),
     );
 
-    row.append(play, back, forward, replay, time, spacer, rate, fullscreen);
+    row.append(play, back, forward, replay, time, shortTime, spacer, rate, fullscreen);
     content.append(timeline, row);
     controls.appendChild(content);
 
@@ -212,6 +217,18 @@ export function createVideoPlayer(
             );
         }, UNPLAYABLE_AFTER_MS);
     });
+
+    const showTime = () => {
+        const short = Number.isFinite(video.duration) && video.duration > 0 && video.duration < SHORT_VIDEO_SECONDS;
+        time.style.display = short ? 'none' : '';
+        shortTime.style.display = short ? '' : 'none';
+        if (short) {
+            shortTime.textContent = shortTimeText(video.currentTime, video.duration);
+        }
+    };
+    for (const event of ['loadedmetadata', 'durationchange', 'timeupdate', 'seeked', 'emptied']) {
+        video.addEventListener(event, showTime);
+    }
 
     // The player the shape of the video, once the video says what that is.
     video.addEventListener('loadedmetadata', () => {
@@ -398,69 +415,6 @@ function picture(image: SimulationImage | undefined): Promise<HTMLImageElement |
     });
 }
 
-/**
- * Give 'video' the file's bytes to play, and return the URL it plays them from.
- *
- * Through Media Source Extensions where the browser has them, the bytes handed
- * to the video in one piece. A Visual Studio Code webview is why: it plays no
- * 'blob:' URL of a file at all -- "FFmpegDemuxer: open context failed", for a
- * WebM any browser plays -- while a 'MediaSource' it is fed is played, sought
- * in and timed like any other. Where there is none, or it refuses the file, the
- * file's own 'blob:' URL is played instead, which is what a browser does well.
- */
-function feed(video: HTMLVideoElement, content: Uint8Array, extension: string): string {
-    const data = arrayBacked(content);
-    const type = mimeType(extension);
-    const codecs = type === 'video/webm' ? WEBM_SOURCE_TYPES : undefined;
-    const supported =
-        typeof MediaSource !== 'undefined' ? codecs?.find((t) => MediaSource.isTypeSupported(t)) : undefined;
-    if (supported === undefined) {
-        const url = URL.createObjectURL(new Blob([data], { type }));
-        video.src = url;
-        return url;
-    }
-    const source = new MediaSource();
-    const url = URL.createObjectURL(source);
-    const fallBack = () => {
-        URL.revokeObjectURL(video.src);
-        video.src = URL.createObjectURL(new Blob([data], { type }));
-    };
-    source.addEventListener(
-        'sourceopen',
-        () => {
-            try {
-                const buffer = source.addSourceBuffer(supported);
-                buffer.addEventListener(
-                    'updateend',
-                    () => {
-                        if (source.readyState === 'open') {
-                            source.endOfStream();
-                        }
-                    },
-                    { once: true },
-                );
-                buffer.addEventListener('error', fallBack, { once: true });
-                buffer.appendBuffer(data);
-            } catch {
-                fallBack();
-            }
-        },
-        { once: true },
-    );
-    video.src = url;
-    return url;
-}
-
-/**
- * What a WebM video is declared to Media Source Extensions as, in the order
- * tried: the plugins encode VP9, and the rest are what else WebM commonly holds.
- */
-const WEBM_SOURCE_TYPES = [
-    'video/webm; codecs="vp9"',
-    'video/webm; codecs="vp8"',
-    'video/webm; codecs="av01.0.08M.08"',
-];
-
 /** The size of the video, once it says; HD if it never does. */
 function videoSize(video: HTMLVideoElement): Promise<{ width: number; height: number }> {
     const known = () =>
@@ -516,20 +470,4 @@ function icon(svg: string, className?: string): HTMLElement {
 /** Bytes the host posted, typed as what a Blob and a SourceBuffer take: a structured clone is never shared memory. */
 function arrayBacked(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
     return bytes as Uint8Array<ArrayBuffer>;
-}
-
-function mimeType(extension: string): string {
-    switch ((extension || '').toLowerCase()) {
-        case 'webm':
-            return 'video/webm';
-        case 'mp4':
-            return 'video/mp4';
-        case 'jpg':
-        case 'jpeg':
-            return 'image/jpeg';
-        case 'svg':
-            return 'image/svg+xml';
-        default:
-            return 'image/png';
-    }
 }

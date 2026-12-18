@@ -932,6 +932,64 @@ suite('Digital Thread Simulation tab', () => {
         assert.strictEqual(player.disposed, false);
     });
 
+    test('a recording is played as this editor plays it: asked once in its codec, never the plugin file as it came (review E1)', () => {
+        const root = new FakeElement('div');
+        const asked: (string | undefined)[][] = [];
+        const played: SimulationImage[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onVideo: (scenario, plugin) => asked.push([scenario, plugin]),
+            player: (recording): SimulationPlayer => {
+                played.push(recording);
+                return { element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined };
+            },
+        });
+        view.setScenarios(LIST);
+        view.start();
+
+        view.showRun('falls', filmed('falls', true));
+        // The plugin's own recording (VP9 from MuJoCo) is not played: its video is asked for, once.
+        assert.deepStrictEqual(asked, [['falls', undefined]]);
+        assert.deepStrictEqual(played, []);
+        assert.match(root.text(), /Drawing its video in a format this editor plays…/);
+        detailTitle(root, 'after').fire('click');
+        assert.strictEqual(asked.length, 1, 'asked again while it is drawn');
+
+        const drawn: SimulationImage = { filename: 'falls.webm', extension: 'webm', content: bytes('VP8') };
+        view.showVideo('falls', undefined, drawn);
+        assert.deepStrictEqual(played, [drawn]);
+        // A video drawn is not taken back: 'forgetVideo' is of one still being drawn.
+        view.forgetVideo('falls', undefined);
+        detailTitle(root, 'after').fire('click');
+        assert.strictEqual(asked.length, 1);
+        // One taken back while it was drawn is asked again, once it is shown again.
+        const again = new FakeElement('div');
+        const retold: string[] = [];
+        const retaken = new SimulationView(again as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onVideo: (scenario) => retold.push(scenario),
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        retaken.setScenarios(LIST);
+        retaken.start();
+        retaken.showRun('falls', filmed('falls', true));
+        retaken.forgetVideo('falls', undefined);
+        assert.deepStrictEqual(retold, ['falls', 'falls']);
+        // One that could not be drawn says why, over the pictures.
+        const other = new FakeElement('div');
+        const failing = new SimulationView(other as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onVideo: () => undefined,
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        failing.setScenarios(LIST);
+        failing.start();
+        failing.showRun('falls', filmed('falls', true));
+        failing.showVideo('falls', undefined, undefined, 'PartCAD could not draw it: the log says why.');
+        assert.match(other.text(), /PartCAD could not draw it: the log says why\./);
+        assert.strictEqual(other.find('simulation-pictures').length, 1);
+    });
+
     test('a run with a video offers its pictures too: each zooms about the pointer and moves, and the choice is kept', () => {
         const { root, view, players } = pane(true);
         view.setScenarios(LIST);

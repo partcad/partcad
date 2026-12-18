@@ -575,10 +575,12 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.deliver, directory, files))
 
     def tail(self, file, offset: int):
-        """What the file ``file`` a command running now writes holds from ``offset`` on: '(bytes, size)', or None.
+        """What the file ``file`` a command running now writes holds from ``offset`` on: '(bytes, size, file)', or None.
 
-        None where nothing running writes it - not started yet, or over: the
-        file then comes back whole with the command's answer.
+        ``file`` is which file that is, as the container says it
+        ('container_service.handle_tail'), or None where it says none. None
+        where nothing running writes it - not started yet, or over: the file
+        then comes back whole with the command's answer.
         """
         from partcad_utils import framing
 
@@ -591,7 +593,12 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         if not answer or answer.get("error"):
             return None
         result = answer.get("result") or {}
-        return framing.as_bytes(result.get("data")) or b"", int(result.get("size") or 0)
+        ident = result.get("file")
+        return (
+            framing.as_bytes(result.get("data")) or b"",
+            int(result.get("size") or 0),
+            ident if isinstance(ident, str) and ident else None,
+        )
 
     async def tail_async(self, file, offset: int):
         """`tail`, off the event loop."""

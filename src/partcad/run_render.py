@@ -274,11 +274,22 @@ class _Pieces:
 
 
 async def _tail(path, pieces: _Pieces, done: asyncio.Event) -> typing.Optional[int]:
-    """Hand on each piece 'path' grows by until 'done' is set; then the file as it was closed ('_Pieces.settle'): its size."""
+    """Hand on each piece 'path' grows by until 'done' is set; then the file as it was closed ('_Pieces.settle'): its size.
+
+    Only what the file first found there grows by: the file written as a stream
+    is put in place of by the same file closed ('matroska_finish'), and what
+    that one holds past where the stream ended - its cue points - is no more of
+    the stream. Read as growth, it reached a client before anything said the
+    file was being written again, and the editor's player, appending what came
+    as a stream, found cue points inside a cluster and stopped (review E1).
+    """
+    first = []
 
     def grown():
         try:
             with open(path, "rb") as f:
+                if not _same_file(first, os.fstat(f.fileno())):
+                    return
                 f.seek(pieces.end)
                 while True:
                     data = f.read(pc_feed.MAX_VIDEO_CHUNK)
@@ -304,11 +315,17 @@ async def _tail_remote(runtime, path, pieces: _Pieces, done: asyncio.Event) -> t
     yet, or no command writing it, is nothing yet. Once 'done' is set the file
     has come back whole with the render's answer, and is settled here.
     """
+    first = []
     while not done.is_set():
         try:
             found = await runtime.tail_async(path, pieces.end)
         except Exception as e:  # pylint: disable=broad-except
             pc_logging.debug("The video could not be read from the sandbox as it grows: %s" % e)
+            found = None
+        # The file the stream was found in, as '_tail' reads it: once another is
+        # in its place, the rest comes with the answer. A container that does
+        # not say which file it read is read as before.
+        if found and len(found) > 2 and found[2] is not None and not _same_file(first, found[2]):
             found = None
         data = found[0] if found else b""
         if data:
@@ -321,6 +338,14 @@ async def _tail_remote(runtime, path, pieces: _Pieces, done: asyncio.Event) -> t
         except asyncio.TimeoutError:
             pass
     return pieces.settle(path)
+
+
+def _same_file(first: list, now) -> bool:
+    """Whether 'now' is the file first seen ('first', empty until then): an 'os.stat_result', or a container's '<device>:<inode>'."""
+    ident = (now.st_dev, now.st_ino) if isinstance(now, os.stat_result) else now
+    if not first:
+        first.append(ident)
+    return first[0] == ident
 
 
 class Sender:

@@ -897,8 +897,10 @@ Object commands
   its end is refused with the run's length. A video type -- ``webm``, ``mp4`` and the rest of the ten a
   design's video takes -- is **the recording**, trimmed to ``--from`` and ``--to`` (its start and its end by
   default) and encoded again, by GStreamer, or by FFmpeg where there is no GStreamer (see
-  :ref:`video-encoders`). Every picture and every frame carries "Rendered by PartCAD" unless ``--no-credit``;
-  the pictures a plugin hands back are not stamped, what PartCAD draws of them is.
+  :ref:`video-encoders`), in the type's own codec -- VP9 in a WebM -- or the one ``--codec`` names among those its
+  container carries (``--codec vp8``, the one the Digital Thread asks for: its player plays no VP9). Every picture
+  and every frame carries "Rendered by PartCAD" unless ``--no-credit``; the pictures a plugin hands back are not
+  stamped, what PartCAD draws of them is.
 
   **A recording is from one viewpoint, at one size**, fixed when the run was asked for (by the scene's own
   ``render: png:`` -- see :doc:`/digital_thread/lifecycle/simulation`). So the viewpoint is part of which run it is:
@@ -1501,9 +1503,10 @@ Object commands
   * ``--deformation <factor>`` -- the surface moved by its displacement times the factor, which the legend says.
   * ``--step <n>`` -- the step drawn, or a mode by its number; its frequency is in the legend. A video of a mode
     is that mode swinging. A result of one static answer has no steps to ask for, and says so.
-  * ``--fps``, ``--duration``, ``--preset`` -- a video's frames a second (25 by default), its length in seconds
-    (4 by default: a mode swings once a second, a transient's steps play over all of it, one step turns once)
-    and its encoder's preset.
+  * ``--fps``, ``--duration``, ``--preset``, ``--codec`` -- a video's frames a second (25 by default), its length
+    in seconds (4 by default: a mode swings once a second, a transient's steps play over all of it, one step turns
+    once), its encoder's preset, and its codec where the container carries more than one (``vp9``, the default,
+    or ``vp8`` in a WebM -- the Digital Thread's **Play** asks for VP8, which its player plays).
 
   ::
 
@@ -2116,7 +2119,7 @@ Object commands
   (``--view``, ``--viewport-origin``, ``--viewport-up``, ``--turn``), **cut** (``--section``), **look**
   (``--style``, ``--background``, ``--no-visuals``), **canvas** (``--size``, ``--quality``,
   ``--reproducible``, ``--no-credit``), **overlays** (the ports, interfaces and callouts), **video** (``--fps``, ``--duration``,
-  ``--speed``, ``--append``, ``--preset``) and **documents** (``--ignore-manufacturability``). Each of them is
+  ``--speed``, ``--append``, ``--preset``, ``--codec``) and **documents** (``--ignore-manufacturability``). Each of them is
   also a field of the file type in ``partcad.yaml``, and a file type says which of them it reads (``reads:``, see
   :ref:`output-files`). Asked for one it does not read, the run says so, rather than handing it over to be
   ignored -- ``pc design render -t dxf --style shaded`` draws the DXF and warns ``'dxf' reads no '--style'``.
@@ -2502,8 +2505,11 @@ instead.
   * ``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen (``design``/``2d``), what every tab
     strip offers and which tabs are disabled, and for **each sub-tab** its ``filters`` -- what it would send
     ``pc design render --filter``, or ``null`` for the whole object -- and its ``selections``: the boxes ticked in its
-    tree, the port overlays on the 2D tab, and the value of every control in its pane (format, drawing package,
-    switches). They differ by sub-tab, which is why each has its own entry. ``screenshot`` is the path of a PNG of
+    tree, the port overlays on the 2D tab, the value of every control in its pane (format, drawing package,
+    switches), and what each video in it says of itself (``videos``: whether it has loaded and how long it says
+    it is -- ``null`` while it says nothing, ``live`` while it is a run growing as it is watched -- how far of it
+    can be sought in, what it is fed from, ``mse`` or ``blob``, and in what codec, why it failed, and which WebM
+    codecs the editor's player takes). They differ by sub-tab, which is why each has its own entry. ``screenshot`` is the path of a PNG of
     the sub-tab on screen, written by the IDE into its temporary directory (``/tmp/partcad-viewer-design-2d-<time>.png``
     on Linux); when one cannot be taken -- the panel is closed, or hidden behind another editor --
     ``screenshotError`` says why.
@@ -2806,7 +2812,7 @@ Other commands
   ``--fast-only``, ``--exclude``), the subcommand says what the file holds (``-s``, ``-i``, ``-a``, ``-S``), a
   file in no package has no ports or interfaces (``--with-*``, ``--port``) and a part or a sketch no links
   (``--filter``), no instruction book is rendered ad hoc (``--ignore-manufacturability``), and no video either
-  (``--fps``, ``--duration``, ``--speed``, ``--append``, ``--preset``).
+  (``--fps``, ``--duration``, ``--speed``, ``--append``, ``--preset``, ``--codec``).
 
   Which of the two to use is which kind of file is wanted, and it is the same distinction as between
   ``pc design export`` and ``pc design render``: geometry another CAD tool can go on working with, or a picture. ``pc adhoc

@@ -4,8 +4,9 @@
 // Licensed under Apache License, Version 2.0.
 //
 // What a video's player says when the editor it runs in cannot play the video
-// (review D12). A Visual Studio Code webview plays a WebM only through Media
-// Source Extensions - no 'blob:' URL of a file at all ('videoPlayer.feed') - and
+// (review D12), and how long a short one is. A Visual Studio Code webview plays
+// a WebM only through Media Source Extensions - no 'blob:' URL of a file at all
+// ('videoFeed.feed') - and
 // what those take depends on the editor's build: one run under Xvfb took VP8 and
 // no VP9, so a VP9 recording sat under a player reading "0:00 / 0:00", dead,
 // with nothing to say why. This says which codec the file is in and which ones
@@ -62,4 +63,18 @@ export function unplayableText(codec: string | undefined, plays: string[]): stri
     const what = codec !== undefined ? `this video (${codec} WebM)` : 'this video';
     const can = plays.length > 0 ? `its player plays ${plays.join(' and ')} WebM` : 'its player plays no WebM';
     return `This editor cannot play ${what}: ${can}. The pictures are the run's still, and Save writes the video to play elsewhere.`;
+}
+
+/**
+ * How long a video has to be, in seconds, for its player to say its time in
+ * minutes and seconds, as Video.js does. A shorter one is said in tenths of a
+ * second ('shortTimeText'): a run of 0.6 s read "0:00 / 0:00", which is what a
+ * player that never loaded reads too (review E1 of the N re-check).
+ */
+export const SHORT_VIDEO_SECONDS = 10;
+
+/** Where a video shorter than SHORT_VIDEO_SECONDS is, of how long it is, in tenths of a second: '0.3 / 0.6 s'. */
+export function shortTimeText(current: number, duration: number): string {
+    const tenths = (seconds: number) => (Number.isFinite(seconds) && seconds > 0 ? seconds : 0).toFixed(1);
+    return `${tenths(Math.min(current, duration))} / ${tenths(duration)} s`;
 }

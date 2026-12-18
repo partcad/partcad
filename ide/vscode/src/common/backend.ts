@@ -137,8 +137,22 @@ export function simulateDrawRequest(a: any): Record<string, unknown> {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_up: a.viewportUp,
         credit: false,
+        codec: playedCodec(a.draw?.format),
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
+
+/**
+ * The codec a video the Digital Thread plays is asked in (review E1 of the N
+ * re-check): VP8 for a WebM, which VS Code's webview plays - its player plays
+ * VP8 and H.264 and not VP9, which a WebM is written in by default. A file the
+ * user saves is asked through 'Save to ...', which asks no codec, and keeps its
+ * type's own.
+ */
+export const PLAYED_CODECS: Record<string, string> = { webm: 'vp8' };
+
+export function playedCodec(format: unknown): string | undefined {
+    return typeof format === 'string' ? PLAYED_CODECS[format.toLowerCase()] : undefined;
 }
 
 /**
@@ -169,6 +183,7 @@ export function caeDrawRequest(a: any): Record<string, unknown> {
         // model is made and keeping its scale (review D9).
         section: draw.section,
         credit: false,
+        codec: playedCodec(draw.format),
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
 }

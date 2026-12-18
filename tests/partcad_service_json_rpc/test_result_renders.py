@@ -37,6 +37,7 @@ sys.path.append(os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
 import cae_section  # noqa: E402
 import cae_support  # noqa: E402
 import handed_out  # noqa: E402
+import webm_codec  # noqa: E402 - a helper of these tests, beside 'handed_out'
 
 # The fixture solver and the record of what each render was asked, as 'test_record_renders.py' has them.
 solver = renders.solver
@@ -490,6 +491,17 @@ def test_a_video_of_a_mode_is_that_mode_swinging(valued, answers, monkeypatch, e
     (entry,) = answers
     assert entry["result"]["video"]["motion"] == "oscillate"
     assert entry["result"]["video"]["step"] == 2
+    assert fake.runs == 1
+
+
+def test_a_video_of_a_result_is_drawn_in_the_codec_asked(valued):
+    """Review E1 of the N re-check: 'Play' on an Analysis tab asks its WebM in VP8, which the editor plays; a WebM
+    not asked one is its type's own, VP9."""
+    session, fake, _renders = valued
+    played = _render(session, format="webm", scenario="loaded", size="160x120", duration=0.2, credit=False, codec="vp8")
+    saved = _render(session, format="webm", scenario="loaded", size="160x120", duration=0.2, credit=False)
+    assert webm_codec.of(played["exports"][0]["files"][0]["content"]) == "vp8"
+    assert webm_codec.of(saved["exports"][0]["files"][0]["content"]) == "vp9"
     assert fake.runs == 1
 
 

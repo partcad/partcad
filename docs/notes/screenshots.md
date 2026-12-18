@@ -351,14 +351,17 @@ Opening the tab runs the simulation, so these three need the engine the package 
 the video knows how long it is (`videoMetadata`, `loadedmetadata`), and the shot fails, saying the state of each
 video and which WebM codecs the editor's player takes, when one never does.
 
-**They cannot be retaken under Xvfb with the VS Code `npm test` downloads (1.151).** Its webview plays a WebM only
-through Media Source Extensions (no `blob:` URL of a file at all: "FFmpegDemuxer: open context failed"), and
+**What their player plays is VP8 WebM, asked of PartCAD for it.** The VS Code `npm test` downloads (1.151) play a
+WebM only through Media Source Extensions (no `blob:` URL of a file at all: "FFmpegDemuxer: open context failed"), and
 there `MediaSource.isTypeSupported` takes VP8 and no spelling of VP9 (`vp9`, `vp09.00.10.08`, `vp9.0`) - while
-MuJoCo's recordings are VP9 WebM (10.04 s, which ffprobe and Chromium both read). So the video never loads: the
-three pictures checked in read "0:00 / 0:00" because the player was dead, not because it had not loaded yet,
-and the tab now says so over the still in such an editor ("This editor cannot play this video (VP9 WebM): its
-player plays VP8 WebM ..."). Retake them in an editor whose player takes VP9. `sim-example-arm` is the most expensive
-picture in this file: it is a real robot arm, and the run is what the FEA chapter's load case comes from.
+MuJoCo's recordings are VP9 WebM. Until review E1 of the N re-check the tab played that file as it came, the video
+never loaded, and these three pictures could not be retaken here. Now the tab asks for the run's video drawn again
+in VP8 (`pc qual sim render -t webm --codec vp8`) and plays it through Media Source Extensions, so they are taken
+like any other; `videoMetadata` still fails the shot, saying what each video said, if one never says how long it
+is. A run shorter than ten seconds says its time in tenths of one (`0.0 / 0.6 s` for the pendulum), which
+Video.js's time does not: it read `0:00 / 0:00`, which is also what a dead player reads. `sim-example-arm` is the
+most expensive picture in this file: it is a real robot arm, and the run is what the FEA chapter's load case comes
+from.
 
 ### The plugin results: `plugin-*.png`
 

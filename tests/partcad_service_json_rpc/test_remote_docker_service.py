@@ -294,7 +294,8 @@ def test_deliver_and_tail_ask_the_container_running_the_command_that_names_the_p
         "127.0.0.1:5999",
         {"directory": "/here/package/feeds/spool", "files": {"frame-1.json": b"one"}, "live": IDENT},
     )
-    assert remote_sandbox.tail("/here/video/run.webm", 3, IDENT) == (b"def", 6)
+    # A container whose service does not say which file it read: none said (review E1).
+    assert remote_sandbox.tail("/here/video/run.webm", 3, IDENT) == (b"def", 6, None)
     assert asked[-1] == ("tail", "127.0.0.1:5999", {"file": "/here/video/run.webm", "offset": 3, "live": IDENT})
     # Without the id of a command running here, nobody is asked.
     count = len(asked)

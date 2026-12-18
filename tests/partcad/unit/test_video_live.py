@@ -30,6 +30,7 @@ if RENDER_DIR not in sys.path:
     sys.path.append(RENDER_DIR)
 
 import video_encode  # noqa: E402
+import webm_codec  # noqa: E402 - a helper of these tests, beside this one
 
 # Matroska's Cluster, Duration and Cues elements, by their IDs.
 CLUSTER = b"\x1f\x43\xb6\x75"
@@ -138,17 +139,22 @@ def _encoder(monkeypatch, backend):
         pytest.skip("%s is not installed here" % backend)
 
 
+@pytest.mark.parametrize("codec", ["vp9", "vp8"])
 @pytest.mark.parametrize("backend", ["gstreamer", "ffmpeg"])
 def test_a_video_written_live_is_written_again_once_closed_as_one_that_says_how_long_it_is(
-    tmp_path, monkeypatch, backend
+    tmp_path, monkeypatch, backend, codec
 ):
     """Review D12: a live WebM says no Duration and has no Cues, so a player shows its length as unknown until it has
     read it to the end (Chromium's 'video.duration' is Infinity). Once it is closed it is written again with both -
-    and with every cluster's size - and plays the same frames."""
+    and with every cluster's size - and plays the same frames. In VP8 as in VP9 (review E1: VP8 is what the editor's
+    player plays, and what the Digital Thread watches a run in)."""
     _encoder(monkeypatch, backend)
     out = tmp_path / "live.webm"
-    video_encode.pipeline(str(out), "webm", 160, 120, 25, live=True).run(_frame(k) for k in range(75))
+    video_encode.pipeline(str(out), "webm", 160, 120, 25, live=True, video_codec=codec).run(
+        _frame(k) for k in range(75)
+    )
     streamed = out.read_bytes()
+    assert webm_codec.of(streamed) == codec
     assert DURATION not in streamed[: streamed.index(CLUSTER)] and CUES not in streamed
     monkeypatch.delenv(video_encode.ENCODER_VAR)
     frames_before = [bytes(f) for f in video_encode.decode_frames(str(out), 160, 120, 25)]

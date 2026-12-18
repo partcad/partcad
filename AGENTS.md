@@ -75,7 +75,8 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   running (`partcad.feeds`), and in a container that is sent files the service's `collect` asked the same while
   `execute` runs. A video PartCAD draws of the run as it lands goes the other way in such a container: the frames
   that land after its renderer started are sent in (`deliver`) and the growing file is read out by offset (`tail`,
-  `partcad.run_render`) -- and, once the renderer is over, every piece the muxer went back over is sent again at its
+  `partcad.run_render`; only the file first found, by device and inode, since the closed one is renamed over it) --
+  and, once the renderer is over, every piece the muxer went back over is sent again at its
   offset, and the end of the feed comes last, so that what the client grew is then the file, byte for byte. A
   request cancelled stops the run (`interruption.interruptible`; the container's service `stop`s a command by its
   id) and gives the renderer `feed.CLOSE_SECONDS` to close the video of what ran. Those three reach only what the `execute` declared `live`, under an id its caller drew,

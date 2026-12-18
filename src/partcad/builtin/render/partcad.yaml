@@ -729,7 +729,7 @@ cae:
     mp4:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a MP4 video.
       nickname: MP4 video
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: mp4
       pythonRequirements:
@@ -750,7 +750,7 @@ cae:
     m4v:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a M4V video.
       nickname: M4V video
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: m4v
       pythonRequirements:
@@ -771,7 +771,7 @@ cae:
     mov:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a QuickTime video.
       nickname: QuickTime video
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: mov
       pythonRequirements:
@@ -792,7 +792,7 @@ cae:
     qt:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a QuickTime video, .qt.
       nickname: QuickTime video, .qt
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: qt
       pythonRequirements:
@@ -813,7 +813,7 @@ cae:
     mkv:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a Matroska video.
       nickname: Matroska video
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: mkv
       pythonRequirements:
@@ -834,7 +834,7 @@ cae:
     webm:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a WebM video.
       nickname: WebM video
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: webm
       pythonRequirements:
@@ -855,7 +855,7 @@ cae:
     avi:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as an AVI video.
       nickname: AVI video
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: avi
       pythonRequirements:
@@ -876,7 +876,7 @@ cae:
     wmv:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a Windows Media video.
       nickname: Windows Media video
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: wmv
       pythonRequirements:
@@ -897,7 +897,7 @@ cae:
     asf:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as an ASF video.
       nickname: ASF video
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: asf
       pythonRequirements:
@@ -918,7 +918,7 @@ cae:
     ogv:
       desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as an Ogg video.
       nickname: Ogg video
-      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration]
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
       path: render_result.py
       extension: ogv
       pythonRequirements:
@@ -989,7 +989,7 @@ simulation:
     mp4:
       desc: The run's recording, trimmed and encoded again, as a MP4 video.
       nickname: MP4 video
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: mp4
       pythonRequirements:
@@ -1004,7 +1004,7 @@ simulation:
     m4v:
       desc: The run's recording, trimmed and encoded again, as a M4V video.
       nickname: M4V video
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: m4v
       pythonRequirements:
@@ -1019,7 +1019,7 @@ simulation:
     mov:
       desc: The run's recording, trimmed and encoded again, as a QuickTime video.
       nickname: QuickTime video
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: mov
       pythonRequirements:
@@ -1034,7 +1034,7 @@ simulation:
     qt:
       desc: The run's recording, trimmed and encoded again, as a QuickTime video, .qt.
       nickname: QuickTime video, .qt
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: qt
       pythonRequirements:
@@ -1049,7 +1049,7 @@ simulation:
     mkv:
       desc: The run's recording, trimmed and encoded again, as a Matroska video.
       nickname: Matroska video
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: mkv
       pythonRequirements:
@@ -1064,7 +1064,7 @@ simulation:
     webm:
       desc: The run's recording, trimmed and encoded again, as a WebM video.
       nickname: WebM video
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: webm
       pythonRequirements:
@@ -1079,7 +1079,7 @@ simulation:
     avi:
       desc: The run's recording, trimmed and encoded again, as a AVI video.
       nickname: AVI video
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: avi
       pythonRequirements:
@@ -1094,7 +1094,7 @@ simulation:
     wmv:
       desc: The run's recording, trimmed and encoded again, as a Windows Media video.
       nickname: Windows Media video
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: wmv
       pythonRequirements:
@@ -1109,7 +1109,7 @@ simulation:
     asf:
       desc: The run's recording, trimmed and encoded again, as a ASF video.
       nickname: ASF video
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: asf
       pythonRequirements:
@@ -1124,7 +1124,7 @@ simulation:
     ogv:
       desc: The run's recording, trimmed and encoded again, as a Ogg video.
       nickname: Ogg video
-      reads: [camera, background, size, quality, preset, credit, from, to]
+      reads: [camera, background, size, quality, preset, credit, from, to, codec]
       path: render_run.py
       extension: ogv
       pythonRequirements:

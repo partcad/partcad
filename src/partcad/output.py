@@ -611,7 +611,10 @@ OPTION_GROUPS = {
         "with_port_names",
         "with_interface_names",
     ),
-    "video": ("fps", "duration", "speed", "append", "preset", "from", "to"),
+    # 'codec' is the video codec, where the container carries more than one:
+    # what an editor's player plays (review E1 of the N re-check - VS Code's
+    # webview plays VP8 WebM and not VP9) is asked of a 'webm' by it.
+    "video": ("fps", "duration", "speed", "append", "preset", "from", "to", "codec"),
     # What a picture of a record carries beside what it shows (5.1, 5.2): its
     # legend, and for a result which of its fields is coloured, over what range,
     # and how far it is drawn deformed. A record's render types read them; a

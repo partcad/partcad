@@ -257,7 +257,7 @@ import { Moment, SimulationView } from './simulation';
 import { playRun3d } from './simulation3d';
 import { createVideoPlayer } from './videoPlayer';
 import { spaceMouse } from './spacemouse';
-import { controlValues, snapshot } from './state';
+import { controlValues, snapshot, videoStates } from './state';
 import { SupplyView, formatPrice } from './supply';
 import { TabSpec, Tabs } from './tabs';
 import { FindingCard } from './finding';
@@ -665,6 +665,8 @@ const simulationView = new SimulationView(panes.simulation, {
     onDraw: (scenario, plugin, viewpoint, at) => drawSimulation(scenario, plugin, viewpoint, at),
     // The run played in 3D: its animated glTF, drawn by PartCAD from its poses.
     onModel: (scenario, plugin) => modelSimulation(scenario, plugin),
+    // Its video, drawn in a codec this editor plays (review E1).
+    onVideo: (scenario, plugin) => videoSimulation(scenario, plugin),
     // A run watched as it happens: its video drawn live, then its verdict.
     onWatch: (scenario, plugin) => watchSimulation(scenario, plugin),
     player3d: (glb) => playRun3d(glb),
@@ -3556,6 +3558,7 @@ function resetSimulations(text: Waiting): void {
     simulationRuns.clear();
     simulationDraws.clear();
     simulationModels.clear();
+    simulationVideos.clear();
     simulationWatches.clear();
     simulationView.setBusy(text);
 }
@@ -3640,6 +3643,23 @@ function watchSimulation(scenario: string, plugin: string | undefined): void {
         // video of what ran (review D2).
         draw: { format: 'webm', live: true, closeOnCancel: false },
     });
+}
+
+/** The run each video in flight is of, by its token: see 'videoSimulation'. */
+const simulationVideos = new Map<number, { scenario: string; plugin: string | undefined }>();
+
+/**
+ * Ask for a run's video in a codec this editor plays - 'pc qual sim render -t
+ * webm', which the host asks in VP8 ('playedCodec') - from what the run left,
+ * never running it again (review E1 of the N re-check).
+ */
+function videoSimulation(scenario: string, plugin: string | undefined): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    simulationVideos.set(lastToken, { scenario, plugin });
+    fetchTab({ type: 'fetchTab', tab: 'simulation', token: lastToken, scenario, plugin, draw: { format: 'webm' } });
 }
 
 /** The run each animated glTF in flight is of, by its token: see 'modelSimulation'. */
@@ -4071,6 +4091,12 @@ function onTabCancelled(tab: FetchedId, token: number): void {
         simulationView.forgetModel(modelled.scenario, modelled.plugin);
         return;
     }
+    const videoed = tab === 'simulation' ? simulationVideos.get(token) : undefined;
+    if (videoed !== undefined) {
+        simulationVideos.delete(token);
+        simulationView.forgetVideo(videoed.scenario, videoed.plugin);
+        return;
+    }
     const drawing = tab === 'simulation' ? simulationDraws.get(token) : undefined;
     if (drawing !== undefined) {
         simulationDraws.delete(token);
@@ -4146,6 +4172,19 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
             watched.plugin,
             error ?? (answer?.failed?.length ? 'PartCAD could not run it: the log says why.' : undefined),
             error === undefined ? drawnImage(answer)?.content : undefined,
+        );
+        return;
+    }
+    const videoed = tab === 'simulation' ? simulationVideos.get(token) : undefined;
+    if (videoed !== undefined) {
+        // A run's video for this editor, under a token of its own: see 'videoSimulation'.
+        simulationVideos.delete(token);
+        const answer = data as SimulationDrawData | undefined;
+        simulationView.showVideo(
+            videoed.scenario,
+            videoed.plugin,
+            error === undefined ? drawnImage(answer) : undefined,
+            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
         );
         return;
     }
@@ -4644,6 +4683,11 @@ function collectState(): Record<string, unknown> {
             const id = offered.id;
             const tree = id === '3d' ? objectTree : renderTrees[id];
             const selections: Record<string, unknown> = { controls: controlValues(panes[id]) };
+            // What its videos say of themselves: that each loaded, and how long it is (review E1).
+            const videos = videoStates(panes[id]);
+            if (videos.length > 0) {
+                selections.videos = videos;
+            }
             if (tree !== undefined) {
                 selections.tree = tree.rows();
             }

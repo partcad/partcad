@@ -43,6 +43,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "partcad", "uni
 import handed_out  # noqa: E402 - a helper of these tests, beside 'test_sim_check'
 import test_sim_check as sim_fixtures  # noqa: E402
 import test_sim_feed as feed_fixtures  # noqa: E402
+import webm_codec  # noqa: E402 - a helper of these tests, beside 'handed_out'
 
 sys.path.pop(0)
 
@@ -440,6 +441,47 @@ def test_a_client_that_asked_is_told_of_each_frame_and_the_video_grows_on_it(fed
     # A client that knows nothing of them passes them over, saying nothing.
     for event in events:
         logging_remote_client.handle(event)
+    # Asked no codec, it is its type's own, VP9: what is saved (review E1).
+    assert webm_codec.of(whole) == "vp9"
+
+
+def test_a_run_watched_in_the_codec_the_editor_plays_grows_in_it_and_closes_saying_its_length(fed, client, tmp_path):
+    """Review E1 of the N re-check: the Digital Thread watches a run asking its WebM in VP8, the codec its player
+    plays. What grew on the client is VP8 from its first piece, and once closed it is the answer's file, byte for byte,
+    with a Duration and Cues (review D12, again on VP8): the player says its length and seeks in it."""
+    from partcad_utils import feed
+
+    session, _runs_file = fed
+    answer = _render(session, format="webm", size="160x120", live=True, codec="vp8")
+    assert answer["failed"] == []
+    events = _feed(client)
+    pieces = [event for event in events if event["kind"] == feed.VIDEO_EVENT]
+    assert pieces and pieces[0]["offset"] == 0
+    assert webm_codec.of(base64.b64decode(pieces[0]["data"])) == "vp8"
+    # What came before a piece went back over what came is the stream, and only the stream: the closed file's cue
+    # points came after. Read as the stream's growth, they reached the editor's player - which appends what comes as a
+    # stream - inside a cluster, and it stopped (review E1).
+    streamed, back = bytearray(), False
+    for piece in pieces:
+        if piece["offset"] < len(streamed):
+            back = True
+            break
+        streamed += base64.b64decode(piece["data"])
+    assert back and b"\x1c\x53\xbb\x6b" not in bytes(streamed)
+    out = tmp_path / "out"
+    out.mkdir()
+    growing = exported.Growing(str(out))
+    for event in events:
+        growing.event("log", event)
+    growing.close()
+    whole = answer["exports"][0]["files"][0]["content"]
+    grown = (out / (answer["exports"][0]["stem"] + ".webm")).read_bytes()
+    assert grown == whole and webm_codec.of(whole) == "vp8"
+    head = whole[: whole.index(b"\x1f\x43\xb6\x75")]
+    assert b"\x44\x89" in head and b"\x1c\x53\xbb\x6b" in whole
+    played = tmp_path / "played.webm"
+    played.write_bytes(whole)
+    assert video_encode.discover(str(played))["duration"] == pytest.approx(1.0, abs=0.1)
 
 
 def test_a_feed_event_is_never_a_log_record(fed, client):

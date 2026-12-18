@@ -687,7 +687,8 @@ def test_a_command_declares_what_may_be_asked_of_it_under_an_id_nobody_else_know
     def beside():
         assert sandbox.collect(str(spool)) == {}
         assert sandbox.deliver(str(spool), {"frame-1.json": b"1"}) == ["frame-1.json"]
-        assert sandbox.tail(video, 3) == (b"", 0)
+        # A service that does not say which file it read is read as one saying none (review E1).
+        assert sandbox.tail(video, 3) == (b"", 0, None)
         # What the command did not declare is asked of nobody.
         assert sandbox.collect(str(tmp_path / "record")) == {}
         assert sandbox.tail(str(tmp_path / "out" / "other.webm"), 0) is None

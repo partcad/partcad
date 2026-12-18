@@ -274,7 +274,10 @@ export function inFlightKey(
     }
     if (command === SIMULATION_DRAW) {
         const run = `${keyed(message.scenario)}\u0000${keyed(message.plugin)}`;
-        return `${tab}:draw:${run}:${message.draw?.format ?? ''}:${message.draw?.at ?? ''}`;
+        // A watch of a run and its video asked for this editor are both its
+        // 'webm', and neither takes the other back (review E1).
+        const live = message.draw?.live === true ? '+live' : '';
+        return `${tab}:draw:${run}:${message.draw?.format ?? ''}${live}:${message.draw?.at ?? ''}`;
     }
     if (command === CAE_DRAW) {
         // One of each run: any newer choice about it - another colouring, or
