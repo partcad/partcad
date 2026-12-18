@@ -26,7 +26,13 @@ What a person does on a first afternoon, done by the commands a person types:
    Windows runners; see `container_runtime`). Where the example's own `unless:`
    leaves the cantilever out (64-bit Arm, Apple silicon included), there is
    nothing to open: this step is not tried, and a `NOTE:` says so, as it does
-   for the excused analysis (see `excluded_here`).
+   for the excused analysis (see `excluded_here`);
+5. `pc ide view --qualification-simulation -S --scenario stands :stable` opens the
+   Simulation tab on the stack of blocks, which runs it, and its video has to play
+   in this editor: no error from the player, VP8 read from the file's own bytes -
+   the codec this editor's player plays - and the ten seconds of the run as its
+   length (reviews E1 of the N re-check and H7 of the G re-check). Left out where
+   the example's `unless:` leaves the scene out, as the cantilever is.
 
 The editor is driven over the Chrome DevTools protocol, which every editor built
 on Electron speaks when started with `--remote-debugging-port`. Not through
@@ -91,6 +97,7 @@ CACHE = os.path.join(os.path.expanduser("~"), ".cache", "partcad", "ide-e2e")
 # What is shown, named the way a person in './examples' names it.
 LOGO = "//produce_assembly_assy:logo"
 CANTILEVER = "//feature_cae:cantilever"
+STABLE = "//feature_simulate:stable"
 
 # How long each thing may take. Building is the slow part: the first show in a
 # fresh sandbox installs the CAD stack, and the first FEA run installs a mesher
@@ -698,6 +705,7 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
     # Asked before anything starts: it builds a context of its own, and the
     # daemon is not running yet to share the examples' caches with.
     cantilever_left_out = excluded_here(CANTILEVER)
+    stable_left_out = excluded_here(STABLE)
 
     # 1. The extension, from a package, into the editor's own profile.
     pc(env, "ide", "install", "--with", session["editor"], "--vsix", session["vsix"], "--", *session["profile"])
@@ -819,6 +827,37 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
         # failure, since it exists to run this one test -- and the rest of it ran.
         print(
             "NOTE: %s is excluded here by 'unless' (%s): the FEA tab was not tried" % (CANTILEVER, cantilever_left_out)
+        )
+
+    # 5. A run on the Simulation tab: selecting it runs it, and its video plays in
+    # this editor -- the one the tab asks, drawn again in the codec the editor's
+    # player plays, read from its bytes -- and says how long it is.
+    if stable_left_out is None:
+        output = pc(env, "ide", "view", "--qualification-simulation", "-S", "--scenario", "stands", STABLE)
+        assert daemon_errors(output) == []
+
+        def played():
+            viewer = viewer_state()
+            simulation = (viewer.get("subTabs") or {}).get("simulation") or {}
+            for video in (simulation.get("selections") or {}).get("videos") or []:
+                if video.get("error"):
+                    return video
+                if (video.get("readyState") or 0) >= 1 and (video.get("duration") or 0) > 0 and not video.get("live"):
+                    return video
+            return None
+
+        video = wait_for("the run's video on the Simulation tab", played, BUILD_TIMEOUT, interval=5)
+        viewer = viewer_state()
+        assert (viewer["subject"]["name"], viewer["tab"], viewer["subTab"]) == ("stable", "qualification", "simulation")
+        assert video["error"] is None, video
+        assert video["codec"] == "VP8", video
+        assert 9.0 < video["duration"] < 11.0, video
+        say("The run's video plays: %s, %.2f s, fed from %s" % (video["codec"], video["duration"], video["source"]))
+        for target in devtools.partcad_webviews():
+            assert js_errors(devtools.session(target)[0]) == [], target["url"]
+    else:
+        print(
+            "NOTE: %s is excluded here by 'unless' (%s): the Simulation tab was not tried" % (STABLE, stable_left_out)
         )
 
     # What the extension heard from the daemon over the whole session -- less the

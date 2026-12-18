@@ -11,9 +11,13 @@
 // Digital Thread itself, with the tab's own code, in this editor's webview - the
 // player that refused VP9 and every 'blob:' URL (review D12) - and asks it what
 // its videos say, as `pc ide state` does. What the daemon would answer is a
-// recording of a real watch in VP8 ('src/test/fixtures/daemon/README.md',
-// `watch-vp8.json`): each answer as it gave it, and the events it told of the
-// run as it went, told again here as the backend tells them, one by one.
+// recording of a real watch, as the tab asks one, in the codec the tab asked
+// ('src/test/fixtures/daemon/README.md', `watch-vp8.json` and `watch-vp9.json`):
+// each answer as it gave it, and the events it told of the run as it went, told
+// again here as the backend tells them, one by one. A tab that asked VP9 is
+// handed VP9 bytes, and its player is held to them (review H7 of the G
+// re-check: one VP8 recording was handed whatever was asked, so only the
+// request caught a tab asking VP9).
 //
 
 // The daemon's keys are its own spelling ('video_size'), not this file's.
@@ -38,8 +42,10 @@ interface Recorded {
     'qual.simulate': unknown;
 }
 
-function recorded(): Recorded {
-    const file = path.join(EXTENSION_ROOT, 'src', 'test', 'fixtures', 'daemon', 'watch-vp8.json');
+/** The watch recorded in 'codec' - what the daemon answers a tab that asks it in that codec. */
+function recorded(codec: string): Recorded {
+    const file = path.join(EXTENSION_ROOT, 'src', 'test', 'fixtures', 'daemon', `watch-${codec}.json`);
+    assert.ok(fs.existsSync(file), `no watch is recorded in ${codec}: what the tab asked is no codec the daemon has`);
     return JSON.parse(fs.readFileSync(file, 'utf8')) as Recorded;
 }
 
@@ -106,7 +112,7 @@ suite('The Simulation tab, in this editor: a watched run plays (review E1)', () 
 
     test('the video grows as the run is watched, and once it is over it says how long it is and can be sought in', async function () {
         this.timeout(120000);
-        const record = recorded();
+        const record = recorded('vp8');
         const asked: Record<string, unknown>[] = [];
         // Let go of by the test once it has seen the video grow: the run's end,
         // and the pieces of the closed file sent again over what came, wait for it.
@@ -122,8 +128,10 @@ suite('The Simulation tab, in this editor: a watched run plays (review E1)', () 
         );
         answer('partcad.simulateRun', () => record['qual.simulate']);
         answer('partcad.simulateDraw', async (args) => {
-            asked.push(simulateDrawRequest(args));
-            const draw = record['qual.sim.render'];
+            const request = simulateDrawRequest(args);
+            asked.push(request);
+            // The watch in the codec asked - the type's own, VP9, where none is.
+            const draw = recorded(typeof request.codec === 'string' ? request.codec : 'vp9')['qual.sim.render'];
             if ((args.draw as { live?: boolean } | undefined)?.live === true) {
                 // As the backend tells them: the frames and the pieces as they
                 // landed, the closed file's pieces after the run was seen to grow.
@@ -161,22 +169,28 @@ suite('The Simulation tab, in this editor: a watched run plays (review E1)', () 
         assert.strictEqual(growing.codec, 'VP8', JSON.stringify(growing));
         assert.strictEqual(growing.error, null, JSON.stringify(growing));
 
-        // Once it is over: the player plays the closed file, which says its length - 1.04 s, 26 frames at 25 a
-        // second - and can be sought in to its end.
+        // Once it is over: the player plays the closed file, which says its length - 1.07 s, the 26 frames of
+        // the run at the 14 a second asked of a pane 640 wide, 15 of them - and can be sought in to its end.
         const played = await videoSaying(
             shown,
             'simulation-video-media',
             (video) => video.readyState >= 1 && video.duration !== null && video.duration > 0,
         );
-        assert.ok(Math.abs((played.duration ?? 0) - 1.04) < 0.1, JSON.stringify(played));
+        assert.ok(Math.abs((played.duration ?? 0) - 1.07) < 0.1, JSON.stringify(played));
         assert.ok(played.seekable >= 1.0, JSON.stringify(played));
         assert.strictEqual(played.source, 'mse', JSON.stringify(played));
         assert.strictEqual(played.codec, 'VP8', JSON.stringify(played));
         assert.strictEqual(played.error, null, JSON.stringify(played));
 
-        // And what the tab asked for was the run's video in the codec this editor plays, watched.
+        // And what the tab asked for was the run's video in the codec this editor plays, watched at its pane's
+        // size and at no more frames a second than are drawn there (review H5).
         assert.ok(asked.length >= 1, JSON.stringify(asked));
         assert.strictEqual(asked[0].codec, 'vp8');
         assert.strictEqual(asked[0].live, true);
+        assert.match(String(asked[0].size), /^\d+x\d+$/, JSON.stringify(asked[0]));
+        assert.ok(
+            typeof asked[0].fps === 'number' && asked[0].fps >= 4 && asked[0].fps <= 25,
+            JSON.stringify(asked[0]),
+        );
     });
 });
