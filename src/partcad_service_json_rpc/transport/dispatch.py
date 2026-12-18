@@ -91,14 +91,14 @@ class Job:
             self._finished = True
         self._on_finish(self)
 
-    def drop(self, why: Optional[str] = None) -> bool:
+    def drop(self, why: Optional[str] = None, now: bool = False) -> bool:
         """Cancel it; if it had not started, answer it with ``why`` (unless None) and finish it.
 
         True when it had not started. A running request is flagged, and what of
         it can be stopped is (see ``core.cancellation``); it is finished, and
         answered with ``why``, by whoever is running it.
         """
-        if not self.token.cancel(why):
+        if not self.token.cancel(why, now=now):
             return False
         owed, request_id = request_id_of(self.request)
         if owed and why is not None:
@@ -157,27 +157,33 @@ class Requests:
         """Act on a ``$/cancelRequest``: answer the request now if it is still queued, or flag it.
 
         One that is not here -- answered already, or never sent -- is nothing to
-        do: a cancellation crosses its answer on the wire all the time.
+        do: a cancellation crosses its answer on the wire all the time. One with
+        ``now`` - a second Ctrl-C - stops what is closing what the request made
+        as well, which a first one leaves to finish for whoever stopped it
+        (``interruption.Scope.abandon``).
         """
         request_id = params.get("id") if isinstance(params, dict) else None
+        now = isinstance(params, dict) and params.get("now") is True
         with self._cond:
             try:
                 job = self._by_id.get(request_id)
             except TypeError:
                 job = None
         if job is not None:
-            job.drop("Request cancelled")
+            job.drop("Request cancelled", now=now)
 
     def cancel_all(self) -> None:
         """Cancel everything owed an answer: the client can no longer read one.
 
-        Nothing is answered, since there is nobody to answer. A notification is
-        left to run: its client asked for what it does, not for a reply.
+        Nothing is answered, since there is nobody to answer, and nothing is
+        closed for them either: what would close a video of what ran stops too
+        (``interruption.Scope.abandon``). A notification is left to run: its
+        client asked for what it does, not for a reply.
         """
         with self._cond:
             owed = [job for job in self._jobs if job.owed_answer]
         for job in owed:
-            job.drop(None)
+            job.drop(None, now=True)
 
     def wait_idle(self, timeout: Optional[float] = None) -> bool:
         """Wait until nothing is queued or running; False if ``timeout`` ran out first."""

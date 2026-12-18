@@ -24,7 +24,7 @@ from partcad_service_json_rpc.core.session import Session
 from partcad_service_json_rpc.rpc.dispatcher import JsonRpcError
 from partcad_service_json_rpc.transport.socket_server import SocketServer
 from partcad_utils import staging, timeouts
-from partcad_utils.framing import read_message
+from partcad_utils.framing import read_message, write_message
 
 if not hasattr(socket, "AF_UNIX"):
     pytest.skip("AF_UNIX not available on this platform", allow_module_level=True)
@@ -1104,3 +1104,158 @@ def test_a_signal_in_the_middle_of_writing_a_request_has_it_sent_once_and_then_c
         assert b"KeyboardInterrupt" in err
     else:
         assert child.returncode == -getattr(signal, name)
+
+
+_CLOSING_ON_CTRL_C = _CHILD_CHECK + r"""
+import socket, sys
+from partcad_client.client import DaemonClient
+
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+said = None if sys.argv[2] == "-" else sys.argv[2]
+
+
+def on_event(method, params):
+    sys.stdout.write("event %s\n" % params.get("n"))
+    sys.stdout.flush()
+
+
+try:
+    DaemonClient(s.makefile("rb"), s.makefile("wb"), timeout=0).call(
+        "slow", {}, on_event=on_event, closing=lambda: said
+    )
+except KeyboardInterrupt:
+    sys.stdout.write("left\n")
+    sys.stdout.flush()
+    sys.exit(130)
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_a_first_ctrl_c_waits_for_what_is_closed_and_a_second_leaves_telling_the_service_now(socket_dir):
+    """Review G2 of the D re-check: on the first Ctrl-C the client says what is being closed and waits for it.
+
+    What arrives meanwhile is told as before - the pieces of the video being
+    closed - and the second Ctrl-C leaves at once, with a '$/cancelRequest' that
+    says 'now': nobody is left to keep what is being closed.
+    """
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    asked, told = threading.Event(), threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rwb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+                if message.get("method") == "slow":
+                    asked.set()
+                elif message.get("method") == client_module.CANCEL_METHOD and not told.is_set():
+                    # What closing sends while it closes.
+                    for n in (1, 2):
+                        write_message(stream, {"jsonrpc": "2.0", "method": "log", "params": {"n": n}})
+                    stream.flush()
+                    told.set()
+        finally:
+            stream.close()
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    environment, source = _under_test()
+    child = subprocess.Popen(
+        [sys.executable, "-c", _CLOSING_ON_CTRL_C, path, "Closing the video of what ran.", source],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=environment,
+    )
+    lines = []
+
+    def read():
+        for line in child.stdout:
+            lines.append(line)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    try:
+        assert asked.wait(30)
+        child.send_signal(signal.SIGINT)
+        assert told.wait(30)
+        deadline = time.monotonic() + 30
+        while b"event 2\n" not in lines and time.monotonic() < deadline:
+            time.sleep(0.05)
+        # Waiting: told what came, and still there.
+        assert lines == [b"event 1\n", b"event 2\n"] and child.poll() is None
+        child.send_signal(signal.SIGINT)
+        assert child.wait(30) == 130
+        err = child.stderr.read()
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+    reader.join(5)
+    assert lines[-1] == b"left\n"
+    assert b"Closing the video of what ran." in err
+    cancels = [m["params"] for m in received if m.get("method") == client_module.CANCEL_METHOD]
+    (slow,) = [m for m in received if m.get("method") == "slow"]
+    assert cancels == [{"id": slow["id"]}, {"id": slow["id"], "now": True}]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+def test_a_ctrl_c_with_nothing_being_closed_leaves_at_once_as_before(socket_dir):
+    """Asked, 'closing' says there is nothing to wait for - no video grows - and the client leaves on the first Ctrl-C."""
+    import signal
+    import subprocess
+    import sys
+
+    path = str(socket_dir / "socket")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(path)
+    listener.listen(1)
+    received = []
+    asked = threading.Event()
+
+    def serve():
+        conn, _ = listener.accept()
+        stream = conn.makefile("rwb")
+        try:
+            while True:
+                message = read_message(stream)
+                if message is None:
+                    break
+                received.append(message)
+                if message.get("method") == "slow":
+                    asked.set()
+        finally:
+            stream.close()
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    environment, source = _under_test()
+    child = subprocess.Popen(
+        [sys.executable, "-c", _CLOSING_ON_CTRL_C, path, "-", source],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=environment,
+    )
+    try:
+        assert asked.wait(30)
+        child.send_signal(signal.SIGINT)
+        out, _err = child.communicate(timeout=30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+        listener.close()
+    assert child.returncode == 130 and out == b"left\n"
+    cancels = [m["params"] for m in received if m.get("method") == client_module.CANCEL_METHOD]
+    assert cancels == [{"id": received[0]["id"]}]

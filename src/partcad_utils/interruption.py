@@ -51,19 +51,67 @@ class Interrupted(BaseException):
 
 
 class Scope:
-    """One request's work, and how to stop what of it can be stopped."""
+    """One request's work, and how to stop what of it can be stopped.
+
+    In two stages. Interrupted ('interrupt'), what runs is stopped, and what
+    closes what it made - the video of a run drawn as it lands - is given its
+    'grace' to do so, for whoever stopped it to keep. Abandoned ('abandon'), that
+    closing is stopped too: nobody is left to keep it - a second Ctrl-C
+    (``$/cancelRequest`` with ``now``), or a client that has gone (review G2 of
+    the D re-check: the daemon closed a video for 31 s for a ``pc`` that had
+    left, and the next request waited behind it).
+    """
 
     # '__weakref__': what is said once per request is kept by its scope, and goes with it.
-    __slots__ = ("_lock", "_callbacks", "_reason", "__weakref__")
+    __slots__ = ("_lock", "_callbacks", "_reason", "_abandoned", "_abandon_callbacks", "__weakref__")
 
     def __init__(self):
         self._lock = threading.Lock()
         self._callbacks: dict = {}
         self._reason: Optional[str] = None
+        self._abandoned = False
+        self._abandon_callbacks: dict = {}
 
     @property
     def interrupted(self) -> bool:
         return self._reason is not None
+
+    @property
+    def abandoned(self) -> bool:
+        return self._abandoned
+
+    def abandon(self, reason: Optional[str] = None) -> None:
+        """Interrupt it, and stop what is closing what it made too: nobody is left to keep that."""
+        self.interrupt(reason)
+        with self._lock:
+            if self._abandoned:
+                return
+            self._abandoned = True
+            callbacks = list(self._abandon_callbacks.values())
+            self._abandon_callbacks.clear()
+        for callback in callbacks:
+            with contextlib.suppress(Exception):
+                callback()
+
+    def on_abandon(self, callback: Callable[[], None]) -> Callable[[], None]:
+        """Have 'callback' called when this is abandoned - at once, if it has been. Returns its removal.
+
+        As 'register', 'callback' runs on whichever thread abandons it.
+        """
+        token = object()
+        with self._lock:
+            now = self._abandoned
+            if not now:
+                self._abandon_callbacks[token] = callback
+        if now:
+            with contextlib.suppress(Exception):
+                callback()
+
+        def unregister():
+            with self._lock:
+                self._abandon_callbacks.pop(token, None)
+
+        return unregister
 
     @property
     def reason(self) -> str:
@@ -149,7 +197,8 @@ async def interruptible(coroutine, grace: Optional[float] = None):
     interrupted, before it is cancelled: what is closing what the stopped work
     made - the video of a run drawn as it lands, which is told the run is over
     and closes the file of what ran ('partcad_utils.feed.CLOSE_SECONDS'). A
-    step that finishes within it is answered as it finished.
+    step that finishes within it is answered as it finished. Abandoned
+    ('Scope.abandon'), it is cancelled then and there, grace or none.
     """
     import asyncio
 
@@ -167,6 +216,7 @@ async def interruptible(coroutine, grace: Optional[float] = None):
             task.cancel()
 
     unregister = scope.register(lambda: loop.call_soon_threadsafe(cancel))
+    unregister_abandon = scope.on_abandon(lambda: loop.call_soon_threadsafe(task.cancel))
     try:
         return await task
     except asyncio.CancelledError:
@@ -175,3 +225,4 @@ async def interruptible(coroutine, grace: Optional[float] = None):
         raise
     finally:
         unregister()
+        unregister_abandon()

@@ -70,6 +70,7 @@ def run(
     needs_context: bool = False,
     older: str = None,
     on_event=None,
+    closing=None,
 ):
     """Execute ``method`` on the daemon, wrapped in a client-side telemetry span.
 
@@ -85,7 +86,8 @@ def run(
 
     ``on_event`` is told of every notification of the request too, after the
     log has been: what a command that reads more of them than the log - a
-    video written as it grows - hooks in with.
+    video written as it grows - hooks in with. ``closing`` is what the client
+    waits for after a first Ctrl-C (``partcad_client.client.Client.call``).
     """
     conn = _client.connect()
 
@@ -129,12 +131,13 @@ def run(
                     on_event=_on_event,
                 )
                 call_params["context"] = result.get("context")
+            waits = {} if closing is None else {"closing": closing}
             try:
-                return conn.call(method, call_params, on_event=observe)
+                return conn.call(method, call_params, on_event=observe, **waits)
             except _client.DaemonError as e:
                 if older is None or getattr(e, "code", None) != _METHOD_NOT_FOUND:
                     raise
-                return conn.call(older, call_params, on_event=observe)
+                return conn.call(older, call_params, on_event=observe, **waits)
     except (_client.DaemonStalled, _client.DaemonGone) as e:
         # The command is over either way; this only decides how it reads. A
         # ClickException exits 1 with one line, where the traceback a bare

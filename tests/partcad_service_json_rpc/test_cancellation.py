@@ -309,6 +309,66 @@ def test_a_client_that_cannot_be_reached_has_its_requests_cancelled_but_not_its_
         dispatch.stop()
 
 
+def test_a_cancel_asked_now_abandons_the_request_and_a_plain_one_only_interrupts_it():
+    """Review G2: a first Ctrl-C leaves what closes the video of what ran to finish; a second ('now') stops it too."""
+    started = threading.Event()
+    release = threading.Event()
+    seen = {}
+
+    def closing(session, params):
+        scope = seen["scope"] = interruption.current()
+        started.set()
+        release.wait(TIMEOUT)
+        seen["interrupted"], seen["abandoned"] = scope.interrupted, scope.abandoned
+        while not scope.abandoned and time.monotonic() < seen["deadline"]:
+            time.sleep(0.01)
+        seen["abandoned at the end"] = scope.abandoned
+        return "closed"
+
+    dispatch = Dispatch(Dispatcher({"closing": closing}), Session())
+    served = Served()
+    requests = Requests()
+    try:
+        seen["deadline"] = time.monotonic() + TIMEOUT
+        dispatch.submit(served.job(request(1, "closing"), requests), requests)
+        assert started.wait(TIMEOUT)
+        requests.cancel({"id": 1})
+        release.set()
+        time.sleep(0.2)
+        # 'now' is only ever true: anything else is a plain cancel.
+        requests.cancel({"id": 1, "now": "yes"})
+        time.sleep(0.2)
+        assert seen["scope"].interrupted and not seen["scope"].abandoned
+        requests.cancel({"id": 1, "now": True})
+        assert requests.wait_idle(TIMEOUT)
+        assert seen["interrupted"] and not seen["abandoned"] and seen["abandoned at the end"]
+    finally:
+        dispatch.stop()
+
+
+def test_a_client_that_cannot_be_reached_abandons_what_it_asked_for(gate):
+    """Review G2: nobody is left to keep the video of what ran, and the daemon stops closing it."""
+    entered, release, wait = gate
+    scopes = []
+
+    def held(session, params):
+        scopes.append(interruption.current())
+        return wait(session, params)
+
+    dispatch = Dispatch(Dispatcher({"wait": held}), Session())
+    served = Served()
+    requests = Requests()
+    try:
+        dispatch.submit(served.job(request(1, "wait"), requests), requests)
+        assert entered.wait(TIMEOUT)
+        requests.cancel_all()
+        assert scopes[0].interrupted and scopes[0].abandoned
+        release.set()
+        assert requests.wait_idle(TIMEOUT)
+    finally:
+        dispatch.stop()
+
+
 def test_stopping_answers_what_is_still_queued_and_ends_the_thread(gate):
     entered, release, wait = gate
     dispatch = Dispatch(Dispatcher({"wait": wait, "quick": lambda s, p: "ran"}), Session(), name="pc-test-dispatch")

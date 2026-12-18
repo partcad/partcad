@@ -509,7 +509,13 @@ class DaemonClient:
         self._last_heard = 0.0
         self._stall: Optional[str] = None
 
-    def call(self, method: str, params=None, on_event: Optional[Callable[[str, object], None]] = None):
+    def call(
+        self,
+        method: str,
+        params=None,
+        on_event: Optional[Callable[[str, object], None]] = None,
+        closing: Optional[Callable[[], Optional[str]]] = None,
+    ):
         """Send a request; forward notifications to ``on_event`` until the response.
 
         A service that answers "not yet -- build these first" is answered in
@@ -519,10 +525,18 @@ class DaemonClient:
         :class:`DaemonGone` if it closes the connection. Ctrl-C, SIGTERM and
         SIGHUP are told to the service as '$/cancelRequest' before they end
         the process.
-        """
-        return self._call_staging(method, params, on_event, set())
 
-    def _call_staging(self, method: str, params, on_event, staged: set):
+        ``closing``, asked when Ctrl-C comes, says what the service closes of
+        the stopped request that is worth waiting for - the video of what ran,
+        for 'pc qual sim render' - or None for nothing. Said, it is waited for,
+        what arrives meanwhile told to ``on_event`` as before, and Ctrl-C is
+        then raised; a second Ctrl-C leaves at once, telling the service to stop
+        closing it (``now``). Review G2 of the D re-check: 'pc' left the moment
+        it was stopped, with a video that said no length.
+        """
+        return self._call_staging(method, params, on_event, set(), closing)
+
+    def _call_staging(self, method: str, params, on_event, staged: set, closing=None):
         """Make one request, building whatever the service says it needs first.
 
         An assembly the service would have to build sub-assemblies for comes
@@ -541,7 +555,7 @@ class DaemonClient:
         """
         while True:
             try:
-                return self._call(method, params, on_event)
+                return self._call(method, params, on_event, closing)
             except DaemonError as e:
                 asked_for = staging.pending_subassemblies(e.code, e.data)
                 if not asked_for:
@@ -572,7 +586,13 @@ class DaemonClient:
                         staged,
                     )
 
-    def _call(self, method: str, params=None, on_event: Optional[Callable[[str, object], None]] = None):
+    def _call(
+        self,
+        method: str,
+        params=None,
+        on_event: Optional[Callable[[str, object], None]] = None,
+        closing: Optional[Callable[[], Optional[str]]] = None,
+    ):
         """One request and its response, with no staging around it."""
         self._next_id += 1
         request_id = self._next_id
@@ -595,21 +615,9 @@ class DaemonClient:
                 target=self._watch_for_stall, args=(method, stop), name="partcad-service-watchdog", daemon=True
             )
             watchdog.start()
-        signals = _Signals()
-        try:
-            try:
-                # Saying it reads attachments: a file in the answer then comes
-                # as its bytes rather than as base64 (see 'partcad_utils.framing'),
-                # and every caller reads such a field with 'framing.as_bytes'.
-                # Written whole, whatever a signal does ('_Signals.held').
-                with signals.held():
-                    write_message(self._write, request, accept_attachments=True)
-            except TimeoutError as e:
-                # The service is not reading. Rare -- a request is small enough
-                # to fit in the socket buffer whatever the service is doing --
-                # but it is the same stall seen from the other end.
-                raise self._stalled(method, "sending") from e
 
+        def answer():
+            """Read until the answer to this request: forward what comes before it, and return or raise it."""
             while True:
                 try:
                     message = read_message(self._read)
@@ -641,6 +649,23 @@ class DaemonClient:
                     self._observe(message["method"], message.get("params"))
                     if on_event is not None:
                         on_event(message["method"], message.get("params"))
+
+        signals = _Signals()
+        try:
+            try:
+                # Saying it reads attachments: a file in the answer then comes
+                # as its bytes rather than as base64 (see 'partcad_utils.framing'),
+                # and every caller reads such a field with 'framing.as_bytes'.
+                # Written whole, whatever a signal does ('_Signals.held').
+                with signals.held():
+                    write_message(self._write, request, accept_attachments=True)
+            except TimeoutError as e:
+                # The service is not reading. Rare -- a request is small enough
+                # to fit in the socket buffer whatever the service is doing --
+                # but it is the same stall seen from the other end.
+                raise self._stalled(method, "sending") from e
+
+            return answer()
         except KeyboardInterrupt:
             # Ctrl-C: the service is told it is no longer wanted, as an editor
             # tells it with the same notification, so that what it is doing for
@@ -649,6 +674,9 @@ class DaemonClient:
             # service would otherwise find out only at its next write, which a
             # silent sandbox does not make (see 'core.cancellation').
             self._cancel(request_id, signals)
+            said = closing() if closing is not None else None
+            if said:
+                self._close(request_id, signals, said, answer)
             raise
         except _Signalled as e:
             # SIGTERM or SIGHUP: told to the service as Ctrl-C is, and then the
@@ -663,19 +691,47 @@ class DaemonClient:
             if watchdog is not None:
                 watchdog.join(timeout=_STALL_POLL_SECONDS * 2)
 
-    def _cancel(self, request_id, signals: Optional["_Signals"] = None) -> None:
+    def _close(self, request_id, signals: "_Signals", said: str, answer) -> None:
+        """After a first Ctrl-C: say what is being closed, and wait for it - until the answer, or a second Ctrl-C.
+
+        What arrives meanwhile is told as before ('answer'): the pieces of the
+        video the service closes, which make the file here the one it closed.
+        A second Ctrl-C leaves at once, telling the service to stop closing it;
+        so does an answer of any kind, the stopped request's included.
+        """
+        try:
+            sys.stderr.write("\n%s\n" % said)
+            sys.stderr.flush()
+        except (OSError, ValueError):
+            pass
+        try:
+            answer()
+        except KeyboardInterrupt:
+            self._cancel(request_id, signals, now=True)
+        except _Signalled as e:
+            # SIGTERM or SIGHUP while it waits: nobody is left to keep the
+            # video either, and the signal then does what it would have done.
+            self._cancel(request_id, signals, now=True)
+            signals.restore()
+            os.kill(os.getpid(), e.signum)
+        except (DaemonError, DaemonGone, DaemonStalled, OSError):
+            pass
+
+    def _cancel(self, request_id, signals: Optional["_Signals"] = None, now: bool = False) -> None:
         """Send '$/cancelRequest' for 'request_id', as best it can: a connection already gone is nothing to tell.
 
         Written whole too: a second signal while it is written is nothing more
-        to do - the request is being given up already - and is dropped.
+        to do - the request is being given up already - and is dropped. 'now'
+        asks the service to stop closing what the request made as well ('_close').
         """
+        params = {"id": request_id, "now": True} if now else {"id": request_id}
         try:
             if signals is None:
-                write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": {"id": request_id}})
+                write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": params})
                 return
             signals.writing = True
             try:
-                write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": {"id": request_id}})
+                write_message(self._write, {"jsonrpc": "2.0", "method": CANCEL_METHOD, "params": params})
             finally:
                 signals.writing = False
                 signals.pending = None

@@ -895,3 +895,27 @@ def test_design_render_refuses_nan_for_a_video_too(option):
     result = _invoke("design", "render", "-t", "webm", option, "nan", ":b")
     assert result.exit_code == 2, result.output
     assert "is not a finite number" in result.output
+
+
+def test_sim_render_waits_on_a_first_ctrl_c_for_the_video_it_grows(monkeypatch, tmp_path):
+    """Review G2 of the D re-check: what the client waits for after a first Ctrl-C is the video growing in -O."""
+    from partcad_cli.click.commands.qual.sim import render as sim_render
+
+    handed = {}
+
+    def run(cli_ctx, method, params, needs_context=False, on_event=None, closing=None):
+        handed.update(method=method, on_event=on_event, closing=closing)
+        # A piece of the video arrives: there is now something to wait for.
+        on_event("log", {"kind": "feed_video", "name": "block.sinks.webm", "offset": 0, "data": b"\x1a\x45\xdf\xa3"})
+        handed["while it grows"] = closing()
+        on_event("log", {"kind": "feed_end", "name": "block.sinks.webm", "video_size": 4, "frames": 1, "error": None})
+        handed["once it ended"] = closing()
+        return {"exports": [], "failed": []}
+
+    monkeypatch.setattr(sim_render, "run", run)
+    result = _invoke("qual", "sim", "render", "-t", "webm", "-f", "sinks", "-O", str(tmp_path), ":block")
+
+    assert result.exit_code == 0, result.output
+    assert handed["method"] == "qual.sim.render"
+    assert handed["while it grows"] == exported.Growing.CLOSING and handed["once it ended"] is None
+    assert (tmp_path / "block.sinks.webm").read_bytes() == b"\x1a\x45\xdf\xa3"

@@ -155,6 +155,8 @@ def cli(cli_ctx, package, assembly, scene, filter_name, plugin, format_name, out
             {key: value for key, value in request.items() if value is not None},
             needs_context=True,
             on_event=growing.event,
+            # A first Ctrl-C waits for the video of what ran to be closed; a second leaves.
+            closing=growing.closing,
         )
     finally:
         growing.close()

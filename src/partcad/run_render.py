@@ -538,7 +538,7 @@ async def render_async(
             try:
                 if not closing:
                     raise asyncio.TimeoutError()
-                await asyncio.wait_for(asyncio.shield(task), closing)
+                await _closing(task, closing)
             except BaseException:  # pylint: disable=broad-except
                 task.cancel()
         try:
@@ -550,6 +550,34 @@ async def render_async(
             sender.cancel()
         for spool in holder.get("spools", []):
             spool.close()
+
+
+async def _closing(task, closing: float) -> None:
+    """Wait 'closing' seconds at most for 'task' to close the video of what ran; raise TimeoutError where it did not.
+
+    Unless the request is abandoned meanwhile ('interruption.Scope.abandon'):
+    a second Ctrl-C, or a client that has gone, leaves nobody to keep the video,
+    and the closing stops then - it ran on for a 'pc' that had left, and the
+    next request waited behind it (review G2 of the D re-check).
+    """
+    from partcad_utils import interruption
+
+    loop = asyncio.get_running_loop()
+    abandoned = asyncio.Event()
+    scope = interruption.current()
+    unregister = scope.on_abandon(lambda: loop.call_soon_threadsafe(abandoned.set)) if scope is not None else None
+    waiter = asyncio.ensure_future(abandoned.wait())
+    try:
+        await asyncio.wait({task, waiter}, timeout=closing, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        waiter.cancel()
+        if unregister is not None:
+            unregister()
+    if not task.done():
+        raise asyncio.TimeoutError()
+    if not task.cancelled():
+        # Taken, as waiting on it took it: how the renderer ended is the request's to say, not the loop's.
+        task.exception()
 
 
 # What drawing afterwards answers where the cache no longer holds a frame of the run.

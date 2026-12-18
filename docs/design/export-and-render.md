@@ -590,7 +590,16 @@ reason `timeouts` and `staging` are there.
   because the client went away - stops the run where it waits (`interruption.interruptible`: the plugin's process
   tree is killed, and in a sandbox sent its files the container's service `stop`s the command by its id), and the
   renderer, told the run is over, is given `feed.CLOSE_SECONDS` to draw what landed and close the file before it is
-  stopped too (review of stage 5, V3). **The client's copy is the file**: the muxer goes back over what it wrote (a
+  stopped too (review of stage 5, V3). **Whoever stopped it waits for it** (review G2 of the D re-check): `pc`
+  printed "Aborted." 0.1 s after a real SIGINT and left with a file of 16 frames, no Duration and no Cues, while the
+  daemon went on closing the video for nobody - and the next request, of any client, was answered 31.1 s after `pc`
+  had gone. Now a first Ctrl-C of `pc qual sim render` sends `$/cancelRequest`, says the video of what ran is being
+  closed, and goes on reading until the answer, writing the pieces that arrive (`Client.call`'s `closing`, asked of
+  `Growing.closing`). A second Ctrl-C leaves at once and sends `$/cancelRequest` again with `"now": true`; the daemon
+  then *abandons* the request (`interruption.Scope.abandon`): every step given a grace to close is cancelled where it
+  is, and `run_render._closing` stops waiting for the renderer. A client that has gone - killed, its connection
+  closed - is abandoned the same way (`Requests.cancel_all`), since nobody is left to keep the file. **The client's
+  copy is the file**: the muxer goes back over what it wrote (a
   cluster's size, the header and the index once the file is closed), so once the renderer is over every piece sent
   that the closed file no longer holds is sent again at its offset (`run_render._Pieces.settle`), the rest is read
   to the end, and `feed_end` comes after all of it: when it arrives, what grew on the client is the renderer's file

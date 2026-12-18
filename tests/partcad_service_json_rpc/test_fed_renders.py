@@ -875,6 +875,277 @@ def test_a_render_stopped_halfway_stops_the_run_closes_the_video_of_what_ran_and
     assert found["width"] == 160 and abs(found["duration"] - 9 / 25.0) < 0.1
 
 
+# A client as 'pc qual sim render' is one: asks for a run's video live, grows it with 'Growing', and waits after a
+# first Ctrl-C for what 'Growing.closing' says. Run as a process of its own, so that Ctrl-C is a real SIGINT.
+_CTRL_C_CLIENT = r"""
+import os, socket, sys
+
+path, out, marker, source = sys.argv[1:5]
+import partcad_client
+
+if os.path.dirname(os.path.dirname(os.path.abspath(partcad_client.__file__))) != source:
+    sys.exit(3)
+from partcad_cli.click import exported
+from partcad_client.client import DaemonClient
+from partcad_utils import feed
+
+connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+connection.connect(path)
+client = DaemonClient(connection.makefile("rb"), connection.makefile("wb"), timeout=0)
+growing = exported.Growing(out)
+
+
+def event(method, params):
+    growing.event(method, params)
+    if isinstance(params, dict) and params.get("kind") == feed.VIDEO_EVENT and not os.path.exists(marker):
+        with open(marker, "w") as f:
+            f.write("grown")
+
+
+try:
+    client.call(
+        "qual.sim.render",
+        {"object": "block", "format": "webm", "size": "160x120", "live": True},
+        on_event=event,
+        closing=growing.closing,
+    )
+except KeyboardInterrupt:
+    growing.close()
+    sys.stderr.write("Aborted.\n")
+    sys.exit(130)
+growing.close()
+"""
+
+
+@pytest.fixture
+def served(fed, monkeypatch):
+    """The fed session served on a socket, as the daemon serves it: '(socket path, session)'.
+
+    Its log forwarded to whichever client is being served, as the daemon's is
+    ('Session._log_hook'), and the plugin's run killed where it waits when it is
+    stopped, as every real sandbox's is; the run waits after frame 8 for a gate
+    nobody opens. Besides 'qual.sim.render', 'noop': a request that waits its turn
+    behind whatever is being served, as every request does ('transport.dispatch').
+    """
+    import socket
+    import tempfile
+    import threading
+    import time
+
+    from partcad_service_json_rpc.transport.socket_server import SocketServer
+    from partcad_utils import logging as pc_logging
+    from partcad_utils import logging_remote_server
+
+    session, _runs_file = fed
+    monkeypatch.setattr(session.partcad_ctx, "get_python_runtime", lambda *a, **k: feed_fixtures._KillingHostRuntime())
+    gate = tempfile.mkdtemp(prefix="pc-g2-", dir="/tmp" if os.name != "nt" else None)
+    monkeypatch.setenv("PC_TEST_GATE", os.path.join(gate, "never"))
+    monkeypatch.setattr(pc_logging.ops, "feed_event", logging_remote_server._feed_event)
+    handler = logging_remote_server._ForwardHandler(session._log_hook)
+    monkeypatch.setattr(logging_remote_server, "_forward_handler", handler)
+    logger = logging.getLogger("partcad")
+    logger.addHandler(handler)
+    path = os.path.join(gate, "socket")
+    server = SocketServer(session, {"qual.sim.render": operations.qual_sim_render, "noop": lambda s, p: "done"})
+    threading.Thread(target=server.serve_unix, args=(path,), daemon=True).start()
+    deadline = time.monotonic() + 30
+    while True:
+        probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            probe.connect(path)
+            break
+        except (ConnectionRefusedError, FileNotFoundError):
+            assert time.monotonic() < deadline
+            time.sleep(0.02)
+        finally:
+            probe.close()
+    try:
+        yield path, session
+    finally:
+        server.stop()
+        logger.removeHandler(handler)
+        shutil.rmtree(gate, ignore_errors=True)
+
+
+def _ctrl_c_client(path, tmp_path):
+    """The client above, started: '(process, output directory, marker, its standard error's file)'."""
+    import subprocess
+
+    import partcad_client
+
+    source = os.path.dirname(os.path.dirname(os.path.abspath(partcad_client.__file__)))
+    environment = dict(os.environ)
+    environment["PYTHONPATH"] = os.pathsep.join([source] + [p for p in [environment.get("PYTHONPATH")] if p])
+    environment["PC_TELEMETRY_TYPE"] = "none"
+    out = tmp_path / "out"
+    out.mkdir()
+    marker = tmp_path / "grown"
+    err = tmp_path / "client.err"
+    with open(err, "wb") as stderr:
+        child = subprocess.Popen(
+            [sys.executable, "-c", _CTRL_C_CLIENT, path, str(out), str(marker), source],
+            stdout=subprocess.DEVNULL,
+            stderr=stderr,
+            env=environment,
+        )
+    return child, out, marker, err
+
+
+def _wait_for(predicate, seconds, what):
+    import time
+
+    deadline = time.monotonic() + seconds
+    while not predicate():
+        assert time.monotonic() < deadline, what
+        time.sleep(0.05)
+
+
+def _answered_next(path):
+    """How long the daemon takes to answer the next request, of another client: seconds."""
+    import socket
+    import time
+
+    from partcad_utils.framing import read_message, write_message
+
+    started = time.monotonic()
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    # Longer than any bound below, shorter than the five minutes a closing nobody stopped goes on for.
+    connection.settimeout(90)
+    connection.connect(path)
+    stream = connection.makefile("rwb")
+    try:
+        write_message(stream, {"jsonrpc": "2.0", "id": 1, "method": "noop"})
+        while True:
+            message = read_message(stream)
+            assert message is not None, "the daemon closed the connection"
+            if message.get("id") == 1:
+                assert message.get("result") == "done", message
+                return time.monotonic() - started
+    finally:
+        stream.close()
+        connection.close()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals, AF_UNIX")
+def test_ctrl_c_on_a_render_waits_for_the_video_of_what_ran_and_leaves_one_that_plays_it(served, tmp_path, monkeypatch):
+    """Review G2 of the D re-check, specification 17: Ctrl-C of 'pc qual sim render' leaves a WebM that plays what ran.
+
+    'pc' printed 'Aborted.' and left 0.1 s after a real SIGINT, with a file of
+    16 frames, no Duration and no Cues, while the daemon went on closing it for
+    nobody. Now the first Ctrl-C says the video is being closed and waits for it,
+    writing what arrives: the file is then the one the renderer closed, byte for
+    byte - it says how long it is, has its index, and plays the nine frames that
+    ran - and the daemon is free for the next request as soon as the client has gone.
+    """
+    import signal
+
+    from partcad import records
+
+    path, _session = served
+    closed = {}
+    remove = records.remove_staging
+
+    def keeping(directory):
+        # The file the renderer closed, as it was when the request let go of it.
+        for name in os.listdir(str(directory)):
+            if name.endswith(".webm"):
+                with open(os.path.join(str(directory), name), "rb") as f:
+                    closed["bytes"] = f.read()
+        return remove(directory)
+
+    monkeypatch.setattr(records, "remove_staging", keeping)
+    child, out, marker, err = _ctrl_c_client(path, tmp_path)
+    try:
+        _wait_for(marker.exists, 120, "no piece of the video reached the client")
+        child.send_signal(signal.SIGINT)
+        assert child.wait(150) == 130, err.read_text()
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+    said = err.read_text()
+    assert exported.Growing.CLOSING in said and said.rstrip().endswith("Aborted.")
+    assert _answered_next(path) < 30
+    (video,) = list(out.glob("*.webm"))
+    grown = video.read_bytes()
+    assert grown == closed["bytes"]
+    # It says how long it is, and has its index.
+    head = grown[: grown.index(b"\x1f\x43\xb6\x75")]
+    assert b"\x44\x89" in head and b"\x1c\x53\xbb\x6b" in grown
+    found = video_encode.discover(str(video))
+    assert found["width"] == 160 and abs(found["duration"] - 9 / 25.0) < 0.1
+    # And plays what ran: the nine frames that landed before the run was stopped.
+    assert len(list(video_encode.decode_frames(str(video), 160, 120, 25))) == 9
+
+
+def _slow_to_close(monkeypatch):
+    """The renderer takes five minutes more to close the video once it has drawn it: what is closing is stopped or is not."""
+    import asyncio
+
+    from partcad import record_render
+
+    original = record_render.render_async
+
+    async def slow(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        await asyncio.sleep(300)
+        return result
+
+    monkeypatch.setattr(record_render, "render_async", slow)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals, AF_UNIX")
+def test_a_second_ctrl_c_leaves_at_once_and_the_daemon_stops_closing_the_video(served, tmp_path, monkeypatch):
+    """Review G2: a second Ctrl-C leaves the file as it is, at once, and tells the daemon to stop closing it.
+
+    The next request was answered 31.1 s after 'pc' had gone: the daemon closed a
+    video for nobody, and every other client waited behind it.
+    """
+    import signal
+    import time
+
+    path, _session = served
+    _slow_to_close(monkeypatch)
+    child, _out, marker, err = _ctrl_c_client(path, tmp_path)
+    try:
+        _wait_for(marker.exists, 120, "no piece of the video reached the client")
+        child.send_signal(signal.SIGINT)
+        _wait_for(lambda: exported.Growing.CLOSING in err.read_text(), 60, "the client did not say it waits")
+        time.sleep(2)
+        assert child.poll() is None, "the client left on the first Ctrl-C"
+        left = time.monotonic()
+        child.send_signal(signal.SIGINT)
+        assert child.wait(30) == 130, err.read_text()
+        assert time.monotonic() - left < 10
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+    # Well within the five minutes the closing would have gone on for.
+    assert _answered_next(path) < 60
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals, AF_UNIX")
+def test_a_client_killed_while_it_waits_for_the_video_has_the_closing_stopped(served, tmp_path, monkeypatch):
+    """Review G2: a client that has gone - killed while it waited - is noticed, and the closing stops for nobody."""
+    import signal
+
+    path, _session = served
+    _slow_to_close(monkeypatch)
+    child, _out, marker, err = _ctrl_c_client(path, tmp_path)
+    try:
+        _wait_for(marker.exists, 120, "no piece of the video reached the client")
+        child.send_signal(signal.SIGINT)
+        _wait_for(lambda: exported.Growing.CLOSING in err.read_text(), 60, "the client did not say it waits")
+        child.kill()
+        child.wait(30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+    assert _answered_next(path) < 60
+
+
 def test_a_watch_its_client_stopped_watching_stops_at_once_and_closes_nothing(fed, client, tmp_path, monkeypatch):
     """Review D2: a watch the Digital Thread cancels ('close_on_cancel': false) is stopped at once - run and
     renderer - and nobody is kept waiting while the video of what ran is closed: the tab that stopped watching is

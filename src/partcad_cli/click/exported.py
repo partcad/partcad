@@ -380,9 +380,25 @@ class Growing:
     besides ('write_renders').
     """
 
+    # What 'pc qual sim render' says after a first Ctrl-C while a video grows here, and then waits for.
+    CLOSING = (
+        "Stopped: the video of what ran is being closed, so that it says how long it is. "
+        "Ctrl-C again to leave it as it is."
+    )
+
     def __init__(self, output_dir=None):
         self.root = os.path.abspath(output_dir or os.getcwd())
         self.files = {}
+        self.ended = set()
+
+    def closing(self):
+        """What to wait for after a first Ctrl-C: 'CLOSING' while a video grows here and its end has not come, else None.
+
+        Review G2 of the D re-check: 'pc' left the moment it was stopped, and the
+        video it had grown said no length and had no index.
+        """
+        growing = any(found and name not in self.ended for name, found in self.files.items())
+        return self.CLOSING if growing else None
 
     @staticmethod
     def _name(name) -> bool:
@@ -443,6 +459,7 @@ class Growing:
         name, size = params.get("name"), params.get("video_size")
         if not self._name(name) or isinstance(size, bool) or not isinstance(size, int) or size < 0:
             return
+        self.ended.add(name)
         found = self.files.get(name)
         if not found:
             return

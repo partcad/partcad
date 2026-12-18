@@ -53,3 +53,26 @@ def test_an_end_naming_nothing_written_or_no_size_changes_nothing(tmp_path):
         growing.event("log", event)
     growing.close()
     assert (tmp_path / "run.webm").read_bytes() == b"abcdef"
+
+
+def test_a_video_growing_here_is_what_a_first_ctrl_c_waits_for_until_its_end_comes(tmp_path):
+    """Review G2 of the D re-check: 'pc qual sim render' left the moment it was stopped, with a video that said no length.
+
+    'closing' is what the client waits for after a first Ctrl-C: nothing
+    before any piece came - there is no video to close - and nothing once the
+    end of the one that grows here came.
+    """
+    growing = exported.Growing(str(tmp_path))
+    assert growing.closing() is None
+    growing.event("log", _end(0, name="other.webm"))
+    assert growing.closing() is None
+    growing.event("log", _piece(0, b"HEADER"))
+    assert growing.closing() == exported.Growing.CLOSING
+    assert "Ctrl-C again" in growing.closing()
+    # Another video's end is not this one's.
+    growing.event("log", _end(6, name="other.webm"))
+    assert growing.closing() == exported.Growing.CLOSING
+    growing.event("log", _end(6))
+    assert growing.closing() is None
+    growing.close()
+    assert (tmp_path / "run.webm").read_bytes() == b"HEADER"

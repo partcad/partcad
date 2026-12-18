@@ -150,7 +150,11 @@ processes, already follows every request.
   carrying on cannot swallow it. What *can* be stopped mid-way is, too: every request is served inside a
   `partcad_utils.interruption.Scope` (the token's `scope`), and a cancel interrupts it, which kills the sandbox of
   a section being cut (`partcad.section_cuts`) and answers `-32800` from wherever that was. One that reaches no
-  safe point and runs nothing interruptible is answered as usual.
+  safe point and runs nothing interruptible is answered as usual. A step that closes what the stopped work made -- the
+  video of a run drawn as it lands -- is given a grace to do so (`feed.CLOSE_SECONDS`), for whoever stopped it to
+  keep. A `$/cancelRequest` whose `params` say `"now": true` (a second Ctrl-C of `pc`) *abandons* the request
+  instead (`interruption.Scope.abandon`), which cancels that closing too, and so does a client that has gone
+  (`Requests.cancel_all`): nobody is left to keep it, and the next request would wait behind it.
 
   **A newer cut supersedes an older one of the same client** (`core/lanes.py`). A request that asks for a section
   -- `inspect.object` with `section` at all, `cae.analyze` with one -- is in a *lane*: its method and its
