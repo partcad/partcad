@@ -975,14 +975,44 @@ def test_a_recording_trimmed_and_transcoded_is_as_long_as_was_asked(simulated, m
     assert _runs(runs) == 1
 
 
-def test_another_viewpoint_is_refused_saying_the_recording_is_from_one_and_which(simulated):
+def test_a_viewpoint_names_the_run_made_from_there_and_a_look_is_refused_saying_where_it_is_from(simulated):
+    """A recording is from one viewpoint, so the viewpoint is part of which run it is (review T2 of stage 8 B1).
+
+    Another viewpoint is the run made from there - run once, then read back -
+    and what no run can be asked for, a look, is refused naming where it is from.
+    """
     session, runs = simulated
+    answer = _sim_render(session, format="mp4", view="front", **{"from": 1, "to": 3})
+    assert answer["failed"] == [] and len(answer["exports"]) == 1
+    assert _runs(runs) == 1
+    _sim_render(session, format="png", view="front")
+    assert _runs(runs) == 1
     with pytest.raises(JsonRpcError) as e:
-        _sim_render(session, format="mp4", view="front", **{"from": 1, "to": 3})
+        _sim_render(session, format="png", view="front", style="shaded")
     said = str(e.value)
-    assert "asks for --view, and the run is recorded from one viewpoint" in said
+    assert "asks for --style, and the run is recorded from one viewpoint" in said
     assert "looking from (" in said
-    assert _runs(runs) == 0
+    assert _runs(runs) == 1
+
+
+def test_save_from_the_simulation_tab_is_the_run_it_shows_from_its_viewpoint(simulated):
+    """Review T2: the tab runs the simulation from its viewpoint ('qual.simulate'), then saves a PNG and an MP4 of it.
+
+    Both name the same run - the viewpoint is part of which run a recording is -
+    so both are written, and the simulation is not run again.
+    """
+    session, runs = simulated
+    viewpoint = {"viewport_origin": [0, -200, 60], "viewport_up": [0, 0, 1]}
+    operations.qual_simulate(session, {"object": "block", "exact": True, **viewpoint})
+    assert _runs(runs) == 1
+    sheet = _sim_render(session, format="png", **viewpoint)
+    video = _sim_render(session, format="mp4", **viewpoint)
+    for answer in (sheet, video):
+        assert answer["failed"] == [] and answer["exports"][0]["files"][0]["content"]
+    assert _runs(runs) == 1
+    # And from where the scene says, the run the tab shows with no viewpoint set.
+    _sim_render(session, format="png")
+    assert _runs(runs) == 2
 
 
 def test_a_section_is_refused_for_a_recording(simulated):
@@ -1133,7 +1163,7 @@ def test_a_producer_that_leaves_only_its_video_is_served(simulated, monkeypatch,
     assert _mostly(first, (0, 0, 160, 120), GREEN) and _mostly(last, (0, 0, 160, 120), YELLOW)
     assert _sim_render(session, format="png")["failed"] == []
     with pytest.raises(JsonRpcError) as e:
-        _sim_render(session, format="mp4", view="front")
+        _sim_render(session, format="mp4", view="front", background="#000000")
     assert "recorded from one viewpoint" in str(e.value)
     assert _runs(runs) == 1
 

@@ -98,6 +98,10 @@ class RenderError(ValueError):
     """A render of a record cannot be made as asked: its file type, or an option it cannot take."""
 
 
+class NotDeclared(RenderError):
+    """Nothing declares the file type asked for under this verb of the record: it is the other verb's, or nobody's."""
+
+
 def section(config_obj, domain, verb=RENDER) -> dict:
     """The '<domain>: render:' section of a configuration - or with 'verb', its 'export:' - '{type: declaration}', empty where it says none."""
     if not isinstance(config_obj, dict):
@@ -283,7 +287,7 @@ def getopts(ctx, domain: str, format_name: str, shape, declaration: dict, **foun
     verb = found.get("verb", RENDER)
     stack = layers(ctx, domain, format_name, shape, declaration, **found)
     if not stack:
-        raise RenderError(
+        raise NotDeclared(
             "'%s' is no %s type of %s: %s"
             % (
                 format_name,

@@ -1731,3 +1731,34 @@ def test_an_export_hands_its_files_out_from_their_files_not_from_memory(simulate
         stream.seek(0)
         sent = framing.read_message(stream)["result"]["exports"][0]["files"][0]["content"]
         assert framing.as_bytes(sent) == b'<mujoco timestep="0.01"/>'
+
+
+# --- Review T4 of stage 8 part B1: a type typed in, asked as either verb ----
+
+
+def test_a_type_asked_as_either_verb_that_no_render_declares_is_the_export(solver, monkeypatch):
+    """What "Save to ..." sends for a type typed in that names none it listed: whichever verb declares it."""
+    root, fake = solver
+    session = _session(root, monkeypatch)
+    asked = {"object": "bracket", "format": "inp", "viewport_origin": [1, 2, 3], "credit": False}
+    # Asked as a render alone, the kept deck is no picture: refused, nothing run.
+    with pytest.raises(JsonRpcError) as refused:
+        operations.cae_render(session, asked)
+    assert "'inp' is no render type of an analysis's result" in str(refused.value)
+    assert fake.runs == []
+    # Asked as either, it is the export - the camera a render would have read left out.
+    answer = handed_out.read(operations.cae_render(session, {**asked, "either": True}))
+    assert sorted(_written(answer, "inp")) == ["bracket.fea.light.inp", "bracket.fea.loaded.inp"]
+    # And a type nothing declares either way is refused in the export's words.
+    with pytest.raises(JsonRpcError) as refused:
+        operations.cae_render(session, {**asked, "format": "msh", "either": True})
+    assert "keeps no 'msh'" in str(refused.value)
+
+
+def test_a_simulation_s_type_asked_as_either_verb_that_no_render_declares_is_the_export(simulated):
+    asked = {"object": "block", "format": "mjcf", "either": True, "viewport_origin": [0, -200, 60]}
+    answer = handed_out.read(operations.qual_sim_render(simulated, asked))
+    assert _written(answer, "mjcf") == {"block.stays.mjcf.xml": b'<mujoco timestep="0.002"/>'}
+    with pytest.raises(JsonRpcError) as refused:
+        operations.qual_sim_render(simulated, {**asked, "either": False})
+    assert "'mjcf' is no render type of a simulation's run" in str(refused.value)

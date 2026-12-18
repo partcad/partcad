@@ -1033,7 +1033,17 @@ class Context:
             else:
                 import_list = project_path.split("/")
 
-            return self._get_project_recursive(project, import_list)
+            refused = _NOT_FETCHED.get()
+            before = len(refused) if refused is not None else 0
+            found = self._get_project_recursive(project, import_list)
+            if found is None and refused is not None and len(refused) > before:
+                # Under 'without_fetching()': the package that waits is the one
+                # asked for, which is what a caller can name to the user - not
+                # the index's root, '//pub', that would be fetched on the way to
+                # it (review T15 of stage 8 part B1).
+                del refused[before:]
+                refused.append(self.get_project_abs_path(rel_project_path))
+            return found
 
     def _registered_project(self, name: str) -> Optional[Project]:
         """The package loaded as 'name', or that 'name' is another name of; None if neither.

@@ -7584,3 +7584,24 @@ def test_qual_simulate_hands_exact_on(monkeypatch):
     operations.qual_simulate(session, {"package": "//", "object": "stack", "filter": "dropped", "exact": True})
     operations.qual_simulate(session, {"package": "//", "object": "stack", "filter": "dropped"})
     assert seen == [True, False]
+
+
+def test_a_simulation_matching_nothing_is_said_as_it_was_asked_and_no_flag_as_a_name(monkeypatch):
+    """Review T13 of stage 8 B1: the 'scene' flag the editor sends as a boolean was said as 'True'."""
+    session, _ = make_session()
+    session.partcad_ctx.projects["//"] = FakeObject("//")
+
+    async def simulate(*_args, **_kwargs):
+        return []
+
+    monkeypatch.setattr(operations, "_simulate_async", simulate)
+    operations.qual_simulate(
+        session, {"package": "//", "object": "stable", "scene": True, "filter": "nosuch", "exact": True}
+    )
+    operations.qual_simulate(session, {"package": "//", "object": "stable", "filter": "nos"})
+    said = [text for level, text in session.partcad.logging.records if "declares a simulation" in text]
+    assert said == [
+        "Nothing here declares a simulation ('qual: sim:') named 'nosuch' on 'stable'",
+        "Nothing here declares a simulation ('qual: sim:') whose name starts with 'nos' on 'stable'",
+    ]
+    assert operations._simulation_asked({"assembly": "arm"}, None) == "on 'arm'"

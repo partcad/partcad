@@ -125,6 +125,8 @@ def test_a_design_lists_the_built_in_types_and_its_own_package_s_by_name(designe
         # Whole groups by name, and a field of a group read only in part by its own.
         "reads": ["camera", "canvas", "style"],
         "excluded": False,
+        # Aimed by a camera: a picture, whatever its extension.
+        "kind": "picture",
     }
     step = listed[("export", "step")]
     assert (step["package"], step["extension"], step["reads"]) == ("//builtin/export", "step", [])
@@ -216,6 +218,30 @@ def test_the_answer_says_what_each_group_holds_so_that_a_client_needs_no_copy(de
     svg = _by_type(answer)[("render", "svg")]
     read = {field for entry in svg["reads"] for field in groups.get(entry, [entry])}
     assert "turn" in read and not {"style", "background", "size"} & read
+
+
+def test_each_entry_says_what_sort_of_file_it_writes(designed):
+    """Review T7 of stage 8 B1: what "Save to ..." groups its list by - pictures and drawings, data, models and
+    documents, videos last - is the entry's own field, from its verb, what it reads and its extension."""
+    kinds = {(entry["verb"], entry["type"]): entry["kind"] for entry in _formats(designed)["formats"]}
+    assert kinds[("render", "png")] == "picture"
+    assert kinds[("render", "svg")] == "picture"
+    assert kinds[("render", "mp4")] == "video" and kinds[("render", "webm")] == "video"
+    assert kinds[("export", "step")] == "data" and kinds[("export", "svg")] == "data"
+    assert kinds[("render", "//builtin/draft:svg")] == "drawing"
+    assert kinds[("render", "//builtin/draft:pdf")] == "drawing"
+    assert kinds[("render", "readme")] == "document"
+    assert set(kinds.values()) <= {"picture", "drawing", "model", "video", "document", "data"}
+
+
+def test_with_no_context_the_listing_is_refused_in_words():
+    # Review T12 of stage 8 part B1: a null read as "no file type is listed".
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = None
+    with pytest.raises(JsonRpcError) as refused:
+        operations.output_formats(session, {"object": "cube"})
+    assert "No PartCAD package is open here" in str(refused.value)
 
 
 def test_verb_keeps_one_verb_s_types(designed):
@@ -428,8 +454,10 @@ def test_q2_a_package_it_would_have_to_fetch_is_named_rather_than_fetched(tmp_pa
     # An analysis whose solver is not loaded: what PartCAD draws of any result
     # is listed, and nothing that depends on what the solver declares - what it
     # keeps, a file written from its values, a video drawn from its fields.
+    # The package named is the one the declaration waits for, not the first
+    # one that would be fetched on the way to it (review T15 of stage 8 B1).
     answer = _formats(session, subject="cae", object="bracket")
-    assert answer["not_loaded"] == ["//remote"]
+    assert answer["not_loaded"] == ["//remote/solver"]
     listed = {(entry["verb"], entry["type"]) for entry in answer["formats"]}
     assert listed == {("render", "png"), ("render", "jpeg"), ("render", "glb")}, listed
 

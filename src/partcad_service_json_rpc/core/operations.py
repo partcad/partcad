@@ -2363,6 +2363,22 @@ def lint_run(session, params):
     return None
 
 
+def _simulation_asked(params, object_name) -> str:
+    """What a 'qual.simulate' asked for, as a sentence says it: the simulation's name, and the object's.
+
+    Only what names something: the 'assembly' and 'scene' flags the editor sends
+    as booleans are no names, and were said as 'True' (review T13 of stage 8 B1).
+    """
+    said = []
+    if params.get("filter"):
+        said.append(("named '%s'" if params.get("exact") else "whose name starts with '%s'") % params["filter"])
+    objects = [value for value in (object_name, params.get("assembly"), params.get("scene")) if isinstance(value, str)]
+    objects = [value for value in objects if value]
+    if objects:
+        said.append("on %s" % ", ".join("'%s'" % value for value in objects))
+    return " ".join(said) or "as asked"
+
+
 def _simulation_selected(name, filter_name, exact=False) -> bool:
     """Whether the simulation 'name' is one 'filter_name' asks for.
 
@@ -2609,8 +2625,7 @@ def _qual_simulate(session, params):
         if named_one:
             unmatched = True
             pc.logging.error(
-                "Nothing here declares a simulation ('qual: sim:') matching %s"
-                % ", ".join("'%s'" % value for value in asked_for if value)
+                "Nothing here declares a simulation ('qual: sim:') %s" % _simulation_asked(params, object_name)
             )
         else:
             pc.logging.info("Nothing declares a simulation ('qual: sim:') here")
@@ -2677,7 +2692,8 @@ def qual_sim_export(session, params):
 
     The subject is one simulation of a part, an assembly or a scene - every
     one the object declares under ``qual: sim:``, or those ``filter`` names the
-    way ``pc qual test --simulation -f`` does - run with its declared plugin or
+    way ``pc qual test --simulation -f`` does (with ``exact``, the one of that
+    name: what the IDE's Simulation tab saves) - run with its declared plugin or
     with ``plugin``, and ``impl_params`` as parameters of the plugin for this
     run. Each is run, or read back from the cache when nothing it depends on has
     changed, and the answer is every file of ``format`` it kept, under
@@ -2748,7 +2764,7 @@ def qual_sim_export(session, params):
     declarations = [
         declaration
         for declaration in pc_simulation.of_shape(shape)
-        if not params.get("filter") or declaration.name.startswith(params["filter"])
+        if _simulation_selected(declaration.name, params.get("filter"), bool(params.get("exact")))
     ]
     if not declarations:
         raise JsonRpcError(
@@ -7195,6 +7211,30 @@ def _result_options(params) -> dict:
     return options
 
 
+class _NoSuchRender(JsonRpcError):
+    """A record's render asked for a type no render of the record declares: an export type, or nobody's."""
+
+
+# What only a render of a record reads: left out when a type asked as either
+# verb turns out to be an export ('_either_export').
+_RECORD_RENDER_ONLY = frozenset(
+    {"view", "viewport_origin", "viewport_up", "turn", "section", "style", "background", "size", "quality"}
+    | {"reproducible", "credit", "legend", "field", "range", "deformation", "step", "fps", "duration", "speed"}
+    | {"preset", "from", "to", "live", "either"}
+)
+
+
+def _either_export(params) -> dict:
+    """A record's render request, asked as either verb ('either'), as the export of the type it names.
+
+    What "Save to ..." sends for a type typed that names no entry of its list:
+    taken as the hidden 'pc render -t' takes a type, by whichever verb declares
+    it - the render where both do - rather than guessed by the client from the
+    names it was listed (review T4 of stage 8 part B1).
+    """
+    return {key: value for key, value in params.items() if key not in _RECORD_RENDER_ONLY}
+
+
 def _record_impl(pc, ctx, domain, fmt, shape, declaration, params, impl_project=None, impl_name=None, analysis=None):
     """The render type 'fmt' of a record, layered; refused as a USAGE_ERROR that lists the types there are."""
     from partcad import record_render
@@ -7223,6 +7263,8 @@ def _record_impl(pc, ctx, domain, fmt, shape, declaration, params, impl_project=
             options_project=options_project,
             analysis=analysis,
         )
+    except record_render.NotDeclared as e:
+        raise _NoSuchRender(USAGE_ERROR, str(e)) from e
     except record_render.RenderError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
     return impl
@@ -7629,6 +7671,11 @@ def cae_render(session, params):
     its file's bytes; a run that could not be made or drawn is said once and
     named under ``failed``. A render judges nothing: a finding is what its legend
     says, and no failure of this.
+
+    ``either``, true, asks for ``format`` as whichever verb declares it, the
+    render where both do: a type no render of the record declares is answered
+    as ``cae.export`` answers it. What "Save to ..." sends for a type typed in
+    that names none of the types it listed.
     """
     import asyncio
     import shutil
@@ -7662,18 +7709,25 @@ def cae_render(session, params):
     # Before anything runs: the render type of every run, and what it reads.
     planned = []
     for analysis, scenario, impl_params, named, project, format_name in runs:
-        impl = _record_impl(
-            pc,
-            ctx,
-            record_render.CAE,
-            fmt,
-            shape,
-            {record_render.RENDER: scenario.render},
-            params,
-            impl_project=project,
-            impl_name=format_name,
-            analysis=analysis,
-        )
+        try:
+            impl = _record_impl(
+                pc,
+                ctx,
+                record_render.CAE,
+                fmt,
+                shape,
+                {record_render.RENDER: scenario.render},
+                params,
+                impl_project=project,
+                impl_name=format_name,
+                analysis=analysis,
+            )
+        except _NoSuchRender:
+            if params.get("either"):
+                # No render of the record is of that name: the export, which
+                # refuses it in its own words if no run keeps it either.
+                return cae_export(session, _either_export(params))
+            raise
         used = _say_unread(pc, impl, options, "%s: %s" % (path, named))
         planned.append((analysis, scenario, impl_params, named, project, format_name, impl, used))
 
@@ -8146,6 +8200,11 @@ def _draw_fed_run(
         pc.records.remove_staging(directory)
 
 
+# What names which run a recording is of - where it was recorded from - rather
+# than asking the recording for something it cannot be ('record_render.asked_view').
+_RUN_VIEWPOINT = ("--view", "--viewport-origin", "--viewport-up", "--turn")
+
+
 def qual_sim_render(session, params):
     """Draw a simulation's run from what it left: ``pc qual sim render``.
 
@@ -8157,11 +8216,16 @@ def qual_sim_render(session, params):
     ``after`` (the two the sheet is made of), or a time, picked from the
     recording; a video type is the recording, trimmed to ``from`` and ``to`` and
     encoded again. A recording is from one viewpoint, fixed when the run was asked
-    for, so another viewpoint, a section or a look is refused, naming the one it
-    is from; a time past its end is refused with its length.
+    for, so the viewpoint is part of which run it is: ``view``,
+    ``viewport_origin``, ``viewport_up`` and ``turn`` name the run made from there
+    - the one ``qual.simulate`` made when it was asked from there, which is what
+    the IDE's Simulation tab shows and saves - read back from the cache or run as
+    any run is. A section or a look is refused, naming the viewpoint the run is
+    from; a time past its end is refused with its length.
 
-    Answered as 'cae.render' is. A render judges nothing: whether the validation
-    held is what the sheet says, and no failure of this.
+    Answered as 'cae.render' is - and, with ``either``, a type no render of the
+    run declares as 'qual.sim.export' answers it. A render judges nothing:
+    whether the validation held is what the sheet says, and no failure of this.
     """
     import asyncio
 
@@ -8203,8 +8267,10 @@ def qual_sim_render(session, params):
     # that is no section is said first; no run is cut (refused below).
     cut = _section(params)
     # The camera: a run drawn from its poses is drawn from wherever it is asked
-    # for, and a recording only from where it was recorded (refused below).
+    # for, and a recording is of the run made from where it is asked for - as
+    # 'qual.simulate' runs it from there (review T2 of stage 8 part B1).
     camera = dict((key, options.pop(key)) for key in ("viewport_origin", "viewport_up", "turn") if key in options)
+    viewport = _viewport(params) or None
     try:
         live = pc.output.as_flag(params["live"], "live") if params.get("live") is not None else False
     except ValueError as e:
@@ -8220,7 +8286,7 @@ def qual_sim_render(session, params):
     declarations = [
         declaration
         for declaration in pc_simulation.of_shape(shape)
-        if not params.get("filter") or declaration.name.startswith(params["filter"])
+        if _simulation_selected(declaration.name, params.get("filter"), bool(params.get("exact")))
     ]
     if not declarations:
         raise JsonRpcError(
@@ -8250,25 +8316,32 @@ def qual_sim_render(session, params):
                 )
             except ValueError as e:
                 raise JsonRpcError(USAGE_ERROR, str(e)) from e
-        impl = _record_impl(
-            pc,
-            ctx,
-            record_render.SIMULATE,
-            fmt,
-            shape,
-            declaration.config,
-            params,
-            impl_project=impl_plugin.project,
-            impl_name=impl_plugin.format_name,
-        )
+        try:
+            impl = _record_impl(
+                pc,
+                ctx,
+                record_render.SIMULATE,
+                fmt,
+                shape,
+                declaration.config,
+                params,
+                impl_project=impl_plugin.project,
+                impl_name=impl_plugin.format_name,
+            )
+        except _NoSuchRender:
+            if params.get("either"):
+                # As 'cae.render' does: the export of a type no render declares.
+                return qual_sim_export(session, _either_export(params))
+            raise
         where = "%s: the simulation '%s'" % (_qualified(package, object_name), declaration.name)
         # A plugin that writes its poses has its run drawn by PartCAD, from any
         # viewpoint (specifications 5 and 15).
         feeding = pc_simulation.feed_of(impl_plugin) == "poses"
         # A recording is from the viewpoint the run was asked for, and pictures
-        # of it are picked, not drawn: another is no picture of this run
-        # (specification 13). Refused before anything runs.
-        asked = record_render.asked_view(params)
+        # of it are picked, not drawn (specification 13): the viewpoint names
+        # the run, and a section or a look is no picture of any. Refused before
+        # anything runs.
+        asked = [typed for typed in record_render.asked_view(params) if typed not in _RUN_VIEWPOINT]
         if asked and not feeding:
             seen = asyncio.run(pc_simulation.recording_viewpoint_async(ctx, shape, found, declaration))
             raise JsonRpcError(
@@ -8320,6 +8393,10 @@ def qual_sim_render(session, params):
                     )
                     continue
                 extra = {"impl_params": impl_params} if impl_params else {}
+                if viewport:
+                    # The run made from there: the same question 'qual.simulate'
+                    # asks with the same viewpoint, so the same cached answer.
+                    extra["viewport"] = viewport
                 result = asyncio.run(
                     pc_simulation.run_async(ctx, shape, found, declaration, plugin=plugin, report=False, **extra)
                 )
@@ -10552,7 +10629,11 @@ def output_formats(session, params):
     the option groups it reads - and fields outside a whole group - or null for
     a type that says nothing; and ``excluded``, true where the object's own
     layers leave its kind out of the type (the command line refuses it; a tab's
-    render does not ask). One entry per ``type`` and verb, and no two of one
+    render does not ask); ``kind``, what sort of thing the file is - ``picture``,
+    ``drawing``, ``model``, ``video``, ``document`` or ``data`` (every export) -
+    worked out from the verb, what the type reads and the extension it writes
+    (``_type_kind``), which is what "Save to ..." groups its list by. One entry
+    per ``type`` and verb, and no two of one
     answer make the same ``<nickname> (<package>)``: the type's name is added
     to a nickname where two would. ``groups`` is what each group a ``reads``
     names holds, field by field (``output.OPTION_GROUPS``), so that a client
@@ -10577,7 +10658,13 @@ def output_formats(session, params):
     """
     ctx = _ctx(session, params)
     if ctx is None:
-        return None
+        # Said rather than answered with nothing: "Save to ..." read a null as
+        # "no file type is listed for it" (review T12 of stage 8 part B1).
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "No PartCAD package is open here, so there is nothing to list the file types of: open a folder "
+            "with a 'partcad.yaml', or create a context first ('context.create')",
+        )
     pc = session.partcad
     subject = params.get("subject") or "design"
     if subject not in FORMATS_SUBJECTS:
@@ -10626,7 +10713,7 @@ class _FormatList:
         """A 'reads:' as 'groups' answers it."""
         return self.groups(self.pc.output.option_reads(declared))
 
-    def add(self, name, package, verb, declaration=None, typed=None, reads=False, extension=None, **extra):
+    def add(self, name, package, verb, declaration=None, typed=None, reads=False, extension=None, kind=None, **extra):
         """List '-t <typed>' of 'verb' once; 'declaration' gives what is said of it, 'reads' False reads it from there."""
         name = str(name)
         typed = typed or name
@@ -10647,6 +10734,7 @@ class _FormatList:
             "reads": self.reads(declaration.get(self.pc.output.READS_KEY)) if reads is False else reads,
             "excluded": False,
         }
+        entry["kind"] = kind or _type_kind(self.pc, entry)
         entry.update(extra)
         self.entries.append(entry)
 
@@ -10668,6 +10756,42 @@ class _FormatList:
                 numbered[label(entry)] += 1
                 entry["nickname"] = "%s (%d)" % (entry["nickname"], numbered[label(entry)])
         return self.entries
+
+
+# The extensions of what a type writes, by the sort of thing it is: what
+# '_type_kind' tells a model, a video and a picture apart by where the type's
+# 'reads' does not.
+_VIDEO_EXTENSIONS = frozenset({"mp4", "webm", "mkv", "mov", "qt", "avi", "ogv", "m4v", "wmv", "asf"})
+_MODEL_EXTENSIONS = frozenset({"glb", "gltf", "usd", "usda", "usdc", "usdz", "obj", "stl", "3mf", "ply", "wrl", "x3d"})
+_PICTURE_EXTENSIONS = frozenset({"png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"})
+_DRAWING_EXTENSIONS = frozenset({"svg", "dxf", "pdf"})
+# The fields only a video reads.
+_VIDEO_FIELDS = frozenset({"fps", "duration", "speed", "preset"})
+
+
+def _type_kind(pc, entry) -> str:
+    """What sort of file an 'output.formats' entry writes: 'picture', 'drawing', 'model', 'video' or 'data'.
+
+    Every export is data. A render that reads a video's fields is a video; one
+    PartCAD's drawing writes, or one that writes a drawing's file without being
+    aimed by a camera, is a drawing; otherwise its extension says, a picture
+    where it says nothing better (review T7 of stage 8 part B1).
+    """
+    if entry["verb"] != pc.output.RENDER:
+        return "data"
+    fields = set()
+    for read in entry.get("reads") or ():
+        fields.update(pc.output.OPTION_GROUPS.get(read, (read,)))
+    extension = str(entry.get("extension") or entry["name"]).rsplit(".", 1)[-1].lower()
+    if fields & _VIDEO_FIELDS or extension in _VIDEO_EXTENSIONS:
+        return "video"
+    if extension in _MODEL_EXTENSIONS:
+        return "model"
+    if entry.get("package") == pc.output.BUILTIN_DRAFT_PACKAGE:
+        return "drawing"
+    if extension in _DRAWING_EXTENSIONS and entry.get("reads") is not None and "viewport_origin" not in fields:
+        return "drawing"
+    return "picture"
 
 
 def _loaded_projects(ctx):
@@ -10741,9 +10865,11 @@ _KIND_PLURALS = {"part": "parts", "assembly": "assemblies", "scene": "scenes", "
 # What PartCAD writes itself rather than a script, for the subject it is the
 # document of: a package's README, and an assembly's instruction book.
 _DOCUMENTS = {
-    "readme": ("package", "README", "The package's document"),
-    "pdf": ("assembly", "Assembly instructions, PDF", "The assembly's instruction book"),
-    "html": ("assembly", "Assembly instructions, HTML", "The assembly's instruction book"),
+    # What each is of, its nickname, what it is, and the extension it is
+    # written with: a package's README is 'README.md' (review T15 of stage 8 B1).
+    "readme": ("package", "README", "The package's document", "md"),
+    "pdf": ("assembly", "Assembly instructions, PDF", "The assembly's instruction book", "pdf"),
+    "html": ("assembly", "Assembly instructions, HTML", "The assembly's instruction book", "html"),
 }
 
 
@@ -10836,10 +10962,18 @@ def _design_formats(ctx, pc, params, subject, listed, not_loaded):
 
     if subject == "cam":
         return
-    for name, (of, nickname, desc) in _DOCUMENTS.items():
+    for name, (of, nickname, desc, extension) in _DOCUMENTS.items():
         if (of == "package" and kind is None and project is not None) or of == kind:
             if not any(pc.output.gives_script(config, name) for config in configs):
-                listed.add(name, None, pc.output.RENDER, {"nickname": nickname, "desc": desc}, reads=None)
+                listed.add(
+                    name,
+                    None,
+                    pc.output.RENDER,
+                    {"nickname": nickname, "desc": desc},
+                    reads=None,
+                    extension=extension,
+                    kind="document",
+                )
 
     own = project.name if project is not None else None
     draft = ctx.get_project(pc.output.BUILTIN_DRAFT_PACKAGE)
@@ -11002,7 +11136,7 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
     declarations = [
         declaration
         for declaration in pc_simulation.of_shape(shape)
-        if not params.get("filter") or declaration.name.startswith(params["filter"])
+        if _simulation_selected(declaration.name, params.get("filter"), bool(params.get("exact")))
     ]
     if not declarations:
         raise JsonRpcError(
