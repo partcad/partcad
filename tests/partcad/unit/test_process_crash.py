@@ -195,8 +195,8 @@ def test_what_a_process_wrote_is_quoted_without_its_terminal_escapes():
         ("\x1b7saved\x1b8", "saved"),  # DECSC, DECRC
         ("\x1b=keypad", "keypad"),  # DECKPAM
         ("cut \x1b[32", "cut "),  # a CSI that never got to its final
-        ("\x9b31mred\x9b0m", "red"),  # CSI as its C1 control
-        ("\x9d0;title\x07after", "after"),  # OSC as its C1 control
+        (b"\x9b31mred\x9b0m", "red"),  # CSI as its C1 control, in bytes that are no UTF-8
+        (b"\x9d0;title\x07after", "after"),  # OSC as its C1 control, through its terminator
         ("\x1bPpayload\x1b\\after", "after"),  # DCS through ST
         ("\x1bPq#0;2;0;0;0", ""),  # DCS (a sixel) never terminated: to the end
         ("\x1b]8;;https://example.invalid", ""),  # an OSC never terminated
@@ -206,7 +206,43 @@ def test_what_a_process_wrote_is_quoted_without_its_terminal_escapes():
         (b"\x1b[1mbold\x1b[0m \xff", "bold \ufffd"),  # bytes: read as UTF-8, never as their repr
         (b"\x9b1mloud", "loud"),  # a C1 byte that is no UTF-8
         ("caf\u00e9 \u2192 ok", "caf\u00e9 \u2192 ok"),  # text is left as it is
+        # The review of T, U4: a C1 code point in text is one character, and starts nothing.
+        ("\x9b31mred", "31mred"),
+        ("\x9d0;title b", "0;title b"),
+        ("line1\x85line2", "line1line2"),
+        # A string with no terminator ends with its line.
+        ("a\x1b]0;title b\nERROR: real error on next line", "a\nERROR: real error on next line"),
+        ("a\x1bPq#0;2\nnext", "a\nnext"),
+        # A code page's letters, which are C1 bytes, are not controls unless they are whole ones.
+        (
+            "Syst\u00e9m nem\u016f\u017ee nal\u00e9zt uveden\u00fd soubor: part.step".encode("cp1250"),
+            "Syst\ufffdm nem\ufffde nal\ufffdzt uveden\ufffd soubor: part.step",
+        ),
+        ("\u0178es \u017e > done; then the real error".encode("cp1252"), "es  > done; then the real error"),
+        (b"\x9fes \x9e > done\nnext", "es  > done\nnext"),
     ],
 )
 def test_every_control_function_is_taken_out_whole(written, said):
     assert process_crash.without_escapes(written) == said
+
+
+def test_a_surrogate_is_said_as_the_replacement_character_and_never_raised():
+    """A surrogate is no text - a lone one in a JSON string, a byte that was not UTF-8 handed on as one."""
+    assert process_crash.without_escapes("a\udc41b") == "a\ufffdb"
+    assert process_crash.without_escapes("\ud83d") == "\ufffd"
+    assert process_crash.without_escapes("\ud83d\x1b[1mbold") == "\ufffdbold"
+    # A byte that was not UTF-8 handed on as text ('surrogateescape') is one still: an 8-bit control where whole.
+    assert process_crash.without_escapes("\udc9b1mloud \udcff") == "loud \ufffd"
+
+
+def test_a_failure_is_worded_whatever_its_process_wrote():
+    """Wording a failure never fails: any text, any bytes."""
+    import random
+
+    generator = random.Random(4)
+    for _ in range(2000):
+        written = bytes(generator.randrange(256) for _ in range(generator.randrange(40)))
+        assert isinstance(process_crash.failure_said(["ccx"], written), str)
+        text = "".join(chr(generator.randrange(0x110000)) for _ in range(generator.randrange(20)))
+        said = process_crash.without_escapes(text)
+        said.encode("utf-8")

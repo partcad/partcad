@@ -123,39 +123,57 @@ def _ran_as_typed(command):
     return "'%s'" % " ".join(parts) if parts else "a command"
 
 
-# ECMA-48's control functions, each whole (review T9 of stage 8 part B1). In
-# order: a control string - DCS, SOS, OSC, PM or APC, introduced by ESC and a
-# letter or by its C1 control - through its terminator (ST, or the BEL xterm
-# ends an OSC with) or the end of the text; a control sequence - CSI, by
-# 'ESC [' or its C1 control - with its parameters, intermediates and final, or
-# as far as it got; any other escape sequence - ESC, its intermediates and its
-# final ('ESC ( B', 'ESC 7', 'ESC c') - or a lone ESC; and any other C1
-# control. A byte of a C1 control that arrived undecoded, as a surrogate
-# ('surrogateescape'), is one too.
-_C1 = "\x80-\x9f\udc80-\udc9f"
-_ESCAPES = re.compile(
-    "(?:\x1b[PX\\]^_]|[\x90\x98\x9d\x9e\x9f\udc90\udc98\udc9d\udc9e\udc9f])"
-    "[^\x07\x1b\x9c\udc9c]*(?:\x07|\x1b\\\\|[\x9c\udc9c])?"
-    "|(?:\x1b\\[|[\x9b\udc9b])[0-?]*[ -/]*[@-~]?"
-    "|\x1b[ -/]*[0-~]?"
-    "|[" + _C1 + "]"
+# ECMA-48's control functions, each whole (review T9 of stage 8 part B1), as
+# far as a text can hold them (the review of T, U4). In any text, by their
+# 7-bit forms: a control string - DCS, SOS, OSC, PM or APC, introduced by ESC
+# and a letter - through its terminator (ST, or the BEL xterm ends an OSC with),
+# or, with none, to the end of its line and no further; a control sequence -
+# CSI, 'ESC [' - with its parameters, intermediates and final, or as far as it
+# got; any other escape sequence - ESC, its intermediates and its final
+# ('ESC ( B', 'ESC 7', 'ESC c') - or a lone ESC. A C1 code point in text
+# (U+0080 to U+009F) is taken out as the one character it is and starts
+# nothing: a text that has one is far likelier to be a letter of a code page
+# read as Latin-1 - cp1252's 'Ÿ' is U+009F, APC - than a terminal's 8-bit
+# control, and taken for an introducer it took the rest of the message with it.
+_STRING_7 = "\x1b[PX\\]^_][^\x07\x1b\x9c\udc9c\n]*(?:\x07|\x1b\\\\|[\x9c\udc9c])?"
+_SEQUENCE_7 = "\x1b\\[[0-?]*[ -/]*[@-~]?"
+_ESCAPE = "\x1b[ -/]*[0-~]?"
+_TEXT_ESCAPES = re.compile("|".join((_STRING_7, _SEQUENCE_7, _ESCAPE, "[\x80-\x9f]")))
+# And in what arrived as bytes that are not UTF-8 - each byte that is not, a
+# surrogate ('surrogateescape') - the 8-bit forms too, where they are whole: a
+# control string through its terminator on the same line, a control sequence
+# through its final. A C1 byte that begins neither is taken out alone, and
+# starts nothing: such bytes are as likely a code page's letters ('ž' is 0x9E,
+# PM, in cp1250 and cp1252) as a terminal's controls.
+_STRING_8 = "[\udc90\udc98\udc9d\udc9e\udc9f][^\x07\x1b\x9c\udc9c\n]*(?:\x07|\x1b\\\\|[\x9c\udc9c])"
+_SEQUENCE_8 = "\udc9b[0-?]*[ -/]*[@-~]"
+_BYTE_ESCAPES = re.compile(
+    "|".join((_STRING_7, _STRING_8, _SEQUENCE_7, _SEQUENCE_8, _ESCAPE, "[\x80-\x9f\udc80-\udc9f]"))
 )
+# A byte that was not UTF-8, as 'surrogateescape' holds it; and any surrogate at all, which text cannot hold.
+_UNDECODED = re.compile("[\udc80-\udcff]")
+_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def without_escapes(text) -> str:
-    """What a process wrote, without the terminal control sequences in it.
+    """What a process wrote, without the terminal control sequences in it. Never raises.
 
     A tool in a sandbox colours what it writes as if to a terminal - OCCT's
     STEP writer did, its banners in green - and PartCAD quotes that text in a
     log line, which '--no-ansi' promises carries no escape code, and in the
     Digital Thread, which drew each ESC as a box (found taking the stage-8
     screenshots). Bytes are read as UTF-8, and what is not UTF-8 is said with
-    the replacement character - never as the bytes' repr.
+    the replacement character - never as the bytes' repr - as is a surrogate
+    in a text, which no text can hold: this words a failure, and a failure to
+    word one is the worst of the two.
     """
     if isinstance(text, (bytes, bytearray)):
         text = bytes(text).decode("utf-8", "surrogateescape")
-    stripped = _ESCAPES.sub("", str(text or ""))
-    return stripped.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+    text = str(text or "")
+    # Bytes that were not UTF-8 - here, or before this was handed them - are
+    # where an 8-bit control can be.
+    escapes = _BYTE_ESCAPES if _UNDECODED.search(text) else _TEXT_ESCAPES
+    return _SURROGATE.sub("\ufffd", escapes.sub("", text))
 
 
 def stderr_said(command, stderr) -> str:
