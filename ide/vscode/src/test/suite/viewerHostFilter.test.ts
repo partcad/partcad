@@ -1391,22 +1391,61 @@ suite("The Digital Thread host, asked to draw an analysis's run again", () => {
         viewer.dispose();
     });
 
-    test('a newer drawing of a type takes back the older one of that type, and nothing else', async () => {
+    test('a newer choice about a run takes back what is in flight for it, of any type, and nothing of another run (review D8)', async () => {
         drew.length = 0;
         const { viewer, host } = bracket();
         const run = host.fetchTab({ tab: 'fea', token: 1, scenario: 'loaded' });
         const first = host.fetchTab({ tab: 'fea', token: 2, scenario: 'loaded', draw: { format: 'glb', step: 1 } });
         await asked(1);
+        // "Play": the video takes back the colouring still in flight...
         const video = host.fetchTab({ tab: 'fea', token: 3, scenario: 'loaded', draw: { format: 'webm' } });
         await asked(2);
+        // ... and a glb chosen while the video is drawn takes the video back.
         const second = host.fetchTab({ tab: 'fea', token: 4, scenario: 'loaded', draw: { format: 'glb', step: 2 } });
         await asked(3);
+        // Another scenario's drawing, or the same with another solver, is another run's.
+        const other = host.fetchTab({ tab: 'fea', token: 5, scenario: 'sized', draw: { format: 'glb' } });
+        const solver = host.fetchTab({
+            tab: 'fea',
+            token: 6,
+            scenario: 'loaded',
+            implementation: '//mine:fea',
+            draw: { format: 'glb' },
+        });
+        await asked(5);
         const cancelled = drew.map(
             ({ args }) => (args.cancellation as vscode.CancellationToken).isCancellationRequested,
         );
-        assert.deepStrictEqual(cancelled, [true, false, false]);
+        assert.deepStrictEqual(cancelled, [true, true, false, false, false]);
         drew.forEach(({ answer }) => answer({ exports: [] }));
-        await Promise.all([run, first, video, second]);
+        await Promise.all([run, first, video, second, other, solver]);
+        viewer.dispose();
+    });
+
+    test('a tab\'s drawings are taken back when it is left, and one run\'s when its "Stop" is pressed (review D8)', async () => {
+        drew.length = 0;
+        const { viewer, host } = bracket();
+        const pending = [
+            host.fetchTab({ tab: 'fea', token: 1, scenario: 'loaded', draw: { format: 'webm' } }),
+            host.fetchTab({ tab: 'fea', token: 2, scenario: 'sized', draw: { format: 'webm' } }),
+            host.fetchTab({ tab: 'thermal', token: 3, scenario: 'hot', draw: { format: 'glb' } }),
+        ];
+        await asked(3);
+        const inFlight = (
+            viewer as unknown as { inFlight: { cancel(key: string): void; cancelMatching(p: string): void } }
+        ).inFlight;
+        // "Stop" on 'loaded': that run's drawing alone.
+        inFlight.cancel(
+            inFlightKey({ tab: 'fea', scenario: 'loaded', draw: { format: '' } }, 'partcad.caeDraw', undefined)!,
+        );
+        const cancelled = () =>
+            drew.map(({ args }) => (args.cancellation as vscode.CancellationToken).isCancellationRequested);
+        assert.deepStrictEqual(cancelled(), [true, false, false]);
+        // The FEA tab left: every drawing it has in flight, and not the thermal tab's.
+        inFlight.cancelMatching('fea:draw:');
+        assert.deepStrictEqual(cancelled(), [true, true, false]);
+        drew.forEach(({ answer }) => answer({ exports: [] }));
+        await Promise.all(pending);
         viewer.dispose();
     });
 

@@ -183,6 +183,9 @@ export class CaeControls {
                 this.stopped();
                 this.onStop();
             } else {
+                // "Stop" from the moment it is pressed: what stops the video
+                // being drawn as much as the video playing (review D8).
+                this.started();
                 this.ask(PLAY_TYPE);
             }
         };
@@ -208,13 +211,13 @@ export class CaeControls {
         this.note.hidden = !text;
     }
 
-    /** The video is on screen: "Play" says "Stop". */
+    /** The video is asked for, or on screen: "Play" says "Stop". */
     public started(): void {
         this.playing = true;
         this.play.textContent = 'Stop';
     }
 
-    /** The model is on screen again. */
+    /** The model is on screen again, or the video asked for will not come. */
     public stopped(): void {
         this.playing = false;
         this.play.textContent = 'Play';

@@ -24,6 +24,7 @@ import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
 import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
 import { playRun3d } from '../../../ide/vscode/src/webview/simulation3d';
 import { CaeResult } from '../../../ide/vscode/src/webview/cae';
+import { CaeDrawAsk } from '../../../ide/vscode/src/webview/caeControls';
 import { TypeReads } from '../../../ide/vscode/src/webview/reads';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
@@ -875,6 +876,38 @@ async function analysisRedrawn(): Promise<Record<string, unknown>> {
     }
     answer.videoAfterChoice = stage.querySelector('.cae-video') !== null;
     answer.playSaysAfterChoice = play?.textContent ?? null;
+
+    // Review D8: "Play" is "Stop" from the moment it is pressed; another
+    // choice made while the video is drawn takes it back, and the video that
+    // comes anyway is not played over the newer model; "Stop" pressed before it
+    // came takes it back, and it is not played when it comes.
+    const held: { ask: CaeDrawAsk }[] = [];
+    let stopsAsked = 0;
+    result.onDraw = (ask) => held.push({ ask });
+    result.onStopDraw = () => {
+        stopsAsked += 1;
+    };
+    const video = { exports: [{ stem: 'x', files: [{ name: 'x.webm', content: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]) }] }] };
+    const glb = { exports: [{ stem: 'x', files: [{ name: 'x.glb', content: longer }] }] };
+    play?.click();
+    answer.playSaysWhileDrawn = play?.textContent ?? null;
+    if (field !== null) {
+        field.value = 'displacement';
+        field.dispatchEvent(new Event('change'));
+    }
+    answer.playSaysAfterNewerChoice = play?.textContent ?? null;
+    result.showDrawn(held[0].ask, video);
+    await wait(100);
+    answer.supersededVideoPlayed = stage.querySelector('.cae-video') !== null;
+    result.showDrawn(held[1].ask, glb);
+    play?.click();
+    play?.click();
+    answer.stopsAsked = stopsAsked;
+    answer.playSaysAfterStop = play?.textContent ?? null;
+    result.showDrawn(held[2].ask, video);
+    await wait(100);
+    answer.stoppedVideoPlayed = stage.querySelector('.cae-video') !== null;
+    answer.heldFormats = held.map(({ ask }) => ask.format);
     host.remove();
     return answer;
 }

@@ -421,6 +421,13 @@ for (const tab of ANALYSIS_TABS) {
             // types read, which those controls are enabled by (7.2).
             onDraw: (analysis, scenario, implementation, remesh, ask) =>
                 drawAnalysis(analysis, scenario, implementation, remesh, ask),
+            // "Stop" before the video came: what is being drawn of that run, taken back (review D8).
+            onStopDraw: (analysis, scenario, implementation, remesh) =>
+                cancelTab({
+                    type: 'cancelTab',
+                    tab: analysis,
+                    run: { scenario, implementation, ...(remesh === undefined ? {} : { remesh }) },
+                }),
             onReads: (analysis, scenario, implementation) =>
                 askFormats(
                     analysis,
@@ -3910,8 +3917,25 @@ function onInnerSelected(group: TabId, tab: TabId): void {
     }
 }
 
+/**
+ * What the analysis tabs other than 'shown' are drawing of their runs, taken
+ * back: a tab left is waiting for none of it (review D8). Each is told its
+ * drawing was taken back ('onTabCancelled'), and its controls say so.
+ */
+function stopAnalysisDraws(shownTab: TabId): void {
+    const left = new Set(
+        [...analysisDraws.values()]
+            .map((drawing) => drawing.analysis)
+            .filter((analysis) => analysisTabOf(analysis) !== shownTab),
+    );
+    for (const analysis of left) {
+        cancelTab({ type: 'cancelTab', tab: analysis, draws: true });
+    }
+}
+
 /** A tab with contents came on screen: draw it, asking for it if need be. */
 function onLeafSelected(tab: TabId): void {
+    stopAnalysisDraws(tab);
     if (tab === '3d' || tab === 'cam') {
         // One canvas for both: in the pane on screen, with that pane's panel.
         placeStage(tab);

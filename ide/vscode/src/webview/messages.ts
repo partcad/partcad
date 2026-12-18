@@ -1372,6 +1372,10 @@ export interface SaveChoicesMessage {
 export interface CancelTabMessage {
     type: 'cancelTab';
     tab: FetchedId;
+    /** On an analysis tab: every drawing of a run it has in flight, rather than the tab's own request (review D8). */
+    draws?: true;
+    /** On an analysis tab: the drawing in flight of this one run - its scenario, solver and remesh - alone. */
+    run?: { scenario: string; implementation?: string; remesh?: string | false };
 }
 
 /**

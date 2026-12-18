@@ -330,18 +330,29 @@ suite('What an analysis tab lets a reader choose of a result', () => {
         assert.strictEqual(rangeOf('auto', '', ''), 'auto');
     });
 
-    test('"Play" asks for the video, says "Stop" while it plays, and stopping says so', () => {
+    test('"Play" is "Stop" from the moment it is pressed - while the video is drawn, and while it plays (review D8)', () => {
         const { host, view, asked, stops } = controls();
         const play = control(host, 'play');
         assert.strictEqual(play.textContent, 'Play');
         play.onclick?.();
         assert.deepStrictEqual(asked, [{ format: 'webm', field: 'displacement', step: 2, deformation: 5 }]);
-        view.started();
+        // Still being drawn: "Stop" already, and pressing it stops what is being drawn.
         assert.strictEqual(play.textContent, 'Stop');
         play.onclick?.();
         assert.strictEqual(stops.length, 1);
         assert.strictEqual(play.textContent, 'Play');
         assert.strictEqual(asked.length, 1, 'stopping asks for nothing');
+        // Played: "Stop" while it plays, and stopping says so.
+        play.onclick?.();
+        view.started();
+        assert.strictEqual(play.textContent, 'Stop');
+        play.onclick?.();
+        assert.strictEqual(stops.length, 2);
+        assert.strictEqual(play.textContent, 'Play');
+        // A video that will not come - taken back, or failed - is "Play" again.
+        play.onclick?.();
+        view.stopped();
+        assert.strictEqual(play.textContent, 'Play');
     });
 
     test('a section disables every control, saying why, until it is cleared', () => {

@@ -540,3 +540,11 @@ def test_an_analysis_result_coloured_again_is_drawn_in_place_and_played(browser)
     assert answer["stopped"] is True and answer["playSaysAfter"] == "Play", summary
     # Another choice while it plays: the video was of the choice before.
     assert answer["videoAfterChoice"] is False and answer["playSaysAfterChoice"] == "Play", summary
+    # Review D8: "Stop" from the moment it is pressed; a choice made while the video is drawn takes it back, and the
+    # video that comes anyway is not played over the newer model; "Stop" before it came asks for it to be taken back,
+    # and it is not played when it comes.
+    assert answer["heldFormats"] == ["webm", "glb", "webm"], summary
+    assert answer["playSaysWhileDrawn"] == "Stop" and answer["playSaysAfterNewerChoice"] == "Play", summary
+    assert answer["supersededVideoPlayed"] is False, summary
+    assert answer["stopsAsked"] == 1 and answer["playSaysAfterStop"] == "Play", summary
+    assert answer["stoppedVideoPlayed"] is False, summary

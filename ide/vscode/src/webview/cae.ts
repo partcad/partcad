@@ -1052,7 +1052,7 @@ export class CaeResult implements CaeResultView {
     private readonly controls = new CaeControls(
         this.controlsHost,
         (ask) => this.askDraw(ask),
-        () => this.stopPlaying(),
+        () => this.stop(),
     );
     /** What the result's types read ('output.formats'), once known: what the controls are enabled by. */
     private reads: TypeReads | undefined;
@@ -1071,6 +1071,8 @@ export class CaeResult implements CaeResultView {
      * whoever shows this: the analysis view, which knows which run it is.
      */
     public onDraw: ((ask: CaeDrawAsk) => void) | undefined;
+    /** Take back what is being drawn ('onDraw'), as "Stop" asks before it came. */
+    public onStopDraw: (() => void) | undefined;
     private readonly findings = el('div', 'cae-findings');
     private imageView: ImageView | undefined;
     private meshView: MeshView | undefined;
@@ -1193,6 +1195,12 @@ export class CaeResult implements CaeResultView {
         if (this.onDraw === undefined) {
             return;
         }
+        if (ask.format === MODEL_TYPE) {
+            // A newer choice about the run takes the video back, playing or
+            // still being drawn - the host takes back what is in flight for it.
+            this.stopPlaying();
+            this.controls.stopped();
+        }
         this.asked = ask;
         this.controls.say(ask.format === MODEL_TYPE ? 'Colouring it again…' : 'Drawing it as a video…');
         this.onDraw(ask);
@@ -1208,17 +1216,20 @@ export class CaeResult implements CaeResultView {
             // Asked before the result was cut: a cut is drawn in the run's own colours.
             return;
         }
-        if (stopped) {
-            // Taken back before it was drawn (review D2): no longer said to be
-            // drawing, unless a newer choice is - which says so itself.
-            if (this.asked === ask) {
-                this.asked = undefined;
-                this.controls.say(undefined);
-            }
+        if (this.asked !== ask) {
+            // Of a choice a newer one took the place of, or that "Stop" took
+            // back: never drawn over what was asked since (review D8).
             return;
         }
-        if (this.asked === ask) {
-            this.asked = undefined;
+        this.asked = undefined;
+        if (stopped) {
+            // Taken back before it was drawn (review D2): no longer said to be
+            // drawing, and "Play" is "Play" again.
+            this.controls.say(undefined);
+            if (ask.format !== MODEL_TYPE) {
+                this.controls.stopped();
+            }
+            return;
         }
         const drawn = answer?.exports?.[0];
         const content = drawn?.files?.[0]?.content;
@@ -1227,6 +1238,9 @@ export class CaeResult implements CaeResultView {
                 error ??
                     (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : 'Nothing was drawn.'),
             );
+            if (ask.format !== MODEL_TYPE) {
+                this.controls.stopped();
+            }
             return;
         }
         this.controls.say(undefined);
@@ -1285,6 +1299,17 @@ export class CaeResult implements CaeResultView {
             return {};
         }
         return Object.fromEntries(Object.entries(this.controls.asked()).filter(([, value]) => value !== undefined));
+    }
+
+    /** "Stop": the video goes, and a video still being drawn is taken back (review D8). */
+    private stop(): void {
+        const drawing = this.asked;
+        this.stopPlaying();
+        if (drawing !== undefined && drawing.format !== MODEL_TYPE) {
+            this.asked = undefined;
+            this.controls.say(undefined);
+            this.onStopDraw?.();
+        }
     }
 
     /** "Play": the result as a video over the model, looping, until "Stop". */

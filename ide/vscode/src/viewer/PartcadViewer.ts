@@ -254,8 +254,9 @@ function keyed(value: unknown): string {
  *
  * A picture of a run is one of each moment: the newer 'before' takes back the
  * older 'before' of that run, and no run, no 'after', and nothing of another
- * run. An analysis's run drawn again is one of each type: a model coloured anew
- * takes back the one still being coloured of that run, and not the video.
+ * run. An analysis's run drawn again is one at a time: any newer choice about
+ * it - a model coloured anew, or its video - takes back what is in flight for
+ * it, and nothing of another run.
  */
 export function inFlightKey(
     message: Pick<FetchTabRequest, 'tab' | 'formats' | 'scenario' | 'plugin' | 'implementation' | 'remesh' | 'draw'> & {
@@ -276,8 +277,9 @@ export function inFlightKey(
         return `${tab}:draw:${run}:${message.draw?.format ?? ''}:${message.draw?.at ?? ''}`;
     }
     if (command === CAE_DRAW) {
-        const run = `${keyed(message.scenario)}\u0000${keyed(message.implementation)}\u0000${keyed(message.remesh)}`;
-        return `${tab}:draw:${run}:${message.draw?.format ?? ''}`;
+        // One of each run: any newer choice about it - another colouring, or
+        // "Play" - takes back what is in flight for it (review D8).
+        return `${tab}:draw:${keyed(message.scenario)}\u0000${keyed(message.implementation)}\u0000${keyed(message.remesh)}`;
     }
     if (operations !== undefined) {
         return `${tab}:${message.ops?.method ?? operations}`;
@@ -1760,6 +1762,8 @@ export class PartcadViewer implements vscode.Disposable {
                     width?: number;
                     height?: number;
                     digests?: string[];
+                    draws?: boolean;
+                    run?: { scenario: string; implementation?: string; remesh?: string | false };
                     on?: boolean;
                     extraDetails?: boolean;
                     cam?: DrawingRequest['cam'];
@@ -1808,7 +1812,20 @@ export class PartcadViewer implements vscode.Disposable {
                 } else if (message.type === 'cancelTab') {
                     // The renderer will not read the answer: stop the request
                     // rather than keep the daemon on it (see 'CancelTabMessage').
-                    if (message.tab) {
+                    // A tab's drawings of runs, or one run's, are under keys of
+                    // their own ('inFlightKey'): left, or "Stop" pressed (review D8).
+                    if (message.tab && message.draws) {
+                        this.inFlight.cancelMatching(`${message.tab}:draw:`);
+                    } else if (message.tab && message.run) {
+                        const key = inFlightKey(
+                            { tab: message.tab, ...message.run, draw: { format: '' } },
+                            CAE_DRAW,
+                            undefined,
+                        );
+                        if (key !== undefined) {
+                            this.inFlight.cancel(key);
+                        }
+                    } else if (message.tab) {
                         this.inFlight.cancel(message.tab);
                     }
                 } else if (message.type === 'fetchDetails') {

@@ -127,6 +127,8 @@ export interface CaeResultView {
     clip?(box: Bounds | null, solid?: boolean): boolean;
     /** Asked for whenever its controls are changed: the run drawn otherwise ('cae.render'); set by the analysis view. */
     onDraw?: ((ask: CaeDrawAsk) => void) | undefined;
+    /** "Stop" pressed while what was asked is still being drawn: take it back (review D8); set by the analysis view. */
+    onStopDraw?: (() => void) | undefined;
     /** What a choice of its controls drew, or why not. */
     showDrawn?(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string, stopped?: boolean): void;
     /** What the result's types read, once known: what its controls are enabled by. */
@@ -155,6 +157,13 @@ export interface AnalysisCallbacks {
         implementation: string | undefined,
         remesh: RemeshAsk,
         ask: CaeDrawAsk,
+    ) => void;
+    /** Take back what is being drawn of the run of this scenario ('onDraw'): "Stop" pressed before it came. */
+    onStopDraw?: (
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        remesh: RemeshAsk,
     ) => void;
     /** Ask what the result's file types read ('output.formats'); answered through 'setReads'. */
     onReads?: (analysis: AnalysisId, scenario: string, implementation: string | undefined) => void;
@@ -453,6 +462,7 @@ export class AnalysisView extends RunsPane<RunState> {
         // Its controls draw the run on screen otherwise, which only this
         // knows: the scenario, the implementation and the remesh selected.
         this.result.onDraw = (ask) => this.draw(ask);
+        this.result.onStopDraw = () => this.stopDraw();
 
         this.setBusy(working('Waiting for PartCAD…'));
     }
@@ -871,6 +881,20 @@ export class AnalysisView extends RunsPane<RunState> {
         }
         if (row === this.selected) {
             this.showSelected();
+        }
+    }
+
+    /** What is being drawn of the run on screen, taken back: "Stop" pressed before the video came. */
+    private stopDraw(): void {
+        const row = this.selected;
+        const scenario = row === undefined ? undefined : this.row(row);
+        if (row !== undefined && scenario !== undefined) {
+            this.callbacks.onStopDraw?.(
+                scenario.analysis,
+                scenario.scenario,
+                this.override(row),
+                this.remeshOverride(row),
+            );
         }
     }
 
