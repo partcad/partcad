@@ -118,6 +118,12 @@ export interface Produced {
     single: boolean;
     failed: string[];
     errors: string[];
+    /**
+     * What the type said beside the file - a drawing's sizes of hole it does
+     * not dimension - which the answer carries for every client: said once the
+     * file is saved, as the Draft tab says it under the drawing.
+     */
+    warnings: string[];
 }
 
 /** '<nickname> (<package>)': 'PNG (//builtin/render)', 'Drawing, PDF (//builtin/draft)'. */
@@ -153,13 +159,29 @@ export function formatsRequest(target: SaveTarget): Record<string, unknown> {
     return { subject: 'design', ...common, kind: target.kind };
 }
 
-/** The entry that 'text' names - by its '-t', or by its label - whatever the case it is typed in. */
-function named(text: string, entries: FormatEntry[]): FormatEntry | undefined {
-    const folded = text.toLowerCase();
+/**
+ * Of the entries listed under one '-t', the one the dialog takes: the render
+ * where both verbs declare it - the picture a tab shows ('svg', 'dxf') - and
+ * otherwise the one there is. One rule for the list's order, for what is typed
+ * and for what Enter takes (the review of T, U2: the list preferred the render
+ * and the text the export).
+ */
+function preferredOf(matches: FormatEntry[]): FormatEntry | undefined {
+    return matches.find((e) => e.verb === 'render') ?? matches[0];
+}
+
+/**
+ * The entry that 'text' IS - its '-t', or its label - whatever the case it is
+ * typed in and whatever space is around it: of a '-t' both verbs list, the one
+ * 'preferredOf' takes.
+ */
+export function named(text: string, entries: FormatEntry[]): FormatEntry | undefined {
+    const trimmed = text.trim();
+    const folded = trimmed.toLowerCase();
     return (
-        entries.find((e) => e.type === text) ??
-        entries.find((e) => e.type.toLowerCase() === folded) ??
-        entries.find((e) => labelOf(e).toLowerCase() === folded)
+        preferredOf(entries.filter((e) => e.type === trimmed)) ??
+        preferredOf(entries.filter((e) => e.type.toLowerCase() === folded)) ??
+        preferredOf(entries.filter((e) => labelOf(e).toLowerCase() === folded))
     );
 }
 
@@ -210,10 +232,7 @@ export function orderedEntries(
     // A tab shows a picture: of a type of both verbs ('svg', 'dxf') the render
     // is the one it shows, not the export listed under the same '-t'.
     const first = preferred
-        .map(
-            (type) =>
-                entries.find((e) => e.type === type && e.verb === 'render') ?? entries.find((e) => e.type === type),
-        )
+        .map((type) => preferredOf(entries.filter((e) => e.type === type)))
         .filter((e): e is FormatEntry => e !== undefined);
     const rest = entries.filter((e) => !first.includes(e));
     const groups = GROUPS.map((group) => ({
@@ -392,11 +411,12 @@ export function saveRequest(
 export function producedOf(subject: Subject, answer: any, choice: FormatChoice): Produced {
     const failed: string[] = Array.isArray(answer?.failed) ? answer.failed.map(String) : [];
     const errors: string[] = Array.isArray(answer?.errors) ? answer.errors.map(String) : [];
+    const warnings: string[] = Array.isArray(answer?.warnings) ? answer.warnings.map(String) : [];
     if (subject === 'design') {
         const name = answer?.filename;
         const data = bytesOf(answer?.content);
         if (typeof name !== 'string' || data === undefined) {
-            return { files: [], single: true, failed, errors };
+            return { files: [], single: true, failed, errors, warnings };
         }
         const reason = names.problem(name, true);
         if (reason !== undefined) {
@@ -411,10 +431,16 @@ export function producedOf(subject: Subject, answer: any, choice: FormatChoice):
             if (besideProblem !== undefined) {
                 throw new Error(`The daemon named a file beside '${name}' '${besideName}': ${besideProblem}.`);
             }
-            files.push({ name: besideName, data: bytesOf(entry.content) ?? new Uint8Array() });
+            // A file named and not sent is not an empty file: written as one, it
+            // was counted among those saved (the review of T, U7).
+            const besideData = bytesOf(entry.content);
+            if (besideData === undefined) {
+                throw new Error(`The daemon named a file beside '${name}' '${besideName}' and sent nothing of it.`);
+            }
+            files.push({ name: besideName, data: besideData });
         }
         refuseCollisions(files);
-        return { files, single: files.length === 1, failed, errors };
+        return { files, single: files.length === 1, failed, errors, warnings };
     }
     const kind = String(answer?.extension || choice.type.slice(choice.type.lastIndexOf(':') + 1));
     const kindProblem = names.kindProblem(kind);
@@ -441,11 +467,15 @@ export function producedOf(subject: Subject, answer: any, choice: FormatChoice):
             if (writtenProblem !== undefined) {
                 throw new Error(`A file of '${stem}' cannot be saved as '${written}': ${writtenProblem}.`);
             }
-            files.push({ name: written, data: bytesOf(entry.content) ?? new Uint8Array() });
+            const data = bytesOf(entry.content);
+            if (data === undefined) {
+                throw new Error(`The daemon named a file of '${stem}' '${name}' and sent nothing of it.`);
+            }
+            files.push({ name: written, data });
         }
     }
     refuseCollisions(files);
-    return { files, single: files.length === 1 && !whole, failed, errors };
+    return { files, single: files.length === 1 && !whole, failed, errors, warnings };
 }
 
 /** Refuse, by name, an answer two of whose files one file system takes for one (review T10 of stage 8 part B1). */
@@ -657,6 +687,10 @@ export async function saveTo(
         return written.length ? written : undefined;
     }
     ui.info(under === undefined ? `Saved ${written[0]}` : `Saved ${written.length} files under ${under.fsPath}`);
+    if (produced.warnings.length > 0) {
+        // Saved, and what it left out said beside it, as the Draft tab says it.
+        ui.warning(produced.warnings.join('\n'), `${choice.label} said of ${subject}`);
+    }
     if (produced.failed.length > 0) {
         ui.warning(
             [...produced.failed, ...produced.errors].join('\n'),
@@ -753,30 +787,44 @@ export const editorUi: SaveUi = {
             (pick as { sortByLabel?: boolean }).sortByLabel = false;
             pick.busy = true;
             let listed: FormatEntry[] = [];
+            const itemOf = (entry: FormatEntry, alwaysShow = false): Item => ({
+                label: labelOf(entry),
+                description: describe(entry),
+                detail: entry.desc ?? undefined,
+                alwaysShow,
+                choice: {
+                    type: entry.type,
+                    verb: entry.verb,
+                    label: labelOf(entry),
+                    extension: entry.extension,
+                },
+            });
             const items = () => {
                 const typed = pick.value.trim();
                 const shown: Item[] = [];
+                // Text that IS a type's '-t' or label takes that type: first,
+                // and kept whatever the editor's match makes of the text, before
+                // any type the text is only part of - 'svg' took a drawing whose
+                // description holds '.svg' (the review of T, U2).
+                const exact = typed ? named(typed, listed) : undefined;
+                if (exact !== undefined) {
+                    shown.push(itemOf(exact, true));
+                }
                 for (const group of orderedEntries(listed, preferred)) {
+                    const rest = group.entries.filter((entry) => entry !== exact);
+                    if (rest.length === 0) {
+                        continue;
+                    }
                     if (group.title !== undefined) {
                         shown.push({ label: group.title, kind: vscode.QuickPickItemKind.Separator });
                     }
-                    for (const entry of group.entries) {
-                        shown.push({
-                            label: labelOf(entry),
-                            description: describe(entry),
-                            detail: entry.desc ?? undefined,
-                            choice: {
-                                type: entry.type,
-                                verb: entry.verb,
-                                label: labelOf(entry),
-                                extension: entry.extension,
-                            },
-                        });
+                    for (const entry of rest) {
+                        shown.push(itemOf(entry));
                     }
                 }
                 // Text that names no type listed, offered last: typing narrows
                 // the list, and Enter takes the first type left (review T4).
-                if (typed && named(typed, listed) === undefined) {
+                if (typed && exact === undefined) {
                     // Labelled so that a type the text matches sorts before it
                     // wherever the editor sorts by the label's match.
                     shown.push({

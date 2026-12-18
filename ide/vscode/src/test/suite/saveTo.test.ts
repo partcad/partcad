@@ -70,6 +70,28 @@ const ENTRIES: FormatEntry[] = [
     },
 ];
 
+/** A drawing writing '.svg', as '//builtin/draft' lists one: its description holds 'svg'. */
+const DRAWING_SVG: FormatEntry = {
+    name: 'svg',
+    type: '//builtin/draft:svg',
+    nickname: 'Drawing',
+    package: '//builtin/draft',
+    verb: 'render',
+    extension: 'svg',
+    kind: 'drawing',
+};
+
+/** A render the package leaves out of its own runs. */
+const EXCLUDED_DXF: FormatEntry = {
+    name: 'dxf',
+    type: 'dxf',
+    nickname: 'DXF',
+    package: '//builtin/render',
+    verb: 'render',
+    extension: 'dxf',
+    excluded: true,
+};
+
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 /** What the fake editor was asked and said, in order. */
@@ -314,10 +336,10 @@ suite('"Save to ...": the file types', () => {
         };
         const create = formatPick.create;
         try {
-            const typedAndEntered = async (typed: string) => {
+            const typedAndEntered = async (typed: string, entries: FormatEntry[] = [...ENTRIES, EXCLUDED_DXF]) => {
                 let pick: vscode.QuickPick<vscode.QuickPickItem & { choice?: FormatChoice }> | undefined;
                 formatPick.create = () => (pick = create());
-                const chosen = editorUi.pickFormat('design', 'Save', Promise.resolve(ENTRIES), preferredTypes('3d'));
+                const chosen = editorUi.pickFormat('design', 'Save', Promise.resolve(entries), preferredTypes('3d'));
                 await until('the list is shown and listed', () => pick !== undefined && !pick.busy);
                 const shown = pick!;
                 // Opened on what the tab shows, selected.
@@ -327,7 +349,7 @@ suite('"Save to ...": the file types', () => {
                 // The list is made again for the text (the editor says it changed
                 // asynchronously), the editor narrows it to what matches and
                 // selects the first left - an item of the list made again.
-                await until(`the list made again for '${typed}'`, () => shown.items !== before);
+                await until(`the list made again for '${typed}'`, () => typed === '' || shown.items !== before);
                 await until(`an item selected for '${typed}'`, () => shown.items.includes(shown.activeItems[0]));
                 const labels = shown.items.filter((item) => item.choice !== undefined).map((item) => item.label);
                 const active = shown.activeItems[0].label;
@@ -352,9 +374,47 @@ suite('"Save to ...": the file types', () => {
             const other = await typedAndEntered('//pub/notloaded:sheet');
             assert.strictEqual(other.active, 'As typed');
             assert.deepStrictEqual([other.choice?.type, other.choice?.verb], ['//pub/notloaded:sheet', 'either']);
+
+            // A type the package leaves out of its own runs is in the list, marked (review T5; the review of T, U6).
+            const all = await typedAndEntered('');
+            assert.ok(all.labels.includes('DXF (//builtin/render)'), all.labels.join(', '));
+
+            // Text that IS a type's '-t' takes that type, before a type whose
+            // description only holds it: on the 3D tab of a package that lists
+            // a drawing writing '.svg' first, 'svg' is the SVG - and, as the
+            // export lists one too, the render the tab shows (the review of T, U2).
+            const drawingFirst: FormatEntry[] = [
+                DRAWING_SVG,
+                ...ENTRIES.filter((e) => !(e.type === 'svg' && e.verb === 'render')),
+                ENTRIES.find((e) => e.type === 'svg' && e.verb === 'render')!,
+            ];
+            for (const typed of ['svg', 'SVG', ' svg ']) {
+                const svg = await typedAndEntered(typed, drawingFirst);
+                assert.strictEqual(svg.active, 'SVG (//builtin/render)', `${typed}: ${svg.labels.join(', ')}`);
+                assert.deepStrictEqual([svg.choice?.type, svg.choice?.verb], ['svg', 'render'], typed);
+            }
+            // And the drawing is still there to take, by what it is called.
+            const drawing = await typedAndEntered('//builtin/draft:svg', drawingFirst);
+            assert.deepStrictEqual([drawing.choice?.type, drawing.choice?.verb], ['//builtin/draft:svg', 'render']);
         } finally {
             formatPick.create = create;
         }
+    });
+
+    test("one rule for a '-t' both verbs list: the render, in the list and as typed (the review of T, U2)", () => {
+        const exportFirst = [...ENTRIES].sort(
+            (a, b) => (a.verb === 'export' ? -1 : 0) - (b.verb === 'export' ? -1 : 0),
+        );
+        assert.strictEqual(exportFirst[0].verb, 'export');
+        assert.strictEqual(chosenFormat('design', 'svg', exportFirst)?.verb, 'render');
+        assert.strictEqual(chosenFormat('design', ' SVG ', exportFirst)?.verb, 'render');
+        const listed = orderedEntries(exportFirst, ['svg'])[0].entries;
+        assert.deepStrictEqual([listed[0].type, listed[0].verb], ['svg', 'render']);
+        // A '-t' only the export lists is the export.
+        assert.deepStrictEqual(
+            [chosenFormat('design', 'step', exportFirst)?.verb, chosenFormat('design', 'STEP', exportFirst)?.type],
+            ['export', 'step'],
+        );
     });
 
     test('a type the package leaves out of its own runs is marked, and still offered (review T5)', () => {
@@ -362,6 +422,10 @@ suite('"Save to ...": the file types', () => {
         assert.strictEqual(describe(dxf), ".dxf  render  -t dxf  (left out of this package's own runs)");
         assert.strictEqual(describe({ ...dxf, excluded: false }), '.dxf  render  -t dxf');
         assert.strictEqual(chosenFormat('design', 'dxf', [dxf])?.verb, 'render');
+        // And in the list, where it is (the review of T, U6: dropping it from the list was a mutant nothing caught).
+        const listed = orderedEntries([ENTRIES[0], dxf]).flatMap((group) => group.entries);
+        assert.ok(listed.includes(dxf), listed.map((e) => e.type).join(', '));
+        assert.ok(orderedEntries([ENTRIES[0], dxf], ['dxf'])[0].entries.includes(dxf));
     });
 });
 
@@ -949,5 +1013,56 @@ suite('"Save to ...": every state is said', () => {
         assert.strictEqual(seen.said[0].level, 'error');
         assert.strictEqual(seen.said[0].title, 'Only part of the simulation of //p:arm was saved');
         assert.match(seen.said[0].text, /EACCES/);
+    });
+
+    test('what the type said of the file is said once it is saved, as the Draft tab says it (the review of T, U7)', async () => {
+        const { ui, seen } = fakeUi({
+            pick: pickType('//builtin/draft:pdf'),
+            file: vscode.Uri.file('/mine/sheet.pdf'),
+        });
+        const { send } = fakeDaemon({
+            filename: 'bracket.drawing.pdf',
+            content: bytes('%PDF'),
+            warnings: ['2 sizes of hole are not dimensioned: 3.2 mm, 6.5 mm'],
+        });
+        await saveTo(BRACKET, ui, send);
+        assert.deepStrictEqual(seen.said, [
+            { level: 'info', text: `Saved ${vscode.Uri.file('/mine/sheet.pdf').fsPath}` },
+            {
+                level: 'warning',
+                text: '2 sizes of hole are not dimensioned: 3.2 mm, 6.5 mm',
+                title: 'Drawing, PDF (//builtin/draft) said of //p:bracket',
+            },
+        ]);
+    });
+
+    test('a file named beside another and not sent is refused, not written empty and counted (the review of T, U7)', async () => {
+        for (const answer of [
+            { filename: 'cube.json', content: bytes('{}'), beside: [{ name: 'cube.bin' }] },
+            { filename: 'cube.json', content: bytes('{}'), beside: [{ name: 'cube.bin', content: null }] },
+        ]) {
+            const { ui, seen } = fakeUi({ pick: pickType('png') });
+            const { send } = fakeDaemon(answer);
+            assert.strictEqual(await saveTo(BRACKET, ui, send), undefined);
+            assert.deepStrictEqual(seen.written, []);
+            assert.deepStrictEqual(
+                seen.said.map((one) => one.text),
+                ["The daemon named a file beside 'cube.json' 'cube.bin' and sent nothing of it."],
+            );
+        }
+        const { ui, seen } = fakeUi({ pick: () => ({ type: 'inp', verb: 'export', label: 'inp' }) });
+        const { send } = fakeDaemon({ exports: [{ stem: 'bracket.fea.loaded', files: [{ name: 'job.inp' }] }] });
+        assert.strictEqual(await saveTo(FEA, ui, send), undefined);
+        assert.deepStrictEqual(seen.written, []);
+        assert.match(
+            seen.said[0].text,
+            /^The daemon named a file of 'bracket.fea.loaded' 'job.inp' and sent nothing of it\.$/,
+        );
+        // An empty file sent is a file, and is written.
+        const empty = fakeUi({ pick: () => ({ type: 'inp', verb: 'export', label: 'inp' }) });
+        const sentEmpty = fakeDaemon({
+            exports: [{ stem: 'bracket.fea.loaded', files: [{ name: 'job.inp', content: bytes('') }] }],
+        });
+        assert.strictEqual((await saveTo(FEA, empty.ui, sentEmpty.send))?.length, 1);
     });
 });
