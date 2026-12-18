@@ -627,6 +627,8 @@ const simulationView = new SimulationView(panes.simulation, {
     onDraw: (scenario, plugin, viewpoint, at) => drawSimulation(scenario, plugin, viewpoint, at),
     // The run played in 3D: its animated glTF, drawn by PartCAD from its poses.
     onModel: (scenario, plugin) => modelSimulation(scenario, plugin),
+    // A run watched as it happens: its video drawn live, then its verdict.
+    onWatch: (scenario, plugin) => watchSimulation(scenario, plugin),
     player3d: (glb) => playRun3d(glb),
     // What its types read, which the view panel's viewpoint is enabled by.
     onReads: (scenario, plugin) =>
@@ -3464,6 +3466,7 @@ function resetSimulations(text: Waiting): void {
     simulationRuns.clear();
     simulationDraws.clear();
     simulationModels.clear();
+    simulationWatches.clear();
     simulationView.setBusy(text);
 }
 
@@ -3511,6 +3514,30 @@ function drawSimulation(
         viewportOrigin: viewpoint?.origin,
         viewportUp: viewpoint?.up,
         draw: { format: 'png', at: String(at) },
+    });
+}
+
+/** The run each watch in flight is of, by its token: see 'watchSimulation'. */
+const simulationWatches = new Map<number, { scenario: string; plugin: string | undefined }>();
+
+/**
+ * Watch a run as it happens: 'pc qual sim render -t webm' with 'live', which
+ * runs it or reads it back and draws its video as each frame lands, telling of
+ * each on the request's notification stream ('FeedMessage').
+ */
+function watchSimulation(scenario: string, plugin: string | undefined): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    simulationWatches.set(lastToken, { scenario, plugin });
+    fetchTab({
+        type: 'fetchTab',
+        tab: 'simulation',
+        token: lastToken,
+        scenario,
+        plugin,
+        draw: { format: 'webm', live: true },
     });
 }
 
@@ -3916,6 +3943,18 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
         } else {
             simulationView.showRun(asked.scenario, data as SimulationRunData | undefined, asked.plugin);
         }
+        return;
+    }
+    const watched = tab === 'simulation' ? simulationWatches.get(token) : undefined;
+    if (watched !== undefined) {
+        // A watched run's video, whole, under a token of its own: see 'watchSimulation'.
+        simulationWatches.delete(token);
+        const answer = data as SimulationDrawData | undefined;
+        simulationView.watched(
+            watched.scenario,
+            watched.plugin,
+            error ?? (answer?.failed?.length ? 'PartCAD could not run it: the log says why.' : undefined),
+        );
         return;
     }
     const modelled = tab === 'simulation' ? simulationModels.get(token) : undefined;
@@ -4529,6 +4568,9 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
         show(message);
     } else if (message.type === 'tabData') {
         onTabData(message.tab, message.token, message.data, message.error);
+    } else if (message.type === 'feed') {
+        // A run watched as it happens says how far it has got.
+        simulationView.feed(message.event);
     } else if (message.type === 'details') {
         onDetails(message);
     } else if (message.type === 'spaceMouseState') {

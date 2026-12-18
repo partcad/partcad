@@ -116,3 +116,50 @@ export function filesAsBytes(tab: string, data: unknown): unknown {
     }
     return data;
 }
+
+/** The kinds of a run's feed events ('partcad_utils.feed'), which travel as 'log' events do. */
+const FEED_KINDS = new Set(['feed_start', 'feed_frame', 'feed_video', 'feed_end']);
+
+/** Whether a daemon's 'log' event is one of a run's feed events rather than a log record or a marker. */
+export function isFeedEvent(event: unknown): boolean {
+    return isRecord(event) && typeof event.kind === 'string' && FEED_KINDS.has(event.kind);
+}
+
+/**
+ * A run's feed event as the Digital Thread is handed it ('FeedMessage'), or
+ * undefined for one it has no use for. A frame's poses are left out - nothing
+ * in the panel draws them, and a run hands over thousands - and so is the
+ * manifest but for the run's length; a piece of the video is made bytes, from
+ * the base64 it travels as.
+ */
+export function feedForPanel(event: unknown): Fields | undefined {
+    if (!isFeedEvent(event) || !isRecord(event) || typeof event.simulation !== 'string') {
+        return undefined;
+    }
+    const simulation = event.simulation;
+    switch (event.kind) {
+        case 'feed_start': {
+            const length = isRecord(event.manifest) ? event.manifest.length : undefined;
+            return { kind: 'feed_start', simulation, manifest: typeof length === 'number' ? { length } : {} };
+        }
+        case 'feed_frame':
+            return { kind: 'feed_frame', simulation, index: event.index, time: event.time };
+        case 'feed_video': {
+            const data = bytesOf(event.data);
+            if (data === undefined || typeof event.offset !== 'number') {
+                return undefined;
+            }
+            return { kind: 'feed_video', simulation, name: event.name, offset: event.offset, data };
+        }
+        default:
+            return {
+                kind: 'feed_end',
+                simulation,
+                frames: event.frames,
+                error: event.error ?? null,
+                name: event.name,
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                video_size: event.video_size,
+            };
+    }
+}

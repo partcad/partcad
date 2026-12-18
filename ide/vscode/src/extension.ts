@@ -35,6 +35,7 @@ import { registerSpellingDictionary } from './spelling';
 import { registerWorkbenchRequests } from './workbenchRequest';
 import { changeDataFolder, offerDataFolder } from './dataFolder';
 import { PartcadViewer } from './viewer/PartcadViewer';
+import { isFeedEvent } from './viewer/payloads';
 import { activity } from './common/activity';
 import { ActivityNotifications } from './common/activityNotifications';
 import { PartcadViewerServer } from './viewer/PartcadViewerServer';
@@ -557,6 +558,12 @@ async function activateTrusted(context: vscode.ExtensionContext): Promise<void> 
                 // `?/partcad/terminal` instead, and here only the markers and the
                 // warnings beside it, which are in the drawing already.
                 lsClient.onNotification('?/partcad/log', async (event: any) => {
+                    // A run's feed, which the Digital Thread watches it by - no
+                    // log record, and nothing the activity model reads.
+                    if (isFeedEvent(event)) {
+                        partcadViewer?.feedEvent(event);
+                        return;
+                    }
                     // What is running, and what went wrong, for the banners of
                     // the Digital Thread and the notifications: every structured
                     // event a service sends, whether it also draws the terminal

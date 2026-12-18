@@ -21,7 +21,7 @@ import { NO_AUTHOR, attachmentNames, gitAuthor } from './comments';
 import { WebviewLedger } from './geometryStore';
 import { linkedFile } from './links';
 import { NO_IDENTITY, OPS_COMMANDS, OPS_TABS, OpsRequest, gitIdentity, opsArgs, refusalOf } from './operations';
-import { detailsBytes, filesAsBytes } from './payloads';
+import { detailsBytes, feedForPanel, filesAsBytes } from './payloads';
 import { GltfPayload, MSG_CLEAR, MSG_SHOW, ViewerMessage, ViewerNode, glbOf } from './protocol';
 import { SpacenavClient } from './spacenav';
 
@@ -220,7 +220,7 @@ interface FetchTabRequest extends RenderRequest {
      * On the Simulation tab, with 'scenario': a picture of its run drawn rather
      * than the run - the file type and the moment ('SIMULATION_DRAW').
      */
-    draw?: { format: string; at?: string };
+    draw?: { format: string; at?: string; live?: boolean };
 }
 
 /** What a tab asks the daemon with when it asks for the file types of its subject ('outputFormatsRequest'). */
@@ -625,7 +625,7 @@ export class PartcadViewer implements vscode.Disposable {
         const key = message.formats
             ? `${tab}:formats`
             : command === SIMULATION_DRAW
-              ? `${tab}:draw:${message.draw?.at ?? ''}`
+              ? `${tab}:draw:${message.draw?.format ?? ''}:${message.draw?.at ?? ''}`
               : operations
                 ? `${tab}:${message.ops?.method ?? OPS_TABS[tab]}`
                 : tab;
@@ -1330,6 +1330,18 @@ export class PartcadViewer implements vscode.Disposable {
      */
     public get threadVisible(): boolean {
         return this.panel?.visible === true;
+    }
+
+    /**
+     * A run's feed event, from the daemon's notification stream: handed to the
+     * panel, whose Simulation tab watches the run it asked to be drawn live
+     * ('FeedMessage'). One the panel has no use for, or with no panel, is dropped.
+     */
+    public feedEvent(event: unknown): void {
+        const forPanel = feedForPanel(event);
+        if (forPanel !== undefined && this.panel !== undefined) {
+            void this.panel.webview.postMessage({ type: 'feed', event: forPanel });
+        }
     }
 
     /** Be told when the panel comes on screen or goes off it, or is opened or closed; the function returned stops it. */

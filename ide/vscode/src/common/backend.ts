@@ -121,6 +121,9 @@ export function simulateDrawRequest(a: any): Record<string, unknown> {
         plugin: a.plugin,
         format: a.draw?.format,
         at: a.draw?.at,
+        // The run told of as it happens, on this request's notification stream:
+        // each frame, and each piece the video grows by (the feed events).
+        live: a.draw?.live === true ? true : undefined,
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_origin: a.viewportOrigin,
         // eslint-disable-next-line @typescript-eslint/naming-convention

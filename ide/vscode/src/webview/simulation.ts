@@ -44,6 +44,11 @@
 //     plugin hands over its poses), the run played in 3D on a stage of its own,
 //     turned while it plays ('simulation3d.ts', handed in as
 //     'SimulationCallbacks.player3d');
+//   * and, while a run whose plugin hands over its poses is running, the run as
+//     it happens: PartCAD draws its video as each frame lands ('pc qual sim
+//     render -t webm' with 'live'), and the page says how far it has got and
+//     plays what has been drawn so far - then asks the run for its verdict,
+//     which the cache answers (docs/design/export-and-render.md, 4.3 and 10.2);
 //   * and, folded away under them, what the verdict is made of: the criteria
 //     (the 'validation:' expression), and the 'before' and 'after' objects the
 //     plugin reported, which are what that expression is evaluated over.
@@ -72,9 +77,11 @@
 // own operation, asked for as data.
 //
 
+import { ObjectUrls } from './blobs';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import {
+    FeedEvent,
     SIMULATION_PLUGINS,
     SimulationImage,
     SimulationListData,
@@ -134,6 +141,13 @@ export interface SimulationCallbacks {
     onModel?: (scenario: string, plugin: string | undefined) => void;
     /** A player for that glTF, on a stage of its own ('simulation3d.ts'). Absent, no run is played in 3D. */
     player3d?: (glb: Uint8Array) => SimulationPlayer;
+    /**
+     * Watch this simulation's run as it happens - 'pc qual sim render -t webm'
+     * with 'live', which runs it or reads it back, and draws its video as each
+     * frame lands. What it says as it goes comes through 'feed', its answer
+     * through 'watched'; the run is then asked for its verdict ('onRun').
+     */
+    onWatch?: (scenario: string, plugin: string | undefined) => void;
 }
 
 /** A moment of a run a picture is of: before it, after it, or a time in seconds into it ('--at'). */
@@ -203,6 +217,33 @@ export type SimulationShow = 'pictures' | 'video' | '3d';
 /** The type of the run played in 3D: the animated glTF. */
 const MODEL_TYPE = 'glb';
 
+/** The type a run is watched in as it happens: a video PartCAD grows as each frame lands. */
+const WATCH_TYPE = 'webm';
+
+/** How often the video of a run being watched is shown again with what has grown since, at most, in milliseconds. */
+const WATCH_REFRESH_MS = 1000;
+
+/** The page's view of a run being watched: the line saying how far it has got, and the video so far. */
+interface WatchView {
+    key: string;
+    line: HTMLElement;
+    video: HTMLVideoElement;
+    shown: number;
+    at: number;
+}
+
+/** A run watched as it happens: how far it has got, and the video drawn of it so far. */
+interface Watch {
+    started: boolean;
+    frames: number;
+    time: number | undefined;
+    length: number | undefined;
+    video: Uint8Array;
+    size: number;
+    ended: boolean;
+    error: string | null;
+}
+
 const SHOWS: { id: SimulationShow; label: string; title: string }[] = [
     { id: 'video', label: 'Video', title: 'The run, played' },
     { id: '3d', label: '3D', title: 'The run played in 3D: drag to turn it while it plays' },
@@ -265,6 +306,13 @@ export class SimulationView {
     private readonly reads = new Map<string, TypeReads | 'asking'>();
     /** The time each run's slider was let go at, by run ('key'): the frame shown between its two pictures. */
     private readonly times = new Map<string, number>();
+    /** The runs being watched as they happen, by run ('key'). */
+    private readonly watches = new Map<string, Watch>();
+    /** Runs asked for before what their types read was known: run once it is, watched where they can be. */
+    private readonly deferred = new Set<string>();
+    /** The page's view of the run being watched, kept so that what it says is told in place. */
+    private watching: WatchView | undefined;
+    private readonly watchUrls = new ObjectUrls();
     /** The animated glTF of each run, by run ('key'): being drawn, drawn, or why it could not be. */
     private readonly models = new Map<
         string,
@@ -444,7 +492,11 @@ export class SimulationView {
 
     /** What a simulation's file types read, run with 'plugin' ('onReads'). */
     public setReads(scenario: string, plugin: string | undefined, reads: TypeReads): void {
-        this.reads.set(this.key(scenario, plugin), reads);
+        const key = this.key(scenario, plugin);
+        this.reads.set(key, reads);
+        if (this.deferred.delete(key)) {
+            this.dispatch(scenario, plugin);
+        }
         if (scenario === this.selected) {
             this.drawFrom(scenario);
             this.showSelected();
@@ -606,6 +658,9 @@ export class SimulationView {
         this.drawn.clear();
         this.times.clear();
         this.models.clear();
+        this.watches.clear();
+        this.deferred.clear();
+        this.watchUrls.revoke();
         this.reads.clear();
         this.plugins.clear();
         this.list.draw([], undefined);
@@ -631,6 +686,9 @@ export class SimulationView {
         this.drawn.clear();
         this.times.clear();
         this.models.clear();
+        this.watches.clear();
+        this.deferred.clear();
+        this.watchUrls.revoke();
         this.reads.clear();
         this.plugins.clear();
         this.selected = firstSelected(
@@ -694,12 +752,158 @@ export class SimulationView {
 
     private run(scenario: string): void {
         const plugin = this.override(scenario);
-        this.runs.set(this.key(scenario, plugin), { state: 'running' });
+        const key = this.key(scenario, plugin);
+        this.runs.set(key, { state: 'running' });
+        this.watches.delete(key);
         this.drawList();
         if (scenario === this.selected) {
             this.showSelected();
         }
+        const reads = this.reads.get(key);
+        if (!(reads instanceof TypeReads) && this.callbacks.onReads !== undefined) {
+            // Whether it can be watched is what its types say: asked first.
+            this.deferred.add(key);
+            this.drawFrom(scenario);
+            return;
+        }
+        this.dispatch(scenario, plugin);
+    }
+
+    /** Ask for a run: watched as it happens where it can be, and otherwise run and answered when it is over. */
+    private dispatch(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.runs.get(key)?.state !== 'running') {
+            return;
+        }
+        if (this.watchable(key) && this.callbacks.onWatch !== undefined) {
+            this.watches.set(key, {
+                started: false,
+                frames: 0,
+                time: undefined,
+                length: undefined,
+                video: new Uint8Array(0),
+                size: 0,
+                ended: false,
+                error: null,
+            });
+            if (scenario === this.selected) {
+                this.showSelected();
+            }
+            this.callbacks.onWatch(scenario, plugin);
+            return;
+        }
         this.callbacks.onRun(scenario, plugin);
+    }
+
+    /**
+     * Whether a run can be watched as it happens: its plugin hands over its
+     * poses - its types list the animated glTF made of them - and PartCAD draws
+     * its video as they land.
+     */
+    private watchable(key: string): boolean {
+        const reads = this.reads.get(key);
+        return (
+            reads instanceof TypeReads && reads.entry(MODEL_TYPE) !== undefined && reads.entry(WATCH_TYPE) !== undefined
+        );
+    }
+
+    /** What a run being watched says as it goes ('onWatch'): told in place, on the page that shows it. */
+    public feed(event: FeedEvent): void {
+        const key = [...this.watches.keys()].find((watched) => watched.startsWith(`${event.simulation}\u0000`));
+        const watch = key === undefined ? undefined : this.watches.get(key);
+        if (key === undefined || watch === undefined || watch.ended) {
+            return;
+        }
+        if (event.kind === 'feed_start') {
+            watch.started = true;
+            watch.length = typeof event.manifest?.length === 'number' ? event.manifest.length : undefined;
+        } else if (event.kind === 'feed_frame') {
+            watch.started = true;
+            watch.frames = Math.max(watch.frames, event.index + 1);
+            watch.time = event.time;
+        } else if (event.kind === 'feed_video') {
+            const end = event.offset + event.data.length;
+            if (end > watch.video.length) {
+                const grown = new Uint8Array(Math.max(end, watch.video.length * 2));
+                grown.set(watch.video.subarray(0, watch.size));
+                watch.video = grown;
+            }
+            watch.video.set(event.data, event.offset);
+            watch.size = Math.max(watch.size, end);
+        } else {
+            watch.ended = true;
+            watch.error = event.error ?? null;
+            if (typeof event.frames === 'number') {
+                watch.frames = event.frames;
+            }
+            if (typeof event.video_size === 'number') {
+                watch.size = Math.min(watch.size, event.video_size);
+            }
+        }
+        if (this.watching?.key === key) {
+            this.tellWatch(watch, event.kind === 'feed_end');
+        }
+    }
+
+    /**
+     * The watch of a run is over ('onWatch'): its video drawn whole, or why it
+     * could not be. A run that could not be drawn is said as a run that failed;
+     * one that was is asked for its verdict, which the cache answers.
+     */
+    public watched(scenario: string, plugin: string | undefined, error?: string): void {
+        const key = this.key(scenario, plugin);
+        const watch = this.watches.get(key);
+        if (watch === undefined || this.runs.get(key)?.state !== 'running') {
+            return;
+        }
+        watch.ended = true;
+        if (error !== undefined) {
+            this.answered(scenario, plugin, { state: 'failed', error });
+            return;
+        }
+        if (this.watching?.key === key) {
+            this.tellWatch(watch, true);
+        }
+        this.callbacks.onRun(scenario, plugin);
+    }
+
+    /**
+     * The page's view of a run being watched: what it says of how far the run
+     * has got, and the video so far - and the handle 'feed' tells it through,
+     * once it is on the page ('showMain').
+     */
+    private watchView(key: string, watch: Watch): { element: HTMLElement; view: WatchView } {
+        const element = el('div', 'simulation-watch');
+        const line = el('p', 'simulation-watch-line', '');
+        const video = el('video', 'simulation-watch-video') as HTMLVideoElement;
+        video.muted = true;
+        video.autoplay = true;
+        video.controls = true;
+        video.hidden = true;
+        element.append(line, video);
+        const view = { key, line, video, shown: 0, at: 0 };
+        this.tellWatch(watch, true, view);
+        return { element, view };
+    }
+
+    /** Say how far a run being watched has got, and show the video grown since - at most once a second, unless 'now'. */
+    private tellWatch(watch: Watch, now: boolean, view: WatchView | undefined = this.watching): void {
+        if (view === undefined) {
+            return;
+        }
+        view.line.textContent = watchText(watch);
+        const due = now || Date.now() - view.at >= WATCH_REFRESH_MS;
+        if (watch.size > 0 && watch.size !== view.shown && due) {
+            // What has been drawn so far, as one file: a stream PartCAD's live
+            // encoder writes so that what has arrived plays (4.3).
+            const playing = view.video.currentTime || 0;
+            this.watchUrls.revoke();
+            view.video.src = this.watchUrls.of(watch.video.slice(0, watch.size), 'video/webm');
+            view.video.hidden = false;
+            view.video.currentTime = playing;
+            view.shown = watch.size;
+            view.at = Date.now();
+        }
     }
 
     private select(scenario: string): void {
@@ -747,7 +951,14 @@ export class SimulationView {
                     ? { origin: [...viewport.viewport_origin], up: [...viewport.viewport_up], target: [0, 0, 0] }
                     : undefined),
         );
-        if (state === undefined || state.state === 'running') {
+        const runKey = this.key(scenario.name, this.override(scenario.name));
+        const watch = this.watches.get(runKey);
+        let watching: WatchView | undefined;
+        if (state?.state === 'running' && watch !== undefined) {
+            const shownWatch = this.watchView(runKey, watch);
+            watching = shownWatch.view;
+            body.appendChild(shownWatch.element);
+        } else if (state === undefined || state.state === 'running') {
             body.appendChild(working(RUNNING));
         } else if (state.state === 'failed') {
             body.appendChild(el('p', 'error', state.error));
@@ -764,7 +975,6 @@ export class SimulationView {
                 body.appendChild(this.switch(offered, show));
             }
             const recording = run.recording;
-            const runKey = this.key(scenario.name, this.override(scenario.name));
             const model = this.models.get(runKey);
             if (show === '3d') {
                 if (model === undefined || model.state === 'drawing') {
@@ -802,7 +1012,7 @@ export class SimulationView {
         this.details = el('div', 'simulation-details');
         this.drawDetails(scenario);
         page.appendChild(this.details);
-        this.showMain(page, views);
+        this.showMain(page, views, watching);
         this.player = player;
     }
 
@@ -1010,10 +1220,12 @@ export class SimulationView {
 
     /**
      * Put this on the page in place of whatever was there, a player and the
-     * pictures included; 'views' are the pictures of what is put there.
+     * pictures included; 'views' are the pictures of what is put there, and
+     * 'watching' its view of a run being watched.
      */
-    private showMain(content: HTMLElement, views: ImageView[] = []): void {
+    private showMain(content: HTMLElement, views: ImageView[] = [], watching?: WatchView): void {
         this.stopPlayer();
+        this.watching = watching;
         this.views.forEach((view) => view.dispose());
         this.views = views;
         empty(this.content);
@@ -1045,6 +1257,20 @@ export function prettyJson(value: unknown): string {
         const line = `[${inside.trim().replace(/\n\s*/g, ' ')}]`;
         return line.length <= INLINE_ARRAY_WIDTH ? line : whole;
     });
+}
+
+/** What the page says of a run being watched: how far it has got, or that it is starting. */
+function watchText(watch: Watch): string {
+    if (watch.ended) {
+        return watch.error
+            ? `The run stopped: ${watch.error}. The video plays what ran.`
+            : `The run is over: ${watch.frames} frames. Judging it…`;
+    }
+    if (!watch.started || watch.time === undefined) {
+        return RUNNING;
+    }
+    const of = watch.length !== undefined ? ` of ${seconds(watch.length)}` : '';
+    return `Running: ${seconds(watch.time)}${of}, frame ${watch.frames}. The video plays what has been drawn so far.`;
 }
 
 /** What a picture being drawn says in its place. */

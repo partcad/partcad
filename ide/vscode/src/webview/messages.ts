@@ -782,7 +782,8 @@ export type HostMessage =
     | DetailsMessage
     | SpaceMouseStateMessage
     | SpaceMouseEventMessage
-    | UpdateConfigMessage;
+    | UpdateConfigMessage
+    | FeedMessage;
 
 /**
  * Renderer to host: a show named geometry this renderer was not sent and does not
@@ -961,8 +962,35 @@ export interface FetchTabMessage {
      * (docs/design/export-and-render.md, 10.2). Answered as 'qual.sim.render'
      * answers ('SimulationDrawData').
      */
-    draw?: { format: string; at?: string };
+    draw?: { format: string; at?: string; live?: boolean };
 }
+
+/**
+ * Host to renderer: what a run watched as it happens says as it goes - the
+ * daemon's feed events ('partcad_utils.feed') for the request that drew it
+ * live ('FetchTabMessage.draw' with 'live'): its start, each frame's number and
+ * time (its poses left out: nothing here draws them), each piece of the video
+ * as it grows - as bytes, at its offset - and its end, with how many frames,
+ * what it failed of, and the video's whole size.
+ */
+export interface FeedMessage {
+    type: 'feed';
+    event: FeedEvent;
+}
+
+export type FeedEvent =
+    | { kind: 'feed_start'; simulation: string; manifest?: { length?: number } & Record<string, unknown> }
+    | { kind: 'feed_frame'; simulation: string; index: number; time: number }
+    | { kind: 'feed_video'; simulation: string; name?: string; offset: number; data: Uint8Array }
+    | {
+          kind: 'feed_end';
+          simulation: string;
+          frames?: number;
+          error?: string | null;
+          name?: string;
+          // eslint-disable-next-line @typescript-eslint/naming-convention
+          video_size?: number;
+      };
 
 /** What a drawing of a run answers ('qual.sim.render'): the files drawn, by run, and the runs that drew none. */
 export interface SimulationDrawData {

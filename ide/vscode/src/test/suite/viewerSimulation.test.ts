@@ -15,6 +15,9 @@
 // Blob URL of the bytes the host posted, which Node resolves as a browser would.
 //
 
+// The daemon's keys are its own spelling ('video_size'), not this file's.
+/* eslint-disable @typescript-eslint/naming-convention */
+
 import * as assert from 'assert';
 import { resolveObjectURL } from 'buffer';
 
@@ -39,6 +42,10 @@ class FakeElement {
     public step = '';
     public selected = false;
     public draggable = true;
+    public muted = false;
+    public autoplay = false;
+    public controls = false;
+    public currentTime = 0;
     public readonly style: Record<string, string> = {};
     public readonly dataset: Record<string, string> = {};
     public readonly attributes: Record<string, string> = {};
@@ -153,6 +160,15 @@ const WITH_GLB: FormatsAnswer = {
     formats: [
         ...(DRAWN_READS.formats ?? []),
         { name: 'glb', type: 'glb', package: '//builtin/render', verb: 'render', reads: ['from', 'to'] },
+    ],
+};
+
+/** And with its video PartCAD draws as the poses land: a run watched as it happens. */
+const WATCHABLE: FormatsAnswer = {
+    ...WITH_GLB,
+    formats: [
+        ...(WITH_GLB.formats ?? []),
+        { name: 'webm', type: 'webm', package: '//builtin/render', verb: 'render', reads: ['camera', 'from', 'to'] },
     ],
 };
 
@@ -317,23 +333,27 @@ suite('Digital Thread Simulation tab', () => {
         });
         view.setScenarios(LIST);
         view.start();
-        // What its types read is asked once, beside the run.
-        assert.deepStrictEqual(runs, ['falls']);
+        // What its types read is asked first: whether it can be watched as it
+        // happens is theirs to say. Running meanwhile.
+        assert.deepStrictEqual(runs, []);
         assert.deepStrictEqual(reads, [['falls', undefined]]);
         assert.strictEqual(view.viewpointReading(), "Asking PartCAD what this simulation's pictures read");
+        assert.match(root.text(), /Running the simulation/);
         // Where the scene says it is looked at from, which the run says.
         const answer = ran('falls', true);
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+
         answer.simulations[0].viewport = { viewport_origin: [100, -100, 100], viewport_up: [0, 0, 1] };
+        // PartCAD draws its pictures, from its poses: they read a viewpoint. No
+        // video is listed to watch it in, so it is run, and answered when over.
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        assert.deepStrictEqual(runs, ['falls']);
+        assert.strictEqual(view.viewpointReading(), true);
         view.showRun('falls', answer);
         assert.deepStrictEqual(shownFrom[shownFrom.length - 1], {
             origin: [100, -100, 100],
             up: [0, 0, 1],
             target: [0, 0, 0],
         });
-        // PartCAD draws its pictures, from its poses: they read a viewpoint.
-        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
-        assert.strictEqual(view.viewpointReading(), true);
 
         const top = { origin: [0, 0, 100] as [number, number, number], up: [0, 1, 0] as [number, number, number] };
         view.setViewpoint({ ...top, target: [0, 0, 0] });
@@ -394,8 +414,8 @@ suite('Digital Thread Simulation tab', () => {
         });
         view.setScenarios(LIST);
         view.start();
-        view.showRun('falls', filmed('falls', true));
         view.setReads('falls', undefined, new TypeReads(RECORDED_READS));
+        view.showRun('falls', filmed('falls', true));
         assert.strictEqual(view.viewpointReading(), 'PNG (//builtin/render) does not read --viewport-origin');
 
         view.setViewpoint({ origin: [0, 0, 100], up: [0, 1, 0], target: [0, 0, 0] });
@@ -570,6 +590,70 @@ suite('Digital Thread Simulation tab', () => {
         assert.match(root.text(), /The frames are gone/);
     });
 
+    test('a fed run is watched as it happens: how far it has got, its video as it grows, then its verdict (10.2)', async () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario) => asked.push(`run ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onDraw: () => undefined,
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        assert.deepStrictEqual(asked, []);
+        // Its plugin hands over poses, and PartCAD draws a video as they land: watched.
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        assert.deepStrictEqual(asked, ['watch falls']);
+        const line = () => root.find('simulation-watch-line')[0].textContent;
+        const video = () => root.find('simulation-watch-video')[0];
+        assert.match(line(), /Running the simulation/);
+        assert.strictEqual(video().hidden, true);
+
+        view.feed({ kind: 'feed_start', simulation: 'falls', manifest: { length: 10 } });
+        view.feed({ kind: 'feed_frame', simulation: 'falls', index: 61, time: 2.44 });
+        assert.strictEqual(line(), 'Running: 2.44 s of 10 s, frame 62. The video plays what has been drawn so far.');
+        // Another simulation's events are not this one's.
+        view.feed({ kind: 'feed_frame', simulation: 'falls_in_gazebo', index: 300, time: 9 });
+        assert.match(line(), /frame 62/);
+
+        // The video as it grows: each piece at its offset, one gone back over too.
+        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMxxxx') });
+        assert.strictEqual(video().hidden, false);
+        assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMxxxx' });
+        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 8, data: bytes('MORE') });
+        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 4, data: bytes('head') });
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 250, error: null, video_size: 12 });
+        assert.strictEqual(line(), 'The run is over: 250 frames. Judging it…');
+        assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMheadMORE' });
+
+        // Watched whole: asked for its verdict, which the cache answers.
+        view.watched('falls', undefined);
+        assert.deepStrictEqual(asked, ['watch falls', 'run falls']);
+        view.showRun('falls', filmed('falls', true));
+        assert.strictEqual(root.find('simulation-watch').length, 0);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
+    });
+
+    test('a watch that could not run is said as a run that failed, and asks for no verdict', () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario) => asked.push(`run ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 3, error: 'the plugin crashed' });
+        assert.match(root.find('simulation-watch-line')[0].textContent, /The run stopped: the plugin crashed/);
+        view.watched('falls', undefined, 'PartCAD could not run it: the log says why.');
+        assert.deepStrictEqual(asked, ['watch falls']);
+        assert.match(root.text(), /PartCAD could not run it/);
+        assert.strictEqual(mark(rows(root)[0]).textContent, '!');
+    });
+
     test('Save names the run on screen, and the viewpoint its pictures are drawn from (review T2, 10.2)', () => {
         const root = new FakeElement('div');
         const saved: { scenario: string; viewpoint: unknown; ran: boolean }[] = [];
@@ -584,7 +668,7 @@ suite('Digital Thread Simulation tab', () => {
         const answer = ran('falls', true);
         // Where the scene says it is looked at from: shown in the panel, and not
         // sent - it is what a picture of the run is drawn from anyway.
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+
         answer.simulations[0].viewport = { viewport_origin: [100, -100, 100], viewport_up: [0, 0, 1] };
         view.showRun('falls', answer);
         view.setReads('falls', undefined, new TypeReads(DRAWN_READS));

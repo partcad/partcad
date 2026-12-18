@@ -8,10 +8,13 @@
 // go when what showed them goes (see 'webview/blobs.ts').
 //
 
+// The daemon's keys are its own spelling ('video_size'), not this file's.
+/* eslint-disable @typescript-eslint/naming-convention */
+
 import * as assert from 'assert';
 import { resolveObjectURL } from 'buffer';
 
-import { detailsBytes, filesAsBytes } from '../../viewer/payloads';
+import { detailsBytes, feedForPanel, filesAsBytes, isFeedEvent } from '../../viewer/payloads';
 import { ObjectUrls } from '../../webview/blobs';
 
 const PNG = new Uint8Array([137, 80, 78, 71]);
@@ -123,5 +126,46 @@ suite('The Blob URLs a pane shows its pictures through', () => {
         assert.notStrictEqual(again, first);
         assert.ok(resolveObjectURL(again));
         urls.revoke();
+    });
+
+    test("a run's feed is handed to the panel without its poses, its video as bytes", () => {
+        assert.ok(isFeedEvent({ kind: 'feed_frame' }));
+        assert.ok(!isFeedEvent({ kind: 'log', message: 'feed_frame' }));
+        assert.ok(!isFeedEvent({ kind: 'timeout_open' }));
+        assert.deepStrictEqual(
+            feedForPanel({
+                kind: 'feed_start',
+                simulation: 'falls',
+                manifest: { length: 10, bodies: ['top', 'bottom'], step: 0.002 },
+            }),
+            { kind: 'feed_start', simulation: 'falls', manifest: { length: 10 } },
+        );
+        assert.deepStrictEqual(
+            feedForPanel({
+                kind: 'feed_frame',
+                simulation: 'falls',
+                index: 3,
+                time: 0.12,
+                bodies: { top: { pos: [0, 0, 1], quat: [1, 0, 0, 0] } },
+            }),
+            { kind: 'feed_frame', simulation: 'falls', index: 3, time: 0.12 },
+        );
+        const piece = feedForPanel({
+            kind: 'feed_video',
+            simulation: 'falls',
+            name: 'unstable.falls.webm',
+            offset: 4,
+            data: Buffer.from('WEBM').toString('base64'),
+        });
+        assert.ok(piece?.data instanceof Uint8Array);
+        assert.strictEqual(new TextDecoder().decode(piece.data as Uint8Array), 'WEBM');
+        assert.strictEqual(piece.offset, 4);
+        // A piece with nothing in it, or nowhere to go, is nothing to hand on.
+        assert.strictEqual(feedForPanel({ kind: 'feed_video', simulation: 'falls', data: 'V0VCTQ==' }), undefined);
+        assert.strictEqual(feedForPanel({ kind: 'feed_frame', index: 1 }), undefined);
+        assert.deepStrictEqual(
+            feedForPanel({ kind: 'feed_end', simulation: 'falls', frames: 250, video_size: 12, name: 'x.webm' }),
+            { kind: 'feed_end', simulation: 'falls', frames: 250, error: null, name: 'x.webm', video_size: 12 },
+        );
     });
 });
