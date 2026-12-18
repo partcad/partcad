@@ -16,6 +16,9 @@ What a person does on a first afternoon, done by the commands a person types:
    printed, and what the extension logged of what the daemon told it) or in the
    viewer's JavaScript -- whichever of WebGL, WebGPU and the software painter the
    window ends up drawing with;
+   and its Save button has to write what the view shows to a file: the file type
+   the tab offers first (PNG), at the view's own size, through the editor's own
+   quick pick and save dialog, answered from the keyboard;
 4. `pc ide view --analysis-fea :cantilever` opens the FEA tab on the cantilever,
    which runs the analysis, and that has to come back without an error either --
    unless this machine has no container runtime that can run a Linux image, the
@@ -345,11 +348,27 @@ class DevTools:
     def workbench(self) -> dict:
         return next(t for t in self.targets() if t.get("type") == "page" and "workbench" in t.get("url", ""))
 
-    def session(self, target: dict, expressions=()) -> tuple:
-        """Attach to a target: what it logged so far, and the value of each expression."""
-        return asyncio.run(self._session(target["webSocketDebuggerUrl"], list(expressions)))
+    def session(self, target: dict, expressions=(), calls=()) -> tuple:
+        """Attach to a target: what it logged so far, and the value of each expression.
 
-    async def _session(self, url: str, expressions: list) -> tuple:
+        `calls` are protocol calls made after the expressions, as `(method,
+        params)` -- input dispatched to the page, as a person's keyboard would.
+        """
+        return asyncio.run(self._session(target["webSocketDebuggerUrl"], list(expressions), list(calls)))
+
+    def type_into(self, target: dict, *strokes: str) -> None:
+        """Keys pressed in a target's focused element: each stroke is text to type, or `Enter`."""
+        calls = []
+        for stroke in strokes:
+            if stroke == "Enter":
+                key = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13}
+                calls.append(("Input.dispatchKeyEvent", dict(key, type="keyDown", text="\r")))
+                calls.append(("Input.dispatchKeyEvent", dict(key, type="keyUp")))
+            else:
+                calls.append(("Input.insertText", {"text": stroke}))
+        self.session(target, calls=calls)
+
+    async def _session(self, url: str, expressions: list, calls: list = ()) -> tuple:
         import aiohttp
 
         events, values = [], []
@@ -378,6 +397,8 @@ class DevTools:
                 for expression in expressions:
                     result = await call("Runtime.evaluate", {"expression": expression, "returnByValue": True})
                     values.append(result.get("result", {}).get("value"))
+                for method, params in calls:
+                    await call(method, params)
         return events, values
 
 
@@ -447,6 +468,80 @@ def wait_for(what: str, probe, timeout: float, interval: float = 2.0):
     raise AssertionError("timed out waiting for %s (last: %r)" % (what, last))
 
 
+# What the editor's quick input shows: its title, what is typed into it, and the
+# item it would take on Enter. The format pick and the editor's own save dialog
+# ('files.simpleDialog.enable') are both one.
+QUICK_INPUT = """(() => {
+    const w = document.querySelector('.quick-input-widget');
+    if (!w || w.style.display === 'none' || !w.offsetParent) return null;
+    const box = w.querySelector('.quick-input-box input');
+    const row = w.querySelector('.quick-input-list .monaco-list-row.focused');
+    return {
+        title: w.querySelector('.quick-input-title')?.innerText ?? '',
+        value: box?.value ?? '',
+        focused: row?.querySelector('.label-name')?.innerText ?? row?.innerText ?? '',
+        typing: document.activeElement === box,
+    };
+})()"""
+
+# Select what the quick input holds, so that what is typed next replaces it.
+QUICK_INPUT_SELECT = (
+    "(() => { const b = document.querySelector('.quick-input-widget .quick-input-box input');"
+    " if (!b) return false; b.focus(); b.select(); return true; })()"
+)
+
+# The 3D view's Save, clicked; and the size its canvas has in device pixels,
+# which is what the picture is rendered at (review T6 of stage 8 part B1).
+SAVE_3D = (
+    """(() => { const d = %s; const b = d?.querySelector('#viewer > .view-save');"""
+    """ const c = d?.querySelector('#pane-3d canvas'); if (!b || !c) return null;"""
+    """ const r = d.defaultView.devicePixelRatio || 1; b.click();"""
+    """ return [Math.round(c.clientWidth * r), Math.round(c.clientHeight * r)]; })()""" % _VIEWER
+)
+
+
+def png_size(path: str):
+    """A PNG's width and height from its header, or None for a file that is not one."""
+    with open(path, "rb") as f:
+        head = f.read(24)
+    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")
+
+
+def save_from_3d(devtools: "DevTools", webview: dict, into: str) -> tuple:
+    """Save what the 3D view shows as a person does: Save, Enter on the type it offers first, a path, Enter.
+
+    Returns the file written and the size of the view, in device pixels, when
+    Save was pressed.
+    """
+    workbench = devtools.workbench()
+
+    def quick_input(accept):
+        return wait_for(
+            "the editor's quick input",
+            lambda: (lambda q: q if q and accept(q) else None)(devtools.session(workbench, [QUICK_INPUT])[1][0]),
+            WINDOW_TIMEOUT,
+            interval=1,
+        )
+
+    view = devtools.session(webview, [SAVE_3D])[1][0]
+    assert view is not None, "the 3D view has no Save button, or no canvas"
+    # What the tab shows comes first, selected, once the types are listed.
+    pick = quick_input(lambda q: q["focused"].startswith("PNG"))
+    assert pick["value"] == "", pick
+    devtools.type_into(workbench, "Enter")
+    # The save dialog, as the editor draws it, offering the object's name.
+    dialog = quick_input(lambda q: q["value"].endswith(".png") and q["value"] != pick["value"])
+    path = os.path.join(into, "logo-3d.png")
+    assert devtools.session(workbench, [QUICK_INPUT_SELECT])[1][0], dialog
+    devtools.type_into(workbench, path)
+    quick_input(lambda q: q["value"] == path)
+    devtools.type_into(workbench, "Enter")
+    wait_for("the saved picture", lambda: os.path.exists(path) and png_size(path), BUILD_TIMEOUT, interval=1)
+    return path, tuple(view)
+
+
 def extension_log_errors(user_data_dir: str) -> list:
     """`[error]` lines the PartCAD extension logged: what the daemon told it went wrong, among others."""
     errors = []
@@ -484,6 +579,10 @@ def session(editor, vsix, display):
                 "extensions.autoCheckUpdates": False,
                 "update.mode": "none",
                 "chat.disableAIFeatures": True,
+                # The save dialog drawn by the editor rather than the desktop's:
+                # a native dialog is no part of any page DevTools can reach, so
+                # nothing could answer it ('save_from_3d').
+                "files.simpleDialog.enable": True,
             },
             f,
         )
@@ -533,7 +632,11 @@ def session(editor, vsix, display):
         "extensions_dir": extensions_dir,
         # Every screenshot `pc ide state` reported, for the artifacts below.
         "screenshots": [],
+        # Where the 3D view's Save writes to: in the session's own directory,
+        # which is gone afterwards, rather than in './examples'.
+        "saved": os.path.join(root, "saved"),
     }
+    os.makedirs(state["saved"])
     try:
         yield state
     finally:
@@ -660,6 +763,20 @@ def test_install_open_view_and_analyse_in_a_real_editor(session):
 
     _, events, probe = wait_for("the Digital Thread's webview", viewer_webview, WINDOW_TIMEOUT)
     assert probe["drawn"], probe
+    assert not probe["failure"], probe["overlay"]
+    for target in devtools.partcad_webviews():
+        assert js_errors(devtools.session(target)[0]) == [], target["url"]
+
+    # 3b. Its Save: the picture the tab offers first, of the view as it is,
+    # written where the save dialog was told to.
+    webview, _, _ = viewer_webview()
+    saved, view = save_from_3d(devtools, webview, session["saved"])
+    size = png_size(saved)
+    assert size == view, "saved %s at %s; the view is %s" % (saved, size, view)
+    say(
+        "Saved %s: a PNG of %dx%d pixels, %d bytes, the view's size" % (saved, size[0], size[1], os.path.getsize(saved))
+    )
+    _, _, probe = viewer_webview()
     assert not probe["failure"], probe["overlay"]
     for target in devtools.partcad_webviews():
         assert js_errors(devtools.session(target)[0]) == [], target["url"]
