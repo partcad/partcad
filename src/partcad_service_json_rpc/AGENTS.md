@@ -181,11 +181,20 @@ processes, already follows every request.
   (`forwarded_beside_drawing`) -- which the editor's activity model reads for the banners of the Digital Thread and
   its notifications. The rest of the records are in the drawing and are not sent twice. Its `level` - a Python
   logging level, which `pc` sends alone as it connects (`DaemonClient.tell_level`), leaving how the connection is
-  drawn as it is - is what the connection's requests are logged at, held between DEBUG and ERROR
-  (`dispatch.client_level`: an error is what makes a quiet command exit non-zero), and the daemon's own level comes
-  back after each. A daemon used to log at the level of whichever client started it, so one started by
-  `pc --quiet` left every later `pc` of the workspace with nothing on either stream (review G4 of the D re-check);
-  each client still filters what it is sent by its own level. The Windows pipe server reads `level` alone.
+  drawn as it is - is the connection's level, held between DEBUG and ERROR (`dispatch.client_level`: an error is
+  what makes a quiet command exit non-zero). **A level is a property of the connection**, never a level the shared
+  logger is set to around a request: the session keeps each stated level (`Session.state_log_level`, dropped as
+  the connection goes), PartCAD's logger sits at the lowest level the daemon or any connection needs
+  (`Session.apply_log_level`, applied as levels come and go and as PartCAD loads), and each request's sink passes
+  over the lines under its connection's level (`dispatch.at_level`; markers are CRITICAL and always pass). A
+  connection that states none - an older `pc`, the editor extension - is told the daemon's own
+  (`Session.default_log_level`, its launch `verbosity`), whatever any other connection asked. A daemon used to log
+  at the level of whichever client started it, so one started by `pc --quiet` left every later `pc` with nothing on
+  either stream (review G4 of the D re-check); G4's fix set the logger to each request's level and back, and the
+  first request of a daemon - read before PartCAD had set the daemon's own - put it back to nothing, so every
+  client that states no level was told warnings alone (review H1 of the G re-check). The daemon's own log file
+  receives what the logger lets through, so DEBUG lines while a verbose client is connected. Each client still
+  filters what it is sent by its own level. The Windows pipe server reads `level` alone.
 - `daemon.py` — workspace root discovery, hashing, socket path, liveness (`rpc.discover` probe), stale recovery,
   double-fork/detach, `daemon.stop`. `win_pipe.py` — the Windows named-pipe counterpart.
 

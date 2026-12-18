@@ -383,38 +383,95 @@ def test_a_client_s_level_is_held_between_debug_and_error_and_nothing_else_is_on
         assert client_level(not_one) is None
 
 
-def test_a_request_is_served_at_its_client_s_level_and_leaves_the_daemon_s_behind():
-    """Review G4: one request at a time, each at its client's level; one that set a level itself keeps it."""
+def test_a_request_is_told_what_its_client_s_level_lets_through_and_moves_no_logger():
+    """Review H1 of the G re-check (it was G4's test of a level set around each request, and back): each request's
+    sink passes over the lines under its client's level - the daemon's own for a client that stated none - and passes
+    every marker; the shared logger is left where it is."""
     import logging
+
+    from partcad_service_json_rpc.core.session import Session as DaemonSession
+    from partcad_service_json_rpc.transport.dispatch import at_level, connection_level
 
     logger = logging.getLogger("partcad")
     before = logger.level
     seen = []
 
-    def level(session, params):
-        seen.append(logging.getLogger("partcad").level)
-        if params.get("set") is not None:
-            # As loading PartCAD sets the daemon's own level, the first time.
-            logging.getLogger("partcad").setLevel(params["set"])
+    def speak(session, params):
+        seen.append(logger.level)
+        for levelno in (logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR):
+            session.emitter.emit("log", {"kind": "log", "levelno": levelno, "message": logging.getLevelName(levelno)})
+        session.emitter.emit("log", {"kind": "process_start", "op": "Speak", "package": "//"})
+        session.emitter.emit("items", {"name": "//"})
         return "ok"
 
-    dispatch = Dispatch(Dispatcher({"level": level}), Session())
+    session = DaemonSession(settings={"verbosity": "info"})
+    dispatch = Dispatch(Dispatcher({"speak": speak}), session)
     requests = Requests()
     try:
-        logger.setLevel(logging.INFO)
-        for asked, said in (
-            (request(1, "level"), logging.DEBUG),
-            (request(2, "level"), None),
-            (request(3, "level", set=logging.WARNING), logging.DEBUG),
+        logger.setLevel(logging.DEBUG)
+        for n, said, lines in (
+            (1, logging.DEBUG, ["DEBUG", "INFO", "WARNING", "ERROR"]),
+            (2, None, ["INFO", "WARNING", "ERROR"]),
+            (3, logging.ERROR, ["ERROR"]),
         ):
-            job = Job(asked, None, lambda response: None, requests.untrack, level=said)
+            told = []
+            job = Job(
+                request(n, "speak"), lambda e, p: told.append((e, p)), lambda r: None, requests.untrack, level=said
+            )
             requests.track(job)
             dispatch.submit(job, requests)
             assert requests.wait_idle(TIMEOUT)
-            seen.append(logger.level)
-        assert seen == [logging.DEBUG, logging.INFO, logging.INFO, logging.INFO, logging.DEBUG, logging.WARNING]
+            assert [p["message"] for e, p in told if e == "log" and p["kind"] == "log"] == lines
+            assert ("log", {"kind": "process_start", "op": "Speak", "package": "//"}) in told
+            assert ("items", {"name": "//"}) in told
+        assert seen == [logging.DEBUG] * 3 and logger.level == logging.DEBUG
     finally:
         dispatch.stop()
+        logger.setLevel(before)
+    # A session that cannot say its own level (one standing in for the daemon's) is told everything.
+    assert connection_level(object(), None) is None and connection_level(object(), logging.INFO) == logging.INFO
+
+    def sink(event, payload):
+        pass
+
+    assert at_level(sink, None) is sink
+
+
+def test_the_daemon_s_logger_is_at_the_lowest_level_any_connection_needs():
+    """Review H1: set as connections state levels and go, and as PartCAD loads - never around a request."""
+    import logging
+
+    from partcad_service_json_rpc.core.session import Session as DaemonSession
+
+    logger = logging.getLogger("partcad")
+    before = logger.level
+    try:
+        logger.setLevel(logging.NOTSET)
+        started = DaemonSession(settings={"verbosity": "info"})
+        assert started.default_log_level() == logging.INFO
+        started.apply_log_level()
+        assert logger.level == logging.INFO
+        verbose, quiet = object(), object()
+        started.state_log_level(quiet, logging.ERROR)
+        assert logger.level == logging.INFO, "a quiet connection does not raise what the daemon logs"
+        started.state_log_level(verbose, logging.DEBUG)
+        assert logger.level == logging.DEBUG
+        started.state_log_level(verbose, None)
+        assert logger.level == logging.INFO
+        started.state_log_level(quiet, None)
+        assert logger.level == logging.INFO
+        # Started with no 'verbosity': the logger is left unset, as it always was, until a connection states a
+        # level - and unset again when none does; a connection that states none is told what unset lets through.
+        logger.setLevel(logging.NOTSET)
+        bare = DaemonSession()
+        bare.apply_log_level()
+        assert logger.level == logging.NOTSET
+        assert bare.default_log_level() == logging.INFO
+        bare.state_log_level(verbose, logging.DEBUG)
+        assert logger.level == logging.DEBUG
+        bare.state_log_level(verbose, None)
+        assert logger.level == logging.NOTSET
+    finally:
         logger.setLevel(before)
 
 

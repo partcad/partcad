@@ -48,7 +48,7 @@ from . import config_restart
 from .core.cancellation import CANCEL_METHOD
 from .rpc.dispatcher import Dispatcher
 from .rpc.methods import build_registry
-from .transport.dispatch import Dispatch, Job, Requests, client_level
+from .transport.dispatch import Dispatch, Job, Requests, client_level, state_level
 from .transport.writer import MAX_BACKLOG, WRITE_TIMEOUT, backlog_behind, frame_size, joinable
 
 # What a client says it logs at, alone, is all this server reads of 'log.mode'.
@@ -334,8 +334,10 @@ def _connection_handler(
         # server keeps them: what '$/cancelRequest' looks in.
         requests = Requests()
         # What this client logs at, said with a 'log.mode' of 'level' alone, as
-        # the socket server reads it (review G4 of the D re-check).
+        # the socket server reads it (review G4 of the D re-check), and held by
+        # the session under this connection's own key while it lasts.
         level = [None]
+        connection = object()
 
         def dropped(why):
             print("PartCAD daemon: dropped a connection: %s" % why, file=sys.stderr, flush=True)
@@ -421,6 +423,7 @@ def _connection_handler(
                     and set(params) == {"level"}
                 ):
                     level[0] = client_level(params["level"])
+                    state_level(session, connection, level[0])
                     if "id" in request:
                         out.put(encoded({"jsonrpc": "2.0", "id": request["id"], "result": {"level": level[0]}}))
                     continue
@@ -435,6 +438,8 @@ def _connection_handler(
             # the writer, and what it asked for is cancelled then.
             await loop.run_in_executor(None, requests.wait_idle)
             await out.close(_FLUSH_SECONDS)
+            # Its level goes with it (see 'socket_server').
+            state_level(session, connection, None)
             connections.remove(token)
             # Ours to close: asyncio's stream protocol keeps a connection open
             # past the client's end of it, for a handler that has more to write.

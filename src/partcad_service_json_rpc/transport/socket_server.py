@@ -53,7 +53,7 @@ from ..core.events import (
     terminal_params,
 )
 from ..rpc.dispatcher import INVALID_PARAMS, Dispatcher, Handler
-from .dispatch import Dispatch, Job, Requests, client_level
+from .dispatch import Dispatch, Job, Requests, client_level, state_level
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT, SocketWriter
 
 # How long a closing connection waits for what it still has to send, and how
@@ -229,8 +229,10 @@ class SocketServer:
         # drawing (see `events.EVENTS`); said with `log.mode` too.
         beside = [False]
         # What this client logs at, said with `log.mode` ('level'); None leaves
-        # the daemon's own (review G4 of the D re-check).
+        # the daemon's own (review G4 of the D re-check) - held by the session
+        # under this connection's own key while it lasts ('state_log_level').
         level = [None]
+        connection = object()
 
         def send(event, payload):
             try:
@@ -323,6 +325,7 @@ class SocketServer:
                         # logged at (see 'dispatch.client_level'): said alone by
                         # 'pc', which leaves how this connection is drawn as it is.
                         level[0] = client_level(params["level"])
+                        state_level(self._session, connection, level[0])
                         if set(params) == {"level"}:
                             if "id" in request:
                                 with write_lock:
@@ -402,6 +405,8 @@ class SocketServer:
                     requests.wait_idle()
                     break
             wfile.close(_FLUSH_SECONDS)
+            # Its level goes with it: PartCAD logs no lower for a client gone.
+            state_level(self._session, connection, None)
             self._connections.remove(token)
             if renderer[0] is not None:
                 # A client that disconnects mid-operation leaves a thread

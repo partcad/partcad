@@ -68,6 +68,53 @@ def client_level(level) -> Optional[int]:
     return max(logging.DEBUG, min(level, logging.ERROR))
 
 
+def connection_level(session, level) -> Optional[int]:
+    """What a connection that stated 'level' (None: none) is told: that, or the daemon's own ('Session.default_log_level').
+
+    None - everything - for a session that cannot say its own (one standing in
+    for the daemon's in a test).
+    """
+    if level is not None:
+        return level
+    default = getattr(session, "default_log_level", None)
+    return default() if callable(default) else None
+
+
+def state_level(session, connection, level) -> None:
+    """Tell 'session' what 'connection' (an object of its own) logs at, None once it has gone ('Session.state_log_level').
+
+    Nothing for a session that keeps no levels (one standing in for the
+    daemon's in a test).
+    """
+    state = getattr(session, "state_log_level", None)
+    if callable(state):
+        state(connection, level)
+
+
+def at_level(sink, level):
+    """'sink', passing over the log lines under 'level': what one connection is told (review H1 of the G re-check).
+
+    PartCAD's logger is at the lowest level any connection needs
+    ('Session.apply_log_level'), so a line one connection asked for is made
+    whoever else is connected, and each connection is told what its own level
+    lets through - the level is the connection's, and no request sets the shared
+    logger to its own and back. Only a line has a level: the process, action,
+    timeout and feed markers - CRITICAL records, so that no level drops them -
+    and every other event pass as they are.
+    """
+    if level is None:
+        return sink
+
+    def told(event, payload):
+        if event == "log" and isinstance(payload, dict) and payload.get("kind") == "log":
+            levelno = payload.get("levelno")
+            if isinstance(levelno, int) and not isinstance(levelno, bool) and levelno < level:
+                return
+        sink(event, payload)
+
+    return told
+
+
 class Job:
     """One request, from the moment it is read until it is answered.
 
@@ -286,12 +333,9 @@ class Dispatch:
             return
         session = self._session
         if job.sink is not None:
-            session.emitter.set_sink(job.sink)
-        logger = logging.getLogger("partcad")
-        before = logger.level
-        if job.level is not None:
-            # As its client logs (see 'client_level'): one request at a time.
-            logger.setLevel(job.level)
+            # Told what its connection's level lets through - the one it stated,
+            # or the daemon's own (review H1 of the G re-check).
+            session.emitter.set_sink(at_level(job.sink, connection_level(session, job.level)))
         response = None
         try:
             response = self._dispatcher.dispatch(job.request, session, job.token)
@@ -312,10 +356,6 @@ class Dispatch:
         finally:
             if job.sink is not None:
                 session.emitter.set_sink(None)
-            # Back to the daemon's own, unless the request set one of its own -
-            # loading PartCAD sets the level the daemon was started with.
-            if job.level is not None and logger.level == job.level:
-                logger.setLevel(before)
         try:
             self._answer(job, response)
         finally:
