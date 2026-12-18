@@ -927,6 +927,15 @@ it once, for both:
            viewport_origin: [0, -100, 30]   # from the front, a little above
            viewport_up: [0, 0, 1]
 
+A simulation that names no ``scene:`` runs in the built-in
+``//builtin/scene:subject``, which says no viewpoint and is nobody's to edit, so
+its runs are recorded from that corner; to record them from somewhere else,
+name a scene of the package's own for it, like ``workcell`` above, and run it
+again. The viewpoint is part of what
+a run is cached under, so a run recorded from one viewpoint is not picked for
+another: ``pc qual sim render`` refuses one no run was recorded from, and says
+this.
+
 The plugin is handed this in the request as ``snapshot`` -- the viewpoint, the
 picture's ``width`` and ``height`` (the PNG's), and the name of the file each
 picture goes to, relative to the directory the run may write into -- and says

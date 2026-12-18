@@ -8496,8 +8496,7 @@ def qual_sim_render(session, params):
                 raise JsonRpcError(
                     USAGE_ERROR,
                     "%s: %s - %s - not %s: its pictures and its recording are picked from what it recorded, not "
-                    "drawn again - ask for the viewpoint it was recorded from, or record a run from this one first "
-                    "(the Digital Thread's Simulation tab runs it from the 3D view's viewpoint)"
+                    "drawn again - ask for the viewpoint it was recorded from, or record a run from this one: %s"
                     % (
                         where,
                         (
@@ -8507,6 +8506,7 @@ def qual_sim_render(session, params):
                         ),
                         named,
                         record_render.recording_viewpoint(probe.snapshot),
+                        _recorded_from_where(declaration),
                     ),
                 )
             if recorded and (here not in recorded):
@@ -11835,6 +11835,31 @@ def _visuals(pc, params):
         return None if pc.output.as_flag(params["visuals"], "visuals") else False
     except ValueError as e:
         raise JsonRpcError(USAGE_ERROR, str(e)) from e
+
+
+def _recorded_from_where(declaration) -> str:
+    """How a run of 'declaration' comes to be recorded from another viewpoint (review D13): the one way there is.
+
+    A run is recorded from where the scene it runs in is rendered from - the
+    'viewport_origin' and 'viewport_up' of its 'render: png:', or its package's
+    (specification 15, 'simulation.snapshot_request') - and run again for it,
+    since the viewpoint is part of the run's question. The built-in world a
+    simulation that names no scene runs in says none, and is nobody's to edit:
+    there the way is a scene of the package's own.
+    """
+    from partcad import simulation as pc_simulation
+
+    again = "and run the simulation again ('pc qual test --simulation')"
+    if declaration.scene == pc_simulation.DEFAULT_SCENE:
+        return (
+            "a run is recorded from where the scene it runs in is rendered from, and it runs in the built-in '%s', "
+            "which says no viewpoint - name a scene of the package's own for it ('scene:'), say this viewpoint "
+            "under that scene's 'render: png:' ('viewport_origin' and 'viewport_up'), %s" % (declaration.scene, again)
+        )
+    return (
+        "a run is recorded from where its scene '%s' is rendered from - say this viewpoint under that scene's "
+        "'render: png:' ('viewport_origin' and 'viewport_up', or its package's), %s" % (declaration.scene, again)
+    )
 
 
 def _section(params):

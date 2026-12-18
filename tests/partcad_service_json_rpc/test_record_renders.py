@@ -19,6 +19,7 @@ import io
 import json
 import logging
 import os
+import shutil
 import struct
 import sys
 
@@ -1031,6 +1032,14 @@ def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_r
         said = str(refused.value)
         assert "the run is recorded from one viewpoint - looking from (0, -200, 60), (0, 0, 1) up - not " in said, said
         assert "picked from what it recorded, not drawn again" in said, said
+        # Review D13: the way there is to record from another viewpoint - the 'render:' viewpoint of the scene a run
+        # is in (specification 15) - and not the Simulation tab, which sends none with a run any more. This one runs
+        # in the built-in world, which is nobody's to edit: a scene of the package's own is the way.
+        assert "it runs in the built-in '//builtin/scene:subject', which says no viewpoint" in said, said
+        assert "name a scene of the package's own for it ('scene:')" in said, said
+        assert "under that scene's 'render: png:' ('viewport_origin' and 'viewport_up')" in said, said
+        assert "run the simulation again ('pc qual test --simulation')" in said, said
+        assert "3D view" not in said and "Simulation tab" not in said, said
     # A look is refused naming the viewpoint the run is recorded from, not the scene's own.
     with pytest.raises(JsonRpcError) as refused:
         _sim_render(session, format="png", section={"z": [0, 5]}, viewport_origin=[50, 50, 300])
@@ -1045,6 +1054,54 @@ def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_r
         "is drawn from its run recorded looking from (0, -200, 60), (0, 0, 1) up" in r.getMessage()
         for r in caplog.records
     )
+
+
+def test_the_way_the_refusal_names_to_record_from_another_viewpoint_is_one_that_works(simulated, tmp_path, monkeypatch):
+    """Review D13: refused a viewpoint no run was recorded from, a reader is told how a run comes to be recorded from
+    another: a scene of the package's own, its 'render: png:' saying the viewpoint, and the simulation run again.
+    Done so, the run is recorded from there and drawn from there - and the refusal then names that scene."""
+    session, runs = simulated
+    operations.qual_simulate(session, {"object": "block", "exact": True})
+    there = {"viewport_origin": [50, 50, 300], "viewport_up": [0, 1, 0]}
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_render(session, format="png", **there)
+    assert "name a scene of the package's own for it ('scene:')" in str(refused.value)
+    assert _runs(runs) == 1
+    # A world of the package's own, as the built-in one is, rendered from there - and named by the simulation.
+    root = os.path.dirname(session.partcad_ctx.get_project("//").config_path)
+    builtin = os.path.join(os.path.dirname(partcad.__file__), "builtin", "scene")
+    shutil.copy(os.path.join(builtin, "subject.assy"), os.path.join(root, "world.assy"))
+    with open(os.path.join(root, "partcad.yaml"), encoding="utf-8") as f:
+        declared = f.read()
+    declared = declared.replace("          path: :stub\n", "          path: :stub\n          scene: //sim:world\n", 1)
+    declared += (
+        "scenes:\n"
+        "  world:\n"
+        "    type: assy\n"
+        "    path: world.assy\n"
+        "    render: {png: {viewport_origin: [50, 50, 300], viewport_up: [0, 1, 0]}}\n"
+        "    parameters:\n"
+        "      subject: {type: string, default: ''}\n"
+        "      subject_kind: {type: string, default: assembly}\n"
+        "      subject_offset: {type: string, default: '0 0 0 0 0 1 0'}\n"
+    )
+    with open(os.path.join(root, "partcad.yaml"), "w", encoding="utf-8") as f:
+        f.write(declared)
+    session.partcad_ctx = partcad.Context(root)
+    sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+    # Run again, as 'pc qual test --simulation' runs it: recorded from there, and drawn from there.
+    again = operations.qual_simulate(session, {"object": "block", "exact": True})
+    assert again["simulations"][0]["scene"] == "//sim:world"
+    assert _runs(runs) == 2
+    answer = _sim_render(session, format="png", **there)
+    assert answer["failed"] == [] and _runs(runs) == 2
+    # And another viewpoint is refused naming that scene now.
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_render(session, format="png", viewport_origin=[1, 2, 3])
+    said = str(refused.value)
+    assert "a run is recorded from where its scene '//sim:world' is rendered from" in said, said
+    assert _runs(runs) == 2
 
 
 def test_a_render_of_a_simulation_no_run_of_is_recorded_runs_it_and_says_so(simulated, caplog):
