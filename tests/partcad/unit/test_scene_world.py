@@ -516,7 +516,9 @@ def stub_run(monkeypatch):
 
 
 def asked(monkeypatch):
-    """Every question a simulation's answer is cached under, as it is asked."""
+    """Every question a simulation's run is cached under, as it is asked: its answer's ("simulation"), and the
+    list of the viewpoints it is recorded from ("simulation viewpoints"), which is the same question with its
+    pictures from nowhere (the review of T, U3)."""
     questions = []
     original = simulation.cache_artifacts.question_hash
 
@@ -526,6 +528,12 @@ def asked(monkeypatch):
 
     monkeypatch.setattr(simulation.cache_artifacts, "question_hash", question_hash)
     return questions
+
+
+def of_kind(questions, kind):
+    """The one question of 'kind' among those asked."""
+    (question,) = [question for question in questions if question["kind"] == kind]
+    return question
 
 
 def test_a_run_is_cached_under_the_facts_its_world_resolved_to(tmp_path, monkeypatch):
@@ -538,11 +546,14 @@ def test_a_run_is_cached_under_the_facts_its_world_resolved_to(tmp_path, monkeyp
     result = asyncio.run(simulation.run_async(context, part, "part", entry))
 
     assert result.error is None
-    (question,) = questions
+    assert sorted(question["kind"] for question in questions) == ["simulation", "simulation viewpoints"]
+    question = of_kind(questions, "simulation")
     assert question["world"] == {
         "gravity": [0.0, 0.0, -9.81],
         "medium": {"material": "//sim:water", "density": 999.1, "viscosity": 0.001138},
     }
+    # And so are the viewpoints it is recorded from: a run in other water is another run, from anywhere.
+    assert of_kind(questions, "simulation viewpoints")["world"] == question["world"]
 
 
 def test_a_scene_that_states_no_world_keeps_the_key_it_had(tmp_path, monkeypatch):
@@ -553,8 +564,8 @@ def test_a_scene_that_states_no_world_keeps_the_key_it_had(tmp_path, monkeypatch
 
     asyncio.run(simulation.run_async(context, part, "part", entry))
 
-    (question,) = questions
-    assert "world" not in question
+    assert "world" not in of_kind(questions, "simulation")
+    assert "world" not in of_kind(questions, "simulation viewpoints")
 
 
 def handed(monkeypatch):
