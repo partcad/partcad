@@ -145,8 +145,15 @@ export function feedForPanel(event: unknown): Fields | undefined {
     const simulation = event.simulation;
     switch (event.kind) {
         case 'feed_start': {
-            const length = isRecord(event.manifest) ? event.manifest.length : undefined;
-            return { kind: 'feed_start', simulation, manifest: typeof length === 'number' ? { length } : {} };
+            // How long the run is to last, as its producer said it ('duration',
+            // seconds): read as 'length', which no producer writes, the watch
+            // never said the run's length (review D5).
+            const duration = isRecord(event.manifest) ? event.manifest.duration : undefined;
+            return {
+                kind: 'feed_start',
+                simulation,
+                manifest: typeof duration === 'number' && Number.isFinite(duration) ? { duration } : {},
+            };
         }
         case 'feed_frame':
             return { kind: 'feed_frame', simulation, index: event.index, time: event.time };

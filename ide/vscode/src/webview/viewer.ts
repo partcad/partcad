@@ -652,7 +652,7 @@ function eachTestView(say: (view: TestView) => void): void {
 // on screen: a run is a simulator started in a sandbox, and switching back to a
 // simulation already run must not start it again.
 const simulationView = new SimulationView(panes.simulation, {
-    onRun: (scenario, plugin) => runSimulation(scenario, plugin),
+    onRun: (scenario, plugin, verdictOnly) => runSimulation(scenario, plugin, verdictOnly),
     // A picture of a run from another viewpoint, drawn by PartCAD from what the
     // run left: 'qual.sim.render', never a run (10.2).
     onDraw: (scenario, plugin, viewpoint, at) => drawSimulation(scenario, plugin, viewpoint, at),
@@ -3561,15 +3561,24 @@ function resetSimulations(text: Waiting): void {
  * next has asked for both, and each answer belongs to the simulation it is of.
  * The daemon runs them one after another either way.
  */
-function runSimulation(scenario: string, plugin: string | undefined): void {
+function runSimulation(scenario: string, plugin: string | undefined, verdictOnly = false): void {
     if (shown === undefined) {
         return;
     }
     lastToken += 1;
     simulationRuns.set(lastToken, { scenario, plugin });
     // 'plugin' is the field the Draft tab names its drawing package in, and
-    // means the same here: who does the work instead of the default.
-    fetchTab({ type: 'fetchTab', tab: 'simulation', token: lastToken, scenario, plugin });
+    // means the same here: who does the work instead of the default. After a
+    // watch the verdict is asked for alone: the pictures are drawn when they
+    // are shown, and the video is the one watched (review D4).
+    fetchTab({
+        type: 'fetchTab',
+        tab: 'simulation',
+        token: lastToken,
+        scenario,
+        plugin,
+        ...(verdictOnly ? { pictures: false } : {}),
+    });
 }
 
 /**
@@ -4112,6 +4121,7 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
             watched.scenario,
             watched.plugin,
             error ?? (answer?.failed?.length ? 'PartCAD could not run it: the log says why.' : undefined),
+            error === undefined ? drawnImage(answer)?.content : undefined,
         );
         return;
     }

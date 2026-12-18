@@ -229,6 +229,8 @@ interface FetchTabRequest extends RenderRequest {
      * than the run - the file type and the moment ('SIMULATION_DRAW').
      */
     draw?: { format: string; at?: string; live?: boolean; closeOnCancel?: boolean };
+    /** On the Simulation tab, for a run: false for its verdict alone ('qual.simulate' 'pictures'). */
+    pictures?: false;
 }
 
 /** What a tab asks the daemon with when it asks for the file types of its subject ('outputFormatsRequest'). */
@@ -815,6 +817,8 @@ export class PartcadViewer implements vscode.Disposable {
                 args.viewportUp = message.viewportUp;
                 // A picture of its run, drawn rather than run: the type and the moment.
                 args.draw = message.draw;
+                // Or its verdict alone, after a watch (review D4).
+                args.pictures = message.pictures;
                 post({ data: await vscode.commands.executeCommand(command, args) });
                 return;
             }

@@ -475,6 +475,29 @@ def test_the_simulation_tab_is_shown_pictures_and_a_recording_partcad_drew(fed, 
     assert _runs(runs) == 1
 
 
+def test_the_verdict_after_a_watch_is_the_verdict_alone_drawn_of_nothing_and_run_once(fed, monkeypatch):
+    """Review D4: after the tab watched a run its verdict is asked with 'pictures' false - and comes from the cache at
+    once, drawing neither picture nor a second video of the run the tab has just watched."""
+    from partcad import run_render
+
+    session, runs = fed
+    watched = _render(session, format="webm", size="160x120", live=True)
+    assert watched["failed"] == [] and _runs(runs) == 1
+    drawn = []
+    monkeypatch.setattr(run_render, "pictures_async", lambda *a, **k: drawn.append(a) or {})
+    answer = handed_out.read(
+        operations.qual_simulate(session, {"object": "block", "inline": True, "pictures": False})
+    )
+    (entry,) = answer["simulations"]
+    assert drawn == [] and _runs(runs) == 1
+    assert "images" not in entry and "recording" not in entry
+    assert entry["passed"] is not None or entry.get("validation") is None
+    assert "viewport" in entry
+    with pytest.raises(JsonRpcError) as refused:
+        operations.qual_simulate(session, {"object": "block", "inline": True, "pictures": "some"})
+    assert "pictures" in refused.value.message
+
+
 # --------------------------------------------------------------------------- #
 # A sandbox that is sent its files                                             #
 # --------------------------------------------------------------------------- #

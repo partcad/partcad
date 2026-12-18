@@ -20,6 +20,8 @@
 
 import * as assert from 'assert';
 import { resolveObjectURL } from 'buffer';
+import * as fs from 'fs';
+import * as path from 'path';
 
 import { SimulationImage, SimulationListData, SimulationRunData, groupOf } from '../../webview/messages';
 import { FormatsAnswer, TypeReads } from '../../webview/reads';
@@ -134,6 +136,12 @@ const LIST: SimulationListData = {
     ],
 };
 
+/** An answer the daemon gave, as it gave it ('src/test/fixtures/daemon/README.md' says how each was recorded). */
+function recorded<T>(name: string): T {
+    const file = path.join(__dirname, '..', '..', '..', 'src', 'test', 'fixtures', 'daemon', name);
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+}
+
 const BEFORE = { time: 0, bodies: { top: { pos: [18, 0, 30] } } };
 const AFTER = { time: 10, bodies: { top: { pos: [29.7, 0, 9.8] } } };
 
@@ -187,6 +195,13 @@ function filmed(name: string, passed: boolean | null): SimulationRunData {
     const data = ran(name, passed);
     data.simulations[0].video = '/daemon/state/simulate/abc/video.webm';
     data.simulations[0].recording = RECORDING;
+    return data;
+}
+
+/** The verdict of a run asked alone, after a watch ('pictures' false): neither pictures nor a video in it. */
+function verdictAlone(name: string, passed: boolean | null): SimulationRunData {
+    const data = ran(name, passed, false);
+    delete data.simulations[0].images;
     return data;
 }
 
@@ -594,7 +609,7 @@ suite('Digital Thread Simulation tab', () => {
         const root = new FakeElement('div');
         const asked: string[] = [];
         const view = new SimulationView(root as unknown as HTMLElement, {
-            onRun: (scenario) => asked.push(`run ${scenario}`),
+            onRun: (scenario, _plugin, verdictOnly) => asked.push(`${verdictOnly ? 'verdict' : 'run'} ${scenario}`),
             onWatch: (scenario) => asked.push(`watch ${scenario}`),
             onDraw: () => undefined,
             onReads: () => undefined,
@@ -610,7 +625,15 @@ suite('Digital Thread Simulation tab', () => {
         assert.match(line(), /Running the simulation/);
         assert.strictEqual(video().hidden, true);
 
-        view.feed({ kind: 'feed_start', simulation: 'falls', manifest: { length: 10 } });
+        // The start of a run as the daemon tells it, its length the producer's 'duration' (review D5).
+        const start =
+            recorded<{ kind: 'feed_start'; manifest: Record<string, unknown> }[]>('feed-watch-events.json')[0];
+        assert.strictEqual(start.kind, 'feed_start');
+        view.feed({
+            kind: 'feed_start',
+            simulation: 'falls',
+            manifest: { duration: start.manifest.duration as number },
+        });
         view.feed({ kind: 'feed_frame', simulation: 'falls', index: 61, time: 2.44 });
         assert.strictEqual(line(), 'Running: 2.44 s of 10 s, frame 62. The video plays what has been drawn so far.');
         // Another simulation's events are not this one's.
@@ -627,12 +650,88 @@ suite('Digital Thread Simulation tab', () => {
         assert.strictEqual(line(), 'The run is over: 250 frames. Judging it…');
         assert.deepStrictEqual(await blobAt(video().src), { type: 'video/webm', text: 'WEBMheadMORE' });
 
-        // Watched whole: asked for its verdict, which the cache answers.
-        view.watched('falls', undefined);
-        assert.deepStrictEqual(asked, ['watch falls', 'run falls']);
-        view.showRun('falls', filmed('falls', true));
+        // Watched whole: asked for its verdict alone - nothing drawn of it again (review D4).
+        view.watched('falls', undefined, undefined, bytes('WEBMwhole'));
+        assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
+        view.showRun('falls', verdictAlone('falls', true));
         assert.strictEqual(root.find('simulation-watch').length, 0);
         assert.strictEqual(mark(rows(root)[0]).textContent, '✓');
+    });
+
+    test('after a watch the video played is the one watched, and the pictures are drawn when chosen (review D4)', async () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const played: SimulationImage[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario, _plugin, verdictOnly) => asked.push(`${verdictOnly ? 'verdict' : 'run'} ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onDraw: (scenario, _plugin, viewpoint, at) => asked.push(`draw ${scenario} ${viewpoint ?? 'own'} ${at}`),
+            onReads: () => undefined,
+            player: (recording) => {
+                played.push(recording);
+                return { element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined };
+            },
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMgrown') });
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 250, error: null, video_size: 9 });
+        view.watched('falls', undefined, undefined, bytes('WEBMwhole'));
+        assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
+        view.showRun('falls', verdictAlone('falls', true));
+        // The video is the one watched, as the watch's answer had it whole; nothing else was asked for.
+        assert.strictEqual(new TextDecoder().decode(played[played.length - 1].content), 'WEBMwhole');
+        assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
+        // Pictures, chosen: drawn now, from where the run was recorded, and said to be drawn meanwhile.
+        const button = root.find('simulation-show').find((each) => each.dataset.show === 'pictures');
+        assert.ok(button);
+        button.fire('click');
+        assert.deepStrictEqual(asked.slice(2), ['draw falls own before', 'draw falls own after']);
+        assert.match(root.text(), /Drawing it…/);
+        view.showDrawn('falls', undefined, undefined, 'before', {
+            filename: 'b.png',
+            extension: 'png',
+            content: bytes('B'),
+        });
+        view.showDrawn('falls', undefined, undefined, 'after', {
+            filename: 'a.png',
+            extension: 'png',
+            content: bytes('A'),
+        });
+        assert.doesNotMatch(root.text(), /Drawing it…/);
+        assert.strictEqual(asked.length, 4);
+    });
+
+    test('the first run of a session, whose plugin is not loaded yet, is watched, and its types asked again after (review D3)', () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario, _plugin, verdictOnly) => asked.push(`${verdictOnly ? 'verdict' : 'run'} ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onReads: (scenario) => asked.push(`reads ${scenario}`),
+            onDraw: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        assert.deepStrictEqual(asked, ['reads falls']);
+        // What a fresh daemon answers before the run: its plugin not loaded, PartCAD's own png and jpeg only.
+        const before = new TypeReads(recorded<FormatsAnswer>('formats-simulation-before-run.json'));
+        assert.strictEqual(before.known, false);
+        view.setReads('falls', undefined, before);
+        // Watched like any other run: the daemon knows what its plugin is once it has loaded it.
+        assert.deepStrictEqual(asked, ['reads falls', 'watch falls']);
+        // The viewpoint is not decided on a guess - it said png reads the camera, which it does not.
+        assert.match(
+            String(view.viewpointReading()),
+            /^Not known yet: PartCAD has not loaded \/\/pub\/feature\/simulate\/mujoco\./,
+        );
+        view.watched('falls', undefined, undefined, bytes('WEBM'));
+        view.showRun('falls', verdictAlone('falls', true));
+        // Asked again now that the run has loaded its plugin; and decided by that answer.
+        assert.deepStrictEqual(asked, ['reads falls', 'watch falls', 'verdict falls', 'reads falls']);
+        view.setReads('falls', undefined, new TypeReads(recorded<FormatsAnswer>('formats-simulation-after-run.json')));
+        assert.match(String(view.viewpointReading()), /does not read --viewport-origin/);
     });
 
     test('a watch taken back is no longer running, says so, and "Simulate" runs it again (review D2)', () => {

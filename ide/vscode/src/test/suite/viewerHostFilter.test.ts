@@ -1207,6 +1207,13 @@ suite('What the Simulation tab asks for', () => {
         assert.strictEqual(request.exact, true);
         assert.strictEqual(request.assembly, true);
         assert.strictEqual(request.inline, true);
+        assert.ok(!('pictures' in request));
+    });
+
+    test('after a watch, its verdict alone: no picture drawn and no second video (review D4)', () => {
+        const request = simulateRunRequest({ pkg: '//p', name: 'arm', scenario: 'dropped', pictures: false });
+        assert.strictEqual(request.pictures, false);
+        assert.strictEqual(request.inline, true);
     });
 });
 

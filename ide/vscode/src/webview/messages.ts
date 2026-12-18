@@ -833,6 +833,13 @@ export interface FetchTabMessage {
      * file type, as 'pc render -e' names one. The 2D tab leaves it out and gets
      * PartCAD's own.
      *
+     * On the Simulation tab, for a run: false asks for its verdict alone, with
+     * neither its pictures nor its video - after a watch, which played the
+     * video, and whose pictures are drawn when they are shown ('qual.simulate'
+     * 'pictures').
+     */
+    pictures?: false;
+    /**
      * On the Simulation tab: the simulation plugin to run it with instead of
      * the one it names, as '<package>:<name>' -- 'pc qual test --simulation --plugin'. Left out,
      * it runs with its own.
@@ -1005,7 +1012,9 @@ export interface FeedMessage {
 }
 
 export type FeedEvent =
-    | { kind: 'feed_start'; simulation: string; manifest?: { length?: number } & Record<string, unknown> }
+    // The manifest as the producer said it ('partcad_utils.feed.read_manifest'): how long the run is to last
+    // is its 'duration', in seconds, where the producer says one (review D5: read as 'length', never sent).
+    | { kind: 'feed_start'; simulation: string; manifest?: { duration?: number } & Record<string, unknown> }
     | { kind: 'feed_frame'; simulation: string; index: number; time: number }
     | { kind: 'feed_video'; simulation: string; name?: string; offset: number; data: Uint8Array }
     | {

@@ -170,11 +170,19 @@ which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
   is what the glTF is made of.
 
 A run whose plugin hands over its poses is also **watched as it happens**: while
-it runs, the page says how far it has got -- its time, of its length, and its
-frame -- and plays the video PartCAD draws of it as each frame lands (``pc qual
-sim render -t webm`` asked live), then shows the verdict, which the cache answers.
-All of it is drawn from the viewpoint the scene is rendered from (see
-:ref:`sim-snapshots` and :ref:`sim-video`), until the view panel says another.
+it runs, the page says how far it has got -- its time, of the length its plugin
+said the run lasts, and its frame -- and plays the video PartCAD draws of it as
+each frame lands (``pc qual sim render -t webm`` asked live). Once it is over the
+verdict is asked for alone and is there at once, and the video is the one just
+watched; the two pictures are drawn when **Pictures** is chosen, each saying it
+is being drawn until it is. So is the first run of an editor session, whose
+plugin PartCAD has not loaded yet: it is asked for as a watch, and drawn as it
+lands or, for a plugin that records its run, as it was recorded. Leaving a
+simulation that is being watched for another takes nothing back of it; a watch
+the tab takes back -- another object shown -- is stopped at once, and its row
+says so and that **Simulate** runs it again. All of it is drawn from the
+viewpoint the scene is rendered from (see :ref:`sim-snapshots` and
+:ref:`sim-video`), until the view panel says another.
 
 Over the player, as on the analysis tabs, **Simulated by** names the plugin --
 filled in with the one the simulation names, offering the ones PartCAD knows of,
@@ -206,7 +214,10 @@ offered where the run's pictures read a viewpoint, which is what PartCAD says of
 each type (see :doc:`/ai_agents/mcp`, ``output.formats``): a run PartCAD draws from
 its poses is drawn from wherever it is asked, and a run whose plugin recorded it is
 from where it was recorded, so the panel says its PNG does not read
-``--viewport-origin``. The video is not offered beside pictures drawn from
+``--viewport-origin``. Before the first run of a session that is not known -- the
+plugin is not loaded, and what PartCAD can say without it is not the whole of
+it -- and the panel says so, naming the plugin, until the run has loaded it and
+the tab has asked again. The video is not offered beside pictures drawn from
 elsewhere: it is from where the scene is rendered from, and **Reset** brings it
 back.
 

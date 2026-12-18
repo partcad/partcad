@@ -36,6 +36,13 @@ export interface FormatsAnswer {
     formats?: FormatReads[];
     /** What each group a 'reads' names holds, field by field; absent from a daemon from before. */
     groups?: Record<string, string[]>;
+    /**
+     * The packages it would have had to fetch to say more (it fetches none):
+     * what depends on them is not listed, and what is listed may be replaced
+     * once they are loaded - an answer that says it does not know yet.
+     */
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    not_loaded?: string[];
 }
 
 /** Whether a control works: true, or the sentence saying why not. The view panel's 'Capability'. */
@@ -69,10 +76,30 @@ function labelOf(entry: FormatReads): string {
 export class TypeReads {
     private readonly entries: FormatReads[];
     private readonly groups: Record<string, string[]>;
+    /** The packages the answer would have had to load to say all of it ('not_loaded'). */
+    public readonly notLoaded: string[];
 
     constructor(answer: FormatsAnswer | undefined, verb = 'render') {
         this.entries = Array.isArray(answer?.formats) ? answer.formats.filter((entry) => entry?.verb === verb) : [];
         this.groups = answer?.groups && typeof answer.groups === 'object' ? answer.groups : {};
+        this.notLoaded = Array.isArray(answer?.not_loaded)
+            ? answer.not_loaded.filter((name): name is string => typeof name === 'string')
+            : [];
+    }
+
+    /**
+     * Whether the answer is the whole of it: false where it says packages it
+     * did not load - before a run has loaded its plugin - whose types may add
+     * to what it lists or replace it (review D3). Decided by such an answer, a
+     * control is decided on a guess.
+     */
+    public get known(): boolean {
+        return this.notLoaded.length === 0;
+    }
+
+    /** What a control that cannot be decided yet says: which package is not loaded, and when it will be. */
+    public notKnown(until: string): string {
+        return `Not known yet: PartCAD has not loaded ${this.notLoaded.join(', ')}. It will be ${until}.`;
     }
 
     /**

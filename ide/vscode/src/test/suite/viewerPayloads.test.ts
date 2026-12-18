@@ -13,9 +13,17 @@
 
 import * as assert from 'assert';
 import { resolveObjectURL } from 'buffer';
+import * as fs from 'fs';
+import * as path from 'path';
 
 import { detailsBytes, feedForPanel, filesAsBytes, isFeedEvent } from '../../viewer/payloads';
 import { ObjectUrls } from '../../webview/blobs';
+
+/** What a watched MuJoCo run told the client, as the daemon told it ('src/test/fixtures/daemon/README.md'). */
+function recordedFeed(): Record<string, unknown>[] {
+    const file = path.join(__dirname, '..', '..', '..', 'src', 'test', 'fixtures', 'daemon', 'feed-watch-events.json');
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>[];
+}
 
 const PNG = new Uint8Array([137, 80, 78, 71]);
 const PNG_BASE64 = 'iVBORw==';
@@ -139,14 +147,13 @@ suite('The Blob URLs a pane shows its pictures through', () => {
         assert.ok(isFeedEvent({ kind: 'feed_frame' }));
         assert.ok(!isFeedEvent({ kind: 'log', message: 'feed_frame' }));
         assert.ok(!isFeedEvent({ kind: 'timeout_open' }));
-        assert.deepStrictEqual(
-            feedForPanel({
-                kind: 'feed_start',
-                simulation: 'falls',
-                manifest: { length: 10, bodies: ['top', 'bottom'], step: 0.002 },
-            }),
-            { kind: 'feed_start', simulation: 'falls', manifest: { length: 10 } },
-        );
+        // The start of a watched MuJoCo run as the daemon told it (review D5: the length is its 'duration').
+        const [start] = recordedFeed();
+        assert.deepStrictEqual(feedForPanel(start), {
+            kind: 'feed_start',
+            simulation: 'rests',
+            manifest: { duration: 10 },
+        });
         assert.deepStrictEqual(
             feedForPanel({
                 kind: 'feed_frame',

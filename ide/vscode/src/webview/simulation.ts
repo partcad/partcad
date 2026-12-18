@@ -101,7 +101,7 @@ export interface SimulationCallbacks {
      * itself, its pictures taken from where its scene is rendered from; the
      * answer comes back through 'showRun' or 'showRunError', quoting both back.
      */
-    onRun: (scenario: string, plugin: string | undefined) => void;
+    onRun: (scenario: string, plugin: string | undefined, verdictOnly?: boolean) => void;
     /**
      * Draw the picture of this simulation's run at 'at' - before, after, or a
      * time in seconds - from 'viewpoint', or from where the run took its
@@ -152,7 +152,9 @@ export interface SimulationCallbacks {
      * Watch this simulation's run as it happens - 'pc qual sim render -t webm'
      * with 'live', which runs it or reads it back, and draws its video as each
      * frame lands. What it says as it goes comes through 'feed', its answer
-     * through 'watched'; the run is then asked for its verdict ('onRun').
+     * through 'watched'; the run is then asked for its verdict alone ('onRun'
+     * with 'verdictOnly'): the video is the one watched, and its pictures are
+     * drawn when Pictures is chosen (review D4).
      */
     onWatch?: (scenario: string, plugin: string | undefined) => void;
 }
@@ -249,6 +251,8 @@ interface Watch {
     size: number;
     ended: boolean;
     error: string | null;
+    /** The video as the watch's answer had it, whole, once it is over: what is played afterwards (review D4). */
+    finished?: Uint8Array;
 }
 
 const SHOWS: { id: SimulationShow; label: string; title: string }[] = [
@@ -302,6 +306,12 @@ export class SimulationView extends RunsPane<RunState> {
     private readonly watches = new Map<string, Watch>();
     /** Runs asked for before what their types read was known: run once it is, watched where they can be. */
     private readonly deferred = new Set<string>();
+    /**
+     * The runs whose answer came with no pictures, by which run they are: the
+     * verdict after a watch. Their pictures are drawn when they are shown,
+     * from where the run was recorded ('askDrawn' with no viewpoint).
+     */
+    private readonly onDemand = new Set<string>();
     /** The page's view of the run being watched, kept so that what it says is told in place. */
     private watching: WatchView | undefined;
     private readonly watchUrls = new ObjectUrls();
@@ -385,7 +395,10 @@ export class SimulationView extends RunsPane<RunState> {
     private playable3d(scenario: string): boolean {
         const reads = this.reads.get(this.key(scenario, this.override(scenario)));
         return (
-            this.callbacks.player3d !== undefined && reads instanceof TypeReads && reads.entry(MODEL_TYPE) !== undefined
+            this.callbacks.player3d !== undefined &&
+            reads instanceof TypeReads &&
+            reads.known &&
+            reads.entry(MODEL_TYPE) !== undefined
         );
     }
 
@@ -479,6 +492,11 @@ export class SimulationView extends RunsPane<RunState> {
         const reads = this.reads.get(this.key(this.selected, this.override(this.selected)));
         if (reads === undefined || reads === 'asking') {
             return "Asking PartCAD what this simulation's pictures read";
+        }
+        if (!reads.known) {
+            // A plugin not loaded yet may be one that records its run, whose
+            // pictures read no viewpoint (review D3).
+            return reads.notKnown('once the simulation has run');
         }
         return reads.reading(PICTURE_TYPE, 'viewport_origin');
     }
@@ -609,7 +627,7 @@ export class SimulationView extends RunsPane<RunState> {
     /** Whether the run on screen's pictures read a moment ('--at'): what the time slider is offered by. */
     private readsMoment(scenario: string): boolean {
         const reads = this.reads.get(this.key(scenario, this.override(scenario)));
-        return reads instanceof TypeReads && reads.reads(PICTURE_TYPE, 'at');
+        return reads instanceof TypeReads && reads.known && reads.reads(PICTURE_TYPE, 'at');
     }
 
     /**
@@ -628,9 +646,17 @@ export class SimulationView extends RunsPane<RunState> {
             return;
         }
         const viewpoint = this.redrawn() ? this.viewpoint : undefined;
+        const state = this.runs.get(run);
+        const shownRun = state?.state === 'done' ? state.run : undefined;
         if (viewpoint !== undefined) {
             for (const at of MOMENTS) {
                 this.askDrawn(scenario, plugin, viewpoint, at);
+            }
+        } else if (this.onDemand.has(run) && shownRun !== undefined && this.showOf(shownRun) === 'pictures') {
+            // A watched run's pictures, from where it was recorded: drawn when
+            // shown, not with its verdict (review D4).
+            for (const at of MOMENTS) {
+                this.askDrawn(scenario, plugin, undefined, at);
             }
         }
         const time = this.times.get(run);
@@ -673,6 +699,7 @@ export class SimulationView extends RunsPane<RunState> {
         this.models.clear();
         this.watches.clear();
         this.deferred.clear();
+        this.onDemand.clear();
         this.watchUrls.revoke();
         this.reads.clear();
         this.chosen.clear();
@@ -699,6 +726,7 @@ export class SimulationView extends RunsPane<RunState> {
         this.models.clear();
         this.watches.clear();
         this.deferred.clear();
+        this.onDemand.clear();
         this.watchUrls.revoke();
         this.reads.clear();
         this.chosen.clear();
@@ -723,6 +751,20 @@ export class SimulationView extends RunsPane<RunState> {
      */
     public showRun(scenario: string, data: SimulationRunData | undefined, plugin?: string): void {
         const run = data?.simulations?.find((entry) => entry.simulation === scenario) ?? data?.simulations?.[0];
+        const key = this.key(scenario, plugin);
+        const watch = this.watches.get(key);
+        if (run !== undefined && watch?.ended && run.images === undefined) {
+            // The verdict after a watch, which came alone (review D4): the video
+            // is the one watched - the file the watch answered, or what grew -
+            // and the pictures are drawn when they are shown.
+            const video = watch.finished ?? (watch.size > 0 ? watch.video.slice(0, watch.size) : undefined);
+            if (run.recording === undefined && video !== undefined) {
+                run.recording = { filename: `${scenario}.webm`, extension: 'webm', content: video };
+            }
+            this.onDemand.add(key);
+        } else {
+            this.onDemand.delete(key);
+        }
         this.answered(scenario, plugin, { state: 'done', run });
     }
 
@@ -737,6 +779,12 @@ export class SimulationView extends RunsPane<RunState> {
 
     /** An answer replaces what was drawn of the run before it. */
     protected answeredRun(_scenario: string, run: string): void {
+        // What its types read, asked before the run had loaded its plugin, is
+        // asked again now that it has (review D3).
+        const reads = this.reads.get(run);
+        if (reads instanceof TypeReads && !reads.known) {
+            this.reads.delete(run);
+        }
         // Drawn from another viewpoint again, of this run rather than the last.
         for (const key of [...this.drawn.keys()].filter((drawn) => drawn.startsWith(`${run}\u0000`))) {
             this.drawn.delete(key);
@@ -753,6 +801,7 @@ export class SimulationView extends RunsPane<RunState> {
     /** A run afresh is watched afresh. */
     protected beforeRun(_scenario: string, key: string): void {
         this.watches.delete(key);
+        this.onDemand.delete(key);
     }
 
     protected ask(scenario: string): void {
@@ -801,6 +850,14 @@ export class SimulationView extends RunsPane<RunState> {
      */
     private watchable(key: string): boolean {
         const reads = this.reads.get(key);
+        if (reads instanceof TypeReads && !reads.known) {
+            // Its plugin not loaded yet: asked for the watch all the same, and
+            // the daemon - which knows what the plugin is once it has loaded it
+            // - draws it as it lands where it feeds, and as it was recorded
+            // where it does not (review D3). The first run of a session is
+            // watched like any other.
+            return true;
+        }
         return (
             reads instanceof TypeReads && reads.entry(MODEL_TYPE) !== undefined && reads.entry(WATCH_TYPE) !== undefined
         );
@@ -815,7 +872,9 @@ export class SimulationView extends RunsPane<RunState> {
         }
         if (event.kind === 'feed_start') {
             watch.started = true;
-            watch.length = typeof event.manifest?.length === 'number' ? event.manifest.length : undefined;
+            const duration = event.manifest?.duration;
+            watch.length =
+                typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? duration : undefined;
         } else if (event.kind === 'feed_frame') {
             watch.started = true;
             watch.frames = Math.max(watch.frames, event.index + 1);
@@ -849,7 +908,7 @@ export class SimulationView extends RunsPane<RunState> {
      * could not be. A run that could not be drawn is said as a run that failed;
      * one that was is asked for its verdict, which the cache answers.
      */
-    public watched(scenario: string, plugin: string | undefined, error?: string): void {
+    public watched(scenario: string, plugin: string | undefined, error?: string, video?: Uint8Array): void {
         const key = this.key(scenario, plugin);
         const watch = this.watches.get(key);
         if (watch === undefined || this.runs.get(key)?.state !== 'running') {
@@ -860,10 +919,12 @@ export class SimulationView extends RunsPane<RunState> {
             this.answered(scenario, plugin, { state: 'failed', error });
             return;
         }
+        // The video as the watch answered it, whole: what is played from now on.
+        watch.finished = video;
         if (this.watching?.key === key) {
             this.tellWatch(watch, true);
         }
-        this.callbacks.onRun(scenario, plugin);
+        this.callbacks.onRun(scenario, plugin, true);
     }
 
     /**
@@ -1105,6 +1166,10 @@ export class SimulationView extends RunsPane<RunState> {
             button.addEventListener('click', () => {
                 if (!on) {
                     this.show = show.id;
+                    if (this.selected !== undefined) {
+                        // Pictures not drawn with the verdict are drawn now (review D4).
+                        this.drawFrom(this.selected);
+                    }
                     this.showSelected();
                 }
             });
@@ -1172,8 +1237,9 @@ export class SimulationView extends RunsPane<RunState> {
                 ? figure(drawn.image, caption(at), views)
                 : figure(undefined, caption(at), views, drawn?.state === 'failed' ? drawn.error : DRAWING);
         };
-        if (viewpoint !== undefined) {
-            // Drawn from the panel's viewpoint, each as it arrives.
+        if (viewpoint !== undefined || (this.onDemand.has(key) && run.images === undefined)) {
+            // Drawn from the panel's viewpoint - or, for a run watched, from
+            // where it was recorded - each as it arrives.
             row.appendChild(drawnFigure('before'));
             if (time !== undefined) {
                 row.append(arrowBetween(), drawnFigure(time));

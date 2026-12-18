@@ -100,6 +100,9 @@ export function simulateRunRequest(a: any): Record<string, unknown> {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_up: a.viewportUp,
         inline: true,
+        // Its verdict alone, after the tab watched it: no picture drawn, and
+        // no second video of the run it played (review D4).
+        ...(a.pictures === false ? { pictures: false } : {}),
     };
 }
 

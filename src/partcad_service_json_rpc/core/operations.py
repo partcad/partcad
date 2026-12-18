@@ -2543,6 +2543,12 @@ def qual_simulate(session, params):
     Every run's record is held open until the answer is made (see
     'partcad.records.holding'): its pictures and its recording are read back,
     for ``inline``, through the directory the run opened, never by its path.
+
+    ``pictures`` false, with ``inline``, hands back neither the pictures nor the
+    recording: the verdict alone, at once - for a client that has watched the
+    run's video as it was drawn and asks for its pictures when it shows them
+    (review D4: the Digital Thread's verdict after a watch drew both pictures
+    and a second video of the same run, 46 seconds in silence).
     """
     records = getattr(getattr(session, "partcad", None), "records", None)
     with records.holding() if records is not None else _nothing_held():
@@ -2654,7 +2660,19 @@ def _qual_simulate(session, params):
     failed = [result for result in results if result.failed]
 
     simulations = [result.to_dict() for result in results]
-    if params.get("inline"):
+    try:
+        pictures = pc.output.as_flag(params["pictures"], "pictures") if params.get("pictures") is not None else True
+    except ValueError as e:
+        raise JsonRpcError(INVALID_PARAMS, str(e)) from e
+    if params.get("inline") and not pictures:
+        for entry, result in zip(simulations, results):
+            snapshot = getattr(result, "snapshot", None) or {}
+            entry["viewport"] = (
+                {"viewport_origin": snapshot["viewport_origin"], "viewport_up": snapshot["viewport_up"]}
+                if snapshot.get("viewport_origin") and snapshot.get("viewport_up")
+                else None
+            )
+    elif params.get("inline"):
         # The pictures and the video as bytes as well as paths, which is what
         # the IDE's Simulation tab needs -- a webview has no file system in
         # reach, and the daemon that wrote them may not be on the machine
