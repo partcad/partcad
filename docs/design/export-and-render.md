@@ -1598,8 +1598,10 @@ Decided in review; built in stage 8 (part B1), as written below, with these part
     renderer's 7680 a side - not its perspective, pan, zoom or opacity, which a render does not have; the 2D tab's
     viewpoint, section, links, overlays, callouts and picture options; Draft's section and links; an analysis's or a
     simulation's run from its viewpoint, which for a recording names the run (T2) - served from a run recorded from
-    there, refused naming the viewpoints its runs are recorded from where there are any and none from there, and run
-    only where no run of it is recorded, which is said (the review of T, U3) - and an analysis's section. Since
+    there and refused otherwise, naming the viewpoints its runs are recorded from (the review of T, U3); asked from
+    no viewpoint, the run recorded from where its declaration says - the simulation's own `render:`, else its
+    scene's, else the built-in corner - served if it is recorded and run if not, which is said, and never a picture
+    of a run recorded from elsewhere (review H3 of the G re-check) - and an analysis's section. Since
     10.2 is built, what of a run is drawn as well: an analysis's field, step, range and deformation where its controls
     drew it otherwise than the run did, and a simulation's moment where its time slider was let go somewhere (`--at`,
     which a video does not read and says so). An export takes none of those; an analysis's remesh where "Remeshed

@@ -802,7 +802,8 @@ def process(path, request):
         Image.new("RGB", (160, 120), (30, 30, 220)).save(os.path.join(path, "snapshot-after.png"))
     shutil.copyfile(os.environ["PC_TEST_RECORDING"], os.path.join(path, "video.webm"))
     with open(os.environ["PC_TEST_RUNS"], "a") as f:
-        f.write("run\\n")
+        # And where it was asked to record from, for a test of which run a render is of.
+        f.write("run %s\\n" % ((request.get("snapshot") or {}).get("viewport_origin"),))
     return {
         "success": True,
         "before": {"time": 0.0, "bodies": {"block": {"pos": [0.0, 0.0, 10.0]}}},
@@ -853,6 +854,11 @@ def _sim_render(session, **params):
 
 def _runs(runs):
     return runs.read_text().count("run")
+
+
+def _recorded_looking_from(runs):
+    """Where each run was asked to record from, in the order they ran."""
+    return [line.split(" ", 1)[1] for line in runs.read_text().splitlines() if line.startswith("run")]
 
 
 def _mostly(picture, box, colour, share=0.9, tolerance=12):
@@ -984,6 +990,10 @@ def test_a_viewpoint_names_the_run_made_from_there_and_a_look_is_refused_saying_
     and what no run can be asked for, a look, is refused naming where it is from.
     """
     session, runs = simulated
+    # Recorded from the front first: a render is served from a run recorded from where it asks, or refused
+    # (review H3 of the G re-check).
+    operations.qual_simulate(session, {"object": "block", "exact": True, "view": "front"})
+    assert _runs(runs) == 1
     answer = _sim_render(session, format="mp4", view="front", **{"from": 1, "to": 3})
     assert answer["failed"] == [] and len(answer["exports"]) == 1
     assert _runs(runs) == 1
@@ -1017,8 +1027,8 @@ def test_save_from_the_simulation_tab_is_the_run_it_shows_from_its_viewpoint(sim
 def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_recorded_from(simulated, caplog):
     """The review of T, U3: a recording's pictures are picked, not drawn (specification 13). A viewpoint a cached run
     was recorded from is served; one no cached run was recorded from is refused, naming the viewpoints recorded - and
-    nothing runs; asked from nowhere, the run recorded is drawn rather than one run again; and only where no run of
-    it is recorded at all does a render run it, saying so."""
+    nothing runs. Asked from nowhere, the run asked for is the one recorded from where the declaration says, run if
+    it is not recorded and saying so - never the picture of a run from elsewhere (review H3 of the G re-check)."""
     session, runs = simulated
     recorded = {"viewport_origin": [0, -200, 60], "viewport_up": [0, 0, 1]}
     operations.qual_simulate(session, {"object": "block", "exact": True, **recorded})
@@ -1053,14 +1063,17 @@ def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_r
     assert "recorded from one viewpoint - looking from (0, -200, 60), (0, 0, 1) up -" in str(refused.value)
     assert "(100, -100, 100)" not in str(refused.value)
     assert _runs(runs) == 1
-    # Asked from nowhere: the run recorded is drawn, and the log says from where.
+    # Asked from nowhere: the run the declaration describes - from the built-in corner, which nothing here was
+    # recorded from - is run, and the log says so; then it is served.
     with caplog.at_level(logging.INFO):
         answer = _sim_render(session, format="png")
-    assert answer["failed"] == [] and _runs(runs) == 1
+    assert answer["failed"] == [] and _runs(runs) == 2
     assert any(
-        "is drawn from its run recorded looking from (0, -200, 60), (0, 0, 1) up" in r.getMessage()
+        "no run of the simulation 'stays' is recorded looking from (100, -100, 100), (0, 0, 1) up, so it is run to "
+        "draw it" in r.getMessage()
         for r in caplog.records
     )
+    assert _sim_render(session, format="png", at="after")["failed"] == [] and _runs(runs) == 2
 
 
 def test_the_way_the_refusal_names_to_record_from_another_viewpoint_is_one_that_works(simulated, tmp_path, monkeypatch):
@@ -1174,34 +1187,78 @@ def test_a_simulation_s_own_render_says_where_its_run_is_recorded_from_before_it
 
 
 def test_a_render_of_a_simulation_no_run_of_is_recorded_runs_it_and_says_so(simulated, caplog):
+    """Asked from nowhere, a render of a simulation no run of is recorded runs it - from where its declaration says -
+    and says so; asked from a viewpoint no run was recorded from, it is refused, whether runs of it are recorded from
+    elsewhere or none is (review H3 of the G re-check: U3 ran one from any viewpoint where none was recorded)."""
     session, runs = simulated
+    there = {"viewport_origin": [50, 50, 300], "viewport_up": [0, 1, 0]}
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_render(session, format="png", **there)
+    assert (
+        "no run of it is recorded - not looking from (50, 50, 300), (0, 1, 0) up: its pictures and its recording"
+        in (str(refused.value))
+    ), str(
+        refused.value
+    )
+    assert _runs(runs) == 0
     with caplog.at_level(logging.INFO):
-        answer = _sim_render(session, format="png", viewport_origin=[50, 50, 300], viewport_up=[0, 1, 0])
+        answer = _sim_render(session, format="png")
     assert answer["failed"] == [] and _runs(runs) == 1
     assert any(
-        "no run of the simulation 'stays' is recorded, so it is run to draw it" in r.getMessage()
+        "no run of the simulation 'stays' is recorded looking from (100, -100, 100), (0, 0, 1) up, so it is run to "
+        "draw it" in r.getMessage()
         for r in caplog.records
     )
-    # Recorded from there now: served, and another viewpoint refused.
-    _sim_render(session, format="png", at="after", viewport_origin=[50, 50, 300], viewport_up=[0, 1, 0])
+    # Served from then on; another viewpoint refused naming where it is recorded from.
+    _sim_render(session, format="png", at="after")
     assert _runs(runs) == 1
     with pytest.raises(JsonRpcError) as refused:
         _sim_render(session, format="png", viewport_origin=[1, 2, 3])
-    assert "the run is recorded from one viewpoint - looking from (50, 50, 300), (0, 1, 0) up - not " in str(
+    assert "the run is recorded from one viewpoint - looking from (100, -100, 100), (0, 0, 1) up - not " in str(
         refused.value
     )
     assert _runs(runs) == 1
-    # Recorded from two now, by the tab: both named.
-    operations.qual_simulate(session, {"object": "block", "exact": True, "viewport_origin": [0, -200, 60]})
+    # Recorded from two now, by the tab: both named, and each served.
+    operations.qual_simulate(session, {"object": "block", "exact": True, **there})
     assert _runs(runs) == 2
+    assert _sim_render(session, format="png", **there)["failed"] == [] and _runs(runs) == 2
     with pytest.raises(JsonRpcError) as refused:
         _sim_render(session, format="png", viewport_origin=[1, 2, 3])
     said = str(refused.value)
     assert (
-        "its runs are recorded from 2 viewpoints - looking from (50, 50, 300), (0, 1, 0) up or looking from (0, -200, 60)"
-        in said
+        "its runs are recorded from 2 viewpoints - looking from (100, -100, 100), (0, 0, 1) up or looking from "
+        "(50, 50, 300), (0, 1, 0) up" in said
     ), said
     assert _runs(runs) == 2
+
+
+def test_a_render_asked_for_no_viewpoint_is_of_the_run_the_declaration_describes_never_of_another(simulated, caplog):
+    """Review H3 of the G re-check: after 'render: png: {viewport_origin: [-100,-300,150], viewport_up: [0,0,1]}' was
+    put under 'qual: sim: stands:', 'pc qual sim render -t png --at before' answered in 0.14 s with the picture of an
+    earlier run taken from elsewhere, and went on doing so until 'pc qual test --simulation' ran it again. Asked for
+    no viewpoint, a render is of the run recorded from the declared one: run if it is not recorded - saying so - and
+    served once it is."""
+    session, runs = simulated
+    before = _sim_render(session, format="png", at="before")
+    assert before["failed"] == [] and _runs(runs) == 1
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["stays"]["render"] = {
+        "png": {"viewport_origin": [-100, -300, 150], "viewport_up": [0, 0, 1]}
+    }
+    with caplog.at_level(logging.INFO):
+        again = _sim_render(session, format="png", at="before")
+    assert again["failed"] == [] and _runs(runs) == 2, "the picture of the earlier run was served"
+    assert any(
+        "no run of the simulation 'stays' is recorded looking from (-100, -300, 150), (0, 0, 1) up, so it is run"
+        in r.getMessage()
+        for r in caplog.records
+    )
+    # Recorded from where the simulation says now (the stub draws one picture from anywhere, so where it was asked).
+    assert _recorded_looking_from(runs)[-1] == "[-100.0, -300.0, 150.0]", _recorded_looking_from(runs)
+    # Served from then on, the same picture, nothing run.
+    served = _sim_render(session, format="png", at="before")
+    assert _runs(runs) == 2
+    assert served["exports"][0]["files"][0]["content"] == again["exports"][0]["files"][0]["content"]
 
 
 def test_a_section_is_refused_for_a_recording(simulated):

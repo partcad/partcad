@@ -8627,13 +8627,18 @@ def qual_sim_render(session, params):
         # the run, and a section or a look is no picture of any. Refused before
         # anything runs.
         asked = [typed for typed in record_render.asked_view(params) if typed not in _RUN_VIEWPOINT]
-        recorded_from = None
+        # Whether the run asked for has to be run to be drawn: no run of it is
+        # recorded from the viewpoint it is asked from.
+        unrecorded = False
         if not feeding:
             # Where a run of it is recorded from, reading nothing back and
-            # running nothing (the review of T, U3): a viewpoint is served
-            # from a run recorded from there, refused where runs of it are
-            # recorded only from elsewhere - each named - and run only where
-            # no run of it is recorded at all.
+            # running nothing (the review of T, U3). Asked for no viewpoint, the
+            # run asked for is the one recorded from where the declaration says -
+            # the simulation's own 'render:', else its scene's, else the built-in
+            # corner - served if it is recorded and run if not; a viewpoint named
+            # is served from a run recorded from there and refused otherwise. Never
+            # the picture of a run from anywhere else (review H3 of the G re-check:
+            # the run recorded last was served, from wherever it was recorded).
             probe = asyncio.run(
                 pc_simulation.run_async(
                     ctx,
@@ -8661,27 +8666,27 @@ def qual_sim_render(session, params):
                     "are picked from what it recorded, not drawn again"
                     % (where, impl.format_name, ", ".join(asked), named),
                 )
-            if viewport and recorded and here not in recorded:
+            if viewport and here not in recorded:
                 raise JsonRpcError(
                     USAGE_ERROR,
-                    "%s: %s - %s - not %s: its pictures and its recording are picked from what it recorded, not "
+                    "%s: %s - not %s: its pictures and its recording are picked from what it recorded, not "
                     "drawn again - ask for the viewpoint it was recorded from, or record a run from this one: %s"
                     % (
                         where,
                         (
-                            "the run is recorded from one viewpoint"
-                            if len(recorded) == 1
-                            else "its runs are recorded from %d viewpoints" % len(recorded)
+                            "no run of it is recorded"
+                            if not recorded
+                            else (
+                                "the run is recorded from one viewpoint - %s" % named
+                                if len(recorded) == 1
+                                else "its runs are recorded from %d viewpoints - %s" % (len(recorded), named)
+                            )
                         ),
-                        named,
                         record_render.recording_viewpoint(probe.snapshot),
                         _recorded_from_where(declaration),
                     ),
                 )
-            if recorded and (here not in recorded):
-                # None asked, and the scene's own is not among them: the run
-                # recorded last is the one drawn, rather than one run again.
-                recorded_from = recorded[-1]
+            unrecorded = here not in recorded
         if cut and feeding:
             # Drawn from its poses, a run is drawn whole: nothing cuts it, and a
             # section said and dropped was a picture of something else.
@@ -8700,7 +8705,7 @@ def qual_sim_render(session, params):
             default = pc_simulation.said_viewpoint(ctx, shape, found, declaration)
             if default:
                 used = dict(used, **default)
-        planned[declaration.name] = (impl, impl_plugin, used, feeding, recorded_from, not feeding and not recorded)
+        planned[declaration.name] = (impl, impl_plugin, used, feeding, probe.snapshot if unrecorded else None)
 
     with pc.records.holding():
         with pc.logging.Process("Render", package, object_name):
@@ -8709,7 +8714,7 @@ def qual_sim_render(session, params):
             for declaration in declarations:
                 # A safe point (see 'cancellation'): between one simulation and the next.
                 cancellation.check()
-                impl, impl_plugin, used, feeding, recorded_from, unrecorded = planned[declaration.name]
+                impl, impl_plugin, used, feeding, unrecorded = planned[declaration.name]
                 stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", declaration.name))
                 at = used.get("at")
                 if at is not None:
@@ -8740,21 +8745,16 @@ def qual_sim_render(session, params):
                     # The run made from there: the same question 'qual.simulate'
                     # asks with the same viewpoint, so the same cached answer.
                     extra["viewport"] = viewport
-                elif recorded_from is not None:
+                if unrecorded is not None:
+                    # Said, as any render says what it has to make first: the
+                    # run the declaration describes, recorded from where it says.
                     pc.logging.info(
-                        "%s: the simulation '%s' is drawn from its run recorded %s"
+                        "%s: no run of the simulation '%s' is recorded %s, so it is run to draw it"
                         % (
                             _qualified(package, object_name),
                             declaration.name,
-                            record_render.recording_viewpoint(recorded_from),
+                            record_render.recording_viewpoint(unrecorded),
                         )
-                    )
-                    extra["viewport"] = dict(recorded_from)
-                if unrecorded:
-                    # Said, as any render says what it has to make first.
-                    pc.logging.info(
-                        "%s: no run of the simulation '%s' is recorded, so it is run to draw it"
-                        % (_qualified(package, object_name), declaration.name)
                     )
                 result = asyncio.run(
                     pc_simulation.run_async(ctx, shape, found, declaration, plugin=plugin, report=False, **extra)

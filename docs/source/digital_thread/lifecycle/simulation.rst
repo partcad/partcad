@@ -968,7 +968,9 @@ record them from somewhere else, say it there, or name a scene of the package's
 own for it, like ``workcell`` above, and run it again. The viewpoint is part of what
 a run is cached under, so a run recorded from one viewpoint is not picked for
 another: ``pc qual sim render`` refuses one no run was recorded from, and says
-this.
+this. Asked for no viewpoint, it draws the run recorded from where the simulation
+says now -- runs it, and says so, where none was recorded from there -- never a
+picture of a run recorded before from somewhere else.
 
 The plugin is handed this in the request as ``snapshot`` -- the viewpoint, the
 picture's ``width`` and ``height`` (the PNG's), and the name of the file each
