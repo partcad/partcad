@@ -734,6 +734,44 @@ def _on_surface(loaded):
     return mask
 
 
+# The most steps 'choices' lists of one field: a reader picks among a few hundred,
+# and a transient of thousands is played rather than picked through.
+MAX_CHOSEN_STEPS = 500
+
+
+def choices(loaded):
+    """What a reader can choose to draw of the result: its fields, and the steps or modes of each.
+
+    What the Analysis tabs offer beside the model (docs/design/export-and-render.md,
+    10.2): '{"fields": [...], "deformable": ...}', a field as '{"field", "quantity",
+    "unit", "kind", "steps"}' in the order the result holds them, each step as
+    '--step' takes it ('number': a mode by its number) and as a legend says it
+    ('said', 'describe_step'; None for a result of one step that says nothing) -
+    the first MAX_CHOSEN_STEPS of a field's, and 'more' how many after them;
+    'deformable', whether a displacement in a length unit is there to draw the
+    shape moved by ('displacement_of').
+    """
+    said = {each["step"]: each for each in loaded.steps}
+    fields = []
+    for name, found in loaded.fields.items():
+        numbers = sorted(found["steps"])
+        fields.append(
+            {
+                "field": name,
+                "quantity": quantity_of(found),
+                "unit": found["unit"],
+                "kind": found["kind"],
+                "steps": [
+                    {"number": said.get(step, {}).get("mode", step), "said": describe_step(loaded, step)}
+                    for step in numbers[:MAX_CHOSEN_STEPS]
+                ],
+                "more": max(0, len(numbers) - MAX_CHOSEN_STEPS),
+            }
+        )
+    every = loaded.step_numbers()
+    return {"fields": fields, "deformable": any(displacement_of(loaded, step) is not None for step in every[:1])}
+
+
 def quantity_of(found):
     """What a field's numbers are of, as a legend says it: a vector's magnitude and a tensor's equivalent named so."""
     if found["kind"] == "vector":

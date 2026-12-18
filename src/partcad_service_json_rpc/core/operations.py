@@ -6251,6 +6251,10 @@ def cae_analyze(session, params):
             # Nothing on screen to cut any more: the result before it is not this run's.
             _forget_cae_result(session, _cae_run_key(ctx, path, analysis, scenario.name, params))
             continue
+        # The legend of 5.1, as a picture of the run says it: what the Analysis
+        # tabs show beside the model, so that the tab and 'pc cae render' cannot
+        # say two things of one run.
+        entry["legend"] = _analysis_legend(pc, ctx, shape, path, analysis, scenario, entry)
         if params.get("inline") and entry.get("filepath") is None and content is None:
             # Solved, with no model to hand back - why was said (review K2): the
             # findings are the answer, and there is nothing on screen to cut.
@@ -6330,6 +6334,10 @@ def cae_analyze(session, params):
             "results",
             "validation",
             "boundary",
+            "scale",
+            "bar",
+            "choices",
+            "legend",
             "content",
             "scenario",
             "sectionable",
@@ -6344,6 +6352,29 @@ def cae_analyze(session, params):
 
 # How many scenarios' whole results a session keeps to cut sections from.
 CAE_RESULTS_KEPT = 4
+
+
+def _analysis_legend(pc, ctx, shape, path, analysis, scenario, entry) -> list:
+    """The rows of the legend of 5.1 of one scenario's answer, composed as 'cae.render' composes a picture's.
+
+    Its scale is the one the model in the answer is coloured by ('scale'), where
+    PartCAD drew it; none for a model the implementation drew itself, whose
+    legend says the verdict and the findings. A legend that cannot be composed
+    is said and left out: it is no reason to lose the run.
+    """
+    implementation = str(entry.get("implementation") or "")
+    package, _, format_name = implementation.rpartition(":")
+    try:
+        project = ctx.get_project(package) if package and format_name else None
+        label = (
+            _implementation_label(pc, project, format_name, pc.output.CAE)
+            if project is not None
+            else implementation or "the implementation"
+        )
+        return result_legend(pc, ctx, shape, path, analysis, scenario, entry, label, scale=entry.get("scale"))
+    except Exception as e:  # pylint: disable=broad-except
+        pc.logging.warning("%s: %s: the legend could not be composed: %s" % (path, scenario.name, e))
+        return []
 
 
 def _cae_run_key(ctx, path, analysis, scenario, params):
@@ -7782,8 +7813,9 @@ def cae_render(session, params):
                     if isinstance(drawn, _Unread):
                         unread, drawn = drawn, None
                     scale = result_path = None
+                    besides = {}
                     if drawn is not None:
-                        model_path, extension, scale, result_path = drawn
+                        model_path, extension, scale, result_path, besides = drawn
                     else:
                         held = os.path.basename(pc.records.model_in(record, "." + extension))
                         handle = pc.records.open_kept(record, held)
@@ -7875,6 +7907,13 @@ def cae_render(session, params):
                     continue
                 answer = _render_answer(pc, stem, out, budget, where)
                 answer["files"][0]["name"] = "render.%s" % out_ext
+                # What a client that draws the legend itself - a 'glb' has none
+                # in it - says beside it: the rows a picture's legend says, the
+                # scale its colours are, and what else there is to draw.
+                answer["legend"] = request["legend_rows"]
+                answer["scale"] = request.get("scale")
+                answer["bar"] = besides.get("bar")
+                answer["choices"] = besides.get("choices")
                 exports.append(answer)
                 pc.logging.info("%s: %s.%s" % (where, stem, out_ext))
             except JsonRpcError:
@@ -7918,7 +7957,7 @@ def _result_asked(pc, used, impl, entry) -> dict:
 
 
 def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, section=None):
-    """What a result the record holds as values is drawn from: '(model, extension, scale, result)'.
+    """What a result the record holds as values is drawn from: '(model, extension, scale, result, besides)'.
 
     None where the record holds no result - a solver that wrote a coloured
     model only - and False where it holds one that cannot be drawn as asked,
@@ -7928,7 +7967,8 @@ def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, section=
     colours the field asked and writes the model there, cut to 'section' where
     one is asked; for a video it plans it ('cae_result.video_plan') and the
     renderer colours it frame by frame. What comes back here is the scale the
-    legend is composed from, and what of the result was left out.
+    legend is composed from, what is said beside its bar and what else there is to draw (the fifth,
+    a dict), and what of the result was left out.
     """
     result_path, unread = pc.records.result_copy(record, directory, limit=pc.cae.result_max_size(ctx))
     if result_path is None:
@@ -7967,12 +8007,15 @@ def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, section=
     scale = prepared["scale"]
     for problem in scale.get("problems") or ():
         pc.logging.warning("%s: %s" % (where, problem))
+    # What is said beside the model by a client that draws it: the legend's
+    # words on its bar, and what else of the result there is to draw.
+    besides = {"bar": prepared["bar"], "choices": prepared["choices"]}
     if video:
-        return None, "glb", scale, result_path
+        return None, "glb", scale, result_path, besides
     if section is not None and prepared["section_error"] is not None:
         pc.logging.error("%s: %s" % (where, prepared["section_error"]))
         return False
-    return target, "glb", scale, None
+    return target, "glb", scale, None, besides
 
 
 class _Unread:

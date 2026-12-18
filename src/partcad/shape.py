@@ -367,6 +367,13 @@ RESULT_NOTES_KEY = "__result_notes__"
 # The range the model PartCAD drew from a run's result is drawn over, cached with
 # the answer: "allowable" or "auto" (review N10). Not in the run's key.
 DRAWN_RANGE_KEY = "__drawn_range__"
+# What the model PartCAD drew from a run's result is coloured by, what a legend
+# says of that beside its bar, and what else of the result there is to draw -
+# '{"scale": ..., "bar": ..., "choices": ...}', as the drawing
+# process answered them ('cae.held_prepared') - cached with the answer, so that
+# the Analysis tabs' legend is said from the cache without reading the result
+# again. Not in the run's key.
+DRAWN_SCALE_KEY = "__drawn_scale__"
 
 
 def _drawn_range(allowable) -> str:
@@ -4958,7 +4965,7 @@ class Shape(ShapeConfiguration):
         return result
 
     async def _model_from_result_async(
-        self, ctx, record, final_filepath, allowable, analysis, declared=False, notes=None, check=False
+        self, ctx, record, final_filepath, allowable, analysis, declared=False, notes=None, check=False, drawn=None
     ):
         """Write the model of an analysis from the result its record holds, where there is one and the model is a '.glb'.
 
@@ -4975,6 +4982,8 @@ class Shape(ShapeConfiguration):
         (review K5), rather than its model drawn as if it had never said it.
         'check' reads the result and draws nothing: for a caller that draws its
         own from the record (review N13), and has to know whether it can be read.
+        'drawn', a dict, is given what the model PartCAD drew is coloured by and
+        what else there is to draw of the result ('DRAWN_SCALE_KEY').
         """
         prefix = "%s:%s: the %s run's result" % (self.project_name, self.name, analysis.upper())
         # What is said of the result goes into 'notes' as well: cached with the
@@ -5069,6 +5078,10 @@ class Shape(ShapeConfiguration):
                 return "undrawn", "its result's drawing wrote no model"
             with handle, open(final_filepath, "wb") as f:
                 shutil.copyfileobj(handle, f, records.COPY_PIECE)
+            if drawn is not None and prepared["scale"] is not None:
+                drawn["scale"] = {key: value for key, value in prepared["scale"].items() if key != "problems"}
+                drawn["choices"] = prepared["choices"]
+                drawn["bar"] = prepared["bar"]
         return None
 
     async def _analysis_run_async(
@@ -5335,6 +5348,8 @@ class Shape(ShapeConfiguration):
                         missing = None
                         # Whether the implementation wrote a model of its own.
                         own = False
+                        # What the model drawn here is coloured by ('DRAWN_SCALE_KEY').
+                        drawn = {}
                         if cached and not redraw:
                             # Said as the run said it, from the cache: nothing of
                             # the result is copied out or read again for it.
@@ -5348,6 +5363,7 @@ class Shape(ShapeConfiguration):
                             # to make - what is said of it is said as it is drawn.
                             result.pop(RESULT_NOTES_KEY, None)
                             result.pop(DRAWN_RANGE_KEY, None)
+                            result.pop(DRAWN_SCALE_KEY, None)
                             if redraw and os.path.exists(final_filepath):
                                 os.remove(final_filepath)
                             own = os.path.exists(final_filepath)
@@ -5363,6 +5379,7 @@ class Shape(ShapeConfiguration):
                                 # that cannot be is said and not cached, and
                                 # not drawn (review N13).
                                 check=not draw_model,
+                                drawn=drawn,
                             )
                         if missing is not None and missing[0] == "unread":
                             result_unread = missing[1]
@@ -5375,6 +5392,8 @@ class Shape(ShapeConfiguration):
                             # with the answer, so that an ask over another one
                             # draws it again rather than reading this one.
                             result[DRAWN_RANGE_KEY] = _drawn_range(allowable)
+                            if drawn:
+                                result[DRAWN_SCALE_KEY] = drawn
                         if redraw and os.path.exists(final_filepath):
                             # Drawn this time: stored with its model, as a run's
                             # answer is, so that the next ask reads it.
@@ -5511,6 +5530,9 @@ class Shape(ShapeConfiguration):
             pc_logging.warning(
                 "%s:%s: '%s:%s': %s" % (self.project_name, self.name, options_project.name, format_name, said)
             )
+        # What the model PartCAD drew is coloured by, drawn now or cached with it.
+        scale_said = result.get(DRAWN_SCALE_KEY)
+        scale_said = scale_said if isinstance(scale_said, dict) else {}
 
         return {
             "object": "%s:%s" % (self.project_name, self.name),
@@ -5539,6 +5561,13 @@ class Shape(ShapeConfiguration):
             # asked ('scale_to_allowable'): 'pc cae render' draws a result of
             # it over the same, unless it is asked for another.
             pc_cae.MODEL_RANGE_KEY: "allowable" if allowable else None,
+            # What the model PartCAD drew from the result is coloured by - the
+            # quantity, its unit, its ends and the limits - and what else of
+            # it there is to draw: the legend and the choices the Analysis tabs
+            # show beside it. None for a model the implementation drew itself.
+            "scale": scale_said.get("scale") if final_filepath else None,
+            "choices": scale_said.get("choices") if final_filepath else None,
+            "bar": scale_said.get("bar") if final_filepath else None,
             # What the run kept for an export, by type, and where its record is
             # on this machine - which is the daemon's to read, and is taken out
             # of what a client is answered with (see 'records.KEY').

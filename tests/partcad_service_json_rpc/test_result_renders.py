@@ -149,6 +149,129 @@ def test_the_model_and_its_result_come_back_from_the_cache_together(valued):
     assert _model_beside() == first
 
 
+def test_an_analysis_says_beside_its_model_what_a_picture_s_legend_says_and_what_else_there_is_to_draw(valued, answers):
+    """The Analysis tabs draw the legend of 5.1 beside the model ('cae.analyze' answers it, 10.2 item 4): the rows a
+    picture of the same run says, the scale the model's colours are - its quantity, unit, ends and limit - and the
+    fields and steps the tab offers to draw instead; from the cache as from the run."""
+    session, fake, _renders = valued
+    answer = _analyze(session)
+    (entry,) = answer["analyses"]
+    scale = entry["scale"]
+    assert (scale["field"], scale["quantity"], scale["unit"], scale["range"]) == (
+        "von_mises",
+        "von Mises stress",
+        "MPa",
+        "auto",
+    )
+    assert (scale["low"], scale["high"]) == (0.0, 100.0)
+    assert scale["limit"]["threshold"] == 250.0 and "problems" not in scale
+    assert [(f["field"], f["unit"], f["kind"]) for f in entry["choices"]["fields"]] == [
+        ("von_mises", "MPa", "scalar"),
+        ("displacement", "mm", "vector"),
+    ]
+    assert entry["choices"]["deformable"] is True
+    # What the picture's legend says of its colour bar, said beside the tab's.
+    assert entry["bar"] == {
+        "ends": ["0 MPa", "100 MPa"],
+        "mark": None,
+        "rows": [
+            {"text": "Colour: von Mises stress (MPa)", "role": "line"},
+            {"text": "Its yield strength, 250 MPa, is above the bar", "role": "note"},
+        ],
+    }
+    # The rows are the picture's: rendered of the same run, its legend says the same.
+    _render(session, format="png", scenario="loaded", credit=False)
+    assert entry["legend"] == answers[0]["request"]["legend_rows"]
+    assert any(row["text"].startswith("Material held:") for row in entry["legend"])
+    # One scenario's answer is the answer's own, where a client from before scenarios reads it.
+    assert answer["legend"] == entry["legend"] and answer["scale"] == scale
+    os.remove(os.path.join(os.getcwd(), "bracket.fea.loaded.glb"))
+    again = _analyze(session)["analyses"][0]
+    assert fake.runs == 1
+    assert (again["scale"], again["bar"], again["choices"], again["legend"]) == (
+        scale,
+        entry["bar"],
+        entry["choices"],
+        entry["legend"],
+    )
+
+
+def test_a_mode_is_offered_by_its_number_and_said_with_its_frequency(valued):
+    session, fake, _renders = valued
+    fake.result_options = {"modes": True}
+    (entry,) = _analyze(session)["analyses"]
+    (displacement,) = [f for f in entry["choices"]["fields"] if f["field"] == "displacement"]
+    assert displacement["steps"] == [
+        {"number": 1, "said": "Mode 1, 412 Hz"},
+        {"number": 2, "said": "Mode 2, 1180 Hz"},
+    ]
+    assert entry["scale"]["step"] == "Mode 1, 412 Hz"
+
+
+def test_a_glb_render_says_its_legend_scale_and_choices_for_a_client_to_draw_beside_it(valued, answers):
+    session, _fake, _renders = valued
+    answer = _render(session, format="glb", scenario="loaded", field="displacement", deformation=5.0)
+    (export,) = answer["exports"]
+    assert export["scale"]["field"] == "displacement" and export["scale"]["deformation"] == 5.0
+    assert export["legend"] == answers[0]["request"]["legend_rows"]
+    assert [f["field"] for f in export["choices"]["fields"]] == ["von_mises", "displacement"]
+    assert export["bar"]["ends"] == ["0 mm", "0.5 mm"]
+    assert "Deformed x5: displacements drawn 5 times their size" in [row["text"] for row in export["bar"]["rows"]]
+
+
+def test_a_model_the_implementation_drew_itself_has_no_scale_and_a_legend_of_its_verdict(solver):
+    session, _fake, _renders = solver
+    (entry,) = _analyze(session)["analyses"]
+    assert entry["scale"] is None and entry["choices"] is None and entry["bar"] is None
+    assert [row["role"] for row in entry["legend"]][:2] == ["title", "subtitle"]
+    assert any(row["role"] in ("passed", "failed") for row in entry["legend"])
+
+
+def test_what_a_drawing_process_says_beside_a_bar_is_held_to_what_it_may_say():
+    held = pc_cae.held_bar(
+        {
+            "ends": ["0 MPa", "x" * 1000],
+            "mark": 0.25,
+            "rows": [{"text": "Colour: stress", "role": "line"}, {"text": "odd", "role": "shout"}, {"role": "line"}, 3],
+        }
+    )
+    assert held["ends"][0] == "0 MPa" and len(held["ends"][1]) == 400 and held["mark"] == 0.25
+    assert held["rows"] == [{"text": "Colour: stress", "role": "line"}, {"text": "odd", "role": "line"}]
+    for mark in (1.5, -0.1, float("nan"), True, "0.5"):
+        assert pc_cae.held_bar({"ends": None, "mark": mark, "rows": []})["mark"] is None
+    assert pc_cae.held_bar({"ends": ["a"], "rows": []})["ends"] is None
+    assert pc_cae.held_bar({"ends": ["a", 3], "rows": []})["ends"] is None
+    assert pc_cae.held_bar("bar") is None
+
+
+def test_the_choices_a_drawing_process_answers_are_held_to_what_they_may_say():
+    held = pc_cae.held_choices(
+        {
+            "fields": [
+                {"field": "a", "quantity": "A", "unit": "MPa", "kind": "scalar", "steps": [{"number": 1}], "more": 2},
+                {"field": "", "steps": []},
+                "not a field",
+                {"field": "b", "steps": [{"number": True}, {"number": "2"}, {"number": 3, "said": "x" * 1000}]},
+            ],
+            "deformable": "yes",
+        }
+    )
+    assert held["deformable"] is False
+    assert [f["field"] for f in held["fields"]] == ["a", "b"]
+    assert held["fields"][0] == {
+        "field": "a",
+        "quantity": "A",
+        "unit": "MPa",
+        "kind": "scalar",
+        "steps": [{"number": 1, "said": None}],
+        "more": 2,
+    }
+    assert [s["number"] for s in held["fields"][1]["steps"]] == [3]
+    assert len(held["fields"][1]["steps"][0]["said"]) == 400
+    assert held["fields"][1]["quantity"] == "b"
+    assert pc_cae.held_choices(None) is None and pc_cae.held_choices({"fields": "x"}) is None
+
+
 # --- Coloured again for what is asked, and solved once ------------------------------
 
 

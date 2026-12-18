@@ -31,8 +31,10 @@ record's 'result.glb' and, as 'prepare' asks:
 result's model is cut where the model is made.
 
 It answers with what the legend is composed from - the scale (the quantity,
-its unit, its ends, the limits and the ones not read) - and what of the result
-was left out, each a short sentence and few of them, or with why it cannot:
+its unit, its ends, the limits and the ones not read), what a legend says of
+it beside its colour bar ('bar', 'scale_said') - with what else of it there
+is to draw ('choices': its fields and the steps of each), and what of the
+result was left out, each a short sentence and few of them, or with why it cannot:
 'unread', the sentence why the result cannot be read (the model beside it, if
 there is one, is drawn instead), or 'error', why it cannot be drawn as asked -
 past a bound among them, said as one sentence naming the setting.
@@ -47,9 +49,10 @@ sys.path.append(os.path.dirname(__file__))
 import cae_result
 import cae_section
 import draw_bound
+import scale_said
 import wrapper_common
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 OPERATIONS = ("model", "default", "plan", "vtu", "check", "client")
 
@@ -150,6 +153,11 @@ def _process(path, request):
         else:
             model, scale = cae_result.coloured(loaded, field, step, span, deformation)
         answer["scale"] = _scale(scale)
+        # What a legend says of those colours, as a picture's says it
+        # ('scale_said'), and what else of the result there is to draw: what a
+        # client that draws the model shows beside it.
+        answer["bar"] = _scale(scale_said.said(scale))
+        answer["choices"] = _choices(cae_result.choices(loaded))
         section = request.get("section")
         if operation == "model" and section is not None:
             # Cut here, where the model is, and never in the daemon (review N1).
@@ -219,6 +227,27 @@ def _write(path, data):
     draw_bound.written(len(data), "the model of this result")
     with open(path, "wb") as f:
         f.write(data)
+
+
+def _choices(choices):
+    """The choices ('cae_result.choices') as the daemon is handed them: so many fields and steps, each said shortly."""
+    fields = []
+    for found in list(choices.get("fields") or ())[: cae_result.MAX_FIELDS]:
+        steps = [
+            {"number": int(step["number"]), "said": None if step.get("said") is None else _short(step["said"])}
+            for step in list(found.get("steps") or ())[: cae_result.MAX_CHOSEN_STEPS]
+        ]
+        fields.append(
+            {
+                "field": _short(found["field"]),
+                "quantity": _short(found.get("quantity") or ""),
+                "unit": _short(found.get("unit") or ""),
+                "kind": _short(found.get("kind") or ""),
+                "steps": steps,
+                "more": int(found.get("more") or 0),
+            }
+        )
+    return {"fields": fields, "deformable": bool(choices.get("deformable"))}
 
 
 def _scale(scale):

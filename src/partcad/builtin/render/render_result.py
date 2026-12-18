@@ -66,6 +66,7 @@ import legend
 import raster_scene
 import render_raster
 import wrapper_common
+from scale_said import NO_SCALE, UNNAMED_SCALE, amount, legend_scale, limit_mark, scale_rows  # noqa: F401
 
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that.
@@ -251,107 +252,6 @@ def scale_of(content, extension):
         if said.get(key) is not None:
             scale[key] = said[key]
     return scale
-
-
-def _named(scale, request):
-    """'(quantity, unit)' of a scale: what the model says, else what the request does; Nones where neither."""
-    stated = request.get("scale") or {}
-    quantity = (scale or {}).get("quantity") or stated.get("quantity")
-    unit = (scale or {}).get("unit") or stated.get("unit")
-    return (quantity, unit) if isinstance(quantity, str) and isinstance(unit, str) else (None, None)
-
-
-def amount(value, unit):
-    """'120 MPa': a number to three figures, with no exponent a person would not write ('cae_result.figures'), and its
-    unit unless it is a ratio ('1')."""
-    text = cae_result.figures(value)
-    return text if unit in ("1", "") else "%s %s" % (text, unit)
-
-
-def legend_scale(scale, request):
-    """The labels at the colour bar's two ends, or None: only for a scale whose quantity and unit are said."""
-    quantity, unit = _named(scale, request)
-    if not scale or not quantity or unit is None:
-        return None
-    low, high = scale.get("low"), scale.get("high")
-    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (low, high)):
-        return None
-    return (amount(low, unit), amount(high, unit))
-
-
-def limit_mark(scale, request):
-    """'(mark, row)': where on the bar the limit of the field drawn is (nought to one), and the note saying so.
-
-    The mark is None where the limit is off the bar - past either end - or in
-    another unit, and the note then says that instead; both are None for a
-    scale with no limit, or with no numbers to place one among.
-    """
-    limit = (scale or {}).get("limit")
-    if not isinstance(limit, dict) or legend_scale(scale, request) is None:
-        return None, None
-    threshold = limit.get("threshold")
-    if not isinstance(threshold, (int, float)) or not math.isfinite(threshold):
-        return None, None
-    _quantity, unit = _named(scale, request)
-    name = str(limit.get("name") or "limit")
-    said = limit.get("unit")
-    if said and said != unit:
-        return None, {"text": "Its %s is in %s, not in the bar's %s: not marked" % (name, said, unit), "role": "note"}
-    low, high = float(scale["low"]), float(scale["high"])
-    value = amount(float(threshold), unit)
-    if high > low and low <= threshold <= high:
-        return (threshold - low) / (high - low), {
-            "text": "Marked on the bar: its %s, %s" % (name, value),
-            "role": "note",
-        }
-    where = "above" if threshold > high else "below"
-    return None, {"text": "Its %s, %s, is %s the bar" % (name, value, where), "role": "note"}
-
-
-def scale_rows(scale, request, chosen_factor=False):
-    """The rows the legend says of the scale above its bar: what is coloured, the step or mode, the deformation.
-
-    'Colour: von Mises stress (MPa), from nought to its yield strength';
-    'Mode 3, 412 Hz'; 'Deformed x50: displacements drawn 50 times their size'.
-    'chosen_factor' says the factor was chosen to show a mode's shape, which
-    the row says too.
-    """
-    rows = []
-    if not scale:
-        return rows
-    quantity, unit = _named(scale, request)
-    if quantity:
-        how = scale.get("range")
-        limit = scale.get("limit") if isinstance(scale.get("limit"), dict) else {}
-        tail = ""
-        if how == "allowable":
-            tail = ", from nought to its %s" % (limit.get("name") or "limit")
-        elif how == "given":
-            tail = ", over the range asked"
-        # As the result writes it: 'von Mises' keeps its small letter.
-        shown = quantity
-        rows.append(
-            {
-                "text": "Colour: %s%s%s" % (shown, "" if unit in ("1", "", None) else " (%s)" % unit, tail),
-                "role": "line",
-            }
-        )
-    step = scale.get("step")
-    if isinstance(step, str) and step:
-        rows.append({"text": step, "role": "line"})
-    factor = scale.get("deformation")
-    if isinstance(factor, (int, float)) and math.isfinite(factor):
-        if chosen_factor:
-            text = "Deformed x%s, chosen to show the mode's shape: its amplitude is arbitrary" % cae_result.figures(
-                factor
-            )
-        else:
-            text = "Deformed x%s: displacements drawn %s their size" % (
-                cae_result.figures(factor),
-                "at" if factor == 1 else "%s times" % cae_result.figures(factor),
-            )
-        rows.append({"text": text, "role": "line"})
-    return rows
 
 
 def layout(width, height, with_legend, credit=0):
@@ -895,5 +795,3 @@ def _draw_legend(image, box, plan, background, drawn):
 # What the legend says of the scale where it can print no numbers at the ends of
 # the bar: a result coloured on PartCAD's ramp that does not say what of, or in
 # which unit - and one that does not say what its colours stand for at all.
-UNNAMED_SCALE = "Colour scale: low to high, over the range the result was coloured on; it names no quantity or unit"
-NO_SCALE = "Colours: the solver's own; the result does not say what they stand for"

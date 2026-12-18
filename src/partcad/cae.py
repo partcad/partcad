@@ -200,6 +200,7 @@ from __future__ import annotations
 
 import json
 import keyword
+import math
 import os
 import platform
 import re
@@ -1843,7 +1844,23 @@ def result_module():
 # the scale a legend is composed from and what of the result was left out, a
 # few short sentences - having written the model, the plan or the VTU at
 # 'path'. Nothing of the result's arrays reaches this process.
-PREPARED_KEYS = ("scale", "problems", "unread", "error", "written", "sectionable", "solid", "section", "section_error")
+PREPARED_KEYS = (
+    "scale",
+    "bar",
+    "choices",
+    "problems",
+    "unread",
+    "error",
+    "written",
+    "sectionable",
+    "solid",
+    "section",
+    "section_error",
+)
+
+# The most fields, and steps of each, the choices of a result may list ('held_choices').
+_MAX_CHOSEN_FIELDS = 64
+_MAX_CHOSEN_STEPS = 500
 
 # The most the answer may say: sentences, and how many.
 _MAX_SENTENCE = 400
@@ -1902,6 +1919,72 @@ def said_unbounded(sentence) -> None:
         pc_logging.info_once(("unbounded", sentence), sentence)
 
 
+def held_choices(value):
+    """What a result offers to draw ('cae_result.choices'), held to what it may say; None for anything else.
+
+    '{"fields": [{"field", "quantity", "unit", "kind", "steps": [{"number",
+    "said"}], "more"}], "deformable"}': strings that are sentences, numbers that
+    are whole, and so many of each - what a client lists, from a process that
+    read somebody else's file.
+    """
+    if not isinstance(value, dict) or not isinstance(value.get("fields"), list):
+        return None
+    fields = []
+    for found in value["fields"][:_MAX_CHOSEN_FIELDS]:
+        if not isinstance(found, dict) or _sentence(found.get("field")) is None:
+            continue
+        steps = []
+        for step in found.get("steps") if isinstance(found.get("steps"), list) else ():
+            number = step.get("number") if isinstance(step, dict) else None
+            if isinstance(number, int) and not isinstance(number, bool):
+                steps.append({"number": number, "said": _sentence(step.get("said"))})
+            if len(steps) == _MAX_CHOSEN_STEPS:
+                break
+        more = found.get("more")
+        fields.append(
+            {
+                "field": _sentence(found["field"]),
+                "quantity": _sentence(found.get("quantity")) or _sentence(found["field"]),
+                "unit": _sentence(found.get("unit")) or "",
+                "kind": _sentence(found.get("kind")) or "scalar",
+                "steps": steps,
+                "more": more if isinstance(more, int) and not isinstance(more, bool) and more > 0 else 0,
+            }
+        )
+    return {"fields": fields, "deformable": value.get("deformable") is True}
+
+
+# The roles a legend's row may have ('legend.ROLES' draws them).
+_ROW_ROLES = ("title", "subtitle", "passed", "failed", "line", "note")
+
+
+def held_bar(value):
+    """What a legend says beside a colour bar ('scale_said.said'), held to what it may say; None for anything else.
+
+    '{"ends": [low, high] or None, "mark": nought to one or None, "rows": [{"text", "role"}]}'.
+    """
+    if not isinstance(value, dict):
+        return None
+    ends = value.get("ends")
+    ends = [_sentence(end) for end in ends] if isinstance(ends, list) and len(ends) == 2 else None
+    if ends is not None and None in ends:
+        ends = None
+    mark = value.get("mark")
+    mark = (
+        float(mark)
+        if isinstance(mark, (int, float)) and not isinstance(mark, bool) and math.isfinite(mark) and 0 <= mark <= 1
+        else None
+    )
+    rows = []
+    for row in value.get("rows") if isinstance(value.get("rows"), list) else ():
+        text = _sentence(row.get("text")) if isinstance(row, dict) else None
+        if text is not None:
+            rows.append({"text": text, "role": row.get("role") if row.get("role") in _ROW_ROLES else "line"})
+        if len(rows) == _MAX_SENTENCES:
+            break
+    return {"ends": ends, "mark": mark, "rows": rows}
+
+
 def held_prepared(answer) -> dict:
     """What a result's drawing process answered, held to what it may say: '{key: ...}' for PREPARED_KEYS.
 
@@ -1928,6 +2011,8 @@ def held_prepared(answer) -> dict:
         held["problems"] = [s for s in (_sentence(p) for p in problems[:_MAX_SENTENCES]) if s]
     if isinstance(answer.get("scale"), dict):
         held["scale"] = answer["scale"]
+    held["choices"] = held_choices(answer.get("choices"))
+    held["bar"] = held_bar(answer.get("bar"))
     written = answer.get("written")
     if isinstance(written, int) and not isinstance(written, bool) and written >= 0:
         held["written"] = written
