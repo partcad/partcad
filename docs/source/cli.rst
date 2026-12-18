@@ -1517,7 +1517,11 @@ Object commands
   how many it stands for -- so a part that yields is said to yield once. Where the result carries the limit its
   stress was judged against, the material's row is the result's own numbers: ``Material held: steel - von Mises
   stress peaks at 120 MPa, under its yield strength over a safety factor of 1.5 of 167 MPa (28% to spare)``, or
-  ``Material failed: ... past its ...``; a limit of anything else is said as ``Held:`` or ``Failed:``. Then the
+  ``Material failed: ... past its ...``; a limit of anything else is said as ``Held:`` or ``Failed:``. A limit the
+  result says is not held and no finding of the run says so is a warning of its own (``Warning: ... past its ...;
+  the run reported no finding of it``), never under a headline that says nothing was found -- the run passes on
+  its findings, and its headline says ``reported no finding - 1 warning from its record`` -- and PartCAD says it
+  when it reads such a record. Then the
   scale: what is coloured, in which unit and over which range (``Colour: von Mises stress (MPa), from nought to
   its yield strength``), the step or mode (``Mode 3, 412 Hz``), the deformation (``Deformed x50``), and a colour
   bar, low to high, with its numbers and unit at its ends and **the limit marked** on it as a line across it --

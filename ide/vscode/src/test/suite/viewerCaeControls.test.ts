@@ -17,7 +17,7 @@
 
 import * as assert from 'assert';
 
-import { ASKING, CaeControls, CaeDrawAsk, controlReading, rangeOf } from '../../webview/caeControls';
+import { ASKING, CaeControls, CaeDrawAsk, controlReading, DEFORMATION_TITLE, rangeOf } from '../../webview/caeControls';
 import { CaeChoices, CaeScale } from '../../webview/messages';
 import { TypeReads } from '../../webview/reads';
 
@@ -260,6 +260,8 @@ suite('What an analysis tab lets a reader choose of a result', () => {
         for (const name of ['field', 'range', 'deformation']) {
             assert.strictEqual(control(host, name).disabled, false, name);
         }
+        // Enabled, the deformation says what it does - which enabling it once erased (review D14).
+        assert.strictEqual(control(host, 'deformation').title, DEFORMATION_TITLE);
         const step = control(host, 'step');
         assert.strictEqual(step.disabled, true);
         assert.match(step.title, /does not read --step/);
@@ -279,6 +281,7 @@ suite('What an analysis tab lets a reader choose of a result', () => {
         for (const name of ['field', 'step', 'range', 'deformation', 'play']) {
             assert.strictEqual(control(host, name).disabled, false, name);
         }
+        assert.strictEqual(control(host, 'deformation').title, DEFORMATION_TITLE);
     });
 
     test('a daemon that could not say what its types read takes no control away', () => {

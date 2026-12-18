@@ -22,6 +22,9 @@ import { CaeChoices, CaeScale } from './messages';
 import { Reading, TypeReads } from './reads';
 
 /** What a choice asks 'cae.render' for: the file type, and the field, step, range and deformation to draw. */
+/** What the deformation says it does, while it can be set. */
+export const DEFORMATION_TITLE = "Drawn deformed: the displacement times this ('pc cae render --deformation')";
+
 export interface CaeDrawAsk {
     format: string;
     field?: string;
@@ -139,7 +142,7 @@ export class CaeControls {
         this.deformation.step = 'any';
         this.deformation.min = '0';
         this.deformation.placeholder = 'Undeformed';
-        this.deformation.title = "Drawn deformed: the displacement times this ('pc cae render --deformation')";
+        this.deformation.title = DEFORMATION_TITLE;
         this.deformation.value = typeof scale?.deformation === 'number' ? String(scale.deformation) : '';
 
         const row = (label: string, ...controls: HTMLElement[]) => {
@@ -295,7 +298,9 @@ export class CaeControls {
         ] as const) {
             const reading = controlReading(this.reads, MODEL_TYPE, option);
             control.disabled = reading !== true;
-            control.title = reading === true ? '' : reading;
+            // Enabled, a control says what it does, where it says anything
+            // (review D14: the deformation's was erased here); disabled, why.
+            control.title = reading === true ? (control === this.deformation ? DEFORMATION_TITLE : '') : reading;
         }
         const playing =
             this.reads === undefined

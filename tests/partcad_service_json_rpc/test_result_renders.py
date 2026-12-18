@@ -433,6 +433,31 @@ def test_a_material_that_failed_says_its_numbers_from_the_record_once(valued, an
     assert ("Failed: 1 finding", "failed") in rows or any(role == "failed" for _text, role in rows)
 
 
+def test_a_limit_not_held_that_no_finding_says_is_a_warning_never_under_nothing_to_report(valued, answers, caplog):
+    """Review D14: a run that reported no finding and wrote a record whose limit is not held. Its verdict is its
+    findings' - it passes - and the legend said "Passed: ... found nothing to report" beside "Material failed". Now
+    the limit is a warning of its own, saying the run reported nothing of it, under a headline that says so; and
+    PartCAD says, as the notes of its run say what its record holds, that the run reported no finding of it."""
+    session, fake, _renders = valued
+    fake.result_options = {"threshold": 150.0, "peak": 200.0}
+    fake.findings = []
+    with caplog.at_level(logging.WARNING):
+        _render(session, format="png", scenario="loaded", credit=False)
+        _render(session, format="png", scenario="loaded", credit=False, field="displacement")
+    rows = _rows(answers[0])
+    texts = [text for text, _role in rows]
+    assert ("Passed: FEA 'loaded' reported no finding - 1 warning from its record", "passed") in rows, rows
+    assert (
+        "Warning: the part's material - von Mises stress peaks at 200 MPa, past its yield strength of 150 MPa; "
+        "the run reported no finding of it",
+        "line",
+    ) in rows, rows
+    assert not any("found nothing to report" in text or text.startswith("Material failed") for text in texts), rows
+    said = [r.getMessage() for r in caplog.records if "the run reported no finding of it: it passes" in r.getMessage()]
+    assert said and fake.runs == 1, said
+    assert "von Mises stress peaks at 200 MPa, past its yield strength of 150 MPa" in said[0], said
+
+
 def test_a_field_or_a_step_the_result_has_not_is_refused_with_what_it_has(valued, caplog):
     session, _fake, _renders = valued
     with caplog.at_level(logging.ERROR):
@@ -765,10 +790,11 @@ def test_a_peak_that_is_not_on_what_is_drawn_is_said_to_be_where_it_is(valued, a
     fake.result = interior
     _render(session, format="png", scenario="loaded", credit=False)
     texts = [text for text, _role in _rows(answers[0])]
+    # The fixture reports no finding of it: a warning of its own (review D14), not 'Failed'.
     assert (
-        "Failed: speed peaks at 9 m/s, past its speed allowed of 5 m/s; the peak is %s, not on what is drawn" % said
-        in texts
-    )
+        "Warning: speed peaks at 9 m/s, past its speed allowed of 5 m/s; the peak is %s, not on what is drawn; "
+        "the run reported no finding of it" % said in texts
+    ), texts
 
 
 def test_a_peak_on_what_is_drawn_says_nothing_of_where_it_is(valued, answers):

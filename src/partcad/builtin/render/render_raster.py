@@ -350,9 +350,9 @@ class Shaded:
     'margin' (see 'DEFAULT_MARGIN'), 'zoom',
     'perspective' (the vertical field of view in degrees - the 3D view's 50 by
     default - or nought, or false, for none), 'line_weight' (see
-    'LINE_WEIGHT_SIDE'), 'viewport_origin' and 'viewport_up' (the 3D view's own
-    when not given, whatever the kind of shape: it is that view being drawn),
-    and 'turn'.
+    'LINE_WEIGHT_SIDE'), 'viewport_origin' and 'viewport_up' (when not given,
+    the 3D view's own - it is that view being drawn - but for a sketch, which is
+    looked at face on as its SVG is), and 'turn'.
 
     Made in two steps: the fields are read and checked at once, which is cheap,
     and 'build' then tessellates and lights the object, which is most of the
@@ -377,8 +377,15 @@ class Shaded:
         self.margin = margin_of(request)
         self.perspective = perspective_of(request, raster_scene.FOV)
         self.line_weight = number(request, "line_weight", 1.0, low=0.01, high=100)
-        self.origin = tuple(float(c) for c in (request.get("viewport_origin") or raster_scene.VIEW_DIRECTION))
-        self.up = tuple(float(c) for c in (request.get("viewport_up") or raster_scene.UP))
+        # A sketch is flat, and looked at face on, as its SVG looks at it
+        # ('render_svg.viewport_origin'): one viewpoint for a sketch, whatever
+        # its style (review D14). Anything else is looked at as the 3D view
+        # looks at it.
+        sketch = request.get("shape_kind") == "sketch"
+        origin = render_svg.viewport_origin(request) if sketch else raster_scene.VIEW_DIRECTION
+        up = render_svg.viewport_up(request) if sketch else raster_scene.UP
+        self.origin = tuple(float(c) for c in (request.get("viewport_origin") or origin))
+        self.up = tuple(float(c) for c in (request.get("viewport_up") or up))
         try:
             self.turn = viewpoint.turn_of(request)
         except ValueError as e:

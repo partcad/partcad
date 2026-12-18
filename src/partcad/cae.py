@@ -1728,6 +1728,93 @@ def judge(result: dict) -> bool:
     return not findings
 
 
+# What a finding is about, by its kind, in the words a result's limit is
+# categorised in ('limit_category'): a finding of the yield says what a limit
+# on the stress says.
+FINDING_CATEGORIES = {
+    "yield": "stress",
+    "safety_factor": "stress",
+    "displacement": "displacement",
+    "temperature": "temperature",
+    "frequency": "frequency",
+    "velocity": "velocity",
+    "pressure_drop": "pressure",
+    "flow_rate": "flow",
+}
+
+
+def limit_category(limit) -> Optional[str]:
+    """What a result's limit is about, in the words of FINDING_CATEGORIES, from its field and its quantity; None if nothing."""
+    if not isinstance(limit, dict):
+        return None
+    text = ("%s %s" % (limit.get("field") or "", limit.get("quantity") or "")).lower()
+    if "stress" in text or "mises" in text:
+        return "stress"
+    for category in ("displacement", "temperature", "frequency", "velocity", "speed", "pressure", "flow"):
+        if category in text:
+            return "velocity" if category == "speed" else category
+    return None
+
+
+def findings_of_limit(limit, findings) -> list:
+    """The findings that say what 'limit' says: those of its category ('limit_category'); none for a limit of no category."""
+    category = limit_category(limit)
+    if category is None:
+        return []
+    return [f for f in findings or () if isinstance(f, dict) and FINDING_CATEGORIES.get(f.get("kind")) == category]
+
+
+def unreported_limits(limits, findings) -> list:
+    """The limits a run's record says are not held and no finding of it says so (review D14).
+
+    A run's verdict is its findings ('judge'), so such a limit is in none: the
+    command passes a run with no finding whatever its record says. What the
+    record says is not hidden - a legend says it as a warning of its own, never
+    under a headline that says nothing was found - and PartCAD says, when a run
+    writes a record that way, that its implementation reported nothing of it.
+    """
+    return [
+        limit
+        for limit in limits or ()
+        if isinstance(limit, dict) and limit.get("held") is False and not findings_of_limit(limit, findings)
+    ]
+
+
+def quantity_text(value, unit) -> str:
+    """A number of a finding or a limit as a reader reads it: a stress in MPa, anything else in its own unit.
+
+    To three figures, with no exponent a person would not write - 2910 MPa, not
+    2.91e+03 MPa - as the colour bar's labels are ('cae_result.figures').
+    """
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    figures = result_module().figures
+    if unit == "Pa":
+        return "%s MPa" % figures(value / 1e6)
+    return "%s %s" % (figures(value), unit) if unit else figures(value)
+
+
+def unreported_sentence(prefix: str, limit: dict) -> str:
+    """What PartCAD says of a limit 'unreported_limits' found: '<prefix> says <quantity> peaks at ..., past its ...'."""
+    unit = limit.get("unit") or ""
+    floor = limit.get("bound") == "lower"
+    return (
+        "%s says %s %s %s, %s its %s of %s, and the run reported no finding of it: it passes on its findings, and a "
+        "picture of it says this as a warning"
+        % (
+            prefix,
+            limit.get("quantity") or limit.get("field") or "a value",
+            "is" if floor else "peaks at",
+            quantity_text(limit.get("peak"), unit),
+            "under" if floor else "past",
+            limit.get("name") or "limit",
+            quantity_text(limit.get("threshold"), unit),
+        )
+    )
+
+
 def deciding(findings: list, validated: bool) -> list:
     """The findings a scenario is failed by: every one, or -- `validated` -- all but those of a threshold.
 
@@ -1846,6 +1933,7 @@ def result_module():
 # 'path'. Nothing of the result's arrays reaches this process.
 PREPARED_KEYS = (
     "scale",
+    "limits",
     "bar",
     "choices",
     "problems",
@@ -2011,6 +2099,9 @@ def held_prepared(answer) -> dict:
         held["problems"] = [s for s in (_sentence(p) for p in problems[:_MAX_SENTENCES]) if s]
     if isinstance(answer.get("scale"), dict):
         held["scale"] = answer["scale"]
+    limits = answer.get("limits")
+    if isinstance(limits, list):
+        held["limits"] = [limit for limit in limits[:_MAX_SENTENCES] if isinstance(limit, dict)]
     held["choices"] = held_choices(answer.get("choices"))
     held["bar"] = held_bar(answer.get("bar"))
     written = answer.get("written")

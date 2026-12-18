@@ -118,6 +118,9 @@ def _process(path, request):
     try:
         if operation == "check":
             _write(path, b"{}")
+            # Its limits, held or not as read: what PartCAD holds the run's
+            # findings to (review D14, 'cae.unreported_limits').
+            answer["limits"] = _scale({"limits": [dict(limit) for limit in loaded.limits]}).get("limits")
             return answer
         if operation == "vtu":
             with open(path, "wb") as f:

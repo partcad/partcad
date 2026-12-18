@@ -7432,14 +7432,7 @@ def _quantity_text(pc, value, unit) -> str:
     To three figures, with no exponent a person would not write - 2910 MPa, not
     2.91e+03 MPa - as the colour bar's labels are ('cae_result.figures').
     """
-    try:
-        value = float(value)
-    except (TypeError, ValueError):
-        return str(value)
-    figures = pc.cae.result_module().figures
-    if unit == "Pa":
-        return "%s MPa" % figures(value / 1e6)
-    return "%s %s" % (figures(value), unit) if unit else figures(value)
+    return pc.cae.quantity_text(value, unit)
 
 
 # How many findings a legend lists one by one under its verdict, beyond what its
@@ -7524,9 +7517,20 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
     # still said, as what it is - not deciding.
     validation = entry.get(pc.cae.VALIDATION)
     deciding = pc.cae.deciding(findings, validated=bool(validation))
+    # Past their limits with no finding saying so: never under a headline that
+    # says nothing was found (review D14).
+    unreported = pc.cae.unreported_limits((scale or {}).get("limits"), findings)
     if not legend_fails(entry):
         if validation:
             rows.append({"text": "Passed: the validation holds", "role": "passed"})
+        elif unreported:
+            rows.append(
+                {
+                    "text": "Passed: %s reported no finding - %s from its record"
+                    % (scenario.title, _counted([("warning", len(unreported))])),
+                    "role": "passed",
+                }
+            )
         else:
             rows.append({"text": "Passed: %s found nothing to report" % scenario.title, "role": "passed"})
     else:
@@ -7548,7 +7552,7 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
     # The stress the material is judged by, whatever is drawn; and the limit of
     # the field drawn, where that is another.
     material_limit = next(
-        (one for one in limits if one.get("field") is not None and _limit_category(one) == "stress"), None
+        (one for one in limits if one.get("field") is not None and pc.cae.limit_category(one) == "stress"), None
     )
     drawn_limit = next((one for one in limits if one.get("field") == (scale or {}).get("field")), None)
     # And what is said of the run as a whole rather than of a field - its first
@@ -7561,10 +7565,9 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
         # The record's own numbers: the peak it found, the limit it was
         # judged against, held or not - and the margin. The findings that say
         # the same of it are said by it, once.
-        category = _limit_category(limit)
-        matched = [f for f in findings if category is not None and _FINDING_CATEGORIES.get(f.get("kind")) == category]
+        matched = pc.cae.findings_of_limit(limit, findings)
         said.extend(matched)
-        rows.append(_limit_row(pc, ctx, shape, scale, limit, deciding, matched))
+        rows.append(_limit_row(pc, ctx, shape, scale, limit, deciding, matched, validated=bool(validation)))
         yielded = []
     # A limit the record holds that is not read - one that contradicts itself
     # is never drawn as held - is said where the limits are.
@@ -7628,34 +7631,11 @@ def result_legend(pc, ctx, shape, path, analysis, scenario, entry, implementatio
 
 # What a finding of PartCAD's verdicts ('cae_support') is about, by its 'kind':
 # a limit of a result about the same is the finding said with its numbers.
-_FINDING_CATEGORIES = {
-    "yield": "stress",
-    "safety_factor": "stress",
-    "displacement": "displacement",
-    "temperature": "temperature",
-    "frequency": "frequency",
-    "velocity": "velocity",
-    "pressure_drop": "pressure",
-    "flow_rate": "flow",
-}
-
-
 # What a limit of the run as a whole, not of a field, says it is of ('record.RUN').
 _OF_RUN = "run"
 
 
-def _limit_category(limit):
-    """What a result's limit is about, in the words of '_FINDING_CATEGORIES', from its field and its quantity; None if nothing."""
-    text = ("%s %s" % (limit.get("field", ""), limit.get("quantity", ""))).lower()
-    if "stress" in text or "mises" in text:
-        return "stress"
-    for category in ("displacement", "temperature", "frequency", "velocity", "speed", "pressure", "flow"):
-        if category in text:
-            return "velocity" if category == "speed" else category
-    return None
-
-
-def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
+def _limit_row(pc, ctx, shape, scale, limit, deciding, matched, validated=False) -> dict:
     """The row a result's limit is said in: the material, where the limit is a stress, held or not, with its numbers.
 
     'Material held: <material> - von Mises stress peaks at 120 MPa, under its
@@ -7663,9 +7643,12 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
     Past it, the row is the worst of the findings that say the same ('matched'),
     with their numbers: 'Material failed: ... past its ...' for an error, the
     kind's word for a warning ('Warning: steel - ... past its ...'), and 'Not
-    deciding' where a validation replaced it as the limit. A limit of anything
-    else - a displacement, a temperature - is said of what it is, with no
-    material.
+    deciding' where a validation replaced it as the limit. Past it with no
+    finding of the run saying so, it is a warning of its own, and says that the
+    run reported none (review D14: "Material failed" under "Passed: ... found
+    nothing to report") - or, under a validation, decides nothing. A limit of
+    anything else - a displacement, a temperature - is said of what it is, with
+    no material.
     """
     drawn = scale.get("field") == limit.get("field")
     quantity = (scale.get("quantity") if drawn else None) or limit.get("quantity") or limit.get("field")
@@ -7676,18 +7659,24 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
     floor = limit.get("bound") == "lower"
     # Worked out by the reader from these numbers ('record.limit_held'), never what the record said.
     held = limit.get("held") is True
-    stress = _limit_category(limit) == "stress"
+    stress = pc.cae.limit_category(limit) == "stress"
     material = ""
     if stress:
         # Named as the drawing's title block names it ('Shape.material_name').
         material = shape.material_name(ctx) or "the part's material"
     worst = sorted(matched, key=_finding_order)[0] if matched else None
+    unreported = ""
     if held:
         verdict, role = ("Material held" if stress else "Held"), "passed"
-    elif worst is not None and not any(worst is f for f in deciding):
+    elif worst is None:
+        # The record says so and the run reported nothing of it: no verdict
+        # PartCAD makes up, but not hidden either.
+        verdict, role = ("Not deciding" if validated else _kind_words("warning")[0].capitalize()), "line"
+        unreported = "; the run reported no finding of it"
+    elif not any(worst is f for f in deciding):
         # A threshold the validation replaced: what it found is said and decides nothing.
         verdict, role = "Not deciding", "line"
-    elif worst is None or _finding_kind(worst) in _SEVERE:
+    elif _finding_kind(worst) in _SEVERE:
         verdict, role = ("Material failed" if stress else "Failed"), "failed"
     else:
         verdict, role = _kind_words(_finding_kind(worst))[0].capitalize(), "line"
@@ -7704,7 +7693,7 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
                 "lowest" if floor else "peak",
                 limit.get("where") or "inside the part",
             )
-    text = "%s: %s%s %s %s, %s its %s of %s%s%s" % (
+    text = "%s: %s%s %s %s, %s its %s of %s%s%s%s" % (
         verdict,
         "%s - " % material if stress else "",
         quantity,
@@ -7715,6 +7704,7 @@ def _limit_row(pc, ctx, shape, scale, limit, deciding, matched) -> dict:
         _quantity_text(pc, threshold, unit),
         spare,
         hidden,
+        unreported,
     )
     return {"text": text, "role": role}
 

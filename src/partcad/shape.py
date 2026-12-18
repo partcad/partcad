@@ -5007,7 +5007,17 @@ class Shape(ShapeConfiguration):
         return result
 
     async def _model_from_result_async(
-        self, ctx, record, final_filepath, allowable, analysis, declared=False, notes=None, check=False, drawn=None
+        self,
+        ctx,
+        record,
+        final_filepath,
+        allowable,
+        analysis,
+        declared=False,
+        notes=None,
+        check=False,
+        drawn=None,
+        findings=None,
     ):
         """Write the model of an analysis from the result its record holds, where there is one and the model is a '.glb'.
 
@@ -5025,7 +5035,10 @@ class Shape(ShapeConfiguration):
         'check' reads the result and draws nothing: for a caller that draws its
         own from the record (review N13), and has to know whether it can be read.
         'drawn', a dict, is given what the model PartCAD drew is coloured by and
-        what else there is to draw of the result ('DRAWN_SCALE_KEY').
+        what else there is to draw of the result ('DRAWN_SCALE_KEY'). A limit
+        the result says is not held, and none of the run's 'findings' says so,
+        is said (review D14): the run passes on its findings, and a picture of
+        it says the limit as a warning.
         """
         prefix = "%s:%s: the %s run's result" % (self.project_name, self.name, analysis.upper())
         # What is said of the result goes into 'notes' as well: cached with the
@@ -5105,6 +5118,9 @@ class Shape(ShapeConfiguration):
                 return None
             if prepared["unread"] is not None:
                 return "unread", prepared["unread"]
+            limits = (prepared["scale"] or {}).get("limits") or prepared["limits"]
+            for limit in pc_cae.unreported_limits(limits, findings):
+                said(pc_cae.unreported_sentence(prefix, limit))
             if prepared["error"] is not None:
                 # Read, and not drawn - past what a drawing may hold or make,
                 # among the rest: the run is not lost for it (review K2).
@@ -5430,6 +5446,7 @@ class Shape(ShapeConfiguration):
                                 # not drawn (review N13).
                                 check=not draw_model,
                                 drawn=drawn,
+                                findings=result.get("findings"),
                             )
                         if missing is not None and missing[0] == "unread":
                             result_unread = missing[1]
@@ -5584,7 +5601,6 @@ class Shape(ShapeConfiguration):
         # What the model PartCAD drew is coloured by, drawn now or cached with it.
         scale_said = result.get(DRAWN_SCALE_KEY)
         scale_said = scale_said if isinstance(scale_said, dict) else {}
-
         return {
             "object": "%s:%s" % (self.project_name, self.name),
             "analysis": analysis,
