@@ -148,16 +148,33 @@ dot ran with nothing to check. Selecting one **runs** it, exactly as
 ``pc qual test --simulation -f <name>`` runs it and through the same cache, so the tab and the
 command line give the same verdict.
 
-What is shown is the run. The video the plugin recorded plays in a player with
-the usual controls -- play and pause, replay, a step back and forward, a
-position to drag, the speed, and full screen, which takes the editor into Zen
-Mode while it lasts. Until it is played, the player's still is the two pictures
-the plugin took: before anything moved on the left, when the run was over on the
-right, with an arrow between them. A run whose plugin recorded no video shows
-those two side by side instead, and a plugin that takes no pictures at all has
-not failed -- a line says so where they would be. All of it is drawn from the
-viewpoint the scene is rendered from (see :ref:`sim-snapshots` and
-:ref:`sim-video`).
+What is shown is the run, in as many ways as it has, and a switch over it says
+which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
+
+- **Video** plays the run's video in a player with the usual controls -- play and
+  pause, replay, a step back and forward, a position to drag, the speed, and full
+  screen, which takes the editor into Zen Mode while it lasts. Until it is
+  played, its still is the run's two pictures.
+- **Pictures** are those two side by side: before anything moved on the left,
+  when the run was over on the right, with an arrow between them, each zoomed
+  with the wheel about the pointer and moved by dragging (a double-click puts it
+  back). Under them, a **time** slider over the run's length -- the time its
+  ``after`` is at -- asks, once let go, for the frame at that time (``pc qual sim
+  render -t png --at <seconds>``) and shows it between the two. A run with no
+  video shows its pictures alone, and a plugin that takes no pictures at all has
+  not failed -- a line says so where they would be.
+- **3D** plays the run on a stage of its own, turned, panned and zoomed while it
+  plays, with play and pause and a slider over its length: the animated glTF
+  PartCAD draws of it (``pc qual sim render -t glb``). It is offered for a run
+  whose plugin hands over its poses (``feed: poses``, see :ref:`qual-sim-render`), which
+  is what the glTF is made of.
+
+A run whose plugin hands over its poses is also **watched as it happens**: while
+it runs, the page says how far it has got -- its time, of its length, and its
+frame -- and plays the video PartCAD draws of it as each frame lands (``pc qual
+sim render -t webm`` asked live), then shows the verdict, which the cache answers.
+All of it is drawn from the viewpoint the scene is rendered from (see
+:ref:`sim-snapshots` and :ref:`sim-video`), until the view panel says another.
 
 Over the player, as on the analysis tabs, **Simulated by** names the plugin --
 filled in with the one the simulation names, offering the ones PartCAD knows of,
@@ -179,10 +196,17 @@ wrong reason is found here.
   :alt: The Qualification group's Simulation tab: the simulation that was run, the scene before and after it, and the criteria
 
 The video's size is this machine's to say rather than the package's --
-``simulation.videoResolution``, HD unless it says otherwise -- and the
-:ref:`view panel's <dt-design-3d>` viewpoint applies here too: choosing one runs
-the simulation again with its pictures taken from there, because the viewpoint
-is part of the question a run is cached under.
+``simulation.videoResolution``, HD unless it says otherwise. The
+:ref:`view panel's <dt-design-3d>` viewpoint draws the pictures again from there
+-- both of them, and the frame at the slider's time -- as ``pc qual sim render``
+draws them, from what the run left: it **never runs the simulation again**. It is
+offered where the run's pictures read a viewpoint, which is what PartCAD says of
+each type (see :doc:`/ai_agents/mcp`, ``output.formats``): a run PartCAD draws from
+its poses is drawn from wherever it is asked, and a run whose plugin recorded it is
+from where it was recorded, so the panel says its PNG does not read
+``--viewport-origin``. The video is not offered beside pictures drawn from
+elsewhere: it is from where the scene is rendered from, and **Reset** brings it
+back.
 
 The tab is disabled for anything that declares no simulation; Qualification itself
 never is, for its :doc:`Basic tab </digital_thread/lifecycle/qualification_tests>`.

@@ -897,9 +897,11 @@ Object commands
   the pictures a plugin hands back are not stamped, what PartCAD draws of them is.
 
   **A recording is from one viewpoint, at one size**, fixed when the run was asked for (by the scene's own
-  ``render: png:`` -- see :doc:`/digital_thread/lifecycle/simulation`). So ``--view``, ``--viewport-origin``, ``--viewport-up``,
-  ``--turn``, ``--section``, ``--style`` and ``--background`` are refused before anything runs, saying which
-  viewpoint it is from; ``--size`` scales what was recorded.
+  ``render: png:`` -- see :doc:`/digital_thread/lifecycle/simulation`). So the viewpoint is part of which run it is:
+  ``--view``, ``--viewport-origin``, ``--viewport-up`` and ``--turn`` name the run made from there -- read back from the
+  cache, or run as any run is -- while ``--section``, ``--style`` and ``--background`` are refused before anything
+  runs, saying which viewpoint it is from; ``--size`` scales what was recorded. ``output.formats`` says the same: a
+  recorded run's types read no viewpoint.
 
   **A run whose plugin writes its poses** (``feed: poses`` on its ``simulation:`` declaration, as
   ``partcad-sim-mujoco`` and ``partcad-sim-gazebo`` do) is drawn by PartCAD itself, from where every body was frame by

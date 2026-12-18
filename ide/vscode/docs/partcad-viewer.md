@@ -410,9 +410,12 @@ panel keeps its shape from tab to tab: a drawing package lays its views out itse
 analysis result holds still because its colours are the answer (no Animate or Opacity) and is cut only where it
 is a mesh (no section for a picture), a rendered picture neither turns nor fades. On the 2D tab the viewpoint is sent only once the panel
 has moved it, so a package's own `render:` viewpoint is what a picture starts out with, and the panel shows the
-one the renderer reports it drew from (`viewport` in its result). On Simulation it is where the plugin takes its
-pictures (`snapshot_request`'s override), part of what a run is keyed by, so choosing one runs the simulation
-again as choosing a plugin does.
+one the renderer reports it drew from (`viewport` in its result). On Simulation it draws the run's two pictures
+again from there - and the frame at the time slider's time - through `qual.sim.render` (`partcad.simulateDraw`,
+each moment under an in-flight key of its own), never running the simulation: a run is keyed by its simulation and
+its plugin alone. It is enabled where the run's PNG reads `viewport_origin` (`output.formats`, asked per simulation
+with `exact`): a run PartCAD draws from its poses does, a run its plugin recorded does not (the daemon takes the
+camera out of what a recorded run's types read), and the panel says so in the daemon's words.
 
 The panel reports what was asked once it is settled — a slider let go, a field Entered or left, the gizmo
 released — because on most tabs a change is a round trip to the daemon; the gizmo also reports as it is dragged,
@@ -542,7 +545,8 @@ the protocol has no authentication.
 | `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section: solid from the volume `cae_support` keeps inside it, or hollow from any glTF or STL |
 | `src/partcad/builtin/render/result_prepare.py` | Where that cut is made: the drawing process, handed the path of the copy the daemon holds |
 | `src/webview/scenarioList.ts` | The list of declared entries the Simulation and Analysis tabs share: rows, verdict marks, the keyboard |
-| `src/webview/simulation.ts` | The Simulation tab: the simulations declared, and the video of each run with the scene before and after it as its still |
+| `src/webview/simulation.ts` | The Simulation tab: the simulations declared; each run as its video, its pictures (zoomed, drawn again from another viewpoint, the frame at a time) or played in 3D; a run watched as it happens |
+| `src/webview/simulation3d.ts` | The Simulation tab's run played in 3D: a run's animated glTF on a stage of its own, orbited while it plays |
 | `src/webview/operations.ts` | What the four Operations tabs share: how each asks the daemon (`OpsCallbacks`), chips, folding sections, the "only what is loaded" note |
 | `src/webview/revisions.ts` | The Revisions tab (Operations): the revisions, WORKTREE and STAGED, the selected row compared side by side, Stage all and a New revision, and what it depended on, what used it and what changing it reached |
 | `src/webview/dependencies.ts` | The Dependencies tab (Operations): what a package declares - with Add, Update and Remove - and what it uses undeclared; what an object names |

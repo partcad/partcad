@@ -593,6 +593,15 @@ between them. Three things about Simulation are load-bearing:
   a video is played in `videoPlayer.ts` (Video.js 10, fed through Media Source Extensions, full screen through
   Zen Mode), with the two pictures and the arrow as its still; see "Simulation" in `docs/partcad-viewer.md`
   for why it is built the way it is. See "The pictures of a run" in `src/partcad/simulation.py`.
+- **A run is the simulation and its plugin, not its viewpoint** (10.2). The view panel's viewpoint draws the
+  pictures again (`simulationDraws`, `partcad.simulateDraw` -> `qual.sim.render -t png --at before|after|<s>`),
+  never runs; it is enabled by what the run's PNG reads (`output.formats`, which takes the camera out of a recorded
+  run's types). The same draw gives the time slider's frame, and with `-t glb` the run played in 3D
+  (`simulation3d.ts`, handed in as `player3d` for the reason `videoPlayer.ts` is). A run is asked for only once
+  what its types read is known: one whose types list a glb and a webm is **watched** (`qual.sim.render -t webm`
+  with `live`), and its feed events - `log` notifications of the kinds `feed_*` - go from `extension.ts` to
+  `PartcadViewer.feedEvent` to the panel (`payloads.feedForPanel`: no poses, the video's pieces as bytes), not to
+  the activity model; when the watch is over the run is asked for its verdict, which the cache answers.
 
 Four things about it are load-bearing:
 

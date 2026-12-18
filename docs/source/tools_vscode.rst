@@ -205,13 +205,16 @@ group is for). The Digital Thread opens on Design:
     that test open.
   - **Simulation** — for a part, an assembly or a scene that declares simulations under ``qual: sim:`` (see :doc:`/digital_thread/lifecycle/simulation`):
     the simulations it declares, listed on the left with the first one selected. Selecting one runs it, as
-    ``pc qual test --simulation -f <name>`` does, and shows whether its ``validation:`` held, and plays the video of the run the
-    simulation plugin recorded (see :ref:`sim-video`), in a player with the usual controls -- play and pause,
-    replay, a step back and forward, a position to drag, the speed, and full screen. Until it is played, the
-    player shows two pictures of the scene the plugin took -- before anything moved on the left, and when the
-    run was over on the right, an arrow between them -- and a run with no video shows those two side by side.
-    All of it is from where the scene is looked at when it is rendered. A plugin that takes no pictures has
-    not failed: a line says so where they would be.
+    ``pc qual test --simulation -f <name>`` does, and shows whether its ``validation:`` held, and the run, as a switch
+    over it chooses: **Video**, its video (see :ref:`sim-video`) in a player with the usual controls -- play and
+    pause, replay, a step back and forward, a position to drag, the speed, and full screen -- whose still is the
+    run's two pictures; **Pictures**, those two side by side -- before anything moved on the left, when the run was
+    over on the right, an arrow between them -- each zoomed with the wheel and moved by dragging, with a **time**
+    slider under them that asks for the frame at the time it is let go at (``pc qual sim render -t png --at``);
+    and **3D**, for a run whose plugin hands over its poses, the run played on a stage of its own that turns while
+    it plays (``pc qual sim render -t glb``). Such a run is watched as it happens, too: the page says how far it has
+    got and plays the video PartCAD draws of it as each frame lands. All of it is from where the scene is looked at
+    when it is rendered. A plugin that takes no pictures has not failed: a line says so where they would be.
 
     Whether each run held is a green or red mark before its name in the list. Above the pictures, as on the
     analysis tabs, **Simulated by** names the plugin that runs it -- filled in with the one it names, offering the
@@ -320,8 +323,9 @@ by default; untick it while you are zoomed in on a detail, and a save leaves the
 
 What does not apply on a tab is disabled, and says why: a drawing package lays its views out itself, an
 analysis result that is a picture has nothing to cut, and a picture does not animate. On the
-Simulation tab the viewpoint is where the plugin takes its pictures from, so choosing one runs the simulation
-again with its pictures taken from there.
+Simulation tab the viewpoint draws the run's pictures again from there, from what the run left -- it never runs the
+simulation again -- where those pictures read one: a run PartCAD draws from its poses does, and a run its plugin
+recorded is from where it was recorded, which the panel says.
 
 The list is the object itself. Every object PartCAD can show is a tree, and the pane is that tree:
 
