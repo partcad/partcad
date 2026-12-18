@@ -394,7 +394,9 @@ was analysed and by what, the field and its unit, how it is deformed and which s
 in the result's colours, with its numbers at both ends and the limit marked where it falls. Under it are its
 **conditions**, each as it is drawn on the model where its port lands: a fixture in blue, a load as an arrow in red
 the way PartCAD says it is drawn (along its direction; down, for a load given as a magnitude, as the solvers pull one;
-and a flow's drive into its inlet, along the inward normal of the part's surface there, worked out from the geometry),
+and a flow's drive into its inlet, along the inward normal of the part's surface there, worked out from the geometry,
+or out of it for a negative drive -- and no arrow where the port is on no face, or on the edge between two that face
+apart, since which way it pushes would be a guess),
 a held temperature, heat in and cooling by their words --
 and a finding that says where it is is **pinned** there -- red for an error, amber for a warning, grey for anything
 else -- numbered as it is in the findings under the model, which points at its pin when pointed at. A finding about a

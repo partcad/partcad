@@ -2146,9 +2146,10 @@ def with_direction(record: dict, analysis, inward=None) -> dict:
     implementation applies one ('READS': "every load pulled straight down"),
     up for a negative one; and a flow's drive on its inlet - a magnitude
     pushing the fluid in - along 'inward', the inward normal of the part's
-    surface at the port, worked out from the geometry (review D7). None known
-    for a flow's drive whose surface was not found: no direction is said, and
-    none is guessed.
+    surface at the port, worked out from the geometry (review D7), and out
+    along it for a negative drive. None known for a flow's drive whose port is
+    on no face, or on the edge between faces that face apart ('element_refs.inward'):
+    no direction is said, and none is guessed.
     """
     force = record.get("force")
     direction = None
@@ -2162,7 +2163,10 @@ def with_direction(record: dict, analysis, inward=None) -> dict:
             direction = [value / length + 0.0 for value in values]
     elif pushes_inward(record, analysis):
         if isinstance(inward, (list, tuple)) and len(inward) == 3:
-            direction = [float(value) for value in inward]
+            # A negative drive draws the fluid out through the port, as a
+            # negative static load is drawn up (review G7 of the D re-check).
+            sign = 1.0 if _load_of(record) > 0 else -1.0
+            direction = [sign * float(value) + 0.0 for value in inward]
     elif _load_of(record) is not None:
         direction = [0.0, 0.0, -1.0 if _load_of(record) > 0 else 1.0]
     return dict(record, direction=direction) if direction is not None else dict(record)

@@ -1347,6 +1347,10 @@ def _said_port(**said):
         (_said_port(load=0.005), "cfd", [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]),
         (_said_port(load=0.005), "cfd", [0.0, 0.0, -1.0], [0.0, 0.0, -1.0]),
         (_said_port(load=0.005), "cfd", None, None),
+        # A negative drive draws the fluid out through the port, as a negative static load is drawn up (review G7).
+        (_said_port(load=-0.005), "cfd", [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]),
+        (_said_port(load=-0.005), "cfd", [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]),
+        (_said_port(load=-0.005), "cfd", None, None),
         # What is no load is drawn along nothing.
         (_said_port(load=0.0, fix=True), "fea", [0, 0, 1], None),
         (_said_port(outlet=True), "cfd", [0, 0, 1], None),

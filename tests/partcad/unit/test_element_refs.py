@@ -310,6 +310,39 @@ def test_a_j_shaped_tube_s_inlet_on_its_short_leg_pushes_down_its_leg_whatever_t
     assert middle[2] - inlet[2] > 0
 
 
+def test_a_port_in_the_middle_of_the_fluid_is_on_no_wall_and_has_no_inward():
+    """Review G7 of the D re-check: 5 mm into the fluid of the 10 mm bore - within 5 % of its diagonal - it was given
+    the normal of whichever wall was nearest, across the pipe ([-1, 0, 0]). A port is on a face, give or take."""
+    import element_refs
+
+    bore = _moved(_cylinder(5.0, 100.0), 0, 0, -50)
+    assert element_refs.inward(bore, [[0, 0, 0], [0, 4.5, 0]]) == [None, None]
+    # On the wall, to within a thousandth of the diagonal: its normal.
+    assert element_refs.inward(bore, [[0, 4.99995, 0]]) == [[0, -1, 0]]
+
+
+def test_a_point_on_the_edge_between_two_faces_that_face_apart_has_no_inward():
+    """Review G7: on the edge between two faces it got one of their two normals, silently. Which is meant is a guess."""
+    import element_refs
+
+    box = _box(10, 10, 10)
+    bore = _moved(_cylinder(5.0, 100.0), 0, 0, -50)
+    assert element_refs.inward(box, [[10, 10, 5], [0, 5, 0]]) == [None, None]
+    assert element_refs.inward(bore, [[5, 0, -50]]) == [None]
+
+
+def test_a_point_on_the_seam_of_two_faces_that_face_the_same_way_has_their_inward():
+    """Two boxes side by side, joined: their tops are two faces, and a point on the seam between them is on both - which
+    face the same way, so there is no guess to make."""
+    import element_refs
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+
+    left = BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape()
+    right = _moved(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape(), 10, 0, 0)
+    joined = _fused(left, right)
+    assert element_refs.inward(joined, [[10, 5, 10], [5, 5, 10]]) == [[0, 0, -1], [0, 0, -1]]
+
+
 def test_a_point_off_the_surface_or_no_point_has_no_inward_and_says_so_in_its_place():
     import element_refs
 
