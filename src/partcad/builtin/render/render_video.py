@@ -552,7 +552,10 @@ def _process(path, request):
 
     directory = os.path.dirname(os.path.abspath(path))
     partial = os.path.join(directory, ".%s.partial" % os.path.basename(path))
-    with tempfile.TemporaryDirectory(prefix="partcad-video-") as work:
+    # Beside the file, named after it, as the encoder's are: what a renderer
+    # killed halfway leaves, its caller removes ('shape.remove_partials'; review
+    # H8 of the G re-check: one was left in /tmp each time).
+    with tempfile.TemporaryDirectory(prefix=os.path.basename(partial) + ".work-", dir=directory) as work:
         elements, sources = text_overlays(request, width, height, duration, work)
         chain = video_filters(request) + elements
         logo = logo_overlay(request, width, height)

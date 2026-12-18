@@ -1384,7 +1384,7 @@ def test_a_gstreamer_stopped_after_its_error_leaves_nothing_behind(tmp_path, mon
     assert "did not exit within 0.5s of saying so, and was stopped" in said
     scratch = re.search(r"scratch=(.+)", said).group(1).strip()
     # Beside the file it was writing (review N11), and gone with what was in it.
-    assert os.path.basename(scratch).startswith(".partcad-gstreamer-")
+    assert os.path.basename(scratch).startswith(".turn.mp4.partial.gstreamer-")
     assert os.path.dirname(scratch) == str(tmp_path)
     assert not os.path.exists(scratch)
     assert sorted(os.listdir(tmp_path)) == []
@@ -1425,8 +1425,19 @@ def test_a_renderer_killed_leaves_what_its_encoder_wrote_beside_its_output_and_n
         os.killpg(renderer.pid, signal.SIGKILL)
         renderer.wait()
     scratch = told.read_text()
-    assert os.path.dirname(scratch) == str(out) and os.path.basename(scratch).startswith(".partcad-gstreamer-")
+    assert os.path.dirname(scratch) == str(out) and os.path.basename(scratch).startswith(".turn.mp4.partial.gstreamer-")
     assert any(name.startswith("qtmux") for name in os.listdir(scratch))
+    # Named after the file, as its logs are; and so removed with them by the daemon once the sandbox is gone
+    # (review H8 of the G re-check: the scratch directory and both logs were left in the user's directory).
+    left = os.listdir(out)
+    assert os.path.basename(scratch) in left and ".turn.mp4.partial.gstreamer.log" in left, left
+    assert all(name.startswith(".turn.mp4.partial") for name in left), left
+    (out / "keep.mp4").write_bytes(b"not this one's")
+    (out / ".turn.mp4.partial.elsewhere").symlink_to(tmp_path)
+    from partcad.shape import remove_partials
+
+    remove_partials(str(out / "turn.mp4"))
+    assert sorted(os.listdir(out)) == ["keep.mp4"] and tmp_path.exists() and told.exists()
 
 
 def test_a_gstreamer_still_working_is_left_alone(tmp_path):

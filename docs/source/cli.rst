@@ -941,7 +941,10 @@ Object commands
   handed over. Stopped with Ctrl-C, ``pc`` stops the run and says that the
   video of what ran is being closed, and waits for it, writing what arrives, so that the file left here says how long
   it is and plays what ran; a second Ctrl-C leaves at once, with the file as it is, and tells the daemon to stop
-  closing it -- as a ``pc`` that is killed tells it by having gone. A
+  closing it -- as a ``pc`` that is killed tells it by having gone. However a render is stopped -- Ctrl-C once or
+  twice, ``pc`` killed, a timeout -- it leaves nothing beside the file it was writing under ``-O``, and nothing in the
+  system's temporary directory: whatever its renderer made as it worked is named after that file and removed once
+  the renderer is gone, as ``pc design render`` of a video does too. A
   ``partcad-service-remote-docker`` older than this release draws it once the run is over. A run read back from
   the cache is drawn straight away. It takes the object, ``-a``, ``-S``, ``-f``,
   ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``simulation:

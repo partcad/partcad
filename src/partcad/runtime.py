@@ -327,6 +327,28 @@ async def _reaped(p) -> None:
     """
     with contextlib.suppress(BaseException):
         await asyncio.wait_for(asyncio.shield(p.wait()), REAP_SECONDS)
+    if p.returncode is None:
+        # Cut short - cancelled again while it waited, as a second Ctrl-C of
+        # 'pc qual sim render' or its client killed cancels the renderer's run -
+        # and the loop that would reap it closing: reaped by a thread of its own
+        # (review H8 of the G re-check: it stayed defunct under the daemon).
+        reap_later(getattr(p, "pid", None))
+
+
+def reap_later(pid) -> None:
+    """Wait for the child 'pid' in a thread of its own, so that it is reaped whoever else does not. Never raises.
+
+    For a child killed whose own wait was cut short. A child watcher that comes
+    to it after this finds it reaped already, and says so in asyncio's log.
+    """
+    if not pid or os.name == "nt":
+        return
+
+    def reap():
+        with contextlib.suppress(OSError):
+            os.waitpid(pid, 0)
+
+    threading.Thread(target=reap, name="partcad-reaper-%d" % pid, daemon=True).start()
 
 
 class OutputCapture:

@@ -805,7 +805,7 @@ def matroska_finish(path, title=None) -> bool:
             if length is None:
                 return False
             directory = os.path.dirname(os.path.abspath(path))
-            fd, partial = tempfile.mkstemp(prefix=".%s." % os.path.basename(path), suffix=".partial", dir=directory)
+            fd, partial = tempfile.mkstemp(prefix=".%s.partial.finish-" % os.path.basename(path), dir=directory)
             try:
                 with os.fdopen(fd, "wb") as out:
                     _finish_write(f, data, plan, length, out, title=title)
@@ -1482,17 +1482,22 @@ class Pipeline:
         argv = self.argv()
         if log is not None:
             log(" ".join(argv))
-        errors_path = self.output + ".gstreamer.log"
-        debug_path = self.output + ".gstreamer-debug.log"
+        # Its logs and its scratch directory beside the file it writes, rather
+        # than in the system's temporary directory, and named '.<file>.partial...'
+        # after it - the file itself where it is written under that name, as a
+        # video drawn whole is: a renderer killed - a cancelled or timed-out
+        # video, its whole process group - removes nothing, and its caller
+        # removes all that is named so once its sandbox is gone
+        # ('shape.remove_partials'; reviews N11, one left in /tmp each time,
+        # and H8 of the G re-check, '.partcad-gstreamer-*' and the logs left in
+        # the directory the user named).
+        stem = partial_stem(self.output)
+        errors_path = stem + ".gstreamer.log"
+        debug_path = stem + ".gstreamer-debug.log"
         written = [0, 0]
         broken = False
         diagnosis = ""
-        # Beside the file it writes rather than in the system's temporary
-        # directory: a renderer killed - a cancelled or timed-out video, its
-        # whole process group - removes nothing, and what it left goes with
-        # the directory its output was being written to, which whoever asked
-        # for it removes (review N11: one was left in /tmp each time).
-        scratch = tempfile.mkdtemp(prefix=".partcad-gstreamer-", dir=os.path.dirname(os.path.abspath(self.output)))
+        scratch = tempfile.mkdtemp(prefix=os.path.basename(stem) + ".gstreamer-", dir=os.path.dirname(stem))
         try:
             with open(errors_path, "wb") as errors:
                 # Its own output to files of its own, never to the pipes of the
@@ -1625,6 +1630,19 @@ class _ErrorWatch:
                 self.killed = True
                 self.process.kill()
                 return
+
+
+def partial_stem(path) -> str:
+    """'.<file>.partial' beside 'path': what everything made while 'path' is written is named after.
+
+    'path' itself where it is already so named - a video drawn whole is written
+    under that name and put in place - and '.<name>.partial' beside it where it
+    is written where it will stay, as one drawn live is.
+    """
+    directory, name = os.path.split(os.path.abspath(str(path)))
+    if name.startswith(".") and name.endswith(".partial"):
+        return os.path.join(directory, name)
+    return os.path.join(directory, ".%s.partial" % name)
 
 
 def diagnostic_environment(debug_path, environ=None):

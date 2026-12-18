@@ -486,6 +486,10 @@ async def cancelled():
         await asyncio.sleep(0.05)
     await asyncio.sleep(0.3)
     task.cancel()
+    for _ in range(int(sys.argv[1])):
+        # Cancelled again while it reaps what it killed, as a second Ctrl-C does.
+        await asyncio.sleep(0)
+        task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await task
 
@@ -499,14 +503,18 @@ print(open(stat).read().rsplit(")", 1)[1].split()[0] if os.path.exists(stat) els
 
 
 @pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="a process's state is read from /proc")
-def test_a_run_cancelled_on_the_way_out_of_its_loop_leaves_no_defunct_child():
+@pytest.mark.parametrize("again", [0, 1], ids=["cancelled", "cancelled again while it reaps"])
+def test_a_run_cancelled_on_the_way_out_of_its_loop_leaves_no_defunct_child(again):
     """Review N11: a request is served by a loop of its own, and a cancelled run is the end of it. The child was
     killed and left to the loop's child watcher, which reaps only while the loop runs - so it stayed defunct under
     the daemon for as long as the daemon lived. In an interpreter of its own, as the daemon's is: one that has run
-    other tests may reap its children another way."""
+    other tests may reap its children another way.
+
+    Review H8 of the G re-check: cancelled again while it was reaped - the second Ctrl-C of 'pc qual sim render',
+    or its client killed - the wait for it was cut short, and the renderer stayed defunct all the same."""
     src = os.path.dirname(os.path.dirname(os.path.abspath(pc_runtime.__file__)))
     completed = subprocess.run(
-        [sys.executable, "-c", _CANCELLED_ON_THE_WAY_OUT],
+        [sys.executable, "-c", _CANCELLED_ON_THE_WAY_OUT, str(again)],
         capture_output=True,
         text=True,
         timeout=120,

@@ -1103,6 +1103,13 @@ def test_a_render_stopped_halfway_stops_the_run_closes_the_video_of_what_ran_and
 
 # A client as 'pc qual sim render' is one: asks for a run's video live, grows it with 'Growing', and waits after a
 # first Ctrl-C for what 'Growing.closing' says. Run as a process of its own, so that Ctrl-C is a real SIGINT.
+# What 'pc' exits with once Ctrl-C has stopped it: click's "Aborted." and 1.
+ABORTED = 1
+
+# 'pc qual sim render' itself - the command, its 'closing' and all - with only its
+# connection aimed at the socket the test serves (review H8 of the G re-check: a
+# client of the test's own passed 'closing' itself, so a 'pc' that did not wait on
+# the first Ctrl-C passed it).
 _CTRL_C_CLIENT = r"""
 import os, socket, sys
 
@@ -1112,34 +1119,33 @@ import partcad_client
 if os.path.dirname(os.path.dirname(os.path.abspath(partcad_client.__file__))) != source:
     sys.exit(3)
 from partcad_cli.click import exported
+from partcad_client import client as _client
 from partcad_client.client import DaemonClient
 from partcad_utils import feed
 
-connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-connection.connect(path)
-client = DaemonClient(connection.makefile("rb"), connection.makefile("wb"), timeout=0)
-growing = exported.Growing(out)
+
+def connect(*args, **kwargs):
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connection.connect(path)
+    return DaemonClient(connection.makefile("rb"), connection.makefile("wb"), timeout=0)
 
 
-def event(method, params):
-    growing.event(method, params)
+_client.connect = connect
+grow = exported.Growing.event
+
+
+def event(self, method, params):
+    grow(self, method, params)
     if isinstance(params, dict) and params.get("kind") == feed.VIDEO_EVENT and not os.path.exists(marker):
         with open(marker, "w") as f:
             f.write("grown")
 
 
-try:
-    client.call(
-        "qual.sim.render",
-        {"object": "block", "format": "webm", "size": "160x120", "live": True},
-        on_event=event,
-        closing=growing.closing,
-    )
-except KeyboardInterrupt:
-    growing.close()
-    sys.stderr.write("Aborted.\n")
-    sys.exit(130)
-growing.close()
+exported.Growing.event = event
+from partcad_cli.click.command import cli
+
+sys.argv = ["pc", "--no-ansi", "qual", "sim", "render", "-t", "webm", "--size", "160x120", "-O", out, "block"]
+cli()
 """
 
 
@@ -1172,7 +1178,16 @@ def served(fed, monkeypatch):
     logger = logging.getLogger("partcad")
     logger.addHandler(handler)
     path = os.path.join(gate, "socket")
-    server = SocketServer(session, {"qual.sim.render": operations.qual_sim_render, "noop": lambda s, p: "done"})
+
+    def context_create(served_session, params):
+        # The context 'pc' asks for is the fed one.
+        served_session.contexts["fed"] = served_session.partcad_ctx
+        return {"context": "fed"}
+
+    server = SocketServer(
+        session,
+        {"qual.sim.render": operations.qual_sim_render, "noop": lambda s, p: "done", "context.create": context_create},
+    )
     threading.Thread(target=server.serve_unix, args=(path,), daemon=True).start()
     deadline = time.monotonic() + 30
     while True:
@@ -1284,7 +1299,7 @@ def test_ctrl_c_on_a_render_waits_for_the_video_of_what_ran_and_leaves_one_that_
     try:
         _wait_for(marker.exists, 120, "no piece of the video reached the client")
         child.send_signal(signal.SIGINT)
-        assert child.wait(150) == 130, err.read_text()
+        assert child.wait(150) == ABORTED, err.read_text()
     finally:
         if child.poll() is None:
             child.kill()
@@ -1341,7 +1356,7 @@ def test_a_second_ctrl_c_leaves_at_once_and_the_daemon_stops_closing_the_video(s
         assert child.poll() is None, "the client left on the first Ctrl-C"
         left = time.monotonic()
         child.send_signal(signal.SIGINT)
-        assert child.wait(30) == 130, err.read_text()
+        assert child.wait(30) == ABORTED, err.read_text()
         assert time.monotonic() - left < 10
     finally:
         if child.poll() is None:

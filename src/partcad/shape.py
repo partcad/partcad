@@ -15,6 +15,7 @@ import copy
 import json
 import os
 import shutil
+import stat
 import sys
 import tempfile
 import threading
@@ -506,6 +507,40 @@ def _render_action(project_name: str, format_name) -> str:
     several, one per package that asked.
     """
     return f"Render{output.split_format(project_name, format_name)[0].upper()}" if format_name else "Render"
+
+
+def remove_partials(path) -> None:
+    """Remove what a renderer writing 'path' left beside it: every '.<name>.partial...' in its directory.
+
+    A renderer writes its file under that name and puts it in place when it is
+    done, and names after it everything else it makes while it works - the
+    encoder's logs and scratch directory, a video's overlays and sound, the
+    file its length is written into ('video_encode', 'render_video'). It
+    removes them itself when it ends; killed - a request cancelled, a timeout -
+    it removes nothing, and they were left in the directory the user named
+    ('pc design render -t webm -O dir', review H8 of the G re-check). Asked
+    once its sandbox is gone: nothing of that name is in use then. A link is
+    removed, never followed.
+    """
+    if not path:
+        return
+    directory, name = os.path.split(os.path.abspath(str(path)))
+    prefix = ".%s.partial" % name
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return
+    for entry in names:
+        if not entry.startswith(prefix):
+            continue
+        left = os.path.join(directory, entry)
+        try:
+            if stat.S_ISDIR(os.lstat(left).st_mode):
+                shutil.rmtree(left, ignore_errors=True)
+            else:
+                os.unlink(left)
+        except OSError:
+            pass
 
 
 class _Output:
@@ -3551,6 +3586,11 @@ class Shape(ShapeConfiguration):
                 for marker in markers:
                     with contextlib.suppress(OSError):
                         os.unlink(marker)
+                # And what a renderer stopped halfway left beside its file - a
+                # cancelled or timed-out sandbox is killed, process group and
+                # all, and removes nothing (review H8 of the G re-check).
+                for output_ in outputs:
+                    remove_partials(output_.path)
             if exitcode != 0 and len(errors) == 0:
                 # Which files it was writing, by name: its command line said so
                 # once, and is no longer said (review N3).
