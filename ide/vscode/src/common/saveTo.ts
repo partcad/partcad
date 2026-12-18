@@ -207,8 +207,13 @@ export function orderedEntries(
     entries: FormatEntry[],
     preferred: string[] = [],
 ): { title: string | undefined; entries: FormatEntry[] }[] {
+    // A tab shows a picture: of a type of both verbs ('svg', 'dxf') the render
+    // is the one it shows, not the export listed under the same '-t'.
     const first = preferred
-        .map((type) => entries.find((e) => e.type === type))
+        .map(
+            (type) =>
+                entries.find((e) => e.type === type && e.verb === 'render') ?? entries.find((e) => e.type === type),
+        )
         .filter((e): e is FormatEntry => e !== undefined);
     const rest = entries.filter((e) => !first.includes(e));
     const groups = GROUPS.map((group) => ({
@@ -772,8 +777,11 @@ export const editorUi: SaveUi = {
                 const active = pick.activeItems[0]?.choice?.type;
                 pick.items = shown;
                 if (!typed) {
-                    // What the tab shows, selected - or what was, before the list changed.
-                    const opened = shown.find((item) => item.choice && item.choice.type === (active ?? preferred[0]));
+                    // What the tab shows, selected - the first of the list, which
+                    // opens on it - or what was, before the list changed.
+                    const opened =
+                        (active !== undefined ? shown.find((item) => item.choice?.type === active) : undefined) ??
+                        (preferred.length > 0 ? shown.find((item) => item.choice !== undefined) : undefined);
                     if (opened !== undefined) {
                         pick.activeItems = [opened];
                     }

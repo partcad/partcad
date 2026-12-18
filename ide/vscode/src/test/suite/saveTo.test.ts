@@ -283,6 +283,15 @@ suite('"Save to ...": the file types', () => {
                 ['Videos', ['mp4', 'webm', 'ogv']],
             ],
         );
+        // Of a type of both verbs, the render is what a tab shows.
+        const both: FormatEntry[] = [
+            { name: 'svg', type: 'svg', verb: 'export', kind: 'data', nickname: 'SVG drawing' },
+            { name: 'svg', type: 'svg', verb: 'render', kind: 'picture' },
+        ];
+        assert.deepStrictEqual(
+            orderedEntries(both, preferredTypes('2d'))[0].entries.map((e) => e.verb),
+            ['render'],
+        );
         // What each tab opens on, the first selected.
         assert.deepStrictEqual(preferredTypes('2d'), ['svg', 'png']);
         assert.deepStrictEqual(preferredTypes('2d', { style: 'shaded' }), ['png', 'svg']);
