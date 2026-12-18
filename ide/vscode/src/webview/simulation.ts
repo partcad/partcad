@@ -268,6 +268,8 @@ interface Watch {
      * what is held is part the old file and part the new, and is not shown.
      */
     settling?: boolean;
+    /** How many frames it passed over to keep up with the run, as its end says: a preview where any (review G3). */
+    skipped?: number;
 }
 
 const SHOWS: { id: SimulationShow; label: string; title: string }[] = [
@@ -340,8 +342,13 @@ export class SimulationView extends RunsPane<RunState> {
      */
     private readonly videos = new Map<
         string,
-        { state: 'drawing' } | { state: 'done'; video: SimulationImage } | { state: 'failed'; error: string }
+        | { state: 'drawing' }
+        | { state: 'done'; video: SimulationImage; preview?: string }
+        | { state: 'failed'; error: string }
     >();
+    /** The video a watch answered, kept for the answer of the run it is of ('showRun', 'answeredRun'). */
+    private watchedVideo:
+        { key: string; video: { state: 'done'; video: SimulationImage; preview?: string } } | undefined;
     /** Where the folded views are drawn on the page on screen, to redraw them alone. */
     private details: HTMLElement | undefined;
     /** The player on the page on screen, if it plays a video; stopped when the page is drawn again. */
@@ -813,9 +820,20 @@ export class SimulationView extends RunsPane<RunState> {
             // and the pictures are drawn when they are shown.
             const video = watch.finished ?? (watch.size > 0 ? watch.video.slice(0, watch.size) : undefined);
             if (video !== undefined) {
-                // Watched in VP8, which this editor plays (review E1): played as it is.
+                // Watched in VP8, which this editor plays (review E1): played as it is
+                // - and said to be a preview where it passed frames over (review G3).
                 run.recording = { filename: `${scenario}.webm`, extension: 'webm', content: video };
-                this.videos.set(key, { state: 'done', video: run.recording });
+                // Kept past the answer, which lets go of what was drawn of the
+                // run before it ('answeredRun'): this is of the run answered.
+                // It was let go of, and drawn again (review G3).
+                this.watchedVideo = {
+                    key,
+                    video: {
+                        state: 'done',
+                        video: run.recording,
+                        ...(watch.skipped ? { preview: previewText(watch.skipped, watch.frames) } : {}),
+                    },
+                };
             }
             this.onDemand.add(key);
         } else {
@@ -845,9 +863,14 @@ export class SimulationView extends RunsPane<RunState> {
         for (const key of [...this.drawn.keys()].filter((drawn) => drawn.startsWith(`${run}\u0000`))) {
             this.drawn.delete(key);
         }
-        // And played in 3D again, and as a video, of this run.
+        // And played in 3D again, and as a video, of this run - but for the
+        // video just watched, which is of it.
         this.models.delete(run);
         this.videos.delete(run);
+        if (this.watchedVideo?.key === run) {
+            this.videos.set(run, this.watchedVideo.video);
+        }
+        this.watchedVideo = undefined;
     }
 
     /** The run on screen drawn from the view panel's viewpoint, once it has run (see 'drawFrom'). */
@@ -958,6 +981,9 @@ export class SimulationView extends RunsPane<RunState> {
             }
             if (typeof event.video_size === 'number') {
                 watch.size = Math.min(watch.size, event.video_size);
+            }
+            if (typeof event.skipped === 'number' && event.skipped > 0) {
+                watch.skipped = event.skipped;
             }
         }
         if (this.watching?.key === key) {
@@ -1114,6 +1140,9 @@ export class SimulationView extends RunsPane<RunState> {
                     body.appendChild(el('p', 'error', video.error));
                     body.appendChild(this.pictures(scenario.name, run, views));
                 } else {
+                    if (video.preview !== undefined) {
+                        body.appendChild(el('p', 'simulation-note simulation-preview', video.preview));
+                    }
                     player = this.callbacks.player(video.video, run.images ?? {});
                     body.appendChild(player.element);
                 }
@@ -1389,15 +1418,29 @@ export function prettyJson(value: unknown): string {
 /** What the page says of a run being watched: how far it has got, or that it is starting. */
 function watchText(watch: Watch): string {
     if (watch.ended) {
+        const preview = watch.skipped ? ` ${previewText(watch.skipped, watch.frames)}` : '';
         return watch.error
-            ? `The run stopped: ${watch.error}. The video plays what ran.`
-            : `The run is over: ${watch.frames} frames. Judging it…`;
+            ? `The run stopped: ${watch.error}. The video plays what ran.${preview}`
+            : `The run is over: ${watch.frames} frames. Judging it…${preview}`;
     }
     if (!watch.started || watch.time === undefined) {
         return RUNNING;
     }
     const of = watch.length !== undefined ? ` of ${seconds(watch.length)}` : '';
     return `Running: ${seconds(watch.time)}${of}, frame ${watch.frames}. The video plays what has been drawn so far.`;
+}
+
+/**
+ * What a watch that passed frames over says of its video (review G3 of the D
+ * re-check): a preview, which "Save to ..." does not save - it draws the whole
+ * video, once.
+ */
+export function previewText(skipped: number, frames: number): string {
+    const of = frames > 0 ? ` of ${frames}` : '';
+    return (
+        `Preview: drawing fell behind the run, so ${skipped}${of} frames were passed over, the picture before ` +
+        'them held. "Save to ..." draws the whole video.'
+    );
 }
 
 /** What a picture being drawn says in its place. */

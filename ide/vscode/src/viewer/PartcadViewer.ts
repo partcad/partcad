@@ -228,7 +228,7 @@ interface FetchTabRequest extends RenderRequest {
      * On the Simulation tab, with 'scenario': a picture of its run drawn rather
      * than the run - the file type and the moment ('SIMULATION_DRAW').
      */
-    draw?: { format: string; at?: string; live?: boolean; closeOnCancel?: boolean };
+    draw?: { format: string; at?: string; live?: boolean; closeOnCancel?: boolean; keepUp?: boolean };
     /** On the Simulation tab, for a run: false for its verdict alone ('qual.simulate' 'pictures'). */
     pictures?: false;
 }

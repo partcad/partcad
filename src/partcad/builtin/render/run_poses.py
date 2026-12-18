@@ -40,6 +40,13 @@ The frames are read from a directory ('Poses') holding the feed's manifest and
 its frames under their numbers, as a spool does - written there by PartCAD out of
 the cache, or, beside a run still going, as each frame lands - and 'END' once the
 run is over, saying how it ended.
+
+**A watch keeps up with the run** (review G3 of the D re-check). Drawn live for
+a client that shows the run as it happens ('keep_up'), the drawing that falls
+more than that many seconds of the run behind the newest frame landed goes to
+that frame: the frames in between are 'HELD' - the picture before them shown
+for as long as they would have been, so that the video lasts as long as the run
+- and counted ('Poses.skipped'). Such a video is a preview, and says so.
 """
 
 import json
@@ -69,6 +76,16 @@ IDLE_SECONDS = 600.0
 
 # How often a directory of frames is looked at while it is live.
 POLL_SECONDS = 0.05
+
+
+class _Held:
+    """A frame passed over to keep up with the run: the picture before it is shown in its place."""
+
+    def __repr__(self):
+        return "HELD"
+
+
+HELD = _Held()
 
 # What the engine added that is drawn otherwise, and need not be said: a light
 # (PartCAD lights the scene as its 3D view does), and a height field (made of a
@@ -131,6 +148,8 @@ class Poses:
         self.warnings = warnings if warnings is not None else []
         self._manifest = None
         self.error = None
+        # The frames passed over to keep up with the run ('frames' with 'keep_up').
+        self.skipped = 0
 
     def _read(self, name, limit):
         path = os.path.join(self.directory, name)
@@ -183,16 +202,58 @@ class Poses:
             self.warnings.append("frame %d of the feed is not one, and is passed over: %s" % (index, e))
             return {}
 
-    def frames(self, first=0, last=None):
+    def _there(self, index):
+        _appearance, feed, _kinematics = _wrappers()
+        return os.path.isfile(os.path.join(self.directory, feed.frame_name(index)))
+
+    def _newest(self, start, last):
+        """The number of the newest frame landed, from 'start' on (and before 'last'), or None where 'start' has not.
+
+        Frames land in the order of their numbers, each whole under its own
+        ('partcad.feeds.Spool'): found by doubling the step and then halving it,
+        a few looks however many frames have landed.
+        """
+        if (last is not None and start >= last) or not self._there(start):
+            return None
+        low, step = start, 1
+        while (last is None or low + step < last) and self._there(low + step):
+            low += step
+            step *= 2
+        high = low + step if last is None else min(low + step, last)
+        # 'low' is there, 'high' is not (or is past the end): the newest is between.
+        while high - low > 1:
+            middle = (low + high) // 2
+            if self._there(middle):
+                low = middle
+            else:
+                high = middle
+        return low
+
+    def frames(self, first=0, last=None, keep_up=None, rate=None):
         """The frames from 'first' to before 'last' (to the end where None), in order, each a frame as the feed has it.
 
         Where the run is not live, it stops at the first frame that is not
         there. Where it is, it waits for each - and stops once the run is over
         and the frame did not come, or once nothing has come for 'idle' seconds.
+
+        Live, with 'keep_up' seconds and the feed's 'rate', a frame asked for
+        while the run has gone more than that far past it is not drawn: every
+        frame up to the newest landed is 'HELD', and the newest is next
+        (counted in 'skipped'). The first frame is always drawn.
         """
+        lead = None
+        if self.live and keep_up and rate:
+            lead = max(1, int(math.ceil(float(keep_up) * float(rate))))
         index = first
         quiet_since = time.monotonic()
         while last is None or index < last:
+            if lead is not None and index > first:
+                newest = self._newest(index + lead, last)
+                if newest is not None:
+                    for _ in range(index, newest):
+                        self.skipped += 1
+                        yield HELD
+                    index = newest
             found = self.frame(index)
             if found is None:
                 if not self.live:

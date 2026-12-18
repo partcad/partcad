@@ -256,6 +256,42 @@ suite('"Save to ...": the file types', () => {
         assert.strictEqual(chosenFormat('design', '   ', ENTRIES), undefined);
     });
 
+    test("a run's video is saved as the tab plays it, and a moment only with a picture (review G3)", () => {
+        const shown = { viewport_origin: [0, -1, 0], viewport_up: [0, 0, 1], at: '2.5' };
+        const webm = saveRequest(
+            { ...RUN, shown },
+            { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' },
+        );
+        // In the codec the tab played it in, so that one watched is read back; and as a stretch of the run.
+        assert.strictEqual(webm.params.codec, 'vp8');
+        assert.ok(!('at' in webm.params));
+        assert.deepStrictEqual(webm.params.viewport_origin, [0, -1, 0]);
+        const glb = saveRequest(
+            { ...RUN, shown },
+            { type: 'glb', verb: 'render', label: 'glTF', extension: 'glb', kind: 'model' },
+        );
+        assert.ok(!('at' in glb.params) && !('codec' in glb.params));
+        const png = saveRequest(
+            { ...RUN, shown },
+            { type: 'png', verb: 'render', label: 'PNG', extension: 'png', kind: 'picture' },
+        );
+        assert.strictEqual(png.params.at, '2.5');
+        assert.ok(!('codec' in png.params));
+        // An export, or a type typed in, takes neither: what the list did not say is the daemon's.
+        assert.ok(
+            !('codec' in saveRequest(RUN, { type: 'webm', verb: 'export', label: 'WebM', extension: 'webm' }).params),
+        );
+        assert.strictEqual(saveRequest({ ...RUN, shown }, chosenFormat('simulation', 'mcap', [])!).params.at, '2.5');
+        // An analysis's video keeps its type's own codec.
+        assert.ok(
+            !(
+                'codec' in
+                saveRequest(FEA, { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' })
+                    .params
+            ),
+        );
+    });
+
     test('a type typed in as either verb is asked so that the daemon decides it', () => {
         const typed = chosenFormat('design', '//own/impl:svg', ENTRIES)!;
         const design = saveRequest({ ...BRACKET, shown: { viewport_origin: [1, 0, 0] } }, typed);

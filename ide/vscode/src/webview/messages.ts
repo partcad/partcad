@@ -986,6 +986,12 @@ export interface FetchTabMessage {
          */
         closeOnCancel?: boolean;
         /**
+         * With 'live': a watch, which shows the run as it happens - drawn to keep
+         * up with it, going to the newest frame where it falls behind, and then a
+         * preview that says so ('keep_up', review G3 of the D re-check).
+         */
+        keepUp?: boolean;
+        /**
          * On an analysis tab: what of its run to draw - the field, the step or
          * mode, the range ('auto', 'allowable' or '<low>:<high>') and the
          * deformation - as 'pc cae render' takes them. Answered as
@@ -1025,6 +1031,8 @@ export type FeedEvent =
           name?: string;
           // eslint-disable-next-line @typescript-eslint/naming-convention
           video_size?: number;
+          /** How many frames a watch passed over to keep up with the run: a preview where any (review G3). */
+          skipped?: number;
       };
 
 /** What a drawing of a run answers ('qual.sim.render'): the files drawn, by run, and the runs that drew none. */

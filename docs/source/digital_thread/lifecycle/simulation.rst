@@ -186,7 +186,14 @@ its player piece by piece as each lands. Once it is over the
 verdict is asked for alone and is there at once, and the video is the one just
 watched, written again as a file that says how long it is, so that its player
 shows its length and moves to any moment of it; the two pictures are drawn when **Pictures** is chosen, each saying it
-is being drawn until it is. So is the first run of an editor session, whose
+is being drawn until it is. A watch shows the run as it happens: where drawing
+falls more than a second behind the run, it goes to the newest frame that has
+landed, holding the picture before it, so that the video still lasts as long as
+the run. Such a video is a **preview**, and says so: in the page, above its player, and in
+its title. A watch that passed over no frame is the run's video: it is the file
+**Save to ...** writes for a WebM -- in VP8, with the credit line, at the type's
+own size -- and saving it after watching it reads it back rather than drawing it
+again. A preview is drawn whole when it is saved, once. So is the first run of an editor session, whose
 plugin PartCAD has not loaded yet: it is asked for as a watch, and drawn as it
 lands or, for a plugin that records its run, as it was recorded. Leaving a
 simulation that is being watched for another takes nothing back of it; a watch

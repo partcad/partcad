@@ -81,6 +81,11 @@ SEND_MAX_BYTES = 8 << 20
 # encoder's end ('partcad_utils.feed').
 CLOSE_SECONDS = pc_feed.CLOSE_SECONDS
 
+# How far a watch's video may fall behind the run, in seconds of it, before it
+# goes to the newest frame landed (review G3 of the D re-check): a watch shows
+# the run as it happens ('render_run.KEEP_UP_KEY').
+KEEP_UP_SECONDS = 1.0
+
 
 class Fuser(pc_feeds.Listener):
     """Where a run's frames are put for whatever draws them, as they land: a spool written here and read by the renderer.
@@ -428,6 +433,7 @@ async def render_async(
     on_video: typing.Optional[typing.Callable[[int, bytes], None]] = None,
     after_run: typing.Optional[typing.Callable[[object], dict]] = None,
     closing: float = CLOSE_SECONDS,
+    keep_up: bool = False,
 ):
     """Make (or read back) one simulation's run and draw it with 'impl' into 'path': '(run result, render result)'.
 
@@ -446,6 +452,14 @@ async def render_async(
     client that was watching it grow and stopped watching is waiting for nothing
     of it (review D2 - the Digital Thread drew 26 seconds more of a run nobody
     was looking at any more, with the next request waiting behind it).
+
+    'keep_up' is said by a client that watches: a video drawn live goes to the
+    newest frame where it falls more than 'KEEP_UP_SECONDS' behind the run,
+    and is then a preview (its result's 'skipped'). One that passed over no
+    frame of a run that ended well is the run's video, and is stored as the
+    answer to the same request asked again without 'live' ('_kept_as_drawn'):
+    the drawing afterwards it would have been is not made again (review G3 of
+    the D re-check).
     """
     scene = pc_simulation.scene_of(ctx, shape, kind, declaration)
     wrapped = await scene.get_wrapped(ctx)
@@ -463,6 +477,8 @@ async def render_async(
             # The run is being made: its video is drawn beside it, from the
             # frames as they land, into the file asked for.
             asked = dict(request, poses_live=True, feed_rate=pc_simulation.FEED_RATE, poses_closing=closing or 0)
+            if keep_up:
+                asked["poses_keep_up"] = KEEP_UP_SECONDS
             if remote is not None:
                 # Sent the spool as it stands, which is then written no more
                 # here: what lands after is sent into the sandbox.
@@ -508,7 +524,9 @@ async def render_async(
     try:
         result, fuser, spool = await make(False)
         if "task" in holder:
-            return result, await _finish_live(holder)
+            drawn = await _finish_live(holder)
+            await _kept_as_drawn(ctx, impl, request, path, result, fuser, after_run, drawn)
+            return result, drawn
         if result.error is not None and not fuser.count:
             return result, None
         # No frame landed: the run was read back from the cache, frames and all.
@@ -523,7 +541,9 @@ async def render_async(
             )
             result, fuser, spool = await make(True)
             if "task" in holder:
-                return result, await _finish_live(holder)
+                drawn = await _finish_live(holder)
+                await _kept_as_drawn(ctx, impl, request, path, result, fuser, after_run, drawn)
+                return result, drawn
             if result.error is not None and not fuser.count:
                 return result, None
             drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run)
@@ -604,6 +624,23 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
             return _MISSED
         fuser.put_frames([(frame["index"], frame) for frame in frames])
     fuser.put_manifest(summary.get("manifest"))
+    return await record_render.render_async(
+        ctx,
+        scene,
+        impl,
+        {"poses": fuser.spool.path},
+        _afterwards(request, result, fuser, after_run),
+        path,
+        wrapped=wrapped,
+        keyed={"run": result.artifact_key},
+        # The run's key stands for its frames: they are read back from it.
+        unkeyed=("poses",),
+    )
+
+
+def _afterwards(request, result, fuser, after_run=None) -> dict:
+    """What a run that is over is drawn with: 'request', what 'after_run' adds, its two states and its feed's summary."""
+    summary = (result.result or {}).get("feed") or {}
     found = (result.result or {}) if result.error is None else {}
     asked = dict(request)
     if after_run is not None:
@@ -615,16 +652,44 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
     if cut is not None:
         # Wherever the run's length is said, that its bound cut it is said too.
         asked["feed_cut"] = cut
-    return await record_render.render_async(
-        ctx,
-        scene,
-        impl,
-        {"poses": fuser.spool.path},
-        asked,
-        path,
-        wrapped=wrapped,
-        keyed={"run": result.artifact_key},
-    )
+    return asked
+
+
+async def _kept_as_drawn(ctx, impl, request, path, result, fuser, after_run, drawn) -> None:
+    """Store a video drawn live as the answer to its request without 'live', where it is the run's video.
+
+    That is where it passed over none of its frames ('skipped'), of a run that
+    ended well and that its bound did not cut: it then holds every frame, as the
+    video drawn afterwards would (framed on where the bodies start, with room,
+    rather than on everything they moved through). The first 'pc qual sim render
+    -t webm' after a watch - "Save to ..." - drew all of it again (55.3 s on four
+    cores); now it is read back. A preview is not stored: the whole video is
+    drawn when it is asked for, once (review G3 of the D re-check).
+    """
+    video = (drawn or {}).get("video") or {} if isinstance(drawn, dict) else {}
+    if result.error is not None or not isinstance(drawn, dict) or not drawn.get("success"):
+        return
+    if video.get("skipped") or drawn.get("run_error"):
+        return
+    summary = (result.result or {}).get("feed") or {}
+    if pc_feeds.cut_of(summary) is not None or not getattr(result, "artifact_key", None):
+        return
+    try:
+        stored = await record_render.store_async(
+            ctx,
+            impl,
+            {"poses": fuser.spool.path},
+            _afterwards(request, result, fuser, after_run),
+            path,
+            drawn,
+            keyed={"run": result.artifact_key},
+            unkeyed=("poses",),
+        )
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The video drawn live could not be stored: %s" % e)
+        return
+    if stored:
+        pc_logging.debug("The video drawn live is the run's: stored as its answer")
 
 
 def say_cut(where, result) -> None:
@@ -711,6 +776,16 @@ async def _finish_live(holder):
         await _hand_on_the_rest(holder)
 
 
+def _skipped(task) -> int:
+    """How many frames the renderer's task passed over to keep up with the run, where it ended with a video; else 0."""
+    if task is None or not task.done() or task.cancelled() or task.exception() is not None:
+        return 0
+    drawn = task.result()
+    video = drawn.get("video") if isinstance(drawn, dict) else None
+    skipped = video.get("skipped") if isinstance(video, dict) else None
+    return skipped if isinstance(skipped, int) and not isinstance(skipped, bool) and skipped > 0 else 0
+
+
 async def _hand_on_the_rest(holder) -> None:
     """Once the renderer is over: what the video grew by to its end and what was rewritten in it, then the end - told last.
 
@@ -730,4 +805,9 @@ async def _hand_on_the_rest(holder) -> None:
             pc_logging.debug("The video could not be handed on to its end: %s" % e)
     fuser = holder.get("fuser")
     if fuser is not None:
-        fuser.tell_end(**({"video_size": size} if size is not None else {}))
+        said = {"video_size": size} if size is not None else {}
+        skipped = _skipped(holder.get("task"))
+        if skipped:
+            # A preview: how many of its frames the watch passed over to keep up.
+            said["skipped"] = skipped
+        fuser.tell_end(**said)

@@ -1704,6 +1704,23 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
         assert.ok(!('codec' in caeDrawRequest({ ...result, draw: { format: 'glb' } })));
     });
 
+    test("a watch keeps up with the run, and the run's video is the file Save writes (review G3)", () => {
+        const run = { pkg: '//pkg', name: 'unstable', scenario: 'falls' };
+        const watch = simulateDrawRequest({
+            ...run,
+            draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true },
+        });
+        assert.strictEqual(watch.keep_up, true);
+        // With the credit line, as "Save to ..." asks it: one request, one cache entry.
+        assert.ok(!('credit' in watch));
+        assert.ok(!('credit' in simulateDrawRequest({ ...run, draw: { format: 'webm' } })));
+        // Only a watch keeps up; a picture shown is no file and has no credit line.
+        assert.ok(!('keep_up' in simulateDrawRequest({ ...run, draw: { format: 'webm', keepUp: true } })));
+        assert.ok(!('keep_up' in simulateDrawRequest({ ...run, draw: { format: 'webm', live: true } })));
+        assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'png', at: 'after' } }).credit, false);
+        assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'glb' } }).credit, false);
+    });
+
     test('a watch says it is to be stopped at once if taken back, and nothing else does (review D2)', () => {
         const watch = simulateDrawRequest({
             pkg: '//pkg',

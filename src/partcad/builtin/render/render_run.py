@@ -39,7 +39,11 @@ which the run's record holds, so they never wait on a frame; 'at' a time is the
 frame shown then; a video is every frame from 'from' to 'to', drawn and encoded.
 With 'poses_live' the frames are still landing: the video is encoded as each one
 does, into the file asked for, which grows as the run goes - and a run that
-fails or is stopped halfway leaves the video of what ran.
+fails or is stopped halfway leaves the video of what ran. With 'poses_keep_up'
+besides - a watch, which shows the run as it happens - the drawing that falls
+that many seconds behind the run goes to the newest frame, holding the picture
+before it over the frames passed over: the video is then a preview, and says so
+in its answer ('skipped') and in its title.
 """
 
 import math
@@ -570,6 +574,9 @@ def _seconds(request, key, default):
 POSES_KEY = "poses"
 STATES_KEY = "states"
 LIVE_KEY = "poses_live"
+# How far, in seconds of the run, a video drawn live for a watch may fall behind
+# the newest frame landed before it goes to that frame ('run_poses.Poses.frames').
+KEEP_UP_KEY = "poses_keep_up"
 # How many frames the run has and at what rate, where it is over: what the feed's
 # summary says ('partcad.feeds.Run.summary').
 FRAMES_KEY = "feed_frames"
@@ -742,7 +749,7 @@ def _drawn_video(path, request):
         rate = float(request.get(RATE_KEY) or DEFAULT_RECORDING_FPS)
         first = max(0, int(math.floor(start * rate + _EDGE)))
         last = None if end is None else int(math.ceil(_seconds(request, "to", 0.0) * rate - _EDGE))
-        source = poses.frames(first, last)
+        source = poses.frames(first, last, keep_up=_keep_up(request), rate=rate)
         opening = next(source, None)
         if opening is None:
             raise OptionError("the run handed over no frame %s" % ("from %g s" % start if start else "at all"))
@@ -792,13 +799,15 @@ def _drawn_video(path, request):
     )
     try:
         _before, written = pipeline.run(_drawn_frames(run, frames, painters, credit))
+        skipped = poses.skipped if live else 0
         if not live:
             os.replace(target, path)
         elif container in video_encode.MATROSKA_CONTAINERS:
             # Written as a stream, it says no length; whole now, it is written
             # again as a file that does, with its index (review D12) - and the
-            # pieces that changed reach whoever grew a copy of it.
-            video_encode.matroska_finish(path)
+            # pieces that changed reach whoever grew a copy of it. A preview
+            # says so in its title, which a player shows.
+            video_encode.matroska_finish(path, title=preview_title(skipped, written) if skipped else None)
     finally:
         if not live and os.path.exists(target):
             os.remove(target)
@@ -813,6 +822,10 @@ def _drawn_video(path, request):
         "encoder": pipeline.backend,
         "drawn": True,
     }
+    if live:
+        # How many of its frames a watch passed over to keep up with the run: a
+        # preview where any, which is no answer to the request without 'live'.
+        result["video"]["skipped"] = skipped
     if live and poses.ended() and poses.error:
         # The video plays what ran; whoever asked is told how the run ended.
         result["run_error"] = poses.error
@@ -820,12 +833,34 @@ def _drawn_video(path, request):
     left_out = wrapper_common.credit_left_out(width, height) if wrapper_common.credit_wanted(request) else None
     if left_out:
         notes.append(left_out)
+    if skipped:
+        notes.append(
+            "a preview: %d of its %d frames were passed over to keep up with the run, the picture before them held; "
+            "the whole video is drawn when it is asked for" % (skipped, written)
+        )
     if notes:
         result["notes"] = notes
     warnings = request.get(_WARNINGS)
     if warnings:
         result["warnings"] = list(dict.fromkeys(warnings))
     return result
+
+
+def preview_title(skipped, frames):
+    """The title a preview is written with: how many of its frames were passed over to keep up with the run."""
+    return "PartCAD preview: %d of %d frames passed over to keep up with the run" % (skipped, frames)
+
+
+def _keep_up(request):
+    """'poses_keep_up' as seconds of the run, or None where a video drawn live is not to keep up with it."""
+    value = request.get(KEEP_UP_KEY)
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        seconds = float(value)
+    except (TypeError, ValueError):
+        return None
+    return seconds if math.isfinite(seconds) and seconds > 0 else None
 
 
 def _stretch(request, poses):
@@ -890,7 +925,12 @@ def _drawn_frames(run, frames, painters, credit):
     for painter in painters:
         pool.put(painter)
 
+    import run_poses
+
     def draw(frame):
+        if frame is run_poses.HELD:
+            # Passed over to keep up with the run: the picture before it, in its place.
+            return frame
         painter = pool.get()
         try:
             image = run.draw(frame["bodies"], painter)
@@ -898,9 +938,12 @@ def _drawn_frames(run, frames, painters, credit):
             pool.put(painter)
         return credit(image) if credit is not None else image
 
+    last = None
     if len(painters) == 1:
         for frame in frames:
-            yield draw(frame)
+            image = draw(frame)
+            last = last if image is run_poses.HELD else image
+            yield last
         return
     window = 2 * len(painters)
     source = iter(frames)
@@ -915,4 +958,5 @@ def _drawn_frames(run, frames, painters, credit):
             following = next(source, None)
             if following is not None:
                 pending.append(executor.submit(draw, following))
-            yield image
+            last = last if image is run_poses.HELD else image
+            yield last

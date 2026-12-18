@@ -132,11 +132,19 @@ export function simulateDrawRequest(a: any): Record<string, unknown> {
         // what the tab stopped watching nobody is waiting to play.
         // eslint-disable-next-line @typescript-eslint/naming-convention
         close_on_cancel: a.draw?.live === true && a.draw?.closeOnCancel === false ? false : undefined,
+        // And that it shows the run as it happens: drawn to keep up with it,
+        // going to the newest frame where it falls behind - a preview, then,
+        // which says so (review G3 of the D re-check).
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        keep_up: a.draw?.live === true && a.draw?.keepUp === true ? true : undefined,
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_origin: a.viewportOrigin,
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_up: a.viewportUp,
-        credit: false,
+        // A picture shown is no file handed out, and carries no credit line;
+        // the run's video is the file "Save to ..." writes, and carries it, so
+        // that saving it after watching it draws nothing again (review G3).
+        credit: playedCodec(a.draw?.format) === undefined ? false : undefined,
         codec: playedCodec(a.draw?.format),
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
@@ -145,9 +153,10 @@ export function simulateDrawRequest(a: any): Record<string, unknown> {
 /**
  * The codec a video the Digital Thread plays is asked in (review E1 of the N
  * re-check): VP8 for a WebM, which VS Code's webview plays - its player plays
- * VP8 and H.264 and not VP9, which a WebM is written in by default. A file the
- * user saves is asked through 'Save to ...', which asks no codec, and keeps its
- * type's own.
+ * VP8 and H.264 and not VP9, which a WebM is written in by default. A run's
+ * video saved from the Simulation tab is asked in it too: what the tab plays is
+ * what is saved, and one request is one cache entry (review G3 of the D
+ * re-check). Anything else saved keeps its type's own.
  */
 export const PLAYED_CODECS: Record<string, string> = { webm: 'vp8' };
 

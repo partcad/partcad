@@ -7403,7 +7403,7 @@ class _NoSuchRender(JsonRpcError):
 _RECORD_RENDER_ONLY = frozenset(
     {"view", "viewport_origin", "viewport_up", "turn", "section", "style", "background", "size", "quality"}
     | {"reproducible", "credit", "legend", "field", "range", "deformation", "step", "fps", "duration", "speed"}
-    | {"preset", "from", "to", "codec", "live", "close_on_cancel", "either"}
+    | {"preset", "from", "to", "codec", "live", "close_on_cancel", "keep_up", "either"}
 )
 
 
@@ -8330,6 +8330,7 @@ def _draw_fed_run(
     exports,
     failed,
     closes=True,
+    keep_up=False,
 ):
     """One run of a plugin that writes its poses, drawn by PartCAD ('partcad.run_render'): its answer added to 'exports'.
 
@@ -8339,7 +8340,10 @@ def _draw_fed_run(
     notification stream ('partcad_utils.feed'). A run that fails halfway leaves
     the video of what ran: it is answered, and the run is named under 'failed'.
     Cancelled, the video of what ran is closed for whoever cancelled it, unless
-    'closes' is false: then it is stopped at once ('close_on_cancel').
+    'closes' is false: then it is stopped at once ('close_on_cancel'). With
+    'keep_up' (a watch) a video drawn live keeps up with the run, passing over
+    frames where it falls behind: such a preview says how many in its answer
+    ('skipped').
     """
     import asyncio
     import base64
@@ -8391,6 +8395,7 @@ def _draw_fed_run(
                     on_video=on_video if live else None,
                     after_run=lambda result: {"sheet": run_legend(pc, result, label)},
                     closing=run_render.CLOSE_SECONDS if closes else 0,
+                    keep_up=keep_up and live,
                 )
             )
         except Exception as e:  # pylint: disable=broad-except
@@ -8408,7 +8413,12 @@ def _draw_fed_run(
                 % (where, result.error, " (%.3g s)" % seconds if isinstance(seconds, (int, float)) else "")
             )
             failed.append(where)
-        exports.append(_render_answer(pc, stem, out, budget, where))
+        answer = _render_answer(pc, stem, out, budget, where)
+        skipped = ((drawn or {}).get("video") or {}).get("skipped")
+        if isinstance(skipped, int) and not isinstance(skipped, bool) and skipped > 0:
+            # A preview: the frames a watch passed over to keep up with the run.
+            answer["skipped"] = skipped
+        exports.append(answer)
         pc.logging.info("%s: %s" % (where, name))
     finally:
         pc.records.remove_staging(directory)
@@ -8441,6 +8451,13 @@ def qual_sim_render(session, params):
     as they land; such a request cancelled closes the video of what ran, which
     is answered - unless ``close_on_cancel`` is false, when it is stopped at
     once: the Digital Thread's watch, which nobody waits on once it is stopped.
+    With ``keep_up`` too - the watch again, which shows the run as it happens -
+    the video goes to the newest frame wherever its drawing falls more than a
+    second behind the run, and is then a preview: its answer says how many
+    frames were passed over (``skipped``), as does the feed's end, and its title.
+    A video drawn live that passed over none is stored as the answer to the
+    same request without ``live``, so that saving it after watching it draws
+    nothing again (review G3 of the D re-check).
 
     Answered as 'cae.render' is - and, with ``either``, a type no render of the
     run declares as 'qual.sim.export' answers it. A render judges nothing:
@@ -8501,6 +8518,10 @@ def qual_sim_render(session, params):
             if params.get("close_on_cancel") is not None
             else True
         )
+        # Said by a client that watches the run as it happens: a video drawn
+        # live goes to the newest frame where it falls behind, and is then a
+        # preview (review G3 of the D re-check).
+        keep_up = pc.output.as_flag(params["keep_up"], "keep_up") if params.get("keep_up") is not None else False
     except ValueError as e:
         raise JsonRpcError(INVALID_PARAMS, str(e)) from e
 
@@ -8675,6 +8696,7 @@ def qual_sim_render(session, params):
                         exports,
                         failed,
                         closes=closes,
+                        keep_up=keep_up,
                     )
                     continue
                 extra = {"impl_params": impl_params} if impl_params else {}

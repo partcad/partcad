@@ -618,7 +618,28 @@ reason `timeouts` and `staging` are there.
   holds at any moment, a client killed halfway included, plays with PartCAD's own decoder to within a second of what
   was drawn (V2; review of the re-check, W4: the header written first said 0.3 s, and GStreamer played that long).
   PartCAD reads a Matroska or WebM file's length from its clusters where its header says none or less
-  (`video_encode.matroska_length`). **Where the renderer is sent its files** - the
+  (`video_encode.matroska_length`). **A watch keeps up with the run** (review G3 of the D re-check): on four cores
+  a 10 s run's frames landed by 10.7 s and its live video finished at 55-57 s, and the file the watch grew was not
+  what the cache held, so "Save to ..." after it drew everything again (55.3 s). Now a request that says `keep_up`
+  (the Digital Thread's watch, with `live`) is drawn so that where the drawing falls more than
+  `run_render.KEEP_UP_SECONDS` (one second of the run) behind the newest frame landed, it goes to that frame:
+  `run_poses.Poses.frames` yields `HELD` for the frames passed over, which the encoder is handed as the picture
+  before them, so the video still lasts as long as the run. Such a video is a preview, and says so: its answer and
+  its `feed_end` carry `skipped`, its title says how many of how many frames (`matroska_finish(title=)`), and the
+  tab says it above the player. **A video drawn live that passed over no frame is the run's video**, of a run that
+  ended well and that its bound did not cut: it is stored as the answer to the same request without `live`
+  (`run_render._kept_as_drawn`, `record_render.store_async`) - the CLI's as much as the watch's, since `pc` never
+  asks to keep up - which is why a run drawn from its poses is now keyed by the run's key alone, its spool's
+  frames no longer digested (`unkeyed`): they are what that key stands for, and a live spool and the one read back
+  afterwards are never the same files. That moved every cached drawing of a run once. It is framed on where the
+  bodies start, with room, as a live video is, where one drawn afterwards is framed on everything they moved
+  through: either is the run's video. The tab asks the watch as "Save to ..." asks a WebM from it - VP8, which it
+  plays (review E1); the credit line, which a saved file carries; no size and no rate, so the type's own HD at the
+  feed's 25 - so one watched whole is the saved file. What that costs: PartCAD's software painter draws the run's
+  scene (a block over a floor, `tests/partcad/unit/test_run_poses.py`) at 6.8 frames a second at 1280x720 on four
+  cores, 10.3 at 960x540 and 17.7 at 640x360, so no size keeps up with 25 frames a second there and a watch on such a
+  machine is a preview; a smaller size would make the preview smoother and every save a second drawing. The whole
+  video is drawn when it is asked for, once. **Where the renderer is sent its files** - the
   `docker` sandbox in `upload` mode, the `remote` sandbox - it is sent the spool as it stands when it starts, and
   is live all the same (built after stage 5): `container_service` (protocol 7) answers `deliver` (files written
   whole, by plain name, into a directory the running command was sent) and `tail` (a file it writes, from an

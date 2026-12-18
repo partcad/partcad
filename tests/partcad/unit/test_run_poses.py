@@ -232,6 +232,74 @@ def test_live_frames_are_waited_for_until_the_run_is_over(tmp_path):
     assert poses.ended() and poses.error == "diverged"
 
 
+def test_a_watch_more_than_its_lead_behind_goes_to_the_newest_frame_holding_the_ones_between(tmp_path):
+    """Review G3 of the D re-check: a watch shows the run as it happens, and never draws its way through a backlog.
+
+    The first frame is drawn whatever; then, with a second of the run (25 frames)
+    landed past the frame asked for, every frame up to the newest is HELD and
+    the newest is next.
+    """
+    import run_poses
+
+    _write_frames(tmp_path, 100)
+    poses = run_poses.Poses(str(tmp_path), live=True)
+    taken = list(poses.frames(keep_up=1.0, rate=25.0))
+    assert taken[0]["index"] == 0
+    assert all(frame is run_poses.HELD for frame in taken[1:99]) and taken[99]["index"] == 99
+    assert len(taken) == 100 and poses.skipped == 98
+
+
+def test_a_watch_within_its_lead_draws_every_frame(tmp_path):
+    import run_poses
+
+    _write_frames(tmp_path, 26)
+    poses = run_poses.Poses(str(tmp_path), live=True)
+    assert [frame["index"] for frame in poses.frames(keep_up=1.0, rate=25.0)] == list(range(26))
+    assert poses.skipped == 0
+    # Not live, or not keeping up: every frame, however far behind.
+    _write_frames(tmp_path, 100)
+    for poses in (run_poses.Poses(str(tmp_path)), run_poses.Poses(str(tmp_path), live=True)):
+        frames = list(poses.frames(**({} if not poses.live else {"keep_up": None, "rate": 25.0})))
+        assert [frame["index"] for frame in frames] == list(range(100)) and poses.skipped == 0
+
+
+@pytest.mark.parametrize("landed", [1, 2, 3, 26, 27, 64, 65, 1000])
+def test_the_newest_frame_landed_is_found_in_a_few_looks(tmp_path, landed):
+    import run_poses
+
+    _write_frames(tmp_path, landed, end=False)
+    poses = run_poses.Poses(str(tmp_path), live=True)
+    looked = []
+    there = poses._there
+    poses._there = lambda index: looked.append(index) or there(index)
+    assert poses._newest(0, None) == landed - 1
+    assert len(looked) <= 2 * max(1, landed).bit_length() + 2
+    # Never past 'last'.
+    assert poses._newest(0, landed // 2 + 1) == landed // 2
+    assert poses._newest(landed, None) is None
+
+
+def test_a_watch_held_frames_are_the_picture_before_them():
+    """What 'render_run' draws for a HELD frame: the picture before it, again - the video lasts as long as the run."""
+    import render_run
+    import run_poses
+
+    class Run:
+        def __init__(self):
+            self.drawn = []
+
+        def draw(self, bodies, painter):
+            self.drawn.append(bodies)
+            return "picture of %s" % bodies
+
+    for painters in ([object()], [object(), object(), object()]):
+        run = Run()
+        frames = [{"bodies": 0}, run_poses.HELD, run_poses.HELD, {"bodies": 3}, run_poses.HELD]
+        images = list(render_run._drawn_frames(run, iter(frames), painters, None))
+        assert images == ["picture of 0", "picture of 0", "picture of 0", "picture of 3", "picture of 3"]
+        assert run.drawn == [0, 3]
+
+
 def test_a_live_run_that_says_nothing_more_is_closed_with_what_came(tmp_path):
     import run_poses
 

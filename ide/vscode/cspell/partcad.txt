@@ -59,6 +59,7 @@ climb
 cm
 cmf
 cnc
+codec
 collide
 collision
 color
@@ -296,6 +297,7 @@ mimic
 min
 minutes
 mjcf
+mjpeg
 mm
 model
 modulus
@@ -303,6 +305,7 @@ mold
 moment
 motion
 move
+mpeg
 mu
 multi
 multiplier
@@ -477,6 +480,7 @@ tar
 target
 temperature
 text
+theora
 thermal
 thickness
 thread
@@ -527,6 +531,7 @@ visuals
 volume
 vox
 voxels
+vp
 wall
 walls
 weight
@@ -535,6 +540,7 @@ width
 windows
 wires
 with
+wmv
 wrapper
 xor
 yd

@@ -457,22 +457,8 @@ def render_key(ctx, impl, script: str, inputs: dict, request: dict, keyed=None):
     return cache_artifacts.question_hash("render of a record", digest.hexdigest(), question, [script])
 
 
-async def render_async(
-    ctx, shape, impl, inputs: dict, request: dict, path: str, wrapped=None, keyed=None, cache=True
-) -> dict:
-    """Write one render of a record to 'path': 'impl' run on 'inputs' (by request key) with 'request'; its result.
-
-    Read back from the cache where the same render was made of the same files,
-    and stored there when it is made - unless 'cache' says not: a video drawn
-    live, beside a run whose frames are still landing, is neither. 'wrapped' is
-    the geometry a run drawn from its poses is drawn in - the scene's, handed
-    to the script as a design's picture is handed its object - and 'keyed' what
-    stands for it in the key ('render_key'). Raises with what the implementation
-    said when it writes nothing.
-    """
-    from . import cache_artifacts
-
-    script = await output.materialize_script(ctx, impl)
+def _full_request(impl, inputs: dict, request: dict) -> dict:
+    """What 'impl' is run with: its type's parameters, 'request' over them, and where each of 'inputs' is."""
     full = dict(impl.parameters)
     if request.get("size") is not None:
         # The command line's size is the picture's: the type's own 'width' and
@@ -486,6 +472,28 @@ async def render_async(
         if value:
             full[key] = os.path.abspath(value)
     full[output.INPUT_FILES_KEY] = [key for key in INPUT_KEYS if full.get(key)]
+    return full
+
+
+async def render_async(
+    ctx, shape, impl, inputs: dict, request: dict, path: str, wrapped=None, keyed=None, cache=True, unkeyed=()
+) -> dict:
+    """Write one render of a record to 'path': 'impl' run on 'inputs' (by request key) with 'request'; its result.
+
+    Read back from the cache where the same render was made of the same files,
+    and stored there when it is made - unless 'cache' says not: a video drawn
+    live, beside a run whose frames are still landing, is neither (it is stored
+    once it is over, if it is the run's: 'store_async'). 'wrapped' is
+    the geometry a run drawn from its poses is drawn in - the scene's, handed
+    to the script as a design's picture is handed its object - and 'keyed' what
+    stands for it in the key ('render_key'), and for the inputs named in
+    'unkeyed': a run's frames, which its key stands for. Raises with what the
+    implementation said when it writes nothing.
+    """
+    from . import cache_artifacts
+
+    script = await output.materialize_script(ctx, impl)
+    full = _full_request(impl, inputs, request)
     store = getattr(ctx, "cache_artifacts", None) if cache else None
     # The directory the render is written into - one the caller named, the
     # user's own among them - held from before anything is put into it until
@@ -495,7 +503,12 @@ async def render_async(
         key = None
         if store is not None:
             key = render_key(
-                ctx, impl, script, inputs, {k: v for k, v in full.items() if k != output.INPUT_FILES_KEY}, keyed
+                ctx,
+                impl,
+                script,
+                {k: v for k, v in inputs.items() if k not in unkeyed},
+                {k: v for k, v in full.items() if k != output.INPUT_FILES_KEY},
+                keyed,
             )
             found = await cache_artifacts.restore_async(store, key, files={"render": path})
             if found is not None and records.is_written_file(path):
@@ -530,6 +543,34 @@ async def render_async(
         if store is not None and key is not None:
             await cache_artifacts.store_async(store, key, result, files={"render": path})
         return result
+
+
+async def store_async(ctx, impl, inputs: dict, request: dict, path: str, result: dict, keyed=None, unkeyed=()) -> bool:
+    """Store the render at 'path' as 'render_async' would have, made with these: whether it was.
+
+    For a render made otherwise than by 'render_async' that is the answer all
+    the same - a video drawn live, beside a run, that passed over none of its
+    frames is the run's video, which drawing it again afterwards makes once more
+    (review G3 of the D re-check) - so that the same request is read back.
+    """
+    from . import cache_artifacts
+
+    store = getattr(ctx, "cache_artifacts", None)
+    if store is None or not records.is_written_file(path):
+        return False
+    script = await output.materialize_script(ctx, impl)
+    full = _full_request(impl, inputs, request)
+    key = render_key(
+        ctx,
+        impl,
+        script,
+        {k: v for k, v in inputs.items() if k not in unkeyed},
+        {k: v for k, v in full.items() if k != output.INPUT_FILES_KEY},
+        keyed,
+    )
+    if key is None:
+        return False
+    return bool(await cache_artifacts.store_async(store, key, result, files={"render": path}))
 
 
 async def _drawn_watched(shape, ctx, impl, script, full, path):

@@ -681,6 +681,9 @@ suite('Digital Thread Simulation tab', () => {
             onWatch: (scenario) => asked.push(`watch ${scenario}`),
             onDraw: (scenario, _plugin, viewpoint, at) => asked.push(`draw ${scenario} ${viewpoint ?? 'own'} ${at}`),
             onReads: () => undefined,
+            // As the tab has it: a run's video is asked for where none is held -
+            // and none is asked for here, the watch's being held (review G3).
+            onVideo: (scenario) => asked.push(`video ${scenario}`),
             player: (recording) => {
                 played.push(recording);
                 return { element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined };
@@ -715,6 +718,63 @@ suite('Digital Thread Simulation tab', () => {
         });
         assert.doesNotMatch(root.text(), /Drawing it…/);
         assert.strictEqual(asked.length, 4);
+    });
+
+    test('a watch that fell behind the run says it is a preview, while it is told and on the video played after (review G3)', () => {
+        const root = new FakeElement('div');
+        const asked: string[] = [];
+        const played: SimulationImage[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: (scenario, _plugin, verdictOnly) => asked.push(`${verdictOnly ? 'verdict' : 'run'} ${scenario}`),
+            onWatch: (scenario) => asked.push(`watch ${scenario}`),
+            onDraw: () => undefined,
+            onReads: () => undefined,
+            onVideo: () => undefined,
+            player: (recording) => {
+                played.push(recording);
+                return { element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined };
+            },
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMgrown') });
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 250, error: null, video_size: 9, skipped: 180 });
+        const line = root.find('simulation-watch-line')[0].textContent;
+        assert.match(line, /^The run is over: 250 frames\. Judging it…/);
+        assert.match(line, /Preview: drawing fell behind the run, so 180 of 250 frames were passed over/);
+        view.watched('falls', undefined, undefined, bytes('WEBMwhole'));
+        view.showRun('falls', verdictAlone('falls', true));
+        // Played, the preview says so above it - and that saving it draws the whole video.
+        assert.strictEqual(new TextDecoder().decode(played[played.length - 1].content), 'WEBMwhole');
+        const notes = root.find('simulation-preview');
+        assert.strictEqual(notes.length, 1);
+        assert.match(
+            notes[0].textContent ?? '',
+            /180 of 250 frames were passed over.*"Save to \.\.\." draws the whole video/,
+        );
+        assert.deepStrictEqual(asked, ['watch falls', 'verdict falls']);
+    });
+
+    test('a watch that kept up says nothing of a preview (review G3)', () => {
+        const root = new FakeElement('div');
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onWatch: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
+            onVideo: () => undefined,
+            player: () => ({ element: new FakeElement('div') as unknown as HTMLElement, dispose: () => undefined }),
+        });
+        view.setScenarios(LIST);
+        view.start();
+        view.setReads('falls', undefined, new TypeReads(WATCHABLE));
+        view.feed({ kind: 'feed_video', simulation: 'falls', offset: 0, data: bytes('WEBMgrown') });
+        view.feed({ kind: 'feed_end', simulation: 'falls', frames: 250, error: null, video_size: 9 });
+        assert.doesNotMatch(root.find('simulation-watch-line')[0].textContent ?? '', /Preview/);
+        view.watched('falls', undefined, undefined, bytes('WEBMwhole'));
+        view.showRun('falls', verdictAlone('falls', true));
+        assert.strictEqual(root.find('simulation-preview').length, 0);
     });
 
     test('the first run of a session, whose plugin is not loaded yet, is watched, and its types asked again after (review D3)', () => {

@@ -484,6 +484,104 @@ def test_a_run_watched_in_the_codec_the_editor_plays_grows_in_it_and_closes_sayi
     assert video_encode.discover(str(played))["duration"] == pytest.approx(1.0, abs=0.1)
 
 
+@pytest.fixture
+def drawn(monkeypatch):
+    """The videos drawn, one entry each, by the file type's format: what was read back from the cache is not here."""
+    from partcad.shape import Shape
+
+    made = []
+    original = Shape._run_implementation_async
+
+    async def counting(self, ctx, impl, script, request, final_filepath):
+        if str(request.get("output_format") or "").lower() == "video":
+            made.append(impl.format_name)
+        return await original(self, ctx, impl, script, request, final_filepath)
+
+    monkeypatch.setattr(Shape, "_run_implementation_async", counting)
+    return made
+
+
+def _content(answer):
+    return answer["exports"][0]["files"][0]["content"]
+
+
+def test_a_watch_that_kept_up_is_the_run_s_video_and_saving_it_draws_nothing_again(fed, client, drawn):
+    """Review G3 of the D re-check: the file a completed watch grew was not what the cache held, so the first
+    'qual.sim.render -t webm' after it - "Save to ..." - drew everything again (55.3 s on four cores). A watch that
+    passed over no frame IS the run's video: stored as the answer to the same request without 'live', and read back."""
+    from partcad_utils import feed
+
+    session, runs = fed
+    watched = _render(session, format="webm", size="160x120", codec="vp8", live=True, keep_up=True)
+    assert watched["failed"] == [] and "skipped" not in watched["exports"][0]
+    (end,) = [event for event in _feed(client) if event["kind"] == feed.END_EVENT]
+    assert "skipped" not in end and end["frames"] == 26
+    assert drawn == ["webm"]
+    saved = _render(session, format="webm", size="160x120", codec="vp8")
+    # Neither run again nor drawn again: the watched file, byte for byte.
+    assert drawn == ["webm"] and _runs(runs) == 1
+    assert _content(saved) == _content(watched)
+
+
+def test_a_video_pc_drew_as_the_run_went_is_its_answer_the_next_time_too(fed, client, drawn):
+    """The same for 'pc qual sim render -t webm', which grows its file as the run goes and never passes a frame over:
+    the next ask of the same video - its run read back - is the file, not a second drawing of it."""
+    session, runs = fed
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["falls"]["params"] = {"steps": 100}
+    first = _render(session, format="webm", size="160x120", live=True)
+    assert first["failed"] == [] and "skipped" not in first["exports"][0]
+    again = _render(session, format="webm", size="160x120")
+    assert drawn == ["webm"] and _runs(runs) == 1 and _content(again) == _content(first)
+    # Another look is another question, drawn once.
+    _render(session, format="webm", size="120x90")
+    assert drawn == ["webm", "webm"]
+
+
+def test_a_watch_that_fell_behind_is_a_preview_that_says_so_and_is_not_kept(fed, client, drawn, tmp_path, caplog):
+    """Review G3: a watch shows the run as it happens. Its 101 frames land at once, before the renderer has drawn the
+    first: it goes to the newest, holding the picture before it, so that the video lasts as long as the run. The
+    answer, the feed's end and the file's title say it is a preview; it is not stored, and the whole video is drawn
+    when it is asked for - once."""
+    from partcad_utils import feed
+
+    session, runs = fed
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["falls"]["params"] = {"steps": 100}
+    with caplog.at_level(logging.INFO):
+        watched = _render(session, format="webm", size="160x120", codec="vp8", live=True, keep_up=True)
+    skipped = watched["exports"][0].get("skipped")
+    assert isinstance(skipped, int) and 0 < skipped < 101
+    (end,) = [event for event in _feed(client) if event["kind"] == feed.END_EVENT]
+    assert end["skipped"] == skipped and end["frames"] == 101
+    preview = tmp_path / "preview.webm"
+    preview.write_bytes(_content(watched))
+    head = _content(watched)[: _content(watched).index(b"\x1f\x43\xb6\x75")]
+    assert b"\x7b\xa9" in head and ("PartCAD preview: %d of 101 frames" % skipped).encode() in head
+    # As long as the run: the frames passed over are the picture before them, held.
+    assert video_encode.discover(str(preview))["duration"] == pytest.approx(101 / 25.0, abs=0.1)
+    said = [r.getMessage() for r in caplog.records if "a preview" in r.getMessage()]
+    assert said and ("%d of its 101 frames" % skipped) in said[0], said
+    whole = _render(session, format="webm", size="160x120", codec="vp8")
+    assert drawn == ["webm", "webm"] and _runs(runs) == 1 and "skipped" not in whole["exports"][0]
+    assert b"PartCAD preview" not in _content(whole)
+    # Drawn once: asked again, it is read back.
+    _render(session, format="webm", size="160x120", codec="vp8")
+    assert drawn == ["webm", "webm"]
+
+
+def test_keep_up_is_a_flag_and_only_a_watch_keeps_up(fed, client, drawn):
+    """'keep_up' without 'live' draws the run afterwards, whole: there is nothing landing to keep up with."""
+    session, _runs_file = fed
+    with pytest.raises(JsonRpcError) as refused:
+        _render(session, format="webm", live=True, keep_up="sometimes")
+    assert "keep_up" in refused.value.message
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["falls"]["params"] = {"steps": 100}
+    answer = _render(session, format="webm", size="160x120", keep_up=True)
+    assert answer["failed"] == [] and "skipped" not in answer["exports"][0]
+
+
 def test_a_feed_event_is_never_a_log_record(fed, client):
     """Thousands a run: every handler of the logger - an error tracker's among them - would see each."""
 

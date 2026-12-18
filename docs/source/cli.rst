@@ -925,7 +925,9 @@ Object commands
   alike: there the frames are sent in as they land and the video is read out as it grows. While it grows a WebM or
   Matroska file says no length -- it is written as a stream, so that what has arrived plays -- and once it is closed
   it is written again as a file that says how long it is and where each moment is, and the pieces that changed are
-  sent again, so the file written here is that one. Stopped with Ctrl-C, ``pc`` stops the run and says that the
+  sent again, so the file written here is that one. Drawn so, it is the run's video, and is kept: the next
+  ``pc qual sim render`` of the same video -- the same type, size, viewpoint and codec -- reads it back rather than
+  drawing it again. Stopped with Ctrl-C, ``pc`` stops the run and says that the
   video of what ran is being closed, and waits for it, writing what arrives, so that the file left here says how long
   it is and plays what ran; a second Ctrl-C leaves at once, with the file as it is, and tells the daemon to stop
   closing it -- as a ``pc`` that is killed tells it by having gone. A

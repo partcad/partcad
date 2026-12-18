@@ -603,7 +603,10 @@ what its page shows stay with each tab. Three things about Simulation are load-b
   run's types). The same draw gives the time slider's frame, and with `-t glb` the run played in 3D
   (`simulation3d.ts`, handed in as `player3d` for the reason `videoPlayer.ts` is). A run is asked for only once
   what its types read is known: one whose types list a glb and a webm is **watched** (`qual.sim.render -t webm`
-  with `live`), and its feed events - `log` notifications of the kinds `feed_*` - go from `extension.ts` to
+  with `live` and `keep_up`: drawn to keep up with the run, going to the newest frame where it falls a second
+  behind, and then a preview its `feed_end` says `skipped` of; review G3 of the D re-check). The run's video is asked
+  as "Save to ..." asks a WebM from the tab - VP8, with the credit line, no size - so that one watched whole is the
+  saved file, read back from the cache; a picture shown is asked with `credit: false`. Its feed events - `log` notifications of the kinds `feed_*` - go from `extension.ts` to
   `PartcadViewer.feedEvent` to the panel (`payloads.feedForPanel`: no poses, the video's pieces as bytes), not to
   the activity model; when the watch is over the run is asked for its verdict, which the cache answers.
 

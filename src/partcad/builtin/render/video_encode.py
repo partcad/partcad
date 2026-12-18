@@ -749,6 +749,8 @@ _SEEK_HEAD, _SEEK, _SEEK_ID, _SEEK_POSITION = 0x114D9B74, 0x4DBB, 0x53AB, 0x53AC
 _CUES, _CUE_POINT, _CUE_TIME, _CUE_TRACK_POSITIONS = 0x1C53BB6B, 0xBB, 0xB3, 0xB7
 _CUE_TRACK, _CUE_CLUSTER_POSITION = 0xF7, 0xF1
 _DURATION, _VOID, _CRC32, _POSITION, _PREV_SIZE = 0x4489, 0xEC, 0xBF, 0xA7, 0xAB
+# The segment's title, which a player shows: what a preview is written with ('matroska_finish').
+_TITLE = 0x7BA9
 _REFERENCE_BLOCK = 0xFB
 _DROPPED_IN_CLUSTER = (_VOID, _CRC32, _POSITION, _PREV_SIZE)
 # The segment's own elements copied as they are, after its information and
@@ -774,7 +776,7 @@ def _ebml_element(ident, body):
     return _ebml_id(ident) + _ebml_size(len(body)) + body
 
 
-def matroska_finish(path) -> bool:
+def matroska_finish(path, title=None) -> bool:
     """Write the Matroska or WebM file at 'path', written live, again as one that says how long it plays; whether it did.
 
     A file written as a stream ('streamable=true', FFmpeg's '-live 1') says no
@@ -789,7 +791,9 @@ def matroska_finish(path) -> bool:
 
     Read in pieces, a cluster at a time - no more held than one cluster - and
     bounded as 'matroska_length' is. A file that is no Matroska file, or says
-    what it does not do live, is left as it is: False.
+    what it does not do live, is left as it is: False. 'title', where given, is
+    its title in place of any it had: what a preview says it is (review G3 of
+    the D re-check).
     """
     try:
         with open(path, "rb") as f:
@@ -804,7 +808,7 @@ def matroska_finish(path) -> bool:
             fd, partial = tempfile.mkstemp(prefix=".%s." % os.path.basename(path), suffix=".partial", dir=directory)
             try:
                 with os.fdopen(fd, "wb") as out:
-                    _finish_write(f, data, plan, length, out)
+                    _finish_write(f, data, plan, length, out, title=title)
                 os.replace(partial, path)
             except BaseException:
                 if os.path.exists(partial):
@@ -967,8 +971,8 @@ def _key_block(data, start, size, simple):
     return track, int.from_bytes(head[:2], "big", signed=True)
 
 
-def _finish_write(f, data, plan, length, out):
-    """'matroska_finish''s file, written to 'out' from 'f' as 'plan' says."""
+def _finish_write(f, data, plan, length, out, title=None):
+    """'matroska_finish''s file, written to 'out' from 'f' as 'plan' says - with 'title' as its title, where given."""
     import struct
 
     def copy(start, stop):
@@ -992,10 +996,12 @@ def _finish_write(f, data, plan, length, out):
         ident, id_length = _vint(data, at, True)
         size, width = _vint(data, at + id_length, False)
         end = at + id_length + width + size
-        if ident not in (_DURATION, _CRC32, _VOID):
+        if ident not in (_DURATION, _CRC32, _VOID) and not (title is not None and ident == _TITLE):
             info += read(at, end)
         at = end
     duration = length * 1e9 / plan["scale"]
+    if title is not None:
+        info += _ebml_element(_TITLE, str(title).encode("utf-8"))
     info = _ebml_element(_INFO, info + _ebml_id(_DURATION) + _ebml_size(8) + struct.pack(">d", duration))
     tracks = read(*plan["tracks"])
     kept = [read(*span) for span in plan["kept"]]

@@ -36,7 +36,7 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { activity } from './activity';
-import { renderInlineRequest, SAVE_METHODS, SAVE_REQUEST_COMMAND } from './backend';
+import { playedCodec, renderInlineRequest, SAVE_METHODS, SAVE_REQUEST_COMMAND } from './backend';
 import { isCancellation } from './cancellation';
 import { bytesOf } from './framing';
 import * as names from './exportedNames';
@@ -108,6 +108,8 @@ export interface FormatChoice {
     verb: string;
     label: string;
     extension?: string;
+    /** What sort of file it is, where the list said: a picture, a video, ... ('FormatEntry.kind'). */
+    kind?: string;
 }
 
 /** A file the daemon made, by the name it is written under, and its bytes. */
@@ -207,7 +209,13 @@ export function chosenFormat(_subject: Subject, typed: string, entries: FormatEn
     }
     const entry = named(text, entries);
     if (entry !== undefined) {
-        return { type: entry.type, verb: entry.verb, label: labelOf(entry), extension: entry.extension };
+        return {
+            type: entry.type,
+            verb: entry.verb,
+            label: labelOf(entry),
+            extension: entry.extension,
+            ...(entry.kind !== undefined ? { kind: entry.kind } : {}),
+        };
     }
     return { type: text, verb: 'either', label: text };
 }
@@ -361,6 +369,13 @@ export function saveRequest(
         };
     }
     if (target.subject === 'simulation') {
+        // A run's video is the one the tab plays, in its codec: saved after it
+        // was watched, it is read back rather than drawn again (review G3 of the
+        // D re-check). And a moment is a picture's: a video or a 3D video is the
+        // stretch of the run, which the time slider's place is no part of.
+        const codec = render ? playedCodec(choice.extension) : undefined;
+        const moment = choice.kind === undefined || choice.kind === 'picture';
+        const { at, ...stretch } = shown;
         return {
             method: render ? 'qual.sim.render' : 'qual.sim.export',
             params: {
@@ -375,7 +390,8 @@ export function saveRequest(
                 plugin: target.plugin,
                 format: choice.type,
                 ...(either ? { either: true } : {}),
-                ...shown,
+                ...(moment ? shown : stretch),
+                ...(codec !== undefined ? { codec } : {}),
             },
         };
     }
@@ -814,6 +830,7 @@ export const editorUi: SaveUi = {
                     verb: entry.verb,
                     label: labelOf(entry),
                     extension: entry.extension,
+                    kind: entry.kind,
                 },
             });
             const items = () => {

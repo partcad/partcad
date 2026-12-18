@@ -176,6 +176,29 @@ def test_a_video_written_live_is_written_again_once_closed_as_one_that_says_how_
 
 
 @pytest.mark.parametrize("backend", ["gstreamer", "ffmpeg"])
+def test_a_preview_is_finished_with_its_title_and_plays_as_it_did(tmp_path, monkeypatch, backend):
+    """Review G3 of the D re-check: a watch that passed frames over says so in the file, where a player shows it."""
+    _encoder(monkeypatch, backend)
+    out = tmp_path / "live.webm"
+    video_encode.pipeline(str(out), "webm", 160, 120, 25, live=True, video_codec="vp8").run(
+        _frame(k) for k in range(50)
+    )
+    monkeypatch.delenv(video_encode.ENCODER_VAR)
+    frames_before = [bytes(f) for f in video_encode.decode_frames(str(out), 160, 120, 25)]
+    title = "PartCAD preview: 7 of 50 frames passed over to keep up with the run"
+    assert video_encode.matroska_finish(str(out), title=title) is True
+    whole = out.read_bytes()
+    head = whole[: whole.index(CLUSTER)]
+    assert DURATION in head and b"\x7b\xa9" in head and title.encode() in head
+    assert "preview" in video_encode.discover(str(out))["text"]
+    assert [bytes(f) for f in video_encode.decode_frames(str(out), 160, 120, 25)] == frames_before
+    # Finished again with another title, it has that one only.
+    assert video_encode.matroska_finish(str(out), title="another") is True
+    again = out.read_bytes()
+    assert b"another" in again and title.encode() not in again
+
+
+@pytest.mark.parametrize("backend", ["gstreamer", "ffmpeg"])
 def test_a_video_cut_off_while_it_was_written_live_is_finished_as_far_as_it_goes(tmp_path, monkeypatch, backend):
     """What a client killed half way holds is finished as what it is: as long as its whole clusters, and no longer."""
     _encoder(monkeypatch, backend)

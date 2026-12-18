@@ -173,6 +173,10 @@ export function feedForPanel(event: unknown): Fields | undefined {
                 name: event.name,
                 // eslint-disable-next-line @typescript-eslint/naming-convention
                 video_size: event.video_size,
+                // A preview: the frames a watch passed over to keep up with the run (review G3).
+                ...(typeof event.skipped === 'number' && Number.isInteger(event.skipped) && event.skipped > 0
+                    ? { skipped: event.skipped }
+                    : {}),
             };
     }
 }

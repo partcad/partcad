@@ -3640,8 +3640,9 @@ function watchSimulation(scenario: string, plugin: string | undefined): void {
         scenario,
         plugin,
         // Stopped at once if the tab takes it back: nobody is left to play the
-        // video of what ran (review D2).
-        draw: { format: 'webm', live: true, closeOnCancel: false },
+        // video of what ran (review D2). Shown as it happens: where drawing
+        // falls behind the run it goes to the newest frame (review G3).
+        draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true },
     });
 }
 

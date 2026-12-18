@@ -181,5 +181,14 @@ suite('The Blob URLs a pane shows its pictures through', () => {
             feedForPanel({ kind: 'feed_end', simulation: 'falls', frames: 250, video_size: 12, name: 'x.webm' }),
             { kind: 'feed_end', simulation: 'falls', frames: 250, error: null, name: 'x.webm', video_size: 12 },
         );
+        // A preview says how many frames its watch passed over (review G3); nothing else is a count of them.
+        assert.strictEqual(
+            feedForPanel({ kind: 'feed_end', simulation: 'falls', frames: 250, skipped: 40 })?.skipped,
+            40,
+        );
+        for (const skipped of [0, -1, 2.5, '40', null]) {
+            const end = feedForPanel({ kind: 'feed_end', simulation: 'falls', frames: 250, skipped });
+            assert.ok(end !== undefined && !('skipped' in end), String(skipped));
+        }
     });
 });
