@@ -67,7 +67,9 @@ import {
     placeCamera,
     poleOf,
     readViewpoint,
+    toStage,
 } from './cameraView';
+import { MARK_COLORS, Mark, Point, conditionMarks, cssColor, findingMarks, pinColor } from './caeMarks';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LOOK_CHANGED } from './look';
@@ -190,6 +192,14 @@ class MeshView {
     private frameOf: SceneFrame = { size: 0.001, yUp: true, offset: [0, 0, 0] };
     /** Told whenever the camera moves: the view panel. */
     public onViewChange: (() => void) | undefined;
+    /** What is drawn on the result besides its colours ('caeMarks.ts'), as it was last asked for. */
+    private marksWanted: Mark[] = [];
+    /** Those marks, in the scene - not on the stage: a condition is not clipped away with the part it is on. */
+    private marks: THREE.Group | undefined;
+    /** Whether they are drawn, as the box beside the model says. */
+    private marksOn = true;
+    /** The pin drawn larger, while its finding is pointed at in the list. */
+    private pointedAt: number | undefined;
 
     constructor(private readonly host: HTMLElement) {
         host.classList.add('cae-canvas');
@@ -318,6 +328,7 @@ class MeshView {
             this.scene.add(this.boxes);
         }
         this.frame(object);
+        this.drawMarks();
         this.resize();
         const wanted = this.clipWanted;
         const unclip = this.unclipWithCut;
@@ -419,6 +430,59 @@ class MeshView {
             this.stage.remove(this.cut);
             dispose(this.cut);
             this.cut = undefined;
+        }
+    }
+
+    /**
+     * Draw these marks on the result - its conditions, its pinned findings -
+     * in place of those drawn, once there is a result to size them by.
+     */
+    public setMarks(marks: Mark[]): void {
+        this.marksWanted = marks;
+        this.drawMarks();
+    }
+
+    /** Draw the marks, or leave them off: the box beside the model. */
+    public showMarks(on: boolean): void {
+        this.marksOn = on;
+        if (this.marks !== undefined) {
+            this.marks.visible = on;
+            this.dirty = true;
+        }
+    }
+
+    /** Draw the pin of finding 'number' larger - or, undefined, none - while it is pointed at in the list. */
+    public pointAt(number: number | undefined): void {
+        this.pointedAt = number;
+        this.marks?.traverse((node) => {
+            if (typeof node.userData.pin === 'number') {
+                node.scale.setScalar(node.userData.pin === number ? 1.8 : 1);
+            }
+        });
+        this.dirty = true;
+    }
+
+    private drawMarks(): void {
+        this.dropMarks();
+        if (this.model === undefined || this.surface === undefined || this.marksWanted.length === 0) {
+            return;
+        }
+        // Sized by the result they are on, whatever units it came in: what
+        // 'frame' measured it as.
+        this.marks = markObjects(this.marksWanted, this.frameOf, this.sphere.radius || 1);
+        this.marks.visible = this.marksOn;
+        this.scene.add(this.marks);
+        if (this.pointedAt !== undefined) {
+            this.pointAt(this.pointedAt);
+        }
+        this.dirty = true;
+    }
+
+    private dropMarks(): void {
+        if (this.marks !== undefined) {
+            this.scene.remove(this.marks);
+            dispose(this.marks);
+            this.marks = undefined;
         }
     }
 
@@ -664,6 +728,7 @@ class MeshView {
             dispose(this.model);
             this.model = undefined;
         }
+        this.dropMarks();
     }
 
     /**
@@ -710,6 +775,102 @@ class MeshView {
         this.surface.setSize(width, height);
         this.dirty = true;
     }
+}
+
+/**
+ * The marks as three draws them, on the stage's frame and sized by 'radius',
+ * the sphere about the result in the stage's units.
+ *
+ * Flat colours, as the result is drawn - nothing here is lit - and of meshes
+ * alone, which every backend draws, the painter's included: a fixture a cube,
+ * a load an arrow whose tip is where it lands, pointing the way it pulls, a
+ * temperature, a heat, a cooling and an outlet a ball where it is, and a pin a
+ * ball on a stalk leaning up from where its finding is. Drawn over the model,
+ * so that a condition on its far side is still found, and never clipped.
+ */
+function markObjects(marks: Mark[], frame: SceneFrame, radius: number): THREE.Group {
+    const group = new THREE.Group();
+    group.name = 'marks';
+    const size = radius * 0.1;
+    const origin = new THREE.Vector3(...toStage([0, 0, 0], frame));
+    const along = (direction: Point): THREE.Vector3 =>
+        new THREE.Vector3(...toStage(direction, frame)).sub(origin).normalize();
+    // A pin leans off the vertical, so that it does not stand in a load's arrow,
+    // which comes down from above to where it lands.
+    const up = along([0.45, 0.45, 1]);
+    const material = (color: number) => new THREE.MeshBasicMaterial({ color });
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    // A shaft and a head pointing along 'direction', its tip at the origin of 'parent'.
+    const arrow = (parent: THREE.Object3D, direction: THREE.Vector3, length: number, color: number): void => {
+        const head = length * 0.3;
+        const shaft = new THREE.Mesh(
+            new THREE.CylinderGeometry(size * 0.25, size * 0.25, length - head, 12),
+            material(color),
+        );
+        shaft.position.y = -(head + (length - head) / 2);
+        // A cone points along +Y, its tip half its height above its middle.
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(size * 0.7, head, 16), material(color));
+        cone.position.y = -head / 2;
+        const turned = new THREE.Group();
+        turned.add(shaft, cone);
+        turned.quaternion.setFromUnitVectors(yAxis, direction);
+        parent.add(turned);
+    };
+    for (const mark of marks) {
+        const at = new THREE.Vector3(...toStage(mark.at, frame));
+        const node = new THREE.Group();
+        node.position.copy(at);
+        node.name = mark.label;
+        switch (mark.kind) {
+            case 'fix':
+                node.add(
+                    new THREE.Mesh(
+                        new THREE.BoxGeometry(size * 1.2, size * 1.2, size * 1.2),
+                        material(MARK_COLORS.fix),
+                    ),
+                );
+                break;
+            case 'load':
+                arrow(node, along(mark.direction ?? [0, 0, -1]), radius * 0.5, MARK_COLORS.load);
+                break;
+            case 'finding':
+            case 'peak': {
+                const color = mark.kind === 'peak' ? MARK_COLORS.peak : pinColor(mark.severity);
+                const height = radius * 0.3;
+                const stalk = new THREE.Mesh(
+                    new THREE.CylinderGeometry(size * 0.12, size * 0.12, height, 8),
+                    material(color),
+                );
+                stalk.position.copy(up.clone().multiplyScalar(height / 2));
+                stalk.quaternion.setFromUnitVectors(yAxis, up);
+                const ball = new THREE.Mesh(new THREE.SphereGeometry(size * 0.55, 16, 12), material(color));
+                ball.position.copy(up.clone().multiplyScalar(height));
+                node.add(stalk, ball);
+                if (mark.number !== undefined) {
+                    node.userData.pin = mark.number;
+                }
+                break;
+            }
+            default:
+                node.add(
+                    new THREE.Mesh(new THREE.SphereGeometry(size * 0.6, 16, 12), material(MARK_COLORS[mark.kind])),
+                );
+        }
+        group.add(node);
+    }
+    // Drawn after the result, and over it: a mark the result hides is still a
+    // mark the reader is looking for.
+    group.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (mesh.isMesh) {
+            mesh.renderOrder = 1;
+            const drawn = mesh.material as THREE.MeshBasicMaterial;
+            drawn.depthTest = false;
+            drawn.transparent = true;
+            drawn.opacity = 0.9;
+        }
+    });
+    return group;
 }
 
 /**
@@ -861,7 +1022,12 @@ function dispose(object: THREE.Object3D): void {
  */
 export class CaeResult implements CaeResultView {
     private readonly results = el('div', 'cae-results');
+    /** The model band: the model, and beside it what it is drawn with ('side'). */
     private readonly model = el('div', 'cae-model');
+    /** Where the model itself is drawn, or why it is not. */
+    private readonly stage = el('div', 'cae-stage');
+    /** The column beside the model: the conditions drawn on it, there only while there are any. */
+    private readonly side = el('div', 'cae-side');
     private readonly findings = el('div', 'cae-findings');
     private imageView: ImageView | undefined;
     private meshView: MeshView | undefined;
@@ -883,6 +1049,8 @@ export class CaeResult implements CaeResultView {
 
     constructor(host: HTMLElement) {
         host.appendChild(this.results);
+        this.model.appendChild(this.stage);
+        this.model.appendChild(this.side);
         host.appendChild(this.model);
         host.appendChild(this.findings);
         this.setBusy(working('Waiting for PartCAD…'));
@@ -893,7 +1061,7 @@ export class CaeResult implements CaeResultView {
         drawResults(this.results, []);
         this.showFindings([]);
         this.clearModel();
-        this.model.appendChild(waitingLine(text));
+        this.stage.appendChild(waitingLine(text));
     }
 
     /** A refusal, which for these tabs is usually the answer itself. */
@@ -901,21 +1069,24 @@ export class CaeResult implements CaeResultView {
         drawResults(this.results, []);
         this.showFindings([]);
         this.clearModel();
-        this.model.appendChild(el('p', 'error', message));
+        this.stage.appendChild(el('p', 'error', message));
     }
 
     public render(data: CaeData): void {
         // What it worked out, above the model it explains: the numbers as data,
         // whatever the implementation logged about them.
         drawResults(this.results, rowsOf(data));
-        this.showFindings(data.findings ?? []);
+        const findings = data.findings ?? [];
+        const conditions = conditionMarks(data.boundary);
+        const pins = findingMarks(findings, data.scale?.limits);
+        this.showFindings(findings, pins);
         const shown = this.clearModel();
 
         const extension = (data.extension || '').toLowerCase();
         if (!data.content) {
             // The analysis ran and the model did not come back: the daemon says
             // so in the log, and the findings above are the half that matters.
-            this.model.appendChild(
+            this.stage.appendChild(
                 placeholder(
                     data.filepath ? `The model was written to ${data.filepath}.` : 'The analysis returned no model.',
                 ),
@@ -926,7 +1097,7 @@ export class CaeResult implements CaeResultView {
         if (IMAGE_TYPES[extension] !== undefined) {
             // A fresh one each time: 'clearModel()' disposed of whatever the
             // previous run put here, listeners included.
-            this.imageView = new ImageView(this.model);
+            this.imageView = new ImageView(this.stage);
             // Called what the list calls its analysis: the FEA tab draws three.
             const label = isAnalysis(data.analysis) ? ANALYSIS_LABELS[data.analysis] : data.analysis;
             this.imageView.show(data.content, IMAGE_TYPES[extension], `${label} result for ${data.object}`);
@@ -934,10 +1105,15 @@ export class CaeResult implements CaeResultView {
         }
 
         if (MESH_TYPES.has(extension)) {
-            const view = new MeshView(this.model);
+            const view = new MeshView(this.stage);
             view.setPerspective(this.perspective);
             view.onViewChange = () => this.onViewChange?.();
             this.meshView = view;
+            // Where the conditions are and the findings are about, on the
+            // model they are of - a picture is the implementation's, and has
+            // none drawn on it here.
+            view.setMarks([...conditions, ...pins]);
+            this.showConditions(conditions, conditions.length + pins.length > 0);
             void view.show(data.content, extension).catch((error: unknown) => {
                 if (shown !== this.shown) {
                     // A later run already replaced this band. Reporting now
@@ -945,7 +1121,7 @@ export class CaeResult implements CaeResultView {
                     return;
                 }
                 this.clearModel();
-                this.model.appendChild(el('p', 'error', `Failed to display the model: ${error}`));
+                this.stage.appendChild(el('p', 'error', `Failed to display the model: ${error}`));
             });
             return;
         }
@@ -953,7 +1129,7 @@ export class CaeResult implements CaeResultView {
         // A format the panel cannot draw is not a failed analysis. The findings
         // are above it and the file is on disk; say where, and name what could
         // have been drawn so an implementation author knows what to write.
-        this.model.appendChild(
+        this.stage.appendChild(
             placeholder(
                 `PartCAD cannot draw a '.${extension || 'unknown'}' here. The model is at ${data.filepath || 'an unknown location'}.\n` +
                     `Drawable here: ${[...MESH_TYPES].join(', ')} in 3D, ${Object.keys(IMAGE_TYPES).join(', ')} as a picture.`,
@@ -1053,7 +1229,8 @@ export class CaeResult implements CaeResultView {
         this.imageView = undefined;
         this.meshView?.dispose();
         this.meshView = undefined;
-        empty(this.model);
+        empty(this.stage);
+        this.showConditions([], false);
         this.shown += 1;
         // After the band is emptied and before whatever replaces it is drawn,
         // which says so again.
@@ -1065,7 +1242,7 @@ export class CaeResult implements CaeResultView {
      * The findings band: the bottom fifth of the pane, and nothing at all when
      * there are none.
      */
-    private showFindings(findings: CaeFinding[]): void {
+    private showFindings(findings: CaeFinding[], pins: Mark[] = []): void {
         empty(this.findings);
         this.findings.hidden = findings.length === 0;
         if (findings.length === 0) {
@@ -1082,8 +1259,19 @@ export class CaeResult implements CaeResultView {
         this.findings.appendChild(heading);
 
         const list = el('ul', 'cae-findings-list');
-        for (const finding of findings) {
+        findings.forEach((finding, index) => {
             const item = el('li', 'cae-finding');
+            const pin = pins.find((mark) => mark.kind === 'finding' && mark.number === index + 1);
+            if (pin !== undefined) {
+                // Pinned on the model where it says it is: the pin is drawn
+                // larger while the finding is pointed at here.
+                const badge = el('span', 'cae-pin', String(pin.number));
+                badge.style.background = cssColor(pinColor(pin.severity));
+                badge.title = 'Pinned on the model where this finding is';
+                item.appendChild(badge);
+                item.addEventListener('mouseenter', () => this.meshView?.pointAt(pin.number));
+                item.addEventListener('mouseleave', () => this.meshView?.pointAt(undefined));
+            }
             const severity = String(finding.severity ?? 'warning').toLowerCase();
             item.appendChild(el('span', `cae-severity cae-severity-${severity.replace(/[^a-z]/g, '')}`, severity));
             item.appendChild(el('span', 'cae-finding-message', String(finding.message ?? '')));
@@ -1092,7 +1280,42 @@ export class CaeResult implements CaeResultView {
                 item.appendChild(el('span', 'cae-finding-where', String(where)));
             }
             list.appendChild(item);
-        }
+        });
         this.findings.appendChild(list);
+    }
+
+    /**
+     * The column beside the model: each condition drawn on it, in the colour
+     * it is drawn in, and a box to leave the marks off - there only while
+     * there are marks ('any').
+     */
+    private showConditions(conditions: Mark[], any: boolean): void {
+        empty(this.side);
+        this.side.hidden = !any;
+        if (!any) {
+            return;
+        }
+        const toggle = el('label', 'cae-marks-toggle');
+        const box = el('input');
+        box.type = 'checkbox';
+        box.checked = true;
+        box.addEventListener('change', () => this.meshView?.showMarks(box.checked));
+        toggle.appendChild(box);
+        toggle.appendChild(document.createTextNode(' Conditions and findings on the model'));
+        this.side.appendChild(toggle);
+        if (conditions.length === 0) {
+            return;
+        }
+        this.side.appendChild(el('div', 'cae-side-heading', 'Conditions'));
+        const list = el('ul', 'cae-conditions');
+        for (const condition of conditions) {
+            const item = el('li', 'cae-condition');
+            const swatch = el('span', `cae-swatch cae-swatch-${condition.kind}`);
+            swatch.style.background = cssColor(MARK_COLORS[condition.kind]);
+            item.appendChild(swatch);
+            item.appendChild(el('span', 'cae-condition-label', condition.label));
+            list.appendChild(item);
+        }
+        this.side.appendChild(list);
     }
 }

@@ -2374,13 +2374,86 @@ a {
 
 .cae-model {
     position: relative;
+    display: flex;
     flex: 1 1 auto;
+    flex-direction: row;
     width: 100%;
     /* What the results band and the findings band leave: the findings' basis is
        a fifth of the pane, a promise about the pane and not about whatever the
        findings happen to fill (see 'showFindings'). */
     min-height: 0;
     overflow: hidden;
+}
+
+/* The model itself, and beside it on the right what it is drawn with: the
+   conditions drawn on it - a column there only while there is something to say. */
+.cae-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+}
+
+.cae-side {
+    flex: 0 0 auto;
+    width: 16rem;
+    max-width: 40%;
+    overflow-y: auto;
+    padding: 0.5rem 0.75rem;
+    border-left: 1px solid var(--vscode-panel-border, transparent);
+    box-sizing: border-box;
+}
+
+.cae-side[hidden] {
+    display: none;
+}
+
+.cae-side-heading {
+    margin: 0.6em 0 0.3em 0;
+    color: var(--vscode-descriptionForeground);
+    font-weight: 600;
+}
+
+.cae-marks-toggle {
+    display: block;
+    color: var(--vscode-descriptionForeground);
+}
+
+.cae-conditions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cae-condition {
+    display: flex;
+    gap: 0.5em;
+    align-items: baseline;
+    padding: 0.1em 0;
+}
+
+.cae-swatch {
+    flex: 0 0 auto;
+    width: 0.75em;
+    height: 0.75em;
+    border-radius: 2px;
+}
+
+.cae-condition-label {
+    overflow-wrap: anywhere;
+}
+
+/* A finding pinned on the model: its number, in the pin's colour. */
+.cae-pin {
+    flex: 0 0 auto;
+    min-width: 1.4em;
+    padding: 0 0.25em;
+    border-radius: 0.7em;
+    color: #000;
+    font-size: 0.8em;
+    font-weight: 600;
+    text-align: center;
 }
 
 /* What the run worked out: 'Key: value unit', a row per number, wrapped into as

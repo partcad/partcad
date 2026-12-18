@@ -466,3 +466,32 @@ def test_a_run_s_animated_gltf_plays_in_the_simulation_tab_s_3d_view(browser):
     assert answer["first"].endswith("of 2 s"), answer
     assert answer["played"] != answer["first"], "the run did not play: %s" % answer
     assert answer["sought"] == "1 s of 2 s", answer
+
+
+def test_an_analysis_draws_its_conditions_and_pins_its_findings_on_the_result(browser):
+    """The Analysis tab's result ('cae.ts', 'caeMarks.ts'), in a real browser with the real three: the cantilever's
+    fixture is drawn in the fixture's blue, its 100 N load in the load's red and its pinned warning in amber - and a
+    result with no conditions and no findings has none of the three. The conditions are listed beside the model, and
+    the warning in the findings band carries its pin's number."""
+    marked = _evaluate(browser, "analysisMarks(true)")
+    plain = _evaluate(browser, "analysisMarks(false)")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture:
+        # Where whoever runs this by hand looks at what was drawn.
+        import base64
+
+        for name, answer in (("marked", marked), ("plain", plain)):
+            if answer.get("picture"):
+                with open(os.path.join(picture, "analysis-%s.png" % name), "wb") as f:
+                    f.write(base64.b64decode(answer["picture"].split(",", 1)[1]))
+    summary = {key: value for key, value in marked.items() if key != "picture"}
+    print("analysisMarks: %s" % json.dumps(summary))
+    assert marked["error"] is None, summary
+    assert marked["fix"] > 20 and marked["load"] > 20 and marked["pin"] > 20, summary
+    assert plain["error"] is None, plain.get("error")
+    assert plain["fix"] == 0 and plain["load"] == 0 and plain["pin"] == 0, {
+        key: value for key, value in plain.items() if key != "picture"
+    }
+    assert "beam-root: fixed" in marked["side"] and "beam-tip: 100 N" in marked["side"], summary
+    assert marked["sideHidden"] is False and plain["sideHidden"] is True, summary
+    assert marked["pinBadge"] == "1", summary

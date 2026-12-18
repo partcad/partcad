@@ -1629,6 +1629,54 @@ export interface CaeData {
     /** Why 'content' is the whole result: a section that could not be cut, or a model that cannot be. */
     // eslint-disable-next-line @typescript-eslint/naming-convention
     section_error?: string | null;
+    /**
+     * Where each boundary condition landed: a record per port a role of the
+     * scenario matched, its 'location' a point and an axis in the part's frame
+     * (millimetres), the role under its own key ('fix', 'load', 'force',
+     * 'temperature', ...). What the tab draws the conditions where; absent from
+     * an older daemon.
+     */
+    boundary?: CaeBoundary[];
+    /**
+     * What the colour bar of the model PartCAD drew from the run's result says
+     * ('cae_result.scale_of'): absent where the implementation drew its own,
+     * and from an older daemon.
+     */
+    scale?: CaeScale | null;
+}
+
+/** One port a boundary condition landed on, as 'cae.analyze' says it. */
+export interface CaeBoundary {
+    port?: string | null;
+    interface?: string | null;
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    interface_label?: string | null;
+    instance?: string | null;
+    /** '[[x, y, z], [nx, ny, nz], angle]', in the part's frame and millimetres. */
+    location?: unknown;
+    [role: string]: unknown;
+}
+
+/** What a model's colour bar says: the quantity, its unit, its ends, and the limits of the result. */
+export interface CaeScale {
+    field?: string;
+    quantity?: string;
+    unit?: string;
+    /** How the range was chosen: 'auto', 'allowable' or 'given'. */
+    range?: string;
+    low?: number | null;
+    high?: number | null;
+    /** The extremes of what is drawn. */
+    shown?: (number | null)[];
+    /** The limit of the field drawn, where it was judged against one. */
+    limit?: Record<string, unknown> | null;
+    /** How the step drawn is said: 'Mode 3, 412 Hz', 't = 0.5 s'. */
+    step?: string;
+    /** The factor the shape is drawn deformed by. */
+    deformation?: number;
+    /** Every limit the result holds, each with its 'peak' and, where it says, 'at'. */
+    limits?: Record<string, unknown>[];
+    [key: string]: unknown;
 }
 
 /**
