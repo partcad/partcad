@@ -145,8 +145,12 @@ pc --no-ansi ops deps update --all 2>&1     # of every package in the workspace 
 pc --no-ansi ops deps remove metric 2>&1    # take it out, naming what still uses it
 ```
 
-`update` rewrites `revision:` and fetches again; run it when the user wants the
-newer code, show them the diff, and `pc install` to check it still resolves. A
+`update` rewrites `revision:` and fetches those dependencies again -- them
+alone: what they import stays as it was downloaded. `-r` fetches everything
+below them again too, which with `--all` is the whole tree (all of `//pub`, if
+the workspace imports it), so ask for it only when the user wants that. Run
+`update` when the user wants the newer code, show them the diff, and
+`pc install` to check it still resolves. A
 dependency without `track:` has nowhere to write a pin -- add `track:` to it.
 `--force-update` builds against the branch tips once without writing anything,
 which is for trying, not for keeping. `pc update` is the same as
