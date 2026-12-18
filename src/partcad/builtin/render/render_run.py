@@ -497,12 +497,19 @@ def _video(path, request):
     width, height = width - width % 2, height - height % 2
     credit = wrapper_common.credit_frame_drawer(width, height, None) if wrapper_common.credit_wanted(request) else None
 
-    def frames():
+    # At fewer frames a second where 'fps' asks fewer (review H5 of the G re-check).
+    recorded = fps
+    fps = _drawn_rate(request, recorded)
+
+    def stretch():
         for index, frame in enumerate(
-            video_encode.decode_frames(request["video"], width, height, fps, limit=last, duration=found["seconds"])
+            video_encode.decode_frames(request["video"], width, height, recorded, limit=last, duration=found["seconds"])
         ):
-            if index < first:
-                continue
+            if index >= first:
+                yield frame
+
+    def frames():
+        for frame in _sampled(stretch(), recorded, fps):
             if credit is not None:
                 frame = credit(frame.copy())
             yield frame
@@ -532,7 +539,7 @@ def _video(path, request):
         "fps": fps,
         "frames": written,
         "seconds": written / float(fps),
-        "from": first / float(fps),
+        "from": first / float(recorded),
         "encoder": pipeline.backend,
     }
     left_out = wrapper_common.credit_left_out(width, height) if wrapper_common.credit_wanted(request) else None
@@ -583,6 +590,11 @@ FRAMES_KEY = "feed_frames"
 RATE_KEY = "feed_rate"
 # '{"frames", "time"}' where the run's bound ('simulation.maxFrames') cut it.
 CUT_KEY = "feed_cut"
+# Where a video drawn live says it is ready - its scene loaded, waiting for the
+# first frame - for the run to be started then (review H5 of the G re-check).
+READY_KEY = "poses_ready"
+# Where a video says how far it has got, beside its file ('record_render._drawn_watched').
+PROGRESS_KEY = "progress"
 
 
 def cut_said(request) -> str:
@@ -742,6 +754,9 @@ def _drawn_video(path, request):
     start = _seconds(request, "from", 0.0)
     end = request.get("to")
     run = _posed(request, width, height)
+    # How many frames have been taken from the run, passed over or not: what a
+    # video drawn live says it has drawn of.
+    pulled = [0]
 
     if live:
         # Its end is not known: the frames are taken as they come, and the
@@ -750,6 +765,9 @@ def _drawn_video(path, request):
         first = max(0, int(math.floor(start * rate + _EDGE)))
         last = None if end is None else int(math.ceil(_seconds(request, "to", 0.0) * rate - _EDGE))
         source = poses.frames(first, last, keep_up=_keep_up(request), rate=rate)
+        # Ready - its scene loaded - before its first frame: the run is started
+        # once it says so, so that no frame waits for this (review H5).
+        _say_ready(request)
         opening = next(source, None)
         if opening is None:
             raise OptionError("the run handed over no frame %s" % ("from %g s" % start if start else "at all"))
@@ -761,8 +779,10 @@ def _drawn_video(path, request):
         left = []
 
         def taken():
+            pulled[0] += 1
             yield opening
             for each in source:
+                pulled[0] += 1
                 if (
                     not left
                     and each is not run_poses.HELD
@@ -771,7 +791,10 @@ def _drawn_video(path, request):
                     left.append(True)
                 yield each
 
-        frames = taken()
+        feed_rate = rate
+        rate = _drawn_rate(request, feed_rate)
+        frames = _sampled(taken(), feed_rate, rate)
+        told = _Told(request.get(PROGRESS_KEY), None, live=True, per=rate / float(feed_rate))
     else:
         count, rate, length = _run_length(request, poses)
         end = _seconds(request, "to", length)
@@ -783,7 +806,9 @@ def _drawn_video(path, request):
             raise OptionError("'to' (%g s) is not after 'from' (%g s)" % (end, start))
         first, last = frame_range(start, end, rate, count)
         last = max(last, first + 1) if count else last
-        frames = list(poses.frames(first, min(last, count)))
+        feed_rate = rate
+        rate = _drawn_rate(request, feed_rate)
+        frames = list(_sampled(poses.frames(first, min(last, count)), feed_rate, rate))
         if not frames:
             raise OptionError("there is no frame of the run from %g s to %g s" % (start, end))
         manifest = poses.manifest() or {}
@@ -796,6 +821,7 @@ def _drawn_video(path, request):
         at_rest = run.roomier(run.box([frames[0]["bodies"]]), run_poses.LIVE_ROOM)
         if run_poses.within(frame_box, at_rest):
             frame_box = at_rest
+        told = _Told(request.get(PROGRESS_KEY), len(frames), width=width, height=height)
     run.build(frame_box, manifest.get("added"))
     credit = wrapper_common.credit_frame_drawer(width, height, None) if wrapper_common.credit_wanted(request) else None
     painters = [run.painter() for _ in range(_threads(request))]
@@ -815,7 +841,7 @@ def _drawn_video(path, request):
         live=live,
     )
     try:
-        _before, written = pipeline.run(_drawn_frames(run, frames, painters, credit))
+        _before, written = pipeline.run(told.counting(_drawn_frames(run, frames, painters, credit), pulled))
         skipped = poses.skipped if live else 0
         if not live:
             os.replace(target, path)
@@ -835,7 +861,7 @@ def _drawn_video(path, request):
         "fps": rate,
         "frames": written,
         "seconds": written / float(rate),
-        "from": first / float(rate),
+        "from": first / float(feed_rate),
         "encoder": pipeline.backend,
         "drawn": True,
     }
@@ -864,6 +890,104 @@ def _drawn_video(path, request):
     if warnings:
         result["warnings"] = list(dict.fromkeys(warnings))
     return result
+
+
+def _drawn_rate(request, feed_rate) -> float:
+    """The rate a run's video is drawn at: the feed's, or fewer frames a second where 'fps' asks fewer.
+
+    What a watch asks for, by the size it is drawn at: no more frames a second
+    than the renderer keeps up with there (review H5 of the G re-check). A video
+    type's own 'fps', 30 for every one PartCAD has, asks for no fewer than a feed
+    hands over.
+    """
+    try:
+        asked = float(request.get("fps"))
+    except (TypeError, ValueError):
+        return float(feed_rate)
+    if not math.isfinite(asked) or asked <= 0:
+        return float(feed_rate)
+    return min(float(feed_rate), asked)
+
+
+def _sampled(frames, feed_rate, rate):
+    """'frames' - a run's, 'feed_rate' a second - at 'rate': the video's frame k is the feed's nearest to k / rate.
+
+    A frame passed over to keep up with the run ('run_poses.HELD') takes its
+    place as any other, so that the video's time stays the run's.
+    """
+    if rate >= feed_rate - _EDGE:
+        yield from frames
+        return
+    step = float(feed_rate) / float(rate)
+    wanted = 0.0
+    for position, frame in enumerate(frames):
+        if position >= int(round(wanted)):
+            wanted += step
+            yield frame
+
+
+def _say_ready(request) -> None:
+    """Say, where the request asks it ('READY_KEY'), that a video drawn live is ready for the run to start."""
+    path = request.get(READY_KEY)
+    if not path:
+        return
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("ready\n")
+    except OSError:
+        # Nobody to tell: the run is started after a while all the same.
+        pass
+
+
+class _Told:
+    """How far a run's video has got, written beside it where the request asks (review H5 of the G re-check).
+
+    What a video of a result writes ('render_result._Progress', read by
+    'record_render._drawn_watched'): '{"done", "of", "triangles", "work"}', at
+    most once a second and once at the end, written whole and put in place.
+    Drawn live, 'of' is not known: it says how many frames of the run it has
+    taken ('landed') instead.
+    """
+
+    def __init__(self, path, of, live=False, width=0, height=0, per=1.0):
+        # 'per': frames of the video to a frame of the run, where fewer are drawn.
+        self.path, self.of, self.live, self.per = path, of, live, per
+        self.work = (of or 0) * width * height
+        self.said = None
+        if path and of:
+            self._write(0, None)
+
+    def counting(self, images, pulled):
+        """'images', each told of as it is handed on: how many have been drawn, of how many - or of how many taken."""
+        done = 0
+        for image in images:
+            done += 1
+            self.frame(done, pulled[0])
+            yield image
+        if self.path and done:
+            self._write(done, pulled[0])
+
+    def frame(self, done, landed=None):
+        import time
+
+        now = time.monotonic()
+        if self.path and (self.said is None or now - self.said >= 1.0 or done == self.of):
+            self.said = now
+            self._write(done, landed)
+
+    def _write(self, done, landed):
+        import json
+
+        said = {"done": done, "of": self.of, "triangles": None, "work": self.work}
+        if self.live:
+            said.update(live=True, landed=max(done, int(math.ceil((landed or 0) * self.per - _EDGE))))
+        temporary = self.path + ".partial"
+        try:
+            with open(temporary, "w", encoding="utf-8") as f:
+                json.dump(said, f)
+            os.replace(temporary, self.path)
+        except OSError:
+            self.path = None
 
 
 def preview_title(skipped, frames):

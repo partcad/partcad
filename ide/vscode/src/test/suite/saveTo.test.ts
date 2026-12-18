@@ -256,6 +256,35 @@ suite('"Save to ...": the file types', () => {
         assert.strictEqual(chosenFormat('design', '   ', ENTRIES), undefined);
     });
 
+    test("a run's video watched is saved at the size and the rate it was watched at, and nothing else is (review H5)", () => {
+        const shown = recordShown({ viewportOrigin: [0, -1, 0], at: 2.5, size: '640x360', fps: 14 });
+        assert.strictEqual(shown.size, '640x360');
+        assert.strictEqual(shown.fps, 14);
+        const webm = saveRequest(
+            { ...RUN, shown },
+            { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' },
+        );
+        assert.strictEqual(webm.params.size, '640x360');
+        assert.strictEqual(webm.params.fps, 14);
+        assert.strictEqual(webm.params.codec, 'vp8');
+        // A picture, a 3D video, a video the tab does not play and an export take neither.
+        for (const choice of [
+            { type: 'png', verb: 'render', label: 'PNG', extension: 'png', kind: 'picture' },
+            { type: 'glb', verb: 'render', label: 'glTF', extension: 'glb', kind: 'model' },
+            { type: 'mp4', verb: 'render', label: 'MP4', extension: 'mp4', kind: 'video' },
+            { type: 'webm', verb: 'export', label: 'WebM', extension: 'webm' },
+        ]) {
+            const params = saveRequest({ ...RUN, shown }, choice).params;
+            assert.ok(!('size' in params) && !('fps' in params), JSON.stringify({ choice, params }));
+        }
+        // A run never watched is saved at the type's own size and rate.
+        const unwatched = saveRequest(
+            { ...RUN, shown: recordShown({ at: 2.5 }) },
+            { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' },
+        ).params;
+        assert.ok(!('size' in unwatched) && !('fps' in unwatched));
+    });
+
     test("a run's video is saved as the tab plays it, and a moment only with a picture (review G3)", () => {
         const shown = { viewport_origin: [0, -1, 0], viewport_up: [0, 0, 1], at: '2.5' };
         const webm = saveRequest(

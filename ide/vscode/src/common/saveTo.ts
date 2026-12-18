@@ -337,6 +337,9 @@ export function recordShown(shown: Record<string, unknown> | undefined): Record<
         deformation: shown.deformation,
         // And of a simulation's run, the moment its time slider shows (10.2 item 3).
         at: typeof shown.at === 'number' ? String(shown.at) : shown.at,
+        // And the size and the rate its video was watched at, where it was (review H5).
+        size: typeof shown.size === 'string' ? shown.size : undefined,
+        fps: typeof shown.fps === 'number' ? shown.fps : undefined,
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
 }
@@ -375,7 +378,14 @@ export function saveRequest(
         // stretch of the run, which the time slider's place is no part of.
         const codec = render ? playedCodec(choice.extension) : undefined;
         const moment = choice.kind === undefined || choice.kind === 'picture';
-        const { at, ...stretch } = shown;
+        // And at the size and the rate it was watched at, where it was - a video
+        // the tab plays: the same video, read back (review H5 of the G re-check).
+        const { at, size, fps, ...rest } = shown;
+        const watched = Object.fromEntries(
+            Object.entries({ size, fps }).filter(([, value]) => codec !== undefined && value !== undefined),
+        );
+        const stretch = { ...rest, ...watched };
+        const picture = { ...rest, at };
         return {
             method: render ? 'qual.sim.render' : 'qual.sim.export',
             params: {
@@ -390,7 +400,7 @@ export function saveRequest(
                 plugin: target.plugin,
                 format: choice.type,
                 ...(either ? { either: true } : {}),
-                ...(moment ? shown : stretch),
+                ...(moment ? picture : stretch),
                 ...(codec !== undefined ? { codec } : {}),
             },
         };

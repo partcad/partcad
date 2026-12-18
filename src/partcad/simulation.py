@@ -1194,6 +1194,11 @@ async def run_async(
                 feed_run = None
                 not_cached = False
                 if feeding:
+                    # What draws the run beside it, made ready before the plugin
+                    # is started ('feeds.Listener.ready_async').
+                    ready = getattr(listener, "ready_async", None)
+                    if ready is not None:
+                        await ready()
                     # Inside the cache directory, held for the run, removed with it.
                     spool = holds.enter_context(pc_feeds.Spool(ctx, declaration.name))
                     feed_run = pc_feeds.Run(

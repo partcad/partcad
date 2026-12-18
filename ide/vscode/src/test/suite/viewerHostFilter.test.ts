@@ -1721,6 +1721,28 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
         assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'glb' } }).credit, false);
     });
 
+    test('a watch, and the video of a run watched, are asked at the size and the rate it was watched at (review H5)', () => {
+        const run = { pkg: '//pkg', name: 'unstable', scenario: 'falls' };
+        const watch = simulateDrawRequest({
+            ...run,
+            draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true, size: '640x360', fps: 14 },
+        });
+        assert.strictEqual(watch.size, '640x360');
+        assert.strictEqual(watch.fps, 14);
+        // Its video asked again, once the run is over: the same video.
+        const again = simulateDrawRequest({ ...run, draw: { format: 'webm', size: '640x360', fps: 14 } });
+        assert.strictEqual(again.size, '640x360');
+        assert.strictEqual(again.fps, 14);
+        // Never asked of anything but a video the tab plays, nor made up where nothing was said.
+        const glb = simulateDrawRequest({ ...run, draw: { format: 'glb', size: '640x360', fps: 14 } });
+        assert.ok(!('size' in glb) && !('fps' in glb));
+        const png = simulateDrawRequest({ ...run, draw: { format: 'png', at: 'after', size: '640x360', fps: 14 } });
+        assert.ok(!('size' in png) && !('fps' in png));
+        const unsaid = simulateDrawRequest({ ...run, draw: { format: 'webm' } });
+        assert.ok(!('size' in unsaid) && !('fps' in unsaid));
+        assert.ok(!('fps' in simulateDrawRequest({ ...run, draw: { format: 'webm', fps: '14' } })));
+    });
+
     test('a watch says it is to be stopped at once if taken back, and nothing else does (review D2)', () => {
         const watch = simulateDrawRequest({
             pkg: '//pkg',

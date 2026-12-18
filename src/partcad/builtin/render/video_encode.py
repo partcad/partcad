@@ -105,11 +105,11 @@ AUDIO_CHANNELS = 2
 # in milliseconds. FFmpeg writes a cluster only once it is closed (five seconds
 # by default), and a client reading the file as it grows can decode it only as
 # far as the clusters it has. A cluster is closed once it holds this much: the
-# frame that would take it past starts the next one, so at 25 frames a second a
-# cluster is 13 frames, 520 ms - and what a client holds of a video drawn as a
-# run lands plays to within a second of what was drawn, the time to encode a
-# frame included.
-LIVE_CLUSTER_MS = 500
+# frame that would take it past starts the next one - so every frame is a
+# cluster of its own, written as it is encoded, and what a client holds of a
+# video drawn as a run lands is behind what was drawn by a frame's encoding, not
+# by a cluster's half second (review H5 of the G re-check).
+LIVE_CLUSTER_MS = 1
 
 # The containers PartCAD writes, by the name a file type's 'container' gives:
 #

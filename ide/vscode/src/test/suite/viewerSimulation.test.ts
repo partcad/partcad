@@ -33,6 +33,8 @@ import {
     posedTime,
     prettyJson,
     runTime,
+    watchRate,
+    watchSize,
 } from '../../webview/simulation';
 
 class FakeElement {
@@ -323,6 +325,31 @@ suite('Digital Thread Simulation tab', () => {
 
     suiteTeardown(() => {
         delete (globalThis as unknown as { document?: unknown }).document;
+    });
+
+    test("a watch is asked at its pane's size and at no more frames a second than are drawn there (review H5)", () => {
+        // As wide as the pane, sixteen by nine, even each way; no wider than
+        // the video types' own size and no narrower than a size words read at.
+        assert.strictEqual(watchSize(640), '640x360');
+        assert.strictEqual(watchSize(961), '960x540');
+        assert.strictEqual(watchSize(3000), '1280x720');
+        assert.strictEqual(watchSize(100), '320x180');
+        assert.strictEqual(watchSize(0), '640x360');
+        assert.strictEqual(watchSize(Number.NaN), '640x360');
+        for (const width of [320, 333, 641, 799, 1000, 1280]) {
+            const [w, h] = watchSize(width).split('x').map(Number);
+            assert.ok(w % 2 === 0 && h % 2 === 0, `${width}: ${w}x${h}`);
+        }
+        // Four fifths of what four painting threads drew there: 6.8 frames a
+        // second at 1280x720, 10.3 at 960x540, 17.7 at 640x360.
+        assert.strictEqual(watchRate(1280, 720), 5);
+        assert.strictEqual(watchRate(960, 540), 8);
+        assert.strictEqual(watchRate(640, 360), 14);
+        // Never more than a feed hands over, and never fewer than a run is seen to move at.
+        assert.strictEqual(watchRate(16, 9), 25);
+        assert.strictEqual(watchRate(8000, 4500), 4);
+        // The narrower the pane, the more of the run's frames are drawn.
+        assert.ok(watchRate(320, 180) > watchRate(640, 360));
     });
 
     test("the 3D player's slider at its end says the end and poses the last frame, not the first (review G10)", () => {

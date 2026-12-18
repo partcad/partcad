@@ -9,10 +9,11 @@ A client is handed a video drawn beside a run piece by piece as the file grows
 ('partcad.run_render'), so what it holds is what the encoder had appended by
 then - before the muxer went back over any of it - and a client killed halfway
 keeps exactly that. It has to play, with PartCAD's own decoder (GStreamer's,
-where it is there) and nothing said of its length, to within a second of what
-was drawn, whichever encoder wrote it: which is what closing a cluster every
-half second ('video_encode.LIVE_CLUSTER_MS') and writing it as a stream - a
-header that says no length, nothing gone back over - are for.
+where it is there) and nothing said of its length, to within a frame or two of
+what was drawn, whichever encoder wrote it: which is what closing a cluster after
+every frame ('video_encode.LIVE_CLUSTER_MS', review H5 of the G re-check - it was
+every half second) and writing it as a stream - a header that says no length,
+nothing gone back over - are for.
 """
 
 import struct
@@ -92,13 +93,13 @@ def test_what_a_client_holds_of_a_video_written_live_plays_to_within_a_second_of
         path = tmp_path / ("held-%d.webm" % k)
         path.write_bytes(data)
         decoded = sum(1 for _ in video_encode.decode_frames(str(path), 160, 120, 25))
-        assert k - 25 <= decoded <= k, "with %d frames drawn, what a client held played %d of them" % (k, decoded)
+        assert k - 3 <= decoded <= k, "with %d frames drawn, what a client held played %d of them" % (k, decoded)
     assert sum(1 for _ in video_encode.decode_frames(str(out), 160, 120, 25)) == 150
     # Written as a stream: its header says no length, and nothing was gone back over to index it.
     whole = out.read_bytes()
     assert DURATION not in whole[: whole.index(CLUSTER)] and CUES not in whole
-    # No cluster left open longer than 'LIVE_CLUSTER_MS': six seconds, twelve or more.
-    assert out.read_bytes().count(CLUSTER) >= 6 * 1000 // video_encode.LIVE_CLUSTER_MS
+    # No cluster left open past its frame: a cluster a frame, 150 of them.
+    assert out.read_bytes().count(CLUSTER) >= 150
 
 
 def test_a_matroska_file_is_as_long_as_its_clusters_whatever_its_header_said(tmp_path):

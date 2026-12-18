@@ -605,3 +605,84 @@ def test_a_frame_names_at_most_max_bodies():
         feed.decode_frame(feed.encode(feed.frame(0, 0.0, dict(most, extra=pose))), 0)
     with pytest.raises(feed.FeedError):
         feed.decode_manifest(feed.encode(feed.manifest(25.0, ["b%d" % i for i in range(feed.MAX_BODIES + 1)])))
+
+
+def test_a_video_asked_fewer_frames_a_second_than_its_run_s_draws_that_many_and_lasts_as_long(tmp_path):
+    """Review H5 of the G re-check: a watch asks no more frames a second than the renderer keeps up with at its
+    pane's size. Its video is the run's frame nearest each of its own - the run's time - and says how far it got."""
+    import video_encode
+
+    frames = tmp_path / "frames"
+    _write_frames(frames, 26)
+    progress = tmp_path / ".run.webm.progress"
+    request = _request(
+        output_format="video",
+        container_format="webm",
+        poses=str(frames),
+        feed_frames=26,
+        feed_rate=25.0,
+        size="160x120",
+        fps=5,
+        progress=str(progress),
+    )
+    result = _render(tmp_path / "run.webm", request)
+    assert result["success"], result.get("exception")
+    # Frames 0, 5, 10, 15, 20 and 25 of the run, a fifth of a second each: as long as the run.
+    assert result["video"]["fps"] == 5.0 and result["video"]["frames"] == 6, result["video"]
+    found = video_encode.discover(str(tmp_path / "run.webm"))
+    assert found["duration"] == pytest.approx(1.2, abs=0.05), found
+    # How far it got, last of all: every frame of all of them.
+    said = json.loads(progress.read_text())
+    assert said["done"] == said["of"] == 6 and said["work"] == 6 * 160 * 120 and "live" not in said
+    # Asked more than the run hands over, or nonsense, the run's own rate.
+    for fps in (30, 0, -1, "fast", float("nan")):
+        again = _render(tmp_path / "again.webm", dict(request, fps=fps, progress=None))
+        assert again["video"]["fps"] == 25.0 and again["video"]["frames"] == 26, (fps, again["video"])
+
+
+def test_a_video_drawn_as_the_run_goes_says_it_is_ready_before_its_first_frame_and_how_far_it_has_got(tmp_path):
+    """Review H5: a watch's renderer is made ready - its scene loaded - before the run is started, and says so where
+    it was asked; then, drawn live, how many frames it has drawn of how many the run has handed over."""
+    import feed
+
+    frames = tmp_path / "frames"
+    _write_frames(frames, 0, end=False)
+    out = tmp_path / "live.webm"
+    ready = tmp_path / ".live.webm.ready"
+    progress = tmp_path / ".live.webm.progress"
+    seen = []
+
+    def produce():
+        # The run starts once the renderer says it is ready, as 'run_render' starts it.
+        deadline = time.monotonic() + 60
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        seen.append(ready.exists())
+        for index in range(20):
+            _put(frames, feed.frame_name(index), feed.encode(feed.frame(index, index / 25.0, _pose(15 - index * 0.2))))
+        _put(frames, "end.json", json.dumps({"error": None, "frames": 20}).encode("utf-8"))
+
+    producer = threading.Thread(target=produce)
+    producer.start()
+    result = _render(
+        out,
+        _request(
+            output_format="video",
+            container_format="webm",
+            poses=str(frames),
+            poses_live=True,
+            poses_ready=str(ready),
+            feed_rate=25.0,
+            size="160x120",
+            fps=10,
+            threads=1,
+            progress=str(progress),
+        ),
+    )
+    producer.join()
+    assert result["success"], result.get("exception")
+    assert seen == [True], "the renderer never said it was ready"
+    # Ten a second of a run at twenty-five: 0, 2.5, 5, ... - eight frames of twenty.
+    assert result["video"]["fps"] == 10.0 and result["video"]["frames"] == 8, result["video"]
+    said = json.loads(progress.read_text())
+    assert said["live"] is True and said["done"] == said["landed"] == 8 and said["of"] is None, said

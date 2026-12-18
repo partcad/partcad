@@ -154,6 +154,19 @@ _RESULT_VIDEO = (
 )
 
 
+# A video of a run ('pc qual sim render -t webm'): at the run's own rate - the
+# feed's, or its recording's - or at fewer frames a second, the frame of the run
+# nearest each, so that it lasts as long as the run: what the Simulation tab
+# asks a watch at, no faster than it is drawn at its pane's size (review H5 of
+# the G re-check). More than the run hands over is the run's own.
+RUN_FPS = click.option(
+    "--fps",
+    help="At most so many frames a second of a video of the run (the run's own rate by default)",
+    type=FiniteRange(min=1, max=240),
+    show_envvar=True,
+)
+
+
 def result_video_options(command):
     """Add '--fps', '--duration', '--preset' and '--codec' for a video of a result, in a panel of their own."""
     command = click.option_panel(PANEL, options=["--fps", "--duration", "--preset", "--codec"])(command)

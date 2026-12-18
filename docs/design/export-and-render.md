@@ -634,12 +634,28 @@ reason `timeouts` and `staging` are there.
   afterwards are never the same files. That moved every cached drawing of a run once. It is framed on where the
   bodies start, with room, as a live video is, where one drawn afterwards is framed on everything they moved
   through: either is the run's video. The tab asks the watch as "Save to ..." asks a WebM from it - VP8, which it
-  plays (review E1); the credit line, which a saved file carries; no size and no rate, so the type's own HD at the
-  feed's 25 - so one watched whole is the saved file. What that costs: PartCAD's software painter draws the run's
-  scene (a block over a floor, `tests/partcad/unit/test_run_poses.py`) at 6.8 frames a second at 1280x720 on four
-  cores, 10.3 at 960x540 and 17.7 at 640x360, so no size keeps up with 25 frames a second there and a watch on such a
-  machine is a preview; a smaller size would make the preview smoother and every save a second drawing. The whole
-  video is drawn when it is asked for, once. **Where the renderer is sent its files** - the
+  plays (review E1); the credit line, which a saved file carries - so one watched whole is the saved file. PartCAD's
+  software painter draws the run's scene (a block over a floor, `tests/partcad/unit/test_run_poses.py`) at 6.8
+  frames a second at 1280x720 on four cores, 10.3 at 960x540 and 17.7 at 640x360, so no size keeps up with 25 a
+  second there. **So a watch is asked at its pane's size and rate** (review H5 of the G re-check: asked at
+  1280x720 whatever the pane, a watch of a 10 s run fell further behind every second, started three seconds behind
+  its first frame, and on a new state directory installed its renderer's sandbox while the run went on): the pane's
+  width, sixteen by nine, 320 to 1280 wide, and four fifths of what four painting threads draw there - 5 a second at
+  1280x720, 8 at 960x540, 14 at 640x360 (`watchSize`, `watchRate`). A request's `fps` is now read by a run's video
+  types, drawn from poses or trimmed from a recording: fewer frames a second than the run's are each the run's
+  nearest (`render_run._sampled`), so the video lasts as long as the run; more is the run's own. The tab remembers
+  the size and rate each run was watched at and asks its video again, and "Save to ..." saves it, at the same -
+  "a render is saved as the tab shows it" - so one watched whole is still read back. The renderer of a live video
+  is started before the run: `feeds.Listener.ready_async`, awaited by `simulation.run_async` before the plugin of a
+  run that is made (not one read back), starts it, and where it shares this machine's files waits - up to
+  `run_render.READY_SECONDS` - until it writes `poses_ready` beside its file, its scene loaded and its sandbox made;
+  one that is sent its files is not waited for. One started for a run that fails before its first frame stands down
+  (`run_render._stand_down`), the run's own error its answer. Each frame is a cluster of its own
+  (`video_encode.LIVE_CLUSTER_MS` 1), so a piece is flushed as each frame is drawn, and the daemon looks for what
+  the file grew by every `VIDEO_POLL_SECONDS` (0.1). Every draw of a run's video says how far it has got - a whole
+  one "drawing a video of N frames", its progress frames drawn of N; a live one "drawing the video of the run as it
+  goes", its progress frames drawn of the frames the run has handed over (`render_run._Told`,
+  `record_render._drawn_watched`). The whole video is drawn when it is asked for, once. **Where the renderer is sent its files** - the
   `docker` sandbox in `upload` mode, the `remote` sandbox - it is sent the spool as it stands when it starts, and
   is live all the same (built after stage 5): `container_service` (protocol 7) answers `deliver` (files written
   whole, by plain name, into a directory the running command was sent) and `tail` (a file it writes, from an

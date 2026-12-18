@@ -253,7 +253,7 @@ import {
     uncutNote,
 } from './section';
 import { onToggle } from './sidePanel';
-import { Moment, SimulationView } from './simulation';
+import { Moment, SimulationView, watchRate, watchSize } from './simulation';
 import { playRun3d } from './simulation3d';
 import { createVideoPlayer } from './videoPlayer';
 import { spaceMouse } from './spacemouse';
@@ -693,7 +693,14 @@ const simulationView = new SimulationView(panes.simulation, {
             plugin,
             // And the moment its time slider shows, where it was moved: the
             // frame at it, as 'pc qual sim render --at' draws one.
-            shown: { viewportOrigin: viewpoint?.origin, viewportUp: viewpoint?.up, at },
+            // And a video at the size and the rate it was watched at, where it
+            // was: as the tab shows it, and read back (review H5).
+            shown: {
+                viewportOrigin: viewpoint?.origin,
+                viewportUp: viewpoint?.up,
+                at,
+                ...(simulationWatched.get(watchedKey(scenario, plugin)) ?? {}),
+            },
             nothingYet: ran ? undefined : `Nothing to save yet: simulate '${scenario}' first.`,
         }),
     // Where the pictures on screen are from, for the view panel beside them,
@@ -3560,6 +3567,7 @@ function resetSimulations(text: Waiting): void {
     simulationModels.clear();
     simulationVideos.clear();
     simulationWatches.clear();
+    simulationWatched.clear();
     simulationView.setBusy(text);
 }
 
@@ -3623,6 +3631,19 @@ function drawSimulation(
 const simulationWatches = new Map<number, { scenario: string; plugin: string | undefined }>();
 
 /**
+ * The size and the rate each run's video was watched at, by run - its
+ * simulation and plugin: what its video is asked at again, and saved at, so
+ * that a watch that is the run's video is read back rather than drawn again
+ * (reviews G3 of the D re-check and H5 of the G re-check).
+ */
+const simulationWatched = new Map<string, { size: string; fps: number }>();
+
+/** 'simulationWatched''s key for a run. */
+function watchedKey(scenario: string, plugin: string | undefined): string {
+    return `${scenario}\u0000${plugin ?? ''}`;
+}
+
+/**
  * Watch a run as it happens: 'pc qual sim render -t webm' with 'live', which
  * runs it or reads it back and draws its video as each frame lands, telling of
  * each on the request's notification stream ('FeedMessage').
@@ -3633,6 +3654,12 @@ function watchSimulation(scenario: string, plugin: string | undefined): void {
     }
     lastToken += 1;
     simulationWatches.set(lastToken, { scenario, plugin });
+    // The pane the video is shown in, as wide as it is laid out now.
+    const pane = document.querySelector('.simulation-content') as HTMLElement | null;
+    const size = watchSize(pane?.clientWidth ?? 0);
+    const [width, height] = size.split('x').map(Number);
+    const fps = watchRate(width, height);
+    simulationWatched.set(watchedKey(scenario, plugin), { size, fps });
     fetchTab({
         type: 'fetchTab',
         tab: 'simulation',
@@ -3641,8 +3668,9 @@ function watchSimulation(scenario: string, plugin: string | undefined): void {
         plugin,
         // Stopped at once if the tab takes it back: nobody is left to play the
         // video of what ran (review D2). Shown as it happens: where drawing
-        // falls behind the run it goes to the newest frame (review G3).
-        draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true },
+        // falls behind the run it goes to the newest frame (review G3) - drawn
+        // at the pane's size, no faster than it is drawn there (review H5).
+        draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true, size, fps },
     });
 }
 
@@ -3660,7 +3688,16 @@ function videoSimulation(scenario: string, plugin: string | undefined): void {
     }
     lastToken += 1;
     simulationVideos.set(lastToken, { scenario, plugin });
-    fetchTab({ type: 'fetchTab', tab: 'simulation', token: lastToken, scenario, plugin, draw: { format: 'webm' } });
+    // At the size and the rate it was watched at, where it was: the same video.
+    const watched = simulationWatched.get(watchedKey(scenario, plugin));
+    fetchTab({
+        type: 'fetchTab',
+        tab: 'simulation',
+        token: lastToken,
+        scenario,
+        plugin,
+        draw: { format: 'webm', ...(watched ?? {}) },
+    });
 }
 
 /** The run each animated glTF in flight is of, by its token: see 'modelSimulation'. */

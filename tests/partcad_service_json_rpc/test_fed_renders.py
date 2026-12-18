@@ -106,6 +106,8 @@ def process(path, request):
             f.write(str(os.getpid()))
     producer = feed.Producer(request)
     producer.manifest(sorted(pose(0)), [{"kind": "plane", "origin": [0, 0, -20], "normal": [0, 0, 1]}])
+    if request.get("fail_first"):
+        raise RuntimeError("the stub simulator diverged before its first frame")
     steps = int(request.get("steps", 25))
     for k in range(steps + 1):
         producer.frame(k / producer.rate, pose(k))
@@ -588,6 +590,66 @@ def test_a_watch_that_kept_up_is_the_run_s_video_and_saving_it_draws_nothing_aga
     # Neither run again nor drawn again: the watched file, byte for byte.
     assert drawn == ["webm"] and _runs(runs) == 1
     assert _content(saved) == _content(watched)
+
+
+def test_a_watch_s_renderer_is_ready_before_the_run_is_started(fed, client, monkeypatch):
+    """Review H5 of the G re-check: a watch's renderer was started by the run's first frame, and was three seconds
+    behind it before it drew anything - on a new state directory, the whole install of its sandbox behind. It is now
+    started, and waited for until it says it is ready, before the plugin is."""
+    from partcad import run_render
+
+    session, runs = fed
+    _staying(session)
+    order = []
+    original = run_render._until_ready
+
+    async def waiting(holder):
+        assert holder.get("ready"), "the renderer was not asked to say it is ready"
+        order.append(("asked", _runs(runs)))
+        await original(holder)
+        # Seen ready - not given up on, nor ended - and the plugin not started yet.
+        order.append(("ready", "ready" not in holder, _runs(runs)))
+
+    monkeypatch.setattr(run_render, "_until_ready", waiting)
+    answer = _render(session, format="webm", size="160x120", codec="vp8", live=True, keep_up=True)
+    assert answer["failed"] == [] and _runs(runs) == 1
+    assert order == [("asked", 0), ("ready", True, 0)], order
+    # Read back from the cache, the run is not made: nothing is made ready for it.
+    del order[:]
+    assert _render(session, format="webm", size="120x90", codec="vp8", live=True, keep_up=True)["failed"] == []
+    assert order == [] and _runs(runs) == 1
+
+
+def test_a_watch_asked_at_its_pane_s_size_and_rate_is_the_video_saved_at_them(fed, client, drawn, tmp_path):
+    """Review H5: the Simulation tab asks a watch at its pane's size and at no more frames a second than are drawn
+    there, and asks "Save to ..." of a run it watched at the same - so that a watch that is the run's video is read
+    back, as before (review G3), and at another rate is another video."""
+    session, runs = fed
+    _staying(session)
+    watched = _render(session, format="webm", size="160x120", fps=10, codec="vp8", live=True, keep_up=True)
+    assert watched["failed"] == [] and "skipped" not in watched["exports"][0]
+    saved = _render(session, format="webm", size="160x120", fps=10, codec="vp8")
+    assert drawn == ["webm"] and _runs(runs) == 1 and _content(saved) == _content(watched)
+    path = tmp_path / "watched.webm"
+    path.write_bytes(_content(watched))
+    # Ten frames a second of the run's 0.44 s: five, a tenth of a second each.
+    assert video_encode.discover(str(path))["duration"] == pytest.approx(0.5, abs=0.05)
+    # At the type's own rate it is another video, drawn once.
+    whole = _render(session, format="webm", size="160x120", codec="vp8")
+    assert drawn == ["webm", "webm"] and _runs(runs) == 1 and _content(whole) != _content(watched)
+
+
+def test_a_run_that_fails_before_its_first_frame_says_its_own_error_and_its_renderer_stands_down(fed, client):
+    """Review H5: the renderer is started before the run, so a run that fails before it hands over a frame leaves
+    one waiting for frames that never come. It stands down; the answer is the run's own error, not the renderer's."""
+    session, runs = fed
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["falls"]["params"] = {"fail_first": True}
+    answer = _render(session, format="webm", size="160x120", codec="vp8", live=True, keep_up=True)
+    assert _runs(runs) == 1 and answer["failed"] == ["//sim:block: the simulation 'falls'"]
+    said = [event["message"] for event in client if event.get("kind") == "log" and event["levelno"] >= logging.WARNING]
+    assert any("diverged before its first frame" in line for line in said), said
+    assert not any("handed over no frame" in line for line in said), said
 
 
 def test_a_video_pc_drew_as_the_run_went_is_its_answer_the_next_time_too(fed, client, drawn):

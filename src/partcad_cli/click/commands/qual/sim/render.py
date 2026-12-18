@@ -36,7 +36,7 @@ from ....look import BACKGROUND, STYLE
 from ....moment import moment_options, moment_params
 from ....parameters import param_option, param_params
 from ....service import run
-from ....video import CODEC, PRESETS
+from ....video import CODEC, PRESETS, RUN_FPS
 from ....viewport import camera_options, camera_params
 from .export import IMPL_PARAM_HELP
 
@@ -108,6 +108,7 @@ from .export import IMPL_PARAM_HELP
     help="How long a video's encoding takes against how large it comes out ('medium' by default)",
     show_envvar=True,
 )
+@RUN_FPS
 @CODEC
 @param_option
 @functools.partial(impl_param_option, help=IMPL_PARAM_HELP)
@@ -140,7 +141,7 @@ def cli(cli_ctx, package, assembly, scene, filter_name, plugin, format_name, out
         **param_params(params),
         **impl_param_params(impl_params),
     }
-    for key in ("style", "background", "size", "quality", "preset", "codec"):
+    for key in ("style", "background", "size", "quality", "preset", "fps", "codec"):
         value = kwargs.pop(key)
         if value is not None:
             request[key] = value

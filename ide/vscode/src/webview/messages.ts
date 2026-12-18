@@ -992,6 +992,13 @@ export interface FetchTabMessage {
          */
         keepUp?: boolean;
         /**
+         * With 'live': the size a watch is drawn at, 'WxH' - its pane's - and no
+         * more frames a second than the renderer keeps up with there
+         * ('watchSize', 'watchRate'; review H5 of the G re-check).
+         */
+        size?: string;
+        fps?: number;
+        /**
          * On an analysis tab: what of its run to draw - the field, the step or
          * mode, the range ('auto', 'allowable' or '<low>:<high>') and the
          * deformation - as 'pc cae render' takes them. Answered as

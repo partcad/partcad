@@ -1456,6 +1456,38 @@ function seconds(time: number): string {
     return `${Number(time.toFixed(3))} s`;
 }
 
+/** The widest a watch is drawn, and the narrowest: the video types' own HD size, and a size its words still read at. */
+export const WATCH_WIDEST = 1280;
+export const WATCH_NARROWEST = 320;
+
+/**
+ * The size a watch is asked to be drawn at, 'WxH', for a pane 'paneWidth' CSS
+ * pixels wide: as wide as the pane, sixteen by nine, even each way, and between
+ * 'WATCH_NARROWEST' and 'WATCH_WIDEST' (review H5 of the G re-check - a watch
+ * asked for 1280 by 720 whatever the pane, which the renderer draws at under
+ * seven frames a second on four cores).
+ */
+export function watchSize(paneWidth: number): string {
+    const wide = Number.isFinite(paneWidth) && paneWidth > 0 ? paneWidth : 640;
+    const width = Math.min(WATCH_WIDEST, Math.max(WATCH_NARROWEST, Math.floor(wide / 2) * 2));
+    const height = Math.round((width * 9) / 16 / 2) * 2;
+    return `${width}x${height}`;
+}
+
+/**
+ * Frames a second a watch drawn at 'width' by 'height' is asked for: no more
+ * than the renderer keeps up with there (review H5). Measured with four
+ * painting threads, a frame takes 26 ms and 131 ms a million pixels more -
+ * 6.8 a second at 1280x720, 10.3 at 960x540, 17.7 at 640x360 - and four fifths
+ * of that is asked, so that a frame that takes longer is not one behind. Never
+ * more than a feed hands over, 25.
+ */
+export function watchRate(width: number, height: number): number {
+    const megapixels = (Math.max(1, width) * Math.max(1, height)) / 1e6;
+    const seconds = 0.026 + 0.131 * megapixels;
+    return Math.max(4, Math.min(25, Math.floor(0.8 / seconds)));
+}
+
 /**
  * Where a run of 'length' seconds is when a clock that loops it reads 'time':
  * the run's own time, so that its end is its end - "10 s of 10 s" with the

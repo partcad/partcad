@@ -1320,6 +1320,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         start: FromTime = None,
         end: ToTime = None,
         preset: Preset = None,
+        fps: Fps = None,
         params: Parameters = None,
         impl_params: SimParams = None,
     ) -> CallToolResult:
@@ -1351,6 +1352,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
                 credit=credit,
                 legend=legend,
                 preset=preset,
+                fps=fps,
             )
         )
         request.update(_given(**{"from": start, "to": end}))

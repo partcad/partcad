@@ -119,3 +119,32 @@ def test_the_window_closes_and_the_file_goes_when_the_renderer_fails(tmp_path, a
         asyncio.run(record_render._drawn_watched(Failing(), None, None, None, full, str(tmp_path / "x.webm")))
     assert [e["kind"] for e in announced if e["kind"] in timeouts.KINDS] == [timeouts.START, timeouts.END]
     assert not os.path.exists(full["progress"])
+
+
+def test_a_video_drawn_as_its_run_goes_says_so_once_and_how_many_of_the_frames_landed_it_has_drawn(
+    tmp_path, announced, caplog
+):
+    """Review H5 of the G re-check: a second watch drew a whole video for 46 s with no word. A video of a run says how
+    far it has got as a video of a result does; drawn as the run goes, its end is not known, so it says it draws the
+    run as it goes - once - and its progress is the frames drawn of the frames the run has handed over so far."""
+
+    class Live(_Renderer):
+        async def _run_implementation_async(self, ctx, impl, script, request, path):
+            for done, landed in ((0, 4), (2, 8), (8, 8)):
+                with open(request["progress"] + ".partial", "w", encoding="utf-8") as f:
+                    json.dump(
+                        {"done": done, "of": None, "triangles": None, "work": 0, "live": True, "landed": landed}, f
+                    )
+                os.replace(request["progress"] + ".partial", request["progress"])
+                await asyncio.sleep(0.8)
+            return {"success": True, "exception": None}
+
+    full = {"progress": str(tmp_path / ".x.webm.progress")}
+    with caplog.at_level(logging.INFO, logger="partcad"):
+        asyncio.run(record_render._drawn_watched(Live(), None, None, None, full, str(tmp_path / "x.webm")))
+    said = [e["message"] for e in announced if e["kind"] == "log"]
+    assert said.count("//pub/beam:beam: drawing the video of the run as it goes") == 1, said
+    progress = [e[logging_remote_server.PROGRESS] for e in announced if e["kind"] == "action_progress"]
+    assert progress[0] == 0.0 and 0.25 in progress and progress[-1] == 1.0, progress
+    # No window of its own: the run's is the one it is inside.
+    assert [e for e in announced if e["kind"] in timeouts.KINDS] == []

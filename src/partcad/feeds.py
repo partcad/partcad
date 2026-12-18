@@ -467,6 +467,16 @@ class Listener:
     def end(self, error=None) -> None:
         pass
 
+    async def ready_async(self) -> None:
+        """Asked once, just before the producer of a run that is made - not read back - is started.
+
+        What draws the run beside it is started and made ready here, so that the
+        first frame waits for nothing (review H5 of the G re-check: a watch's
+        renderer was started by the first frame, three seconds behind it - and
+        on a new state directory installed its sandbox while the run went on).
+        """
+        return None
+
 
 class Run:
     """One run's feed as it lands: its spool taken out of while the producer runs, each frame stored and handed on.

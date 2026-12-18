@@ -606,8 +606,12 @@ what its page shows stay with each tab. Three things about Simulation are load-b
   with `live` and `keep_up`: drawn to keep up with the run, going to the newest frame where it falls a second
   behind, and then a preview its `feed_end` says `skipped` of; review G3 of the D re-check). One that skipped
   nothing of a run that stayed in the picture it started in is stored as the run's video - a whole draw is framed
-  the same way wherever the run stays inside it (review H4 of the G re-check). The run's video is asked
-  as "Save to ..." asks a WebM from the tab - VP8, with the credit line, no size - so that one watched whole is the
+  the same way wherever the run stays inside it (review H4 of the G re-check). A watch is asked at its
+  pane's size and rate (`watchSize`, `watchRate` in `simulation.ts`: the `.simulation-content` pane's width, sixteen
+  by nine, 320 to 1280 wide; four fifths of what four painting threads draw there, 4 to 25 a second - review H5 of
+  the G re-check), remembered per run (`simulationWatched` in `viewer.ts`); the run's video is asked again
+  (`videoSimulation`) and saved ("Save to ...", `shown.size` and `shown.fps`, for a type the tab plays only) at the
+  same, and as "Save to ..." asks a WebM from the tab - VP8, with the credit line - so that one watched whole is the
   saved file, read back from the cache; a picture shown is asked with `credit: false`. Its feed events - `log` notifications of the kinds `feed_*` - go from `extension.ts` to
   `PartcadViewer.feedEvent` to the panel (`payloads.feedForPanel`: no poses, the video's pieces as bytes), not to
   the activity model; when the watch is over the run is asked for its verdict, which the cache answers.

@@ -213,7 +213,8 @@ group is for). The Digital Thread opens on Design:
     slider under them that asks for the frame at the time it is let go at (``pc qual sim render -t png --at``);
     and **3D**, for a run whose plugin hands over its poses, the run played on a stage of its own that turns while
     it plays (``pc qual sim render -t glb``). Such a run is watched as it happens, too: the page says how far it has
-    got and plays the video PartCAD draws of it as each frame lands. All of it is from where the scene is looked at
+    got and plays the video PartCAD draws of it as each frame lands -- at the size of the pane, and at no more frames
+    a second than it is drawn at there, so that it keeps up with the run where it can. All of it is from where the scene is looked at
     when it is rendered. A plugin that takes no pictures has not failed: a line says so where they would be.
 
     Whether each run held is a green or red mark before its name in the list. Above the pictures, as on the

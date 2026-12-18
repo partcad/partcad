@@ -65,7 +65,7 @@ from . import simulation as pc_simulation
 END = "end.json"
 
 # How often a video drawn live is looked at for what it grew by, in seconds.
-VIDEO_POLL_SECONDS = 0.25
+VIDEO_POLL_SECONDS = 0.1
 
 # How long a frame that landed is held before it is sent to a renderer in a
 # sandbox that is sent its files, in seconds, and how long between two asks
@@ -86,19 +86,28 @@ CLOSE_SECONDS = pc_feed.CLOSE_SECONDS
 # the run as it happens ('render_run.KEEP_UP_KEY').
 KEEP_UP_SECONDS = 1.0
 
+# How long a run waits for the renderer that draws it as it goes to be ready -
+# its sandbox made, which on a new state directory installs what it needs - and
+# how often it looks (review H5 of the G re-check).
+READY_SECONDS = 900.0
+READY_POLL_SECONDS = 0.05
+
 
 class Fuser(pc_feeds.Listener):
     """Where a run's frames are put for whatever draws them, as they land: a spool written here and read by the renderer.
 
-    'on_first' is called once, when the first frame lands - the run is being
-    made, not read back - which is what starts a renderer drawing beside it.
-    'events' is told of each frame, as the client that asked for the live feed
-    is ('partcad_utils.feed.event'); None tells nobody.
+    'on_first' is called once, when the first frame lands. 'on_ready', a
+    coroutine function, is awaited before the producer of a run that is made -
+    not read back - is started ('feeds.Listener.ready_async'): what starts a
+    renderer drawing beside it, and waits until it is ready (review H5 of the G
+    re-check). 'events' is told of each frame, as the client that asked for the
+    live feed is ('partcad_utils.feed.event'); None tells nobody.
     """
 
-    def __init__(self, spool, on_first=None, events=None):
+    def __init__(self, spool, on_first=None, events=None, on_ready=None):
         self.spool = spool
         self.on_first = on_first
+        self.on_ready = on_ready
         self.events = events
         # Where what lands is put instead of the spool, once set: a renderer
         # that was sent the spool as it stood is sent the rest ('Sender').
@@ -154,6 +163,10 @@ class Fuser(pc_feeds.Listener):
             self.started = True
             if self.on_first is not None:
                 self.on_first()
+
+    async def ready_async(self) -> None:
+        if self.on_ready is not None:
+            await self.on_ready()
 
     def end(self, error=None) -> None:
         if self.ended:
@@ -479,6 +492,9 @@ async def render_async(
             asked = dict(request, poses_live=True, feed_rate=pc_simulation.FEED_RATE, poses_closing=closing or 0)
             if keep_up:
                 asked["poses_keep_up"] = KEEP_UP_SECONDS
+            if remote is None:
+                # Where it says it is ready, which is looked for here.
+                asked["poses_ready"] = holder["ready"] = _ready_path(path)
             if remote is not None:
                 # Sent the spool as it stands, which is then written no more
                 # here: what lands after is sent into the sandbox.
@@ -504,7 +520,13 @@ async def render_async(
                 fuser.hold_end = True
                 holder["fuser"] = fuser
 
-        fuser = Fuser(spool, on_first=start if live else None, events=events)
+        async def prepare():
+            # Started, and ready - its sandbox made and its scene loaded - before
+            # the plugin is: the first frame waits for nothing (review H5).
+            start()
+            await _until_ready(holder)
+
+        fuser = Fuser(spool, events=events, on_ready=prepare if live else None)
         result = await pc_simulation.run_async(
             ctx,
             shape,
@@ -523,6 +545,10 @@ async def render_async(
 
     try:
         result, fuser, spool = await make(False)
+        if "task" in holder and not fuser.count:
+            # Started for a run that handed over no frame - one that failed
+            # first: nothing to draw, and the run's own error is its answer.
+            await _stand_down(holder)
         if "task" in holder:
             drawn = await _finish_live(holder)
             await _kept_as_drawn(ctx, impl, request, path, result, fuser, after_run, drawn)
@@ -540,6 +566,8 @@ async def render_async(
                 % (shape.project_name, shape.name, declaration.name)
             )
             result, fuser, spool = await make(True)
+            if "task" in holder and not fuser.count:
+                await _stand_down(holder)
             if "task" in holder:
                 drawn = await _finish_live(holder)
                 await _kept_as_drawn(ctx, impl, request, path, result, fuser, after_run, drawn)
@@ -549,6 +577,7 @@ async def render_async(
             drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run)
         return result, (None if drawn is _MISSED else drawn)
     finally:
+        _forget_ready(holder)
         task = holder.get("task")
         if task is not None and not task.done():
             # Stopped from outside while the run went on: its end is written
@@ -770,6 +799,64 @@ async def pictures_async(ctx, result, directory: str, video: bool = True) -> dic
                 continue
             found[moment] = path
     return found
+
+
+async def _stand_down(holder) -> None:
+    """Put away a renderer started beside a run that handed over no frame: it ends at the run's end, unread."""
+    task = holder.get("task")
+    try:
+        if task is not None:
+            await asyncio.wait_for(asyncio.shield(task), CLOSE_SECONDS)
+    except asyncio.TimeoutError:
+        task.cancel()
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The video drawn beside a run that handed over no frame: %s" % e)
+    try:
+        await _hand_on_the_rest(holder)
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The video drawn beside a run that handed over no frame: %s" % e)
+    sender = holder.pop("sender", None)
+    if sender is not None and not sender.done():
+        sender.cancel()
+    for key in ("task", "tail", "done", "fuser", "handed"):
+        holder.pop(key, None)
+
+
+def _ready_path(path) -> str:
+    """Where a renderer drawing beside a run says it is ready ('render_run.READY_KEY'): beside the file it draws."""
+    return os.path.join(os.path.dirname(os.path.abspath(path)), ".%s.ready" % os.path.basename(path))
+
+
+async def _until_ready(holder) -> None:
+    """Wait until the renderer drawing beside a run says it is ready - or has ended, or 'READY_SECONDS' have gone by.
+
+    Ready is its sandbox made and its scene loaded, waiting for the first frame.
+    In a sandbox this machine shares no files with it says so where nobody here
+    reads it, and the run is started at once.
+    """
+    ready = holder.get("ready")
+    if not ready:
+        return
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + READY_SECONDS
+    while not os.path.exists(ready):
+        task = holder.get("task")
+        if task is None or task.done():
+            return
+        if loop.time() > deadline:
+            pc_logging.debug("The video drawn beside the run did not say it was ready: the run is started")
+            return
+        await asyncio.sleep(READY_POLL_SECONDS)
+    _forget_ready(holder)
+
+
+def _forget_ready(holder) -> None:
+    ready = holder.pop("ready", None)
+    if ready:
+        try:
+            os.remove(ready)
+        except OSError:
+            pass
 
 
 async def _finish_live(holder):

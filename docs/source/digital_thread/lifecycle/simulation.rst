@@ -196,7 +196,14 @@ that goes further than that is framed afterwards on all it went through. So a
 watch that passed over no frame of a run that stayed in its picture is the run's
 video, and asking for that same video again reads it back rather than drawing it
 again; a watch a body left the picture of is drawn whole when it is asked for,
-once. A preview is drawn whole when it is saved, once. So is the first run of an editor session, whose
+once. A watch is asked at the size of the pane it is shown in -- as wide as it
+is, sixteen by nine, from 320 to 1280 pixels wide -- and at no more frames a
+second than PartCAD's painter draws there (on four cores, 5 at 1280x720, 8 at
+960x540, 14 at 640x360), each the run's frame nearest it, so that it keeps up
+where it can and lasts as long as the run either way; its renderer is started
+and ready before the run is, so that the first frame waits for nothing. The
+video of a run watched is asked again, and saved, at that size and rate: the
+same video, read back. A preview is drawn whole when it is saved, once. So is the first run of an editor session, whose
 plugin PartCAD has not loaded yet: it is asked for as a watch, and drawn as it
 lands or, for a plugin that records its run, as it was recorded. Leaving a
 simulation that is being watched for another takes nothing back of it; a watch

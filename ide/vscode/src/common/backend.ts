@@ -114,6 +114,7 @@ export function simulateRunRequest(a: any): Record<string, unknown> {
  * credit line, since it is shown inside PartCAD.
  */
 export function simulateDrawRequest(a: any): Record<string, unknown> {
+    const video = playedCodec(a.draw?.format) !== undefined;
     const request: Record<string, unknown> = {
         package: a.pkg,
         object: a.name,
@@ -137,6 +138,11 @@ export function simulateDrawRequest(a: any): Record<string, unknown> {
         // which says so (review G3 of the D re-check).
         // eslint-disable-next-line @typescript-eslint/naming-convention
         keep_up: a.draw?.live === true && a.draw?.keepUp === true ? true : undefined,
+        // A video at the size of the pane it is shown in, and no more frames a
+        // second than the renderer keeps up with there - a watch, and the
+        // video of a run watched (review H5 of the G re-check).
+        size: video && typeof a.draw?.size === 'string' ? a.draw.size : undefined,
+        fps: video && typeof a.draw?.fps === 'number' ? a.draw.fps : undefined,
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_origin: a.viewportOrigin,
         // eslint-disable-next-line @typescript-eslint/naming-convention

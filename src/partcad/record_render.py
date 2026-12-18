@@ -85,7 +85,7 @@ INPUT_KEYS = ("model", "result", "plan", "before", "after", "video", "poses")
 
 # What a render of a run drawn from its poses is handed besides its inputs, and
 # no part of its key: the scene's geometry, which the run's key stands for.
-UNKEYED_KEYS = ("wrapped", "progress")
+UNKEYED_KEYS = ("wrapped", "progress", "poses_ready")
 
 # Where a video of a result says how far it has got, beside the file it writes
 # (review N4), and how much drawing work a second the window it is waited for
@@ -516,10 +516,11 @@ async def render_async(
                 return found
         if wrapped is not None:
             full["wrapped"] = wrapped
-        if full.get("result") and str(full.get("output_format") or "").lower() == "video":
-            # A video of a result says how far it has got, beside its file:
-            # read while it is drawn, for its start, its window and its
-            # progress (review N4).
+        if (full.get("result") or full.get("poses")) and str(full.get("output_format") or "").lower() == "video":
+            # A video of a result, or of a run, says how far it has got, beside
+            # its file: read while it is drawn, for its start, its window and
+            # its progress (reviews N4, and H5 of the G re-check - a second
+            # watch drew a whole video for 46 s with no word).
             full["progress"] = os.path.join(
                 os.path.dirname(os.path.abspath(path)), "." + os.path.basename(path) + PROGRESS_SUFFIX
             )
@@ -605,6 +606,15 @@ async def _drawn_watched(shape, ctx, impl, script, full, path):
             if said is None:
                 continue
             done, of = said.get("done"), said.get("of")
+            if said.get("live"):
+                # Drawn as the run goes: how many of the frames taken so far.
+                landed = said.get("landed")
+                if not state.get("said"):
+                    state["said"] = True
+                    pc_logging.info("%s: drawing the video of the run as it goes" % where)
+                if isinstance(done, int) and isinstance(landed, int) and landed > 0:
+                    pc_logging.progress(min(1.0, done / landed))
+                continue
             if state["window"] is None and isinstance(of, int) and of > 0:
                 triangles, work = said.get("triangles"), said.get("work")
                 pc_logging.info(

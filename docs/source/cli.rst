@@ -931,8 +931,14 @@ Object commands
   sent again, so the file written here is that one. A run's video is framed on where its bodies start, with as
   much room again around them, however it is drawn; drawn afterwards, a run that goes further than that is framed
   on all it went through. So one drawn as the run went, of a run that stayed in its picture, is the run's video,
-  and is kept: the next ``pc qual sim render`` of the same video -- the same type, size, viewpoint and codec --
-  reads it back rather than drawing it again. Stopped with Ctrl-C, ``pc`` stops the run and says that the
+  and is kept: the next ``pc qual sim render`` of the same video -- the same type, size, rate, viewpoint and codec --
+  reads it back rather than drawing it again. A video of a run is at the run's own rate -- its feed's, 25 frames a
+  second, or its recording's -- unless ``--fps`` asks fewer: then each of its frames is the run's nearest to it, and
+  it lasts as long as the run; more than the run hands over is the run's own. The renderer of a video drawn as the
+  run goes is started, and its scene loaded, before the run is -- in a sandbox that shares this machine's files it
+  says so, and the run waits for it, a first one on a new state directory included -- so that no frame waits for
+  it; and it says how far it has got, as a video of a result does: so many frames drawn of so many the run has
+  handed over. Stopped with Ctrl-C, ``pc`` stops the run and says that the
   video of what ran is being closed, and waits for it, writing what arrives, so that the file left here says how long
   it is and plays what ran; a second Ctrl-C leaves at once, with the file as it is, and tells the daemon to stop
   closing it -- as a ``pc`` that is killed tells it by having gone. A
