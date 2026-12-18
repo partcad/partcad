@@ -165,6 +165,9 @@ export function caeDrawRequest(a: any): Record<string, unknown> {
         step: draw.step,
         range: draw.range,
         deformation: draw.deformation,
+        // Cut as the tab's section sliders cut it, the cut made where the
+        // model is made and keeping its scale (review D9).
+        section: draw.section,
         credit: false,
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));

@@ -1494,6 +1494,29 @@ suite("The Digital Thread host, asked to draw an analysis's run again", () => {
             },
         );
     });
+
+    test("a choice made while the result is cut asks 'cae.render' for it cut to that section (review D9)", () => {
+        assert.deepStrictEqual(
+            caeDrawRequest({
+                pkg: '//pkg',
+                name: 'bracket',
+                analysis: 'fea',
+                scenario: 'loaded',
+                draw: { format: 'glb', field: 'displacement', deformation: 5, section: { x: [0, 5], z: [1, 2] } },
+            }),
+            {
+                package: '//pkg',
+                object: 'bracket',
+                analyses: ['fea'],
+                scenario: 'loaded',
+                format: 'glb',
+                field: 'displacement',
+                deformation: 5,
+                section: { x: [0, 5], z: [1, 2] },
+                credit: false,
+            },
+        );
+    });
 });
 
 suite('The Digital Thread host, and what a request is kept in flight under (review D2)', () => {

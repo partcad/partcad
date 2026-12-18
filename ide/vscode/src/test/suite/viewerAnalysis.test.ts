@@ -53,7 +53,7 @@ import {
     groupOf,
     tabOf,
 } from '../../webview/messages';
-import { Bounds, Section } from '../../webview/section';
+import { Bounds, Section, sectionRequest } from '../../webview/section';
 import { CaeDrawAsk } from '../../webview/caeControls';
 import { TypeReads } from '../../webview/reads';
 
@@ -1481,7 +1481,7 @@ suite('Digital Thread Analysis tabs', () => {
         public onDraw: ((ask: CaeDrawAsk) => void) | undefined;
         public readonly drawn: [CaeDrawAsk, CaeDrawData | undefined, string | undefined][] = [];
         public readonly told: (TypeReads | undefined)[] = [];
-        public readonly sectioned: boolean[] = [];
+        public readonly sectioned: (Record<string, [number, number]> | null)[] = [];
 
         public showDrawn(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string): void {
             this.drawn.push([ask, answer, error]);
@@ -1491,8 +1491,8 @@ suite('Digital Thread Analysis tabs', () => {
             this.told.push(reads);
         }
 
-        public setSectioned(sectioned: boolean): void {
-            this.sectioned.push(sectioned);
+        public setSectioned(section: Record<string, [number, number]> | null): void {
+            this.sectioned.push(section);
         }
     }
 
@@ -1624,16 +1624,19 @@ suite('Digital Thread Analysis tabs', () => {
         assert.strictEqual(result.drawn.length, 2);
     });
 
-    test('a result cut to a section is told so, and told again when the section is cleared', () => {
+    test('a result cut to a section is told the section it is cut to, as it is asked, and told when it is cleared', () => {
+        // Review D9: its controls send it with each choice, so it is the
+        // request itself, not a flag that disables them.
         const { view, result } = drawPane();
         view.setScenarios(listed());
         view.start();
         view.showRun('fea', 'loaded', meshed('loaded', true));
-        assert.deepStrictEqual(result.sectioned, [false]);
+        assert.deepStrictEqual(result.sectioned, [null]);
         view.setSection(HALF);
-        assert.strictEqual(result.sectioned.at(-1), true);
+        assert.deepStrictEqual(result.sectioned.at(-1), sectionRequest(HALF));
+        assert.ok(result.sectioned.at(-1) !== null);
         view.setSection(null);
-        assert.strictEqual(result.sectioned.at(-1), false);
+        assert.strictEqual(result.sectioned.at(-1), null);
     });
 
     test('a result PartCAD cannot cut is coloured as its controls say whatever the section', () => {
@@ -1642,7 +1645,7 @@ suite('Digital Thread Analysis tabs', () => {
         view.start();
         view.showRun('fea', 'loaded', meshed('loaded', false));
         view.setSection(HALF);
-        assert.ok(result.sectioned.every((sectioned) => !sectioned));
+        assert.ok(result.sectioned.every((section) => section === null));
     });
 
     test('"Save to ..." saves the run on screen, remeshed as it is', () => {

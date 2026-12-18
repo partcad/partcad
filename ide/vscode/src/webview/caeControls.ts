@@ -28,6 +28,12 @@ export interface CaeDrawAsk {
     step?: number;
     range?: string;
     deformation?: number;
+    /**
+     * The section the result is cut to, as the view panel's sliders say it
+     * ('sectionRequest'): a choice made while it is cut is drawn cut, keeping
+     * the scale (review D9). Never with a video, which is of the whole result.
+     */
+    section?: Record<string, [number, number]>;
 }
 
 /** The type a choice is drawn as, and the one "Play" is. */
@@ -83,8 +89,6 @@ export class CaeControls {
     private reads: TypeReads | undefined;
     /** Whether "Play" is showing the video: it says "Stop" then. */
     private playing = false;
-    /** Why nothing can be chosen now, whatever the types read: the result is drawn cut to a section. */
-    private blocked: string | undefined;
 
     constructor(
         private readonly host: HTMLElement,
@@ -199,12 +203,6 @@ export class CaeControls {
         this.enable();
     }
 
-    /** Disable every control, saying why - or, undefined, enable them by what their types read again. */
-    public block(reason: string | undefined): void {
-        this.blocked = reason;
-        this.enable();
-    }
-
     /** Say what is being drawn, or what came of it; nothing clears it. */
     public say(text: string | undefined): void {
         this.note.textContent = text ?? '';
@@ -295,17 +293,16 @@ export class CaeControls {
             [this.high, 'range'],
             [this.deformation, 'deformation'],
         ] as const) {
-            const reading = this.blocked ?? controlReading(this.reads, MODEL_TYPE, option);
+            const reading = controlReading(this.reads, MODEL_TYPE, option);
             control.disabled = reading !== true;
             control.title = reading === true ? '' : reading;
         }
         const playing =
-            this.blocked ??
-            (this.reads === undefined
+            this.reads === undefined
                 ? ASKING
                 : !this.reads.listed || this.reads.entry(PLAY_TYPE) !== undefined
                   ? true
-                  : undefined);
+                  : undefined;
         this.play.disabled = playing !== true;
         this.play.title =
             playing === true

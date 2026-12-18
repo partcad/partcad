@@ -912,8 +912,176 @@ async function analysisRedrawn(): Promise<Record<string, unknown>> {
     return answer;
 }
 
+/**
+ * Review D9: a section and the controls together. The grey beam is cut by the
+ * tab - drawn as the run's own cut, in blue - and a field chosen while it is
+ * cut asks 'cae.render' for it with the section and draws what comes back as
+ * the cut (green), the controls never disabled; the analysis's own cut that
+ * comes after it is not drawn over the choice; another section re-asks the
+ * choice cut to that one; and clearing the section asks the choice whole
+ * (red), drawn in place of the cut.
+ */
+async function analysisCut(): Promise<Record<string, unknown>> {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute;left:0;top:0;width:700px;height:300px;display:flex;flex-direction:column';
+    document.body.appendChild(host);
+    const result = new CaeResult(host);
+    const model = host.querySelector('.cae-model') as HTMLElement;
+    model.style.cssText = 'display:flex;flex:1 1 auto;min-height:0;height:300px';
+    const stage = host.querySelector('.cae-stage') as HTMLElement;
+    stage.style.cssText = 'position:relative;flex:1 1 auto;min-width:0;height:300px';
+    const scalar = (field: string, quantity: string, unit: string) => ({
+        field,
+        quantity,
+        unit,
+        kind: 'scalar',
+        steps: [],
+        more: 0,
+    });
+    result.render({
+        object: '//:cantilever',
+        analysis: 'fea',
+        scenario: 'tip-load',
+        extension: 'glb',
+        content: await beamGlb(0x9a9a9a),
+        findings: [],
+        choices: {
+            fields: [scalar('von_mises', 'von Mises stress', 'MPa'), scalar('displacement', 'Displacement', 'mm')],
+            deformable: true,
+        },
+        scale: { field: 'von_mises', range: 'auto', low: 0, high: 250 },
+        legend: [{ text: 'Coloured by the run: von Mises stress', role: 'heading' }],
+    });
+    result.setReads(
+        new TypeReads({
+            formats: [
+                {
+                    name: 'glb',
+                    type: 'glb',
+                    verb: 'render',
+                    reads: ['field', 'range', 'deformation', 'step'],
+                },
+                {
+                    name: 'webm',
+                    type: 'webm',
+                    verb: 'render',
+                    reads: ['field', 'range', 'deformation', 'step'],
+                },
+            ],
+        }),
+    );
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const copy = document.createElement('canvas');
+    let pixels = new Uint8ClampedArray();
+    const isNear = (k: number, rgb: number[]) =>
+        Math.abs(pixels[k] - rgb[0]) + Math.abs(pixels[k + 1] - rgb[1]) + Math.abs(pixels[k + 2] - rgb[2]) < 60;
+    const near = (rgb: number[]) => {
+        let count = 0;
+        for (let k = 0; k < pixels.length; k += 4) {
+            count += isNear(k, rgb) ? 1 : 0;
+        }
+        return count;
+    };
+    /** Read the canvas until 'rgb' is on it and 'gone' is not. */
+    const readUntil = async (rgb: number[], gone: number[][] = []) => {
+        for (let tries = 0; tries < 60; tries++) {
+            const canvases = [...stage.querySelectorAll('canvas')];
+            const drawn = canvases[canvases.length - 1];
+            if (drawn === undefined) {
+                await wait(50);
+                continue;
+            }
+            result.resize();
+            copy.width = drawn.width;
+            copy.height = drawn.height;
+            const done = () => near(rgb) > 0 && gone.every((other) => near(other) === 0);
+            pixels = await readDrawn(drawn, copy, (read) => {
+                pixels = read;
+                return done();
+            });
+            if (done()) {
+                return true;
+            }
+            await wait(50);
+        }
+        return false;
+    };
+    const GREY = [0x9a, 0x9a, 0x9a];
+    const BLUE = [0x20, 0x50, 0xd0];
+    const GREEN = [0x20, 0xb0, 0x40];
+    const RED = [0xd0, 0x20, 0x20];
+    const answer: Record<string, unknown> = { error: null };
+    if (!(await readUntil(GREY))) {
+        host.remove();
+        return { error: 'the run was not drawn' };
+    }
+    // The tab's section, and the run's own cut of it.
+    const HALF = { x: [0, 5] as [number, number] };
+    const blue = await beamGlb(0x2050d0, 0.05);
+    result.setSectioned(HALF);
+    result.renderCut({
+        object: '',
+        analysis: 'fea',
+        findings: [],
+        extension: 'glb',
+        content: blue,
+    });
+    answer.ownCutDrawn = await readUntil(BLUE, [GREY]);
+    const field = host.querySelector('.cae-control-field') as HTMLSelectElement | null;
+    const deformation = host.querySelector('.cae-control-deformation') as HTMLInputElement | null;
+    answer.fieldDisabled = field?.disabled ?? null;
+    answer.deformationDisabled = deformation?.disabled ?? null;
+    answer.playDisabled = (host.querySelector('.cae-control-play') as HTMLButtonElement | null)?.disabled ?? null;
+
+    const held: CaeDrawAsk[] = [];
+    result.onDraw = (ask) => held.push(ask);
+    const answered = async (ask: CaeDrawAsk, color: number, length: number) =>
+        result.showDrawn(ask, {
+            exports: [
+                {
+                    stem: 'x',
+                    files: [{ name: 'x.glb', content: await beamGlb(color, length) }],
+                },
+            ],
+        });
+    if (field !== null) {
+        field.value = 'displacement';
+        field.dispatchEvent(new Event('change'));
+    }
+    answer.cutAsk = held[0] ?? null;
+    await answered(held[0], 0x20b040, 0.05);
+    answer.choiceCutDrawn = await readUntil(GREEN, [BLUE, GREY]);
+    // The analysis's own cut, after: not over the choice the controls say.
+    result.renderCut({
+        object: '',
+        analysis: 'fea',
+        findings: [],
+        extension: 'glb',
+        content: blue,
+    });
+    await wait(200);
+    answer.ownCutKeptOff = await readUntil(GREEN, [BLUE]);
+
+    // Another section: the choice asked again, cut to that one.
+    result.setSectioned({ x: [0, 3] });
+    answer.recutAsk = held[1] ?? null;
+    // Cleared while that is drawn: the choice asked whole, and the cut that
+    // comes for the section before is not drawn.
+    result.setSectioned(null);
+    result.renderCut(null);
+    answer.wholeAsk = held[2] ?? null;
+    await answered(held[1], 0x20b040, 0.03);
+    await answered(held[2], 0xd02020, 0.1);
+    answer.wholeDrawn = await readUntil(RED, [GREEN, BLUE]);
+    answer.asks = held.length;
+    answer.picture = copy.toDataURL('image/png');
+    host.remove();
+    return answer;
+}
+
 (window as unknown as { analysisMarks: typeof analysisMarks }).analysisMarks = analysisMarks;
 (window as unknown as { analysisRedrawn: typeof analysisRedrawn }).analysisRedrawn = analysisRedrawn;
+(window as unknown as { analysisCut: typeof analysisCut }).analysisCut = analysisCut;
 (window as unknown as { playRun: typeof playRun }).playRun = playRun;
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;

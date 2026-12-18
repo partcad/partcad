@@ -133,8 +133,11 @@ export interface CaeResultView {
     showDrawn?(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string, stopped?: boolean): void;
     /** What the result's types read, once known: what its controls are enabled by. */
     setReads?(reads: TypeReads | undefined): void;
-    /** Whether the result is drawn cut to a section, which nothing is coloured otherwise while it is. */
-    setSectioned?(sectioned: boolean): void;
+    /**
+     * The section the result is drawn cut to, as it is asked for ('sectionRequest'), or null for none: each choice
+     * of its controls is drawn cut to it (review D9).
+     */
+    setSectioned?(section: Record<string, [number, number]> | null): void;
 }
 
 /**
@@ -1133,7 +1136,9 @@ export class AnalysisView extends RunsPane<RunState> {
             this.result.setReads?.(this.reads.get(readKey));
         }
         const section = this.section;
-        this.result.setSectioned?.(section !== null && entry.sectionable === true);
+        this.result.setSectioned?.(
+            section !== null && entry.sectionable === true ? (sectionRequest(section) ?? null) : null,
+        );
         if (section === null || entry.sectionable !== true) {
             this.drawCut(null);
             this.unclip(entry);

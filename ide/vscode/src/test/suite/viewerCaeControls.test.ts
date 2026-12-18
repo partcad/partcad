@@ -11,8 +11,8 @@
 // What is pinned is that the controls are the result's own choices, set to
 // what it drew; that each is enabled by what its file type reads, as
 // 'output.formats' says it (7.2), and says why where it is not; that a choice
-// asks with every control's value, but only those its type reads; and that a
-// section, while it is set, disables every one of them, saying so.
+// asks with every control's value, but only those its type reads. A section
+// disables none of them (review D9): the tab sends it with each choice.
 //
 
 import * as assert from 'assert';
@@ -353,19 +353,6 @@ suite('What an analysis tab lets a reader choose of a result', () => {
         play.onclick?.();
         view.stopped();
         assert.strictEqual(play.textContent, 'Play');
-    });
-
-    test('a section disables every control, saying why, until it is cleared', () => {
-        const { host, view } = controls();
-        view.block('The result is drawn cut to a section: clear the section to colour it again');
-        for (const name of ['field', 'step', 'range', 'low', 'high', 'deformation', 'play']) {
-            assert.strictEqual(control(host, name).disabled, true, name);
-            assert.match(control(host, name).title, /cut to a section/, name);
-        }
-        view.block(undefined);
-        for (const name of ['field', 'step', 'range', 'deformation', 'play']) {
-            assert.strictEqual(control(host, name).disabled, false, name);
-        }
     });
 
     test('what is being drawn is said under the controls, and nothing said is no line', () => {

@@ -1207,6 +1207,25 @@ def test_a_section_of_a_result_is_cut_by_the_process_that_makes_its_model(valued
     assert [entry for entry in asked if entry[0] == "model"] == [("model", None), ("model", {"x": [0.0, 5.0]})]
 
 
+def test_a_choice_of_the_analysis_tab_made_while_it_is_cut_is_drawn_cut_on_the_whole_one_s_scale(valued):
+    """Review D9: the tab sends its section with each choice - a field, a range and a deformation - and the cut
+    is coloured as the whole result is by the same choice, not by the run's own colours."""
+    session, fake, _renders = valued
+    choice = {"field": "displacement", "range": "0:50", "deformation": 5.0}
+    whole = _render(session, format="glb", scenario="loaded", **choice)["exports"][0]
+    cut = _render(session, format="glb", scenario="loaded", section={"x": [0, 5]}, **choice)["exports"][0]
+    assert fake.runs == 1
+    content = cut["files"][0]["content"]
+    assert max(_xs(content)) <= 0.005 * 1.5 and min(_xs(content)) == pytest.approx(0.0)
+    said = cae_section.extras_of(_coloured(content)[0])
+    assert said["section"] == {"x": [0.0, 5.0]}
+    assert said["field"]["field"] == "displacement" and said["field"]["range"] == "given"
+    assert (said["field"]["low"], said["field"]["high"]) == (0.0, 50.0)
+    assert cut["scale"]["deformation"] == 5.0
+    assert cut["scale"]["field"] == whole["scale"]["field"] == "displacement"
+    assert (cut["scale"]["low"], cut["scale"]["high"]) == (whole["scale"]["low"], whole["scale"]["high"])
+
+
 def test_a_section_with_nothing_of_the_result_inside_it_is_refused_with_why(valued, caplog):
     session, _fake, _renders = valued
     with caplog.at_level(logging.ERROR):

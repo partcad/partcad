@@ -548,3 +548,27 @@ def test_an_analysis_result_coloured_again_is_drawn_in_place_and_played(browser)
     assert answer["supersededVideoPlayed"] is False, summary
     assert answer["stopsAsked"] == 1 and answer["playSaysAfterStop"] == "Play", summary
     assert answer["stoppedVideoPlayed"] is False, summary
+
+
+def test_an_analysis_result_cut_to_a_section_is_coloured_again_cut(browser):
+    """Review D9: a section and the controls are not either-or. While the tab's result is cut its controls stay
+    enabled; a choice asks 'cae.render' with the section and is drawn as the cut, keeping the analysis's own cut
+    in the run's colours off it; another section asks the choice again cut to that one; and the section cleared
+    asks the choice whole, drawn in place of the cut - a cut asked of the section before not drawn."""
+    answer = _evaluate(browser, "analysisCut()")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture and answer.get("picture"):
+        import base64
+
+        with open(os.path.join(picture, "analysis-cut.png"), "wb") as f:
+            f.write(base64.b64decode(answer["picture"].split(",", 1)[1]))
+    summary = {key: value for key, value in answer.items() if key != "picture"}
+    print("analysisCut: %s" % json.dumps(summary))
+    assert answer["error"] is None, summary
+    assert answer["ownCutDrawn"] is True, summary
+    assert (answer["fieldDisabled"], answer["deformationDisabled"], answer["playDisabled"]) == (False, False, False)
+    assert answer["cutAsk"] == {"format": "glb", "field": "displacement", "section": {"x": [0, 5]}}, summary
+    assert answer["choiceCutDrawn"] is True and answer["ownCutKeptOff"] is True, summary
+    assert answer["recutAsk"] == {"format": "glb", "field": "displacement", "section": {"x": [0, 3]}}, summary
+    assert answer["wholeAsk"] == {"format": "glb", "field": "displacement"}, summary
+    assert answer["wholeDrawn"] is True and answer["asks"] == 3, summary

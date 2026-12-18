@@ -1060,8 +1060,10 @@ export class CaeResult implements CaeResultView {
     private current: CaeData | undefined;
     /** Whether the model on screen is coloured otherwise than the run's own ('showDrawn'). */
     private recoloured = false;
-    /** Whether the result is drawn cut to a section, while which nothing is coloured otherwise ('setSectioned'). */
-    private sectioned = false;
+    /** The section the result is drawn cut to, as it is asked for ('setSectioned'), or null. */
+    private section: Record<string, [number, number]> | null = null;
+    /** Whether the cut on screen is of a choice of the controls rather than the run's own colours. */
+    private recolouredCut = false;
     /** The choice asked last and not answered yet ('askDraw'): what the controls say is being drawn. */
     private asked: CaeDrawAsk | undefined;
     /** "Play"'s video over the model, while it plays: the element and its Blob URL. */
@@ -1120,6 +1122,7 @@ export class CaeResult implements CaeResultView {
     public render(data: CaeData): void {
         this.current = data;
         this.recoloured = false;
+        this.recolouredCut = false;
         // What it worked out, above the model it explains: the numbers as data,
         // whatever the implementation logged about them.
         drawResults(this.results, rowsOf(data));
@@ -1200,6 +1203,10 @@ export class CaeResult implements CaeResultView {
             // still being drawn - the host takes back what is in flight for it.
             this.stopPlaying();
             this.controls.stopped();
+            if (this.section !== null) {
+                // Drawn cut, as the result on screen is (review D9).
+                ask = { ...ask, section: this.section };
+            }
         }
         this.asked = ask;
         this.controls.say(ask.format === MODEL_TYPE ? 'Colouring it again…' : 'Drawing it as a video…');
@@ -1212,10 +1219,6 @@ export class CaeResult implements CaeResultView {
      * with its legend - or "Play"'s video over it - or why not.
      */
     public showDrawn(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string, stopped = false): void {
-        if (this.sectioned) {
-            // Asked before the result was cut: a cut is drawn in the run's own colours.
-            return;
-        }
         if (this.asked !== ask) {
             // Of a choice a newer one took the place of, or that "Stop" took
             // back: never drawn over what was asked since (review D8).
@@ -1253,7 +1256,12 @@ export class CaeResult implements CaeResultView {
         this.recoloured = true;
         // A video playing is of the choice before this one.
         this.stopPlaying();
-        void view.show(content, 'glb', false).catch((failure: unknown) => {
+        // Cut, where it was asked cut: drawn as the cut over the result, which
+        // keeps the whole one as it was until the section is cleared and the
+        // choice is drawn whole again (review D9).
+        this.recolouredCut = ask.section !== undefined;
+        const drawing = ask.section !== undefined ? view.showCut(content, 'glb') : view.show(content, 'glb', false);
+        void drawing.catch((failure: unknown) => {
             if (shown === this.shown) {
                 this.controls.say(`Failed to display the model: ${failure}`);
             }
@@ -1267,26 +1275,32 @@ export class CaeResult implements CaeResultView {
     }
 
     /**
-     * Whether the result is drawn cut to a section: the controls are disabled
-     * while it is, saying so, and a model coloured otherwise goes back to the
-     * run's own - which is what a cut of it is drawn in - so that what is on
-     * screen and what the controls say never disagree.
+     * The section the result is drawn cut to, or null: the controls stay, and
+     * each choice of theirs is drawn cut to it, where the model is made and
+     * keeping the scale (review D9). A model coloured otherwise than the run's
+     * own is drawn cut again when the section changes, and whole again when it
+     * goes, so that what is on screen and what the controls say never disagree.
      */
-    public setSectioned(sectioned: boolean): void {
-        this.sectioned = sectioned;
-        this.controls.block(
-            sectioned ? 'The result is drawn cut to a section: clear the section to colour it again' : undefined,
-        );
-        if (!sectioned || !this.recoloured || this.meshView === undefined || !this.current?.content) {
+    public setSectioned(section: Record<string, [number, number]> | null): void {
+        const before = JSON.stringify(this.section);
+        this.section = section;
+        if (JSON.stringify(section) === before) {
             return;
         }
-        this.recoloured = false;
-        this.stopPlaying();
-        void this.meshView.show(this.current.content, (this.current.extension || 'glb').toLowerCase(), false);
-        empty(this.legendHost);
-        drawLegend(this.legendHost, this.current);
-        this.controls.show(this.current.choices, this.current.scale, this.reads);
-        this.controls.block('The result is drawn cut to a section: clear the section to colour it again');
+        // A choice still being drawn was asked of the section before this one.
+        const drawing = this.asked?.format === MODEL_TYPE ? this.asked : undefined;
+        if (section === null) {
+            if ((this.recoloured && this.recolouredCut) || drawing?.section !== undefined) {
+                // The cut was of the choice on screen: the whole result drawn
+                // by the same choice in its place.
+                this.askDraw({ ...this.controls.asked(), format: MODEL_TYPE });
+            }
+            return;
+        }
+        if (this.recoloured || drawing !== undefined) {
+            // Not the run's own colours the analysis's cut comes in.
+            this.askDraw({ ...this.controls.asked(), format: MODEL_TYPE });
+        }
     }
 
     /**
@@ -1351,6 +1365,11 @@ export class CaeResult implements CaeResultView {
         }
         const extension = (data?.extension || '').toLowerCase();
         if (data !== null && (!data.content || !MESH_TYPES.has(extension))) {
+            return;
+        }
+        if (data !== null && this.recoloured) {
+            // The run's own colours: the cut on screen, or asked, is of the
+            // choice the controls say (review D9).
             return;
         }
         const shown = this.shown;

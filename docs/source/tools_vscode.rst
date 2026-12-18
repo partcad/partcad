@@ -408,8 +408,10 @@ place, looked at from where it was, with its legend drawn again, and the scenari
 draws the mode swinging or the steps played as a video over the model, as ``pc cae render -t webm`` draws it, until
 **Stop**. Each control is enabled by what the file type it draws with reads (its ``reads:``), and one it does not
 read is disabled, saying which type does not read what -- a package that replaces ``glb`` with one that reads no
-``--step`` has no step to pick. While a section is set, the result is drawn in the run's own colours and the controls
-are disabled, saying so; clearing the section enables them again. **Save** saves the run as the tab shows it.
+``--step`` has no step to pick. A section and the controls work together: a choice made while the result is cut is
+drawn cut, as ``pc cae render -t glb --section`` draws it -- the cut made where the model is made, on the whole
+result's scale -- another section draws the same choice cut there, and clearing the section draws it whole. **Play**
+is of the whole result, since a result that moves is not cut. **Save** saves the run as the tab shows it.
 A 3D result can be cut with the **section** sliders, to see what the inside of the part is doing: while one is
 dragged the model is clipped where it is, and once it is let go PartCAD cuts the result the solver wrote and draws
 the faces of the cut in the colours of the values there. The scenario is not solved again for it. A solver that
