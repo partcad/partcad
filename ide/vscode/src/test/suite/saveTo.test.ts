@@ -311,13 +311,22 @@ suite('"Save to ...": the file types', () => {
             !('codec' in saveRequest(RUN, { type: 'webm', verb: 'export', label: 'WebM', extension: 'webm' }).params),
         );
         assert.strictEqual(saveRequest({ ...RUN, shown }, chosenFormat('simulation', 'mcap', [])!).params.at, '2.5');
-        // An analysis's video keeps its type's own codec.
+        // An analysis's video too: a video saved from a tab is the one the tab
+        // plays, on both tabs (review H6 of the G re-check). Its export, and a
+        // type the tab does not play, keep the type's own.
+        assert.strictEqual(
+            saveRequest(FEA, { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' }).params
+                .codec,
+            'vp8',
+        );
         assert.ok(
             !(
                 'codec' in
-                saveRequest(FEA, { type: 'webm', verb: 'render', label: 'WebM', extension: 'webm', kind: 'video' })
-                    .params
+                saveRequest(FEA, { type: 'mp4', verb: 'render', label: 'MP4', extension: 'mp4', kind: 'video' }).params
             ),
+        );
+        assert.ok(
+            !('codec' in saveRequest(FEA, { type: 'webm', verb: 'export', label: 'WebM', extension: 'webm' }).params),
         );
     });
 

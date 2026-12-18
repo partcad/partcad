@@ -355,6 +355,10 @@ export function saveRequest(
     const either = choice.verb === 'either';
     const shown = render ? (target.shown ?? {}) : {};
     if (target.subject === 'cae') {
+        // A video is saved as the tab plays it, in its codec, as the Simulation
+        // tab's is: a render is saved as the tab shows it (review H6 of the G
+        // re-check). The command line writes the type's own.
+        const codec = render ? playedCodec(choice.extension) : undefined;
         return {
             method: render ? 'cae.render' : 'cae.export',
             params: {
@@ -368,6 +372,7 @@ export function saveRequest(
                 format: choice.type,
                 ...(either ? { either: true } : {}),
                 ...shown,
+                ...(codec !== undefined ? { codec } : {}),
             },
         };
     }

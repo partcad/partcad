@@ -160,8 +160,9 @@ which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
   as it came: it is drawn again in VP8 from what the run left (``pc qual sim
   render -t webm --codec vp8``), saying so over the still until it is. An editor
   whose player cannot play even that says so over the still, naming the codec
-  and the ones it plays; **Save** writes the video, in its type's own codec, to
-  play elsewhere.
+  and the ones it plays. **Save** writes a WebM as the tab plays it, in VP8; an
+  MP4, in its type's own codec, plays elsewhere, and ``pc qual sim render``
+  writes a WebM in its type's own, VP9, unless ``--codec`` says otherwise.
 - **Pictures** are those two side by side: before anything moved on the left,
   when the run was over on the right, with an arrow between them, each zoomed
   with the wheel about the pointer and moved by dragging (a double-click puts it

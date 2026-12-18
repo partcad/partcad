@@ -1629,7 +1629,11 @@ Decided in review; built in stage 8 (part B1), as written below, with these part
     of a run recorded from elsewhere (review H3 of the G re-check) - and an analysis's section. Since
     10.2 is built, what of a run is drawn as well: an analysis's field, step, range and deformation where its controls
     drew it otherwise than the run did, and a simulation's moment where its time slider was let go somewhere (`--at`,
-    which a video does not read and says so). An export takes none of those; an analysis's remesh where "Remeshed
+    which a video does not read and says so). A video saved from either tab is the video the tab plays - a WebM in
+    VP8, the codec the editor plays - where the command line writes the type's own, VP9, unless `--codec` says
+    otherwise (review H6 of the G re-check: the Simulation tab's Save asked VP8 so that a watch was reused, and the
+    Analysis tab's wrote VP9); and a run the Simulation tab watched is saved at the size and rate it was watched at
+    (review H5). An export takes none of those; an analysis's remesh where "Remeshed
     with" says otherwise than the scenario is part of which run it is, and goes with an export as much as a render
     (it was left out, and a remeshed run was saved as the scenario's own: found in stage 8 part B2).
   - The file crosses as bytes and the extension writes it (`showSaveDialog`), as the 2D tab's "Save..." does today:
