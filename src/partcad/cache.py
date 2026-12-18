@@ -8,6 +8,7 @@
 #
 
 import asyncio
+import io
 
 from . import cache_backend
 from .cache_hash import CacheHash
@@ -200,6 +201,84 @@ class Cache:
         await asyncio.gather(
             *[asyncio.create_task(self._write_backend_async(b, hash_str, hits, names, sizes)) for b in nearer]
         )
+
+    def scratch_dir(self):
+        """Where an entry being packed is best written: the directory of the files tier, if there is one, else None.
+
+        On the disk the entry will be stored on, rather than in a temporary
+        directory that can be memory ('tmpfs'), and beside the entry it becomes.
+        """
+        for backend in self.backends:
+            directory = getattr(backend, "cache_dir", None)
+            if directory is not None:
+                return str(directory)
+        return None
+
+    async def open_data_async(self, hash: CacheHash, key: str):
+        """The entry 'key' under 'hash' as a binary file to read, from the nearest tier that holds it, or None.
+
+        What 'read_data_async' answers, for an entry too large to be worth
+        holding whole (review R2 of the N re-check: an analysis's record, read
+        back whole, grew the daemon by its size every time it was restored). A
+        tier that has a file to give ('open_async': the files tier) gives it,
+        to be read a piece at a time; the others are read as 'read_data_async'
+        reads them - a remote tier's protocol answers bytes - and what they had
+        is copied into the nearer tiers as a read always did. The caller closes
+        what it is given.
+        """
+        if not self.backends:
+            return None
+        hash_str = hash.get()
+        if not hash_str:
+            return None
+        name = self._name(hash_str, key)
+        for backend in self.backends:
+            opener = getattr(backend, "open_async", None)
+            if opener is None:
+                break
+            opened = await opener(name)
+            if opened is not None:
+                return opened
+        found = await self.read_data_async(hash, [key])
+        data = found.get(key)
+        return io.BytesIO(data) if data else None
+
+    async def write_file_async(self, hash: CacheHash, key: str, source, size: int) -> bool:
+        """Store the 'size' bytes of the binary file 'source' under 'hash' as 'key'; True when some tier took them.
+
+        What 'write_data_async' does, for an entry too large to be worth
+        holding whole (review R2 of the N re-check). A tier that takes a file
+        ('write_file_async': the files tier) copies it a piece at a time; the
+        others are handed its bytes, read once for all of them, since a remote
+        tier's protocol sends bytes. Each tier is asked in turn, nearest first,
+        and judges the entry by 'size' as a write would.
+        """
+        if not self.backends:
+            return False
+        hash_str = hash.get()
+        if not hash_str:
+            return False
+        name = self._name(hash_str, key)
+        names = {self._name(hash_str, "name"): hash.name.encode()}
+        saved = False
+        data = None
+        for backend in self.backends:
+            if not backend.accepts(key, size):
+                continue
+            writer = getattr(backend, "write_file_async", None)
+            if writer is not None:
+                source.seek(0)
+                stored = await writer(name, source)
+                if stored and backend.stores_names:
+                    await backend.write_async(names)
+            else:
+                if data is None:
+                    source.seek(0)
+                    data = source.read()
+                items = {name: data, **(names if backend.stores_names else {})}
+                stored = (await backend.write_async(items)).get(name, False)
+            saved = saved or bool(stored)
+        return saved
 
     async def flush_async(self) -> None:
         """Wait until what this cache wrote so far has reached every tier it was meant for."""

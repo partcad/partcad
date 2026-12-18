@@ -19,6 +19,7 @@ from pathlib import Path
 import aiofiles
 import aiofiles.os
 
+from . import logging as pc_logging
 from . import telemetry
 from .cache_backend import CacheBackend
 
@@ -27,6 +28,10 @@ from .cache_backend import CacheBackend
 # all of them at once ran out of descriptors under the usual limit (1024, 256 on
 # macOS) - every one of them then a miss, or a store that failed whole.
 FILES_AT_ONCE = 32
+
+# How much of an entry is held at once as it is copied in from a file
+# ('write_file_async').
+COPY_CHUNK = 1 << 20
 
 
 @telemetry.instrument()
@@ -64,6 +69,63 @@ class FilesCacheBackend(CacheBackend):
 
         results = await asyncio.gather(*[asyncio.create_task(task_item(name)) for name in names])
         return {name: data for name, data in results if data is not None}
+
+    async def open_async(self, name: str):
+        """The entry 'name' as a binary file to read a piece at a time, or None where there is none (or it is empty).
+
+        Opened once: an entry replaced while it is read is read as it was when
+        it was opened, since a write puts a new file in its place
+        ('_write_async') rather than writing into this one. See
+        'Cache.open_data_async'.
+        """
+        try:
+            opened = open(self.path(name), "rb")
+        except FileNotFoundError:
+            return None
+        except OSError as e:
+            pc_logging.debug("cache: %s: open failed: %s" % (self.name, e))
+            return None
+        try:
+            if os.fstat(opened.fileno()).st_size > 0:
+                return opened
+        except OSError:
+            pass
+        opened.close()
+        return None
+
+    async def write_file_async(self, name: str, source) -> bool:
+        """Store what the binary file 'source' holds from where it is as the entry 'name', a piece at a time.
+
+        Through a temporary file in the same directory, as '_write_async'
+        does, so that a reader never sees half an entry. False, and nothing
+        left behind, where it cannot be written. See 'Cache.write_file_async'.
+        """
+        path = self.path(name)
+        tmp_path = path.with_name("%s.%s.tmp" % (path.name, uuid.uuid4().hex))
+
+        def copy() -> None:
+            # Through one buffer, filled again each time: 'shutil.copyfileobj'
+            # holds the piece it read and the one it is reading.
+            buffer = bytearray(COPY_CHUNK)
+            view = memoryview(buffer)
+            try:
+                with open(tmp_path, "wb") as f:
+                    while True:
+                        count = source.readinto(buffer)
+                        if not count:
+                            break
+                        f.write(view[:count])
+                os.replace(tmp_path, path)
+            except BaseException:
+                tmp_path.unlink(missing_ok=True)
+                raise
+
+        try:
+            await asyncio.get_running_loop().run_in_executor(None, copy)
+        except Exception as e:
+            pc_logging.debug("cache: %s: write failed: %s" % (self.name, e))
+            return False
+        return True
 
     async def _contains_async(self, names: list[str]) -> dict[str, bool]:
         # One stat() per entry instead of one read: the caller is asking

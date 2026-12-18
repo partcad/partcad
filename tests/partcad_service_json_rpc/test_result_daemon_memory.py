@@ -38,14 +38,23 @@ sys.path.pop(0)
 # bookkeeping, logs and the answers' few bytes - nothing of the size of a result.
 GROWTH = 48 << 20
 
+# What it may grow by past what it held as it started, cold - the modules its first requests import besides
+# (review R2 of the N re-check: measured against the warm baseline alone, the 130 MB the file cache grew it by
+# over a cached run of half a million points hid inside the bound above, the first file having grown it most).
+COLD_GROWTH = 32 << 20
+
 # What the daemon may read over a request past what it copies for a drawing process, a renderer or a client to
 # read: the package's configuration, the record's manifest, the processes' answers - some forty kilobytes, and
 # nothing of the size of a result or a model (review N7: each of these files is megabytes).
 READ = 1 << 20
 
 
-def _peaks(tmp_path, files, requests):
-    """'(each request's line, each file's line)' of 'result_memory_child.py' over 'files' ('(name, bytes[, section])')."""
+def _peaks(tmp_path, files, requests, cache=False):
+    """'(each request's line, each file's line, the cold line)' of 'result_memory_child.py' over 'files'.
+
+    Each file is '(name, bytes[, section])'; 'cache' has the run solved once and put back from the file cache by every
+    request after the first, as it is for a user.
+    """
     if sys.platform not in ("linux", "darwin"):
         pytest.skip("a process's high-water mark of memory is read where the platform says it")
     paths = []
@@ -61,6 +70,7 @@ def _peaks(tmp_path, files, requests):
             sys.executable,
             os.path.join(HERE, "result_memory_child.py"),
             str(tmp_path / "workspace"),
+            *(["--cache"] if cache else []),
             "--requests=%s" % ",".join(requests),
             *paths,
         ],
@@ -71,16 +81,20 @@ def _peaks(tmp_path, files, requests):
     )
     assert completed.returncode == 0, completed.stderr[-4000:]
     said = [json.loads(line) for line in completed.stdout.splitlines() if line.startswith("{")]
-    # One line a file, once its requests have ended; a line a request besides.
-    return [line for line in said if "request" in line], [line for line in said if "outcomes" in line]
+    # One line a file, once its requests have ended; a line a request besides; and, before them, the cold one.
+    (cold,) = [line for line in said if "cold" in line]
+    return [line for line in said if "request" in line], [line for line in said if "outcomes" in line], cold
 
 
-def _held_and_read(requests, files):
-    """The daemon's memory after each file is what it held after the first; each request read only what it copied."""
+def _held_and_read(requests, files, cold):
+    """The daemon's memory after each file is what it held after the first, and near what it held cold; each request
+    read only what it copied."""
     first, *rest = files
     idle = first["after"]
     for line in rest:
         assert line["after"] - idle <= GROWTH, (line["file"], line["after"] - idle)
+    for line in requests:
+        assert line["high_water"] - cold["cold"] <= COLD_GROWTH, (line["file"], line["request"], _grown(line, cold))
     for line in requests:
         if line["file"] == first["file"] or "read" not in line:
             continue
@@ -88,9 +102,14 @@ def _held_and_read(requests, files):
         assert line["read"] - line["copied"] <= READ, (line["file"], line["request"], line["read"], line["copied"])
 
 
+def _grown(line, cold) -> str:
+    """How far a request's line is past the cold one, in megabytes, for an assertion to say."""
+    return "%.1f MB over %.1f MB cold" % ((line["high_water"] - cold["cold"]) / 2**20, cold["cold"] / 2**20)
+
+
 @pytest.mark.slow
 def test_the_daemon_holds_what_it_held_whatever_the_result_says(tmp_path):
-    requests, lines = _peaks(
+    requests, lines, cold = _peaks(
         tmp_path,
         [
             ("honest", crafted._made(30, False)),
@@ -103,7 +122,7 @@ def test_the_daemon_holds_what_it_held_whatever_the_result_says(tmp_path):
     assert [line["file"] for line in lines] == ["honest.glb", "aliased.glb", "strided.glb", "every-stop.glb"]
     honest, *rest = lines
     assert honest["outcomes"] == {"analyze": "ok", "render": "ok", "export": "ok"}
-    _held_and_read(requests, lines)
+    _held_and_read(requests, lines, cold)
     by_name = {line["file"]: line["outcomes"] for line in rest}
     # Read once however many steps name it, and drawn; its VTU of ten thousand steps is past what a drawing writes.
     assert by_name["aliased.glb"]["analyze"] == "ok" and by_name["aliased.glb"]["export"] == "failed"
@@ -116,7 +135,7 @@ def test_the_daemon_holds_what_it_held_whatever_the_result_says(tmp_path):
 @pytest.mark.slow
 def test_a_model_sent_to_a_client_or_cut_is_never_read_by_the_daemon(tmp_path):
     """Review N1: 'cae.analyze inline', a section of it, and 'pc cae render --section' read in the drawing process."""
-    requests, lines = _peaks(
+    requests, lines, cold = _peaks(
         tmp_path,
         [
             ("honest", crafted._made(30, False)),
@@ -127,7 +146,7 @@ def test_a_model_sent_to_a_client_or_cut_is_never_read_by_the_daemon(tmp_path):
         ("inline", "section", "render-section"),
     )
     assert [line["file"] for line in lines] == ["honest.glb", "every-stop.glb", "honest-500k.glb"]
-    _held_and_read(requests, lines)
+    _held_and_read(requests, lines, cold)
     by_name = {line["file"]: line["outcomes"] for line in lines}
     assert by_name["honest.glb"] == {"inline": "ok", "section": "ok", "render-section": "ok"}
     assert by_name["honest-500k.glb"] == {"inline": "ok", "section": "ok", "render-section": "ok"}
@@ -137,3 +156,30 @@ def test_a_model_sent_to_a_client_or_cut_is_never_read_by_the_daemon(tmp_path):
     # from that copy, which is copied no more.
     sections = [line for line in requests if line["request"] == "section" and line["file"] != "honest.glb"]
     assert sections and all(line.get("copied", 0) == 0 for line in sections)
+
+
+@pytest.mark.slow
+def test_what_the_file_cache_packs_and_puts_back_is_never_held_by_the_daemon(tmp_path):
+    """Review R2 of the N re-check: over a cached run of half a million points that compress badly, the daemon grew
+    from 91 MB cold to 221 MB - the record packed into a buffer as large as the entry and copied out of it again, put
+    back from the whole entry read into memory, and a render's 85 MB model compressed whole to find whether it fitted.
+    An entry is packed into a file and put back from one, a piece at a time, and an answer whose files are over the
+    entry limit is known to be before a byte of it is packed: from cold, the daemon grows by the modules its first
+    requests import (12 MB where it was measured), however many times the record is put back."""
+    asked = ("analyze", "render", "render", "glb", "analyze", "render", "glb")
+    requests, lines, cold = _peaks(tmp_path, [("noisy-500k", crafted._made(707, True))], asked, cache=True)
+    assert [line["request"] for line in requests] == [
+        "analyze",
+        "render",
+        "render#2",
+        "glb",
+        "analyze#2",
+        "render#3",
+        "glb#2",
+    ]
+    assert set(lines[0]["outcomes"].values()) == {"ok"}, lines[0]["outcomes"]
+    for line in requests:
+        assert line["high_water"] - cold["cold"] <= COLD_GROWTH, (line["request"], _grown(line, cold))
+    # The record was stored and put back: solved once, by the first request.
+    cached = os.listdir(tmp_path / "workspace" / ".state" / "cache" / "artifacts")
+    assert any(name.endswith(".artifact") for name in cached), cached

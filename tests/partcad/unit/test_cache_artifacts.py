@@ -204,7 +204,10 @@ def test_an_entry_is_an_uncompressed_tar_in_one_zstd_frame(tmp_path):
     model = tmp_path / "model.vtu"
     model.write_bytes(b"<VTKFile/>" * 50)
 
-    data = cache_artifacts._pack({"success": True}, {"model": str(model)}, None, 0)
+    packed, size = cache_artifacts._pack({"success": True}, {"model": str(model)}, None, 0)
+    with packed:
+        data = packed.read()
+    assert len(data) == size
 
     assert data[:4] == shape_envelope.ZSTD_MAGIC
     with tarfile.open(fileobj=io.BytesIO(_zstd_decompress(data)), mode="r:") as tar:
@@ -385,6 +388,130 @@ def test_the_members_of_an_entry_are_put_back_without_being_held_in_memory_toget
     assert sorted(os.listdir(run)) == ["frame%d.bin" % i for i in range(6)]
     for i in range(6):
         assert (run / ("frame%d.bin" % i)).read_bytes() == stored["directory/frame%d.bin" % i]
+
+
+def test_an_entry_is_packed_stored_and_put_back_without_being_held_in_memory(tmp_path, monkeypatch):
+    """Review R2 of the N re-check: an entry was packed into a buffer as large as it, copied out of that again to be
+    stored, and read back whole to be put back - the daemon kept the memory, 130 MB over a cached run. It is packed
+    into a file, copied into the files tier from there and read from its file there, a piece at a time."""
+    import random
+    import tracemalloc
+
+    member = 2 << 20
+    generator = random.Random(1)
+    run = tmp_path / "run"
+    run.mkdir()
+    for i in range(6):
+        # Incompressible, so the entry is as large as what it holds.
+        (run / ("frame%d.bin" % i)).write_bytes(generator.randbytes(member))
+    cache = _cache(tmp_path, max_size=64 << 20)
+    # What is held at once is a few pieces of these, whatever the entry's size: scaled down, so that a piece is
+    # far smaller than a member.
+    from partcad import cache_backend_files
+
+    monkeypatch.setattr(cache_artifacts, "_COPY_CHUNK", 64 * 1024)
+    monkeypatch.setattr(cache_backend_files, "COPY_CHUNK", 64 * 1024)
+
+    tracing = tracemalloc.is_tracing()
+    if not tracing:
+        tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        baseline, _peak = tracemalloc.get_traced_memory()
+        assert _run(cache_artifacts.store_async(cache, _hash(), {"frames": 6}, directory=str(run))) is True
+        _current, stored_at = tracemalloc.get_traced_memory()
+        again = tmp_path / "again"
+        again.mkdir()
+        tracemalloc.reset_peak()
+        restored = _run(cache_artifacts.restore_async(cache, _hash(), directory=str(again)))
+        _current, restored_at = tracemalloc.get_traced_memory()
+    finally:
+        if not tracing:
+            tracemalloc.stop()
+
+    assert restored == {"frames": 6}
+    # Less than one member at either peak, where holding the entry is six.
+    assert stored_at - baseline < member, "storing peaked %d bytes above where it started" % (stored_at - baseline)
+    assert restored_at - baseline < member, "restoring peaked %d bytes above where it started" % (
+        restored_at - baseline
+    )
+    for i in range(6):
+        assert (again / ("frame%d.bin" % i)).read_bytes() == (run / ("frame%d.bin" % i)).read_bytes()
+    # Nothing it was packed into is left in the cache's directory: the entry, and its name.
+    left = sorted(os.listdir(cache.scratch_dir()))
+    assert [name.rsplit(".", 1)[1] for name in left] == ["artifact", "name"], left
+
+
+def test_a_file_over_the_entry_limit_is_not_packed_to_find_that_out(tmp_path, monkeypatch):
+    """Review R2 of the N re-check: what the sizes say was asked before packing only of a record's directory, so a
+    render of one file - an 85 MB model - was compressed whole to find it too large. A single file is asked too."""
+    cache = _cache(tmp_path, max_size=1 << 20)
+    render = tmp_path / "picture.glb"
+    with open(render, "wb") as f:
+        # Sparse: gigabytes that compress into nothing, so packing would be reading all of it.
+        f.truncate(2 << 30)
+
+    calls = []
+    pack = cache_artifacts._pack
+
+    def packed(*args, **kwargs):
+        calls.append(args[1])
+        return pack(*args, **kwargs)
+
+    monkeypatch.setattr(cache_artifacts, "_pack", packed)
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, files={"render": str(render)})) is False
+    assert calls == []
+    assert not os.path.exists(cache.scratch_dir()) or not os.listdir(cache.scratch_dir())
+
+
+class _BytesTier:
+    """A tier with no file to give or take - a remote one: it is handed bytes and answers bytes."""
+
+    name = "bytes"
+    stores_names = False
+    max_entry_size = 0
+
+    def __init__(self):
+        self.held = {}
+
+    def accepts(self, _key, _size):
+        return True
+
+    def worth_keeping(self, _build_seconds):
+        return True
+
+    async def write_async(self, items):
+        self.held.update(items)
+        return {name: True for name in items}
+
+    async def read_async(self, names):
+        return {name: self.held[name] for name in names if name in self.held}
+
+
+def test_a_tier_that_takes_no_file_is_handed_the_entry_s_bytes_and_read_back_from_them(tmp_path):
+    """A remote tier's protocol is bytes: what is packed into a file is read once for it, and what it answers is put
+    back as it always was - and copied into the files tier, nearer, as a read of it always was."""
+    cache = _cache(tmp_path)
+    remote = _BytesTier()
+    files_tier = cache.backends[0]
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "t.csv").write_text("t,z\n0,10\n")
+    cache.backends = [remote]
+    assert _run(cache_artifacts.store_async(cache, _hash(), {"success": True}, directory=str(run))) is True
+    (name,) = remote.held
+    assert remote.held[name][:4] == cache_artifacts._ZSTD_MAGIC
+
+    cache.backends = [files_tier, remote]
+    again = tmp_path / "again"
+    again.mkdir()
+    assert _run(cache_artifacts.restore_async(cache, _hash(), directory=str(again))) == {"success": True}
+    assert (again / "t.csv").read_text() == "t,z\n0,10\n"
+    # Promoted: the files tier has it now, to be read from its file the next time.
+    opened = _run(files_tier.open_async(name))
+    assert opened is not None
+    with opened:
+        assert opened.read() == remote.held[name]
 
 
 @pytest.mark.parametrize(

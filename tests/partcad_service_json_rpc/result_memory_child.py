@@ -6,7 +6,7 @@
 """The daemon's own work on a result, in a process of its own, saying how much memory that process came to hold.
 
 Run as a script by 'test_result_daemon_memory.py' (and by hand, for the numbers
-of reviews K1 and N1): '<workspace> [--requests=a,b,...] <result>[@axis:from:to]...'.
+of reviews K1, N1 and R2): '<workspace> [--cache] [--requests=a,b,...] <result>[@axis:from:to]...'.
 For each result file it has a fixture solver hand that file over as its run's
 result, and asks what a client asks (all of 'REQUESTS' unless '--requests'
 names some):
@@ -18,6 +18,17 @@ names some):
   - 'export': 'cae.export -t vtu';
   - 'render', 'render-section', 'glb' and 'webm': 'cae.render' of those types,
     'render-section' a PNG cut to the section.
+
+A request may be named more than once ('--requests=analyze,render,render,glb').
+With '--cache' the file cache is on, as it is for every user: the run is solved
+once and its record restored from the cache by every request after the first,
+and what is drawn is stored there too (review R2 of the N re-check: the daemon
+grew by what it packed and unpacked) - so one file only, since every file is
+the answer to the same question. Without it every request solves afresh.
+
+Before the first request one line says what this process held as it started
+('cold': its high-water mark and its resident size), which every later line is
+measured against.
 
 Each request prints one JSON line as it ends: how it ended, this process's
 high-water mark of memory, the largest child process's ('ru_maxrss' of
@@ -42,6 +53,11 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if __name__ == "__main__" and len(sys.argv) > 1:
+    # The workspace's own state directory, said before PartCAD is imported: the
+    # cache's tiers are made where the configuration says as a context is, and
+    # a cache under '--cache' is this run's, not the user's.
+    os.environ["PC_INTERNAL_STATE_DIR"] = os.path.join(os.path.abspath(sys.argv[1]), ".state")
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "partcad", "unit"))
 
@@ -190,7 +206,19 @@ def workspace(root):
         f.write("ISO-10303-21; bracket")
 
 
-def session_of(root, state):
+def resident() -> int:
+    """This process's resident size now, in bytes (VmRSS), or its high-water mark where '/proc' does not say."""
+    try:
+        with open("/proc/self/status") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) * 1024
+    except OSError:
+        pass
+    return high_water()
+
+
+def session_of(root, state, cache=False):
     async def get_wrapped(shape, _ctx):
         return {"brep": b"geometry"}
 
@@ -220,8 +248,9 @@ def session_of(root, state):
     ctx.user_config.cae_fea_implementation = "//:fea"
     ctx.user_config.internal_state_dir = state
     ctx.get_python_runtime = lambda *args, **kwargs: sim_fixtures.HostRuntime()
-    # Every run solved afresh: each file is its own run's result.
-    ctx.cache_artifacts = None
+    if not cache:
+        # Every run solved afresh: each file is its own run's result.
+        ctx.cache_artifacts = None
     return session
 
 
@@ -247,15 +276,21 @@ def section_of(spec):
 def main(argv):
     root, rest = argv[0], argv[1:]
     asked = REQUESTS
+    cache = bool(rest) and rest[0] == "--cache"
+    if cache:
+        rest = rest[1:]
     if rest and rest[0].startswith("--requests="):
         asked = tuple(name for name in rest[0].split("=", 1)[1].split(",") if name)
         unknown = sorted(set(asked) - set(REQUESTS))
         if unknown:
             raise SystemExit("not requests: %s (they are %s)" % (", ".join(unknown), ", ".join(REQUESTS)))
         rest = rest[1:]
+    if cache and len(rest) != 1:
+        raise SystemExit("--cache takes one file: every file is the answer to the same question")
     workspace(root)
     os.chdir(root)
-    session = session_of(root, os.path.join(root, ".state"))
+    session = session_of(root, os.path.join(root, ".state"), cache=cache)
+    print(json.dumps({"cold": high_water(), "resident": resident()}), flush=True)
     base = {"object": "bracket", "analyses": ["fea"], "scenario": "loaded"}
     analysis = {"object": "bracket", "analysis": "fea", "scenario": "loaded"}
     for spec in rest:
@@ -276,16 +311,19 @@ def main(argv):
             "webm": lambda: operations.cae_render(session, dict(base, format="webm")),
         }
         outcomes = {}
-        for name in asked:
+        for index, name in enumerate(asked):
             read = read_so_far()
             COUNTED["harness"] = COUNTED["copied"] = 0
             begun = time.monotonic()
-            outcomes[name] = ended(requests[name])
+            # A request asked again is told apart by when it was asked: 'render', then 'render#2'.
+            said = name if name not in asked[:index] else "%s#%d" % (name, asked[:index].count(name) + 1)
+            outcomes[said] = ended(requests[name])
             line = {
                 "file": os.path.basename(path),
-                "request": name,
-                "outcome": outcomes[name],
+                "request": said,
+                "outcome": outcomes[said],
                 "high_water": high_water(),
+                "resident": resident(),
                 "children": children_peak(),
                 "seconds": round(time.monotonic() - begun, 1),
             }

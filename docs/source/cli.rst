@@ -1466,7 +1466,9 @@ Object commands
   peak on macOS, its working set on Windows) and the daemon says once that its address space is not bounded. A run's record is one cache entry, at most ``cacheFilesMaxEntrySize``:
   one over it is cached without the files it kept, so that each export of one solves the run again, and one whose
   model and result alone are over it is not cached, so that every analysis, render and export of it solves it again
-  -- which is said, with the size and the setting.
+  -- which is said, with the size and the setting. Whether its files are over the limit is known from their sizes
+  before any of them is packed, and so is a picture's, a model's or a video's drawn from it: one whose file is larger
+  than ``cacheFilesMaxEntrySize`` is drawn again each time it is asked for, however small it would have compressed.
 
   .. _cae-render:
 

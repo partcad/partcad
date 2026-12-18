@@ -359,14 +359,21 @@ asked before a byte is written) and the layers a picture may draw over its pixel
 the frame's pixels, not a count kept for each pixel). Past any
 of them is one sentence naming the bound and its setting, said as soon as it is known, and a result over 8 MB is
 worked on inside a timeout window (10 s a megabyte, at least 600 s). `test_result_daemon_memory.py` holds the daemon
-to its idle size, within 48 MB, over three files crafted against it. What the daemon itself still grows by is
-what it packs and unpacks of a record for the file cache, which goes through one buffer of up to the entry's size
-(`cache_artifacts._pack`, at most `cacheFilesMaxEntrySize`, 50 MB): 5 to 37 MB over a cold daemon, as review N15
-measured. Measured again (2026-12-16, by `tests/partcad_service_json_rpc/result_memory_child.py`, after one
-warm-up request): for each of `fea`, `cae.analyze` inline, `vtu`, `png`, `png --section`, `glb` and `webm`, on the
-every-stop file (16 MB), an honest 500 thousand and an honest million triangles, the daemon's high-water mark ends
-within 1 MB of where the warm-up left it (98 MB), the first time and asked again with the record restored from the
-file cache. Before review N1, inline and `--section` grew it by a further 59 to 447 MB. The drawing is the drawing
+to its idle size, within 48 MB, over three files crafted against it, and within 32 MB of what it held cold, as it
+started (review R2 of the N re-check: against the warm baseline alone, the file cache's growth hid inside the bound).
+An entry of the file cache is packed into a temporary file in the cache's own directory and copied into its tier a
+megabyte at a time (`cache_artifacts._pack`, `Cache.write_file_async`), and put back from the entry's file, read a
+piece at a time (`Cache.open_data_async`); a remote tier is still handed bytes, its protocol being bytes. An answer
+whose files are over the entry limit (`cacheFilesMaxEntrySize`, 50 MB) is known to be before a byte is packed, a
+single file as a record - so a render that compresses to less than the limit while its file is larger is no longer
+cached (an 85 MB `glb` of half a million points, 29.5 MB packed: drawn again, 6.7 s, rather than put back). Before,
+each went through a buffer of up to the entry's size, copied once more to be handed on, and was read back whole: over
+a cached run of half a million points that compress badly the daemon grew from 91 MB cold to 221 MB in seven
+requests (`fea`, `png` three times, `glb` twice, `fea` again). Measured again from cold (2026-12-18, by
+`tests/partcad_service_json_rpc/result_memory_child.py`, the daemon at 91 MB as it started): that cached run ends at
+103 MB, 12 MB over; a cached honest million triangles, asked `fea`, inline, `png` twice, `glb`, `webm`, `fea` and
+`png` again, at 104 MB; and, the cache off, each of `fea`, `vtu`, `png`, inline, a section and `png --section` over
+the every-stop file (16 MB), the aliased and the strided files and an honest 500 thousand, within 3 MB of cold. Before review N1, inline and `--section` grew it by a further 59 to 447 MB. The drawing is the drawing
 process's: 268 MB to 1.9 GB for the largest child, under `drawMaxMemory`. Whatever its metadata says, reading it is a
 result or one `ResultError` naming the record, and a scenario whose result cannot be read is drawn from the model its
 implementation wrote beside it, or fails alone - as does one whose drawing raised anything at all (review of stage
