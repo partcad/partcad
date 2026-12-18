@@ -517,6 +517,23 @@ suite('"Save to ...": what the daemon is asked', () => {
         assert.strictEqual(kept.params.scene, true);
     });
 
+    test("an analysis's run is saved remeshed as the tab shows it, and coloured as its controls drew it", () => {
+        // The remesh is part of which run it is: an export of the run on screen
+        // is of that run as much as a picture of it is.
+        const remeshed = { ...FEA, remesh: false as const };
+        assert.strictEqual(saveRequest(remeshed, { type: 'png', verb: 'render', label: 'PNG' }).params.remesh, false);
+        assert.strictEqual(saveRequest(remeshed, { type: 'frd', verb: 'export', label: 'frd' }).params.remesh, false);
+        assert.ok(!('remesh' in saveRequest(FEA, { type: 'png', verb: 'render', label: 'PNG' }).params));
+
+        const shown = recordShown({ field: 'von_mises', step: 3, range: '0:250', deformation: 20 });
+        assert.deepStrictEqual(shown, { field: 'von_mises', step: 3, range: '0:250', deformation: 20 });
+        const render = saveRequest({ ...FEA, shown }, { type: 'png', verb: 'render', label: 'PNG' });
+        assert.strictEqual(render.params.field, 'von_mises');
+        assert.strictEqual(render.params.step, 3);
+        const exported = saveRequest({ ...FEA, shown }, { type: 'frd', verb: 'export', label: 'frd' });
+        assert.ok(!('field' in exported.params) && !('step' in exported.params));
+    });
+
     test("the backend sends only the dialog's methods, and only the keys each takes (review T11)", () => {
         assert.deepStrictEqual([...SAVE_METHODS].sort(), [
             'cae.export',
@@ -578,6 +595,8 @@ suite('"Save to ...": what the daemon is asked', () => {
             [BRACKET, 'step'],
             [BRACKET, '//own/impl:svg'],
             [{ ...FEA, shown: recordShown({ viewportOrigin: [1, 0, 0], section: { z: [0, 1] } }) }, 'png'],
+            [{ ...FEA, remesh: false, shown: recordShown({ field: 'von_mises', step: 3, range: '0:1' }) }, 'png'],
+            [{ ...FEA, remesh: '//pub/feature/remesh/quadwild-bimdf:quadmesh' }, 'frd'],
             [{ ...RUN, shown: recordShown({ viewportOrigin: [1, 0, 0] }) }, 'mp4'],
             [RUN, 'mcap'],
         ] as [SaveTarget, string][]) {

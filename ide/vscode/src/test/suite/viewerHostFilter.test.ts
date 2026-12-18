@@ -24,6 +24,10 @@
 // PartCAD to draw, so the host shows it itself, and its CMF tab asks the daemon
 // by the kind, which is the only thing that finds a declaration.
 //
+// And when an Analysis tab's controls ask for a run drawn again: 'cae.render'
+// of that run - its analysis, scenario, solver and remesh - and never the run
+// itself; a newer drawing of a type takes back the older one of that type only.
+//
 // And when an Operations tab asks a question, or for a change: a question is
 // about the object, its package or the package at a state, and is cancelled
 // only by a newer one of its kind; a change is never cancelled, a new revision
@@ -37,7 +41,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-import { outputFormatsRequest, renderInlineRequest, simulateRunRequest } from '../../common/backend';
+import { caeDrawRequest, outputFormatsRequest, renderInlineRequest, simulateRunRequest } from '../../common/backend';
 import { PartcadViewer } from '../../viewer/PartcadViewer';
 import { ANALYSES } from '../../webview/messages';
 
@@ -1283,6 +1287,159 @@ suite("The Digital Thread host, asked what a tab's file types read", () => {
                 plugin: null,
             }),
             { subject: 'simulation', package: '//pkg', object: 'arm', kind: 'assembly', filter: 'swing' },
+        );
+    });
+});
+
+suite("The Digital Thread host, asked to draw an analysis's run again", () => {
+    /** Every draw asked of the backend, and how to answer each. */
+    const drew: { args: Record<string, unknown>; answer: (value: unknown) => void }[] = [];
+    const ran: Record<string, unknown>[] = [];
+    const registrations: vscode.Disposable[] = [];
+
+    suiteSetup(() => {
+        registrations.push(
+            vscode.commands.registerCommand(
+                'partcad.caeDraw',
+                (args: Record<string, unknown>) => new Promise((answer) => drew.push({ args, answer })),
+            ),
+            vscode.commands.registerCommand('partcad.cae', (args: Record<string, unknown>) => {
+                ran.push(args);
+                return { object: '//pkg:bracket', analysis: args.analysis, analyses: [], findings: [] };
+            }),
+        );
+    });
+
+    suiteTeardown(() => registrations.forEach((registration) => registration.dispose()));
+
+    function bracket(): {
+        viewer: PartcadViewer;
+        host: { fetchTab(message: Record<string, unknown>): Promise<void> };
+        posted: Record<string, unknown>[];
+    } {
+        const posted: Record<string, unknown>[] = [];
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const host = viewer as unknown as {
+            lastShow: unknown;
+            panel: unknown;
+            fetchTab(message: Record<string, unknown>): Promise<void>;
+        };
+        host.lastShow = { type: 'show', name: 'bracket', kind: 'part', package: '//pkg' };
+        host.panel = {
+            webview: {
+                postMessage: (message: Record<string, unknown>) => {
+                    posted.push(message);
+                    return Promise.resolve(true);
+                },
+            },
+            dispose: () => undefined,
+        };
+        return { viewer, host, posted };
+    }
+
+    /** Until the backend has been asked as often as 'count' says. */
+    async function asked(count: number): Promise<void> {
+        for (let i = 0; i < 200 && drew.length < count; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        assert.strictEqual(drew.length, count);
+    }
+
+    test('draws the run of the scenario, solver and remesh asked, and runs nothing', async () => {
+        drew.length = 0;
+        ran.length = 0;
+        const { viewer, host, posted } = bracket();
+        const draw = { format: 'glb', field: 'displacement', step: 2, range: '0:1', deformation: 10 };
+        const fetched = host.fetchTab({
+            tab: 'dynamic',
+            token: 4,
+            scenario: 'swing',
+            implementation: '//mine:dynamic',
+            remesh: false,
+            draw,
+        });
+        await asked(1);
+        const { args } = drew[0];
+        assert.strictEqual(args.analysis, 'dynamic');
+        assert.strictEqual(args.scenario, 'swing');
+        assert.strictEqual(args.implementation, '//mine:dynamic');
+        assert.strictEqual(args.remesh, false);
+        assert.deepStrictEqual(args.draw, draw);
+        // Bytes back, whichever way the daemon sent them.
+        drew[0].answer({
+            exports: [{ stem: 'bracket.dynamic.swing', files: [{ name: 'x.glb', content: 'iVBORw==' }] }],
+        });
+        await fetched;
+        assert.deepStrictEqual(ran, []);
+        const answer = posted.find((message) => message.type === 'tabData' && message.token === 4);
+        const content = (answer?.data as { exports: { files: { content: unknown }[] }[] }).exports[0].files[0].content;
+        assert.ok(content instanceof Uint8Array);
+        assert.deepStrictEqual([...content], [137, 80, 78, 71]);
+        viewer.dispose();
+    });
+
+    test('a newer drawing of a type takes back the older one of that type, and nothing else', async () => {
+        drew.length = 0;
+        const { viewer, host } = bracket();
+        const run = host.fetchTab({ tab: 'fea', token: 1, scenario: 'loaded' });
+        const first = host.fetchTab({ tab: 'fea', token: 2, scenario: 'loaded', draw: { format: 'glb', step: 1 } });
+        await asked(1);
+        const video = host.fetchTab({ tab: 'fea', token: 3, scenario: 'loaded', draw: { format: 'webm' } });
+        await asked(2);
+        const second = host.fetchTab({ tab: 'fea', token: 4, scenario: 'loaded', draw: { format: 'glb', step: 2 } });
+        await asked(3);
+        const cancelled = drew.map(
+            ({ args }) => (args.cancellation as vscode.CancellationToken).isCancellationRequested,
+        );
+        assert.deepStrictEqual(cancelled, [true, false, false]);
+        drew.forEach(({ answer }) => answer({ exports: [] }));
+        await Promise.all([run, first, video, second]);
+        viewer.dispose();
+    });
+
+    test("asks 'cae.render' for that run, drawn by the type, its options only where the tab said them", () => {
+        assert.deepStrictEqual(
+            caeDrawRequest({
+                pkg: '//pkg',
+                name: 'bracket',
+                analysis: 'dynamic',
+                scenario: 'swing',
+                implementation: '//mine:dynamic',
+                remesh: false,
+                draw: { format: 'glb', field: 'displacement', step: 2, range: 'allowable', deformation: 10 },
+            }),
+            {
+                package: '//pkg',
+                object: 'bracket',
+                analyses: ['dynamic'],
+                scenario: 'swing',
+                implementation: '//mine:dynamic',
+                remesh: false,
+                format: 'glb',
+                field: 'displacement',
+                step: 2,
+                range: 'allowable',
+                deformation: 10,
+                credit: false,
+            },
+        );
+        // Nothing said, nothing sent: the type's own defaults, and the scenario's solver and remesh.
+        assert.deepStrictEqual(
+            caeDrawRequest({
+                pkg: '//pkg',
+                name: 'bracket',
+                analysis: 'fea',
+                scenario: 'loaded',
+                draw: { format: 'webm' },
+            }),
+            {
+                package: '//pkg',
+                object: 'bracket',
+                analyses: ['fea'],
+                scenario: 'loaded',
+                format: 'webm',
+                credit: false,
+            },
         );
     });
 });

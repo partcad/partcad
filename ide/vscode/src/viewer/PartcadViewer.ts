@@ -140,6 +140,14 @@ const SIMULATION_RUN = 'partcad.simulateRun';
 const SIMULATION_DRAW = 'partcad.simulateDraw';
 
 /**
+ * What an Analysis tab asks when its controls draw its run otherwise - another
+ * field, step, range or deformation, or a video of it: 'pc cae render -t
+ * <format>', from what the run left and never solving it again (see
+ * 'FetchTabRequest.draw').
+ */
+const CAE_DRAW = 'partcad.caeDraw';
+
+/**
  * What the view panel's section sliders ask, on the 3D and CAM tabs - and the 3D
  * tab's "Extra details" box, and the CAM tab's settings: show the object again,
  * cut, drawn finely or not, or what its machine makes.
@@ -248,6 +256,8 @@ export interface SaveToRequest {
     analysis?: string;
     scenario?: string;
     implementation?: string;
+    /** An analysis's remesh where its tab says otherwise than the scenario ('SaveToMessage.remesh'). */
+    remesh?: string | false;
     plugin?: string;
     nothingYet?: string;
 }
@@ -595,13 +605,15 @@ export class PartcadViewer implements vscode.Disposable {
             ? OUTPUT_FORMATS
             : tab === 'simulation' && message.scenario && message.draw
               ? SIMULATION_DRAW
-              : tab === 'simulation' && message.scenario
-                ? SIMULATION_RUN
-                : operations && message.ops
-                  ? asked && !asked.writes
-                      ? asked.command
-                      : undefined
-                  : TAB_COMMANDS[tab];
+              : analysis && message.scenario && message.draw
+                ? CAE_DRAW
+                : tab === 'simulation' && message.scenario
+                  ? SIMULATION_RUN
+                  : operations && message.ops
+                    ? asked && !asked.writes
+                        ? asked.command
+                        : undefined
+                    : TAB_COMMANDS[tab];
         if (command === undefined) {
             post({ error: `There is nothing to fill the '${tab}' tab with.` });
             return;
@@ -614,21 +626,25 @@ export class PartcadViewer implements vscode.Disposable {
 
         // Replacing whatever this tab asked for last, unless this is a run: see
         // 'inFlight'.
-        const run = analysis || command === SIMULATION_RUN;
+        const run = (analysis && command !== CAE_DRAW) || command === SIMULATION_RUN;
         // An Operations tab asks several questions, and a newer one of each kind
         // replaces only an older one of the same kind: comparing another
         // revision does not take back the list it was chosen from.
         // What a tab's types read is a question of its own as well: asking it
         // takes back no picture, and a picture asked takes back no answer.
         // A picture of a run is one of each moment: the newer 'before' takes back
-        // the older 'before', and no run and no 'after'.
+        // the older 'before', and no run and no 'after'. An analysis's run drawn
+        // again is one of each type: a model coloured anew takes back the one
+        // still being coloured, and not the video being made.
         const key = message.formats
             ? `${tab}:formats`
             : command === SIMULATION_DRAW
               ? `${tab}:draw:${message.draw?.format ?? ''}:${message.draw?.at ?? ''}`
-              : operations
-                ? `${tab}:${message.ops?.method ?? OPS_TABS[tab]}`
-                : tab;
+              : command === CAE_DRAW
+                ? `${tab}:draw:${message.draw?.format ?? ''}`
+                : operations
+                  ? `${tab}:${message.ops?.method ?? OPS_TABS[tab]}`
+                  : tab;
         const request = this.inFlight.begin(run ? undefined : key);
         try {
             // The commands are registered by the backend, so an absent one means
@@ -829,6 +845,8 @@ export class PartcadViewer implements vscode.Disposable {
                 // What the view panel's section sliders cut the result to: the
                 // daemon draws the cut from the result it already has.
                 args.section = message.section;
+                // Or the run drawn again, as its controls ask: 'caeDrawRequest'.
+                args.draw = command === CAE_DRAW ? message.draw : undefined;
             }
             post({ data: await vscode.commands.executeCommand(command, args) });
         } catch (error: any) {
@@ -1508,6 +1526,7 @@ export class PartcadViewer implements vscode.Disposable {
                 analysis: message.analysis ?? message.tab,
                 scenario: message.scenario,
                 implementation: message.implementation,
+                remesh: message.remesh,
                 shown: recordShown(message.shown),
                 preferred: preferredTypes(message.tab, message.shown),
                 nothingYet: message.nothingYet,

@@ -44,6 +44,7 @@ import {
     AnalysisId,
     AnalysisTabId,
     CaeData,
+    CaeDrawData,
     CaeListData,
     CaeRunData,
     REMESH_PLUGINS,
@@ -53,6 +54,8 @@ import {
     tabOf,
 } from '../../webview/messages';
 import { Bounds, Section } from '../../webview/section';
+import { CaeDrawAsk } from '../../webview/caeControls';
+import { TypeReads } from '../../webview/reads';
 
 class FakeElement {
     public readonly children: FakeElement[] = [];
@@ -1463,5 +1466,204 @@ suite('Digital Thread Analysis tabs', () => {
             hollowReason(null),
             'this result is the outside of the part alone, so the cut shows its shell, coloured as its surface is',
         );
+    });
+
+    // ---- Drawn otherwise ---------------------------------------------------
+    //
+    // The controls beside the result (B2, 10.2 item 4): another field, step,
+    // range or deformation, or a video - a question to 'cae.render' about the
+    // run on screen, which only the pane knows: the analysis, the scenario, the
+    // solver and the remesh it ran with. What they are enabled by is what the
+    // result's types read, asked once a run.
+
+    /** A result that records what the pane hands it for its controls. */
+    class DrawingResult extends FakeResult {
+        public onDraw: ((ask: CaeDrawAsk) => void) | undefined;
+        public readonly drawn: [CaeDrawAsk, CaeDrawData | undefined, string | undefined][] = [];
+        public readonly told: (TypeReads | undefined)[] = [];
+        public readonly sectioned: boolean[] = [];
+
+        public showDrawn(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string): void {
+            this.drawn.push([ask, answer, error]);
+        }
+
+        public setReads(reads: TypeReads | undefined): void {
+            this.told.push(reads);
+        }
+
+        public setSectioned(sectioned: boolean): void {
+            this.sectioned.push(sectioned);
+        }
+    }
+
+    function drawPane(): {
+        root: FakeElement;
+        view: AnalysisView;
+        result: DrawingResult;
+        draws: [AnalysisId, string, string | undefined, RemeshAsk, CaeDrawAsk][];
+        asked: [AnalysisId, string, string | undefined][];
+    } {
+        const root = new FakeElement('div');
+        const result = new DrawingResult();
+        const draws: [AnalysisId, string, string | undefined, RemeshAsk, CaeDrawAsk][] = [];
+        const asked: [AnalysisId, string, string | undefined][] = [];
+        const view = new AnalysisView(
+            root as unknown as HTMLElement,
+            'fea',
+            {
+                onRun: () => undefined,
+                onCut: () => undefined,
+                onDraw: (analysis, scenario, implementation, remesh, ask) =>
+                    draws.push([analysis, scenario, implementation, remesh, ask]),
+                onReads: (analysis, scenario, implementation) => asked.push([analysis, scenario, implementation]),
+            },
+            () => result,
+        );
+        return { root, view, result, draws, asked };
+    }
+
+    const GLB_READS = new TypeReads({
+        formats: [{ name: 'glb', type: 'glb', verb: 'render', reads: ['field', 'range', 'deformation', 'step'] }],
+    });
+
+    test("a run on screen asks once what its result's types read, and hands the answer to its controls", () => {
+        const { root, view, result, asked } = drawPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        assert.deepStrictEqual(asked, [['fea', 'loaded', undefined]]);
+        // Asked, and not known yet: the controls say so.
+        assert.deepStrictEqual(result.told, [undefined]);
+        view.setReads('fea', 'loaded', undefined, GLB_READS);
+        assert.strictEqual(result.told.at(-1), GLB_READS);
+
+        // Another scenario, then back: asked of the other, and the first handed what is known.
+        rows(root)[1].fire('click');
+        view.showRun('fea', 'dropped', meshed('dropped', true));
+        rows(root)[0].fire('click');
+        assert.deepStrictEqual(asked, [
+            ['fea', 'loaded', undefined],
+            ['fea', 'dropped', undefined],
+        ]);
+        assert.strictEqual(result.told.at(-1), GLB_READS);
+
+        // The answer for a scenario not on screen is kept for it, and not handed over.
+        const told = result.told.length;
+        view.setReads('fea', 'dropped', undefined, new TypeReads(undefined));
+        assert.strictEqual(result.told.length, told);
+    });
+
+    test('another solver is another run, whose types are asked of again', () => {
+        const { root, view, asked } = drawPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        choose(root, ELMER);
+        view.showRun('fea', 'loaded', meshed('loaded', true), ELMER);
+        assert.deepStrictEqual(asked, [
+            ['fea', 'loaded', undefined],
+            ['fea', 'loaded', ELMER],
+        ]);
+    });
+
+    test('what the types of an object no longer on screen read is let go of', () => {
+        const { view, result, asked } = drawPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        view.setBusy('Waiting for PartCAD…');
+        const told = result.told.length;
+        view.setReads('fea', 'loaded', undefined, GLB_READS);
+        assert.strictEqual(result.told.length, told);
+        // And asked again once it is back.
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        assert.strictEqual(asked.length, 2);
+    });
+
+    test('a choice of its controls asks for the run on screen: its analysis, scenario, solver and remesh', () => {
+        const { root, view, result, draws } = drawPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        assert.ok(result.onDraw, 'the pane hands its result a way to ask');
+        result.onDraw({ format: 'glb', field: 'von_mises' });
+        assert.deepStrictEqual(draws, [['fea', 'loaded', undefined, undefined, { format: 'glb', field: 'von_mises' }]]);
+
+        choose(root, ELMER);
+        view.showRun('fea', 'loaded', meshed('loaded', true), ELMER);
+        tick(root, true);
+        view.showRun('fea', 'loaded', meshed('loaded', true), ELMER, QUADWILD);
+        result.onDraw({ format: 'webm', step: 2 });
+        assert.deepStrictEqual(draws[1], ['fea', 'loaded', ELMER, QUADWILD, { format: 'webm', step: 2 }]);
+    });
+
+    test('what a choice drew is drawn only while its run is the one on screen', () => {
+        const { root, view, result } = drawPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        const ask: CaeDrawAsk = { format: 'glb', field: 'von_mises' };
+        const answer: CaeDrawData = { exports: [{ stem: 'bracket.fea.loaded', files: [{ name: 'x.glb' }] }] };
+        view.showDrawn('fea', 'loaded', undefined, undefined, ask, answer);
+        assert.deepStrictEqual(result.drawn, [[ask, answer, undefined]]);
+        view.showDrawn('fea', 'loaded', undefined, undefined, ask, undefined, 'PartCAD could not draw it');
+        assert.deepStrictEqual(result.drawn[1], [ask, undefined, 'PartCAD could not draw it']);
+
+        // Of another solver's run, or of a remeshed one: not this run.
+        view.showDrawn('fea', 'loaded', ELMER, undefined, ask, answer);
+        view.showDrawn('fea', 'loaded', undefined, QUADWILD, ask, answer);
+        // Of another scenario, or another analysis.
+        view.showDrawn('fea', 'dropped', undefined, undefined, ask, answer);
+        view.showDrawn('thermal', 'loaded', undefined, undefined, ask, answer);
+        assert.strictEqual(result.drawn.length, 2);
+        // And after another is selected, the first's is let go of.
+        rows(root)[1].fire('click');
+        view.showDrawn('fea', 'loaded', undefined, undefined, ask, answer);
+        assert.strictEqual(result.drawn.length, 2);
+    });
+
+    test('a result cut to a section is told so, and told again when the section is cleared', () => {
+        const { view, result } = drawPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', true));
+        assert.deepStrictEqual(result.sectioned, [false]);
+        view.setSection(HALF);
+        assert.strictEqual(result.sectioned.at(-1), true);
+        view.setSection(null);
+        assert.strictEqual(result.sectioned.at(-1), false);
+    });
+
+    test('a result PartCAD cannot cut is coloured as its controls say whatever the section', () => {
+        const { view, result } = drawPane();
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', meshed('loaded', false));
+        view.setSection(HALF);
+        assert.ok(result.sectioned.every((sectioned) => !sectioned));
+    });
+
+    test('"Save to ..." saves the run on screen, remeshed as it is', () => {
+        const saved: [string, string | undefined, RemeshAsk][] = [];
+        const root = new FakeElement('div');
+        const view = new AnalysisView(
+            root as unknown as HTMLElement,
+            'fea',
+            {
+                onRun: () => undefined,
+                onSave: (_analysis, scenario, implementation, _section, _ran, remesh) =>
+                    saved.push([scenario, implementation, remesh]),
+            },
+            () => new FakeResult(),
+        );
+        view.setScenarios(listed());
+        view.start();
+        view.showRun('fea', 'loaded', ran('loaded'));
+        tick(root, true);
+        view.showRun('fea', 'loaded', ran('loaded'), undefined, QUADWILD);
+        root.find('cae-save')[0].fire('click');
+        assert.deepStrictEqual(saved, [['loaded', undefined, QUADWILD]]);
     });
 });

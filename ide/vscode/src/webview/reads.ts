@@ -75,6 +75,14 @@ export class TypeReads {
         this.groups = answer?.groups && typeof answer.groups === 'object' ? answer.groups : {};
     }
 
+    /**
+     * Whether the answer lists any type of the verb: false for a daemon that
+     * could not say, of which nothing is known - and which takes nothing away.
+     */
+    public get listed(): boolean {
+        return this.entries.length > 0;
+    }
+
     /** The entry '-t <type>' names, if the answer lists it. */
     public entry(type: string): FormatReads | undefined {
         return this.entries.find((entry) => entry.type === type);

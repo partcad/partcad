@@ -119,6 +119,7 @@ import { BuildView } from './build';
 import { BvbResult, BvbView, THUMBNAIL_SIZE, visibleRows } from './bvb';
 import { hasCallouts } from './callouts';
 import { CaeResult } from './cae';
+import type { CaeDrawAsk } from './caeControls';
 import { CamView, sameSettings } from './cam';
 import { CommentDialog } from './commentDialog';
 import { ContentsView } from './contents';
@@ -176,6 +177,7 @@ import {
     CMF_KINDS,
     CaeListData,
     CaeData,
+    CaeDrawData,
     CaeRunData,
     CamRequest,
     CamSavedMessage,
@@ -415,20 +417,39 @@ for (const tab of ANALYSIS_TABS) {
                 runAnalysis(analysis, scenario, implementation, section, remesh),
             onSectionNote: (note, error) => viewPanels[tab]?.setSectionNote(note, error),
             onFailure: (message) => reportError(message),
+            // The result's controls: the run drawn otherwise, and what its
+            // types read, which those controls are enabled by (7.2).
+            onDraw: (analysis, scenario, implementation, remesh, ask) =>
+                drawAnalysis(analysis, scenario, implementation, remesh, ask),
+            onReads: (analysis, scenario, implementation) =>
+                askFormats(
+                    analysis,
+                    { subject: 'cae', verb: 'render', analyses: [analysis], scenario, implementation },
+                    (answer, error) =>
+                        caeViews[tab]?.setReads(
+                            analysis,
+                            scenario,
+                            implementation,
+                            new TypeReads(error === undefined ? answer : undefined),
+                        ),
+                ),
             // "Save to ...": the run's record, to a file type and a place - a
             // picture of it as the tab shows it, cut and looked at as it is.
-            onSave: (analysis, scenario, implementation, section, ran) => {
+            onSave: (analysis, scenario, implementation, section, ran, remesh) => {
                 const result = caeResults[tab];
                 const viewpoint = result?.drawing === 'mesh' ? result.viewpoint() : undefined;
                 saveTo({
                     tab,
                     scenario,
                     implementation,
+                    ...(remesh === undefined ? {} : { remesh }),
                     analysis,
                     shown: {
                         section: section === undefined ? undefined : (sectionRequest(section) ?? undefined),
                         viewportOrigin: viewpoint?.origin,
                         viewportUp: viewpoint?.up,
+                        // And of what its controls drew, where they drew it otherwise.
+                        ...result?.drawnAs(),
                     },
                     nothingYet: ran ? undefined : `Nothing to save yet: analyse '${scenario}' first.`,
                 });
@@ -2531,6 +2552,18 @@ const analysisRuns = new Map<
     }
 >();
 
+/** What each of an analysis tab's draws in flight is of - the run and what its controls asked - by its token. */
+const analysisDraws = new Map<
+    number,
+    {
+        analysis: AnalysisId;
+        scenario: string;
+        implementation: string | undefined;
+        remesh: RemeshAsk;
+        ask: CaeDrawAsk;
+    }
+>();
+
 /** The thumbnails and measurements still to ask for, and the batch in flight. */
 let detailsQueue: { name: string; kind: string }[] = [];
 let detailsToken: number | undefined;
@@ -3388,6 +3421,7 @@ function clear(): void {
 function resetAnalyses(text: (tab: AnalysisTabId) => Waiting): void {
     analyses = undefined;
     analysisRuns.clear();
+    analysisDraws.clear();
     for (const tab of ANALYSIS_TABS) {
         caeViews[tab]?.setBusy(text(tab));
     }
@@ -3429,6 +3463,42 @@ function runAnalysis(
         section: cut,
         // Only when it says otherwise than the scenario: left out, its own 'remesh:' decides.
         ...(remesh === undefined ? {} : { remesh }),
+    });
+}
+
+/**
+ * Draw a run of an analysis otherwise than it was answered, as its result's
+ * controls ask - another field, step or mode, range or deformation, or as a
+ * video: 'pc cae render -t <format>', from what the run left in its record and
+ * never solving it again; with the implementation and the remesh it ran with,
+ * which is what makes it that run. Under a token of its own, as a run is.
+ */
+function drawAnalysis(
+    analysis: AnalysisId,
+    scenario: string,
+    implementation: string | undefined,
+    remesh: RemeshAsk,
+    ask: CaeDrawAsk,
+): void {
+    if (shown === undefined) {
+        return;
+    }
+    lastToken += 1;
+    analysisDraws.set(lastToken, { analysis, scenario, implementation, remesh, ask });
+    fetchTab({
+        type: 'fetchTab',
+        tab: analysis,
+        token: lastToken,
+        scenario,
+        implementation,
+        ...(remesh === undefined ? {} : { remesh }),
+        draw: {
+            format: ask.format,
+            field: ask.field,
+            step: ask.step,
+            range: ask.range,
+            deformation: ask.deformation,
+        },
     });
 }
 
@@ -3983,6 +4053,23 @@ function onTabData(tab: FetchedId, token: number, data: unknown, error: string |
             viewpoint,
             at,
             error === undefined ? drawnImage(answer) : undefined,
+            error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
+        );
+        return;
+    }
+    const redrawn = isAnalysis(tab) ? analysisDraws.get(token) : undefined;
+    if (redrawn !== undefined) {
+        // A run drawn again by its result's controls: see 'drawAnalysis'.
+        analysisDraws.delete(token);
+        const { analysis, scenario, implementation, remesh, ask } = redrawn;
+        const answer = data as CaeDrawData | undefined;
+        caeViews[analysisTabOf(analysis)]?.showDrawn(
+            analysis,
+            scenario,
+            implementation,
+            remesh,
+            ask,
+            error === undefined ? answer : undefined,
             error ?? (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : undefined),
         );
         return;

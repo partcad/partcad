@@ -57,6 +57,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { CaeResultView } from './analysis';
+import { CaeControls, CaeDrawAsk, MODEL_TYPE } from './caeControls';
 import { drawLegend } from './caeLegend';
 import { drawResults, rowsOf } from './caeResults';
 import { DEFAULT_COLOR } from './appearance';
@@ -74,7 +75,8 @@ import { MARK_COLORS, Mark, Point, conditionMarks, cssColor, findingMarks, pinCo
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LOOK_CHANGED } from './look';
-import { ANALYSIS_LABELS, CaeData, CaeFinding, isAnalysis } from './messages';
+import { ANALYSIS_LABELS, CaeData, CaeDrawData, CaeFinding, isAnalysis } from './messages';
+import { TypeReads } from './reads';
 import { Bounds } from './section';
 import { Navigable, onScreen, spaceMouse } from './spacemouse';
 import {
@@ -201,6 +203,8 @@ class MeshView {
     private marksOn = true;
     /** The pin drawn larger, while its finding is pointed at in the list. */
     private pointedAt: number | undefined;
+    /** Whether the camera was framed on a result yet: one coloured again is looked at from where it was. */
+    private wasFramed = false;
 
     constructor(private readonly host: HTMLElement) {
         host.classList.add('cae-canvas');
@@ -300,7 +304,11 @@ class MeshView {
         this.observer.observe(this.host);
     }
 
-    public async show(bytes: Uint8Array, extension: string): Promise<void> {
+    /**
+     * Draw 'bytes' as the result. 'framed', false, keeps where it is looked at
+     * from: the same result coloured again ('cae.render'), not another one.
+     */
+    public async show(bytes: Uint8Array, extension: string, framed = true): Promise<void> {
         // A cut asked for from here on is a cut of this result, and is drawn
         // over it whichever of the two is parsed first; one asked before is of
         // the result this one replaces.
@@ -328,7 +336,10 @@ class MeshView {
             this.boxes = boxesOf(object, DEFAULT_COLOR);
             this.scene.add(this.boxes);
         }
-        this.frame(object);
+        if (framed || !this.wasFramed) {
+            this.frame(object);
+            this.wasFramed = true;
+        }
         this.drawMarks();
         this.resize();
         const wanted = this.clipWanted;
@@ -1029,6 +1040,30 @@ export class CaeResult implements CaeResultView {
     private readonly stage = el('div', 'cae-stage');
     /** The column beside the model: its legend and the conditions drawn on it, there only while there is either. */
     private readonly side = el('div', 'cae-side');
+    /** In the column: the legend, drawn again whenever the model is coloured again. */
+    private readonly legendHost = el('div', 'cae-legend-host');
+    /** In the column: what of the result to draw ('caeControls.ts'). */
+    private readonly controlsHost = el('div', 'cae-controls');
+    private readonly controls = new CaeControls(
+        this.controlsHost,
+        (ask) => this.askDraw(ask),
+        () => this.stopPlaying(),
+    );
+    /** What the result's types read ('output.formats'), once known: what the controls are enabled by. */
+    private reads: TypeReads | undefined;
+    /** The answer on screen, whose legend and controls are drawn again when a cut of it is. */
+    private current: CaeData | undefined;
+    /** Whether the model on screen is coloured otherwise than the run's own ('showDrawn'). */
+    private recoloured = false;
+    /** Whether the result is drawn cut to a section, while which nothing is coloured otherwise ('setSectioned'). */
+    private sectioned = false;
+    /** "Play"'s video over the model, while it plays: the element and its Blob URL. */
+    private video: { element: HTMLVideoElement; url: string } | undefined;
+    /**
+     * Ask for the result drawn as the controls say - 'cae.render' - on behalf of
+     * whoever shows this: the analysis view, which knows which run it is.
+     */
+    public onDraw: ((ask: CaeDrawAsk) => void) | undefined;
     private readonly findings = el('div', 'cae-findings');
     private imageView: ImageView | undefined;
     private meshView: MeshView | undefined;
@@ -1074,6 +1109,8 @@ export class CaeResult implements CaeResultView {
     }
 
     public render(data: CaeData): void {
+        this.current = data;
+        this.recoloured = false;
         // What it worked out, above the model it explains: the numbers as data,
         // whatever the implementation logged about them.
         drawResults(this.results, rowsOf(data));
@@ -1137,6 +1174,121 @@ export class CaeResult implements CaeResultView {
                     `Drawable here: ${[...MESH_TYPES].join(', ')} in 3D, ${Object.keys(IMAGE_TYPES).join(', ')} as a picture.`,
             ),
         );
+    }
+
+    /** What the result's types read, once known (undefined while asked): what the controls are enabled by. */
+    public setReads(reads: TypeReads | undefined): void {
+        this.reads = reads;
+        this.controls.setReads(reads);
+    }
+
+    private askDraw(ask: CaeDrawAsk): void {
+        if (this.onDraw === undefined) {
+            return;
+        }
+        this.controls.say(ask.format === MODEL_TYPE ? 'Colouring it again…' : 'Drawing it as a video…');
+        this.onDraw(ask);
+    }
+
+    /**
+     * What a choice of the controls drew ('cae.render'): the model coloured
+     * again, in place of the one on screen and looked at from where it was,
+     * with its legend - or "Play"'s video over it - or why not.
+     */
+    public showDrawn(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string): void {
+        if (this.sectioned) {
+            // Asked before the result was cut: a cut is drawn in the run's own colours.
+            return;
+        }
+        const drawn = answer?.exports?.[0];
+        const content = drawn?.files?.[0]?.content;
+        if (error !== undefined || !(content instanceof Uint8Array) || this.meshView === undefined) {
+            this.controls.say(
+                error ??
+                    (answer?.failed?.length ? 'PartCAD could not draw it: the log says why.' : 'Nothing was drawn.'),
+            );
+            return;
+        }
+        this.controls.say(undefined);
+        if (ask.format !== MODEL_TYPE) {
+            this.startPlaying(content, ask.format);
+            return;
+        }
+        const view = this.meshView;
+        const shown = this.shown;
+        this.recoloured = true;
+        void view.show(content, 'glb', false).catch((failure: unknown) => {
+            if (shown === this.shown) {
+                this.controls.say(`Failed to display the model: ${failure}`);
+            }
+        });
+        empty(this.legendHost);
+        drawLegend(this.legendHost, {
+            ...(this.current ?? { object: '', analysis: '', findings: [] }),
+            legend: drawn?.legend,
+            bar: drawn?.bar,
+        });
+    }
+
+    /**
+     * Whether the result is drawn cut to a section: the controls are disabled
+     * while it is, saying so, and a model coloured otherwise goes back to the
+     * run's own - which is what a cut of it is drawn in - so that what is on
+     * screen and what the controls say never disagree.
+     */
+    public setSectioned(sectioned: boolean): void {
+        this.sectioned = sectioned;
+        this.controls.block(
+            sectioned ? 'The result is drawn cut to a section: clear the section to colour it again' : undefined,
+        );
+        if (!sectioned || !this.recoloured || this.meshView === undefined || !this.current?.content) {
+            return;
+        }
+        this.recoloured = false;
+        this.stopPlaying();
+        void this.meshView.show(this.current.content, (this.current.extension || 'glb').toLowerCase(), false);
+        empty(this.legendHost);
+        drawLegend(this.legendHost, this.current);
+        this.controls.show(this.current.choices, this.current.scale, this.reads);
+        this.controls.block('The result is drawn cut to a section: clear the section to colour it again');
+    }
+
+    /**
+     * What the model on screen is coloured by, as "Save to ..." sends it with a
+     * render - the field, the step, the range and the deformation its controls
+     * drew it with - or nothing where it is the run's own colouring.
+     */
+    public drawnAs(): Record<string, unknown> {
+        if (!this.recoloured) {
+            return {};
+        }
+        return Object.fromEntries(Object.entries(this.controls.asked()).filter(([, value]) => value !== undefined));
+    }
+
+    /** "Play": the result as a video over the model, looping, until "Stop". */
+    private startPlaying(content: Uint8Array, format: string): void {
+        this.stopPlaying();
+        const url = URL.createObjectURL(new Blob([toArrayBuffer(content)], { type: `video/${format}` }));
+        const element = el('video', 'cae-video');
+        element.src = url;
+        element.autoplay = true;
+        element.loop = true;
+        element.muted = true;
+        element.controls = true;
+        element.playsInline = true;
+        this.stage.appendChild(element);
+        this.video = { element, url };
+        this.controls.started();
+    }
+
+    private stopPlaying(): void {
+        if (this.video !== undefined) {
+            this.video.element.pause();
+            this.video.element.remove();
+            URL.revokeObjectURL(this.video.url);
+            this.video = undefined;
+        }
+        this.controls.stopped();
     }
 
     /**
@@ -1231,6 +1383,7 @@ export class CaeResult implements CaeResultView {
         this.imageView = undefined;
         this.meshView?.dispose();
         this.meshView = undefined;
+        this.stopPlaying();
         empty(this.stage);
         this.showSide(undefined, [], false);
         this.shown += 1;
@@ -1294,8 +1447,14 @@ export class CaeResult implements CaeResultView {
      */
     private showSide(data: CaeData | undefined, conditions: Mark[], any: boolean): void {
         empty(this.side);
-        const legend = data !== undefined && drawLegend(this.side, data);
-        this.side.hidden = !legend && !any;
+        empty(this.legendHost);
+        const legend = data !== undefined && drawLegend(this.legendHost, data);
+        this.side.appendChild(this.legendHost);
+        // What else of it to draw, for a model PartCAD coloured: never for a
+        // picture, which is the implementation's own.
+        this.controls.show(this.meshView !== undefined ? data?.choices : undefined, data?.scale, this.reads);
+        this.side.appendChild(this.controlsHost);
+        this.side.hidden = !legend && !any && this.controlsHost.hidden;
         if (!any) {
             return;
         }

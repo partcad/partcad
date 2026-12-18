@@ -46,6 +46,13 @@ suite('The files a tab is filled with', () => {
         assert.ok(!('content' in data.analyses[2]));
     });
 
+    test("an analysis's run drawn again by its controls is bytes", () => {
+        const data = filesAsBytes('dynamic', {
+            exports: [{ stem: 'bracket.dynamic.swing', files: [{ name: 'x.glb', content: PNG_BASE64 }] }],
+        }) as { exports: { files: Record<string, unknown>[] }[] };
+        assert.ok(isBytes(data.exports[0].files[0].content, PNG));
+    });
+
     test("a run's pictures and its video are bytes", () => {
         const data = filesAsBytes('simulation', {
             simulations: [

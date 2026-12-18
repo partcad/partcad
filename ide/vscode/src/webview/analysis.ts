@@ -74,6 +74,7 @@
 //
 
 import { reportMessage } from './banners';
+import { CaeDrawAsk } from './caeControls';
 import { el, Waiting, working } from './dom';
 import {
     ANALYSES_ON,
@@ -84,6 +85,7 @@ import {
     AnalysisTabId,
     CAE_IMPLEMENTATIONS,
     CaeData,
+    CaeDrawData,
     CaeListData,
     CaeRunData,
     CaeScenario,
@@ -93,6 +95,7 @@ import {
 import { PackageChoice, PackagePicker, quickChoices, unaskedChoice } from './packagePicker';
 import { ScenarioGroup, ScenarioList, ScenarioRow, Verdict, firstSelected } from './scenarioList';
 import { Bounds, Section, clipBox, describeSection, sameSection, sectionRequest } from './section';
+import { TypeReads } from './reads';
 import { TabSpec } from './tabs';
 
 /**
@@ -121,6 +124,14 @@ export interface CaeResultView {
      * or hollow (false).
      */
     clip?(box: Bounds | null, solid?: boolean): boolean;
+    /** Asked for whenever its controls are changed: the run drawn otherwise ('cae.render'); set by the analysis view. */
+    onDraw?: ((ask: CaeDrawAsk) => void) | undefined;
+    /** What a choice of its controls drew, or why not. */
+    showDrawn?(ask: CaeDrawAsk, answer: CaeDrawData | undefined, error?: string): void;
+    /** What the result's types read, once known: what its controls are enabled by. */
+    setReads?(reads: TypeReads | undefined): void;
+    /** Whether the result is drawn cut to a section, which nothing is coloured otherwise while it is. */
+    setSectioned?(sectioned: boolean): void;
 }
 
 /**
@@ -132,6 +143,20 @@ export interface CaeResultView {
 export type RemeshAsk = string | false | undefined;
 
 export interface AnalysisCallbacks {
+    /**
+     * Draw the run of this scenario otherwise than the run drew it - another
+     * field, step, range or deformation, or as a video - from its record,
+     * never running it ('cae.render'); answered through 'showDrawn'.
+     */
+    onDraw?: (
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        remesh: RemeshAsk,
+        ask: CaeDrawAsk,
+    ) => void;
+    /** Ask what the result's file types read ('output.formats'); answered through 'setReads'. */
+    onReads?: (analysis: AnalysisId, scenario: string, implementation: string | undefined) => void;
     /**
      * Run this scenario of this analysis, with this implementation or --
      * undefined -- the one the scenario names, and failing that the configured
@@ -150,6 +175,7 @@ export interface AnalysisCallbacks {
         implementation: string | undefined,
         section: Section | null,
         ran: boolean,
+        remesh?: RemeshAsk,
     ) => void;
     /**
      * Cut this scenario's result to 'section': the same run asked again with the
@@ -350,6 +376,8 @@ export class AnalysisView {
     /** What the selected scenario says it is, under the toolbar. */
     private readonly desc = el('p', 'simulation-desc cae-desc');
     private readonly result: CaeResultView;
+    /** What each run's result's types read, by the run's key, once asked ('onReads'): undefined while asked. */
+    private readonly reads = new Map<string, TypeReads | undefined>();
     /** What the part declares for these analyses, analysis by analysis, each in the order it declares them. */
     private scenarios: (ScenarioRef & { declared: CaeScenario })[] = [];
     /** Why a section the part has cannot be read, by analysis: a row of its own, under its group. */
@@ -457,6 +485,9 @@ export class AnalysisView {
         main.appendChild(body);
         root.append(this.list.element, main);
         this.result = result(body);
+        // Its controls draw the run on screen otherwise, which only this
+        // knows: the scenario, the implementation and the remesh selected.
+        this.result.onDraw = (ask) => this.draw(ask);
 
         this.setBusy(working('Waiting for PartCAD…'));
     }
@@ -636,6 +667,7 @@ export class AnalysisView {
         this.unreadable = {};
         this.selected = undefined;
         this.runs.clear();
+        this.reads.clear();
         this.chosen.clear();
         this.remeshOn.clear();
         this.remeshChosen.clear();
@@ -769,6 +801,7 @@ export class AnalysisView {
             }
         }
         this.runs.clear();
+        this.reads.clear();
         this.chosen.clear();
         this.remeshOn.clear();
         this.remeshChosen.clear();
@@ -926,6 +959,63 @@ export class AnalysisView {
         }
     }
 
+    /** The run on screen drawn otherwise, as the result's controls ask: from its record, never run. */
+    private draw(ask: CaeDrawAsk): void {
+        const row = this.selected;
+        const scenario = row === undefined ? undefined : this.row(row);
+        if (row === undefined || scenario === undefined) {
+            return;
+        }
+        this.callbacks.onDraw?.(
+            scenario.analysis,
+            scenario.scenario,
+            this.override(row),
+            this.remeshOverride(row),
+            ask,
+        );
+    }
+
+    /** What 'onDraw' drew of a run - drawn where that run is still the one on screen, and otherwise let go of. */
+    public showDrawn(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        remesh: RemeshAsk,
+        ask: CaeDrawAsk,
+        answer: CaeDrawData | undefined,
+        error?: string,
+    ): void {
+        const row = this.selected;
+        const selected = row === undefined ? undefined : this.row(row);
+        if (
+            row === undefined ||
+            selected?.analysis !== analysis ||
+            selected.scenario !== scenario ||
+            this.key(row, this.override(row), this.remeshOverride(row)) !== this.key(row, implementation, remesh)
+        ) {
+            return;
+        }
+        this.result.showDrawn?.(ask, answer, error);
+    }
+
+    /** What a run's result's types read ('onReads'): kept for the run, and handed to its view while it is on screen. */
+    public setReads(
+        analysis: AnalysisId,
+        scenario: string,
+        implementation: string | undefined,
+        reads: TypeReads | undefined,
+    ): void {
+        const row = rowKey({ analysis, scenario });
+        if (this.row(row) === undefined) {
+            // Of an object no longer on screen.
+            return;
+        }
+        this.reads.set(this.key(row, implementation), reads);
+        if (row === this.selected && this.override(row) === implementation) {
+            this.result.setReads?.(reads);
+        }
+    }
+
     /** "Save to ..." for the scenario on screen. */
     private saveSelected(): void {
         const row = this.selected;
@@ -939,6 +1029,7 @@ export class AnalysisView {
             this.override(row),
             this.section,
             this.runState(row)?.state === 'done',
+            this.remeshOverride(row),
         );
     }
 
@@ -1106,8 +1197,18 @@ export class AnalysisView {
             }
             this.drawn = entry;
             this.drawnCut = null;
+            // What its types read, which its controls are enabled by: asked
+            // once a run, of the implementation it ran with.
+            const implementation = this.override(row);
+            const readKey = this.key(row, implementation);
+            if (!this.reads.has(readKey)) {
+                this.reads.set(readKey, undefined);
+                this.callbacks.onReads?.(scenario.analysis, scenario.scenario, implementation);
+            }
+            this.result.setReads?.(this.reads.get(readKey));
         }
         const section = this.section;
+        this.result.setSectioned?.(section !== null && entry.sectionable === true);
         if (section === null || entry.sectionable !== true) {
             this.drawCut(null);
             this.unclip(entry);

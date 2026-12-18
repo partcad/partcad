@@ -962,7 +962,21 @@ export interface FetchTabMessage {
      * (docs/design/export-and-render.md, 10.2). Answered as 'qual.sim.render'
      * answers ('SimulationDrawData').
      */
-    draw?: { format: string; at?: string; live?: boolean };
+    draw?: {
+        format: string;
+        at?: string;
+        live?: boolean;
+        /**
+         * On an analysis tab: what of its run to draw - the field, the step or
+         * mode, the range ('auto', 'allowable' or '<low>:<high>') and the
+         * deformation - as 'pc cae render' takes them. Answered as
+         * 'cae.render' answers ('CaeDrawData').
+         */
+        field?: string;
+        step?: number;
+        range?: string;
+        deformation?: number;
+    };
 }
 
 /**
@@ -1383,6 +1397,12 @@ export interface SaveToMessage {
     /** An analysis's or a simulation's scenario, and who runs it, as the tab's run asked. */
     scenario?: string;
     implementation?: string;
+    /**
+     * An analysis's remesh, where "Remeshed with" says otherwise than the
+     * scenario: a remesh plugin's full name, or false for none. Part of which
+     * run it is, so sent with an export as much as with a render.
+     */
+    remesh?: string | false;
     plugin?: string;
     /** Said instead, where the tab has nothing to save yet: it has not run. */
     nothingYet?: string;
@@ -1653,6 +1673,23 @@ export interface CaeData {
     legend?: { text: string; role?: string }[];
     /** What else of the result there is to draw: its fields, the steps of each, whether it can be drawn deformed. */
     choices?: CaeChoices | null;
+}
+
+/**
+ * What 'cae.render' answers an analysis tab's choice with: the run drawn, as
+ * one export's file, with what a client says beside it - the legend's rows,
+ * the scale, what is said beside its bar, and what else there is to draw.
+ */
+export interface CaeDrawData {
+    exports?: {
+        stem?: string;
+        files?: { name?: string; content?: Uint8Array | unknown }[];
+        legend?: { text: string; role?: string }[];
+        scale?: CaeScale | null;
+        bar?: CaeData['bar'];
+        choices?: CaeChoices | null;
+    }[];
+    failed?: string[];
 }
 
 /** What a result offers to draw: 'cae_result.choices', as the daemon holds it. */

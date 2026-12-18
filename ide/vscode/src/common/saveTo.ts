@@ -57,6 +57,11 @@ export interface SaveTarget {
     analysis?: string;
     scenario?: string;
     implementation?: string;
+    /**
+     * For an analysis: what the part is remade as before it is meshed, where the
+     * tab says otherwise than the scenario - which is part of which run it is.
+     */
+    remesh?: string | false;
     /** For a simulation: the plugin, when the tab names another than the object's. */
     plugin?: string;
     /** The values an instance of a design is named by ('-p'), as the Explorer's row has them. */
@@ -314,6 +319,13 @@ export function recordShown(shown: Record<string, unknown> | undefined): Record<
         // eslint-disable-next-line @typescript-eslint/naming-convention
         viewport_up: shown.viewportUp,
         section: shown.section,
+        // What of an analysis's result the tab draws, where its controls say
+        // otherwise than the run drew it: the field, the step or mode, the range
+        // and the deformation (10.2 item 4).
+        field: shown.field,
+        step: shown.step,
+        range: shown.range,
+        deformation: shown.deformation,
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
 }
@@ -337,6 +349,8 @@ export function saveRequest(
                 analyses: target.analysis ? [target.analysis] : [],
                 scenario: target.scenario,
                 implementation: target.implementation,
+                // The run the tab shows, which its remesh is part of.
+                ...(target.remesh !== undefined ? { remesh: target.remesh } : {}),
                 format: choice.type,
                 ...(either ? { either: true } : {}),
                 ...shown,

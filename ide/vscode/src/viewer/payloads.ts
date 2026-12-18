@@ -85,6 +85,12 @@ export function filesAsBytes(tab: string, data: unknown): unknown {
             for (const entry of records(data.analyses)) {
                 inBytes(entry, 'content');
             }
+            // A run drawn again by the tab's controls ('cae.render').
+            for (const drawn of records(data.exports)) {
+                for (const file of records(drawn.files)) {
+                    inBytes(file, 'content');
+                }
+            }
             break;
         case 'simulation':
             for (const run of records(data.simulations)) {

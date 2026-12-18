@@ -496,3 +496,30 @@ def test_an_analysis_draws_its_conditions_and_pins_its_findings_on_the_result(br
     assert "beam-root: fixed" in marked["side"] and "beam-tip: 100 N" in marked["side"], summary
     assert marked["sideHidden"] is False and plain["sideHidden"] is True, summary
     assert marked["pinBadge"] == "1", summary
+
+
+def test_an_analysis_result_coloured_again_is_drawn_in_place_and_played(browser):
+    """The Analysis tab's controls ('caeControls.ts', B2 10.2 item 4), in a real browser with the real three: another
+    field chosen asks 'cae.render' for the model coloured by it - only what the glb reads, and nothing the reader
+    left as it was - and what comes back is drawn in place of the run's own model, from where it was looked at
+    rather than framed afresh (the beam that comes back twice as long is drawn longer), with its legend beside it;
+    "Play" draws the video over the model and "Stop" takes it away."""
+    answer = _evaluate(browser, "analysisRedrawn()")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture and answer.get("picture"):
+        import base64
+
+        with open(os.path.join(picture, "analysis-redrawn.png"), "wb") as f:
+            f.write(base64.b64decode(answer["picture"].split(",", 1)[1]))
+    summary = {key: value for key, value in answer.items() if key != "picture"}
+    print("analysisRedrawn: %s" % json.dumps(summary))
+    assert answer["error"] is None, summary
+    assert answer["fieldDisabled"] is False, summary
+    assert answer["asks"][0] == {"format": "glb", "field": "displacement"}, summary
+    assert answer["redrawn"] is True and answer["greyAfter"] == 0, summary
+    assert answer["redWidth"] > 1.2 * answer["greyWidth"], summary
+    assert "Coloured again: displacement" in answer["side"], summary
+    assert "Coloured by the run" not in answer["side"], summary
+    assert answer["asks"][1] == {"format": "webm", "field": "displacement"}, summary
+    assert answer["video"] is True and answer["playSays"] == "Stop", summary
+    assert answer["stopped"] is True and answer["playSaysAfter"] == "Play", summary

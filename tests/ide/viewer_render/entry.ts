@@ -24,6 +24,7 @@ import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
 import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
 import { playRun3d } from '../../../ide/vscode/src/webview/simulation3d';
 import { CaeResult } from '../../../ide/vscode/src/webview/cae';
+import { TypeReads } from '../../../ide/vscode/src/webview/reads';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 // 'ROOM_LIGHT' and 'STAGE_INTENSITY' of 'scene.ts', and the rig 'frame()' places
@@ -525,6 +526,40 @@ async function playRun(): Promise<Record<string, unknown>> {
  * back as it is drawn: how many pixels are the colour of each kind of mark,
  * and the picture.
  */
+/**
+ * What a view's canvas shows, copied onto 'copy': read in the frame the view
+ * draws in, after it - the view's loop asked for that frame first - and, where
+ * that does not show what 'shows' looks for, a frame later.
+ *
+ * Both, because the two ways the view draws are read back at different times.
+ * A WebGL canvas is blank to 'drawImage' once the frame it drew has been shown,
+ * so it is read in that frame; a WebGPU surface copies its picture onto a 2D
+ * canvas as it lands, after the frame, and the 2D canvas is cleared whenever it
+ * is sized, so it is read a frame later. Which one a case gets depends on
+ * whether an earlier case took WebGL away: read only one way, a case passed in
+ * the module's order and drew nothing run on its own.
+ */
+async function readDrawn(
+    drawn: HTMLCanvasElement,
+    copy: HTMLCanvasElement,
+    shows: (pixels: Uint8ClampedArray) => boolean,
+): Promise<Uint8ClampedArray> {
+    let pixels = new Uint8ClampedArray();
+    for (let frame = 0; frame < 2; frame++) {
+        await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => {
+                copy.getContext('2d')?.drawImage(drawn, 0, 0);
+                resolve();
+            }),
+        );
+        pixels = copy.getContext('2d')?.getImageData(0, 0, copy.width, copy.height).data ?? new Uint8ClampedArray();
+        if (shows(pixels)) {
+            break;
+        }
+    }
+    return pixels;
+}
+
 async function analysisMarks(marked: boolean): Promise<Record<string, unknown>> {
     const beam = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.01, 0.01), new THREE.MeshBasicMaterial({ color: 0x9a9a9a }));
     const scene = new THREE.Scene();
@@ -586,14 +621,10 @@ async function analysisMarks(marked: boolean): Promise<Record<string, unknown>> 
         result.resize();
         copy.width = drawn.width;
         copy.height = drawn.height;
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        await new Promise<void>((resolve) =>
-            requestAnimationFrame(() => {
-                copy.getContext('2d')?.drawImage(drawn as HTMLCanvasElement, 0, 0);
-                resolve();
-            }),
-        );
-        pixels = copy.getContext('2d')?.getImageData(0, 0, copy.width, copy.height).data ?? new Uint8ClampedArray();
+        pixels = await readDrawn(drawn, copy, (read) => {
+            pixels = read;
+            return near([0x9a, 0x9a, 0x9a]) > 0;
+        });
         await wait(50);
     }
     if (drawn === null) {
@@ -614,7 +645,182 @@ async function analysisMarks(marked: boolean): Promise<Record<string, unknown>> 
     return answer;
 }
 
+/** A beam 'length' metres long in 'color', unlit, as a binary glTF. */
+async function beamGlb(color: number, length = 0.1): Promise<Uint8Array> {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(length, 0.01, 0.01), new THREE.MeshBasicMaterial({ color }));
+    const scene = new THREE.Scene();
+    scene.add(beam);
+    const glb = await new Promise<ArrayBuffer>((resolve, reject) =>
+        new GLTFExporter().parse(scene, (result) => resolve(result as ArrayBuffer), reject, { binary: true }),
+    );
+    return new Uint8Array(glb);
+}
+
+/**
+ * The Analysis tab's result coloured again by its controls (B2, 10.2 item 4):
+ * a grey beam drawn as the run drew it, then another field chosen beside it -
+ * answered with the beam twice as long in red, as 'cae.render -t glb' would
+ * colour it - and then "Play" and "Stop". What is read back is what was asked,
+ * the pixels of each colour and how wide each beam is drawn: a model coloured
+ * again is drawn in place of the first and from where it was looked at, not
+ * framed afresh, so the longer beam is drawn longer.
+ */
+async function analysisRedrawn(): Promise<Record<string, unknown>> {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:absolute;left:0;top:0;width:700px;height:300px;display:flex;flex-direction:column';
+    document.body.appendChild(host);
+    const result = new CaeResult(host);
+    const model = host.querySelector('.cae-model') as HTMLElement;
+    model.style.cssText = 'display:flex;flex:1 1 auto;min-height:0;height:300px';
+    const stage = host.querySelector('.cae-stage') as HTMLElement;
+    stage.style.cssText = 'position:relative;flex:1 1 auto;min-width:0;height:300px';
+    const scalar = (field: string, quantity: string, unit: string) => ({
+        field,
+        quantity,
+        unit,
+        kind: 'scalar',
+        steps: [],
+        more: 0,
+    });
+    result.render({
+        object: '//:cantilever',
+        analysis: 'fea',
+        scenario: 'tip-load',
+        extension: 'glb',
+        content: await beamGlb(0x9a9a9a),
+        findings: [],
+        choices: {
+            fields: [scalar('von_mises', 'von Mises stress', 'MPa'), scalar('displacement', 'Displacement', 'mm')],
+            deformable: false,
+        },
+        scale: { field: 'von_mises', range: 'auto', low: 0, high: 250 },
+        legend: [{ text: 'Coloured by the run: von Mises stress', role: 'heading' }],
+    });
+    result.setReads(
+        new TypeReads({
+            formats: [
+                { name: 'glb', type: 'glb', verb: 'render', reads: ['field', 'range', 'deformation', 'step'] },
+                { name: 'webm', type: 'webm', verb: 'render', reads: ['field', 'range', 'deformation', 'step'] },
+            ],
+        }),
+    );
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const copy = document.createElement('canvas');
+    let pixels = new Uint8ClampedArray();
+    const isNear = (k: number, rgb: number[]) =>
+        Math.abs(pixels[k] - rgb[0]) + Math.abs(pixels[k + 1] - rgb[1]) + Math.abs(pixels[k + 2] - rgb[2]) < 60;
+    const near = (rgb: number[]) => {
+        let count = 0;
+        for (let k = 0; k < pixels.length; k += 4) {
+            count += isNear(k, rgb) ? 1 : 0;
+        }
+        return count;
+    };
+    /** How many columns of the picture hold a pixel of 'rgb'. */
+    const width = (rgb: number[]) => {
+        let low = Infinity;
+        let high = -Infinity;
+        for (let k = 0; k < pixels.length; k += 4) {
+            if (isNear(k, rgb)) {
+                const x = (k / 4) % copy.width;
+                low = Math.min(low, x);
+                high = Math.max(high, x);
+            }
+        }
+        return high >= low ? high - low + 1 : 0;
+    };
+    /** Read the canvas in the frame it is drawn in, until 'rgb' is on it. */
+    const readUntil = async (rgb: number[]) => {
+        for (let tries = 0; tries < 60; tries++) {
+            const canvases = [...stage.querySelectorAll('canvas')];
+            const drawn = canvases[canvases.length - 1];
+            if (drawn === undefined) {
+                await wait(50);
+                continue;
+            }
+            result.resize();
+            copy.width = drawn.width;
+            copy.height = drawn.height;
+            pixels = await readDrawn(drawn, copy, (read) => {
+                pixels = read;
+                return near(rgb) > 0;
+            });
+            if (near(rgb) > 0) {
+                return true;
+            }
+            await wait(50);
+        }
+        return false;
+    };
+    const GREY = [0x9a, 0x9a, 0x9a];
+    const RED = [0xd0, 0x20, 0x20];
+    if (!(await readUntil(GREY))) {
+        host.remove();
+        return { error: 'the run was not drawn' };
+    }
+    const greyWidth = width(GREY);
+
+    const asks: unknown[] = [];
+    const longer = await beamGlb(0xd02020, 0.2);
+    result.onDraw = (ask) => {
+        asks.push(ask);
+        setTimeout(() =>
+            result.showDrawn(ask, {
+                exports: [
+                    {
+                        stem: 'cantilever.fea.tip-load',
+                        files: [{ name: 'cantilever.fea.tip-load.glb', content: longer }],
+                        legend: [{ text: 'Coloured again: displacement', role: 'heading' }],
+                        bar: { ends: ['0 mm', '0.5 mm'], mark: null, rows: [] },
+                    },
+                ],
+            }),
+        );
+    };
+    const field = host.querySelector('.cae-control-field') as HTMLSelectElement | null;
+    const fieldDisabled = field?.disabled ?? null;
+    if (field !== null) {
+        field.value = 'displacement';
+        field.dispatchEvent(new Event('change'));
+    }
+    const redrawn = await readUntil(RED);
+    const answer: Record<string, unknown> = {
+        error: null,
+        fieldDisabled,
+        asks,
+        redrawn,
+        greyWidth,
+        redWidth: width(RED),
+        greyAfter: near(GREY),
+        side: host.querySelector('.cae-side')?.textContent ?? null,
+        picture: copy.toDataURL('image/png'),
+    };
+
+    // "Play": a video of it over the model, and "Stop" takes it away.
+    result.onDraw = (ask) => {
+        asks.push(ask);
+        setTimeout(() =>
+            result.showDrawn(ask, {
+                exports: [{ stem: 'x', files: [{ name: 'x.webm', content: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]) }] }],
+            }),
+        );
+    };
+    const play = host.querySelector('.cae-control-play') as HTMLButtonElement | null;
+    play?.click();
+    for (let tries = 0; tries < 40 && stage.querySelector('.cae-video') === null; tries++) {
+        await wait(25);
+    }
+    answer.video = stage.querySelector('.cae-video') !== null;
+    answer.playSays = play?.textContent ?? null;
+    play?.click();
+    answer.stopped = stage.querySelector('.cae-video') === null;
+    answer.playSaysAfter = play?.textContent ?? null;
+    host.remove();
+    return answer;
+}
+
 (window as unknown as { analysisMarks: typeof analysisMarks }).analysisMarks = analysisMarks;
+(window as unknown as { analysisRedrawn: typeof analysisRedrawn }).analysisRedrawn = analysisRedrawn;
 (window as unknown as { playRun: typeof playRun }).playRun = playRun;
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;

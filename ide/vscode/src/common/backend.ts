@@ -134,6 +134,35 @@ export function simulateDrawRequest(a: any): Record<string, unknown> {
 }
 
 /**
+ * What an Analysis tab asks 'cae.render' for when its controls ask for the run
+ * drawn otherwise than it was answered - another field, step or mode, range or
+ * deformation, or played as a video: that scenario's run, read back from the
+ * cache as 'pc cae render' reads it - the implementation and the remesh the tab
+ * ran it with, so that it is the same run and is not solved again - and drawn
+ * by the file type asked, without the credit line, since it is shown inside
+ * PartCAD. Only what the tab says is sent: left out, the type's own defaults
+ * decide (docs/design/export-and-render.md, 10.2 item 4).
+ */
+export function caeDrawRequest(a: any): Record<string, unknown> {
+    const draw = a.draw ?? {};
+    const request: Record<string, unknown> = {
+        package: a.pkg,
+        object: a.name,
+        analyses: a.analysis ? [a.analysis] : undefined,
+        scenario: a.scenario,
+        implementation: a.implementation || undefined,
+        remesh: a.remesh,
+        format: draw.format,
+        field: draw.field,
+        step: draw.step,
+        range: draw.range,
+        deformation: draw.deformation,
+        credit: false,
+    };
+    return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
+}
+
+/**
  * What the Design tab's 2D and Draft tabs ask 'render.inline' for: one object rendered to one file.
  *
  * Out here, and exported, so that what a tab sends is tested as the request it
@@ -295,8 +324,8 @@ const DESIGN_SHOWN = [
     'ignore_manufacturability',
 ];
 
-/** What names an analysis's runs, and a simulation's. */
-const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation'];
+/** What names an analysis's runs - its remesh among it, where the tab says one - and a simulation's. */
+const CAE_RUNS = ['package', 'object', 'analyses', 'scenario', 'implementation', 'remesh'];
 const SIM_RUNS = ['package', 'object', 'assembly', 'scene', 'filter', 'exact', 'plugin'];
 
 /** What a picture of a record reads: where it is looked from, what it is cut to, and what of it is drawn. */
@@ -1198,6 +1227,10 @@ class JsonRpcBackend implements PartcadBackend {
             ),
         );
         reg('partcad.caeDefaults', () => this.send('cae.defaults', {}));
+        // A run drawn again by an Analysis tab's controls - its field, step,
+        // range or deformation, or played - from what the run left: 'pc cae
+        // render', never solving it again.
+        reg('partcad.caeDraw', (a) => this.send('cae.render', caeDrawRequest(a), a.cancellation));
         // The Qualification group's Simulation tab. What an object declares under
         // 'qual: sim:' is configuration, read on every show to decide whether the
         // tab applies; running one is 'pc qual test --simulation -f <name>', with the pictures
