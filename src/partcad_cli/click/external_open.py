@@ -315,8 +315,8 @@ def _say(result) -> None:
         click.echo("Saved your changes to %s." % result.written_back)
     elif result.edited is not None and result.object is not None:
         click.echo(
-            "Your changes are in %s. %s has no file of its own the application could open, so it was opened as "
-            "this copy, and the copy is where the changes stay." % (result.edited, result.object)
+            "Your changes are in %s. %s has no file of its own the application could open, so a copy was opened, "
+            "and the changes are kept there, where no later open writes over them." % (result.edited, result.object)
         )
     elif result.edited is not None:
         click.echo(

@@ -2160,33 +2160,56 @@ def test_a_file_name_with_spaces_is_converted_and_brought_back(monkeypatch, spaw
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "target, is_a_file",
-    [
-        ("cube", False),
-        ("//pub/std/metric/m:bolt", False),
-        ("sub/package:bolt", False),
-        ("bolt;length=10", False),
-        (":cube", False),
-        # Spelled as a file, whether or not it is there.
-        ("cube.step", True),
-        ("board.kicad_pro", True),
-        ("model.blend", True),
-        ("my parts/cube", True),
-        ("./cube", True),
-        ("~/cube", True),
-        # A dot that is no extension an application opens.
-        ("m3.5", False),
-    ],
-)
-def test_a_file_is_told_from_the_name_of_an_object(target, is_a_file):
-    assert external.names_a_file(target) is is_a_file
+# What `file_or_object` answers for what `pc ide open` is handed, wherever the
+# command runs: a package is never a drive, and a name that may be an object is
+# never a file only because of how it is spelled.
+_ROUTES = [
+    ("cube", external.OBJECT),
+    ("//pub/std/metric/m:bolt", external.OBJECT),
+    ("//ws:cube", external.OBJECT),
+    ("sub/package:bolt", external.OBJECT),
+    ("bolt;length=10", external.OBJECT),
+    (":cube", external.OBJECT),
+    # A dot that is no extension an application opens.
+    ("m3.5", external.OBJECT),
+    # Spelled as a file, and possibly an object: decided by the package graph.
+    ("cube.step", external.EITHER),
+    ("bracket.step", external.EITHER),
+    ("board.kicad_pro", external.EITHER),
+    ("model.blend", external.EITHER),
+    ("structure/u_channel_2", external.EITHER),
+    ("robot/forearm", external.EITHER),
+    ("my parts/cube", external.EITHER),
+    ("./cube", external.EITHER),
+    ("~/cube", external.EITHER),
+    ("C:/parts/bolt.step", external.EITHER),
+    ("C:\\parts\\bolt.step", external.EITHER),
+]
+
+
+@pytest.mark.parametrize("target, route", _ROUTES)
+def test_a_file_is_told_from_the_name_of_an_object(target, route):
+    assert external.file_or_object(target) == route
+
+
+@pytest.mark.parametrize("target, route", _ROUTES)
+def test_a_file_is_told_from_the_name_of_an_object_on_windows_as_well(target, route, monkeypatch):
+    """Windows' 'os.path' reads '//pub/std' as the drive of '//pub/std/metric/m:bolt': a package taken for a share."""
+    import ntpath
+    import types
+
+    # This module's 'os' only, not the process's: what it would be on Windows.
+    monkeypatch.setattr(external, "os", types.SimpleNamespace(path=ntpath, sep="\\", environ=os.environ))
+    assert external.file_or_object(target) == route
 
 
 def test_a_file_that_is_there_is_a_file_whatever_it_is_called(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "cube").write_text("")
-    assert external.names_a_file("cube") is True
+    (tmp_path / "robot").mkdir()
+    (tmp_path / "robot" / "forearm").write_text("")
+    assert external.file_or_object("cube") == external.FILE
+    assert external.file_or_object("robot/forearm") == external.FILE
 
 
 def test_a_copy_of_an_object_is_named_after_it_and_kept_apart_from_its_namesakes(workspace_socket, tmp_path):
@@ -2258,7 +2281,7 @@ def test_every_application_is_described_with_where_it_comes_from(monkeypatch):
 
 
 def test_a_copy_of_an_object_is_never_written_back(monkeypatch, spawned, tmp_path, workspace_socket):
-    """An edit to a copy is kept where it was made: the object has no file it could go into."""
+    """An edit to a copy is kept, under a name of its own: the object has no file it could go into."""
     _installed(monkeypatch, "freecad")
     copy = workspace_socket / "open" / "pair-0123.step"
     copy.parent.mkdir()
@@ -2268,10 +2291,39 @@ def test_a_copy_of_an_object_is_never_written_back(monkeypatch, spawned, tmp_pat
     result = external.open_file(str(copy), copy_of="//test:pair", workspace=str(tmp_path))
 
     assert result.changed
-    assert result.edited == str(copy)
     assert result.written_back is None
     assert result.object == "//test:pair"
     assert result.to_dict()["object"] == "//test:pair"
+    assert os.path.basename(result.edited).startswith("pair-0123-edited-")
+    assert result.edited.endswith(".step")
+    with open(result.edited) as f:
+        assert f.read().endswith("edited\n")
+
+
+def test_an_edited_copy_is_not_written_over_by_the_next_open(monkeypatch, spawned, tmp_path, workspace_socket):
+    """Each open writes a fresh copy where the last one was; what was edited in the last one is elsewhere by then."""
+    _installed(monkeypatch, "freecad")
+    copy = workspace_socket / "open" / "pair-0123.step"
+    copy.parent.mkdir()
+    spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
+    kept = []
+    for _ in range(2):
+        copy.write_text("ISO-10303-21;\n")
+        kept.append(external.open_file(str(copy), copy_of="//test:pair", workspace=str(tmp_path)).edited)
+
+    assert len(set(kept)) == 2
+    assert all(os.path.isfile(path) for path in kept)
+
+
+def test_an_unedited_copy_is_left_where_it_is(monkeypatch, spawned, tmp_path, workspace_socket):
+    _installed(monkeypatch, "freecad")
+    copy = workspace_socket / "open" / "pair-0123.step"
+    copy.parent.mkdir()
+    copy.write_text("ISO-10303-21;\n")
+    result = external.open_file(str(copy), copy_of="//test:pair", workspace=str(tmp_path))
+    assert not result.changed
+    assert result.edited is None
+    assert sorted(os.listdir(copy.parent)) == ["pair-0123.step"]
 
 
 def test_the_workspace_a_copy_belongs_to_is_the_one_mounted(docker, tmp_path, workspace_socket):

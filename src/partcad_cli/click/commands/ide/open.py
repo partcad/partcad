@@ -31,9 +31,10 @@ src/partcad_cli/AGENTS.md). Then one of two things happens, here:
   The daemon writes it in the first format on the application's list PartCAD
   writes such an object into -- `render.inline`, the bytes of the file rather
   than a path, so this works with a daemon on another machine -- and it is
-  kept under the workspace's own state directory. An edit to it stays there,
-  and its path is printed: there is nothing of the object's own to write it
-  back into. A scene for MuJoCo is written by the package that declares MuJoCo
+  kept under the workspace's own state directory. An edit to it is kept
+  beside it under a name of its own -- the next open writes a fresh copy
+  where it was -- and its path is printed: there is nothing of the object's
+  own to write it back into. A scene for MuJoCo is written by the package that declares MuJoCo
   (`<package>:mjcf`), which is what a file on its own could not reach.
 
 The window opens here, from this process, on this machine's display, as it
@@ -41,10 +42,14 @@ does for `pc adhoc ide open`; how it is shown while it runs, and reported, is
 `partcad_cli.click.external_open`, which the two share.
 
 `pc ide open` used to take a file, and an editor older than `pc adhoc ide open`
-still hands it one: a file -- one that is there, or one spelled as a file (see
-`external.names_a_file`) -- is opened as `pc adhoc ide open` opens it, with
-`--type` and `--kind` as that takes them, and a line on standard error saying
-what to run instead.
+still hands it one: a file that is there is opened as `pc adhoc ide open` opens
+it, with `--type` and `--kind` as that takes them, and a line on standard error
+saying what to run instead. A name spelled like a file that is not there
+(`external.file_or_object`) may be an object all the same -- an object's name
+can hold a `/` (`structure/u_channel_2`) or a dot -- so in a workspace, or with
+an option only an object takes, it is looked up as one, and a miss says that
+there is no such file either. Outside a workspace there is nothing to look it
+up in, and it is the missing file it always was.
 """
 
 import os
@@ -54,6 +59,7 @@ import rich_click as click
 from ... import object_kind
 from ...external_open import (
     application_options,
+    in_a_workspace,
     learn_tools,
     perform,
     print_applications,
@@ -116,8 +122,15 @@ def cli(
     if not object:
         raise click.UsageError("Name the object to open, or pass --list-supported.")
 
-    if external.names_a_file(object):
-        if package or sketch or assembly or scene or params:
+    for_an_object = bool(package or sketch or assembly or scene or params)
+    route = external.file_or_object(object)
+    if route == external.EITHER and not for_an_object and (object_type or file_kind or not in_a_workspace(click_ctx)):
+        # Said to be a file's, by '--type' or '--kind', which only a file takes --
+        # what an editor from before 'pc adhoc ide open' passes -- or with nothing
+        # to look an object up in: a file that is not there.
+        route = external.FILE
+    if route == external.FILE:
+        if for_an_object:
             raise click.UsageError(
                 "%s is a file, and -P, -s, -a, -S and -p are about an object of a package: "
                 "open a file with 'pc adhoc ide open'." % object
@@ -173,9 +186,22 @@ def cli(
             raise external.ExternalToolError(
                 "Unknown application '%s'. PartCAD can open objects in: %s." % (tool, ", ".join(external.tool_names()))
             )
-        found = run(click_ctx.obj, "object.source", request, needs_context=True)
-        if not found:
+        try:
+            found = run(click_ctx.obj, "object.source", request, needs_context=True)
+        except click.ClickException as e:
+            if route != external.EITHER:
+                raise
+            found, missing = None, e.format_message()
+        else:
             # The daemon has said why, in the log this command streams.
+            missing = "it is not found"
+        if not found:
+            if route == external.EITHER:
+                # Spelled like a file, and neither a file here nor an object.
+                raise external.ExternalToolError(
+                    "%s is no file here, and no object of this workspace either (%s). 'pc adhoc ide open' opens "
+                    "a file." % (object, missing)
+                )
             raise external.ExternalToolError("%s is not found." % object)
         name, kind, declared, path = found["object"], found["kind"], found.get("type"), found.get("path")
         root = workspace_root(click_ctx)

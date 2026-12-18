@@ -66,6 +66,7 @@ import glob
 import hashlib
 import os
 import platform
+import re
 import shlex
 import shutil
 import socket
@@ -95,7 +96,7 @@ __all__ = [
     "copy_format",
     "describe_tools",
     "merge_tools",
-    "names_a_file",
+    "file_or_object",
     "object_copy_path",
     "open_file",
     "opens_in_place",
@@ -810,8 +811,8 @@ def open_file(
 
     ``copy_of`` names the object ``path`` is a copy of, made for this open
     (`object_copy_path`): an edit to it has nowhere to go back to, so it is
-    kept where it was made and said to be (``edited``), never reported as
-    written back into the object.
+    kept, beside the copy under a name of its own (`_keep_edited`), and said
+    to be (``edited``), never reported as written back into the object.
 
     ``workspace`` is the workspace the file belongs to, when the caller knows
     and the file cannot say: a copy made for this open is under the
@@ -917,8 +918,10 @@ def open_file(
 
     if copy_of is not None and target_type is None:
         # A copy made for this open, edited as it is: there is no file of the
-        # object's own to bring the edit back into.
-        result.edited = watched or opened
+        # object's own to bring the edit back into. Kept under a name of its
+        # own, since the next open of the object writes a fresh copy where this
+        # one is -- which would be over the edit.
+        result.edited = watched or _keep_edited(opened, say)
         return result
     if target_type is None:
         # Opened as it is: the edit is already where the object lives.
@@ -1035,32 +1038,49 @@ def transcode_path(root: str, source: str, output_type: str) -> str:
     return os.path.join(_state_dir(root), "open", "%s-%s.%s" % (stem, digest, output_type))
 
 
-def names_a_file(target: str) -> bool:
-    """Whether what `pc ide open` was handed is a file rather than the name of an object.
+# What `file_or_object` answers: what `pc ide open` was handed is a file that is
+# there, the name of an object, or spelled like either and to be found out.
+FILE, OBJECT, EITHER = "file", "object", "either"
+
+# A Windows drive at the front of a path, `C:\` or `C:/`. Matched as it is
+# written rather than with `os.path.splitdrive`, which on Windows also reads
+# '//pub/std' as the drive of '//pub/std/metric/m:bolt' -- a package taken for a
+# network share.
+_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+
+
+def file_or_object(target: str) -> str:
+    """What `pc ide open` was handed: `FILE`, `OBJECT`, or `EITHER`.
 
     `pc ide open` used to take a file, and an editor older than `pc adhoc ide
-    open` still hands it one, so a file is still opened as one -- a file that is
-    there, and one that is spelled like a file even when it is not, so that it
-    is reported missing as a file rather than looked up as an object: a path
-    (a separator, `~`, `.`) with no package in it, or a name ending in an
-    extension an application opens. An object's name never has a separator
-    without a `:` after its package, and a bare name has no extension to match.
+    open` still hands it one, so a file is still opened as one: a file that is
+    there is `FILE`. A name that says which package it is in (`:` after it, as
+    in `//pub/std/metric/m:bolt` or `:cube`) is `OBJECT`, and so is a bare name.
+
+    What is left is spelled like a file -- a path (a separator, `~`, `.`, a
+    drive), or a name ending in an extension an application opens -- and may be
+    an object all the same: an object's name may have a `/` in it
+    (`structure/u_channel_2`), or a dot. That is `EITHER`, which the package
+    graph decides where there is one and a missing file is otherwise.
+
+    Spelled the same on every operating system: a package is never a drive.
     """
     if os.path.isfile(os.path.expanduser(target)):
-        return True
-    drive, rest = os.path.splitdrive(target)
+        return FILE
+    drive = _DRIVE.match(target) is not None
+    rest = target[2:] if drive else target
     if ":" in rest:
-        return bool(drive)
-    if drive or rest.startswith(("~", ".")) or "/" in rest or os.sep in rest:
-        return True
+        return OBJECT
+    if drive or rest.startswith(("~", ".")) or "/" in rest or "\\" in rest:
+        return EITHER
     extension = _extension_of(rest).lstrip(".")
     if not extension:
-        return False
+        return OBJECT
     known = set(object_types.EXTENSION_TYPES) | set(object_types.EXTENSION_ALIASES)
     for spec in TOOLS.values():
         known |= spec.format_set
         known |= {c.lstrip(".").lower() for c in spec.companions + spec.scene_extensions}
-    return extension in known
+    return EITHER if extension in known else OBJECT
 
 
 def own_file(path: str, root: str) -> bool:
@@ -1072,6 +1092,29 @@ def own_file(path: str, root: str) -> bool:
     them.
     """
     return os.path.isfile(path) and _is_within(path, root) and not _is_within(path, resolved_state_dir())
+
+
+def _keep_edited(path: str, say: Callable[[str], None]) -> str:
+    """Move an edited copy of an object to a name of its own beside it, and return that name.
+
+    ``<copy>-edited-<UTC time>.<extension>``: the copy's name says which object
+    it is of, the time which open it was edited in, and nothing that a later
+    open writes is ever called that. Left where it is, and said, should it not
+    move: an edit is never lost to tidiness.
+    """
+    stem, extension = os.path.splitext(path)
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    kept = "%s-edited-%s%s" % (stem, stamp, extension)
+    count = 1
+    while os.path.exists(kept):
+        count += 1
+        kept = "%s-edited-%s-%d%s" % (stem, stamp, count, extension)
+    try:
+        os.replace(path, kept)
+    except OSError as e:
+        say("Your changes stay in %s, which the next open of this object writes over: %s" % (path, e))
+        return path
+    return kept
 
 
 def object_copy_path(root: str, object_name: str, extension: str) -> str:
