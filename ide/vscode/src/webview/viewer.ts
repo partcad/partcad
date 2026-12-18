@@ -2499,7 +2499,7 @@ const simulationRuns = new Map<number, { scenario: string; plugin: string | unde
 /** The picture each drawing of a run in flight is of - the run, the viewpoint, the moment - by its token. */
 const simulationDraws = new Map<
     number,
-    { scenario: string; plugin: string | undefined; viewpoint: Viewpoint; at: Moment }
+    { scenario: string; plugin: string | undefined; viewpoint: Viewpoint | undefined; at: Moment }
 >();
 
 /**
@@ -3482,10 +3482,16 @@ function runSimulation(scenario: string, plugin: string | undefined): void {
 }
 
 /**
- * Draw a run's picture at 'at' from 'viewpoint' - 'pc qual sim render -t png
- * --at <at>' - from what the run left, never running it again.
+ * Draw a run's picture at 'at' - before, after, or a time in seconds - from
+ * 'viewpoint', or from where the run took its pictures - 'pc qual sim render -t
+ * png --at <at>' - from what the run left, never running it again.
  */
-function drawSimulation(scenario: string, plugin: string | undefined, viewpoint: Viewpoint, at: Moment): void {
+function drawSimulation(
+    scenario: string,
+    plugin: string | undefined,
+    viewpoint: Viewpoint | undefined,
+    at: Moment,
+): void {
     if (shown === undefined) {
         return;
     }
@@ -3497,9 +3503,9 @@ function drawSimulation(scenario: string, plugin: string | undefined, viewpoint:
         token: lastToken,
         scenario,
         plugin,
-        viewportOrigin: viewpoint.origin,
-        viewportUp: viewpoint.up,
-        draw: { format: 'png', at },
+        viewportOrigin: viewpoint?.origin,
+        viewportUp: viewpoint?.up,
+        draw: { format: 'png', at: String(at) },
     });
 }
 

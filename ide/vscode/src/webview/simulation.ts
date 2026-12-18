@@ -35,7 +35,11 @@
 //     --at before|after' draws them, and never runs the simulation again
 //     (docs/design/export-and-render.md, 10.2); where they are picked from a
 //     recording, which is from one viewpoint, the panel says so instead
-//     ('output.formats', what the types read: 'reads.ts');
+//     ('output.formats', what the types read: 'reads.ts'). Under the pictures, a
+//     time slider over the run's length (the time its 'after' says, or its
+//     feed's) asks for the frame at that time - 'pc qual sim render -t png --at
+//     <seconds>', from the panel's viewpoint where it has one - and shows it
+//     between the two, where the run's PNG reads '--at';
 //   * and, folded away under them, what the verdict is made of: the criteria
 //     (the 'validation:' expression), and the 'before' and 'after' objects the
 //     plugin reported, which are what that expression is evaluated over.
@@ -87,12 +91,13 @@ export interface SimulationCallbacks {
      */
     onRun: (scenario: string, plugin: string | undefined) => void;
     /**
-     * Draw the picture of this simulation's run at 'at' - before or after - from
-     * 'viewpoint', as 'pc qual sim render -t png --at <at>' draws it: from what
-     * the run left, never running it again. The answer comes back through
-     * 'showDrawn', quoting all four back.
+     * Draw the picture of this simulation's run at 'at' - before, after, or a
+     * time in seconds - from 'viewpoint', or from where the run took its
+     * pictures where that is undefined, as 'pc qual sim render -t png --at <at>'
+     * draws it: from what the run left, never running it again. The answer comes
+     * back through 'showDrawn', quoting all four back.
      */
-    onDraw?: (scenario: string, plugin: string | undefined, viewpoint: Viewpoint, at: Moment) => void;
+    onDraw?: (scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined, at: Moment) => void;
     /**
      * Ask what this simulation's file types read ('output.formats', its renders),
      * run with this plugin: what the viewpoint is enabled by. The answer comes
@@ -119,10 +124,14 @@ export interface SimulationCallbacks {
     player?: (recording: SimulationImage, still: SimulationStill) => SimulationPlayer;
 }
 
-/** The two moments of a run its pictures are of. */
-export type Moment = 'before' | 'after';
+/** A moment of a run a picture is of: before it, after it, or a time in seconds into it ('--at'). */
+export type Moment = 'before' | 'after' | number;
 
+/** The two moments a run's own pictures are of. */
 const MOMENTS: Moment[] = ['before', 'after'];
+
+/** How many steps the time slider has over a run's length. */
+const TIME_STEPS = 1000;
 
 /** A picture drawn of a run from another viewpoint: being drawn, drawn, or why it could not be. */
 type Drawn = { state: 'drawing' } | { state: 'done'; image: SimulationImage } | { state: 'failed'; error: string };
@@ -238,6 +247,8 @@ export class SimulationView {
     private readonly drawn = new Map<string, Drawn>();
     /** What each simulation's file types read, by run ('key'): asked once, and 'asking' until answered. */
     private readonly reads = new Map<string, TypeReads | 'asking'>();
+    /** The time each run's slider was let go at, by run ('key'): the frame shown between its two pictures. */
+    private readonly times = new Map<string, number>();
     /** Where the folded views are drawn on the page on screen, to redraw them alone. */
     private details: HTMLElement | undefined;
     /** The player on the page on screen, if it plays a video; stopped when the page is drawn again. */
@@ -398,7 +409,7 @@ export class SimulationView {
     public showDrawn(
         scenario: string,
         plugin: string | undefined,
-        viewpoint: Viewpoint,
+        viewpoint: Viewpoint | undefined,
         at: Moment,
         image: SimulationImage | undefined,
         error?: string,
@@ -414,9 +425,40 @@ export class SimulationView {
         }
     }
 
-    /** Where a picture drawn of the run 'run' from 'viewpoint' at 'at' is kept. */
-    private drawnKey(run: string, viewpoint: Viewpoint, at: Moment): string {
-        return `${run}\u0000${formatVector(viewpoint.origin)}/${formatVector(viewpoint.up)}\u0000${at}`;
+    /** Where a picture drawn of the run 'run' from 'viewpoint' (undefined: the run's own) at 'at' is kept. */
+    private drawnKey(run: string, viewpoint: Viewpoint | undefined, at: Moment): string {
+        const from = viewpoint === undefined ? '' : `${formatVector(viewpoint.origin)}/${formatVector(viewpoint.up)}`;
+        return `${run}\u0000${from}\u0000${at}`;
+    }
+
+    /** Ask for the picture of a run at 'at' from 'viewpoint', unless it is drawn, being drawn, or failed. */
+    private askDrawn(scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined, at: Moment): void {
+        const key = this.drawnKey(this.key(scenario, plugin), viewpoint, at);
+        if (!this.drawn.has(key) && this.callbacks.onDraw !== undefined) {
+            this.drawn.set(key, { state: 'drawing' });
+            this.callbacks.onDraw(scenario, plugin, viewpoint, at);
+        }
+    }
+
+    /**
+     * The length of a run in seconds, where it says one: the time its 'after'
+     * state is at, which every plugin reports, or its feed's duration.
+     */
+    private lengthOf(run: SimulationRun): number | undefined {
+        const after = run.result?.after as { time?: unknown } | undefined;
+        const feed = run.result?.feed as { duration?: unknown } | undefined;
+        for (const value of [after?.time, feed?.duration]) {
+            if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+                return value;
+            }
+        }
+        return undefined;
+    }
+
+    /** Whether the run on screen's pictures read a moment ('--at'): what the time slider is offered by. */
+    private readsMoment(scenario: string): boolean {
+        const reads = this.reads.get(this.key(scenario, this.override(scenario)));
+        return reads instanceof TypeReads && reads.reads(PICTURE_TYPE, 'at');
     }
 
     /**
@@ -431,16 +473,18 @@ export class SimulationView {
             this.reads.set(run, 'asking');
             this.callbacks.onReads(scenario, plugin);
         }
-        const viewpoint = this.viewpoint;
-        if (viewpoint === undefined || this.runs.get(run)?.state !== 'done' || this.viewpointReading() !== true) {
+        if (this.runs.get(run)?.state !== 'done') {
             return;
         }
-        for (const at of MOMENTS) {
-            const key = this.drawnKey(run, viewpoint, at);
-            if (!this.drawn.has(key) && this.callbacks.onDraw !== undefined) {
-                this.drawn.set(key, { state: 'drawing' });
-                this.callbacks.onDraw(scenario, plugin, viewpoint, at);
+        const viewpoint = this.redrawn() ? this.viewpoint : undefined;
+        if (viewpoint !== undefined) {
+            for (const at of MOMENTS) {
+                this.askDrawn(scenario, plugin, viewpoint, at);
             }
+        }
+        const time = this.times.get(run);
+        if (time !== undefined) {
+            this.askDrawn(scenario, plugin, viewpoint, time);
         }
     }
 
@@ -514,6 +558,7 @@ export class SimulationView {
         this.selected = undefined;
         this.runs.clear();
         this.drawn.clear();
+        this.times.clear();
         this.reads.clear();
         this.plugins.clear();
         this.list.draw([], undefined);
@@ -537,6 +582,7 @@ export class SimulationView {
         this.scenarios = data.simulations ?? [];
         this.runs.clear();
         this.drawn.clear();
+        this.times.clear();
         this.reads.clear();
         this.plugins.clear();
         this.selected = firstSelected(
@@ -813,27 +859,72 @@ export class SimulationView {
      * got is said to be missing in its place, so the two never swap sides.
      */
     private pictures(scenario: string, run: SimulationRun, views: ImageView[]): HTMLElement {
+        const pictures = this.picturesRow(scenario, run, views);
+        const length = this.lengthOf(run);
+        if (length === undefined || !this.readsMoment(scenario) || pictures.dataset.empty === 'true') {
+            return pictures;
+        }
+        const column = el('div', 'simulation-timed');
+        column.append(pictures, this.timeSlider(scenario, length));
+        return column;
+    }
+
+    /**
+     * The time slider under a run's pictures, over its length: let go, it asks
+     * for the frame at that time, which is shown between the two pictures.
+     * Dragging it says the time and asks nothing: a frame is a round trip.
+     */
+    private timeSlider(scenario: string, length: number): HTMLElement {
+        const run = this.key(scenario, this.override(scenario));
+        const row = el('label', 'simulation-time');
+        const slider = el('input', 'simulation-time-slider');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = String(length);
+        slider.step = String(length / TIME_STEPS);
+        const chosen = this.times.get(run);
+        slider.value = String(chosen ?? 0);
+        slider.title = 'The frame at a time: let go to draw it';
+        const said = el('span', 'simulation-time-value', timeText(chosen, length));
+        slider.addEventListener('input', () => {
+            said.textContent = timeText(Number(slider.value), length);
+        });
+        slider.addEventListener('change', () => {
+            const time = Math.min(length, Math.max(0, Number(slider.value)));
+            this.times.set(run, time);
+            this.drawFrom(scenario);
+            this.showSelected();
+        });
+        row.append(el('span', 'simulation-time-label', 'Time'), slider, said);
+        return row;
+    }
+
+    /** The pictures, before and after - drawn from the panel's viewpoint where it set one - and the frame at the slider's time between them. */
+    private picturesRow(scenario: string, run: SimulationRun, views: ImageView[]): HTMLElement {
         const row = el('div', 'simulation-pictures');
-        const viewpoint = this.viewpoint;
-        if (viewpoint !== undefined && this.redrawn()) {
+        const key = this.key(scenario, this.override(scenario));
+        const viewpoint = this.redrawn() ? this.viewpoint : undefined;
+        const time = this.times.get(key);
+        /** A picture this tab asked to be drawn, as it stands. */
+        const drawnFigure = (at: Moment) => {
+            const drawn = this.drawn.get(this.drawnKey(key, viewpoint, at));
+            return drawn?.state === 'done'
+                ? figure(drawn.image, caption(at), views)
+                : figure(undefined, caption(at), views, drawn?.state === 'failed' ? drawn.error : DRAWING);
+        };
+        if (viewpoint !== undefined) {
             // Drawn from the panel's viewpoint, each as it arrives.
-            const key = this.key(scenario, this.override(scenario));
-            MOMENTS.forEach((at, index) => {
-                if (index > 0) {
-                    row.appendChild(arrowBetween());
-                }
-                const drawn = this.drawn.get(this.drawnKey(key, viewpoint, at));
-                row.appendChild(
-                    drawn?.state === 'done'
-                        ? figure(drawn.image, caption(at), views)
-                        : figure(undefined, caption(at), views, drawn?.state === 'failed' ? drawn.error : DRAWING),
-                );
-            });
+            row.appendChild(drawnFigure('before'));
+            if (time !== undefined) {
+                row.append(arrowBetween(), drawnFigure(time));
+            }
+            row.append(arrowBetween(), drawnFigure('after'));
             return row;
         }
         const before = run.images?.before;
         const after = run.images?.after;
         if (before === undefined && after === undefined) {
+            row.dataset.empty = 'true';
             row.appendChild(
                 placeholder(
                     run.error
@@ -844,6 +935,9 @@ export class SimulationView {
             return row;
         }
         row.appendChild(figure(before, 'Before', views));
+        if (time !== undefined) {
+            row.append(arrowBetween(), drawnFigure(time));
+        }
         row.appendChild(arrowBetween());
         row.appendChild(figure(after, 'After', views));
         return row;
@@ -889,11 +983,21 @@ export function prettyJson(value: unknown): string {
 }
 
 /** What a picture being drawn says in its place. */
-const DRAWING = 'Drawing it from there…';
+const DRAWING = 'Drawing it…';
 
 /** What a picture of a moment is captioned. */
 function caption(at: Moment): string {
-    return at === 'before' ? 'Before' : 'After';
+    return at === 'before' ? 'Before' : at === 'after' ? 'After' : `At ${seconds(at)}`;
+}
+
+/** A time in seconds as the tab writes one: to the millisecond, no more. */
+function seconds(time: number): string {
+    return `${Number(time.toFixed(3))} s`;
+}
+
+/** What the time slider says beside it: the time chosen, of the run's length. */
+function timeText(time: number | undefined, length: number): string {
+    return time === undefined ? `of ${seconds(length)}` : `${seconds(time)} of ${seconds(length)}`;
 }
 
 /** The arrow from the picture before to the one after. */

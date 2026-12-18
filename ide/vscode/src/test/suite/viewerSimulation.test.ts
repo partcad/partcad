@@ -34,6 +34,9 @@ class FakeElement {
     public src = '';
     public alt = '';
     public value = '';
+    public min = '';
+    public max = '';
+    public step = '';
     public selected = false;
     public draggable = true;
     public readonly style: Record<string, string> = {};
@@ -143,6 +146,9 @@ const DRAWN_READS: FormatsAnswer = {
     formats: [{ name: 'png', type: 'png', package: '//builtin/render', verb: 'render', reads: ['camera', 'moment'] }],
     groups: { camera: ['viewport_origin', 'viewport_up', 'turn'], moment: ['at', 'from', 'to'] },
 };
+
+/** PartCAD's PNG of a run, as 'output.formats' lists it. */
+const PNG = { name: 'png', type: 'png', package: '//builtin/render', verb: 'render' };
 
 /** And of a run its plugin recorded, whose pictures are picked from the recording: no viewpoint. */
 const RECORDED_READS: FormatsAnswer = {
@@ -291,7 +297,7 @@ suite('Digital Thread Simulation tab', () => {
     test('a viewpoint chosen draws the two pictures again from there, where they read one, and never runs it (10.2)', async () => {
         const root = new FakeElement('div');
         const runs: string[] = [];
-        const draws: { scenario: string; viewpoint: unknown; at: string }[] = [];
+        const draws: { scenario: string; viewpoint: unknown; at: unknown }[] = [];
         const reads: [string, string | undefined][] = [];
         const shownFrom: unknown[] = [];
         const view = new SimulationView(root as unknown as HTMLElement, {
@@ -335,7 +341,7 @@ suite('Digital Thread Simulation tab', () => {
         const figures = () => root.find('simulation-figure');
         assert.deepStrictEqual(
             figures().map((figure) => figure.text()),
-            ['Drawing it from there…Before', 'Drawing it from there…After'],
+            ['Drawing it…Before', 'Drawing it…After'],
         );
 
         // Each picture as it arrives; one that could not be drawn says why, in its place.
@@ -370,7 +376,7 @@ suite('Digital Thread Simulation tab', () => {
     test("a recording's pictures read no viewpoint: the panel says which type does not, and moving it draws nothing", () => {
         const root = new FakeElement('div');
         const runs: string[] = [];
-        const draws: string[] = [];
+        const draws: unknown[] = [];
         const view = new SimulationView(root as unknown as HTMLElement, {
             onRun: (scenario) => runs.push(scenario),
             onDraw: (_scenario, _plugin, _viewpoint, at) => draws.push(at),
@@ -409,6 +415,88 @@ suite('Digital Thread Simulation tab', () => {
         assert.match(root.find('simulation-note')[0].textContent, /video is from where the scene is rendered from/);
         view.setViewpoint(undefined);
         assert.strictEqual(view.shown, 'video');
+    });
+
+    test('the time slider asks for the frame at the time it is let go at, and shows it between the two pictures (10.2)', async () => {
+        const root = new FakeElement('div');
+        const draws: [unknown, unknown][] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: (_scenario, _plugin, viewpoint, at) => draws.push([viewpoint, at]),
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        // Ten seconds long, as its 'after' says.
+        view.showRun('falls', ran('falls', true));
+        // Not before what its types read is known: nothing is offered on a guess.
+        assert.strictEqual(root.find('simulation-time-slider').length, 0);
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        const slider = () => root.find('simulation-time-slider')[0];
+        assert.deepStrictEqual([slider().min, slider().max, slider().step, slider().value], ['0', '10', '0.01', '0']);
+        assert.strictEqual(root.find('simulation-time-value')[0].textContent, 'of 10 s');
+
+        // Dragged: it says the time, and asks for nothing.
+        slider().value = '2.5';
+        slider().fire('input');
+        assert.strictEqual(root.find('simulation-time-value')[0].textContent, '2.5 s of 10 s');
+        assert.deepStrictEqual(draws, []);
+        // Let go: the frame at that time, from where the run took its pictures.
+        slider().fire('change');
+        assert.deepStrictEqual(draws, [[undefined, 2.5]]);
+        const captions = () => root.find('simulation-figure').map((figure) => figure.children[1].textContent);
+        assert.deepStrictEqual(captions(), ['Before', 'At 2.5 s', 'After']);
+        assert.match(root.find('simulation-figure')[1].text(), /Drawing it…/);
+        assert.strictEqual(slider().value, '2.5');
+        view.showDrawn('falls', undefined, undefined, 2.5, {
+            filename: 'unstable.falls.2.5.png',
+            extension: 'png',
+            content: bytes('AT 2.5'),
+        });
+        const [, frame] = root.find('image-view');
+        assert.deepStrictEqual(await blobAt(frame.src), { type: 'image/png', text: 'AT 2.5' });
+
+        // From a viewpoint of the panel's: all three drawn from there.
+        const top = { origin: [0, 0, 100] as [number, number, number], up: [0, 1, 0] as [number, number, number] };
+        view.setViewpoint({ ...top, target: [0, 0, 0] });
+        assert.deepStrictEqual(draws.slice(1), [
+            [{ ...top, target: [0, 0, 0] }, 'before'],
+            [{ ...top, target: [0, 0, 0] }, 'after'],
+            [{ ...top, target: [0, 0, 0] }, 2.5],
+        ]);
+        assert.deepStrictEqual(captions(), ['Before', 'At 2.5 s', 'After']);
+    });
+
+    test('no time slider where the run says no length, or its pictures read no moment', () => {
+        const root = new FakeElement('div');
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onDraw: () => undefined,
+            onReads: () => undefined,
+        });
+        view.setScenarios(LIST);
+        view.start();
+        // A recording's pictures are picked from it at a time: offered.
+        view.showRun('falls', ran('falls', true));
+        view.setReads('falls', undefined, new TypeReads(RECORDED_READS));
+        assert.strictEqual(root.find('simulation-time-slider').length, 1);
+        // A type that reads no '--at'.
+        view.setReads(
+            'falls',
+            undefined,
+            new TypeReads({ ...RECORDED_READS, formats: [{ ...PNG, reads: ['canvas'] }] }),
+        );
+        assert.strictEqual(root.find('simulation-time-slider').length, 0);
+        // A run that says how long it was nowhere.
+        view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
+        const silent = ran('falls', true);
+        silent.simulations[0].result = { before: BEFORE, after: { bodies: AFTER.bodies } };
+        view.showRun('falls', silent);
+        assert.strictEqual(root.find('simulation-time-slider').length, 0);
+        // A fed run says it in its feed.
+        silent.simulations[0].result = { before: BEFORE, after: { bodies: AFTER.bodies }, feed: { duration: 4 } };
+        view.showRun('falls', silent);
+        assert.strictEqual(root.find('simulation-time-slider')[0].max, '4');
     });
 
     test('Save names the run on screen, and the viewpoint its pictures are drawn from (review T2, 10.2)', () => {

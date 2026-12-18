@@ -2909,6 +2909,43 @@ input.switch:focus-visible {
     border: 1px solid var(--vscode-panel-border, transparent);
 }
 
+/* The pictures of a run, and the time slider under them. */
+.simulation-timed {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+}
+
+.simulation-time {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.simulation-time-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.simulation-time-label,
+.simulation-time-value,
+.simulation-note {
+    color: var(--vscode-descriptionForeground);
+}
+
+.simulation-time-value {
+    min-width: 9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.simulation-note {
+    flex: 0 0 auto;
+    margin: 0 0 0.5rem;
+}
+
 /* What a run's page shows - its video, or its pictures - as a row of two
    buttons over it, the one shown pressed. */
 .simulation-shows {
