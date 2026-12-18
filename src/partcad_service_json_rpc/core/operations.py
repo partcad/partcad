@@ -11039,10 +11039,17 @@ def _implements(ctx, pc, project, declaration) -> bool:
     return implementing is not None and implementing[0] == project.name
 
 
-def _record_formats(ctx, pc, domain, shape, declaration, impl_project, impl_name, analysis, listed, writable):
+def _record_formats(
+    ctx, pc, domain, shape, declaration, impl_project, impl_name, analysis, listed, writable, narrow=None
+):
     """The types a record of 'domain' is written as, each as its layers resolve it and only where 'writable' says
-    the declarations let it be; then every loaded package's that implements one, by '<package>:<type>'."""
+    the declarations let it be; then every loaded package's that implements one, by '<package>:<type>'. 'narrow'
+    takes what a type reads ('_FormatList.reads') to what it reads of this record, where that is less."""
     from partcad import record_render
+
+    def reads(declared):
+        found = listed.reads(declared)
+        return found if narrow is None else narrow(found)
 
     found = {"impl_project": impl_project, "impl_name": impl_name, "analysis": analysis}
     for verb in (record_render.EXPORT, record_render.RENDER):
@@ -11059,7 +11066,7 @@ def _record_formats(ctx, pc, domain, shape, declaration, impl_project, impl_name
                 impl.project.name,
                 verb,
                 impl.config,
-                reads=listed.reads((own or {}).get(pc.output.READS_KEY) if isinstance(own, dict) else None),
+                reads=reads((own or {}).get(pc.output.READS_KEY) if isinstance(own, dict) else None),
                 extension=impl.extension(name),
             )
         for project in _loaded_projects(ctx):
@@ -11084,7 +11091,7 @@ def _record_formats(ctx, pc, domain, shape, declaration, impl_project, impl_name
                     verb,
                     impl.config,
                     typed="%s:%s" % (project.name, name),
-                    reads=listed.reads(entry.get(pc.output.READS_KEY)),
+                    reads=reads(entry.get(pc.output.READS_KEY)),
                     extension=impl.extension(name),
                 )
 
@@ -11132,6 +11139,10 @@ def _cae_formats(ctx, pc, params, listed, not_loaded):
         _record_formats(
             ctx, pc, pc.output.CAE, shape, scenario.config, project, format_name, analysis, listed, writable
         )
+
+
+# What no picture of a run its plugin recorded reads, whatever its type says: where it is looked at from.
+_RECORDING_UNREAD = ("camera", "viewport_origin", "viewport_up", "turn")
 
 
 def _simulation_formats(ctx, pc, params, listed, not_loaded):
@@ -11199,6 +11210,16 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
             # and 'qual.sim.render' refuse both without a 'feed: poses').
             return poses or str(record_impl.parameters.get("output_format") or "") not in ("trajectory", "glb")
 
+        def narrow(reads, poses=poses):
+            # A recording is from one viewpoint, fixed when the run was asked
+            # for, and a picture of it is picked from it, not drawn
+            # (specification 13): a type reads the camera of a run PartCAD draws
+            # from its poses, and of no other - which is what the IDE's
+            # Simulation tab offers its viewpoint by (10.2).
+            if poses or reads is None:
+                return reads
+            return [read for read in reads if read not in _RECORDING_UNREAD]
+
         _record_formats(
             ctx,
             pc,
@@ -11210,6 +11231,7 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
             None,
             listed,
             writable,
+            narrow,
         )
 
 

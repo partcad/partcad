@@ -502,6 +502,32 @@ def test_q3_a_feed_s_types_are_listed_only_for_a_plugin_that_hands_poses_over(si
     assert ("export", "csv") in listed and ("render", "glb") in listed
 
 
+def test_a_recorded_run_s_pictures_read_no_viewpoint_and_a_drawn_run_s_do(simulated):
+    """What the IDE's Simulation tab offers its viewpoint by (10.2): a recording is from one viewpoint, and a picture
+    of it is picked from it (specification 13); a run PartCAD draws from its poses is drawn from wherever it is
+    asked. Everything else the type reads is read either way."""
+    reads = {
+        entry["verb"]: entry
+        for entry in _formats(simulated, subject="simulation", object="block")["formats"]
+        if entry["type"] == "png"
+    }["render"]["reads"]
+    assert not {"camera", "viewport_origin", "viewport_up", "turn"} & set(reads), reads
+    assert "at" in reads and "size" in reads
+
+    package = os.path.join(simulated.partcad_ctx.root_path, "partcad.yaml")
+    with open(package, encoding="utf-8") as f:
+        text = f.read()
+    with open(package, "w", encoding="utf-8") as f:
+        f.write(text.replace("    keeps: [mjcf]\n", "    keeps: [mjcf]\n    feed: poses\n", 1))
+    session = Session()
+    session.partcad = partcad
+    session.partcad_ctx = partcad.Context(os.path.dirname(package))
+    answer = _formats(session, subject="simulation", object="block")
+    drawn = {entry["verb"]: entry for entry in answer["formats"] if entry["type"] == "png"}["render"]["reads"]
+    assert "camera" in drawn and set(answer["groups"]["camera"]) == {"viewport_origin", "viewport_up", "turn"}
+    assert set(drawn) - {"camera"} == set(reads)
+
+
 def test_q3_an_object_that_declares_no_simulation_or_no_cam_is_refused_in_words(designed, simulated):
     with pytest.raises(JsonRpcError) as refused:
         _formats(designed, subject="simulation", object="cube")
