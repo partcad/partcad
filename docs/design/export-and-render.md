@@ -1541,8 +1541,12 @@ Decided in review; built in stage 8 (part B1), as written below, with these part
     viewpoint, section, links, overlays, callouts and picture options; Draft's section and links; an analysis's or a
     simulation's run from its viewpoint, which for a recording names the run (T2) - served from a run recorded from
     there, refused naming the viewpoints its runs are recorded from where there are any and none from there, and run
-    only where no run of it is recorded, which is said (the review of T, U3) - and an analysis's section. The
-    field, range and moment are carried once the tabs have controls for them (10.2). An export takes none of those.
+    only where no run of it is recorded, which is said (the review of T, U3) - and an analysis's section. Since
+    10.2 is built, what of a run is drawn as well: an analysis's field, step, range and deformation where its controls
+    drew it otherwise than the run did, and a simulation's moment where its time slider was let go somewhere (`--at`,
+    which a video does not read and says so). An export takes none of those; an analysis's remesh where "Remeshed
+    with" says otherwise than the scenario is part of which run it is, and goes with an export as much as a render
+    (it was left out, and a remeshed run was saved as the scenario's own: found in stage 8 part B2).
   - The file crosses as bytes and the extension writes it (`showSaveDialog`), as the 2D tab's "Save..." does today:
     a type that writes files beside its own, a glTF's `.bin`, is saved whole under a folder (T1), which is asked about
     once before anything in it is replaced; an answer whose names collide, exactly or but for case, is refused by name
@@ -1551,7 +1555,8 @@ Decided in review; built in stage 8 (part B1), as written below, with these part
 
 ### 10.2 What the tabs gain from the model
 
-Proposed, in the order the model makes them cheap. None of it precedes the command line.
+Decided in review; built in stage 8 (part B2), in this order, as listed below, with the particulars after the list.
+None of it precedes the command line: each tab asks what a command asks.
 
 1. **Design 2D** shows the projection as SVG, or as a PNG where the style is shaded; style, background, size and turn
    join its panel.
@@ -1563,6 +1568,29 @@ Proposed, in the order the model makes them cheap. None of it precedes the comma
    a deformation scale, a step or a mode to pick and play; a section; the conditions drawn where `boundary` says they
    are; findings pinned where `where` says. The mesh stays unlit - that reason stands.
 5. **One pane for a list of runs**: `AnalysisView` and `SimulationView` are near copies of each other today.
+
+As built:
+
+- **Every control is enabled by what its file type reads** (`output.formats`, 7.2), asked once per run and per
+  subject, and a control a type does not read is disabled, saying which type does not read which option - the
+  webview holds no reason of its own. While it is asked, a control says so; an answer that lists no type at all is a
+  daemon that could not say, which takes nothing away. Only what a type reads is sent.
+- **Design 2D** is the SVG of its lines, or the PNG where the style is shaded; Style, Background, Size and Turn are in
+  its panel. **Draft** is `//builtin/draft`'s sheet for a part, an assembly and a sketch, with the drawing's warnings
+  shown with it.
+- **Simulation**: a viewpoint draws the run's pictures from there, from what the run left, and runs nothing; a run
+  is watched as it happens where its types list the animated glTF and the video (the feed events, `live: true`); the
+  time slider, let go, asks for the frame at `--at`; the pictures pan and zoom; and a run with a poses feed plays in
+  the 3D view, orbited while it plays.
+- **Analysis**: beside a 3D result, the legend of 5.1 as the daemon composed it (`cae.analyze` answers `legend`, `bar`
+  and `choices` for the result it hands over, from its file, once: N1 stands), the conditions drawn where `boundary`
+  says they land and the findings pinned where they say (`at`), numbered as listed; Field, Step, Range and Deformed
+  colour the model again through `cae.render -t glb` - in its place, from where it is looked at, with the run's
+  solver and remesh, which is what makes it that run - and Play is its `webm`. While a section is set the result is
+  drawn in the run's own colours and the controls are disabled, saying so. The mesh stays unlit.
+- **One pane**: `RunsPane` (`ide/vscode/src/webview/runsPane.ts`) holds the list, the toolbar - the field naming who
+  runs a row, the button that runs it afresh, Save - and which run each answer is kept as; `AnalysisView` and
+  `SimulationView` extend it, and keep what is theirs.
 
 ## 11. The plugins in the index
 

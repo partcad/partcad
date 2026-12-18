@@ -654,14 +654,14 @@ suite('Digital Thread Simulation tab', () => {
         assert.strictEqual(mark(rows(root)[0]).textContent, '!');
     });
 
-    test('Save names the run on screen, and the viewpoint its pictures are drawn from (review T2, 10.2)', () => {
+    test('Save names the run on screen, the viewpoint its pictures are drawn from and its time (review T2, 10.2)', () => {
         const root = new FakeElement('div');
-        const saved: { scenario: string; viewpoint: unknown; ran: boolean }[] = [];
+        const saved: { scenario: string; viewpoint: unknown; ran: boolean; at: number | undefined }[] = [];
         const view = new SimulationView(root as unknown as HTMLElement, {
             onRun: () => undefined,
             onDraw: () => undefined,
             onReads: () => undefined,
-            onSave: (scenario, _plugin, viewpoint, ran) => saved.push({ scenario, viewpoint, ran }),
+            onSave: (scenario, _plugin, viewpoint, ran, at) => saved.push({ scenario, viewpoint, ran, at }),
         });
         view.setScenarios(LIST);
         view.start();
@@ -674,13 +674,25 @@ suite('Digital Thread Simulation tab', () => {
         view.setReads('falls', undefined, new TypeReads(DRAWN_READS));
         const save = root.find('simulation-save')[0];
         save.fire('click');
-        assert.deepStrictEqual(saved[0], { scenario: 'falls', viewpoint: undefined, ran: true });
+        assert.deepStrictEqual(saved[0], { scenario: 'falls', viewpoint: undefined, ran: true, at: undefined });
 
         // From a viewpoint chosen in the panel: the same run, drawn from there.
         const top = { origin: [0, 0, 100] as [number, number, number], up: [0, 1, 0] as [number, number, number] };
         view.setViewpoint({ ...top, target: [0, 0, 0] });
         save.fire('click');
-        assert.deepStrictEqual(saved[1], { scenario: 'falls', viewpoint: { ...top, target: [0, 0, 0] }, ran: true });
+        assert.deepStrictEqual(saved[1], {
+            scenario: 'falls',
+            viewpoint: { ...top, target: [0, 0, 0] },
+            ran: true,
+            at: undefined,
+        });
+
+        // At the time its slider was let go at: the frame at it ('pc qual sim render --at').
+        const slider = root.find('simulation-time-slider')[0];
+        slider.value = '2.5';
+        slider.fire('change');
+        save.fire('click');
+        assert.strictEqual(saved[2].at, 2.5);
     });
 
     test('runs the selected simulation when the tab is opened, and once for the object', () => {

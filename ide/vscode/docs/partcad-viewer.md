@@ -538,9 +538,13 @@ the protocol has no authentication.
 | `src/partcad/qual/catalog.py` | What each check is and what to do when it fails, for this tab and for the documentation |
 | `src/partcad/requirements.py` | What a requirement means and whether the model meets it, for this tab and for `pc qual test` |
 | `src/common/garage.ts` | Where the Build vs Buy choices are kept, on this machine |
-| `src/webview/analysis.ts` | The Analysis tabs (FEA, with its Static, Dynamic and Thermal groups, and CFD): which apply, the scenarios declared, the Simulation tab's toolbar ("Analysed by", "Analyse"), and what each run answered |
+| `src/webview/runsPane.ts` | One pane for a list of runs, which the Analysis tabs and the Simulation tab both are: the list, the toolbar (the field naming who runs a row, the button that runs it, Save), which run each answer is kept as, and when a row is run |
+| `src/webview/analysis.ts` | The Analysis tabs (FEA, with its Static, Dynamic and Thermal groups, and CFD): which apply, the scenarios declared, "Remeshed with", what each run answered, its cuts, and what its controls draw |
 | `src/webview/packagePicker.ts` | The package field "Simulated by" and "Analysed by" are: an editable combo box, and the quick choices it offers |
-| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: what it worked out, the result model, whole, cut or clipped, and the findings |
+| `src/webview/cae.ts` | What an Analysis tab draws of the selected scenario: what it worked out, the result model, whole, cut or clipped, coloured again or played, the column beside it, and the findings |
+| `src/webview/caeLegend.ts` | The legend beside an analysis's model, as the daemon composed it (`legend`, `bar`): its rows, and the colour bar in PartCAD's ramp with its ends and the limit marked |
+| `src/webview/caeMarks.ts` | The conditions drawn where `boundary` says they land, and the findings pinned where they say, as marks the model's view draws |
+| `src/webview/caeControls.ts` | Field, Step, Range, Deformed and Play beside an analysis's model: each a question to `cae.render` about the run on screen, enabled by what its type reads |
 | `src/webview/caeResults.ts` | The band above an analysis result: *Key: value unit* per number the run worked out |
 | `src/partcad/wrappers/cae_section.py` | An analysis result cut by a section: solid from the volume `cae_support` keeps inside it, or hollow from any glTF or STL |
 | `src/partcad/builtin/render/result_prepare.py` | Where that cut is made: the drawing process, handed the path of the copy the daemon holds |

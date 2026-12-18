@@ -183,8 +183,10 @@ and taking any other name typed into it, which runs it with that one the way
 **Save** opens **Save to ...** (see :ref:`partcad-save-to`) for the run on screen:
 its record, by the types ``pc qual sim export`` writes (the ``before`` and
 ``after`` as YAML or JSON, and what the plugin keeps), and a picture or a video
-of it, by those ``pc qual sim render`` draws. Before it has run there is nothing
-to save, and the dialog says so. Under the player,
+of it, by those ``pc qual sim render`` draws -- from the viewpoint it is shown
+from, and a picture at the time the slider under its pictures was let go at,
+where it was (``--at``). Before it has run there is nothing to save, and the
+dialog says so. Under the player,
 **Criteria**, **Before** and **After** open on a click: the ``validation:``
 expression, and the ``before`` and ``after`` the plugin reported, which are
 exactly what that expression is evaluated over. A validation that passed for the

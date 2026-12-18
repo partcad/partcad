@@ -534,6 +534,17 @@ suite('"Save to ...": what the daemon is asked', () => {
         assert.ok(!('field' in exported.params) && !('step' in exported.params));
     });
 
+    test("a simulation's run is saved at the moment its time slider shows, as '--at' takes it", () => {
+        const shown = recordShown({ viewportOrigin: [1, 0, 0], at: 2.5 });
+        assert.deepStrictEqual(shown, { viewport_origin: [1, 0, 0], at: '2.5' });
+        const picture = saveRequest({ ...RUN, shown }, { type: 'png', verb: 'render', label: 'PNG' });
+        assert.strictEqual(picture.method, 'qual.sim.render');
+        assert.strictEqual(picture.params.at, '2.5');
+        assert.doesNotThrow(() => checkedSaveRequest(picture));
+        // Not moved: no moment, and the sheet of the run.
+        assert.ok(!('at' in recordShown({ viewportOrigin: [1, 0, 0] })));
+    });
+
     test("the backend sends only the dialog's methods, and only the keys each takes (review T11)", () => {
         assert.deepStrictEqual([...SAVE_METHODS].sort(), [
             'cae.export',

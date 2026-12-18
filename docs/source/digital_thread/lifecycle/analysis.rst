@@ -324,6 +324,12 @@ export -t vtu`` hands every field to ParaView::
   pc cae render --dynamic -t webm --step 3 :bracket            # the third mode, swinging
   pc cae export --fea -f loaded -t vtu :bracket
 
+The IDE's analysis tabs draw from the same record: the legend beside the model,
+the conditions drawn where their ports land and the findings that say where they
+are pinned there, and a field, a step or mode, a range and a deformation to
+choose, each colouring the model again as ``pc cae render -t glb`` does, with
+**Play** for the video -- none of them solving the scenario again.
+
 Not running is deliberately not a skip. A skip says the question does not apply
 here; a part that declares ``fea:`` has asked, and a plugin that was asked and
 delivered nothing has failed. The consequence is the point: declaring ``fea:``

@@ -121,7 +121,13 @@ export interface SimulationCallbacks {
      * a place the user chooses (docs/design/export-and-render.md, 10.1). 'ran'
      * is false while it has no run to save, which the host says.
      */
-    onSave?: (scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined, ran: boolean) => void;
+    onSave?: (
+        scenario: string,
+        plugin: string | undefined,
+        viewpoint: Viewpoint | undefined,
+        ran: boolean,
+        at?: number,
+    ) => void;
     /**
      * The simulation on screen changed, or its run did: where its pictures were
      * taken from, as the run said, or undefined when there is no run to say.
@@ -335,10 +341,17 @@ export class SimulationView extends RunsPane<RunState> {
         root.append(this.list.element, this.main);
     }
 
+    /** "Save": the run on screen, from its viewpoint, and at the time its slider was let go at, where it was. */
     protected save(): void {
         const name = this.selected;
         if (name !== undefined) {
-            this.callbacks.onSave?.(name, this.override(name), this.viewpoint, this.runState(name)?.state === 'done');
+            this.callbacks.onSave?.(
+                name,
+                this.override(name),
+                this.viewpoint,
+                this.runState(name)?.state === 'done',
+                this.times.get(this.runKey(name)),
+            );
         }
     }
 

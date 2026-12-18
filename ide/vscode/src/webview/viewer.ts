@@ -666,12 +666,14 @@ const simulationView = new SimulationView(panes.simulation, {
         ),
     // "Save to ...": the run's record, to a file type and a place - a picture or
     // a video of it from where the tab's pictures are taken.
-    onSave: (scenario, plugin, viewpoint, ran) =>
+    onSave: (scenario, plugin, viewpoint, ran, at) =>
         saveTo({
             tab: 'simulation',
             scenario,
             plugin,
-            shown: { viewportOrigin: viewpoint?.origin, viewportUp: viewpoint?.up },
+            // And the moment its time slider shows, where it was moved: the
+            // frame at it, as 'pc qual sim render --at' draws one.
+            shown: { viewportOrigin: viewpoint?.origin, viewportUp: viewpoint?.up, at },
             nothingYet: ran ? undefined : `Nothing to save yet: simulate '${scenario}' first.`,
         }),
     // Where the pictures on screen are from, for the view panel beside them,

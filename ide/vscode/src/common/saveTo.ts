@@ -307,7 +307,8 @@ export function designShown(shown: Record<string, unknown> | undefined): Record<
 
 /**
  * What an analysis or a simulation tab shows, as the record's render reads it:
- * where its pictures are taken from, and what its result is cut to.
+ * where its pictures are taken from, what its result is cut to, and what of it
+ * is drawn - an analysis's field, step, range and deformation, a run's moment.
  */
 export function recordShown(shown: Record<string, unknown> | undefined): Record<string, unknown> {
     if (shown === undefined) {
@@ -326,6 +327,8 @@ export function recordShown(shown: Record<string, unknown> | undefined): Record<
         step: shown.step,
         range: shown.range,
         deformation: shown.deformation,
+        // And of a simulation's run, the moment its time slider shows (10.2 item 3).
+        at: typeof shown.at === 'number' ? String(shown.at) : shown.at,
     };
     return Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined && value !== null));
 }

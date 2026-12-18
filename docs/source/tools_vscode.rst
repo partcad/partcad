@@ -388,6 +388,24 @@ runs it afresh; and **Save**, after it, saves what the scenario kept, as ``pc ca
 its result, as ``pc cae render`` draws one (:ref:`partcad-save-to`). The model is drawn
 according to the format the implementation chose: a 3D result is turned and zoomed, a 2D one is panned and
 zoomed as a picture. Any findings are listed under it; a scenario with nothing to report gets the whole pane.
+
+Beside a 3D result is what it is of, as ``pc cae render -t png`` draws it beside the picture: its **legend** -- what
+was analysed and by what, the field and its unit, how it is deformed and which step or mode it is -- over a colour bar
+in the result's colours, with its numbers at both ends and the limit marked where it falls. Under it are its
+**conditions**, each as it is drawn on the model where its port lands: a fixture in blue, a load as an arrow in red
+along its direction (down, for a load given as a magnitude), a held temperature, heat in and cooling by their words --
+and a finding that says where it is is **pinned** there in amber, numbered as it is in the findings under the model,
+which points at its pin when pointed at.
+
+Under them is what the result can be drawn as -- **Field**, **Step** (a mode by its number and frequency, or a moment
+of a transient), **Range** (its own, up to its limit, or from ... to ...) and **Deformed** -- set to what the run drew.
+Choosing any of them colours the model again from what the run kept, as ``pc cae render -t glb`` colours it: in its
+place, looked at from where it was, with its legend drawn again, and the scenario is not solved again. **Play**
+draws the mode swinging or the steps played as a video over the model, as ``pc cae render -t webm`` draws it, until
+**Stop**. Each control is enabled by what the file type it draws with reads (its ``reads:``), and one it does not
+read is disabled, saying which type does not read what -- a package that replaces ``glb`` with one that reads no
+``--step`` has no step to pick. While a section is set, the result is drawn in the run's own colours and the controls
+are disabled, saying so; clearing the section enables them again. **Save** saves the run as the tab shows it.
 A 3D result can be cut with the **section** sliders, to see what the inside of the part is doing: while one is
 dragged the model is clipped where it is, and once it is let go PartCAD cuts the result the solver wrote and draws
 the faces of the cut in the colours of the values there. The scenario is not solved again for it. A solver that
@@ -670,7 +688,10 @@ carry it:
   picture options (style, background, size, turn);
 * from **Draft**: its section and its links; the drawing lays out its own views;
 * from an **analysis** tab and the **Simulation** tab: the run on screen, from its viewpoint -- for a simulation the
-  viewpoint is part of which run it is -- and an analysis's section.
+  viewpoint is part of which run it is, and for an analysis what **Remeshed with** says is, with an export as much as
+  with a picture -- an analysis's section, and what of the run is drawn: an analysis's field, step, range and
+  deformation where its controls drew it otherwise than the run did, and a simulation's moment where its time slider
+  was let go somewhere (``--at``; a video, which reads no moment, says so and is the whole run).
 
 An export takes none of that: it is the object's data, as ``pc design export`` writes it. The file comes back to the
 editor as bytes, from a daemon on this machine or another; no path on the daemon's side is named, in or out.
