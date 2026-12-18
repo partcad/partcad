@@ -1748,7 +1748,7 @@ Object commands
   turn stays as it was downloaded, and loads when something asks for it, at the revisions they pin. ``-r``
   (``--recursive``) fetches everything below them again as well, and what that imports, all the way down; with
   ``--all`` that is every package of the tree, which for a workspace importing ``//pub`` is the whole public
-  index. The remotes are asked about their branches all at once, and the dependencies fetched side by side.
+  index. ``-P <package>...`` is the same as ``-P <package> -r`` (see :ref:`recursive-names`). The remotes are asked about their branches all at once, and the dependencies fetched side by side.
   ``pc update`` is its old name, for ``--all``, and still works. To upgrade the PartCAD installation itself, use
   ``pc upgrade``.
 

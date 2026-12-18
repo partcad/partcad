@@ -419,19 +419,30 @@ def test_an_update_that_failed_says_how_many_did(session, monkeypatch):
     assert answer == {**stats, "package": "//"}
 
 
-@pytest.mark.parametrize("params, recursive", [({}, False), ({"recursive": True}, True), ({"all": True}, False)])
-def test_an_update_fetches_below_the_dependencies_only_when_asked_to(session, monkeypatch, params, recursive):
+@pytest.mark.parametrize(
+    "params, package, recursive",
+    [
+        ({}, "//", False),
+        ({"recursive": True}, "//", True),
+        ({"all": True}, None, False),
+        # The suffix is the flag written on the name, as for every operation that takes a package.
+        ({"package": "//..."}, "//", True),
+        ({"package": "//lib..."}, "//lib", True),
+        ({"package": "//lib/..."}, "//lib", True),
+    ],
+)
+def test_an_update_fetches_below_the_dependencies_only_when_asked_to(session, monkeypatch, params, package, recursive):
     asked = []
     monkeypatch.setattr(
         session.partcad.actions.package,
         "update",
-        lambda ctx, package=None, names=None, recursive=False: asked.append(recursive)
+        lambda ctx, package=None, names=None, recursive=False: asked.append((package, recursive))
         or {"pinned": 0, "current": 0, "failed": 0},
     )
 
     ops.deps_update(session, {"package": "//", **params})
 
-    assert asked == [recursive]
+    assert asked == [(package, recursive)]
 
 
 def test_the_summary_of_an_object_counts_its_own_revisions_dependencies_and_users(session):
