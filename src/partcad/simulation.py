@@ -421,6 +421,11 @@ class SimulationResult:
         # or None when it never got that far. What the IDE's Simulation tab shows
         # as the viewpoint the pictures beside it were taken from.
         self.snapshot: typing.Optional[dict] = None
+        # Asked from the cache alone ('run_async', 'cached_only') and not there:
+        # nothing ran, and 'recorded' is the viewpoints a run of the same
+        # question is cached from, each as 'snapshot_request' says one.
+        self.uncached = False
+        self.recorded: typing.List[dict] = []
         # The run's record - its directory, which is the run directory - or
         # None when it never got that far; and the types the plugin kept in it
         # for an export, by its manifest (see 'partcad.records'). Where the
@@ -973,6 +978,8 @@ async def run_async(
     impl_params: typing.Optional[dict] = None,
     listener: typing.Optional[pc_feeds.Listener] = None,
     fresh: bool = False,
+    cached_only: bool = False,
+    viewpoints_only: bool = False,
 ) -> SimulationResult:
     """Run one declared simulation of one object and validate what came back.
 
@@ -1003,6 +1010,16 @@ async def run_async(
     events. Its question leaves the viewpoint and the size out: PartCAD draws
     the run itself. ``fresh`` runs it whatever the cache holds of the answer:
     what a render asks for whose frames the cache no longer holds.
+
+    ``cached_only`` runs nothing: the answer is the cache's, or the result says
+    it is not there ('uncached') and from which viewpoints a run of the same
+    question is cached ('recorded') - what 'pc qual sim render' asks before a
+    viewpoint is served, refused or run (specification 13; the review of T,
+    U3). ``viewpoints_only`` asks that alone, reading nothing back - the answer
+    is 'uncached' whether or not it is cached, with 'recorded' and 'snapshot',
+    where it would be recorded from. Every run recorded from a viewpoint is
+    listed under its question without one ('_note_viewpoint'), whether it ran
+    or was read back.
     """
     if plugin:
         declaration = copy.copy(declaration)
@@ -1099,6 +1116,33 @@ async def run_async(
                 **({"feed": feed_question} if feed_question else {}),
             )
             result.artifact_key = artifact.get() if artifact is not None else None
+
+            async def keyed_from(viewpoint):
+                """The run's key had it been asked from 'viewpoint' - its pictures from there - or, None, from nowhere."""
+                asked = dict(snapshot) if viewpoint is None else dict(snapshot, **viewpoint)
+                return await _artifact_hash(
+                    ctx,
+                    scene,
+                    impl,
+                    declaration,
+                    object_name,
+                    kind,
+                    world,
+                    asked,
+                    video_request(ctx, asked),
+                    **({"impl_params": run_params} if run_params else {}),
+                    **({"views": True} if viewpoint is None else {}),
+                )
+
+            # What lists the viewpoints this question is recorded from: its key
+            # without one. A run drawn from its poses has none of its own.
+            views = None if feeding else await keyed_from(None)
+            if viewpoints_only:
+                # Where it is recorded from, and nothing else: nothing is read
+                # back and nothing runs.
+                result.uncached = True
+                result.recorded = await _recorded_viewpoints(cache, views, keyed_from)
+                return result
             result.result = None if fresh else await cache_artifacts.restore_async(cache, artifact, directory=record)
             if result.result is not None and feeding:
                 limit = getattr(ctx.user_config, "simulation_max_frames", None)
@@ -1116,6 +1160,13 @@ async def run_async(
                         )
                     )
                     result.result = None
+            if cached_only and result.result is None:
+                # Asked of the cache alone: nothing runs, and what is cached of
+                # the same question from elsewhere is said instead.
+                _empty(record)
+                result.uncached = True
+                result.recorded = await _recorded_viewpoints(cache, views, keyed_from)
+                return result
             ran = result.result is None
             swapped = False
             if result.result is None:
@@ -1250,6 +1301,9 @@ async def run_async(
                         "%s: the simulation '%s': '%s': %s" % (object_name, declaration.name, plugin_name, said)
                     )
             result.kept = sorted(kept["kept"])
+            if not swapped and result.artifact_key is not None and views is not None and snapshot is not None:
+                # Cached, from this viewpoint: listed among the ones it is recorded from.
+                await _note_viewpoint(cache, views, snapshot)
             if not swapped:
                 # Checked in the directory held open, through no link: what is
                 # handed on is a name in it, read back the same way (see
@@ -1430,8 +1484,12 @@ async def _artifact_hash(
     video=None,
     impl_params=None,
     feed=None,
+    views=False,
 ):
     """The cache key of one simulation's answer, or None when it has none.
+
+    With 'views', the key of the list of viewpoints that question is recorded
+    from ('_note_viewpoint'): the same question, its pictures from nowhere.
 
     The scene's own key - which covers the subject, since the subject is a
     parameter of the scene and the scene is keyed on what it links to - and
@@ -1489,7 +1547,11 @@ async def _artifact_hash(
             "export_source": export_impl.source_cache_key(),
             "wrappers": source_key.wrappers_key(),
             # The pictures asked for: where from, how big, and into which files.
-            "snapshot": snapshot,
+            "snapshot": (
+                {key: value for key, value in snapshot.items() if key not in VIEWPOINT_KEYS}
+                if views and isinstance(snapshot, dict)
+                else snapshot
+            ),
         }
         if world:
             # Only when there is one, so that a scene that states neither keeps
@@ -1504,10 +1566,71 @@ async def _artifact_hash(
             # nothing about where it is looked at from or how big: PartCAD
             # draws the run from it, as often as it is asked to.
             question["feed"] = feed
-        return cache_artifacts.question_hash("%s#%s" % (subject, declaration.name), subject_key, question, files)
+        if views:
+            question["kind"] = "simulation viewpoints"
+            if isinstance(question.get("video"), dict):
+                question["video"] = {
+                    key: value for key, value in question["video"].items() if key not in VIEWPOINT_KEYS
+                }
+        name = "%s#%s%s" % (subject, declaration.name, "#viewpoints" if views else "")
+        return cache_artifacts.question_hash(name, subject_key, question, files)
     except Exception as e:  # pylint: disable=broad-except
         pc_logging.debug("%s: the simulation '%s' will not be cached: %s" % (subject, declaration.name, e))
         return None
+
+
+# Where a run's pictures are taken from, of what 'snapshot_request' says: what
+# the list of the viewpoints a run is recorded from holds of each.
+VIEWPOINT_KEYS = ("viewport_origin", "viewport_up")
+# How many viewpoints of one question that list keeps, the latest last.
+MAX_RECORDED_VIEWPOINTS = 16
+# What the list is stored under, in its cache entry.
+_VIEWPOINTS = "viewpoints"
+
+
+def viewpoint_of(snapshot) -> typing.Optional[dict]:
+    """Where 'snapshot' ('snapshot_request') takes its pictures from, as the list of recorded viewpoints holds one:
+    each vector a list of three numbers, however it was spelled or stored. None for what says none."""
+    try:
+        return {key: [float(c) for c in snapshot[key]] for key in VIEWPOINT_KEYS}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+async def _note_viewpoint(cache, views, snapshot) -> None:
+    """List 'snapshot''s viewpoint among those the question 'views' is recorded from. Never raises."""
+    try:
+        viewpoint = viewpoint_of(snapshot)
+        if viewpoint is None:
+            return
+        stored = await cache_artifacts.restore_async(cache, views)
+        listed = [viewpoint_of(one) for one in (stored or {}).get(_VIEWPOINTS) or () if isinstance(one, dict)]
+        listed = [one for one in listed if one is not None]
+        if viewpoint in listed:
+            return
+        listed = (listed + [viewpoint])[-MAX_RECORDED_VIEWPOINTS:]
+        await cache_artifacts.store_async(cache, views, {_VIEWPOINTS: listed})
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The viewpoint a run was recorded from is not listed: %s" % e)
+
+
+async def _recorded_viewpoints(cache, views, keyed_from) -> typing.List[dict]:
+    """The viewpoints the question 'views' is recorded from whose runs the cache still holds. Never raises."""
+    try:
+        stored = await cache_artifacts.restore_async(cache, views)
+        found = []
+        for listed in (stored or {}).get(_VIEWPOINTS) or ():
+            viewpoint = viewpoint_of(listed) if isinstance(listed, dict) else None
+            if viewpoint is None:
+                continue
+            key = await keyed_from(viewpoint)
+            held = await cache.contains_data_async(key, [cache_artifacts.ARTIFACT_KEY]) if key is not None else {}
+            if held.get(cache_artifacts.ARTIFACT_KEY):
+                found.append(viewpoint)
+        return found
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("The viewpoints a run is recorded from cannot be listed: %s" % e)
+        return []
 
 
 class RunDirectoryReplaced(Exception):

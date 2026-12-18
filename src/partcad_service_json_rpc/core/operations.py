@@ -2379,6 +2379,13 @@ def _simulation_asked(params, object_name) -> str:
     return " ".join(said) or "as asked"
 
 
+def _simulations_named(params) -> str:
+    """' named ...' or ' matching ...': how a refusal says which simulations were asked for, as '--exact' asked them."""
+    if not params.get("filter"):
+        return ""
+    return " %s '%s'" % ("named" if params.get("exact") else "matching", params["filter"])
+
+
 def _simulation_selected(name, filter_name, exact=False) -> bool:
     """Whether the simulation 'name' is one 'filter_name' asks for.
 
@@ -2770,7 +2777,7 @@ def qual_sim_export(session, params):
         raise JsonRpcError(
             USAGE_ERROR,
             "%s declares no simulation ('qual: sim:')%s"
-            % (_qualified(package, object_name), " matching '%s'" % params["filter"] if params.get("filter") else ""),
+            % (_qualified(package, object_name), _simulations_named(params)),
         )
     # Before anything runs: what each plugin keeps (specification 8), and that
     # it declares every parameter '-I' gives it. A type it does not keep may be
@@ -7271,6 +7278,17 @@ def _either_export(params) -> dict:
     return {key: value for key, value in params.items() if key not in _RECORD_RENDER_ONLY}
 
 
+def _as_either(drawn, export):
+    """The export of a type no render of a record declares ('either'); one that no run keeps either is refused with
+    both lists - what the record draws and what it keeps - so that 'jpg' learns of 'jpeg' (the review of T, U5)."""
+    try:
+        return export()
+    except JsonRpcError as kept:
+        if kept.code != USAGE_ERROR or isinstance(kept, _NoSuchRender):
+            raise
+        raise JsonRpcError(USAGE_ERROR, "%s; nor is it a file kept: %s" % (drawn.message, kept.message)) from kept
+
+
 def _record_impl(pc, ctx, domain, fmt, shape, declaration, params, impl_project=None, impl_name=None, analysis=None):
     """The render type 'fmt' of a record, layered; refused as a USAGE_ERROR that lists the types there are."""
     from partcad import record_render
@@ -7758,11 +7776,11 @@ def cae_render(session, params):
                 impl_name=format_name,
                 analysis=analysis,
             )
-        except _NoSuchRender:
+        except _NoSuchRender as drawn:
             if params.get("either"):
-                # No render of the record is of that name: the export, which
-                # refuses it in its own words if no run keeps it either.
-                return cae_export(session, _either_export(params))
+                # No render of the record is of that name: the export - and
+                # a type that is neither is refused with both lists.
+                return _as_either(drawn, lambda: cae_export(session, _either_export(params)))
             raise
         used = _say_unread(pc, impl, options, "%s: %s" % (path, named))
         planned.append((analysis, scenario, impl_params, named, project, format_name, impl, used))
@@ -8340,7 +8358,7 @@ def qual_sim_render(session, params):
         raise JsonRpcError(
             USAGE_ERROR,
             "%s declares no simulation ('qual: sim:')%s"
-            % (_qualified(package, object_name), " matching '%s'" % params["filter"] if params.get("filter") else ""),
+            % (_qualified(package, object_name), _simulations_named(params)),
         )
     planned = {}
     for declaration in declarations:
@@ -8376,10 +8394,10 @@ def qual_sim_render(session, params):
                 impl_project=impl_plugin.project,
                 impl_name=impl_plugin.format_name,
             )
-        except _NoSuchRender:
+        except _NoSuchRender as drawn:
             if params.get("either"):
                 # As 'cae.render' does: the export of a type no render declares.
-                return qual_sim_export(session, _either_export(params))
+                return _as_either(drawn, lambda: qual_sim_export(session, _either_export(params)))
             raise
         where = "%s: the simulation '%s'" % (_qualified(package, object_name), declaration.name)
         # A plugin that writes its poses has its run drawn by PartCAD, from any
@@ -8390,14 +8408,61 @@ def qual_sim_render(session, params):
         # the run, and a section or a look is no picture of any. Refused before
         # anything runs.
         asked = [typed for typed in record_render.asked_view(params) if typed not in _RUN_VIEWPOINT]
-        if asked and not feeding:
-            seen = asyncio.run(pc_simulation.recording_viewpoint_async(ctx, shape, found, declaration))
-            raise JsonRpcError(
-                USAGE_ERROR,
-                "%s: '%s' asks for %s, and the run is recorded from one viewpoint - %s - at one size: its pictures "
-                "are picked from what it recorded, not drawn again"
-                % (where, impl.format_name, ", ".join(asked), record_render.recording_viewpoint(seen)),
+        recorded_from = None
+        if not feeding:
+            # Where a run of it is recorded from, reading nothing back and
+            # running nothing (the review of T, U3): a viewpoint is served
+            # from a run recorded from there, refused where runs of it are
+            # recorded only from elsewhere - each named - and run only where
+            # no run of it is recorded at all.
+            probe = asyncio.run(
+                pc_simulation.run_async(
+                    ctx,
+                    shape,
+                    found,
+                    declaration,
+                    plugin=plugin,
+                    report=False,
+                    viewpoints_only=True,
+                    **({"impl_params": impl_params} if impl_params else {}),
+                    **({"viewport": viewport} if viewport else {}),
+                )
             )
+            recorded = list(probe.recorded)
+            here = pc_simulation.viewpoint_of(probe.snapshot) if probe.snapshot else None
+            named = (
+                " or ".join(record_render.recording_viewpoint(one) for one in recorded)
+                if recorded
+                else record_render.recording_viewpoint(probe.snapshot)
+            )
+            if asked:
+                raise JsonRpcError(
+                    USAGE_ERROR,
+                    "%s: '%s' asks for %s, and the run is recorded from one viewpoint - %s - at one size: its pictures "
+                    "are picked from what it recorded, not drawn again"
+                    % (where, impl.format_name, ", ".join(asked), named),
+                )
+            if viewport and recorded and here not in recorded:
+                raise JsonRpcError(
+                    USAGE_ERROR,
+                    "%s: %s - %s - not %s: its pictures and its recording are picked from what it recorded, not "
+                    "drawn again - ask for the viewpoint it was recorded from, or record a run from this one first "
+                    "(the Digital Thread's Simulation tab runs it from the 3D view's viewpoint)"
+                    % (
+                        where,
+                        (
+                            "the run is recorded from one viewpoint"
+                            if len(recorded) == 1
+                            else "its runs are recorded from %d viewpoints" % len(recorded)
+                        ),
+                        named,
+                        record_render.recording_viewpoint(probe.snapshot),
+                    ),
+                )
+            if recorded and (here not in recorded):
+                # None asked, and the scene's own is not among them: the run
+                # recorded last is the one drawn, rather than one run again.
+                recorded_from = recorded[-1]
         if cut and feeding:
             # Drawn from its poses, a run is drawn whole: nothing cuts it, and a
             # section said and dropped was a picture of something else.
@@ -8407,7 +8472,7 @@ def qual_sim_render(session, params):
                 "result, not a simulation's run" % where,
             )
         used = _say_unread(pc, impl, dict(options, **camera) if feeding else options, where)
-        planned[declaration.name] = (impl, impl_plugin, used, feeding)
+        planned[declaration.name] = (impl, impl_plugin, used, feeding, recorded_from, not feeding and not recorded)
 
     with pc.records.holding():
         with pc.logging.Process("Render", package, object_name):
@@ -8416,7 +8481,7 @@ def qual_sim_render(session, params):
             for declaration in declarations:
                 # A safe point (see 'cancellation'): between one simulation and the next.
                 cancellation.check()
-                impl, impl_plugin, used, feeding = planned[declaration.name]
+                impl, impl_plugin, used, feeding, recorded_from, unrecorded = planned[declaration.name]
                 stem = pc.records.stem_of(object_name, "." + re.sub(r"[^A-Za-z0-9_.-]", "_", declaration.name))
                 at = used.get("at")
                 if at is not None:
@@ -8445,6 +8510,22 @@ def qual_sim_render(session, params):
                     # The run made from there: the same question 'qual.simulate'
                     # asks with the same viewpoint, so the same cached answer.
                     extra["viewport"] = viewport
+                elif recorded_from is not None:
+                    pc.logging.info(
+                        "%s: the simulation '%s' is drawn from its run recorded %s"
+                        % (
+                            _qualified(package, object_name),
+                            declaration.name,
+                            record_render.recording_viewpoint(recorded_from),
+                        )
+                    )
+                    extra["viewport"] = dict(recorded_from)
+                if unrecorded:
+                    # Said, as any render says what it has to make first.
+                    pc.logging.info(
+                        "%s: no run of the simulation '%s' is recorded, so it is run to draw it"
+                        % (_qualified(package, object_name), declaration.name)
+                    )
                 result = asyncio.run(
                     pc_simulation.run_async(ctx, shape, found, declaration, plugin=plugin, report=False, **extra)
                 )
@@ -10491,6 +10572,17 @@ def design_render(session, params):
 
 
 def _design(session, params, verb):
+    # A dict or a list where one name is asked was a -32603 "unhashable type:
+    # 'dict'" (the review of T, U7): refused in a sentence, as a record's
+    # render refuses it ('_check_record_render_params').
+    _check_record_render_params(
+        params,
+        (
+            ("format", "the name of one file type"),
+            ("output_dir", "the path of one directory"),
+            ("options_package", "the path of one package"),
+        ),
+    )
     params = {**params, "verb": verb}
     if params.get("inline"):
         return render_inline(session, params)
@@ -11213,8 +11305,7 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
     if not declarations:
         raise JsonRpcError(
             USAGE_ERROR,
-            "%s declares no simulation ('qual: sim:')%s"
-            % (path, " matching '%s'" % params["filter"] if params.get("filter") else ""),
+            "%s declares no simulation ('qual: sim:')%s" % (path, _simulations_named(params)),
         )
     for state in simulation_state.FORMATS:
         listed.add(state, None, pc.output.EXPORT, {"desc": "The state a run started from or ended at"}, reads=["at"])

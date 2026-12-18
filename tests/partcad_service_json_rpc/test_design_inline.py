@@ -46,6 +46,19 @@ def test_an_inline_export_is_the_export_and_an_inline_render_the_picture(session
     assert "partcad-object" not in picture and "partcad-credit" in picture
 
 
+@pytest.mark.parametrize("key", ["format", "output_dir", "options_package"])
+@pytest.mark.parametrize("value", [{"output_dir": "/x"}, ["svg"], 3])
+def test_a_name_sent_as_anything_but_a_string_is_refused_in_a_sentence(session, key, value):
+    """'format: {"output_dir": "/x"}' was a raw "unhashable type: 'dict'" (the review of T, U7)."""
+    for method in (operations.design_export, operations.design_render):
+        for inline in (True, False):
+            with pytest.raises(JsonRpcError) as refused:
+                method(session, {"object": "box", "format": "svg", "inline": inline, key: value})
+            assert refused.value.code == operations.INVALID_PARAMS
+            assert str(refused.value).startswith("'%s' is the " % key), str(refused.value)
+            assert "unhashable" not in str(refused.value)
+
+
 def test_an_inline_export_of_a_render_type_is_refused_with_the_command_that_writes_it(session):
     with pytest.raises(JsonRpcError) as refused:
         handed_out.read(operations.design_export(session, {"object": "box", "format": "png", "inline": True}))

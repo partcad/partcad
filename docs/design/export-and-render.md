@@ -1525,13 +1525,23 @@ Decided in review; built in stage 8 (part B1), as written below, with these part
   - It is editable: typing narrows it, and Enter takes the first type left; text that names no type listed is offered
     last, and asked as either verb - `render.inline` with no verb for a design, `either` on `cae.render` and
     `qual.sim.render` - so that the daemon takes it as the hidden `pc render -t` takes a type, by whichever verb its
-    package declares it under, and `<package>:<type>` reaches a package that is not loaded yet (T4). A type the
-    object's package leaves out of its own runs is marked, and saved all the same (T5).
+    package declares it under, and `<package>:<type>` reaches a package that is not loaded yet (T4). Text that *is* a
+    type's `-t` or label, in any case and with space around it, takes that type before any type whose description
+    only holds it - `svg` took a drawing writing `.svg` - and of a `-t` both verbs list, the render, one rule for the
+    list, the text and Enter (the review of T, U2). With `either`, a type that is neither drawn nor kept is refused
+    with both lists, so that `jpg` learns of `jpeg` (U5). A type the object's package leaves out of its own runs is
+    marked, and saved all the same (T5); what the type said of the file it wrote - a drawing's sizes of hole left
+    undimensioned - is said once it is saved, and a file the answer names and does not send is refused rather than
+    written empty (U7).
   - A render is saved as the tab shows it, as far as a render can carry it (T6): the 3D tab's direction and up,
-    section, links shown, `style: shaded`, the ticked overlays and callouts, at the view's own size bounded by the
+    section, links shown, `style: shaded`, the ticked overlays and callouts - which a shaded picture now draws, laid
+    out as a projection lays them out, projected with its own camera and framed with the object (the review of T, U1:
+    it drew none, and the log said it had) - at the view's own size bounded by the
     renderer's 7680 a side - not its perspective, pan, zoom or opacity, which a render does not have; the 2D tab's
     viewpoint, section, links, overlays, callouts and picture options; Draft's section and links; an analysis's or a
-    simulation's run from its viewpoint, which for a recording names the run (T2), and an analysis's section. The
+    simulation's run from its viewpoint, which for a recording names the run (T2) - served from a run recorded from
+    there, refused naming the viewpoints its runs are recorded from where there are any and none from there, and run
+    only where no run of it is recorded, which is said (the review of T, U3) - and an analysis's section. The
     field, range and moment are carried once the tabs have controls for them (10.2). An export takes none of those.
   - The file crosses as bytes and the extension writes it (`showSaveDialog`), as the 2D tab's "Save..." does today:
     a type that writes files beside its own, a glTF's `.bin`, is saved whole under a folder (T1), which is asked about

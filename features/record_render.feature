@@ -170,7 +170,8 @@ Feature: `pc cae render` and `pc qual sim render`
     When I run "pc --no-ansi qual sim render -t png --at after -O . :block"
     Then the command should exit with a status code of "0"
     And a file named "block.stays.after.png" should be created
-    # Pictures of a run are picked from what it recorded, not drawn again.
+    # Pictures of a run are picked from what it recorded, not drawn again: a
+    # viewpoint no run of it is recorded from is refused, naming the one it is.
     When I run "pc --no-ansi qual sim render -t png --view front :block"
     Then the command should exit with a status code of "2"
-    And STDERR should contain "recorded from one viewpoint - looking from"
+    And STDERR should contain "the run is recorded from one viewpoint"

@@ -1010,8 +1010,71 @@ def test_save_from_the_simulation_tab_is_the_run_it_shows_from_its_viewpoint(sim
     for answer in (sheet, video):
         assert answer["failed"] == [] and answer["exports"][0]["files"][0]["content"]
     assert _runs(runs) == 1
-    # And from where the scene says, the run the tab shows with no viewpoint set.
-    _sim_render(session, format="png")
+
+
+def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_recorded_from(simulated, caplog):
+    """The review of T, U3: a recording's pictures are picked, not drawn (specification 13). A viewpoint a cached run
+    was recorded from is served; one no cached run was recorded from is refused, naming the viewpoints recorded - and
+    nothing runs; asked from nowhere, the run recorded is drawn rather than one run again; and only where no run of
+    it is recorded at all does a render run it, saying so."""
+    session, runs = simulated
+    recorded = {"viewport_origin": [0, -200, 60], "viewport_up": [0, 0, 1]}
+    operations.qual_simulate(session, {"object": "block", "exact": True, **recorded})
+    assert _runs(runs) == 1
+    for asked in (
+        {"format": "png", "viewport_origin": [50, 50, 300], "viewport_up": [0, 1, 0]},
+        {"format": "png", "at": "before", "viewport_origin": [10, -300, 20]},
+        {"format": "mp4", "view": "front"},
+    ):
+        with pytest.raises(JsonRpcError) as refused:
+            _sim_render(session, **asked)
+        said = str(refused.value)
+        assert "the run is recorded from one viewpoint - looking from (0, -200, 60), (0, 0, 1) up - not " in said, said
+        assert "picked from what it recorded, not drawn again" in said, said
+    # A look is refused naming the viewpoint the run is recorded from, not the scene's own.
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_render(session, format="png", section={"z": [0, 5]}, viewport_origin=[50, 50, 300])
+    assert "recorded from one viewpoint - looking from (0, -200, 60), (0, 0, 1) up -" in str(refused.value)
+    assert "(100, -100, 100)" not in str(refused.value)
+    assert _runs(runs) == 1
+    # Asked from nowhere: the run recorded is drawn, and the log says from where.
+    with caplog.at_level(logging.INFO):
+        answer = _sim_render(session, format="png")
+    assert answer["failed"] == [] and _runs(runs) == 1
+    assert any(
+        "is drawn from its run recorded looking from (0, -200, 60), (0, 0, 1) up" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_a_render_of_a_simulation_no_run_of_is_recorded_runs_it_and_says_so(simulated, caplog):
+    session, runs = simulated
+    with caplog.at_level(logging.INFO):
+        answer = _sim_render(session, format="png", viewport_origin=[50, 50, 300], viewport_up=[0, 1, 0])
+    assert answer["failed"] == [] and _runs(runs) == 1
+    assert any(
+        "no run of the simulation 'stays' is recorded, so it is run to draw it" in r.getMessage()
+        for r in caplog.records
+    )
+    # Recorded from there now: served, and another viewpoint refused.
+    _sim_render(session, format="png", at="after", viewport_origin=[50, 50, 300], viewport_up=[0, 1, 0])
+    assert _runs(runs) == 1
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_render(session, format="png", viewport_origin=[1, 2, 3])
+    assert "the run is recorded from one viewpoint - looking from (50, 50, 300), (0, 1, 0) up - not " in str(
+        refused.value
+    )
+    assert _runs(runs) == 1
+    # Recorded from two now, by the tab: both named.
+    operations.qual_simulate(session, {"object": "block", "exact": True, "viewport_origin": [0, -200, 60]})
+    assert _runs(runs) == 2
+    with pytest.raises(JsonRpcError) as refused:
+        _sim_render(session, format="png", viewport_origin=[1, 2, 3])
+    said = str(refused.value)
+    assert (
+        "its runs are recorded from 2 viewpoints - looking from (50, 50, 300), (0, 1, 0) up or looking from (0, -200, 60)"
+        in said
+    ), said
     assert _runs(runs) == 2
 
 
@@ -1134,6 +1197,9 @@ def test_a_picture_swapped_for_a_link_after_the_run_is_not_followed(simulated, t
 
     async def simulate_then_swap(*args, **kwargs):
         result = await original(*args, **kwargs)
+        if kwargs.get("viewpoints_only"):
+            # Where it is recorded from, asked first: nothing of it is drawn from that.
+            return result
         picture = result.snapshots["after"]
         os.remove(picture)
         os.symlink(str(victim), picture)

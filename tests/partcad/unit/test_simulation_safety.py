@@ -500,7 +500,13 @@ def test_neither_a_timeout_nor_a_crash_is_cached_and_an_answer_is(package, monke
 
     result, _ = _run(package, "answer")
     assert result.passed is True
-    assert len(stored) == 1
+    # The answer - and beside it the list of the viewpoints its question is
+    # recorded from, which is no answer (the review of T, U3).
+    answers = [entry for entry in stored if set(entry) != {"viewpoints"}]
+    assert len(answers) == 1
+    assert [entry for entry in stored if set(entry) == {"viewpoints"}] == [
+        {"viewpoints": [simulation.viewpoint_of(result.snapshot)]}
+    ]
 
 
 # A short budget for the run that is meant to run out of it, and room for the one

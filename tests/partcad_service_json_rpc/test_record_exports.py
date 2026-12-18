@@ -1749,10 +1749,27 @@ def test_a_type_asked_as_either_verb_that_no_render_declares_is_the_export(solve
     # Asked as either, it is the export - the camera a render would have read left out.
     answer = handed_out.read(operations.cae_render(session, {**asked, "either": True}))
     assert sorted(_written(answer, "inp")) == ["bracket.fea.light.inp", "bracket.fea.loaded.inp"]
-    # And a type nothing declares either way is refused in the export's words.
+    # And a type nothing declares either way is refused with both lists: what is drawn, and what is kept.
     with pytest.raises(JsonRpcError) as refused:
         operations.cae_render(session, {**asked, "format": "msh", "either": True})
-    assert "keeps no 'msh'" in str(refused.value)
+    said = str(refused.value)
+    assert "'msh' is no render type of an analysis's result: " in said and "jpeg" in said, said
+    assert "; nor is it a file kept: " in said and "keeps no 'msh'" in said, said
+    assert fake.runs == [] or "msh" not in str(fake.runs)
+
+
+def test_a_simulation_asked_by_its_exact_name_is_said_to_be_named_and_a_prefix_matching(simulated):
+    """'filter: stan, exact' asked for the one simulation called 'stan': none is 'named' that, not 'matching' it."""
+    for method, extra in (
+        (operations.qual_sim_render, {"format": "png"}),
+        (operations.qual_sim_export, {"format": "mjcf"}),
+    ):
+        with pytest.raises(JsonRpcError) as refused:
+            method(simulated, {"object": "block", "filter": "stay", "exact": True, **extra})
+        assert "declares no simulation ('qual: sim:') named 'stay'" in str(refused.value), str(refused.value)
+        with pytest.raises(JsonRpcError) as refused:
+            method(simulated, {"object": "block", "filter": "nothing", **extra})
+        assert "declares no simulation ('qual: sim:') matching 'nothing'" in str(refused.value), str(refused.value)
 
 
 def test_a_simulation_s_type_asked_as_either_verb_that_no_render_declares_is_the_export(simulated):
@@ -1762,3 +1779,10 @@ def test_a_simulation_s_type_asked_as_either_verb_that_no_render_declares_is_the
     with pytest.raises(JsonRpcError) as refused:
         operations.qual_sim_render(simulated, {**asked, "either": False})
     assert "'mjcf' is no render type of a simulation's run" in str(refused.value)
+    # A typo of a type the run draws learns of it, and of what the run keeps (the review of T, U5).
+    for typed in ("pngg", "jpg"):
+        with pytest.raises(JsonRpcError) as refused:
+            operations.qual_sim_render(simulated, {**asked, "format": typed})
+        said = str(refused.value)
+        assert ("'%s' is no render type of a simulation's run: " % typed) in said and "jpeg" in said, said
+        assert ("; nor is it a file kept: " in said) and ("keeps no '%s'" % typed) in said, said
