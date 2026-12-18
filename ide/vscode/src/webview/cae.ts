@@ -71,7 +71,7 @@ import {
     readViewpoint,
     toStage,
 } from './cameraView';
-import { MARK_COLORS, Mark, Point, conditionMarks, cssColor, findingMarks, pinColor, resolveInward } from './caeMarks';
+import { MARK_COLORS, Mark, Point, conditionMarks, cssColor, findingMarks, pinColor } from './caeMarks';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
 import { IMAGE_TYPES, ImageView } from './image';
 import { LOOK_CHANGED } from './look';
@@ -481,7 +481,7 @@ class MeshView {
         }
         // Sized by the result they are on, whatever units it came in: what
         // 'frame' measured it as.
-        this.marks = markObjects(resolveInward(this.marksWanted, this.bounds()), this.frameOf, this.sphere.radius || 1);
+        this.marks = markObjects(this.marksWanted, this.frameOf, this.sphere.radius || 1);
         this.marks.visible = this.marksOn;
         this.scene.add(this.marks);
         if (this.pointedAt !== undefined) {
@@ -843,7 +843,12 @@ function markObjects(marks: Mark[], frame: SceneFrame, radius: number): THREE.Gr
                 );
                 break;
             case 'load':
-                arrow(node, along(mark.direction ?? [0, 0, -1]), radius * 0.5, MARK_COLORS.load);
+                if (mark.direction === undefined) {
+                    // Which way it pushes is not known: where it is, and no arrow.
+                    node.add(new THREE.Mesh(new THREE.SphereGeometry(size * 0.6, 16, 12), material(MARK_COLORS.load)));
+                } else {
+                    arrow(node, along(mark.direction), radius * 0.5, MARK_COLORS.load);
+                }
                 break;
             case 'finding':
             case 'peak': {

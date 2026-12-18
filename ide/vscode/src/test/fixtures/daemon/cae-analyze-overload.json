@@ -60,7 +60,12 @@
         0.0
       ],
       "load": 500.0,
-      "fix": false
+      "fix": false,
+      "direction": [
+        0.0,
+        0.0,
+        -1.0
+      ]
     }
   ],
   "scale": {

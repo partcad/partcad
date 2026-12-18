@@ -16,7 +16,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { conditionMarks, figures, findingMarks, MAX_MARKS, resolveInward } from '../../webview/caeMarks';
+import { conditionMarks, figures, findingMarks, MAX_MARKS } from '../../webview/caeMarks';
 import { CaeFinding } from '../../webview/messages';
 
 /** An answer the daemon gave, as it gave it ('src/test/fixtures/daemon/README.md' says how each was recorded). */
@@ -63,32 +63,38 @@ suite('Digital Thread Analysis marks', () => {
         assert.deepStrictEqual(marks[1].direction, [0, 0, -1]);
     });
 
-    test("a flow's drive at an inlet points into the part, whichever way the port's frame was written", () => {
-        // The pipe of 'examples/feature_cae': its bore from z -50 to 50, the
-        // inlet at the bottom with its frame along the flow, and the same
-        // inlet written the other way, out of the surface.
-        const inlet = (axis: number[]) => ({
-            interface_label: 'pipe-inlet',
+    test("a load is drawn the way the daemon says - a flow's drive into its inlet - and never guessed (review D7)", () => {
+        // The pipe of 'examples/feature_cae' and a J-shaped tube, each inlet's frame written along the flow or
+        // out of the surface: the daemon says the inward normal of the surface at the port, from the geometry.
+        const inlet = (axis: number[], direction?: number[]) => ({
+            interface_label: 'inlet',
             location: [[0, 0, -50], axis, 0],
             load: 0.005,
+            ...(direction === undefined ? {} : { direction }),
         });
-        const bounds = { min: [-5, -5, -50], max: [5, 5, 50] };
         for (const axis of [
             [0, 0, 1],
             [0, 0, -1],
         ]) {
-            const [mark] = resolveInward(conditionMarks([inlet(axis)], 'cfd'), bounds);
-            assert.deepStrictEqual(mark.direction, [0, 0, 1], `written ${axis}`);
-            assert.strictEqual(mark.label, 'pipe-inlet: 0.005 N');
+            const [pipe] = conditionMarks([inlet(axis, [0, 0, 1])], 'cfd');
+            assert.deepStrictEqual(pipe.direction, [0, 0, 1], `written ${axis}`);
+            assert.strictEqual(pipe.label, 'inlet: 0.005 N');
+            // The J's inlet on its short leg's top: into the fluid is down, whatever the middle of the part says.
+            const [tube] = conditionMarks([inlet(axis, [0, 0, -1])], 'cfd');
+            assert.deepStrictEqual(tube.direction, [0, 0, -1], `written ${axis}`);
         }
+        // A daemon that said nothing of it: no direction - drawn without an arrow - rather than a guess.
+        assert.strictEqual(conditionMarks([inlet([0, 0, 1])], 'cfd')[0].direction, undefined);
         // A static load given as a magnitude still pulls straight down, as the solvers apply it.
-        const [pulled] = resolveInward(conditionMarks([inlet([0, 0, 1])], 'fea'), bounds);
-        assert.deepStrictEqual(pulled.direction, [0, 0, -1]);
-        // Without the model's bounds, as written.
-        assert.deepStrictEqual(
-            resolveInward(conditionMarks([inlet([0, 0, -1])], 'cfd'), undefined)[0].direction,
-            [0, 0, -1],
-        );
+        assert.deepStrictEqual(conditionMarks([inlet([0, 0, 1])], 'fea')[0].direction, [0, 0, -1]);
+    });
+
+    test("the cantilever's load is drawn the way the daemon said it, recorded (review D7)", () => {
+        const answer = recorded('cae-analyze-overload.json');
+        const marks = conditionMarks(answer.boundary, String(answer.analysis));
+        const load = marks.find((mark) => mark.kind === 'load');
+        assert.ok(load);
+        assert.deepStrictEqual(load.direction, [0, 0, -1]);
     });
 
     test("a load with a direction points the way its 'force' pulls, and says its magnitude", () => {

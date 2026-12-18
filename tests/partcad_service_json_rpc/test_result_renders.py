@@ -16,6 +16,7 @@ the record's own numbers. A record holding a coloured model only (stage 4) is
 drawn as it was. With the fixture solver of 'test_record_renders.py'.
 """
 
+import asyncio
 import logging
 import os
 import sys
@@ -241,6 +242,55 @@ def test_the_answer_of_an_overloaded_run_says_where_its_peak_is_as_its_record_do
     assert redrawn["scale"]["limits"][0]["at"] == PEAK_AT
     _analyze(session)
     assert drawn == ["default"] and fake.runs == 1
+
+
+def test_an_analysis_says_which_way_each_load_is_drawn_and_measures_the_part_only_for_a_flow_s_drive(
+    valued, monkeypatch, caplog
+):
+    """Review D7: the answer carries the way each load is drawn, so that no client guesses it. The bracket's 5 kg on
+    its hook is a magnitude on a solid - straight down, as every implementation applies one - and the part is not
+    measured for it: only a flow's drive on its inlet is drawn along the surface's inward normal, worked out in a
+    sandbox. Where that sandbox cannot say, the drive is said without a direction, and no error is logged."""
+    from partcad import measure
+
+    session, _fake, _renders = valued
+    measured = []
+
+    async def inward_normals(ctx, shape, points, cacheable=True):
+        measured.append(points)
+        return [[0.0, 0.0, 1.0] for _ in points]
+
+    monkeypatch.setattr(measure, "inward_normals", inward_normals)
+    from partcad.shape import Shape
+
+    hook = {"port": "hook", "location": [[10.0, 0.0, 0.0], [0, 0, 1], 0], "load": 49.03}
+
+    async def boundary(self, ctx, config):
+        return [{"interface": "m3-screw", "role": "fix", "location": [[0, 0, 0], [0, 0, 1], 0]}, dict(hook)]
+
+    monkeypatch.setattr(Shape, "_analysis_boundary_async", boundary)
+    (entry,) = _analyze(session)["analyses"]
+    (loaded,) = [record for record in entry["boundary"] if record.get("load")]
+    assert loaded["direction"] == [0.0, 0.0, -1.0] and measured == []
+    assert "direction" not in entry["boundary"][0]
+
+    shape = session.partcad_ctx.get_part("//:bracket") if hasattr(session.partcad_ctx, "get_part") else None
+    shape = shape or session.partcad_ctx.get_project("//").get_part("bracket")
+    inlet = {"port": "inlet", "location": [[1.0, 2.0, 3.0], [0, 0, 1], 0], "load": 0.005}
+    fixed = {"port": "wall", "location": [[0.0, 0.0, 0.0], [0, 0, 1], 0], "fix": True}
+    found = asyncio.run(shape._inward_at_ports_async(session.partcad_ctx, None, [fixed, inlet], "cfd"))
+    assert found == [None, [0.0, 0.0, 1.0]] and measured == [[[1.0, 2.0, 3.0]]]
+
+    async def failing(ctx, shape, points, cacheable=True):
+        raise RuntimeError("no sandbox here")
+
+    monkeypatch.setattr(measure, "inward_normals", failing)
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        found = asyncio.run(shape._inward_at_ports_async(session.partcad_ctx, None, [fixed, inlet], "cfd"))
+    assert found == [None, None]
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert pc_cae.with_direction(inlet, "cfd", found[1]) == inlet
 
 
 def test_a_mode_is_offered_by_its_number_and_said_with_its_frequency(valued):

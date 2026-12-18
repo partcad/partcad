@@ -260,3 +260,59 @@ def test_a_build123d_part_is_selected_by_build123d_in_its_sandbox():
     assert found["ref"].startswith("edges()"), found
     at = asyncio.run(measure.element_anchors(ctx, tree, [found["ref"]], cacheable=False))
     assert set(at) == {found["ref"]}
+
+
+# --- Which way a condition pushes into the part ('inward', review D7) -----------------------
+
+
+def _fused(*shapes):
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
+
+    shape = shapes[0]
+    for other in shapes[1:]:
+        shape = BRepAlgoAPI_Fuse(shape, other).Shape()
+    return shape
+
+
+def _moved(shape, dx, dy, dz):
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Trsf, gp_Vec
+
+    move = gp_Trsf()
+    move.SetTranslation(gp_Vec(dx, dy, dz))
+    return BRepBuilderAPI_Transform(shape, move, True).Shape()
+
+
+def test_a_pipe_s_inlet_and_outlet_push_into_the_bore_whichever_end_they_are_on():
+    import element_refs
+
+    # The bore of 'examples/feature_cae:pipe': 10 mm across, from z -50 to 50.
+    bore = _moved(_cylinder(5.0, 100.0), 0, 0, -50)
+    assert element_refs.inward(bore, [[0, 0, -50], [0, 0, 50], [5, 0, 0]]) == [[0, 0, 1], [0, 0, -1], [-1, 0, 0]]
+
+
+def test_a_j_shaped_tube_s_inlet_on_its_short_leg_pushes_down_its_leg_whatever_the_middle_of_it_says():
+    """A J: a tall stem, a bar along the bottom, a short leg rising from the bar's far end, the inlet on its top. The
+    stem lifts the middle of the bounds above the inlet: turned towards it, the old guess drew the drive at the inlet
+    up and out of the fluid (review D7). The surface's own normal, into the solid, is down the leg."""
+    import element_refs
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+
+    stem = BRepPrimAPI_MakeBox(10.0, 10.0, 100.0).Shape()
+    bar = BRepPrimAPI_MakeBox(40.0, 10.0, 10.0).Shape()
+    leg = _moved(BRepPrimAPI_MakeBox(10.0, 10.0, 40.0).Shape(), 30, 0, 0)
+    tube = _fused(stem, bar, leg)
+    inlet = [35.0, 5.0, 40.0]
+    (into,) = element_refs.inward(tube, [inlet])
+    assert into == [0, 0, -1]
+    # What the guess said: the port's axis, Z up, turned towards the middle of the bounds - which is above the inlet.
+    middle = [20.0, 5.0, 50.0]
+    assert middle[2] - inlet[2] > 0
+
+
+def test_a_point_off_the_surface_or_no_point_has_no_inward_and_says_so_in_its_place():
+    import element_refs
+
+    box = _box(10, 10, 10)
+    assert element_refs.inward(box, [[500, 500, 500], ["x", 0, 0], [5, 5, 10]]) == [None, None, [0, 0, -1]]
+    assert element_refs.inward(box, []) == []

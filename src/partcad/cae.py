@@ -2022,6 +2022,50 @@ def held_prepared(answer) -> dict:
     return held
 
 
+def _load_of(record) -> Optional[float]:
+    """A boundary record's load as a magnitude, in newtons: None where it has none, or has a direction ('force')."""
+    if not isinstance(record, dict) or isinstance(record.get("force"), (list, tuple)):
+        return None
+    load = record.get("load")
+    if isinstance(load, bool) or not isinstance(load, (int, float)) or not math.isfinite(load) or load == 0:
+        return None
+    return float(load)
+
+
+def pushes_inward(record, analysis) -> bool:
+    """Whether a boundary record's condition pushes into the part: a flow's drive, given as a magnitude, on its inlet."""
+    return analysis == "cfd" and _load_of(record) is not None
+
+
+def with_direction(record: dict, analysis, inward=None) -> dict:
+    """'record', with the way its load is drawn ('direction', a unit vector in the part's frame) where that is known.
+
+    A load with a direction ('force') along it; a magnitude as every
+    implementation applies one ('READS': "every load pulled straight down"),
+    up for a negative one; and a flow's drive on its inlet - a magnitude
+    pushing the fluid in - along 'inward', the inward normal of the part's
+    surface at the port, worked out from the geometry (review D7). None known
+    for a flow's drive whose surface was not found: no direction is said, and
+    none is guessed.
+    """
+    force = record.get("force")
+    direction = None
+    if isinstance(force, (list, tuple)) and len(force) == 3:
+        try:
+            values = [float(value) for value in force]
+        except (TypeError, ValueError):
+            values = []
+        length = math.sqrt(sum(value * value for value in values)) if values else 0.0
+        if length > 0 and math.isfinite(length):
+            direction = [value / length + 0.0 for value in values]
+    elif pushes_inward(record, analysis):
+        if isinstance(inward, (list, tuple)) and len(inward) == 3:
+            direction = [float(value) for value in inward]
+    elif _load_of(record) is not None:
+        direction = [0.0, 0.0, -1.0 if _load_of(record) > 0 else 1.0]
+    return dict(record, direction=direction) if direction is not None else dict(record)
+
+
 def drawing_key(ctx) -> Optional[str]:
     """What draws a model PartCAD colours from a result, and what it says beside it: '//builtin/render's sources.
 

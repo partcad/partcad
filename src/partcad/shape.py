@@ -4799,6 +4799,37 @@ class Shape(ShapeConfiguration):
             )
         return assigned
 
+    async def _inward_at_ports_async(self, ctx, obj, boundary, analysis) -> list:
+        """The inward normal of the part's surface at each port of 'boundary', in order, or None for each it is not.
+
+        Worked out from the geometry, in a sandbox ('measure.inward_normals'),
+        where the conditions are resolved: what a condition given as a magnitude
+        that pushes into the part is drawn along - a flow's drive on its inlet -
+        which the Analysis tabs used to guess as the port's axis turned towards
+        the middle of the part, and drew out of a J-shaped tube's inlet (review
+        D7). Never fails the analysis: a list of None, said in the debug log,
+        where it cannot be worked out.
+        """
+        from . import measure as pc_measure
+
+        points = []
+        for record in boundary:
+            location = record.get("location") if isinstance(record, dict) else None
+            origin = location[0] if isinstance(location, (list, tuple)) and location else None
+            # Only where it is what the condition is drawn along: one sandbox
+            # trip saved on every analysis that pushes nothing into its part.
+            wanted = pc_cae.pushes_inward(record, analysis)
+            points.append(origin if wanted and isinstance(origin, (list, tuple)) and len(origin) == 3 else None)
+        asked = [point for point in points if point is not None]
+        if not asked:
+            return [None] * len(points)
+        try:
+            found = iter(await pc_measure.inward_normals(ctx, obj, asked))
+        except Exception as e:  # pylint: disable=broad-except
+            pc_logging.debug("%s:%s: where its ports push into it is not known: %s" % (self.project_name, self.name, e))
+            return [None] * len(points)
+        return [next(found, None) if point is not None else None for point in points]
+
     async def analyze_async(
         self,
         ctx: Context,
@@ -5201,6 +5232,9 @@ class Shape(ShapeConfiguration):
                         raise Exception("Cannot analyse '%s': shape is empty" % self.name)
 
                     boundary = await self._analysis_boundary_async(ctx, config)
+                    # Where each condition pushes into the part: for the answer
+                    # alone, never the solver's request (review D7).
+                    inward = await self._inward_at_ports_async(ctx, obj, boundary, analysis)
                     script = await self._materialize_output_script(ctx, impl)
 
                     request = await self._output_request(ctx, obj, impl, kwargs)
@@ -5593,7 +5627,18 @@ class Shape(ShapeConfiguration):
             # Without the sketches: they are geometry for the sandbox, and a
             # client -- the CLI's '--json', the IDE's tab -- is told where each
             # condition landed, not handed a BREP of every port outline.
-            "boundary": [{key: value for key, value in record.items() if key != "sketch"} for record in boundary],
+            # And with the way each load is drawn ('direction', 'pc_cae.drawn_direction'),
+            # worked out where it is known: a flow's drive along the inward
+            # normal of the part's surface at its inlet, from the geometry
+            # (review D7) - which a client used to guess.
+            "boundary": [
+                pc_cae.with_direction(
+                    {key: value for key, value in record.items() if key != "sketch"},
+                    analysis,
+                    inward[index] if index < len(inward) else None,
+                )
+                for index, record in enumerate(boundary)
+            ],
         }
 
     def _record_was_swapped(self, options_project, format_name: str, analysis: str) -> None:
