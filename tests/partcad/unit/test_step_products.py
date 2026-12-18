@@ -11,6 +11,7 @@ smallest one the PDM Schema Usage Guide and the CAx-IF practices write the
 thing in question as.
 """
 
+import importlib
 import os
 import sys
 
@@ -18,8 +19,27 @@ import pytest
 
 import partcad as pc
 
-sys.path.append(os.path.join(os.path.dirname(pc.__file__), "wrappers"))
-import step_products  # noqa: E402
+
+def _load_reader():
+    """The reader as the sandbox loads it - beside the other wrappers - and nothing of that left behind.
+
+    The wrappers import each other by their top-level names, so the directory is
+    on the path while it loads; then the path and every module the load added are
+    put back as they were, so that nothing else this worker runs resolves an
+    import differently for this test having been collected.
+    """
+    wrappers = os.path.join(os.path.dirname(pc.__file__), "wrappers")
+    before = set(sys.modules)
+    sys.path.insert(0, wrappers)
+    try:
+        return importlib.import_module("step_products")
+    finally:
+        sys.path.remove(wrappers)
+        for name in set(sys.modules) - before:
+            del sys.modules[name]
+
+
+step_products = _load_reader()
 
 HEAD = """ISO-10303-21;
 HEADER;
@@ -112,6 +132,28 @@ def test_a_volume_in_cubic_metres_and_a_centroid_in_inches():
     assert validation["centroid"] == pytest.approx([25.4, 0.0, 0.0])
 
 
+def test_a_volume_in_a_volume_unit_as_part_41_states_one():
+    """'VOLUME_UNIT((...))' is a derived unit of its own: the metre cubed, read as a unit stated."""
+    found = read("""#5=(CONVERSION_BASED_UNIT('INCH',#6)LENGTH_UNIT()NAMED_UNIT(*));
+#6=(LENGTH_MEASURE_WITH_UNIT()MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#1));
+#14=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNIT_ASSIGNED_CONTEXT((#5))REPRESENTATION_CONTEXT('',''));
+#90=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT($,.METRE.));
+#91=DERIVED_UNIT_ELEMENT(#90,3.);
+#7=VOLUME_UNIT((#91));
+#60=PROPERTY_DEFINITION('geometric validation property','',#13);
+#61=MEASURE_REPRESENTATION_ITEM('volume measure',VOLUME_MEASURE(2.E-6),#7);
+#62=REPRESENTATION('volume',(#61),#14);
+#63=PROPERTY_DEFINITION_REPRESENTATION(#60,#62);
+""")
+    validation = bolt(found)["validation"]
+    assert validation["volume"] == pytest.approx(2000.0)
+    assert validation["volumeUnitStated"] is True
+
+
+def test_loading_the_reader_leaves_no_module_behind():
+    assert "step_products" not in sys.modules
+
+
 def test_a_volume_with_no_unit_is_read_in_its_contexts_and_says_so():
     found = read("""#60=PROPERTY_DEFINITION('geometric validation property','',#13);
 #61=MEASURE_REPRESENTATION_ITEM('volume measure',VOLUME_MEASURE(10.),$);
@@ -141,7 +183,7 @@ def test_density_written_as_occt_writes_it():
 #81=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.CENTI.,.METRE.));
 #4=DERIVED_UNIT((#5,#6));
 #5=DERIVED_UNIT_ELEMENT(#80,3.);
-#6=DERIVED_UNIT_ELEMENT(#81,-2.);
+#6=DERIVED_UNIT_ELEMENT(#81,2.);
 #70=PROPERTY_DEFINITION('material property','density',#12);
 #71=MEASURE_REPRESENTATION_ITEM('density',POSITIVE_RATIO_MEASURE(2.7),#4);
 #72=REPRESENTATION('density',(#71),#3);

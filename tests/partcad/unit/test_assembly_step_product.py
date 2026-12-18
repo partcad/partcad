@@ -320,3 +320,97 @@ def test_an_instance_is_made_of_the_parts_its_declaration_is(tmp_path, monkeypat
     names = {name for name in ctx.get_project("").objects("part") if "Assembly" in name}
     assert names and all(name.startswith("AeroAssembly/") for name in names), names
     assert posed.children[1].item.children[0].item.name.startswith("AeroAssembly/")
+
+
+def test_a_pose_asked_of_a_file_with_no_mechanism_is_an_error(tmp_path, monkeypatch, stub_products):
+    _, ctx = package(tmp_path, monkeypatch)
+    errors = []
+    monkeypatch.setattr(pc.logging, "error", lambda message, *a: errors.append(message % a if a else message))
+    built(ctx, ":AeroAssembly;pose=up")
+    assert any("states no mechanism to pose as 'up'" in error for error in errors)
+
+
+def test_what_components_gives_a_part_is_its_own(tmp_path, monkeypatch, stub_products):
+    """Writing into a part's declaration does not write into the object's 'components:'."""
+    extra = "    components:\n      plate:\n        properties:\n          color: '#808080'\n"
+    _, ctx = package(tmp_path, monkeypatch, extra=extra)
+    built(ctx)
+    plate = ctx.get_project("").objects("part")["AeroAssembly/plate"]
+    plate.config["properties"]["color"] = "#FF0000"
+    owner = ctx._get_assembly(":AeroAssembly")
+    assert owner.config["components"]["plate"]["properties"] == {"color": "#808080"}
+
+
+def test_the_verdict_is_keyed_on_what_the_part_states():
+    first = asyncio.run(ValidationTest().cache_key_suffix(None, _Shape({"volume": 1000.0}, None)))
+    second = asyncio.run(ValidationTest().cache_key_suffix(None, _Shape({"volume": 1500.0}, None)))
+    assert first != second
+
+
+def test_a_stated_value_nothing_measures_is_reported(monkeypatch):
+    verdict, said = _judge({"volume": 1000.0, "centroid": [0.0, 0.0, 0.0]}, {"bbox": BOX}, monkeypatch)
+    assert verdict is True
+    assert any("measures none" in warning for warning in said["warning"])
+
+
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples/produce_assembly_step/bracket.step"
+
+
+def _reader():
+    """The STEP reader, in process: the wrappers import each other by their top-level names.
+
+    The directory is on the path only while it loads. What it loads stays
+    loaded - OCP among it, which is not a module to load twice.
+    """
+    import importlib
+    import sys
+
+    wrappers = os.path.join(os.path.dirname(pc.__file__), "wrappers")
+    sys.path.insert(0, wrappers)
+    try:
+        return importlib.import_module("wrapper_import_assy")
+    finally:
+        sys.path.remove(wrappers)
+
+
+def test_the_example_file_reads_as_its_products_and_matings_say(tmp_path):
+    """The reader, in process, over the example's own file: both screws mated to the plate, one part for both."""
+    wrapper_import_assy = _reader()
+
+    root, _ = wrapper_import_assy.process(
+        {
+            "assembly_file": str(EXAMPLE),
+            "file_type": "step",
+            "assembly_name": "bracket",
+            "output_folder": str(tmp_path),
+        }
+    )
+    links = {link["name"]: link for link in root["links"]}
+    assert set(links) == {"plate", "bolt_left", "bolt_right"}
+    # One product placed twice is one part, whatever it is numbered.
+    assert links["bolt_left"]["part_file"] == links["bolt_right"]["part_file"]
+    assert links["bolt_left"]["product"]["id"] == "ISO4762-M5X20"
+    by_occurrence = {link["occurrence"]: name for name, link in links.items()}
+    mated = {(by_occurrence[m["related"]], by_occurrence[m["relating"]]) for m in root["matings"]["mated"]}
+    assert mated == {("bolt_left", "plate"), ("bolt_right", "plate")}
+
+
+def test_two_part_numbers_of_one_geometry_are_two_parts():
+    """A part number tells parts apart; a name repeated as the id, which is what FreeCAD writes, does not."""
+    wrapper_import_assy = _reader()
+
+    products = {
+        "definitions": {1: {"id": "PN-1", "name": "bolt"}, 2: {"id": "PN-2", "name": "bolt"}, 3: {"id": "pin"}},
+        "occurrences": {10: 1, 20: 2, 30: 3},
+        "root": None,
+    }
+    try:
+        wrapper_import_assy._products = products
+        assert wrapper_import_assy._part_number_of({"occurrence": 10}) == ("PN-1",)
+        assert wrapper_import_assy._part_number_of({"occurrence": 20}) == ("PN-2",)
+        assert wrapper_import_assy._part_number_of({"occurrence": 30}) == ("pin",)
+        assert wrapper_import_assy._part_number_of({}) == ()
+        products["definitions"][1] = {"id": "bolt", "name": "bolt"}
+        assert wrapper_import_assy._part_number_of({"occurrence": 10}) == ()
+    finally:
+        wrapper_import_assy._products = None

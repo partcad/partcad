@@ -7,6 +7,7 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import copy
 import typing
 
 from . import cmf, factory
@@ -182,6 +183,10 @@ class AssemblyFactory(ShapeFactory):
         for key, value in entry.items():
             if key in FIXED_COMPONENT_KEYS:
                 continue
+            # A copy: a part is free to write into what it is declared with (a
+            # colour it records, say), and that must not reach the object's
+            # declaration, which the listing of the package is keyed on.
+            value = copy.deepcopy(value)
             if key == "properties" and isinstance(value, dict) and isinstance(merged.get(key), dict):
                 merged[key] = {**merged[key], **value}
             else:

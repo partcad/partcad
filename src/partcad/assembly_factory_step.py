@@ -174,6 +174,13 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                 assembly.desc = root["description"]
 
             laid = self._laid(root, mechanism, report=True)
+            if laid is None and self._pose_asked():
+                # Said, as a pose the file does not name is: an asked-for pose
+                # quietly not taken is a picture of something nobody asked for.
+                pc_logging.error(
+                    "%s: the file states no mechanism to pose as '%s': it is built as drawn"
+                    % (self.name, self._pose_asked())
+                )
             self._mated = _mated_by(root)
             if laid is None:
                 await self.handle_tree(assembly, root)

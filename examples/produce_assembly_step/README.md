@@ -8,7 +8,10 @@ plate and two cap screws, and besides their shapes what its PLM system
 knows of each - a part number and a version, whether it is made or bought
 and from whom, a density, user-defined attributes, what its writer measured
 of each solid, and that each screw is mated to the plate by a bolted joint.
-The package uses it both ways.
+The screws are modelled as their shanks alone - plain 5 mm cylinders in the
+plate's 5.5 mm clearance holes, with no heads - so the bolted joints are
+what the file says of them, not something the geometry shows. The package
+uses the file both ways.
 
 **As it is** - `bracket_step` is declared `type: step`, so the file stays
 what says what the assembly is, and is read every time it is used. Its
@@ -34,9 +37,14 @@ the file does not, part by part, without taking the parts over.
 **Imported** - `bracket/bracket` is what `pc import assembly bracket.step`
 wrote: a STEP file per part and an ASSY that places them, under
 `bracket/`. They are the package's now, to edit, connect and re-arrange;
-the STEP file is no longer read.
+the STEP file is no longer read. Run here, the same command is refused,
+since this package declares what it would write; to see it work, run it
+in a package of your own with a copy of `bracket.step` and nothing else:
 
 ```shell
+mkdir bracket-import && cd bracket-import
+pc init
+cp ../bracket.step .
 pc import assembly bracket.step
 ```
 

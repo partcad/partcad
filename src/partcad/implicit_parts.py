@@ -153,7 +153,11 @@ async def of_owner_async(project, kind: str, name: str) -> dict:
     parts = _valid(await cache_artifacts.restore_async(cache, hash))
     if parts is not None:
         return parts
-    made = await owner.implicit_parts_async()
+    # Inside the window the object's 'timeout:' declares, as building it is
+    # (see 'Shape.locked'): reading a file that takes long to read is what that
+    # declaration says, and a client waiting on a listing is told so.
+    with pc_logging.Timeout(getattr(owner, "timeout", None), project.name, name):
+        made = await owner.implicit_parts_async()
     parts = {part: _listed(config, kind, name) for part, config in made.items()}
     await cache_artifacts.store_async(cache, hash, {"parts": parts})
     return parts

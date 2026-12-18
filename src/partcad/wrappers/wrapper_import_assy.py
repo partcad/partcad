@@ -71,6 +71,8 @@ _shape_cache = {}
 _used_files = set()
 # What the file being imported states of colours and materials ('step_cmf.Facts').
 _facts = None
+# What the file being imported says its products are ('step_products.read').
+_products = None
 
 
 def get_label_name(label: TDF_Label, default="Unnamed") -> str:
@@ -402,7 +404,7 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
     # its definition's, placed. Addressed by index, which the copy above keeps.
     section = step_cmf.section_of(shape, _facts, by_partner=True) if _facts is not None else None
     # Two definitions of one geometry in two colours are two parts.
-    signature = shape_signature(zeroed_shape) + _colors_of(section)
+    signature = shape_signature(zeroed_shape) + _colors_of(section) + _part_number_of(node)
 
     if signature in _shape_cache:
         part_file = _shape_cache[signature]
@@ -440,6 +442,21 @@ def flatten_assembly_tree(node, output_folder: str, precision: int):
     return link
 
 
+def _part_number_of(node) -> tuple:
+    """The part number of the product a node places, as part of its signature: two part numbers are two parts.
+
+    Only a number that is more than the product's name: most exporters write
+    the name again as the id, and FreeCAD names every copy of a part a product
+    of its own, which a signature keyed on that would split into a BoM line per
+    copy.
+    """
+    if _products is None or node.get("occurrence") is None:
+        return ()
+    facts = step_products.of_occurrence(_products, node["occurrence"])
+    number = facts.get("id")
+    return (number,) if number and number != facts.get("name") else ()
+
+
 def _colors_of(section) -> tuple:
     """What a part's section states, as part of its signature: two parts of one geometry in different colours or
     materials are two parts."""
@@ -449,11 +466,20 @@ def _colors_of(section) -> tuple:
     return stated + tuple(section.faces) + tuple(section.solids)
 
 
-def flatten(node, output_folder: str, precision: int):
-    """'flatten_assembly_tree' for one whole tree: its files, and nothing remembered from another."""
+def flatten(node, output_folder: str, precision: int, products=None):
+    """'flatten_assembly_tree' for one whole tree: its files, and nothing remembered from another.
+
+    'products' is what the file says its products are, which tells two parts of
+    one geometry apart by their part numbers.
+    """
+    global _products
     _shape_cache.clear()
     _used_files.clear()
-    return flatten_assembly_tree(node, output_folder, precision)
+    _products = products
+    try:
+        return flatten_assembly_tree(node, output_folder, precision)
+    finally:
+        _products = None
 
 
 def read_mechanism(text: str):
@@ -575,7 +601,8 @@ def process(request):
     mechanism, warnings = read_mechanism(text) if request.get("mechanism") else (None, [])
     descriptions = step_metadata.descriptions(text)
     products = step_products.read(text)
-    if mechanism is not None or descriptions["occurrences"] or step_products.informative(products):
+    mated = step_products.matings(text)
+    if mechanism is not None or descriptions["occurrences"] or mated["mated"] or step_products.informative(products):
         # Read so that every node knows the occurrence that placed it: what a
         # link is made of, and what a product says it is, are said of those.
         with step_kinematics.tagged(assembly_file, text) as tagged_path:
@@ -602,8 +629,7 @@ def process(request):
         placed = place_mechanism(mechanism, final_structure)
     elif warnings:
         placed = {"warnings": warnings, "links": [], "pairs": []}
-    root = describe(flatten(final_structure, output_folder, precision), descriptions, products)
-    mated = step_products.matings(text)
+    root = describe(flatten(final_structure, output_folder, precision, products), descriptions, products)
     if mated["mated"] or mated["constraints"]:
         root["matings"] = mated
     return root, placed

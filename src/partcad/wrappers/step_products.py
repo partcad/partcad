@@ -182,7 +182,10 @@ class _Reader:
 
     def _unit(self, id, depth):
         kind = self.file.kind(id)
-        if kind == "DERIVED_UNIT":
+        # 'AREA_UNIT' and 'VOLUME_UNIT' are derived units of their own (ISO
+        # 10303-41), stated with the elements a 'DERIVED_UNIT' is: the metre,
+        # squared or cubed.
+        if kind in ("DERIVED_UNIT", "AREA_UNIT", "VOLUME_UNIT"):
             arguments = self.file.arguments(id) or []
             dimensions, factor = {}, 1.0
             for element in _refs(arguments[0] if arguments else ""):
@@ -471,10 +474,11 @@ class _Reader:
                 return
             dimensions, factor = found
             mass, length = dimensions.get("mass", 0), dimensions.get("length", 0)
-            if mass > 0 and length < 0:
-                # A mass over a volume, whatever powers the writer gave them:
-                # OCCT writes 'g^3 * cm^2' for its g/cm^3. Their sizes are what
-                # the unit says.
+            if mass > 0 and length != 0:
+                # A mass and a length: a density, whatever powers the writer
+                # gave them. OCCT writes its g/cm^3 as 'g^3 * cm^2' -- both
+                # positive -- so the powers are not read, and the sizes of the
+                # two units are.
                 mass_size = self._size(unit, "mass")
                 length_size = self._size(unit, "length")
                 if mass_size and length_size:
@@ -486,7 +490,7 @@ class _Reader:
 
     def _size(self, unit, dimension):
         """The size in SI of the one base unit of 'dimension' a derived unit is made of, or None."""
-        if self.file.kind(unit) != "DERIVED_UNIT":
+        if self.file.kind(unit) not in ("DERIVED_UNIT", "AREA_UNIT", "VOLUME_UNIT"):
             return None
         arguments = self.file.arguments(unit) or []
         for element in _refs(arguments[0] if arguments else ""):

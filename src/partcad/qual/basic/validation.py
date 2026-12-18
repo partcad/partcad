@@ -26,6 +26,7 @@ representation ('<key>UnitStated: false'), and a unit misread is a power of a
 thousand: such a value is reported when it disagrees, and fails nothing.
 """
 
+import json
 import math
 
 from ...assembly import Assembly
@@ -60,6 +61,10 @@ class ValidationTest(BasicQualification):
     def __init__(self) -> None:
         super().__init__("validation")
 
+    async def cache_key_suffix(self, ctx, shape) -> str:
+        """What the part states it measures: 'validation:' is no part of the shape's key, and is all of this question."""
+        return json.dumps(stated(shape), sort_keys=True, default=str)
+
     def inapplicable(self, shape):
         if isinstance(shape, (Sketch, Assembly)):
             return "only a part states what its geometry measures"
@@ -79,6 +84,12 @@ class ValidationTest(BasicQualification):
             return self.TEST_PASSED
 
         failures, reports = [], []
+        # What it states and measures none of: no solid, or one inside out
+        # ('shell' and 'solidity' say which). Not compared, and not passed over
+        # in silence either.
+        for key, what in (("volume", "a volume"), ("centroid", "a centroid")):
+            if expected.get(key) and measured.get(key) is None:
+                reports.append("its source states %s, and it measures none to compare it with" % what)
         volume = measured.get("volume")
         if expected.get("volume") and volume is not None:
             deviation = abs(volume - expected["volume"]) / abs(expected["volume"])
