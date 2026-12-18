@@ -22,7 +22,7 @@ import { opaqueRgb, pageRgb } from '../../../ide/vscode/src/webview/background';
 import { SceneLight, linearOf } from '../../../ide/vscode/src/webview/look';
 import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
 import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
-import { playRun3d } from '../../../ide/vscode/src/webview/simulation3d';
+import { paintStillFirst, playRun3d } from '../../../ide/vscode/src/webview/simulation3d';
 import { CaeResult } from '../../../ide/vscode/src/webview/cae';
 import { CaeDrawAsk } from '../../../ide/vscode/src/webview/caeControls';
 import { TypeReads } from '../../../ide/vscode/src/webview/reads';
@@ -598,7 +598,12 @@ async function playRunFramed(): Promise<Record<string, unknown>> {
     for (let tries = 0; tries < 100 && slider.max === ''; tries++) {
         await wait(50);
     }
-    (player.element.querySelector('.simulation-3d-play') as HTMLButtonElement).click();
+    // Playing from the start, as a run on the tab does: drawn every frame, so a
+    // frame is drawn in each one the picture is read in. A click here paused it
+    // (review G1 of the D re-check): a paused stage draws nothing once its
+    // controls settle, a WebGL canvas reads back blank outside the frame it was
+    // drawn in, and on a loaded machine the reads came after it had settled.
+    const playing = (player.element.querySelector('.simulation-3d-play') as HTMLButtonElement).textContent;
     const copy = document.createElement('canvas');
     let pixels = new Uint8ClampedArray();
     const GOLD = [0xda, 0xa5, 0x20];
@@ -622,7 +627,10 @@ async function playRunFramed(): Promise<Record<string, unknown>> {
     };
     let found = { columns: 0, rows: 0 };
     for (let tries = 0; tries < 40 && found.columns === 0; tries++) {
-        const drawn = stage.querySelector('canvas');
+        // The last canvas, as the analysis cases read: where WebGPU draws off the
+        // screen, its picture is copied onto a 2D canvas after its own.
+        const canvases = [...stage.querySelectorAll('canvas')];
+        const drawn = canvases[canvases.length - 1] ?? null;
         if (drawn === null || drawn.width === 0) {
             await wait(50);
             continue;
@@ -640,6 +648,8 @@ async function playRunFramed(): Promise<Record<string, unknown>> {
     }
     const answer = {
         error: player.element.querySelector('.error')?.textContent ?? null,
+        playing,
+        backend: stage.dataset.backend ?? null,
         width: copy.width,
         height: copy.height,
         ...found,
@@ -648,6 +658,81 @@ async function playRunFramed(): Promise<Record<string, unknown>> {
     player.dispose();
     player.element.remove();
     return answer;
+}
+
+/**
+ * Review G1 of the D re-check: the run of 'playRunFramed' as the painter draws
+ * it - a window with neither WebGL nor WebGPU, which the whole file under load
+ * came to. Framed as the stage frames it (from above and to one side, fitted to
+ * what moves) and painted twice: as it was, the ground two metres across sorted
+ * over the blocks it is under; and with what stands still and is flat painted
+ * first ('paintStillFirst'), as the stage now has the painter do. How many
+ * columns and rows the blocks' gold takes each time, and the pictures.
+ */
+async function paintedRunGround(): Promise<Record<string, unknown>> {
+    const material = (color: number) => new THREE.MeshLambertMaterial({ color, side: THREE.FrontSide });
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(2, 0.002, 2), material(0x707070));
+    ground.name = 'ground';
+    ground.position.set(0, -0.001, 0);
+    const sliding = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), material(0xdaa520));
+    sliding.name = 'sliding';
+    sliding.position.set(-0.4, 0.01, 0.3);
+    const resting = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), material(0xdaa520));
+    resting.name = 'resting';
+    resting.position.set(-0.36, 0.01, 0.3);
+    const clip = new THREE.AnimationClip('run', 2, [
+        new THREE.VectorKeyframeTrack('sliding.position', [0, 2], [-0.4, 0.01, 0.3, -0.43, 0.01, 0.3]),
+        new THREE.VectorKeyframeTrack('resting.position', [0, 2], [-0.36, 0.01, 0.3, -0.36, 0.01, 0.3]),
+    ]);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6 / Math.PI));
+    const key = new THREE.DirectionalLight(0xffffff, 1.6 / Math.PI);
+    key.position.set(1, 2, 1.5);
+    scene.add(key, ground, sliding, resting);
+    // Framed as 'RunPlayer3d.frame' frames what moves: the blocks over the run.
+    const [width, height] = [560, 300];
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.001, 1000);
+    const box = new THREE.Box3().setFromObject(resting).union(new THREE.Box3().setFromObject(sliding));
+    box.union(box.clone().translate(new THREE.Vector3(-0.03, 0, 0)));
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const vertical = THREE.MathUtils.degToRad(camera.fov);
+    const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * Math.min(1, camera.aspect));
+    const distance = (sphere.radius * 1.15) / Math.sin(Math.min(vertical, horizontal) / 2);
+    camera.near = Math.max(sphere.radius / 1000, 1e-6);
+    camera.far = Math.max(distance + 3, sphere.radius * 100);
+    camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(1, 0.7, 1).normalize(), distance);
+    camera.lookAt(sphere.center);
+    camera.updateProjectionMatrix();
+    scene.updateMatrixWorld(true);
+
+    const paint = () => {
+        const painter = new CanvasPainter();
+        painter.setPixelRatio(1);
+        painter.setSize(width, height);
+        painter.background = [32, 32, 32];
+        painter.render(scene, camera);
+        const context = painter.domElement.getContext('2d');
+        const pixels = context?.getImageData(0, 0, width, height).data ?? new Uint8ClampedArray();
+        let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
+        for (let k = 0; k < pixels.length; k += 4) {
+            // Gold, lit or in shade: red well over blue, green between.
+            if (pixels[k] > 80 && pixels[k] > pixels[k + 2] + 60 && pixels[k + 1] > pixels[k + 2] + 20) {
+                const x = (k / 4) % width;
+                const y = Math.floor(k / 4 / width);
+                [left, right] = [Math.min(left, x), Math.max(right, x)];
+                [top, bottom] = [Math.min(top, y), Math.max(bottom, y)];
+            }
+        }
+        return {
+            columns: right >= left ? right - left + 1 : 0,
+            rows: bottom >= top ? bottom - top + 1 : 0,
+            picture: painter.domElement.toDataURL('image/png'),
+        };
+    };
+    const before = paint();
+    const first = paintStillFirst(scene, [clip]);
+    const after = paint();
+    return { width, height, first, groundOrder: ground.renderOrder, before, after };
 }
 
 /**
@@ -1178,6 +1263,7 @@ async function analysisCut(): Promise<Record<string, unknown>> {
 (window as unknown as { analysisCut: typeof analysisCut }).analysisCut = analysisCut;
 (window as unknown as { playRun: typeof playRun }).playRun = playRun;
 (window as unknown as { playRunFramed: typeof playRunFramed }).playRunFramed = playRunFramed;
+(window as unknown as { paintedRunGround: typeof paintedRunGround }).paintedRunGround = paintedRunGround;
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;
 (window as unknown as { resizedToItsSize: typeof resizedToItsSize }).resizedToItsSize = resizedToItsSize;

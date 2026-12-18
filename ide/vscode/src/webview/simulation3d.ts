@@ -120,6 +120,9 @@ class RunPlayer3d implements SimulationPlayer {
             return;
         }
         this.surface = surface;
+        // Which of the three draws it, said on the stage: what a test of it reads
+        // to tell a picture of one from another's.
+        this.host.dataset.backend = surface.backend;
         this.host.appendChild(surface.domElement);
         if (surface.onCpu === true) {
             this.host.appendChild(softwareNotice());
@@ -127,6 +130,7 @@ class RunPlayer3d implements SimulationPlayer {
         if (surface.backend === 'software') {
             // The painter draws one side of a face, and no physically based light.
             paintable(gltf.scene);
+            paintStillFirst(gltf.scene, gltf.animations);
         }
         // The painter has no pi in its Lambert term (see 'painter.ts').
         const scale = surface.backend === 'software' ? 1 / Math.PI : 1;
@@ -316,6 +320,50 @@ function paintable(object: THREE.Object3D): void {
         };
         mesh.material = Array.isArray(mesh.material) ? mesh.material.map(lambert) : lambert(mesh.material);
     });
+}
+
+/** How thin a thing that does not move is, against its size, to be a ground the painter paints first. */
+const GROUND_THINNESS = 0.01;
+
+/**
+ * Have the painter paint a ground first: every mesh no channel of the run moves
+ * - neither it nor what holds it - that is flat (no thicker than GROUND_THINNESS
+ * of its size), by giving it an earlier 'renderOrder', which the painter sorts
+ * by before depth. A painter sorts triangles by their middles, and a ground two
+ * metres across seen from a few centimetres over a 20 mm block has triangles
+ * whose middles - once cut at the near plane - are nearer than the block's: it
+ * was painted over everything standing on it, leaving slivers of the block
+ * (review G1 of the D re-check). The GPU renderers have a depth buffer and need
+ * none of this. How many were put first.
+ */
+export function paintStillFirst(scene: THREE.Object3D, clips: readonly THREE.AnimationClip[]): number {
+    const moved = new Set<THREE.Object3D>();
+    for (const clip of clips) {
+        for (const track of clip.tracks) {
+            const name = THREE.PropertyBinding.parseTrackName(track.name).nodeName;
+            const node = name === undefined ? undefined : THREE.PropertyBinding.findNode(scene, name);
+            if (node) {
+                moved.add(node as THREE.Object3D);
+            }
+        }
+    }
+    const movedBy = (node: THREE.Object3D | null): boolean =>
+        node !== null && (moved.has(node) || movedBy(node.parent));
+    scene.updateMatrixWorld(true);
+    let first = 0;
+    scene.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh || movedBy(mesh)) {
+            return;
+        }
+        const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+        const sides = [size.x, size.y, size.z].sort((a, b) => a - b);
+        if (sides[2] > 0 && sides[0] <= sides[2] * GROUND_THINNESS) {
+            mesh.renderOrder = -1;
+            first += 1;
+        }
+    });
+    return first;
 }
 
 function dispose(object: THREE.Object3D): void {

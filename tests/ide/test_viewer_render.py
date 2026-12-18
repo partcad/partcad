@@ -497,9 +497,37 @@ def test_a_run_played_in_3d_is_framed_on_what_moves_not_on_the_ground(browser):
     summary = {key: value for key, value in answer.items() if key != "picture"}
     print("playRunFramed: %s" % json.dumps(summary))
     assert answer["error"] is None, summary
+    # Read as it plays, which is how the tab shows a run (review G1 of the D re-check: it was paused, and read blank).
+    assert answer["playing"] == "Pause", summary
     # The blocks and the 30 mm one slides over are some 70 mm across: a third of the stage at least, not a dozen pixels.
     assert answer["columns"] >= answer["width"] / 3, summary
     assert answer["columns"] < answer["width"], summary
+
+
+def test_a_run_painted_without_a_gpu_paints_its_ground_under_what_stands_on_it(browser):
+    """Review G1 of the D re-check: the framing case, run with the rest of this file under load, came to a window with
+    neither WebGL nor WebGPU, and the painter drew a ground two metres across over the 20 mm blocks on it - its
+    triangles' middles, cut at the near plane, nearer than theirs - leaving slivers of gold. The stage has the painter
+    paint what stands still and is flat first ('paintStillFirst')."""
+    answer = _evaluate(browser, "paintedRunGround()")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture:
+        import base64
+
+        for name in ("before", "after"):
+            with open(os.path.join(picture, "run-painted-%s.png" % name), "wb") as f:
+                f.write(base64.b64decode(answer[name]["picture"].split(",", 1)[1]))
+    summary = {
+        key: ({k: v for k, v in value.items() if k != "picture"} if isinstance(value, dict) else value)
+        for key, value in answer.items()
+    }
+    print("paintedRunGround: %s" % json.dumps(summary))
+    assert answer["first"] == 1 and answer["groundOrder"] == -1, summary
+    # Both blocks: a quarter of the picture across at least (169 of 560 columns here), where before the ground hid one
+    # (93) - half as wide again, and no shorter.
+    assert answer["after"]["columns"] >= answer["width"] / 4, summary
+    assert answer["after"]["columns"] >= 1.5 * answer["before"]["columns"], summary
+    assert answer["after"]["rows"] >= answer["before"]["rows"], summary
 
 
 def test_an_analysis_draws_its_conditions_and_pins_its_findings_on_the_result(browser):
