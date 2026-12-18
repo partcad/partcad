@@ -394,6 +394,21 @@ def test_a_window_without_webgl_draws_with_webgpu_even_where_it_cannot_present(b
     assert alpha == 255 and red > 150 and green < 40 and blue < 40, "the box is not where it was drawn: %s" % answer
 
 
+def test_a_pane_without_webgl_keeps_its_picture_when_its_size_is_set_to_the_size_it_has(browser):
+    """Review D6: off the screen, the pane's picture is a 2D canvas a frame is read back into, and setting a canvas's
+    size clears it - to the size it had, too. Every resize cleared the picture until the next frame was read back:
+    the Analysis tab's result was blank whenever its size was set again and nothing asked for a frame in time, and
+    the browser suite's analysis case failed after the glass case left the page without WebGL. A size that changes
+    nothing leaves the picture as it is."""
+    answer = _evaluate(browser, "resizedToItsSize()")
+    print("resized to its size: %s" % json.dumps(answer))
+    if not answer["readsBack"]:
+        pytest.skip("this browser presents its WebGPU canvas, or has none: no frame is read back")
+    red, green, blue, alpha = answer["before"]
+    assert alpha == 255 and red > 150, "the box was never drawn: %s" % answer
+    assert answer["after"] == answer["before"], "the picture went with a size that changed nothing: %s" % answer
+
+
 def test_clear_glass_with_nothing_behind_it_is_painted_over_the_pane_s_background(browser):
     """The painter, with nothing behind a clear face: what it lets through is the pane's background.
 

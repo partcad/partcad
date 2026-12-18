@@ -296,6 +296,44 @@ async function withoutWebGL(): Promise<Surface> {
 }
 
 /**
+ * A pane with no WebGL whose size is set again to the size it has - what every
+ * resize that changes nothing does, the Analysis tab's among them - and the
+ * middle of the red box it had drawn, read in the same frame: the picture is
+ * still there. Setting a canvas's size clears it, to the size it had too, and
+ * off the screen a frame is a readback away (review D6).
+ */
+async function resizedToItsSize() {
+    const drawn = await withoutWebGL();
+    document.body.appendChild(drawn.domElement);
+    drawn.setSize(301, 203);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshPhongMaterial({ color: 0xff0000 })));
+    scene.add(new THREE.AmbientLight(0xffffff, 2));
+    const camera = new THREE.PerspectiveCamera(50, 301 / 203, 0.1, 10);
+    camera.position.set(1.5, 1.5, 3);
+    camera.lookAt(0, 0, 0);
+    const probe = document.createElement('canvas');
+    probe.width = 301;
+    probe.height = 203;
+    const context = probe.getContext('2d') as CanvasRenderingContext2D;
+    const centre = () => {
+        context.clearRect(0, 0, 301, 203);
+        context.drawImage(drawn.domElement as HTMLCanvasElement, 0, 0, 301, 203);
+        return Array.from(context.getImageData(150, 101, 1, 1).data);
+    };
+    let before = [0, 0, 0, 0];
+    for (let attempt = 0; attempt < 50 && before[3] === 0; attempt++) {
+        drawn.render(scene, camera);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        before = centre();
+    }
+    drawn.setSize(301, 203);
+    const after = centre();
+    drawn.dispose();
+    return { backend: drawn.backend, readsBack: drawn.readsBack === true, before, after };
+}
+
+/**
  * What a pane gets to draw with in a window with no WebGL, and the middle of a
  * red box it drew at an odd width: WebGPU where the window gives an adapter -
  * off the screen and copied onto a 2D canvas where it cannot present, which
@@ -846,6 +884,7 @@ async function analysisRedrawn(): Promise<Record<string, unknown>> {
 (window as unknown as { playRun: typeof playRun }).playRun = playRun;
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;
+(window as unknown as { resizedToItsSize: typeof resizedToItsSize }).resizedToItsSize = resizedToItsSize;
 (window as unknown as { glass: typeof glass }).glass = glass;
 (window as unknown as { glassOnTheSurface: typeof glassOnTheSurface }).glassOnTheSurface = glassOnTheSurface;
 (window as unknown as { pageRgb: typeof pageRgb }).pageRgb = pageRgb;

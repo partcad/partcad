@@ -548,8 +548,17 @@ async function offscreenSurface(
             domElement: canvas,
             setSize: (width, height) => {
                 const ratio = window.devicePixelRatio;
-                canvas.width = Math.max(1, Math.round(width * ratio));
-                canvas.height = Math.max(1, Math.round(height * ratio));
+                const wide = Math.max(1, Math.round(width * ratio));
+                const high = Math.max(1, Math.round(height * ratio));
+                // Only where it changed: setting a canvas's size clears it even
+                // to the size it had, and a frame here is a readback away - the
+                // picture went blank on every resize that changed nothing, until
+                // the next frame was read back, and for good where nothing asked
+                // for one (review D6).
+                if (canvas.width !== wide || canvas.height !== high) {
+                    canvas.width = wide;
+                    canvas.height = high;
+                }
                 renderer.setSize(width, height, false);
             },
             render,
