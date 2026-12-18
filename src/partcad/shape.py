@@ -374,6 +374,13 @@ DRAWN_RANGE_KEY = "__drawn_range__"
 # the Analysis tabs' legend is said from the cache without reading the result
 # again. Not in the run's key.
 DRAWN_SCALE_KEY = "__drawn_scale__"
+# What drew it: '//builtin/render''s sources as a key ('cae.drawing_key'). A
+# model and its scale drawn by other code than this PartCAD's are drawn again
+# from the result, never solved again for it: a drawing process that changed
+# what it says beside a model - the place of a limit's peak, which one level of
+# nesting too few left out (review D1) - would otherwise be heard saying the old
+# thing for as long as the solve stays cached. Not in the run's key.
+DRAWN_BY_KEY = "__drawn_by__"
 
 
 def _drawn_range(allowable) -> str:
@@ -5282,7 +5289,11 @@ class Shape(ShapeConfiguration):
                     # A model PartCAD drew from the result over another range
                     # than this ask's is drawn again (review N10).
                     drawn_over = result.get(DRAWN_RANGE_KEY) if isinstance(result, dict) else None
-                    other_range = drawn_over is not None and drawn_over != _drawn_range(allowable)
+                    # ... or by other code than draws it now (review D1).
+                    drawing = pc_cae.drawing_key(ctx)
+                    other_range = drawn_over is not None and (
+                        drawn_over != _drawn_range(allowable) or result.get(DRAWN_BY_KEY) != drawing
+                    )
                     redraw = (
                         draw_model
                         and result is not None
@@ -5364,6 +5375,7 @@ class Shape(ShapeConfiguration):
                             result.pop(RESULT_NOTES_KEY, None)
                             result.pop(DRAWN_RANGE_KEY, None)
                             result.pop(DRAWN_SCALE_KEY, None)
+                            result.pop(DRAWN_BY_KEY, None)
                             if redraw and os.path.exists(final_filepath):
                                 os.remove(final_filepath)
                             own = os.path.exists(final_filepath)
@@ -5392,6 +5404,7 @@ class Shape(ShapeConfiguration):
                             # with the answer, so that an ask over another one
                             # draws it again rather than reading this one.
                             result[DRAWN_RANGE_KEY] = _drawn_range(allowable)
+                            result[DRAWN_BY_KEY] = drawing
                             if drawn:
                                 result[DRAWN_SCALE_KEY] = drawn
                         if redraw and os.path.exists(final_filepath):

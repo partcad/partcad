@@ -196,6 +196,53 @@ def test_an_analysis_says_beside_its_model_what_a_picture_s_legend_says_and_what
     )
 
 
+# Where the record of CalculiX's overload says its peak is (review D1): on the cube, in millimetres.
+PEAK_AT = [9.5, 0.25, 5.0]
+
+
+def _peaked(kept, **_said):
+    """An overload whose record says where its peak is, as the branch's CalculiX writes it."""
+    result = cube_result(kept, threshold=166.667, peak=290.7)
+    result.limits[0]["name"] = "yield strength over a safety factor of 1.5"
+    result.limits[0]["at"] = list(PEAK_AT)
+    return result
+
+
+def test_the_answer_of_an_overloaded_run_says_where_its_peak_is_as_its_record_does(valued, monkeypatch):
+    """Review D1: the record had the place of the limit's peak, and the answer 'at: null' - the scale was cut off one
+    level above it - so the Analysis tab had nowhere to pin the peak. From the run, from the cache, and in a glb
+    render's answer; and a model drawn by other drawing code than this PartCAD's is drawn again, not solved again."""
+    session, fake, _renders = valued
+    fake.result = _peaked
+    (entry,) = _analyze(session)["analyses"]
+    (limit,) = entry["scale"]["limits"]
+    assert limit["held"] is False and limit["at"] == PEAK_AT
+    os.remove(os.path.join(os.getcwd(), "bracket.fea.loaded.glb"))
+    (again,) = _analyze(session)["analyses"]
+    assert fake.runs == 1 and again["scale"]["limits"][0]["at"] == PEAK_AT
+    (export,) = _render(session, format="glb", scenario="loaded", field="von_mises")["exports"]
+    assert export["scale"]["limits"][0]["at"] == PEAK_AT
+    # A cached model and what is said beside it are drawn again where what draws them changed - a PartCAD whose
+    # drawing process said 'at: null' left that in the cache - and the solver is not run for it.
+    drawn = []
+    original = pc_cae.prepare_result_async
+
+    async def prepare(*args, **kwargs):
+        if args[2] != "client":  # The model each inline answer is sent, cut or whole, is no drawing of the result.
+            drawn.append(args[2])
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(pc_cae, "prepare_result_async", prepare)
+    _analyze(session)
+    assert drawn == [] and fake.runs == 1
+    monkeypatch.setattr(pc_cae, "drawing_key", lambda ctx: "py:another drawing process")
+    (redrawn,) = _analyze(session)["analyses"]
+    assert drawn == ["default"] and fake.runs == 1
+    assert redrawn["scale"]["limits"][0]["at"] == PEAK_AT
+    _analyze(session)
+    assert drawn == ["default"] and fake.runs == 1
+
+
 def test_a_mode_is_offered_by_its_number_and_said_with_its_frequency(valued):
     session, fake, _renders = valued
     fake.result_options = {"modes": True}

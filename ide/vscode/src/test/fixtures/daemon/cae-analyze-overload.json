@@ -1,0 +1,203 @@
+{
+  "object": "//:cantilever",
+  "analysis": "fea",
+  "scenario": "overload",
+  "desc": "Clamped at the root and pulled down by 500 N at the tip",
+  "implementation": "//calculix_local:fea",
+  "findings": [
+    {
+      "severity": "error",
+      "message": "The part yields under this load: peak stress 291 MPa against a yield strength of 250 MPa.",
+      "where": "peak von Mises stress",
+      "limit": "yield_strength",
+      "kind": "yield",
+      "quantity": "von Mises stress",
+      "peak": 290708730.7813807,
+      "threshold": 250000000.0,
+      "unit": "Pa"
+    }
+  ],
+  "boundary": [
+    {
+      "port": "root",
+      "interface": "//:beam-root",
+      "interface_label": "beam-root",
+      "instance": "",
+      "owner": "",
+      "location": [
+        [
+          -50.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ],
+        0.0
+      ],
+      "fix": true,
+      "load": 0.0
+    },
+    {
+      "port": "tip",
+      "interface": "//:beam-tip",
+      "interface_label": "beam-tip",
+      "instance": "",
+      "owner": "",
+      "location": [
+        [
+          50.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ],
+        0.0
+      ],
+      "load": 500.0,
+      "fix": false
+    }
+  ],
+  "scale": {
+    "field": "von_mises",
+    "quantity": "von Mises stress",
+    "unit": "MPa",
+    "range": "auto",
+    "limit": {
+      "threshold": 166.66666666666666,
+      "peak": 290.7087307813807,
+      "held": false,
+      "name": "yield strength over a safety factor of 1.5",
+      "unit": "MPa",
+      "bound": "upper"
+    },
+    "low": 0.0,
+    "high": 290.708740234375,
+    "shown": [
+      0.0,
+      290.708740234375
+    ],
+    "limits": [
+      {
+        "field": "von_mises",
+        "quantity": "von Mises stress",
+        "unit": "MPa",
+        "threshold": 166.66666666666666,
+        "peak": 290.7087307813807,
+        "bound": "upper",
+        "held": false,
+        "name": "yield strength over a safety factor of 1.5",
+        "at": [
+          -41.161643238254044,
+          0.004390003417933386,
+          5.0
+        ]
+      },
+      {
+        "field": "displacement",
+        "quantity": "displacement",
+        "unit": "mm",
+        "threshold": 1.0,
+        "peak": 0.8349648718685235,
+        "bound": "upper",
+        "held": true,
+        "name": "displacement allowed"
+      }
+    ],
+    "unread_limits": []
+  },
+  "bar": {
+    "ends": [
+      "0 MPa",
+      "291 MPa"
+    ],
+    "mark": 0.5733115094245077,
+    "rows": [
+      {
+        "text": "Colour: von Mises stress (MPa)",
+        "role": "line"
+      },
+      {
+        "text": "Marked on the bar: its yield strength over a safety factor of 1.5, 167 MPa",
+        "role": "note"
+      }
+    ]
+  },
+  "choices": {
+    "fields": [
+      {
+        "field": "von_mises",
+        "quantity": "von Mises stress",
+        "unit": "MPa",
+        "kind": "scalar",
+        "steps": [
+          {
+            "number": 0,
+            "said": null
+          }
+        ],
+        "more": 0
+      },
+      {
+        "field": "displacement",
+        "quantity": "displacement (magnitude)",
+        "unit": "mm",
+        "kind": "vector",
+        "steps": [
+          {
+            "number": 0,
+            "said": null
+          }
+        ],
+        "more": 0
+      },
+      {
+        "field": "stress",
+        "quantity": "stress (von Mises equivalent)",
+        "unit": "MPa",
+        "kind": "tensor",
+        "steps": [
+          {
+            "number": 0,
+            "said": null
+          }
+        ],
+        "more": 0
+      }
+    ],
+    "deformable": true
+  },
+  "legend": [
+    {
+      "text": "//:cantilever - FEA 'overload'",
+      "role": "title"
+    },
+    {
+      "text": "Clamped at the root and pulled down by 500 N at the tip",
+      "role": "subtitle"
+    },
+    {
+      "text": "Analysed by CalculiX (//calculix_local:fea)",
+      "role": "subtitle"
+    },
+    {
+      "text": "Failed: 1 error",
+      "role": "failed"
+    },
+    {
+      "text": "Material failed: the part's material - von Mises stress peaks at 291 MPa, past its yield strength over a safety factor of 1.5 of 167 MPa",
+      "role": "failed"
+    }
+  ],
+  "notes": [
+    "Peak von Mises stress 291 MPa (174% of the allowable 167 MPa), peak displacement 0.835 mm, over 2373 elements"
+  ],
+  "ok": false,
+  "error": null,
+  "validation": null
+}

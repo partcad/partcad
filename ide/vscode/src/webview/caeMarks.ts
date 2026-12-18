@@ -237,16 +237,49 @@ function samePlace(a: Point, b: Point): boolean {
     return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= SAME_PLACE;
 }
 
+/** What a quantity is called, as two spellings of it are compared: 'von Mises stress' and 'Von Mises Stress' are one. */
+function quantityOf(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim() !== '' ? value.trim().toLowerCase() : undefined;
+}
+
+/**
+ * Where the result's limit on 'quantity' says its peak is: the first such
+ * limit that says one, or undefined.
+ */
+function peakOf(quantity: string | undefined, limits: unknown): Point | undefined {
+    if (quantity === undefined || !Array.isArray(limits)) {
+        return undefined;
+    }
+    for (const each of limits) {
+        if (typeof each === 'object' && each !== null) {
+            const limit = each as Record<string, unknown>;
+            const at = point(limit.at);
+            if (at !== undefined && quantityOf(limit.quantity) === quantity) {
+                return at;
+            }
+        }
+    }
+    return undefined;
+}
+
 /**
  * The pins of the findings that say where they are ('at'), numbered in the
  * order the findings are listed - the number the list puts beside each - and
  * of the result's limits that say where their peak is, where no finding is
  * pinned there already.
+ *
+ * A finding about a peak that says no place of its own - it says its 'peak'
+ * and the 'quantity' it is of, as every solver package's verdict on a stress,
+ * a displacement or a temperature does ('cae_support.verdict') - is pinned
+ * where the result's limit on that quantity says the peak is: there is one
+ * peak of a quantity, and the record says where (review D1). Never from the
+ * words of its 'where'.
  */
 export function findingMarks(findings: CaeFinding[], limits?: unknown): Mark[] {
     const marks: Mark[] = [];
     findings.forEach((finding, index) => {
-        const at = point(finding.at);
+        const at =
+            point(finding.at) ?? (finite(finding.peak) ? peakOf(quantityOf(finding.quantity), limits) : undefined);
         if (at === undefined || marks.length >= MAX_MARKS) {
             return;
         }

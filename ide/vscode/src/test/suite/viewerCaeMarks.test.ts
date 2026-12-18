@@ -13,8 +13,17 @@
 /* eslint-disable @typescript-eslint/naming-convention -- the daemon's records, as it spells them */
 
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 
 import { conditionMarks, figures, findingMarks, MAX_MARKS, resolveInward } from '../../webview/caeMarks';
+import { CaeFinding } from '../../webview/messages';
+
+/** An answer the daemon gave, as it gave it ('src/test/fixtures/daemon/README.md' says how each was recorded). */
+function recorded(name: string): Record<string, unknown> {
+    const file = path.join(__dirname, '..', '..', '..', 'src', 'test', 'fixtures', 'daemon', name);
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+}
 
 /** The two records 'cae.analyze' answers for the cantilever of feature_cae's 'tip-load'. */
 const CANTILEVER = [
@@ -179,6 +188,37 @@ suite('Digital Thread Analysis marks', () => {
                 ['finding', 'The part yields'],
                 ['peak', 'displacement: peak 1.25 mm'],
             ],
+        );
+    });
+
+    test("an overloaded run's finding is pinned where its record says the peak is (review D1)", () => {
+        // CalculiX's answer to the cantilever pulled by 500 N: the yield finding says its peak and its quantity
+        // and no place, and the limit on that quantity says where its peak is - which the answer used to drop.
+        const answer = recorded('cae-analyze-overload.json');
+        const scale = answer.scale as { limits: { at?: unknown }[] };
+        assert.deepStrictEqual(scale.limits[0].at, [-41.161643238254044, 0.004390003417933386, 5.0]);
+        const marks = findingMarks(answer.findings as CaeFinding[], scale.limits);
+        assert.deepStrictEqual(
+            marks.map((mark) => [mark.kind, mark.number, mark.at, mark.severity]),
+            [['finding', 1, [-41.161643238254044, 0.004390003417933386, 5.0], 'error']],
+        );
+        // Not pinned twice: the limit's own peak pin is where the finding is pinned already.
+        assert.strictEqual(marks.filter((mark) => mark.kind === 'peak').length, 0);
+    });
+
+    test('a finding is pinned at a peak of its own quantity only, and only where it says it is about a peak', () => {
+        const limits = [{ field: 'von_mises', quantity: 'von Mises stress', peak: 291, at: [1, 2, 3] }];
+        const marks = findingMarks(
+            [
+                { message: 'Moves too far', severity: 'warning', quantity: 'displacement', peak: 2 },
+                { message: 'Coarse mesh', severity: 'info', quantity: 'von Mises stress' },
+                { message: 'Yields', severity: 'error', quantity: 'Von Mises Stress', peak: 2.9e8 },
+            ],
+            limits,
+        );
+        assert.deepStrictEqual(
+            marks.map((mark) => [mark.kind, mark.number, mark.at]),
+            [['finding', 3, [1, 2, 3]]],
         );
     });
 

@@ -250,8 +250,17 @@ def _choices(choices):
     return {"fields": fields, "deformable": bool(choices.get("deformable"))}
 
 
+# scale -> 'limits' -> a limit -> its 'at': the deepest a scale says anything.
+SCALE_DEPTH = 4
+
+
 def _scale(scale):
-    """The scale as the daemon is handed it: numbers that are numbers, and sentences that are short."""
+    """The scale as the daemon is handed it: numbers that are numbers, and sentences that are short.
+
+    As deep as a scale goes and no deeper: the scale, its 'limits', a limit,
+    and where that limit's peak is ('at', three numbers) - which is what the
+    Digital Thread pins a peak at, and was cut off one level short of it.
+    """
 
     def plain(value, depth=0):
         if isinstance(value, bool) or value is None:
@@ -260,9 +269,9 @@ def _scale(scale):
             return value if math.isfinite(value) else None
         if isinstance(value, str):
             return _short(value)
-        if isinstance(value, (list, tuple)) and depth < 3:
+        if isinstance(value, (list, tuple)) and depth < SCALE_DEPTH:
             return [plain(v, depth + 1) for v in list(value)[: cae_result.MAX_LIMITS + 1]]
-        if isinstance(value, dict) and depth < 3:
+        if isinstance(value, dict) and depth < SCALE_DEPTH:
             return {str(k): plain(v, depth + 1) for k, v in list(value.items())[:32]}
         return None
 

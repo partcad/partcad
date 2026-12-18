@@ -2022,6 +2022,23 @@ def held_prepared(answer) -> dict:
     return held
 
 
+def drawing_key(ctx) -> Optional[str]:
+    """What draws a model PartCAD colours from a result, and what it says beside it: '//builtin/render's sources.
+
+    As a key ('source_key.package_key'), or None where it cannot be worked out
+    - which is then the key, and a model drawn under it is drawn again only
+    when it can be. A stat of each file, and a read only of what moved.
+    """
+    from . import logging as pc_logging
+    from . import record_render, source_key
+
+    try:
+        return source_key.package_key(record_render.builtin(ctx))
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("What draws a result could not be keyed: %s" % e)
+        return None
+
+
 async def prepare_result_async(ctx, shape, operation: str, result_path: str, path: str, **asked) -> dict:
     """Have a drawing process read the result at 'result_path' and do 'operation' with it: what it answered.
 
