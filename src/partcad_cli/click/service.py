@@ -90,6 +90,10 @@ def run(
     waits for after a first Ctrl-C (``partcad_client.client.Client.call``).
     """
     conn = _client.connect()
+    # What this command logs at is its own choice, whoever started the daemon (review G4).
+    tell_level = getattr(conn, "tell_level", None)
+    if tell_level is not None:
+        tell_level()
 
     def observe(event_method, event_params):
         _on_event(event_method, event_params)

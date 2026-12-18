@@ -881,3 +881,44 @@ def test_a_file_found_short_as_it_is_sent_drops_the_connection_and_says_why(tmp_
         writer.close(TIMEOUT)
         ours.close()
         theirs.close()
+
+
+def test_each_connection_s_requests_are_logged_at_what_its_client_said(socket_dir):
+    """Review G4 of the D re-check: what a client is told is that client's choice, whoever started the daemon.
+
+    'log.mode' with 'level' alone - what 'pc' sends as it connects - sets this
+    connection's level and nothing of how it is drawn; a connection that said
+    none is served at the daemon's own. Never above ERROR (an error counts).
+    """
+    import logging
+
+    logger = logging.getLogger("partcad")
+    before = logger.level
+    logger.setLevel(logging.ERROR)
+    seen = {}
+
+    def level(session, params):
+        seen[params["who"]] = logging.getLogger("partcad").level
+        return "ok"
+
+    server, path, _ = _serve(socket_dir, {"level": level})
+    try:
+        verbose, v = _connect(path)
+        write_message(verbose, {"jsonrpc": "2.0", "id": 1, "method": "log.mode", "params": {"level": logging.DEBUG}})
+        answer = read_message(verbose)
+        assert answer["id"] == 1 and "error" not in answer, answer
+        quiet, q = _connect(path)
+        write_message(quiet, {"jsonrpc": "2.0", "method": "log.mode", "params": {"level": logging.CRITICAL + 1}})
+        plain, p = _connect(path)
+        for stream, who in ((verbose, "verbose"), (quiet, "quiet"), (plain, "plain")):
+            write_message(stream, {"jsonrpc": "2.0", "id": 2, "method": "level", "params": {"who": who}})
+            # Only the answer: saying a level drew nothing on the connection.
+            assert read_message(stream) == {"jsonrpc": "2.0", "id": 2, "result": "ok"}
+        assert seen == {"verbose": logging.DEBUG, "quiet": logging.ERROR, "plain": logging.ERROR}
+        # Each request leaves the daemon's own level behind it.
+        assert logger.level == logging.ERROR
+        for c in (v, q, p):
+            c.close()
+    finally:
+        server.stop()
+        logger.setLevel(before)

@@ -48,8 +48,11 @@ from . import config_restart
 from .core.cancellation import CANCEL_METHOD
 from .rpc.dispatcher import Dispatcher
 from .rpc.methods import build_registry
-from .transport.dispatch import Dispatch, Job, Requests
+from .transport.dispatch import Dispatch, Job, Requests, client_level
 from .transport.writer import MAX_BACKLOG, WRITE_TIMEOUT, backlog_behind, frame_size, joinable
+
+# What a client says it logs at, alone, is all this server reads of 'log.mode'.
+LOG_MODE_METHOD = "log.mode"
 
 # How long a closing connection waits for what it still has to send, and how
 # long `daemon.stop` waits for its answer to leave before the daemon does.
@@ -330,6 +333,9 @@ def _connection_handler(
         # This client's requests that are queued or running, as the socket
         # server keeps them: what '$/cancelRequest' looks in.
         requests = Requests()
+        # What this client logs at, said with a 'log.mode' of 'level' alone, as
+        # the socket server reads it (review G4 of the D re-check).
+        level = [None]
 
         def dropped(why):
             print("PartCAD daemon: dropped a connection: %s" % why, file=sys.stderr, flush=True)
@@ -407,7 +413,19 @@ def _connection_handler(
                         out.put(encoded({"jsonrpc": "2.0", "id": request["id"], "result": None}))
                     continue
 
-                job = Job(request, notify, respond, finish)
+                params = request.get("params") if isinstance(request, dict) else None
+                if (
+                    isinstance(request, dict)
+                    and request.get("method") == LOG_MODE_METHOD
+                    and isinstance(params, dict)
+                    and set(params) == {"level"}
+                ):
+                    level[0] = client_level(params["level"])
+                    if "id" in request:
+                        out.put(encoded({"jsonrpc": "2.0", "id": request["id"], "result": {"level": level[0]}}))
+                    continue
+
+                job = Job(request, notify, respond, finish, level=level[0])
                 requests.track(job)
                 connections.begin(token)
                 dispatch.submit(job, requests)

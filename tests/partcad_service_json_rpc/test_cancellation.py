@@ -369,6 +369,55 @@ def test_a_client_that_cannot_be_reached_abandons_what_it_asked_for(gate):
         dispatch.stop()
 
 
+def test_a_client_s_level_is_held_between_debug_and_error_and_nothing_else_is_one():
+    """Review G4: a quiet client is still told of an error, which is what makes it exit non-zero."""
+    import logging
+
+    from partcad_service_json_rpc.transport.dispatch import client_level
+
+    assert client_level(logging.DEBUG) == logging.DEBUG
+    assert client_level(logging.INFO) == logging.INFO
+    assert client_level(logging.CRITICAL + 1) == logging.ERROR
+    assert client_level(1) == logging.DEBUG
+    for not_one in (None, True, "debug", 10.0, [10]):
+        assert client_level(not_one) is None
+
+
+def test_a_request_is_served_at_its_client_s_level_and_leaves_the_daemon_s_behind():
+    """Review G4: one request at a time, each at its client's level; one that set a level itself keeps it."""
+    import logging
+
+    logger = logging.getLogger("partcad")
+    before = logger.level
+    seen = []
+
+    def level(session, params):
+        seen.append(logging.getLogger("partcad").level)
+        if params.get("set") is not None:
+            # As loading PartCAD sets the daemon's own level, the first time.
+            logging.getLogger("partcad").setLevel(params["set"])
+        return "ok"
+
+    dispatch = Dispatch(Dispatcher({"level": level}), Session())
+    requests = Requests()
+    try:
+        logger.setLevel(logging.INFO)
+        for asked, said in (
+            (request(1, "level"), logging.DEBUG),
+            (request(2, "level"), None),
+            (request(3, "level", set=logging.WARNING), logging.DEBUG),
+        ):
+            job = Job(asked, None, lambda response: None, requests.untrack, level=said)
+            requests.track(job)
+            dispatch.submit(job, requests)
+            assert requests.wait_idle(TIMEOUT)
+            seen.append(logger.level)
+        assert seen == [logging.DEBUG, logging.INFO, logging.INFO, logging.INFO, logging.DEBUG, logging.WARNING]
+    finally:
+        dispatch.stop()
+        logger.setLevel(before)
+
+
 def test_stopping_answers_what_is_still_queued_and_ends_the_thread(gate):
     entered, release, wait = gate
     dispatch = Dispatch(Dispatcher({"wait": wait, "quick": lambda s, p: "ran"}), Session(), name="pc-test-dispatch")

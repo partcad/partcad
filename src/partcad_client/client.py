@@ -691,6 +691,21 @@ class DaemonClient:
             if watchdog is not None:
                 watchdog.join(timeout=_STALL_POLL_SECONDS * 2)
 
+    def tell_level(self, level: Optional[int] = None) -> None:
+        """Tell the service what this client logs at, for it to log this client's requests at: 'log.mode' with 'level'.
+
+        Review G4 of the D re-check: a daemon logged at the level of whichever
+        client started it, so one started by 'pc --quiet' left every later 'pc'
+        of the workspace with nothing to show. Sent as a notification, which a
+        service from before it reads as nothing to draw - as it is.
+        """
+        if level is None:
+            level = logging.getLogger("partcad").getEffectiveLevel()
+        try:
+            write_message(self._write, {"jsonrpc": "2.0", "method": "log.mode", "params": {"level": int(level)}})
+        except (OSError, ValueError, TimeoutError):
+            pass
+
     def _close(self, request_id, signals: "_Signals", said: str, answer) -> None:
         """After a first Ctrl-C: say what is being closed, and wait for it - until the answer, or a second Ctrl-C.
 

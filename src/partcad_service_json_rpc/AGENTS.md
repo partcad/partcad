@@ -179,7 +179,13 @@ processes, already follows every request.
   `text` sends the drawing as text rather than base64, and `events` (`core.events.EVENTS`) forwards beside the
   drawing what a client shows on its own -- the process and action markers and every record of WARNING or worse
   (`forwarded_beside_drawing`) -- which the editor's activity model reads for the banners of the Digital Thread and
-  its notifications. The rest of the records are in the drawing and are not sent twice.
+  its notifications. The rest of the records are in the drawing and are not sent twice. Its `level` - a Python
+  logging level, which `pc` sends alone as it connects (`DaemonClient.tell_level`), leaving how the connection is
+  drawn as it is - is what the connection's requests are logged at, held between DEBUG and ERROR
+  (`dispatch.client_level`: an error is what makes a quiet command exit non-zero), and the daemon's own level comes
+  back after each. A daemon used to log at the level of whichever client started it, so one started by
+  `pc --quiet` left every later `pc` of the workspace with nothing on either stream (review G4 of the D re-check);
+  each client still filters what it is sent by its own level. The Windows pipe server reads `level` alone.
 - `daemon.py` — workspace root discovery, hashing, socket path, liveness (`rpc.discover` probe), stale recovery,
   double-fork/detach, `daemon.stop`. `win_pipe.py` — the Windows named-pipe counterpart.
 

@@ -53,7 +53,7 @@ from ..core.events import (
     terminal_params,
 )
 from ..rpc.dispatcher import INVALID_PARAMS, Dispatcher, Handler
-from .dispatch import Dispatch, Job, Requests
+from .dispatch import Dispatch, Job, Requests, client_level
 from .writer import MAX_BACKLOG, WRITE_TIMEOUT, SocketWriter
 
 # How long a closing connection waits for what it still has to send, and how
@@ -228,6 +228,9 @@ class SocketServer:
         # Whether it wants the progress markers and the warnings beside the
         # drawing (see `events.EVENTS`); said with `log.mode` too.
         beside = [False]
+        # What this client logs at, said with `log.mode` ('level'); None leaves
+        # the daemon's own (review G4 of the D re-check).
+        level = [None]
 
         def send(event, payload):
             try:
@@ -315,6 +318,23 @@ class SocketServer:
                                     },
                                 )
                         continue
+                    if "level" in (params or {}):
+                        # What this client logs at, for its requests to be
+                        # logged at (see 'dispatch.client_level'): said alone by
+                        # 'pc', which leaves how this connection is drawn as it is.
+                        level[0] = client_level(params["level"])
+                        if set(params) == {"level"}:
+                            if "id" in request:
+                                with write_lock:
+                                    write_message(
+                                        wfile,
+                                        {
+                                            "jsonrpc": "2.0",
+                                            "id": request["id"],
+                                            "result": log_mode_result(renderer[0] is not None, as_text[0], beside[0]),
+                                        },
+                                    )
+                            continue
                     wants_ansi = bool((params or {}).get("ansi"))
                     as_text[0] = bool((params or {}).get(TERMINAL_TEXT))
                     beside[0] = bool((params or {}).get(EVENTS))
@@ -359,7 +379,7 @@ class SocketServer:
                             write({"jsonrpc": "2.0", "id": request["id"], "result": None})
                     continue
 
-                self._submit(request, requests, sink, write, write_lock, token)
+                self._submit(request, requests, sink, write, write_lock, token, level[0])
         except OSError:
             pass
         finally:
@@ -394,8 +414,8 @@ class SocketServer:
                 except OSError:
                     pass
 
-    def _submit(self, request, requests: Requests, sink, write, write_lock, token) -> None:
-        """Queue a request for dispatch, as this connection's next."""
+    def _submit(self, request, requests: Requests, sink, write, write_lock, token, level=None) -> None:
+        """Queue a request for dispatch, as this connection's next - logged at 'level', what its client said."""
 
         def respond(response):
             with write_lock:
@@ -405,7 +425,7 @@ class SocketServer:
             requests.untrack(job)
             self._connections.end(token)
 
-        job = Job(request, sink, respond, finish)
+        job = Job(request, sink, respond, finish, level=level)
         requests.track(job)
         # Busy from here until the answer is written: a restart waits for it,
         # and tells this connection to reconnect only after.

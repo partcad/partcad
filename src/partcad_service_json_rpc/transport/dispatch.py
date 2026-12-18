@@ -53,6 +53,21 @@ def request_id_of(request):
     return False, None
 
 
+def client_level(level) -> Optional[int]:
+    """The level a request of a client that said it logs at 'level' is logged at, or None where it said none.
+
+    Review G4 of the D re-check: the daemon logged at the level of whichever
+    client started it, so one started by 'pc --quiet' left every later 'pc' in
+    the workspace with nothing to show. Each client filters what it is sent by
+    its own level, so the daemon need log no lower than the client asks - and
+    never above ERROR: an error is what makes a quiet command exit non-zero, and
+    the daemon's own log keeps it.
+    """
+    if isinstance(level, bool) or not isinstance(level, int):
+        return None
+    return max(logging.DEBUG, min(level, logging.ERROR))
+
+
 class Job:
     """One request, from the moment it is read until it is answered.
 
@@ -63,10 +78,13 @@ class Job:
     it -- after the answer, or once it is known there will be none.
     """
 
-    __slots__ = ("request", "token", "sink", "lane", "_respond", "_on_finish", "_finished", "_lock")
+    __slots__ = ("request", "token", "sink", "lane", "level", "_respond", "_on_finish", "_finished", "_lock")
 
-    def __init__(self, request, sink, respond: Callable[[dict], None], on_finish: Callable[["Job"], None]):
+    def __init__(self, request, sink, respond: Callable[[dict], None], on_finish: Callable[["Job"], None], level=None):
         self.request = request
+        # What its client said it logs at ('client_level'): PartCAD logs this
+        # request at that, and None leaves the daemon's own level (review G4).
+        self.level = client_level(level)
         self.token = CancelToken()
         # Which of its client's requests a newer one makes stale (see 'core.lanes').
         self.lane = lane_of(request)
@@ -269,6 +287,11 @@ class Dispatch:
         session = self._session
         if job.sink is not None:
             session.emitter.set_sink(job.sink)
+        logger = logging.getLogger("partcad")
+        before = logger.level
+        if job.level is not None:
+            # As its client logs (see 'client_level'): one request at a time.
+            logger.setLevel(job.level)
         response = None
         try:
             response = self._dispatcher.dispatch(job.request, session, job.token)
@@ -289,6 +312,10 @@ class Dispatch:
         finally:
             if job.sink is not None:
                 session.emitter.set_sink(None)
+            # Back to the daemon's own, unless the request set one of its own -
+            # loading PartCAD sets the level the daemon was started with.
+            if job.level is not None and logger.level == job.level:
+                logger.setLevel(before)
         try:
             self._answer(job, response)
         finally:
