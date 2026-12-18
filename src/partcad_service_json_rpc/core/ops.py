@@ -29,6 +29,7 @@ from .operations import (
     _invalidate_context,
     _package_of_request,
     _qualified,
+    _request,
     _resolve_object,
     _said_kind,
 )
@@ -594,7 +595,10 @@ def deps_update(session, params):
         raise JsonRpcError(USAGE_ERROR, "'recursive' is true or false")
     package = None
     if not params.get("all"):
-        project, _kind, _name = _subject(ctx, pc, params, "ops.deps.update")
+        # '-P //lib...' is '-P //lib -r', as for every operation that takes a
+        # package: '_request' reads both spellings into one answer.
+        selected, _object, recursive = _request(params)
+        project, _kind, _name = _subject(ctx, pc, {**params, "package": selected}, "ops.deps.update")
         _writable(project)
         from partcad.actions.package.update import workspace_packages
 
