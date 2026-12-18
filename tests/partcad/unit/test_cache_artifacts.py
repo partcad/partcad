@@ -1015,8 +1015,9 @@ def test_a_scene_looked_at_from_elsewhere_is_another_run(simulated, monkeypatch)
 
     asked = simulation.snapshot_request
 
-    def from_the_front(ctx, scene, viewport=None):
-        return dict(asked(ctx, scene, viewport), viewport_origin=[0.0, -100.0, 0.0])
+    def from_the_front(ctx, scene, viewport=None, **asked_with):
+        # What else it is asked with - the simulation's own viewpoint, review E2 - goes on as it came.
+        return dict(asked(ctx, scene, viewport, **asked_with), viewport_origin=[0.0, -100.0, 0.0])
 
     monkeypatch.setattr(simulation, "snapshot_request", from_the_front)
     _run(simulation.run_async(ctx, part, "part", entry))

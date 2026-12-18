@@ -1486,7 +1486,9 @@ Object commands
   -- which is said, with the size and the setting. The limit is on what is stored: a record, or a picture, a model
   or a video drawn from it, whose files are larger is packed to see whether it fits (an 85 MB model of half a
   million points packs to 29.5 MB), into a file and never into memory; one whose files are more than eight times
-  ``cacheFilesMaxEntrySize`` is known from their sizes not to fit, and is neither packed nor cached.
+  ``cacheFilesMaxEntrySize`` is known from their sizes not to fit, and is neither packed nor cached. A cache
+  directory nothing can be stored in -- full, or read-only -- is said once in each command, with why: what is asked
+  for is still made, and made again every time until there is room.
 
   .. _cae-render:
 

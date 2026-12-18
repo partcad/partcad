@@ -17,6 +17,7 @@ import re
 import stat
 import time
 import uuid
+import weakref
 from pathlib import Path
 
 import aiofiles
@@ -42,6 +43,36 @@ _PARTIAL = re.compile(r"\.[0-9a-f]{32}\.tmp\Z")
 # How long a partial entry may go unwritten before it is a dead process's: a
 # writer writes it a piece at a time, and a piece is a megabyte at most.
 PARTIAL_SECONDS = 3600.0
+
+
+# Which cache directories a write failed in has been said of: once in each
+# request a daemon serves, and once in a process serving none (review G6).
+_TOLD_UNSTORED = set()
+_TOLD_UNSTORED_BY_REQUEST = weakref.WeakKeyDictionary()
+
+
+def say_unstored(directory, error: Exception) -> None:
+    """Say, once in the request being served, that nothing could be stored in the cache at 'directory', and why.
+
+    Review G6 of the D re-check: with the cache directory full, every ask
+    solved again in silence - three asks, three runs, exit 0, no word. A
+    warning, since what is asked is made all the same, and only the time it
+    took says anything is amiss.
+    """
+    from partcad_utils import interruption
+
+    scope = interruption.current()
+    told = _TOLD_UNSTORED if scope is None else _TOLD_UNSTORED_BY_REQUEST.setdefault(scope, set())
+    key = str(directory)
+    if key in told:
+        return
+    told.add(key)
+    reason = getattr(error, "strerror", None) or str(error) or error.__class__.__name__
+    pc_logging.warning(
+        "Nothing could be stored in the cache at %s: %s. What is asked for is made again every time until it can "
+        "be: make room there ('pc system prune' removes what PartCAD can), or turn this cache off "
+        "('cacheFiles: false', PC_CACHE_FILES=false)" % (directory, reason)
+    )
 
 
 def sweep_partial(cache_root, older_than: float = PARTIAL_SECONDS, now=None) -> tuple:
@@ -172,8 +203,14 @@ class FilesCacheBackend(CacheBackend):
             await asyncio.get_running_loop().run_in_executor(None, copy)
         except Exception as e:
             pc_logging.debug("cache: %s: write failed: %s" % (self.name, e))
+            self.unstored(e)
             return False
         return True
+
+    def unstored(self, error: Exception) -> None:
+        """A write into this directory failed: where it is the file system's refusal - full, read-only - say so ('say_unstored')."""
+        if isinstance(error, OSError):
+            say_unstored(self.cache_dir.parent, error)
 
     async def _contains_async(self, names: list[str]) -> dict[str, bool]:
         # One stat() per entry instead of one read: the caller is asking

@@ -20,6 +20,8 @@ import pytest
 
 from partcad import cache_backend_files
 
+sys.path.insert(0, os.path.dirname(__file__))
+
 HOUR = 3600.0
 
 
@@ -138,3 +140,63 @@ def test_prune_says_what_it_removed(tmp_path, caplog):
     assert not old.exists()
     said = [r.getMessage() for r in caplog.records if "partial cache entr" in r.getMessage()]
     assert said and "Removed 1 partial cache entry(ies), 2.0 MB" in said[0], said
+
+
+def _no_room(*args, **kwargs):
+    import errno
+
+    raise OSError(errno.ENOSPC, "No space left on device")
+
+
+def test_a_cache_that_cannot_store_anything_says_so_once_in_each_request(tmp_path, monkeypatch, caplog):
+    """Review G6 of the D re-check: with the cache directory full every ask solved again in silence - three asks,
+    three runs, exit 0, no word. Now each request says, once, that nothing could be stored there and why."""
+    import asyncio
+    import io
+    import logging
+
+    from cache_config import CacheUserConfig
+
+    from partcad_utils import interruption
+
+    monkeypatch.setattr(cache_backend_files, "_TOLD_UNSTORED", set())
+    backend = cache_backend_files.FilesCacheBackend(CacheUserConfig(tmp_path), "artifacts")
+    monkeypatch.setattr(cache_backend_files.aiofiles, "open", _no_room)
+    monkeypatch.setattr("builtins.open", _no_room)
+
+    async def ask():
+        # An ask stores many entries, in both ways a tier writes one.
+        for index in range(3):
+            await backend.write_async({"entry-%d" % index: b"x"})
+        assert await backend.write_file_async("big", io.BytesIO(b"y" * 10)) is False
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(3):
+            with interruption.serving(interruption.Scope()):
+                asyncio.run(ask())
+        # A process serving no request says it once, however often it asks.
+        asyncio.run(ask())
+        asyncio.run(ask())
+    said = [r.getMessage() for r in caplog.records if "Nothing could be stored in the cache" in r.getMessage()]
+    assert len(said) == 4, said
+    assert str(tmp_path / "cache") in said[0] and "No space left on device" in said[0]
+    assert "pc system prune" in said[0] and "PC_CACHE_FILES=false" in said[0]
+
+
+def test_a_write_that_fails_otherwise_than_by_the_file_system_says_nothing_more(tmp_path, monkeypatch, caplog):
+    import asyncio
+    import io
+    import logging
+
+    from cache_config import CacheUserConfig
+
+    monkeypatch.setattr(cache_backend_files, "_TOLD_UNSTORED", set())
+    backend = cache_backend_files.FilesCacheBackend(CacheUserConfig(tmp_path), "artifacts")
+
+    class Broken(io.RawIOBase):
+        def readinto(self, buffer):
+            raise ValueError("not a file")
+
+    with caplog.at_level(logging.WARNING):
+        assert asyncio.run(backend.write_file_async("big", Broken())) is False
+    assert not [r for r in caplog.records if "Nothing could be stored" in r.getMessage()]

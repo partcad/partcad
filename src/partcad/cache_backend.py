@@ -176,7 +176,11 @@ class CacheBackend:
             return await self._write_async(items)
         except Exception as e:
             pc_logging.debug("cache: %s: write failed: %s" % (self.name, e))
+            self.unstored(e)
             return {}
+
+    def unstored(self, error: Exception) -> None:
+        """What this tier says of a write that failed with 'error', beyond the debug line: nothing, here."""
 
     async def _read_async(self, names: list[str]) -> dict[str, bytes]:
         """The entries this tier holds, by name.
