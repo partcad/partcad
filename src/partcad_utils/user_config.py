@@ -1395,7 +1395,8 @@ class UserConfig(vyper.Vyper):
 
         # option: drawMaxMemory
         # description: the most a process drawing an analysis's result may hold,
-        #              in bytes - the process that reads it, colours it, cuts it
+        #              in bytes, over what it held as it started (the
+        #              interpreter and NumPy) - the process that reads it, colours it, cuts it
         #              and writes its picture, model or VTU, which is never the
         #              daemon. Past it, the drawing stops and says so in one
         #              sentence naming this setting.

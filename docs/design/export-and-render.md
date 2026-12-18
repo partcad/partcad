@@ -352,7 +352,8 @@ descriptor into a staging directory (`records.result_copy`), and a drawing proce
 (`//builtin/render/result_prepare.py`, `cae.prepare_result_async`) - colouring the model of `pc cae <analysis>`, a
 picture's model, a video's plan, a VTU, or only checking it - as the renderer that draws a picture or a video
 does. Both are held to stated bounds (`wrappers/draw_bound.py`): what the process may hold (`drawMaxMemory`,
-`PC_DRAW_MAX_MEMORY`, 4 GB, held as its address space where Linux has one), the triangles a section or a
+`PC_DRAW_MAX_MEMORY`, 4 GB, over what it held as it was given its bounds - review R4 of the N re-check: counting all
+it held refused a result of four points under 200 MB - and held as its address space where Linux has one), the triangles a section or a
 deformation may make (`drawMaxTriangles`, 20 million), the bytes it may write (`drawMaxSize`, 1 GB, a VTU's estimate
 asked before a byte is written) and the layers a picture may draw over its pixels on average (`drawMaxOverdraw`, 64: the samples drawn against 64 times
 the frame's pixels, not a count kept for each pixel). Past any

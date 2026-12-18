@@ -1442,8 +1442,8 @@ Object commands
   over ten steps). One larger is not kept, and the run is not lost for it: its findings and the files it kept are
   the answer, and ``pc cae <analysis>`` says that there is no model of it to hand back, with its size, the limit and
   the setting. The daemon reads nothing of a result: it is read, coloured, cut, planned for a video and written as a
-  VTU by a process of its own, which holds no more than ``drawMaxMemory`` (``PC_DRAW_MAX_MEMORY``, 4 GB), makes no
-  more triangles than ``drawMaxTriangles`` (``PC_DRAW_MAX_TRIANGLES``, 20 million) cutting or deforming it, writes no
+  VTU by a process of its own, which holds no more than ``drawMaxMemory`` (``PC_DRAW_MAX_MEMORY``, 4 GB) over what
+  it held as it started (the interpreter and NumPy, a quarter of a gigabyte), makes no more triangles than ``drawMaxTriangles`` (``PC_DRAW_MAX_TRIANGLES``, 20 million) cutting or deforming it, writes no
   more than ``drawMaxSize`` (``PC_DRAW_MAX_SIZE``, 1 GB) and draws no more than ``drawMaxOverdraw``
   (``PC_DRAW_MAX_OVERDRAW``, 64) layers over the pixels of a picture on average, counted as they are drawn. A video does no more than
   ``drawMaxWork`` (``PC_DRAW_MAX_WORK``, 2 billion) triangles and pixels drawn -- its frames times their triangles

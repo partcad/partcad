@@ -217,7 +217,8 @@ _MEASURE = textwrap.dedent("""
     base = peak()
     held = draw_bound.held()
     if "memory_above" in bounds:
-        bounds["memory"] = held + bounds.pop("memory_above")
+        # Over what the process holds as it is given its bounds (review R4).
+        bounds["memory"] = bounds.pop("memory_above")
     draw_bound.configure(bounds)
     started = time.monotonic()
     loaded_at = None
@@ -232,7 +233,7 @@ _MEASURE = textwrap.dedent("""
         loaded_at = peak()
     drawn_at = peak()
     print(json.dumps({"bytes": len(data), "load": (loaded_at - base) * 1024, "draw": (drawn_at - base) * 1024,
-                      "peak": drawn_at * 1024, "bound": draw_bound.limits["memory"],
+                      "peak": drawn_at * 1024, "bound": draw_bound.limits["memory"], "held": held,
                       "seconds": time.monotonic() - started, "outcome": outcome}))
     """)
 
@@ -521,12 +522,45 @@ def test_what_a_cut_makes_at_least_is_held_to_the_bounds_before_anything_is_cut(
         draw_bound.configure()
 
 
+_BELOW_BASELINE = textwrap.dedent("""
+    import json, sys
+    sys.path.insert(0, sys.argv[1])
+    import numpy  # what a drawing process holds before it draws: the interpreter and NumPy, as a zygote's fork does
+    import cae_result, draw_bound, record
+    result = record.Result([(0, 0, 0), (1e-3, 0, 0), (0, 1e-3, 0), (1e-3, 1e-3, 0)], [(0, 1, 2), (1, 3, 2)])
+    result.field("von_mises", [0.0, 1.0, 2.0, 3.0], unit="MPa")
+    data = result.glb()
+    bound = draw_bound.held() // 2
+    draw_bound.configure({"memory": bound})
+    try:
+        cae_result.coloured(cae_result.load(data))
+        outcome = "drawn"
+    except (cae_result.ResultError, draw_bound.Over) as e:
+        outcome = str(e)
+    print(json.dumps({"bound": bound, "baseline": draw_bound.baseline, "outcome": outcome}))
+    """)
+
+
+def test_a_bound_below_what_a_drawing_process_starts_with_still_draws_a_small_result():
+    """Review R4 of the N re-check: 'PC_DRAW_MAX_MEMORY' below the drawing process's own size as it starts (200 MB
+    against the 270 MB a zygote's fork holds) refused a result of four points - "reading this result would hold more
+    than 190.7 MB": the bound counted all the process held. It is over what the process held as it was given its
+    bounds, as the address-space limit is over what it had mapped."""
+    completed = subprocess.run(
+        [sys.executable, "-c", _BELOW_BASELINE, WRAPPERS], capture_output=True, text=True, timeout=300
+    )
+    assert completed.returncode == 0, completed.stderr
+    found = json.loads(completed.stdout)
+    assert found["baseline"] > found["bound"] > 0, found
+    assert found["outcome"] == "drawn", found
+
+
 def test_drawing_past_the_memory_bound_stops_there_naming_it(tmp_path):
     """The drawing process holds no more than its bound (and what is checked between two asks): said, not swapped."""
     found = _measured(tmp_path, n=200, noisy=True, memory_above=64 << 20)
     assert "would hold more than" in found["outcome"]
     assert "the 'drawMaxMemory' setting (PC_DRAW_MAX_MEMORY)" in found["outcome"]
-    assert found["peak"] <= found["bound"] + (64 << 20)
+    assert found["peak"] <= found["held"] + found["bound"] + (64 << 20)
 
 
 # --------------------------------------------------------------------------- #

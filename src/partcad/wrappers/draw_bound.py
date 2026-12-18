@@ -81,6 +81,14 @@ EVERY = 1 << 16
 
 limits = dict(DEFAULTS)
 
+# What this process held when it was given its bounds ('configure'): the
+# interpreter, NumPy and - forked from a sandbox's zygote - what the zygote
+# held, about 270 MB of it straight after the fork. The memory bound is over
+# that (review R4 of the N re-check), as the address-space limit is over what
+# the process had mapped: a bound below it refused a result of four points,
+# as "reading this result would hold more than 190.7 MB".
+baseline = 0
+
 # Why this process's address space is not bounded, where 'configure' could not
 # bound it: a sentence its answer carries, which the daemon says once (review
 # N12) - or None where it is bounded, or was not asked to be.
@@ -100,6 +108,8 @@ def configure(said=None, address_limit=False):
     limit and does not enforce it, and Windows has none - and where it cannot,
     say why in 'unbounded', for the answer to carry (review N12).
     """
+    global baseline  # pylint: disable=global-statement
+    baseline = held()
     limits.clear()
     limits.update(DEFAULTS)
     for name, value in (said or {}).items() if isinstance(said, dict) else ():
@@ -242,12 +252,17 @@ def _working_set():
 
 
 def memory(extra=0, what="drawing this result"):
-    """Raise Over if holding 'extra' bytes more than now would go past the memory bound."""
+    """Raise Over if holding 'extra' bytes more than now would go past the memory bound.
+
+    The bound is over what the process held when it was given its bounds
+    ('baseline'), not over all it holds: the interpreter and NumPy are not
+    the drawing.
+    """
     now = held()
-    if now + extra > limits["memory"]:
+    if now - baseline + extra > limits["memory"]:
         raise Over(
-            "%s would hold more than %s, the most a drawing of a result may - %s says how much"
-            % (what, size(limits["memory"]), said("memory"))
+            "%s would hold more than %s over what its process held as it started, the most a drawing of a result "
+            "may - %s says how much" % (what, size(limits["memory"]), said("memory"))
         )
 
 
