@@ -557,6 +557,100 @@ async function playRun(): Promise<Record<string, unknown>> {
 }
 
 /**
+ * Review D11: the 3D stage frames what moves over the whole run, not the ground
+ * plane an engine adds. Two 20 mm blocks - one sliding 30 mm, one resting - on a
+ * ground two metres across, as a run's glb has them (a body a node with a
+ * channel, the ground a node with none), played on a stage 560 by 300 pixels:
+ * how many columns and rows the blocks' gold takes, and the picture.
+ */
+async function playRunFramed(): Promise<Record<string, unknown>> {
+    const scene = new THREE.Scene();
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(2, 0.002, 2), new THREE.MeshBasicMaterial({ color: 0x707070 }));
+    ground.name = 'ground';
+    ground.position.set(0, -0.001, 0);
+    scene.add(ground);
+    const gold = new THREE.MeshBasicMaterial({ color: 0xdaa520 });
+    const sliding = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), gold);
+    sliding.name = 'sliding';
+    sliding.position.set(-0.4, 0.01, 0.3);
+    const resting = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.02), gold);
+    resting.name = 'resting';
+    resting.position.set(-0.36, 0.01, 0.3);
+    scene.add(sliding, resting);
+    const clip = new THREE.AnimationClip('run', 2, [
+        new THREE.VectorKeyframeTrack('sliding.position', [0, 2], [-0.4, 0.01, 0.3, -0.43, 0.01, 0.3]),
+        new THREE.VectorKeyframeTrack('resting.position', [0, 2], [-0.36, 0.01, 0.3, -0.36, 0.01, 0.3]),
+    ]);
+    const glb = await new Promise<ArrayBuffer>((resolve, reject) =>
+        new GLTFExporter().parse(scene, (result) => resolve(result as ArrayBuffer), reject, {
+            binary: true,
+            animations: [clip],
+        }),
+    );
+    const player = playRun3d(new Uint8Array(glb));
+    player.element.style.cssText =
+        'position:absolute;left:0;top:0;width:560px;height:340px;display:flex;flex-direction:column';
+    const stage = player.element.querySelector('.simulation-3d-stage') as HTMLElement;
+    stage.style.cssText = 'flex:1 1 auto;height:300px;min-height:0;position:relative';
+    document.body.appendChild(player.element);
+    const slider = player.element.querySelector('.simulation-3d-time') as HTMLInputElement;
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    for (let tries = 0; tries < 100 && slider.max === ''; tries++) {
+        await wait(50);
+    }
+    (player.element.querySelector('.simulation-3d-play') as HTMLButtonElement).click();
+    const copy = document.createElement('canvas');
+    let pixels = new Uint8ClampedArray();
+    const GOLD = [0xda, 0xa5, 0x20];
+    const isGold = (k: number) =>
+        Math.abs(pixels[k] - GOLD[0]) + Math.abs(pixels[k + 1] - GOLD[1]) + Math.abs(pixels[k + 2] - GOLD[2]) < 60;
+    const extent = () => {
+        let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
+        for (let k = 0; k < pixels.length; k += 4) {
+            if (isGold(k)) {
+                const x = (k / 4) % copy.width;
+                const y = Math.floor(k / 4 / copy.width);
+                [left, right, top, bottom] = [
+                    Math.min(left, x),
+                    Math.max(right, x),
+                    Math.min(top, y),
+                    Math.max(bottom, y),
+                ];
+            }
+        }
+        return right >= left ? { columns: right - left + 1, rows: bottom - top + 1 } : { columns: 0, rows: 0 };
+    };
+    let found = { columns: 0, rows: 0 };
+    for (let tries = 0; tries < 40 && found.columns === 0; tries++) {
+        const drawn = stage.querySelector('canvas');
+        if (drawn === null || drawn.width === 0) {
+            await wait(50);
+            continue;
+        }
+        copy.width = drawn.width;
+        copy.height = drawn.height;
+        pixels = await readDrawn(drawn, copy, (read) => {
+            pixels = read;
+            return extent().columns > 0;
+        });
+        found = extent();
+        if (found.columns === 0) {
+            await wait(50);
+        }
+    }
+    const answer = {
+        error: player.element.querySelector('.error')?.textContent ?? null,
+        width: copy.width,
+        height: copy.height,
+        ...found,
+        picture: copy.toDataURL('image/png'),
+    };
+    player.dispose();
+    player.element.remove();
+    return answer;
+}
+
+/**
  * The Analysis tab's result ('cae.ts') with what it draws on it ('caeMarks.ts'):
  * a beam a hundred millimetres along X, held at one end and pulled down by
  * 100 N at the other as feature_cae's cantilever is, with a warning pinned
@@ -1083,6 +1177,7 @@ async function analysisCut(): Promise<Record<string, unknown>> {
 (window as unknown as { analysisRedrawn: typeof analysisRedrawn }).analysisRedrawn = analysisRedrawn;
 (window as unknown as { analysisCut: typeof analysisCut }).analysisCut = analysisCut;
 (window as unknown as { playRun: typeof playRun }).playRun = playRun;
+(window as unknown as { playRunFramed: typeof playRunFramed }).playRunFramed = playRunFramed;
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;
 (window as unknown as { resizedToItsSize: typeof resizedToItsSize }).resizedToItsSize = resizedToItsSize;

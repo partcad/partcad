@@ -165,7 +165,9 @@ which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
   not failed -- a line says so where they would be.
 - **3D** plays the run on a stage of its own, turned, panned and zoomed while it
   plays, with play and pause and a slider over its length: the animated glTF
-  PartCAD draws of it (``pc qual sim render -t glb``). It is offered for a run
+  PartCAD draws of it (``pc qual sim render -t glb``). It is framed on what
+  moves, wherever the run takes it, rather than on a ground plane the engine
+  added. It is offered for a run
   whose plugin hands over its poses (``feed: poses``, see :ref:`qual-sim-render`), which
   is what the glTF is made of.
 

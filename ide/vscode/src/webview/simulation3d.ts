@@ -12,8 +12,10 @@
 // The glTF holds the geometry once, a node per body, and a translation and a
 // rotation channel per body; three plays it as it is ('AnimationMixer'). It is
 // drawn on the same surface the analysis view draws a result on ('surface.ts':
-// WebGL, else WebGPU, else the canvas painter), framed on the whole scene, lit
-// as a scene is, and looped. Under it: play and pause, and a slider over the
+// WebGL, else WebGPU, else the canvas painter), framed on what moves over the
+// whole run - not on a ground plane the engine added, which would leave two
+// 20 mm blocks a dozen pixels across (review D11) - lit as a scene is, and
+// looped. Under it: play and pause, and a slider over the
 // run's length that moves it to a time, as the time slider under the pictures
 // does - here without a round trip, since every time is in the file.
 //
@@ -40,6 +42,12 @@ const KEY_INTENSITY = 1.6;
 /** How many steps the time slider has over the run's length. */
 const TIME_STEPS = 1000;
 
+/** How many times of the run are looked at, at most, for where what moves goes. */
+const FRAMING_SAMPLES = 240;
+
+/** How much room is left around what moves, as a share of its size. */
+const FRAMING_MARGIN = 1.15;
+
 /** Play an animated glTF of a run ('pc qual sim render -t glb') on a stage of its own. */
 export function playRun3d(glb: Uint8Array): SimulationPlayer {
     return new RunPlayer3d(glb);
@@ -60,6 +68,9 @@ class RunPlayer3d implements SimulationPlayer {
     private mixer: THREE.AnimationMixer | undefined;
     private model: THREE.Object3D | undefined;
     private length = 0;
+    private clips: THREE.AnimationClip[] = [];
+    /** The stage's shape when it was last framed for it; undefined until it has one. */
+    private framedAt: number | undefined;
     private playing = true;
     /** Held by the slider while it is dragged: the animation does not move it then. */
     private scrubbing = false;
@@ -128,6 +139,7 @@ class RunPlayer3d implements SimulationPlayer {
         this.scene.add(gltf.scene);
 
         this.mixer = new THREE.AnimationMixer(gltf.scene);
+        this.clips = gltf.animations;
         for (const clip of gltf.animations) {
             this.mixer.clipAction(clip).play();
             this.length = Math.max(this.length, clip.duration);
@@ -144,7 +156,7 @@ class RunPlayer3d implements SimulationPlayer {
             this.dirty = true;
         });
         this.controls = controls;
-        this.frame(gltf.scene);
+        this.frame(sweptBox(gltf.scene, gltf.animations, this.mixer, this.length), gltf.scene);
         this.lookAgain();
         window.addEventListener(LOOK_CHANGED, this.lookAgain);
         this.observer = new ResizeObserver(() => this.resize());
@@ -186,21 +198,29 @@ class RunPlayer3d implements SimulationPlayer {
         this.said.textContent = `${Number(at.toFixed(2))} s of ${Number(this.length.toFixed(2))} s`;
     }
 
-    /** Put the whole scene in view, from above and to one side. */
-    private frame(object: THREE.Object3D): void {
-        const box = new THREE.Box3().setFromObject(object);
+    /**
+     * Put 'box' - what moves, wherever the run takes it - in view, from above
+     * and to one side; the whole scene ('all') only sets how far the camera
+     * sees, so that a ground plane is drawn to its edge.
+     */
+    private frame(box: THREE.Box3, all: THREE.Object3D): void {
         if (box.isEmpty() || this.controls === undefined) {
             return;
         }
-        const size = box.getSize(new THREE.Vector3());
-        const center = box.getCenter(new THREE.Vector3());
-        const extent = Math.max(size.x, size.y, size.z) || 1;
-        const distance = extent * 1.8;
-        this.camera.near = extent / 1000;
-        this.camera.far = extent * 100;
-        this.camera.position.set(center.x + distance, center.y + distance * 0.7, center.z + distance);
+        const sphere = box.getBoundingSphere(new THREE.Sphere());
+        const radius = sphere.radius || 1;
+        // Fitted to the narrower of the two angles the stage sees, whatever
+        // its shape once it is sized.
+        const vertical = THREE.MathUtils.degToRad(this.camera.fov);
+        const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * Math.min(1, this.camera.aspect));
+        const distance = (radius * FRAMING_MARGIN) / Math.sin(Math.min(vertical, horizontal) / 2);
+        const whole = new THREE.Box3().setFromObject(all).getBoundingSphere(new THREE.Sphere());
+        this.camera.near = Math.max(radius / 1000, 1e-6);
+        this.camera.far = Math.max(distance + whole.radius * 2, radius * 100);
+        const direction = new THREE.Vector3(1, 0.7, 1).normalize();
+        this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
         this.camera.updateProjectionMatrix();
-        this.controls.target.copy(center);
+        this.controls.target.copy(sphere.center);
         this.controls.update();
         this.dirty = true;
     }
@@ -235,7 +255,15 @@ class RunPlayer3d implements SimulationPlayer {
         if (this.disposed || this.surface === undefined || width === 0 || height === 0) {
             return;
         }
+        const first = this.framedAt === undefined;
+        this.framedAt = width / height;
         this.camera.aspect = width / height;
+        if (first && this.model !== undefined && this.mixer !== undefined) {
+            // Framed again for the stage's own shape, the first time it has one.
+            const time = this.mixer.time;
+            this.frame(sweptBox(this.model, this.clips, this.mixer, this.length), this.model);
+            this.mixer.setTime(time);
+        }
         this.camera.updateProjectionMatrix();
         this.surface.setSize(width, height);
         this.dirty = true;
@@ -301,4 +329,50 @@ function dispose(object: THREE.Object3D): void {
             material?.dispose();
         }
     });
+}
+
+/**
+ * The box what the run moves is in, over the whole run: every node an animation
+ * names, looked at at its key times (at most FRAMING_SAMPLES of them, evenly
+ * spread), the mixer put back at the start afterwards. A run that moves nothing
+ * is the whole scene.
+ */
+function sweptBox(
+    scene: THREE.Object3D,
+    clips: THREE.AnimationClip[],
+    mixer: THREE.AnimationMixer | undefined,
+    length: number,
+): THREE.Box3 {
+    const moved = new Set<THREE.Object3D>();
+    const times = new Set<number>([0, length]);
+    for (const clip of clips) {
+        for (const track of clip.tracks) {
+            const name = THREE.PropertyBinding.parseTrackName(track.name).nodeName;
+            const node = name === undefined ? undefined : THREE.PropertyBinding.findNode(scene, name);
+            if (node) {
+                moved.add(node as THREE.Object3D);
+            }
+            for (const time of track.times) {
+                times.add(time);
+            }
+        }
+    }
+    if (moved.size === 0 || mixer === undefined) {
+        return new THREE.Box3().setFromObject(scene);
+    }
+    let looked = [...times].sort((a, b) => a - b);
+    if (looked.length > FRAMING_SAMPLES) {
+        looked = Array.from({ length: FRAMING_SAMPLES + 1 }, (_, k) => (length * k) / FRAMING_SAMPLES);
+    }
+    const box = new THREE.Box3();
+    for (const time of looked) {
+        mixer.setTime(time);
+        scene.updateMatrixWorld(true);
+        for (const node of moved) {
+            box.union(new THREE.Box3().setFromObject(node));
+        }
+    }
+    mixer.setTime(0);
+    scene.updateMatrixWorld(true);
+    return box.isEmpty() ? new THREE.Box3().setFromObject(scene) : box;
 }

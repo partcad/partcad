@@ -483,6 +483,25 @@ def test_a_run_s_animated_gltf_plays_in_the_simulation_tab_s_3d_view(browser):
     assert answer["sought"] == "1 s of 2 s", answer
 
 
+def test_a_run_played_in_3d_is_framed_on_what_moves_not_on_the_ground(browser):
+    """Review D11: the stage framed the ground plane, and two 20 mm blocks were about 12 pixels in a 560 pixel stage.
+    It frames what moves over the whole run - the nodes the run's animation names, at each of its times - and the
+    ground only sets how far the camera sees."""
+    answer = _evaluate(browser, "playRunFramed()")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture and answer.get("picture"):
+        import base64
+
+        with open(os.path.join(picture, "run-framed.png"), "wb") as f:
+            f.write(base64.b64decode(answer["picture"].split(",", 1)[1]))
+    summary = {key: value for key, value in answer.items() if key != "picture"}
+    print("playRunFramed: %s" % json.dumps(summary))
+    assert answer["error"] is None, summary
+    # The blocks and the 30 mm one slides over are some 70 mm across: a third of the stage at least, not a dozen pixels.
+    assert answer["columns"] >= answer["width"] / 3, summary
+    assert answer["columns"] < answer["width"], summary
+
+
 def test_an_analysis_draws_its_conditions_and_pins_its_findings_on_the_result(browser):
     """The Analysis tab's result ('cae.ts', 'caeMarks.ts'), in a real browser with the real three: the cantilever's
     fixture is drawn in the fixture's blue, its 100 N load in the load's red and its pinned warning in amber - and a
