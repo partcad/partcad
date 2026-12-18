@@ -362,6 +362,11 @@ def test_deps_add_remove_and_update_ask_the_daemon(monkeypatch):
     _invoke("ops", "deps", "update", "--all")
     assert recorder.calls[1][1] == {"all": True}
     assert _invoke("ops", "deps", "update", "--all", "std").exit_code == 2
+    # Only the dependencies are fetched again unless '-r' asks for everything below them too.
+    _invoke("ops", "deps", "update", "--all", "-r")
+    assert recorder.calls[2][1] == {"all": True, "recursive": True}
+    _invoke("ops", "deps", "update", "std", "--recursive")
+    assert recorder.calls[3][1] == {"package": ".", "names": ["std"], "recursive": True}
 
 
 def test_the_old_names_say_the_new_ones_and_do_what_they_do(monkeypatch):
@@ -375,6 +380,9 @@ def test_the_old_names_say_the_new_ones_and_do_what_they_do(monkeypatch):
     result = _invoke("update")
     assert recorder.calls[0][:2] == ("ops.deps.update", {"all": True})
     assert "Successfully updated 7 packages" in result.output
+    result = _invoke("update", "-r")
+    assert recorder.calls[1][:2] == ("ops.deps.update", {"all": True, "recursive": True})
+    assert "'pc update' is 'pc ops deps update --all -r' now" in result.output
 
 
 # ---- used-by and impact ----------------------------------------------------------------

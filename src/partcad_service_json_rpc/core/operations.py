@@ -3319,6 +3319,10 @@ def update(session, params):
     See 'partcad.actions.package.update'. The refresh it makes is scoped to this
     call on the context itself ('Context.refresh_imports'), never left in the
     user configuration a warm daemon shares with every other context it keeps.
+
+    The method of a 'pc update' that predates 'ops.deps.update', so it goes on
+    doing what that client asked for: every import of the tree, recursively. A
+    client of today asks 'ops.deps.update', where that is '--recursive'.
     """
     ctx = _ctx(session, params)
     if ctx is None:
@@ -3326,7 +3330,7 @@ def update(session, params):
     pc = session.partcad
     with pc.logging.Process("Update", "this"):
         try:
-            stats = pc.actions.package.update(ctx)
+            stats = pc.actions.package.update(ctx, recursive=True)
         except (yaml.parser.ParserError, yaml.scanner.ScannerError) as e:
             # The files are read again after the pins are written, so a file
             # that does not parse is reported here as 'context.create' would.

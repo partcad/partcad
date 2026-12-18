@@ -6,21 +6,23 @@
 """`pc update`: what `pc ops deps update --all` is called now, kept so that it goes on working.
 
 Hidden from the help: the command to learn is `pc ops deps update`, which this
-says before doing what it always did -- every tracked dependency of the
-workspace moved to the tip of its branch, then every import fetched again.
+says before doing what that does -- every tracked dependency of the workspace
+moved to the tip of its branch, then the workspace's dependencies fetched again,
+and with `-r` everything below them too.
 """
 
 import rich_click as click
 
-from .ops.deps.update import update
+from .ops.deps.update import RECURSIVE_HELP, update
 
 
 @click.command(
     hidden=True,
     help="Move every tracked dependency to the newest commit of its branch: 'pc ops deps update --all'.",
 )
+@click.option("--recursive", "-r", is_flag=True, help=RECURSIVE_HELP)
 @click.pass_obj
-def cli(cli_ctx):
-    click.echo("'pc update' is 'pc ops deps update --all' now", err=True)
-    result = update(cli_ctx, None, (), True)
+def cli(cli_ctx, recursive):
+    click.echo("'pc update' is 'pc ops deps update --all%s' now" % (" -r" if recursive else ""), err=True)
+    result = update(cli_ctx, None, (), True, recursive)
     click.echo("Successfully updated %d packages" % (result.get("count") or 0))
