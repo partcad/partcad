@@ -294,6 +294,36 @@ suite('Digital Thread Simulation tab', () => {
         assert.strictEqual(root.find('simulation-pictures').length, 1);
     });
 
+    test('Save names the run on screen: the viewpoint it was run from, or none where the scene says (review T2)', () => {
+        const root = new FakeElement('div');
+        const saved: { scenario: string; viewpoint: unknown; ran: boolean }[] = [];
+        const view = new SimulationView(root as unknown as HTMLElement, {
+            onRun: () => undefined,
+            onSave: (scenario, _plugin, viewpoint, ran) => saved.push({ scenario, viewpoint, ran }),
+        });
+        view.setScenarios(LIST);
+        view.start();
+        const answer = ran('falls', true);
+        // Where the scene says it is looked at from: shown in the panel, and not
+        // sent - naming it would name another run than the one the tab made.
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        answer.simulations[0].viewport = { viewport_origin: [100, -100, 100], viewport_up: [0, 0, 1] };
+        view.showRun('falls', answer);
+        const save = root.find('simulation-save')[0];
+        save.fire('click');
+        assert.deepStrictEqual(saved[0], { scenario: 'falls', viewpoint: undefined, ran: true });
+
+        // From a viewpoint chosen in the panel: that run, with that viewpoint.
+        const top = { origin: [0, 0, 100] as [number, number, number], up: [0, 1, 0] as [number, number, number] };
+        view.setViewpoint({ ...top, target: [0, 0, 0] });
+        save.fire('click');
+        // Not run from there yet: nothing to save, and said so by the caller.
+        assert.deepStrictEqual(saved[1], { scenario: 'falls', viewpoint: { ...top, target: [0, 0, 0] }, ran: false });
+        view.showRun('falls', ran('falls', true), undefined, { ...top, target: [0, 0, 0] });
+        save.fire('click');
+        assert.deepStrictEqual(saved[2], { scenario: 'falls', viewpoint: { ...top, target: [0, 0, 0] }, ran: true });
+    });
+
     test('runs the selected simulation when the tab is opened, and once for the object', () => {
         const { root, view, runs } = pane();
         view.setScenarios(LIST);
