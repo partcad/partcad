@@ -21,6 +21,7 @@ import math
 import os
 import re
 import shutil
+import threading
 import traceback
 import weakref
 from pathlib import Path
@@ -6291,7 +6292,7 @@ def cae_analyze(session, params):
                 if content is None:
                     # A copy of the whole model, held for the sections the tab
                     # asks of it next: copied, never read here (review N1).
-                    content = _hold_cae_model(pc, entry["filepath"], entry.get("extension"))
+                    content = _hold_cae_model(pc, entry["filepath"], entry.get("extension"), session, ctx)
                     _keep_cae_result(session, run, entry, content)
             except OSError as e:
                 # Nor is the model kept for it from a run before this one.
@@ -6425,10 +6426,130 @@ def _cae_run_key(ctx, path, analysis, scenario, params):
     )
 
 
-def _hold_cae_model(pc, filepath, extension):
+# This process's directory of model copies ('_models_directory'): its path, and
+# what holds it in use while the process lives.
+_MODELS = {"directory": None, "held": None}
+_MODELS_LOCK = threading.Lock()
+
+
+def sweep_held_models(pc, parent) -> tuple:
+    """Remove from 'parent' every process's directory of model copies that no process holds: '(removed, in use)'.
+
+    A directory nobody holds is a process's that ended without removing it
+    ('workspace.HELD_MODELS_DIR'); one held is a live process's, and is left.
+    Nothing below 'parent' is reached through a link ('records.removed_unless_in_use').
+    """
+    try:
+        entries = os.listdir(parent) if os.path.isdir(parent) and not os.path.islink(parent) else []
+    except OSError:
+        entries = []
+    stems = sorted(
+        {
+            entry[: -len(pc.records.LOCK_SUFFIX)] if entry.endswith(pc.records.LOCK_SUFFIX) else entry
+            for entry in entries
+        }
+    )
+    own = _MODELS["directory"]
+    removed, in_use = [], []
+    for stem in stems:
+        directory = os.path.join(parent, stem)
+        if own is not None and os.path.abspath(directory) == os.path.abspath(own):
+            continue
+        try:
+            (removed if pc.records.removed_unless_in_use(directory) else in_use).append(stem)
+        except OSError as e:
+            pc.logging.debug("The model copies in %s could not be removed: %s" % (directory, e))
+    if removed:
+        pc.logging.debug(
+            "Removed %d directory(ies) of model copies processes that ended left in %s" % (len(removed), parent)
+        )
+    return removed, in_use
+
+
+def adopt_daemon_directory(session, wdir) -> None:
+    """Say that 'session' is the daemon whose directory is 'wdir', and remove the model copies a daemon before it left.
+
+    Asked as the daemon starts, before anything is served: a daemon is one
+    per workspace (its lock), so what is not held there now is a process's
+    that has ended.
+    """
+    import partcad as pc
+    from partcad_utils import workspace
+
+    session.daemon_directory = wdir
+    sweep_held_models(pc, workspace.held_models_dir(wdir))
+
+
+def _models_directory(pc, session, ctx) -> str:
+    """This process's own directory of model copies, held in use while it lives - made, the first time, after removing
+    what processes that ended left beside it (review R5 of the N re-check).
+
+    Under the daemon's directory where 'session' is a daemon's
+    ('adopt_daemon_directory'), and under its workspace's otherwise; in the
+    system's temporary directory only where the state directory cannot be had.
+    """
+    import contextlib
+    import secrets
+
+    from partcad_utils import workspace
+
+    with _MODELS_LOCK:
+        own = _MODELS["directory"]
+        if own is not None and os.path.isdir(own):
+            return own
+        state_dir = getattr(getattr(ctx, "user_config", None), "internal_state_dir", None)
+        root = getattr(ctx, "root_path", None)
+        wdir = getattr(session, "daemon_directory", None)
+        if wdir is None and not (state_dir and root):
+            # A context that cannot say its workspace or its state directory:
+            # the temporary directory, as before.
+            return None
+        try:
+            if wdir is None:
+                # A directory of the workspace's, made as the launcher makes
+                # one; no socket is bound in it here.
+                workspace.prepare_user_dir(state_dir, for_socket=False)
+                wdir = workspace.workspace_dir(root, state_dir)
+            parent = workspace.held_models_dir(wdir)
+            sweep_held_models(pc, parent)
+            directory = os.path.join(parent, "%d-%s" % (os.getpid(), secrets.token_hex(4)))
+            held = contextlib.ExitStack()
+            held.enter_context(pc.records.hold(directory))
+            try:
+                os.makedirs(directory, mode=0o700, exist_ok=True)
+            except BaseException:
+                held.close()
+                raise
+        except (OSError, workspace.EndpointError) as e:
+            pc.logging.debug("The model copies are kept in the temporary directory: %s" % e)
+            return None
+        _MODELS.update(directory=directory, held=held)
+        return directory
+
+
+def _release_models_directory(pc) -> None:
+    """Remove this process's directory of model copies, as it ends: its hold let go first, so that it can go."""
+    with _MODELS_LOCK:
+        directory, held = _MODELS["directory"], _MODELS["held"]
+        _MODELS.update(directory=None, held=None)
+    if held is None:
+        return
+    held.close()
+    try:
+        pc.records.removed_unless_in_use(directory)
+    except OSError:
+        pass
+
+
+def _hold_cae_model(pc, filepath, extension, session=None, ctx=None):
     """A copy of the model at 'filepath' in a directory PartCAD holds: its path ('records.HeldFile'), the bytes copied
-    from file to file and never held here (review N1)."""
-    held = pc.records.make_staging("partcad-model-")
+    from file to file and never held here (review N1).
+
+    In this process's own directory of copies ('_models_directory'), where a
+    process that ends without removing it leaves it to be found and removed.
+    """
+    home = _models_directory(pc, session, ctx) if session is not None and ctx is not None else None
+    held = pc.records.make_staging("partcad-model-", directory=home)
     name = "model." + str(extension or "glb").lower()
     try:
         with open(filepath, "rb") as source, pc.records.create_in(held, name) as target:
@@ -6476,7 +6597,7 @@ _HOLDING = weakref.WeakSet()
 
 def _release_held_models() -> None:
     sessions = list(_HOLDING)
-    if not sessions:
+    if not sessions and _MODELS["held"] is None:
         # Nothing held - and nothing to import at exit: the process that only
         # started the daemon ends here too, with no PartCAD loaded, and an
         # import while the interpreter shuts down fails noisily (review N11).
@@ -6489,6 +6610,7 @@ def _release_held_models() -> None:
             session.cae_results.clear()
         for _entry, model in kept:
             _release_cae_model(pc, model)
+    _release_models_directory(pc)
 
 
 atexit.register(_release_held_models)

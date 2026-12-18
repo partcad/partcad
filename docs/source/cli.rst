@@ -357,7 +357,11 @@ Host commands
     records analyses and simulations left under its state directory (``analyze/``, ``simulate/``); ``--stale``
     leaves the records. A record a run is using -- from the moment the run empties it until whoever asked for it
     has read it, which for ``pc cae export`` and ``pc qual sim export`` is after the run -- is left, and said: a
-    run holds a lock on the file ``<record>.lock`` beside it, which a prune asks for without waiting.
+    run holds a lock on the file ``<record>.lock`` beside it, which a prune asks for without waiting. It also
+    removes, whatever is asked, the copies of models a PartCAD process that has ended kept for the Analysis tab's
+    sections: each process keeps them in a directory of its own, ``models/<pid>-<token>``, under its workspace's
+    daemon directory (``workspaces/<user>/<workspace>/``), held the same way while it lives; one a killed daemon
+    left is nobody's, and is removed too by the next daemon of that workspace as it starts.
     Only what carries PartCAD's labels (see ``tools/containers/README.md``), so an image somebody else put on
     the machine is never touched — and neither is a third-party sandbox image whose author did not adopt the
     convention, which has to be removed by hand. ``--stale`` narrows it to what is out of date: images built

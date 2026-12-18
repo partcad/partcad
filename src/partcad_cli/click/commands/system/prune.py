@@ -48,6 +48,10 @@ def cli(cli_ctx, stale: bool) -> None:
         with pc.logging.Process("Prune", "global"):
             if not stale:
                 _remove_records(pc.user_config.internal_state_dir)
+            # A serving process's copies of models are no record anybody keeps:
+            # those of one that has ended go whatever was asked (review R5 of
+            # the N re-check).
+            _remove_held_models(pc.user_config.internal_state_dir)
             if not runtime.docker_available():
                 pc.logging.info("No container runtime here, so there is nothing of PartCAD's to remove.")
                 return
@@ -157,3 +161,53 @@ def _remove_records(state_dir) -> None:
                 pc.logging.info("Left %d %s a run is using, in %s: %s" % (len(in_use), held, path, ", ".join(in_use)))
             if failed:
                 pc.logging.error("Could not remove the records of runs in %s: %s" % (path, "; ".join(failed)))
+
+
+def _remove_held_models(state_dir) -> None:
+    """Remove the copies of models serving processes that have ended left, for each of this user's workspaces.
+
+    Each process keeps its own directory of them in its workspace's daemon
+    directory, held in use while it lives ('workspace.HELD_MODELS_DIR'): one
+    nobody holds is a dead process's. One held is a live daemon's, and is left
+    - and said.
+    """
+    from partcad import records
+    from partcad_utils import workspace
+
+    root = workspace.user_workspaces_dir(state_dir)
+    try:
+        workspaces = sorted(os.listdir(root)) if os.path.isdir(root) and not os.path.islink(root) else []
+    except OSError:
+        workspaces = []
+    removed, in_use, failed = 0, 0, []
+    for name in workspaces:
+        parent = workspace.held_models_dir(os.path.join(root, name))
+        if not os.path.isdir(parent) or os.path.islink(parent):
+            continue
+        try:
+            entries = os.listdir(parent)
+        except OSError as e:
+            failed.append("%s (%s)" % (parent, e))
+            continue
+        stems = sorted(
+            {entry[: -len(records.LOCK_SUFFIX)] if entry.endswith(records.LOCK_SUFFIX) else entry for entry in entries}
+        )
+        for stem in stems:
+            try:
+                if records.removed_unless_in_use(os.path.join(parent, stem)):
+                    removed += stem in entries
+                else:
+                    in_use += 1
+            except OSError as e:
+                failed.append("%s (%s)" % (os.path.join(parent, stem), e))
+        records.remove_empty_records_directory(parent)
+    if removed:
+        pc.logging.info(
+            "Removed %d directory(ies) of model copies left by PartCAD processes that ended: %s" % (removed, root)
+        )
+    if in_use:
+        pc.logging.info(
+            "Left %d directory(ies) of model copies a running PartCAD process holds, in %s" % (in_use, root)
+        )
+    if failed:
+        pc.logging.error("Could not remove the model copies in %s" % "; ".join(failed))
