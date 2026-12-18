@@ -2517,6 +2517,18 @@ a {
     display: none;
 }
 
+/*
+ * A list is as wide as what it says, and wraps to a line of its own where the
+ * panel is narrower than that, never narrower than its text: shrunk with the
+ * inputs, the Field list read "von Mises stress (MF" with no arrow (review G9
+ * of the D re-check).
+ */
+.cae-control select {
+    flex: 1 1 auto;
+    min-width: auto;
+    max-width: 100%;
+}
+
 .cae-control select:disabled,
 .cae-control input:disabled {
     opacity: 0.5;

@@ -813,6 +813,10 @@ const SHOTS = {
             await tab(page, 'analysis', 'fea');
             await filled(page, '.cae-control-field');
             await viewPanel(page, true);
+            // The terminal the extension opens takes the bottom of the window,
+            // and the controls under the legend with it: Play was cut in half.
+            await command(page, 'View: Hide Panel');
+            await sleep(1000);
             await tidy(page);
             await shot(page, out('dt-analysis-controls'), await panel(page));
         });

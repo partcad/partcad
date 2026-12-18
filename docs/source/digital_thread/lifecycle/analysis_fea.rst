@@ -104,10 +104,15 @@ that way and none of them solving again (see :doc:`/tools_vscode`). The
 view panel beside it, brought out, holds the viewpoint and the **section** the
 result is cut to, which a choice is drawn cut to as well:
 
-.. image:: /images/dt-analysis-controls.png
+.. figure:: /images/dt-analysis-controls.png
   :width: 100%
   :align: center
   :alt: The FEA tab of a result handed over as values: Field, Range, Deformation and Play beside the legend, and the view panel out
+
+  Solved by a CalculiX that hands its result over as values, which the public index does not pin yet: the
+  picture is taken from a copy of the examples naming it as a local package, ``//calculix_local:fea``, which
+  is the name **Analysed by** shows. From ``examples/`` the tab names the index's CalculiX, which colours its
+  model itself and offers none of these.
 
 The tab is enabled for a part that declares ``fea:``, ``dynamic:`` or
 ``thermal:`` and disabled for everything else, which it says when the mouse is
