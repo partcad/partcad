@@ -533,6 +533,73 @@ def test_a_run_painted_without_a_gpu_paints_its_ground_under_what_stands_on_it(b
     assert answer["after"]["rows"] >= answer["before"]["rows"], summary
 
 
+def _mesh_run_glb(tmp_path) -> str:
+    """The glTF 'render_run.py' writes of the bending plate's 50 frames ('test_run_mesh'), as base64."""
+    import base64
+
+    sys.path.insert(0, os.path.join(REPO, "tests", "partcad", "unit"))
+    try:
+        import test_run_mesh
+    finally:
+        sys.path.pop(0)
+    frames = test_run_mesh._write(tmp_path / "frames")  # pylint: disable=protected-access
+    path = tmp_path / "plate.glb"
+    result = test_run_mesh._render(  # pylint: disable=protected-access
+        path, test_run_mesh._request(frames, output_format="glb", feed_frames=50, feed_rate=25.0)
+    )
+    assert result["success"], result
+    assert result["glb"]["kind"] == "morph", result
+    return base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def _keep_pictures(answer, names, prefix):
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture:
+        import base64
+
+        for name in names:
+            with open(os.path.join(picture, "%s-%s.png" % (prefix, name)), "wb") as f:
+                f.write(base64.b64decode(answer[name]["picture"].split(",", 1)[1]))
+    return {
+        key: ({k: v for k, v in value.items() if k != "picture"} if isinstance(value, dict) else value)
+        for key, value in answer.items()
+    }
+
+
+def test_a_mesh_run_plays_in_the_simulation_tab_s_3d_view_its_colours_moving_with_it(browser, tmp_path):
+    """Stage 9: a run whose plugin hands over a mesh is played by the tab's 3D player as a poses run is - the glTF of
+    morph targets 'render_run.py' writes, its points and its colours on PartCAD's ramp a target a frame. Near its
+    start the plate is flat and all of it the ramp's low blue; at its end its far edge has come down 20 mm and is the
+    ramp's high red."""
+    answer = _evaluate(browser, "playMeshRun(%s)" % json.dumps(_mesh_run_glb(tmp_path)))
+    summary = _keep_pictures(answer, ("early", "late"), "mesh-run")
+    print("playMeshRun: %s" % json.dumps(summary))
+    assert answer["error"] is None, summary
+    # 49 frames at 25 a second, as float32 key times have it.
+    assert float(answer["max"]) == pytest.approx(1.96, abs=1e-4), summary
+    early, late = answer["early"], answer["late"]
+    assert early["columns"] >= answer["width"] / 4, summary
+    assert early["blue"] > 1000 and early["red"] < early["blue"] / 50, summary
+    assert late["red"] > 1000 and late["red"] > 10 * max(early["red"], 1), summary
+    # The plate came down: what it takes is taller at its end than near its start.
+    assert late["rows"] > early["rows"], summary
+
+
+def test_a_mesh_run_painted_without_a_gpu_is_painted_its_colours_frame_by_frame(browser, tmp_path):
+    """Stage 9: the painter projects with three's 'Projector', which moves a morphed mesh's points and not its colours:
+    the stage blends them itself before each picture ('blendMorphColours'). Without that, the bent plate is the blue
+    of its first frame; with it, its far edge is red."""
+    answer = _evaluate(browser, "paintedMeshRun(%s)" % json.dumps(_mesh_run_glb(tmp_path)))
+    summary = _keep_pictures(answer, ("early", "late", "unblended"), "mesh-run-painted")
+    print("paintedMeshRun: %s" % json.dumps(summary))
+    early, late, unblended = answer["early"], answer["late"], answer["unblended"]
+    assert early["blue"] > 1000 and early["red"] == 0, summary
+    assert late["red"] > 1000, summary
+    assert unblended["red"] == 0 and unblended["blue"] > 1000, summary
+    # The same geometry either way: the points moved by the targets with or without the colours.
+    assert abs(unblended["rows"] - late["rows"]) <= 2 and abs(unblended["columns"] - late["columns"]) <= 2, summary
+
+
 def test_an_analysis_draws_its_conditions_and_pins_its_findings_on_the_result(browser):
     """The Analysis tab's result ('cae.ts', 'caeMarks.ts'), in a real browser with the real three: the cantilever's
     fixture is drawn in the fixture's blue, its 100 N load in the load's red and its pinned warning in amber - and a

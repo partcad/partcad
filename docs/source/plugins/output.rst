@@ -119,6 +119,67 @@ nothing in it moves; a raster keeps its size, and the line is drawn smaller in a
 small one and left out of one too small for it, which
 ``credit_left_out(width, height)`` says in words for the result's ``notes``.
 
+.. _output-frames:
+
+A type that takes frames
+========================
+
+A ``render:`` type of a simulation's run or of an analysis's result
+(``simulation: render:``, ``cae: render:``) that says ``frames: mesh`` is handed
+the frames of a mesh rather than anything PartCAD drew: ``mesh_frames``, a
+directory holding them as ``feed.py`` writes them -- a manifest and one file a
+frame, each a header and its arrays (see :ref:`sim-feeds`). Of a run whose plugin
+hands over a mesh, they are the stretch asked for (``--from``, ``--to``), with the
+frame whose triangles they have; of an analysis's result, PartCAD's reader of
+results makes them in the type's own sandbox -- a transient through its steps,
+or a mode swinging over ``--duration`` at ``--fps``, the field and the
+deformation as asked -- so the type reads one thing whichever it is. A run whose
+plugin hands over anything else is refused before it is asked.
+
+.. code-block:: yaml
+
+  simulation:
+    render:
+      vmesh:
+        path: render_vmesh.py
+        extension: vmesh
+        frames: mesh
+  cae:
+    render:
+      vmesh:
+        path: render_vmesh.py
+        extension: vmesh
+        frames: mesh
+
+.. code-block:: python
+
+  import os
+
+  import feed
+
+  def process(path, request):
+      directory = request["mesh_frames"]
+      manifest = feed.decode_manifest(open(os.path.join(directory, feed.MANIFEST), "rb").read())
+      for index in range(len(os.listdir(directory))):
+          name = os.path.join(directory, feed.mesh_frame_name(index))
+          if not os.path.exists(name):
+              break
+          data = open(name, "rb").read()
+          header = feed.decode_mesh_header(data, index, len(data))   # its counts, held to its length
+          ...                                                        # 'feed.mesh_sizes(header)' says where each array is
+      return {"success": True}
+
+In a container (``container:``) the directory reaches the type both ways files
+reach any container: mounted where PartCAD has it, or sent, by its path on the
+command line, with the request pointed at where it landed (``useDockerRemote``).
+What the type writes is the render, cached under the run's or the result's key
+like any other.
+
+``partcad-render-vdmc``, incubated in PartCAD's repository
+(``incubator/partcad-render-vdmc``) until it has one of its own, is the one there
+is: ``vmesh``, the frames encoded as MPEG V-DMC by the reference software, in a
+container that builds it.
+
 An example
 ==========
 

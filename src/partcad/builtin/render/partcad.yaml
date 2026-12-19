@@ -972,9 +972,10 @@ simulation:
       credit: true
     # The run as an animated glTF (4.5): each body a node, its geometry once,
     # its poses an animation - what the 3D view plays. Of a run whose plugin
-    # writes its poses; a recording is no 3D video, and is refused.
+    # writes its poses; or of one that writes a mesh, the mesh once and a morph
+    # target a frame (4.4, stage 9); a recording is no 3D video, and is refused.
     glb:
-      desc: The run as an animated glTF - each body a node, its poses an animation - which the 3D view plays.
+      desc: The run as an animated glTF - each body a node and its poses an animation, or a mesh and a morph target a frame - which the 3D view plays.
       nickname: glTF (animated)
       reads: [from, to]
       path: render_run.py

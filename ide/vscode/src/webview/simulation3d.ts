@@ -10,7 +10,13 @@
 // a picture of the run can be.
 //
 // The glTF holds the geometry once, a node per body, and a translation and a
-// rotation channel per body; three plays it as it is ('AnimationMixer'). It is
+// rotation channel per body; three plays it as it is ('AnimationMixer'). A run
+// whose plugin hands over a mesh ('feed: mesh') is a glTF of morph targets
+// instead - a target a frame, its points and its colours, and a weights channel
+// moving from each to the next between their frames (docs/design/export-and-render.md,
+// 4.4) - and
+// three plays that as it is too; only the painter needs telling about the
+// colours ('blendMorphColours'). It is
 // drawn on the same surface the analysis view draws a result on ('surface.ts':
 // WebGL, else WebGPU, else the canvas painter), framed on what moves over the
 // whole run - not on a ground plane the engine added, which would leave two
@@ -251,6 +257,9 @@ class RunPlayer3d implements SimulationPlayer {
                 return;
             }
             this.dirty = false;
+            if (this.surface.backend === 'software' && this.model !== undefined) {
+                blendMorphColours(this.model);
+            }
             this.surface.render(this.scene, this.camera);
         };
         this.frameRequest = requestAnimationFrame(tick);
@@ -309,19 +318,85 @@ async function parse(glb: Uint8Array): Promise<{ scene: THREE.Group; animations:
     });
 }
 
-/** Ready a scene for the painter: one side of each face, and a light it draws. */
-function paintable(object: THREE.Object3D): void {
+/**
+ * Ready a scene for the painter: one side of each face, and a light it draws.
+ *
+ * Except a mesh run's ('feed: mesh'), whose colours are per point and are what
+ * it shows: kept, unlit where they are the answer - a value's, on PartCAD's
+ * ramp - and lit otherwise, and drawn from either side, being a surface rather
+ * than a solid.
+ */
+export function paintable(object: THREE.Object3D): void {
     object.traverse((node) => {
         const mesh = node as THREE.Mesh;
         if (!mesh.isMesh) {
             return;
         }
         const lambert = (material: THREE.Material): THREE.Material => {
-            const color = (material as THREE.MeshStandardMaterial).color ?? new THREE.Color(0xcccccc);
+            const shown = material as THREE.MeshStandardMaterial;
+            if (shown.vertexColors && (material as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
+                return material;
+            }
+            const color = shown.color ?? new THREE.Color(0xcccccc);
+            const vertexColors = shown.vertexColors === true;
             material.dispose();
-            return new THREE.MeshLambertMaterial({ color, side: THREE.FrontSide });
+            return new THREE.MeshLambertMaterial({
+                color,
+                vertexColors,
+                side: vertexColors ? THREE.DoubleSide : THREE.FrontSide,
+            });
         };
         mesh.material = Array.isArray(mesh.material) ? mesh.material.map(lambert) : lambert(mesh.material);
+    });
+}
+
+/**
+ * A mesh run's colours as they are at the mixer's time, written into each
+ * mesh's own colours, for the painter: three's 'Projector', which it projects
+ * with, moves a morphed mesh's points by its targets' weights but takes its
+ * colours as they are at rest, so a plate coloured by how far it has bent would
+ * be painted the colours of its first frame all the way through. The GPU
+ * renderers blend the targets' colours themselves and are not handed this. The
+ * colours at rest are kept on the mesh ('userData.restColours') the first time.
+ */
+export function blendMorphColours(object: THREE.Object3D): void {
+    object.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        const geometry = mesh.isMesh ? (mesh.geometry as THREE.BufferGeometry) : undefined;
+        const targets = geometry?.morphAttributes.color;
+        const colours = geometry?.getAttribute('color') as THREE.BufferAttribute | undefined;
+        const weights = mesh.morphTargetInfluences;
+        if (geometry === undefined || targets === undefined || colours === undefined || weights === undefined) {
+            return;
+        }
+        const out = colours.array as Float32Array;
+        let rest = mesh.userData.restColours as Float32Array | undefined;
+        if (rest === undefined || rest.length !== out.length) {
+            rest = Float32Array.from(out);
+            mesh.userData.restColours = rest;
+        }
+        // A glTF's targets are differences from the colours at rest; three's own
+        // can be the colours themselves, weighted against the rest.
+        const relative = geometry.morphTargetsRelative;
+        let left = 1;
+        for (const weight of weights) {
+            left -= weight;
+        }
+        for (let k = 0; k < out.length; k++) {
+            out[k] = relative ? rest[k] : rest[k] * left;
+        }
+        targets.forEach((target, t) => {
+            const weight = weights[t];
+            if (!weight) {
+                return;
+            }
+            const delta = target.array;
+            const size = Math.min(out.length, delta.length);
+            for (let k = 0; k < size; k++) {
+                out[k] += weight * delta[k];
+            }
+        });
+        colours.needsUpdate = true;
     });
 }
 

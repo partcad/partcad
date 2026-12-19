@@ -524,6 +524,21 @@ A **feed** is what a producer hands over so that frames can be made of it, in on
 
 The first two are 3D frames: any camera, any size, any range of time, afterwards. The third is what it is.
 
+**Built in stage 9: the mesh kind** (`feed: mesh`, `partcad_utils.feed.MESH`, with `src/partcad/wrappers/feed.py`
+the byte-identical copy a test holds to it). A frame is one file, `frame-NNNNNNNN.mesh`: eight magic bytes, the length
+of a JSON header (4 to 4,096 bytes, a multiple of four), the header - its number, its time, and how many points and
+triangles it holds and whether it carries values or colours - and then its arrays, little-endian: the points as
+`float32` millimetres, a `float32` value or an RGBA byte colour per point, and `uint32` triangles, said with frame 0
+and with any frame whose connectivity changes (a frame that says none has the last ones said). The manifest names
+the value (`{"name", "unit"}`). `Producer.mesh_frame` writes it whole under its number, as `Producer.frame` writes a
+pose. Bounds, said by name and held before anything past the header is looked at: 16,777,216 points
+(`MAX_POINTS`), 33,554,432 triangles (`MAX_TRIANGLES`), a gibibyte a frame (`MAX_MESH_FRAME_BYTES`), and a file
+whose length is not what its counts say. The real producer that would feed one is not in the index: MuJoCo and
+Gazebo move rigid bodies. MuJoCo's deformable bodies (`flexcomp`, their points in `mjData.flexvert_xpos` each
+step) are the nearest, for its plugin to hand over where a model has one; a soft-body engine (SOFA) would be a
+plugin of its own. Nothing was changed in either plugin's repository; the feed is tested with a stub plugin of the
+tests' own, a plate bending over fifty frames with its deflection a value per point (`tests/partcad/unit/mesh_plate.py`).
+
 ### 4.3 A feed is live, and its frames live in the cache
 
 Both decided in review.
@@ -691,6 +706,17 @@ reason `timeouts` and `staging` are there.
   record and serialised it - some 10 ms a frame, 17 s for a minute's run. The events go to the forwarding hook
   directly now, and the timeout window's markers are dropped before Sentry, as the process and action markers were.
 
+**A mesh feed, built in stage 9, is held to all of that**, and to the N1 rule besides: the daemon reads a frame's
+header and no array of it. The spool hands each frame over as the descriptor its header was read through
+(`feeds._take_mesh`), the frame is kept in the file cache as the file the plugin wrote (`Cache.write_file_async`,
+a piece at a time), and is put back into a drawing's spool the same way (`Spool.put_file`). A client is told of
+each frame by its header - its number, time and counts - on the notification stream, as of a pose. Measured over a
+plate of 160,801 points and 320,000 triangles, forty frames and 108 MB in the cache: the daemon grew by 15 MB past
+what it held cold over the run and four renders of it, and read past its copies 3.5 MB on the request that ran it
+(the headers and the modules it imported) and under half a megabyte on each after
+(`test_a_mesh_run_s_frames_are_copied_by_the_daemon_and_never_read`). A mesh run's video is drawn once the run is
+over, not live: a frame of a mesh is drawn from all its points, and a live renderer would hold the run back.
+
 ### 4.4 Fusers
 
 A fuser is a `render:` file type that takes frames:
@@ -714,6 +740,34 @@ running it again (`run_render.py`, `builtin/render/run_poses.py`, `run_glb.py`).
 manifest says the exporter added are drawn too. A viewpoint and a size are in no run's key; what moved, once, is the
 wrappers' source key (the new `feed.py`), the run key of every plugin that says `feed: poses`, and `render_run.py`'s
 `CACHE_VERSION` (3). A plugin that writes no poses is drawn from its pictures and its recording, as in stage 4.
+
+Built in stage 9, from mesh frames (`builtin/render/run_mesh.py`, dispatched from `render_run.py` by the feed's
+kind): `png` and `jpeg` at `--at` - that frame, framed on itself and coloured on its own range - and the sheet of a
+run, its first frame and its last on one scale, with a row saying the scale ("Coloured by deflection: from 0 mm
+(blue) to 20 mm (red)"); every video type, each frame drawn; and `glb`. **Unlit where the colours are the answer**:
+a value per point is PartCAD's ramp over one scale for the stretch, drawn as `raster_scene.ColouredMesh` draws a
+result; producer colours, or none, are **lit** (Lambert, one light, a grey where nothing is said). **The `glb` is
+morph targets** (decided here): the mesh once, a target a frame holding its points' and its colours' differences
+from frame 0 (`POSITION`, `COLOR_0`), and one `weights` channel putting each target at 1 at its frame's time and
+moving linearly to the next, `KHR_materials_unlit` where the colours are values. Chosen over a node per frame, shown and hidden, because three.js
+plays morph targets as it plays any animation (`AnimationMixer`), blends a target's colours as well as its points
+(`morphAttributes.color`), and frames them by a box that covers every target - so the Simulation tab's 3D plays it
+with no code of its own for a mesh, and a viewer of glTF plays it as written; where the triangles change, each
+stretch of frames that shares them is a mesh of its own with targets of its own, shown by a `STEP` scale channel.
+The canvas painter, which projects with three's `Projector`, moves a morphed mesh's points and not its colours, so
+the tab blends them itself before it paints (`simulation3d.blendMorphColours`). A stretch's work - its frames times
+its points - is said and refused against `drawMaxWork` before a frame is read, and every frame is held to what it
+says where it is read: a point or a value that is no number, a triangle on a point it does not have, more
+triangles than `drawMaxTriangles`, each refused naming the frame. `output.formats` lists them for a plugin that says
+`feed: mesh` - and no `csv` trajectory, which `pc qual sim export` refuses saying a mesh has no bodies.
+
+**A type that takes frames** (`frames: mesh` on a `simulation: render:` or `cae: render:` declaration,
+`output.FRAMES_KEY`): handed `mesh_frames`, the directory of the stretch's frames as `feed.py` writes them,
+instead of anything drawn. An analysis's result with steps or modes is a mesh sequence already, and is made one by
+the reader of results in the type's own sandbox (`wrappers/mesh_frames.prepared`, `cae_result.mesh_frames`, asked
+by the request's `mesh_frames_from`) - the same steps, or the same swing, a video of it shows - so there is one way
+results are read, not a second. The directory is carried like every input of a render (`record_render.INPUT_KEYS`,
+`request_paths`), to a container that is sent files as to one that mounts them.
 
 Drawing a 3D frame is `raster_scene`, with two additions the prototypes found small
 ([section 14](#14-prototypes-what-was-run-and-measured)): **posing** - moving groups of triangles relative to each
@@ -1882,6 +1936,9 @@ Decided: in scope, and moved with the stage that changes what it describes ([sec
   ([section 11](#11-the-plugins-in-the-index)). What they cannot give - another field, another viewpoint - is said,
   with the reason, rather than re-run.
 - **Clients**: an older extension, the FreeCAD addon and an agent's `execute` reach the methods they reach today.
+- **The mesh feed** (stage 9) is additive: `feed: mesh` and `frames: mesh` are new values, which the schema of an
+  older PartCAD refuses, so a plugin or a package that says either declares the release that reads it in its
+  `partcad:` (`partcad-render-vdmc` says `>=0.10.108`). A poses run's key, frames and pictures are as they were.
 - **Encoding** (decided): `video_encode.py` gains a second backend, the FFmpeg of the `imageio-ffmpeg` wheel the
   plugins already use, for the plain case - frames to a file. Text, a logo and sound stay GStreamer's. Without it,
   moving the fusing into the core would take a simulation's video away from every machine that has neither GStreamer

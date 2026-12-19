@@ -276,6 +276,18 @@ def test_a_frame_that_is_not_what_it_says_is_refused_naming_it(tmp_path, spoil, 
     assert "frame 1 of the run" in result["exception"] and said in result["exception"], result["exception"]
 
 
+def test_a_value_that_is_no_number_is_refused_naming_its_frame(tmp_path):
+    """Read where it is drawn, as a point at no number is: the daemon reads no value of a frame."""
+    frames = _write(tmp_path / "frames", frames=3)
+    points, triangles, values = _plate(1, 3)
+    values[7] = float("nan")
+    with open(os.path.join(frames, feed.mesh_frame_name(1)), "wb") as f:
+        f.write(feed.encode_mesh_frame(1, 0.04, points, None, values=values))
+    result = _render(tmp_path / "at.png", _request(frames, output_format="png", at=0.04, feed_frames=3))
+    assert not result["success"]
+    assert "frame 1 of the run has a value that is no number" in result["exception"], result["exception"]
+
+
 def test_a_triangle_past_its_points_is_refused(tmp_path):
     frames = _write(tmp_path / "frames", frames=2)
     points, triangles, values = _plate(0, 2)

@@ -22,7 +22,9 @@ import { opaqueRgb, pageRgb } from '../../../ide/vscode/src/webview/background';
 import { SceneLight, linearOf } from '../../../ide/vscode/src/webview/look';
 import { CanvasPainter } from '../../../ide/vscode/src/webview/painter';
 import { Surface, createSurface } from '../../../ide/vscode/src/webview/surface';
-import { paintStillFirst, playRun3d } from '../../../ide/vscode/src/webview/simulation3d';
+import { blendMorphColours, paintStillFirst, paintable, playRun3d } from '../../../ide/vscode/src/webview/simulation3d';
+import { posedTime } from '../../../ide/vscode/src/webview/simulation';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CaeResult } from '../../../ide/vscode/src/webview/cae';
 import { CaeDrawAsk } from '../../../ide/vscode/src/webview/caeControls';
 import { TypeReads } from '../../../ide/vscode/src/webview/reads';
@@ -744,6 +746,188 @@ async function paintedRunGround(): Promise<Record<string, unknown>> {
     return { width, height, first, groundOrder: ground.renderOrder, before, after };
 }
 
+/** The bytes a base64 string says. */
+function fromBase64(text: string): Uint8Array {
+    const raw = atob(text);
+    const bytes = new Uint8Array(raw.length);
+    for (let k = 0; k < raw.length; k++) {
+        bytes[k] = raw.charCodeAt(k);
+    }
+    return bytes;
+}
+
+/**
+ * How much of a picture is each end of PartCAD's ramp - its low blue
+ * (59, 76, 191) and its high red (230, 89, 38) - and the columns and rows what is
+ * not the background takes: 'pixels' as RGBA, 'width' a row, the background the
+ * colour of its top left corner, where nothing a stage frames reaches.
+ */
+function rampInk(pixels: Uint8ClampedArray, width: number): Record<string, number> {
+    const background = [pixels[0], pixels[1], pixels[2]];
+    let [blue, red, left, right, top, bottom] = [0, 0, Infinity, -Infinity, Infinity, -Infinity];
+    for (let k = 0; k < pixels.length; k += 4) {
+        const [r, g, b] = [pixels[k], pixels[k + 1], pixels[k + 2]];
+        if (Math.abs(r - background[0]) + Math.abs(g - background[1]) + Math.abs(b - background[2]) < 30) {
+            continue;
+        }
+        const x = (k / 4) % width;
+        const y = Math.floor(k / 4 / width);
+        [left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)];
+        if (b > r + 60 && b > g + 40) {
+            blue += 1;
+        } else if (r > 150 && r > b + 100 && r > g + 60) {
+            red += 1;
+        }
+    }
+    return {
+        blue,
+        red,
+        columns: right >= left ? right - left + 1 : 0,
+        rows: bottom >= top ? bottom - top + 1 : 0,
+    };
+}
+
+/**
+ * Stage 9: a run whose plugin hands over a mesh, played by the Simulation tab's
+ * 3D player as it plays a poses run - the glTF 'render_run.py' writes of the
+ * bending plate (a morph target a frame, its points and its colours on
+ * PartCAD's ramp, unlit), handed in as base64. Paused, moved to near its start
+ * and to its end, and read each time on a stage 480 by 300 pixels: how much is
+ * blue and how much red, what it takes, and the pictures.
+ */
+async function playMeshRun(glb: string): Promise<Record<string, unknown>> {
+    const player = playRun3d(fromBase64(glb));
+    player.element.style.cssText =
+        'position:absolute;left:0;top:0;width:480px;height:340px;display:flex;flex-direction:column';
+    const stage = player.element.querySelector('.simulation-3d-stage') as HTMLElement;
+    stage.style.cssText = 'flex:1 1 auto;height:300px;min-height:0;position:relative';
+    document.body.appendChild(player.element);
+    const slider = player.element.querySelector('.simulation-3d-time') as HTMLInputElement;
+    const said = player.element.querySelector('.simulation-time-value') as HTMLElement;
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    for (let tries = 0; tries < 100 && slider.max === ''; tries++) {
+        await wait(50);
+    }
+    const copy = document.createElement('canvas');
+    // Read while it draws: moved by the slider - as a reader scrubbing does -
+    // and read in the frames after, the slider held there.
+    const at = async (time: number) => {
+        let found: Record<string, number> = { blue: 0, red: 0, columns: 0, rows: 0 };
+        for (let tries = 0; tries < 40 && found.columns === 0; tries++) {
+            slider.value = String(time);
+            slider.dispatchEvent(new Event('input'));
+            // A few frames drawn at that time first: where WebGPU draws off the
+            // screen, the picture on the page is a copy made after it.
+            await wait(250);
+            const canvases = [...stage.querySelectorAll('canvas')];
+            const drawn = canvases[canvases.length - 1] ?? null;
+            if (drawn === null || drawn.width === 0) {
+                await wait(50);
+                continue;
+            }
+            copy.width = drawn.width;
+            copy.height = drawn.height;
+            const pixels = await readDrawn(drawn, copy, (read) => rampInk(read, copy.width).columns > 0);
+            found = rampInk(pixels, copy.width);
+            if (found.columns === 0) {
+                await wait(50);
+            }
+        }
+        return { ...found, time: said.textContent, picture: copy.toDataURL('image/png') };
+    };
+    const length = Number(slider.max);
+    const early = await at(length * 0.04);
+    const late = await at(length);
+    slider.dispatchEvent(new Event('change'));
+    const answer = {
+        error: player.element.querySelector('.error')?.textContent ?? null,
+        backend: stage.dataset.backend ?? null,
+        max: slider.max,
+        width: copy.width,
+        height: copy.height,
+        early,
+        late,
+    };
+    player.dispose();
+    player.element.remove();
+    return answer;
+}
+
+/**
+ * The same glTF as the painter draws it - a window with neither WebGL nor
+ * WebGPU - readied as the stage readies a scene for it ('paintable') and with
+ * its colours blended as the stage blends them before each picture
+ * ('blendMorphColours'), at its first frame and at its last; and, to show what
+ * that is for, its last frame without the blending. Framed from above and to
+ * one side on what it takes over the run. How much is blue and red each time,
+ * and the pictures.
+ */
+async function paintedMeshRun(glb: string): Promise<Record<string, unknown>> {
+    const bytes = fromBase64(glb);
+    const gltf = await new Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>((resolve, reject) =>
+        new GLTFLoader().parse(
+            bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+            '',
+            resolve,
+            reject,
+        ),
+    );
+    paintable(gltf.scene);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6 / Math.PI));
+    const key = new THREE.DirectionalLight(0xffffff, 1.6 / Math.PI);
+    key.position.set(1, 2, 1.5);
+    scene.add(key, gltf.scene);
+    const mixer = new THREE.AnimationMixer(gltf.scene);
+    let length = 0;
+    for (const clip of gltf.animations) {
+        mixer.clipAction(clip).play();
+        length = Math.max(length, clip.duration);
+    }
+    const [width, height] = [480, 300];
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.0001, 100);
+    // A looped clip's end is its start again: posed just before it, as the stage poses it ('posedTime').
+    mixer.setTime(posedTime(length, length));
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    mixer.setTime(0);
+    box.union(new THREE.Box3().setFromObject(gltf.scene));
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    const distance = (sphere.radius * 1.15) / Math.sin(THREE.MathUtils.degToRad(camera.fov) / 2);
+    camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(1, 0.7, 1).normalize(), distance);
+    camera.lookAt(sphere.center);
+    camera.updateProjectionMatrix();
+    const paint = (time: number, blended: boolean) => {
+        mixer.setTime(posedTime(time, length));
+        if (blended) {
+            blendMorphColours(gltf.scene);
+        }
+        scene.updateMatrixWorld(true);
+        const painter = new CanvasPainter();
+        painter.setPixelRatio(1);
+        painter.setSize(width, height);
+        painter.background = [32, 32, 32];
+        painter.render(scene, camera);
+        const pixels = painter.domElement.getContext('2d')?.getImageData(0, 0, width, height).data;
+        return {
+            ...rampInk(pixels ?? new Uint8ClampedArray(), width),
+            picture: painter.domElement.toDataURL('image/png'),
+        };
+    };
+    const early = paint(0, true);
+    const late = paint(length, true);
+    // The rest's colours back, as a painter that is not told about the targets has them.
+    gltf.scene.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        const rest = mesh.userData?.restColours as Float32Array | undefined;
+        const colours = mesh.isMesh ? (mesh.geometry.getAttribute('color') as THREE.BufferAttribute) : undefined;
+        if (rest !== undefined && colours !== undefined) {
+            (colours.array as Float32Array).set(rest);
+        }
+    });
+    const unblended = paint(length, false);
+    return { width, height, length, early, late, unblended };
+}
+
 /**
  * The Analysis tab's result ('cae.ts') with what it draws on it ('caeMarks.ts'):
  * a beam a hundred millimetres along X, held at one end and pulled down by
@@ -1273,6 +1457,8 @@ async function analysisCut(): Promise<Record<string, unknown>> {
 (window as unknown as { playRun: typeof playRun }).playRun = playRun;
 (window as unknown as { playRunFramed: typeof playRunFramed }).playRunFramed = playRunFramed;
 (window as unknown as { paintedRunGround: typeof paintedRunGround }).paintedRunGround = paintedRunGround;
+(window as unknown as { playMeshRun: typeof playMeshRun }).playMeshRun = playMeshRun;
+(window as unknown as { paintedMeshRun: typeof paintedMeshRun }).paintedMeshRun = paintedMeshRun;
 (window as unknown as { run: typeof run; surface: typeof surface }).run = run;
 (window as unknown as { surface: typeof surface }).surface = surface;
 (window as unknown as { resizedToItsSize: typeof resizedToItsSize }).resizedToItsSize = resizedToItsSize;

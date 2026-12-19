@@ -3,7 +3,8 @@
 #
 # Licensed under Apache License, Version 2.0.
 #
-"""The daemon reads nothing of a result's arrays (review K1), nor of a model made from it (N1), and says so.
+"""The daemon reads nothing of a result's arrays (review K1), nor of a model made from it (N1), nor of a mesh run's
+frames (stage 9), and says so.
 
 A process of its own does what the daemon does when a client asks - the model
 'pc cae fea' hands back, the one the Analysis tab is sent whole and cut, a
@@ -17,6 +18,10 @@ hand here ('test_cae_result_reader.py'): steps that all name one array,
 one-byte indices under a stride glTF forbids, honest indices over four points
 crossing every stop of the scale, and an honest result of half a million
 points.
+
+A run whose plugin hands over a mesh is held to the same rule ('mesh_memory_child.py'): its frames are taken as the
+plugin writes them, kept in the file cache and put back into a drawing's spool a piece at a time, and the daemon
+reads each one's header and nothing else of it.
 """
 
 import json
@@ -183,3 +188,51 @@ def test_what_the_file_cache_packs_and_puts_back_is_never_held_by_the_daemon(tmp
     # The record was stored and put back: solved once, by the first request.
     cached = os.listdir(tmp_path / "workspace" / ".state" / "cache" / "artifacts")
     assert any(name.endswith(".artifact") for name in cached), cached
+
+
+# What the request that runs a mesh run may read past what it copies: the headers of its frames, a few kilobytes
+# each, and the modules the first request to draw anything imports - some megabytes, where the run's arrays are a
+# hundred.
+FIRST_READ = 8 << 20
+
+
+@pytest.mark.slow
+@pytest.mark.cad  # the scene's part is a STEP the child makes with build123d
+def test_a_mesh_run_s_frames_are_copied_by_the_daemon_and_never_read(tmp_path):
+    """Stage 9, the N1 rule for a mesh feed: a plate of 401 points a side - 160,801 points and 320,000 triangles, 2.6
+    MB a frame - over forty frames, run, drawn at a time and as a sheet, handed whole to a type that takes mesh
+    frames, and made a glTF of. The daemon grows by nothing of the size of its frames, and reads, of what it
+    handles, the frames' headers and no more than what it copies into the cache or a drawing's spool."""
+    if sys.platform not in ("linux", "darwin"):
+        pytest.skip("a process's high-water mark of memory is read where the platform says it")
+    source = os.path.dirname(os.path.dirname(os.path.abspath(partcad.__file__)))
+    completed = subprocess.run(
+        [sys.executable, os.path.join(HERE, "mesh_memory_child.py"), str(tmp_path / "workspace"), "401", "40"],
+        capture_output=True,
+        text=True,
+        timeout=900,
+        env=dict(os.environ, PYTHONPATH=source),
+    )
+    assert completed.returncode == 0, completed.stderr[-4000:]
+    said = [json.loads(line) for line in completed.stdout.splitlines() if line.startswith("{")]
+    (cold,) = [line for line in said if "cold" in line]
+    (cached,) = [line["cached"] for line in said if "cached" in line]
+    requests = [line for line in said if "request" in line]
+    assert [(line["request"], line["outcome"]) for line in requests] == [
+        ("frame", "ok"),
+        ("sheet", "ok"),
+        ("frames", "ok"),
+        ("glb", "ok"),
+    ], requests
+    # The frames are in the cache: a hundred megabytes and more.
+    assert cached > 100 << 20, cached
+    for line in requests:
+        assert line["high_water"] - cold["cold"] <= COLD_GROWTH, (line["request"], _grown(line, cold))
+    first, *rest = requests
+    if "read" in first:
+        assert first["read"] - first["copied"] <= FIRST_READ, first
+        for line in rest:
+            assert line["read"] - line["copied"] <= READ, line
+        # Every frame was put back into the spool of the type that takes them: copied, every byte.
+        (frames,) = [line for line in rest if line["request"] == "frames"]
+        assert frames["copied"] > 100 << 20, frames

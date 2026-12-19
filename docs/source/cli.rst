@@ -921,6 +921,15 @@ Object commands
       pc qual sim render -f climbs -t png --view front --at 2.5 :rover     # another look; nothing runs again
       pc qual sim render -f climbs -t glb :rover                           # the run as an animated glTF
 
+  A run whose plugin writes a mesh (``feed: mesh`` -- what deforms: a soft body, a free surface; see
+  :ref:`sim-feeds`) is drawn the same way from the points of each frame: a frame at ``--at`` and the sheet on
+  PartCAD's ramp, with a row saying the value's range, where the frames carry a value per point, and lit where they
+  carry colours or nothing; a video of every frame of the stretch, drawn once the run is over; and ``-t glb``, the
+  mesh once and a morph target a frame. A trajectory (``-t csv``) is refused, a mesh having no bodies, and a type a
+  package supplies that says ``frames: mesh`` is handed the frames themselves -- as ``pc cae render`` hands such a
+  type an analysis's steps, or a mode swinging, made into frames (see :ref:`a type that takes frames
+  <output-frames>`).
+
   The frames are kept in the cache under the run's key, so another look at the same run runs nothing, and the
   scene's own viewpoint aims the run's pictures as it aims the design's. A video is drawn as the run goes and
   written as it grows -- a run that fails, times out or is stopped leaves the video of what ran -- in a sandbox
@@ -1582,6 +1591,14 @@ Object commands
   of several steps plays them in order, on one scale for every step; and a result of one step turns about the
   vertical once. Every frame carries the legend of a picture, its step or mode said as it changes. A video of a
   result whose solver handed over no values is refused, and so is ``--section`` of one.
+
+  **A type a package supplies that says** ``frames: mesh`` (``-t <package>:<type>``) is handed the result made into
+  mesh frames, as a run whose plugin writes a mesh hands them over: the same steps or the same swing a video
+  shows, over ``--duration`` at ``--fps``, ``--field`` and ``--deformation`` as asked -- made by PartCAD's reader of
+  results in the type's own sandbox, so the result is read one way for both (see :ref:`a type that takes frames
+  <output-frames>`)::
+
+      pc cae render --dynamic --step 2 --duration 1 --fps 10 -t //pub/render/vdmc:vmesh :bracket   # MPEG V-DMC
 
   Each is written as ``<part>.<analysis>.<scenario>.<extension>`` under ``-O`` or the current directory, the
   daemon sending the bytes and no path of its own. A render judges nothing: a finding is what its legend says,

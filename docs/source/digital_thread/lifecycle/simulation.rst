@@ -180,7 +180,10 @@ which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
   moves, wherever the run takes it, rather than on a ground plane the engine
   added. It is offered for a run
   whose plugin hands over its poses (``feed: poses``, see :ref:`qual-sim-render`), which
-  is what the glTF is made of.
+  is what the glTF is made of -- and for one whose plugin hands over a mesh
+  (``feed: mesh``, see :ref:`sim-feeds`), whose glTF is the mesh once and a morph
+  target a frame: the plate bends as it plays, coloured by its value on PartCAD's
+  ramp where the frames carry one.
 
 A run whose plugin hands over its poses is also **watched as it happens**: while
 it runs, the page says how far it has got -- its time, of the length its plugin

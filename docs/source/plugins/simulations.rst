@@ -243,6 +243,98 @@ The two plugins PartCAD maintains share one vocabulary, described in
 :ref:`sim-validation`, and a plugin that reports the same is one whose
 validations read the same.
 
+.. _sim-feeds:
+
+Handing over frames: a feed
+===========================
+
+A plugin that says ``feed:`` on its declaration hands over the run frame by
+frame, as it has each one, and PartCAD draws the run itself -- from any
+viewpoint, at any size, over any stretch, afterwards, without running it again
+(:ref:`pc qual sim render <qual-sim-render>`). The frames go into a spool the
+request names, through ``feed.Producer`` -- ``feed.py``, the copy beside PartCAD's
+wrappers, which the wrapper puts on the path -- each written whole under its
+number and taken while the plugin is still running, in a sandbox that shares
+this machine's files and in one that is sent them alike. They are kept in the
+cache under the run's key, never in a package or a record.
+
+``feed: poses`` is the case of a run of rigid bodies, which ``partcad-sim-mujoco``
+and ``partcad-sim-gazebo`` hand over: a time, and where each body PartCAD named
+is:
+
+.. code-block:: python
+
+  import feed
+
+  def process(path, request):
+      producer = feed.Producer(request)
+      for t in times:
+          if producer.due(t):                      # at the feed's own rate, 25 a second
+              producer.frame(t, {"block": {"pos": [x, y, z], "quat": [w, qx, qy, qz]}})
+      ...
+
+``feed: mesh`` is the case of what deforms -- a soft body, a free surface, a part
+bending: a time and the points of a mesh, in millimetres, with, optionally, a
+value or a colour per point, and its triangles said with the first frame and
+with any frame whose connectivity changes:
+
+.. code-block:: yaml
+
+  simulation:
+    plate:
+      path: simulate.py
+      format: stubfmt
+      feed: mesh
+
+.. code-block:: python
+
+  import feed
+
+  def process(path, request):
+      producer = feed.Producer(request)
+      producer.manifest(value={"name": "deflection", "unit": "mm"}, duration=2.0)
+      for k, t in enumerate(times):
+          if not producer.due(t):
+              continue
+          points, values = solve(t)                # (n, 3) millimetres, and n numbers
+          producer.mesh_frame(t, points, triangles if k == 0 else None, values=values)
+      if producer.problem:
+          raise RuntimeError(producer.problem)
+      return {"success": True, "before": {...}, "after": {...}}
+
+``colours=`` hands a colour per point instead, as RGB or RGBA bytes. A frame is one file,
+a fixed header that says its counts and the arrays after it, and it is held to
+what it says before anything else of it is looked at: a frame of more than
+16,777,216 points or 33,554,432 triangles, or longer than a gibibyte, a file whose
+length is not what its counts say, a time that is no number, a link, a FIFO or
+anything else in the spool is refused, removed and said, and the run goes on.
+**The daemon reads each frame's header and nothing else of it**: a frame is kept
+in the cache as the file the plugin wrote, and put back into a drawing's spool a
+piece at a time. What reads its points is the process that draws them, held to
+``drawMaxMemory``, ``drawMaxTriangles`` and ``drawMaxWork`` -- a stretch's frames
+times its points is its work, said and refused before a frame is read -- which
+also refuses a point or a value that is no number and a triangle on a point the
+frame does not have, naming the frame.
+
+PartCAD draws a mesh run as it draws one of poses, with the built-in types: a
+frame at ``--at`` and the sheet of the run, on PartCAD's ramp with a row saying
+the value's range where the frames carry values, lit where they carry colours
+or nothing; a video of every frame of the stretch, drawn once the run is over
+(the run is watched by how far it has got, not live); and ``-t glb``, a glTF of
+morph targets -- the mesh once, a target a frame, its points and its colours,
+and a weights channel moving from each target to the next between their frames
+-- which the Simulation tab's **3D** plays as it plays a run of poses. A trajectory (``-t csv``) is a
+table of bodies, which a mesh has none of, and is refused saying so. A type a
+package supplies can be handed the frames themselves (``frames: mesh``, see
+:ref:`a type that takes frames <output-frames>`).
+
+Neither plugin PartCAD maintains hands over a mesh today: MuJoCo and Gazebo move
+rigid bodies. The nearest is MuJoCo's deformable bodies (``flexcomp``), whose
+points MuJoCo works out every step (``mjData.flexvert_xpos``), which its plugin
+could hand over for a model that has one; a soft-body engine such as SOFA would
+be a plugin of its own. The feed is tested with a stub plugin, a plate bending
+over fifty frames.
+
 An example
 ==========
 

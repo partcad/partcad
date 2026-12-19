@@ -164,6 +164,18 @@ suite('The Blob URLs a pane shows its pictures through', () => {
             }),
             { kind: 'feed_frame', simulation: 'falls', index: 3, time: 0.12 },
         );
+        // A frame of a run whose plugin hands over a mesh ('feed: mesh') is told by its header: counts, no bodies.
+        assert.deepStrictEqual(
+            feedForPanel({
+                kind: 'feed_frame',
+                simulation: 'bends',
+                index: 7,
+                time: 0.28,
+                points: 441,
+                triangles: 0,
+            }),
+            { kind: 'feed_frame', simulation: 'bends', index: 7, time: 0.28 },
+        );
         const piece = feedForPanel({
             kind: 'feed_video',
             simulation: 'falls',
