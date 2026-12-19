@@ -3485,9 +3485,13 @@ class Shape(ShapeConfiguration):
                 command = request_paths.carry(command, outputs[0].request, [records.KEY] + inputs)
                 if container:
                     input_dirs.extend(recorded)
-                    input_dirs.extend(
-                        os.path.dirname(outputs[0].request[key]) for key in inputs if outputs[0].request.get(key)
-                    )
+                    # A file is sent with the directory it is in; a directory -
+                    # a run's frames ('poses', 'mesh_frames') - is sent itself,
+                    # not the directory of every run's spools around it.
+                    for key in inputs:
+                        named = outputs[0].request.get(key)
+                        if named:
+                            input_dirs.append(named if os.path.isdir(named) else os.path.dirname(named))
             if container:
                 # The interpreter is named rather than pathed: the container's
                 # allowlist maps the name to the executable, which is what keeps

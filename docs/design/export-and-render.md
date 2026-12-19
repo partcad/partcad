@@ -737,15 +737,45 @@ whose connectivity, change every frame - and the interchange format for volumetr
   `.obj`, `.png` and `.mtl` files.
 - Its README calls it "not meant to be a particularly efficient implementation of anything"; the sample log in it
   shows 27 s to encode one frame and 0.34 s to decode it.
-- No player was found for a browser, three.js, GStreamer or FFmpeg. *Unverified:* that the encoder's input is a
-  numbered OBJ sequence with PNG textures (inferred from the README's metric commands), and whether a colour per
-  point without a texture map is supported.
+- No player was found for a browser, three.js, GStreamer or FFmpeg.
+- **The encoder's input, verified** from the source at v14.0 (`ecffe4212e5e956761c4fa14a17c453ae916b0b1`) and by
+  running it, which corrects what was inferred here from the README (a numbered OBJ sequence *with PNG textures*): a
+  numbered sequence of OBJ, PLY or VMB meshes, named by a printf pattern (`srcMesh`, `startFrameIndex`,
+  `frameCount`), triangles only - **with a texture only while `encodeTextureVideo` is on**, which is the default.
+  Positions are not normalised by a box: each is scaled by (2^qp - 1) / (2^B - 1) and **clamped** to
+  [0, 2^qp - 1] (`baseMeshEncoder.cpp:740-743`, `:822-828`), so a negative coordinate comes back as nought.
+- **No colour per point without a texture map**, nor with one: the PLY reader loads `red green blue`, but the
+  Edgebreaker coder's wrapper hands on positions, texture coordinates, normals and face ids only
+  (`mpegGeometryEncoder.cpp:50-160`, "COLOR attributes are not implemented in current MEB version"), and no
+  encoder source uses the syntax's `BASEMESH_ATTRIBUTE_COLOR`. A colour is carried as a texture, with a
+  parameterisation, or not at all.
+- With the base mesh the input and not subdivided or displaced (`baseIsSrc: 1`, `subdivIsBase: 1`,
+  `subdivisionIterationCount: 0`, `encodeDisplacements: 0`) the decoded mesh is the input's, up to a renumbering of
+  its points, within half a step of the coding grid on every axis. Inter-frame coding (`analyzeGof: 1`) crashes on a
+  mesh without texture coordinates (`sequenceInfo.cpp:78-79`); the decoder needs `--decTex` even with no texture,
+  and writes its OBJ at six significant digits, which can be past the half step - its PLY is in doubles.
 
 So `vmesh` is **a render type a package supplies**, as a simulator is: PartCAD defines the mesh feed and the file
 type's contract, and a package (`partcad-render-vdmc`, in a container that carries the encoder) implements it. The
 Digital Thread does not need it to draw anything, which is what keeps it out of `//builtin`
 ([section 6](#6-what-is-built-in)). It is in the model from the start - a mesh feed is what it takes - and last in the
 roadmap, because nothing can play it back inside PartCAD yet.
+
+**Built in stage 9**, as `incubator/partcad-render-vdmc/` (`//pub/render/vdmc` once it has a repository): `vmesh`
+under `simulation: render:` and `cae: render:` - not the top-level `render:`, which is a design's - nickname
+"MPEG V-DMC", `frames: mesh` ([4.4](#44-fusers)), in a `container:` whose `Dockerfile` builds the reference software
+at that commit with its own CMake (which fetches HM, the metric and its GLFW, UVAtlas, DirectX-Mesh and Schroedinger)
+and keeps the licence of it and of every dependency beside the binaries, in `/opt/vdmc/licenses`. Its script puts
+every frame on one grid - the box of all of them, 2^`position_bits` - 1 steps along its longest side, 16 bits by
+default - writes them as OBJ, and encodes them with the input's connectivity kept, no texture, each frame on its own.
+The bitstream does not say the grid or the times, so the answer's note does: a decoded point is in millimetres the
+offset plus its coordinates times the step. A value or a colour per point is not in it, and a warning says so. **The
+round trip** (the roadmap's proof) ran with the reference software built natively here, there being no Docker: a
+plate of 441 points and 800 triangles bending over eight frames came back through `decode` with the eight frames,
+each one's 800 triangles as sent (matched by position, turning the same way) and every point within half a step on
+every axis (0.00076 mm of a 0.00153 mm step, 3,181 bytes); the 50-frame bending plate of PartCAD's tests, through the
+daemon's `qual.sim.render`, the same, in 20,118 bytes; and a mode swinging, through `cae.render`, ten frames in 816.
+The image is not built or published here.
 
 ## 5. What a picture carries
 

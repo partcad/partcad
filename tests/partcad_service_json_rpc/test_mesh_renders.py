@@ -156,19 +156,31 @@ def process(path, request):
     directory = request["mesh_frames"]
     names = sorted(n for n in os.listdir(directory) if feed.frame_index(n, feed.MESH) is not None)
     manifest = feed.decode_manifest(open(os.path.join(directory, feed.MANIFEST), "rb").read())
+    last = open(os.path.join(directory, names[-1]), "rb").read()
+    header = feed.decode_mesh_header(last, feed.frame_index(names[-1], feed.MESH), len(last))
     with open(path, "w") as f:
-        json.dump({"frames": [feed.frame_index(n, feed.MESH) for n in names], "kind": manifest["kind"]}, f)
+        json.dump(
+            {
+                "frames": [feed.frame_index(n, feed.MESH) for n in names],
+                "kind": manifest["kind"],
+                "directory": directory,
+                "points": header["points"],
+                "bytes": len(last),
+            },
+            f,
+        )
     return {"success": True, "exception": None}
 """
 
 
-def _with_frames_type(session, monkeypatch, tmp_path):
+def _with_frames_type(session, monkeypatch, tmp_path, container=""):
     root = tmp_path / "workspace"
     (root / "frames_type.py").write_text(FRAMES_TYPE, encoding="utf-8")
     text = (root / "partcad.yaml").read_text(encoding="utf-8")
     text = text.replace(
         "simulation:\n",
-        "simulation:\n  render:\n    meshseq:\n      path: frames_type.py\n      extension: json\n      frames: mesh\n",
+        "simulation:\n  render:\n    meshseq:\n      path: frames_type.py\n      extension: json\n      frames: mesh\n"
+        + container,
         1,
     )
     (root / "partcad.yaml").write_text(text, encoding="utf-8")
@@ -189,4 +201,70 @@ def test_a_type_that_takes_mesh_frames_is_handed_every_frame_of_the_stretch(mesh
     assert said["frames"] == [0] + list(range(10, 20))
     whole = json.loads(_render(session, format="//sim:meshseq")["exports"][0]["files"][0]["content"])
     assert whole["frames"] == list(range(mesh_plate.FRAMES))
+    assert _runs(runs) == 1
+
+
+@pytest.mark.parametrize("mode", ["upload", "mount"])
+def test_a_type_in_a_container_reaches_the_frames_both_ways_files_reach_one(meshed, monkeypatch, tmp_path, mode):
+    """A type a package runs in its 'container:' is sent the frames' directory (upload) or reads it where it is (mount).
+
+    The container is the service every container runs, in this process, with
+    the shipping client's frames (see 'test_container_execute'); in upload mode
+    the directory is on the command line ('request_paths'), sent whole - not
+    the directory of every run's spools it is in - and the request points at
+    where it landed.
+    """
+    import importlib.util
+    import types
+
+    from partcad import runtime as pc_runtime
+    from partcad_utils import container_service, containers
+
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "partcad", "unit"))
+    import test_container_execute as wired  # noqa: E402
+
+    sys.path.pop(0)
+    session, runs = meshed
+    _with_frames_type(session, monkeypatch, tmp_path, container="      container:\n        image: example/vdmc:1\n")
+    monkeypatch.setenv("PC_CONTAINER_ALLOWED_COMMANDS", json.dumps({"python": sys.executable}))
+    monkeypatch.setenv("PC_CONTAINER_SANDBOX_ROOT", str(tmp_path / "pc-sandbox"))
+    monkeypatch.setenv("PC_CONTAINER_STORE", str(tmp_path / "pc-store"))
+    spec = importlib.util.spec_from_file_location("pc_container_json_rpc", container_service.__file__)
+    server = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+    endpoint = wired._WiredEndpoint(wired._Wire(server))  # pylint: disable=protected-access
+    endpoint.spec = containers.ContainerSpec(role="test", image="example/vdmc:1", mode=mode)
+    runtime = pc_runtime.Runtime(types.SimpleNamespace(user_config=session.partcad_ctx.user_config), "test-container")
+    runtime.use_container(endpoint)
+    handed = []
+    run_async = runtime.run_async
+
+    async def recorded(command, stdin, **kwargs):
+        handed.append(kwargs)
+        return await run_async(command, stdin, **kwargs)
+
+    runtime.run_async = recorded
+
+    async def container_runtime(_container):
+        return runtime
+
+    monkeypatch.setattr(session.partcad_ctx, "get_container_runtime", container_runtime)
+    answer = _render(session, format="//sim:meshseq")
+    assert answer["failed"] == [], answer
+    said = json.loads(answer["exports"][0]["files"][0]["content"])
+    assert said["kind"] == "mesh" and said["frames"] == list(range(mesh_plate.FRAMES))
+    assert said["points"] == mesh_plate.SIDE**2 and said["bytes"] > 441 * 12
+    from partcad import feeds
+
+    spools = os.path.join(session.partcad_ctx.user_config.internal_state_dir, feeds.SPOOLS)
+    (kwargs,) = handed
+    if mode == "upload":
+        # Sent - the spool itself - and read from where the service unpacked it, not PartCAD's.
+        (spool,) = [d for d in kwargs["input_dirs"] if d.startswith(spools)]
+        assert os.path.dirname(spool) == spools
+        assert not said["directory"].startswith(spools) and said["directory"] != spool, said["directory"]
+    else:
+        # Mounted: read where PartCAD has it.
+        assert os.path.dirname(said["directory"]) == spools
+    assert spools not in kwargs["input_dirs"]
     assert _runs(runs) == 1

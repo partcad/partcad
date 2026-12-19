@@ -1,0 +1,38 @@
+name: //pub/render/vdmc
+desc: |
+  MPEG V-DMC (video-based dynamic mesh coding, ISO/IEC 23090-29) of a run whose
+  plugin hands over a mesh, and of an analysis's steps or modes: the frames
+  PartCAD hands a type that takes mesh frames, encoded by the reference software
+  (MPEGGroup/mpeg-vdmc-tm v14.0) in this package's container. A render type a
+  package supplies, as a simulator is: nothing inside PartCAD plays it back yet.
+partcad: ">=0.10.108"
+
+# One type, for both subjects that have frames of a mesh: a simulation's run
+# ('pc qual sim render -t //pub/render/vdmc:vmesh') and an analysis's result
+# ('pc cae render -t //pub/render/vdmc:vmesh'). 'frames: mesh' is what has
+# PartCAD hand it 'mesh_frames' rather than draw anything itself.
+simulation:
+  render:
+    vmesh: &vmesh
+      desc: The run's mesh, frame by frame, as an MPEG V-DMC bitstream - its geometry and connectivity, not its values.
+      nickname: MPEG V-DMC
+      url: https://github.com/MPEGGroup/mpeg-vdmc-tm
+      path: render_vmesh.py
+      extension: vmesh
+      frames: mesh
+      # Built from this directory's Dockerfile, which builds the reference
+      # software at a pinned commit; published from this package's own
+      # repository once it has one. Until then: 'docker build -t <this image> .'
+      # here (README.md).
+      container:
+        image: ghcr.io/partcad/partcad-render-vdmc:tmm-v14.0
+        name: vdmc
+      # The grid positions are coded on: 2^position_bits - 1 steps along the
+      # longest side of the box of every frame.
+      position_bits: 16
+      credit: false
+cae:
+  render:
+    vmesh:
+      <<: *vmesh
+      desc: The result's surface through its steps, or a mode swinging, as an MPEG V-DMC bitstream - its geometry, not its values.

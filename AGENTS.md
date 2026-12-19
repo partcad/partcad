@@ -277,7 +277,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. No package is here today: DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
+  whole. One package is here today, `partcad-render-vdmc`: `vmesh`, a render type a package supplies, which
+  takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
+  software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
+  DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to
   edit, and `_shared/copy.sh` copies it into checkouts of their repositories, each held to it by a digest. The README has the evaluation of the eleven distributors considered. Google Earth,
@@ -289,7 +292,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. Nothing here is
   built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
-  `incubator/_shared_slicer`.
+  `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).
 
 * [README.md](./README.md) and [docs/source](./docs/source):
 

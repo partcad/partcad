@@ -80,8 +80,9 @@ VIEW_FIELDS = output.OPTION_GROUPS["camera"] + (
 )
 
 # The fields of a request that name the files it is drawn from, carried for a
-# sandbox that is sent files rather than sharing them (see 'request_paths').
-INPUT_KEYS = ("model", "result", "plan", "before", "after", "video", "poses")
+# sandbox that is sent files rather than sharing them (see 'request_paths'):
+# 'poses' and 'mesh_frames' are directories, a run's frames, sent whole.
+INPUT_KEYS = ("model", "result", "plan", "before", "after", "video", "poses", "mesh_frames")
 
 # What a render of a run drawn from its poses is handed besides its inputs, and
 # no part of its key: the scene's geometry, which the run's key stands for; and
