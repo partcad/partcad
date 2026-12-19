@@ -836,7 +836,15 @@ plate of 441 points and 800 triangles bending over eight frames came back throug
 each one's 800 triangles as sent (matched by position, turning the same way) and every point within half a step on
 every axis (0.00076 mm of a 0.00153 mm step, 3,181 bytes); the 50-frame bending plate of PartCAD's tests, through the
 daemon's `qual.sim.render`, the same, in 20,118 bytes; and a mode swinging, through `cae.render`, ten frames in 816.
-The image is not built or published here.
+The image is not published here, and `docker build` was not run on it, there being no Docker. **The Dockerfile's
+build** (review V2 of stage 9: as written it did not build - the reference CMake applies its patches with `git am`,
+which needs a committer identity a fresh image has not) gives git an identity for its build stage, and was proven
+three ways instead: its build commands in order under an empty environment (`env -i`, an empty `HOME`, no global or
+system git configuration), which stop at the dxmath patch without the identity and build both binaries with it;
+each of its `RUN`s as written in a chroot of the `ubuntu:24.04` image's own layer, with only the packages it
+installs, to the two binaries; and its runtime stage in a second such chroot, where the image's own Python and NumPy
+ran the package's script on the 8-frame plate and `decode` gave it back as above. What that leaves to the package's
+own CI is Docker's part of it - `COPY --from` between the stages - and the image's publication.
 
 ## 5. What a picture carries
 

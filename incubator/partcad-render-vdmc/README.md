@@ -115,6 +115,33 @@ will. Until then build it here:
 docker build -t ghcr.io/partcad/partcad-render-vdmc:tmm-v14.0 .
 ```
 
+The reference software's CMake applies its patches to DirectXMath, DirectX-Mesh, UVAtlas and Draco with
+`git am`, which commits each one and stops ("Committer identity unknown", then "Error during the dxmath patch
+process") where git has no identity - which a fresh image has not. The build stage gives git one of its own
+(`GIT_AUTHOR_*` and `GIT_COMMITTER_*`, `image-build@partcad.invalid`); nothing it commits leaves that stage. It
+needs nothing else of where it runs: `HOME` is the one `docker build` gives (`/root`), no locale is set or
+read, and the network it uses is `github.com`, `gitlab.com` and `vcgit.hhi.fraunhofer.de`, which configure
+clones from.
+
+`docker build` itself has not been run on this Dockerfile: there was no Docker where it was written. What was
+run instead, at the pinned commit:
+
+* the build stage's commands, in order, under an environment as empty as a build's (`env -i`, an empty `HOME`,
+  `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_SYSTEM=/dev/null`): without the identity, configure stops at the
+  dxmath patch as above; with it, all nine patches apply and `encode` and `decode` are built, with the
+  eighteen licence files;
+* the same in a chroot of the `ubuntu:24.04` image's own layer (amd64,
+  `sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a9bda51ee17d2df95e246a`), each `RUN` as written with the
+  environment `docker build` gives one - so with no package but those the Dockerfile installs - to the two
+  binaries;
+* the runtime stage in a second chroot of that layer: its packages, the two `COPY`s, and then this package's
+  script in that image's own Python (3.12.3, NumPy 1.26.4) on an 8-frame plate and `decode` on what it wrote:
+  no library missing, the 8 frames back, each one's 800 triangles as sent, every point within half a step.
+
+Only this machine's network settings were passed in each: its proxy and the certificate it re-signs TLS with,
+which a build behind that proxy needs whatever runs it. What none of that tests is Docker's own part - the
+`COPY --from` between stages, the layer cache - and that is what the package's own repository's CI will build.
+
 The frames reach the container both ways files reach any container PartCAD starts: mounted where PartCAD
 has them, or (`useDockerRemote`) sent as the directory the command line names (`request_paths`), with the
 request pointed at where they landed.

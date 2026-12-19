@@ -25,7 +25,15 @@ RUN apt-get update \
 
 # CMake fetches and patches its dependencies as it configures: HM from
 # vcgit.hhi.fraunhofer.de, the rest (the metric and its GLFW, UVAtlas, DirectX-Mesh,
-# Schroedinger, tinyply...) from github.com and gitlab.com.
+# Schroedinger, tinyply...) from github.com and gitlab.com. It applies the patches
+# of DirectXMath, DirectX-Mesh, UVAtlas and Draco with 'git am', which makes a
+# commit of each and refuses ("Committer identity unknown") where git has no
+# identity - and a fresh image has none. This one is the build's, for this stage
+# only: nothing it commits leaves it.
+ENV GIT_AUTHOR_NAME="partcad-render-vdmc image build" \
+    GIT_AUTHOR_EMAIL="image-build@partcad.invalid" \
+    GIT_COMMITTER_NAME="partcad-render-vdmc image build" \
+    GIT_COMMITTER_EMAIL="image-build@partcad.invalid"
 RUN git clone https://github.com/MPEGGroup/mpeg-vdmc-tm.git /src \
   && git -C /src checkout --quiet "${TMM_COMMIT}" \
   && cmake -DCMAKE_BUILD_TYPE=Release -S /src -B /src/build/Release \
