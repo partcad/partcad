@@ -313,6 +313,13 @@ def _say(result) -> None:
         click.echo("No changes.")
     elif result.written_back is not None:
         click.echo("Saved your changes to %s." % result.written_back)
+    elif result.edited is not None and result.object is not None and result.edited == result.path:
+        # The edited copy could not be moved aside (`external._keep_edited`, which
+        # said why): it is where the next open of the object writes a fresh one.
+        click.echo(
+            "Your changes are in %s, the copy of %s that was opened -- which the next open of it writes over. "
+            "Move them somewhere else first." % (result.edited, result.object)
+        )
     elif result.edited is not None and result.object is not None:
         click.echo(
             "Your changes are in %s. %s has no file of its own the application could open, so a copy was opened, "

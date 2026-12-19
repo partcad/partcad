@@ -2215,15 +2215,88 @@ def test_a_file_that_is_there_is_a_file_whatever_it_is_called(tmp_path, monkeypa
 def test_a_copy_of_an_object_is_named_after_it_and_kept_apart_from_its_namesakes(workspace_socket, tmp_path):
     first = external.object_copy_path(str(tmp_path), "//one:cube", "step")
     second = external.object_copy_path(str(tmp_path), "//two:cube", "step")
-    assert os.path.basename(first).startswith("cube-")
-    assert first.endswith(".step")
+    assert os.path.basename(first) == "cube.step"
+    # A directory per object, named after it and kept apart by a digest of its whole name.
+    assert os.path.basename(os.path.dirname(first)).startswith("cube-")
+    assert os.path.dirname(os.path.dirname(first)) == str(workspace_socket / "open")
+    assert os.path.dirname(first) == external.object_copy_dir(str(tmp_path), "//one:cube")
     assert first != second
-    assert os.path.dirname(first) == str(workspace_socket / "open")
     # The values are not in the file's name, but they are in what it is kept apart by.
     assert external.object_copy_path(str(tmp_path), "//one:cube;size=3", "step") != first
     # Nothing a file name may not hold.
-    odd = os.path.basename(external.object_copy_path(str(tmp_path), "//one:a/b\\c*d", "step"))
+    odd = os.path.basename(external.object_copy_dir(str(tmp_path), "//one:a/b\\c*d"))
     assert odd.startswith("a_b_c_d-")
+
+
+def test_a_copy_in_one_file_is_written_as_the_object(workspace_socket, tmp_path):
+    path = external.write_object_copy(
+        str(tmp_path), "//one:pair", {"content": b"ISO-10303-21;", "extension": "step"}, "step"
+    )
+    assert path == external.object_copy_path(str(tmp_path), "//one:pair", "step")
+    with open(path, "rb") as f:
+        assert f.read() == b"ISO-10303-21;"
+
+
+def test_a_copy_in_several_files_keeps_them_where_the_one_opened_says_they_are(workspace_socket, tmp_path):
+    """An MJCF model names its meshes by where they are beside it."""
+    produced = {
+        "filename": "stack.xml",
+        "content": b"<mujoco/>",
+        "files": [
+            {"name": "meshes/arm.stl", "content": b"solid arm"},
+            {"name": "stack.xml", "content": b"<mujoco/>"},
+        ],
+    }
+    path = external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    directory = external.object_copy_dir(str(tmp_path), "//one:stack")
+    assert path == os.path.join(directory, "stack.xml")
+    with open(os.path.join(directory, "meshes", "arm.stl"), "rb") as f:
+        assert f.read() == b"solid arm"
+
+
+def test_the_file_of_a_copy_opened_is_the_one_in_the_format_asked_for(workspace_socket, tmp_path):
+    """Whichever was written last: what was asked for is a model, not one of its meshes."""
+    produced = {
+        "filename": "arm.stl",
+        "content": b"solid arm",
+        "files": [{"name": "arm.stl", "content": b"solid arm"}, {"name": "stack.xml", "content": b"<mujoco/>"}],
+    }
+    path = external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert os.path.basename(path) == "stack.xml"
+
+
+@pytest.mark.parametrize("name", ["../outside.stl", "/etc/outside.stl", "C:/outside.stl", "..", ""])
+def test_a_copy_s_file_named_outside_its_directory_is_not_written(workspace_socket, tmp_path, name):
+    produced = {
+        "filename": "stack.xml",
+        "files": [{"name": name, "content": b"no"}, {"name": "stack.xml", "content": b"<mujoco/>"}],
+    }
+    external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    directory = external.object_copy_dir(str(tmp_path), "//one:stack")
+    assert sorted(os.listdir(directory)) == ["stack.xml"]
+    assert not (workspace_socket / "open" / "outside.stl").exists()
+
+
+def test_what_an_application_saves_beside_one_copy_is_no_change_to_another(monkeypatch, spawned, tmp_path):
+    """An application that saves beside what it opened has its directory watched: the copy's own, and no other's."""
+    (tmp_path / "partcad.yaml").write_text("name: test\n")
+    monkeypatch.setattr(external, "_state_dir", lambda _root: str(tmp_path / "state"))
+    monkeypatch.setattr(external, "TOOLS", dict(external.TOOLS))
+    external.TOOLS["viewer"] = external.tool_from_declaration(
+        "viewer", {"binaries": ["viewer"], "companions": [".proj"]}
+    )
+    _installed(monkeypatch, "viewer")
+    mine = external.write_object_copy(str(tmp_path), "//test:a", {"content": b"a", "extension": "step"}, "step")
+    other = external.object_copy_dir(str(tmp_path), "//test:b")
+    # Somebody saves the other object's copy while this one is open.
+    spawned.edit = lambda command: os.makedirs(other, exist_ok=True) or open(os.path.join(other, "b.step"), "w").write(
+        "b"
+    )
+
+    result = external.open_file(mine, tool="viewer", copy_of="//test:a", workspace=str(tmp_path))
+
+    assert not result.changed
+    assert result.edited is None
 
 
 def test_an_object_s_own_file_is_opened_where_it_is_when_it_can_be(tmp_path):

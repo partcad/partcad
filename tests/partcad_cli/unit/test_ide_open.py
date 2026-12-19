@@ -24,6 +24,7 @@ table of answers, and `external.open_file` a recorder.
 """
 
 import json
+import os
 
 import pytest
 
@@ -342,20 +343,63 @@ def test_a_copy_that_comes_back_empty_is_a_reason(click_runner, workspace, daemo
     assert opened == []
 
 
-def test_an_edit_to_a_copy_is_said_to_stay_in_it(click_runner, workspace, daemon, monkeypatch, state) -> None:
-    daemon.answers["object.source"] = _source(workspace, kind="assembly", type="assy", path=None)
+def _edited_copy(monkeypatch, moved: bool):
+    """`external.open_file`, answering as an open whose copy was edited -- and moved aside, or not."""
 
     def open_file(path, **kwargs):
         result = external.OpenResult(
             tool="freecad", method="native", path=path, command=[], detail="", changed=True, object=kwargs["copy_of"]
         )
-        result.edited = path
+        result.edited = path.replace(".step", "-edited-20261219-000000.step") if moved else path
         return result
 
     monkeypatch.setattr(external, "open_file", open_file)
+
+
+def test_an_edit_to_a_copy_is_said_to_stay_in_it(click_runner, workspace, daemon, monkeypatch, state) -> None:
+    daemon.answers["object.source"] = _source(workspace, kind="assembly", type="assy", path=None)
+    _edited_copy(monkeypatch, moved=True)
     result = _invoke(click_runner, workspace, "cube")
     assert result.exit_code == 0, result.output
+    assert "-edited-20261219-000000.step" in result.output
     assert "where no later open writes over them" in result.output
+
+
+def test_an_edit_left_where_the_next_copy_goes_is_said_to_be_at_risk(
+    click_runner, workspace, daemon, monkeypatch, state
+) -> None:
+    """When it could not be moved aside, it is where the next open writes, and that is what is said."""
+    daemon.answers["object.source"] = _source(workspace, kind="assembly", type="assy", path=None)
+    _edited_copy(monkeypatch, moved=False)
+    result = _invoke(click_runner, workspace, "cube")
+    assert result.exit_code == 0, result.output
+    assert "which the next open of it writes over" in result.output
+    assert "where no later open writes over them" not in result.output
+
+
+def test_a_scene_is_opened_with_the_meshes_it_refers_to(click_runner, workspace, daemon, opened, state) -> None:
+    daemon.answers["open.tools"] = {
+        "tools": {"mujoco": {"formats": ["mjcf"], "sceneType": "mjcf", "sceneExtensions": [".xml"]}},
+        "packages": {"mujoco": "//pub/sim/mujoco"},
+    }
+    daemon.answers["render.inline"] = {
+        "filename": "stack.xml",
+        "extension": "xml",
+        "content": b"<mujoco/>",
+        "files": [
+            {"name": "meshes/arm.stl", "content": b"solid arm"},
+            {"name": "stack.xml", "content": b"<mujoco/>"},
+        ],
+    }
+    daemon.answers["object.source"] = _source(
+        workspace, object="//ws:stack", name="stack", kind="scene", type="assy", path=None
+    )
+    result = _invoke(click_runner, workspace, "--with", "mujoco", "stack")
+    assert result.exit_code == 0, result.output
+    model = opened[0]["path"]
+    assert os.path.basename(model) == "stack.xml"
+    with open(os.path.join(os.path.dirname(model), "meshes", "arm.stl"), "rb") as f:
+        assert f.read() == b"solid arm"
 
 
 # ---------------------------------------------------------------------------
@@ -372,8 +416,9 @@ def test_a_file_is_still_opened_as_a_file_with_a_note(click_runner, workspace, d
     assert opened[0]["path"] == path
     assert opened[0]["object_type"] == "step"
     assert "deprecated; run pc adhoc ide open" in result.stderr
-    # Quoted, so that it can be pasted.
-    assert "'%s'" % path in result.stderr
+    # Quoted, so that it can be pasted -- the way this machine's shell quotes it.
+    assert external.shell_command([path]) in result.stderr
+    assert external.shell_command([path]) != path
     assert "object.source" not in daemon.methods()
 
 
