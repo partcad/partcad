@@ -675,6 +675,27 @@ class Frames:
         except pc_feed.FeedError:
             return None
 
+    async def headers_async(self, indices) -> typing.Optional[dict]:
+        """Mesh frames 'indices''s headers, '{index: header}', read out of the cache and nothing else of them - or None on a miss.
+
+        What a drawing is held to before any frame is copied into its spool
+        (review V4 of stage 9: every frame of a stretch was copied, 106 MB of
+        them, before a bound was looked at).
+        """
+        if not self.enabled:
+            return None
+        found = {}
+        for index in indices:
+            source = await self.cache.open_data_async(self.mesh_hash(index), MESH_ENTRY)
+            if source is None:
+                return None
+            with source:
+                try:
+                    found[index] = pc_feed.decode_mesh_header(source.read(MESH_HEAD), index)
+                except (pc_feed.FeedError, OSError, ValueError):
+                    return None
+        return found
+
     async def restore_async(self, indices, spool: "Spool") -> typing.Optional[list]:
         """Mesh frames 'indices' put back into 'spool' under their names, their headers in order - or None on a miss.
 

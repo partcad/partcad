@@ -256,6 +256,12 @@ def process(path, request):
     manifest = feed.decode_manifest(open(os.path.join(directory, feed.MANIFEST), "rb").read())
     last = open(os.path.join(directory, names[-1]), "rb").read()
     header = feed.decode_mesh_header(last, feed.frame_index(names[-1], feed.MESH), len(last))
+    try:
+        import resource
+
+        limit = resource.getrlimit(resource.RLIMIT_AS)[0]
+    except (ImportError, AttributeError):
+        limit = None
     with open(path, "w") as f:
         json.dump(
             {
@@ -264,6 +270,7 @@ def process(path, request):
                 "directory": directory,
                 "points": header["points"],
                 "bytes": len(last),
+                "address_limit": limit,
             },
             f,
         )
@@ -338,6 +345,107 @@ def test_what_a_simulation_s_type_says_is_in_the_answer_and_said_of_the_simulati
     files = {entry["name"]: bytes(entry["content"]) for entry in again["exports"][0]["files"]}
     assert files["render.json.seen.txt"] == b"11 frames", files
     assert _runs(runs) == 1
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the address space is bounded where Linux bounds it")
+def test_a_type_a_package_supplies_runs_under_the_address_space_bound_of_a_drawing(meshed, monkeypatch, tmp_path):
+    # Review V4 of stage 9: the built-in drawing bounded its own address space,
+    # and a type a package supplies - 'vmesh', and the encoder it starts - ran
+    # with none. PartCAD's wrapper sets it, in the process it starts.
+    session, _runs = meshed
+    _with_frames_type(session, monkeypatch, tmp_path)
+    monkeypatch.setattr(session.partcad_ctx.user_config, "draw_max_memory", 512 << 20, raising=False)
+    answer = _render(session, format="//sim:meshseq")
+    assert answer["failed"] == [], answer
+    said = json.loads(answer["exports"][0]["files"][0]["content"])
+    limit = said["address_limit"]
+    # A little above the bound: what the process had mapped, the bound, and a gibibyte.
+    assert isinstance(limit, int) and 0 < limit < (512 << 20) + (8 << 30), limit
+
+
+def _counting_copies(monkeypatch):
+    """How many frames are copied into a spool, and how many drawings are started, from now on."""
+    from partcad import feeds
+    from partcad.shape import Shape
+
+    counted = {"copied": 0, "drawn": 0}
+    put_file = feeds.Spool.put_file
+    run = Shape._run_implementation_async
+
+    def copying(self, name, source):
+        counted["copied"] += 1
+        return put_file(self, name, source)
+
+    async def drawing(shape, ctx, impl, *args, **kwargs):
+        if impl.section in ("render", "simulation") or getattr(impl, "format_name", "") in ("png", "webm", "meshseq"):
+            counted["drawn"] += 1
+        return await run(shape, ctx, impl, *args, **kwargs)
+
+    monkeypatch.setattr(feeds.Spool, "put_file", copying)
+    monkeypatch.setattr(Shape, "_run_implementation_async", drawing)
+    return counted
+
+
+@pytest.mark.parametrize(
+    "setting, value, params, said",
+    [
+        (
+            "draw_max_triangles",
+            100,
+            {"format": "png", "at": 0.5},
+            "frame 0 has 800 triangles, more than the 100 a drawing makes - the 'drawMaxTriangles' "
+            "setting (PC_DRAW_MAX_TRIANGLES) says how many",
+        ),
+        (
+            "draw_max_work",
+            1000,
+            {"format": "webm", "size": "160x120"},
+            "a drawing of this run would read 50 frames of 441 points each - 22050 points, more than the 1000 a "
+            "drawing reads - the 'drawMaxWork' setting (PC_DRAW_MAX_WORK) says how many",
+        ),
+        (
+            "draw_max_memory",
+            100 << 10,
+            {"format": "//sim:meshseq"},
+            "the 50 frames it is handed hold ",
+        ),
+    ],
+)
+def test_a_drawing_past_a_bound_is_refused_by_its_frames_headers_before_any_is_copied(
+    meshed, monkeypatch, tmp_path, caplog, setting, value, params, said
+):
+    # Review V4 of stage 9: 'PC_DRAW_MAX_MEMORY=1MB' and a package's frames
+    # type wrote its file all the same; and the built-in drawing copied every
+    # frame of the stretch before a bound was looked at. The run is in the
+    # cache: the refusal is made of the headers read out of it, and nothing is
+    # copied or started.
+    session, runs = meshed
+    if params["format"].startswith("//"):
+        _with_frames_type(session, monkeypatch, tmp_path)
+    assert _render(session, format="png", size="160x120")["failed"] == []
+    assert _runs(runs) == 1
+    monkeypatch.setattr(session.partcad_ctx.user_config, setting, value, raising=False)
+    counted = _counting_copies(monkeypatch)
+    with caplog.at_level(logging.ERROR, logger="partcad"):
+        answer = _render(session, **params)
+    assert answer["failed"] == ["//sim:block: the simulation 'stays'"], answer
+    (error,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert said in error, error
+    if setting == "draw_max_memory":
+        assert "more than the 100.0 KB a drawing may hold - the 'drawMaxMemory' setting (PC_DRAW_MAX_MEMORY)" in error
+    assert counted == {"copied": 0, "drawn": 0}, counted
+    assert _runs(runs) == 1
+
+
+def test_the_bounds_are_named_as_the_drawing_names_them():
+    from partcad import run_render
+
+    sys.path.insert(0, os.path.join(os.path.dirname(partcad.__file__), "wrappers"))
+    import draw_bound  # noqa: E402
+
+    sys.path.pop(0)
+    for name, (setting, variable) in run_render.BOUND_NAMES.items():
+        assert draw_bound.SETTINGS[name][:2] == (setting, variable)
 
 
 @pytest.mark.parametrize("mode", ["upload", "mount"])

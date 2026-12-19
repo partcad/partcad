@@ -531,6 +531,9 @@ def process(script, path, request):
     # ('result_prepare.py', review K1): the scale a legend is composed from, what
     # of the result was left out, or why it cannot be read or drawn - the only
     # thing of a result the daemon is handed.
+    #
+    # 'unbounded' is a drawing's, where its address space could not be bounded
+    # ('draw_bound.configure'): why, which the daemon says once.
     for key in (
         "warnings",
         "notes",
@@ -549,6 +552,7 @@ def process(script, path, request):
         "run_error",
         "printability",
         "prepared",
+        "unbounded",
     ):
         if output.get(key):
             result[key] = output[key]
@@ -622,12 +626,27 @@ def run(script, path, request, shared=None, decoded=None):
     # this file and no other: several written together each name their own, or
     # none.
     wrapper_common.projecting = request.get(PROJECTING_KEY)
+    # A drawing PartCAD hands its bounds to ('draw_limits') runs under the
+    # address-space limit its own drawings set themselves, whoever wrote it:
+    # a type a package supplies, handed a run's frames, and every program it
+    # starts - which inherit the limit - fail past it rather than take the
+    # machine (review V4 of stage 9: 'vmesh' and its encoder held 2.6 GB under
+    # a bound of 1 MB). Set here, in the process PartCAD started, in a
+    # container as on this machine; where the platform has none, said.
+    unbounded = None
+    if isinstance(request.get("draw_limits"), dict):
+        import draw_bound
+
+        draw_bound.configure(request["draw_limits"], address_limit=True)
+        unbounded = draw_bound.unbounded
     if script is None:
         result = _failed(Exception("No implementation script was passed to the export wrapper"))
     else:
         result = process(script, path, request)
     if prepared:
         result["warnings"] = prepared + list(result.get("warnings") or [])
+    if unbounded and isinstance(result, dict) and not result.get("unbounded"):
+        result["unbounded"] = unbounded
     return result
 
 

@@ -310,10 +310,23 @@ def test_the_work_of_a_stretch_is_its_frames_times_its_points_said_before_one_is
     assert not os.path.exists(tmp_path / "run.glb")
 
 
-def test_a_frame_held_to_more_triangles_than_a_drawing_may_make_is_refused(tmp_path):
+def test_a_frame_held_to_more_triangles_than_a_drawing_may_make_is_refused(tmp_path, monkeypatch):
+    import run_mesh
+
     frames = _write(tmp_path / "frames", frames=2)
     limits = {"memory": 4 << 30, "triangles": 100, "bytes": 1 << 30, "overdraw": 64, "work": 2_000_000_000}
+    read = []
+    arrays = run_mesh.MeshFrames._arrays
+
+    def reading(self, index, header, names):
+        read.append((index, tuple(names)))
+        return arrays(self, index, header, names)
+
+    monkeypatch.setattr(run_mesh.MeshFrames, "_arrays", reading)
     result = _render(
         tmp_path / "at.png", _request(frames, output_format="png", at=0.0, feed_frames=2, draw_limits=limits)
     )
     assert not result["success"] and "drawMaxTriangles" in result["exception"], result["exception"]
+    # Refused by the header's count, before any of the frame's arrays is read
+    # (review V4 of stage 9: its points and triangles were read first).
+    assert read == [], read

@@ -310,11 +310,23 @@ length is not what its counts say, a time that is no number, a link, a FIFO or
 anything else in the spool is refused, removed and said, and the run goes on.
 **The daemon reads each frame's header and nothing else of it**: a frame is kept
 in the cache as the file the plugin wrote, and put back into a drawing's spool a
-piece at a time. What reads its points is the process that draws them, held to
-``drawMaxMemory``, ``drawMaxTriangles`` and ``drawMaxWork`` -- a stretch's frames
-times its points is its work, said and refused before a frame is read -- which
-also refuses a point or a value that is no number and a triangle on a point the
-frame does not have, naming the frame.
+piece at a time. **A drawing of the run is held to ``drawMaxTriangles``,
+``drawMaxWork`` and ``drawMaxMemory`` by the frames' headers alone**, before any
+frame is copied into its spool and before anything is started to draw it, a type
+a package supplies as much as PartCAD's own: each frame's triangles, which the
+frames after it that say none are drawn with; the frames times their
+points; and what is held of them -- every frame it is handed, for a type that
+takes frames (``frames: mesh``) and for ``-t glb``, whose targets hold them all,
+else the largest, read twice over as a frame is. What reads its points is the
+process that draws them: PartCAD's own drawing checks each frame again as it
+reads it, and refuses a point or a value that is no number and a triangle on a
+point the frame does not have, naming the frame. Every drawing PartCAD starts --
+its own and a type a package supplies, and every program that one starts, which
+inherits it -- runs under a limit on its address space a little above
+``drawMaxMemory``, set by PartCAD's wrapper in the process it starts, in a
+container as on this machine. Where the platform has no such limit (macOS takes
+one and does not enforce it; Windows has none) the drawing says so once, and a
+type a package supplies is then held to the headers' bounds and to nothing else.
 
 PartCAD draws a mesh run as it draws one of poses, with the built-in types: a
 frame at ``--at`` and the sheet of the run, on PartCAD's ramp with a row saying

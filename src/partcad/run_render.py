@@ -126,6 +126,7 @@ class Fuser(pc_feeds.Listener):
         # ('mesh_files'), and why one could not be, the first time.
         self.kept = set()
         self.unkept = None
+        self.headers = {}
 
     def _tell(self, kind, **payload) -> None:
         if self.events is None:
@@ -150,13 +151,15 @@ class Fuser(pc_feeds.Listener):
     def put_frames(self, frames) -> None:
         """'[(index, frame)]', each written into the spool under its number.
 
-        Of a mesh feed, nothing: what lands is a frame's header, and the
-        frames are put into the spool from the cache once the run is over
-        ('Frames.restore_async'); counted all the same.
+        Of a mesh feed, nothing: what lands is a frame's header, kept here -
+        what a drawing is held to before any frame is read ('mesh_bounds_said')
+        - and the frame is kept as it lands ('mesh_files'); counted all the same.
         """
         for index, frame in frames:
             if self.spool.kind != pc_feed.MESH:
                 self._put(pc_feed.frame_name(index), pc_feed.encode(frame))
+            else:
+                self.headers[index] = frame
             self.count = max(self.count, index + 1)
 
     def mesh_files(self, frames) -> None:
@@ -736,13 +739,30 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         for index in sorted(fuser.kept - drawing):
             fuser.spool.drop_file(pc_feed.mesh_frame_name(index))
         fuser.kept &= drawing
+        store = pc_feeds.Frames(getattr(ctx, "cache_artifacts", None), result.artifact_key, kind=pc_feed.MESH)
+        # Held to the bounds whoever asked set by the frames' headers alone,
+        # before any is copied into the spool or anything is started to draw
+        # them (review V4 of stage 9): a type a package supplies is handed the
+        # whole stretch, and nothing of PartCAD's draws it.
+        headers = {index: fuser.headers[index] for index in indices if index in fuser.kept and index in fuser.headers}
         if missing:
-            store = pc_feeds.Frames(getattr(ctx, "cache_artifacts", None), result.artifact_key, kind=pc_feed.MESH)
-            restored = await store.restore_async(missing, fuser.spool)
-            if restored is None:
+            found = await store.headers_async(missing)
+            if found is None:
                 if fuser.kept or fuser.unkept is not None:
                     # Made just now, and still not all there: running it again
                     # would end the same way.
+                    raise record_render.RenderError(unkept_said(fuser, store))
+                return _MISSED
+            headers.update(found)
+        from . import cae as pc_cae
+
+        over = mesh_bounds_said(pc_cae.draw_limits(ctx), headers, holds_all=takes is not None or _holds_all(impl))
+        if over is not None:
+            raise record_render.RenderError(over)
+        if missing:
+            restored = await store.restore_async(missing, fuser.spool)
+            if restored is None:
+                if fuser.kept or fuser.unkept is not None:
                     raise record_render.RenderError(unkept_said(fuser, store))
                 return _MISSED
         fuser.count = max(fuser.count, count)
@@ -784,6 +804,77 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         unkeyed=("poses", "mesh_frames"),
         who=who,
     )
+
+
+# How a drawing's bounds are named, as the drawing's own ('wrappers/draw_bound.SETTINGS', which a test holds this to).
+BOUND_NAMES = {
+    "memory": ("drawMaxMemory", "PC_DRAW_MAX_MEMORY"),
+    "triangles": ("drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES"),
+    "work": ("drawMaxWork", "PC_DRAW_MAX_WORK"),
+}
+
+
+def _bound(name) -> str:
+    return "the '%s' setting (%s)" % BOUND_NAMES[name]
+
+
+def _holds_all(impl) -> bool:
+    """Whether a built-in drawing of a mesh run holds every frame it is handed at once: a glTF's targets do."""
+    return str(impl.format_name).lower() == "glb"
+
+
+def mesh_bounds_said(limits: dict, headers: dict, holds_all: bool = False):
+    """Why drawing the mesh frames 'headers' ('{index: header}') is past a bound whoever asked set; None where it is not.
+
+    Worked out of their headers alone - nothing of a frame past its header is
+    read here, or copied anywhere first - in the sentences the drawing would
+    say: each frame's triangles - which the frames after it that say none
+    are drawn with - against 'drawMaxTriangles'; the frames times their points
+    against 'drawMaxWork'; and what is held of them against 'drawMaxMemory' -
+    every frame handed over, for a drawing that holds them all (a type that
+    takes frames, a glTF's targets), else the largest, read twice over as a
+    frame is.
+    """
+    ordered = sorted(headers.items())
+    largest = (None, 0)
+    total = 0
+    points = 0
+    for index, header in ordered:
+        # A frame that says no triangles is drawn with those of the frame
+        # before it that said some, which is among those handed over: the
+        # frame named is the one whose triangles they are.
+        triangles = int(header.get("triangles") or 0)
+        if triangles > limits["triangles"]:
+            return "frame %d has %d triangles, more than the %d a drawing makes - %s says how many" % (
+                index,
+                triangles,
+                limits["triangles"],
+                _bound("triangles"),
+            )
+        sizes = pc_feed.mesh_sizes(header)
+        held = sizes["end"] - sizes["points"][0]
+        total += held
+        if held > largest[1]:
+            largest = (index, held)
+        points = max(points, int(header.get("points") or 0))
+    work = len(ordered) * points
+    if work > limits["work"]:
+        return (
+            "a drawing of this run would read %d frames of %d points each - %d points, more than the %d a drawing "
+            "reads - %s says how many: ask for a shorter stretch (--from, --to) or fewer frames (--fps)"
+            % (len(ordered), points, work, limits["work"], _bound("work"))
+        )
+    from . import records
+
+    if holds_all and total > limits["memory"]:
+        return "the %d frames it is handed hold %s, more than the %s a drawing may hold - %s says how much" % (
+            (len(ordered),) + records.sizes_said(total, limits["memory"]) + (_bound("memory"),)
+        )
+    if not holds_all and 2 * largest[1] > limits["memory"]:
+        return "frame %d would hold %s as it is read, more than the %s a drawing may hold - %s says how much" % (
+            (largest[0],) + records.sizes_said(2 * largest[1], limits["memory"]) + (_bound("memory"),)
+        )
+    return None
 
 
 def unkept_said(fuser, store) -> str:

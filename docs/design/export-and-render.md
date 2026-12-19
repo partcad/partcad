@@ -762,10 +762,18 @@ plays morph targets as it plays any animation (`AnimationMixer`), blends a targe
 with no code of its own for a mesh, and a viewer of glTF plays it as written; where the triangles change, each
 stretch of frames that shares them is a mesh of its own with targets of its own, shown by a `STEP` scale channel.
 The canvas painter, which projects with three's `Projector`, moves a morphed mesh's points and not its colours, so
-the tab blends them itself before it paints (`simulation3d.blendMorphColours`). A stretch's work - its frames times
-its points - is said and refused against `drawMaxWork` before a frame is read, and every frame is held to what it
-says where it is read: a point or a value that is no number, a triangle on a point it does not have, more
-triangles than `drawMaxTriangles`, each refused naming the frame. `output.formats` lists them for a plugin that says
+the tab blends them itself before it paints (`simulation3d.blendMorphColours`). **The drawing's bounds are held by
+the frames' headers alone, before any frame is copied into the drawing's spool or anything is started** (review V4
+of stage 9: a package's `frames: mesh` type ran under none of them, and the built-in drawing copied the whole
+stretch, 106 MB of it, before it looked): each frame's triangles against `drawMaxTriangles`, a stretch's work - its
+frames times its points - against `drawMaxWork`, and what is held of the frames against `drawMaxMemory` - every frame
+handed over for a type that takes frames and for `glb`, else the largest read twice over (`run_render.mesh_bounds_said`,
+the cache asked for headers and nothing else, `Frames.headers_async`). Every frame is still held to what it says
+where it is read: a point or a value that is no number, a triangle on a point it does not have, more triangles than
+`drawMaxTriangles` (by its header, before its arrays), each refused naming the frame. And every drawing PartCAD
+starts - a package's type, and the programs it starts, as much as PartCAD's own - runs under an address-space limit
+a little above `drawMaxMemory`, which PartCAD's wrapper sets in the process it starts (`wrapper_export.run`), in a
+container as here; where the platform has none, the drawing says so once. `output.formats` lists them for a plugin that says
 `feed: mesh` - and no `csv` trajectory, which `pc qual sim export` refuses saying a mesh has no bodies.
 
 **A type that takes frames** (`frames: mesh` on a `simulation: render:` or `cae: render:` declaration,

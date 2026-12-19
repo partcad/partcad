@@ -184,6 +184,18 @@ class MeshFrames:
                 found[name] = array.reshape(-1, width) if width > 1 else array
         return found
 
+    def _triangle_count(self, index, header) -> int:
+        """How many triangles frame 'index' is drawn with, by headers alone: its own, or the last frame before it that said some."""
+        if header["triangles"]:
+            return header["triangles"]
+        if self._triangles is not None and self._triangles[0] <= index:
+            return len(self._triangles[2])
+        for earlier in range(index - 1, -1, -1):
+            said = self.header(earlier) if self.there(earlier) else None
+            if said is not None and said["triangles"]:
+                return said["triangles"]
+        return 0
+
     def _triangles_for(self, index, header):
         """The triangles frame 'index' has: its own, or those of the last frame before it that said some."""
         if header["triangles"]:
@@ -218,6 +230,11 @@ class MeshFrames:
         header = self.header(index)
         if header is None:
             return None
+        # The triangles it is drawn with, held to the bound by its header and
+        # the header of the frame they are of, before any array is read
+        # (review V4 of stage 9: frame 0's points and triangles were read
+        # first, though its header had said how many).
+        bound.triangles(self._triangle_count(index, header), "drawing frame %d of the run" % index)
         names = ["points"] + [name for name in ("values", "colours") if header[name]]
         arrays = self._arrays(index, header, names)
         points = arrays["points"].astype(np.float64)
