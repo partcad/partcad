@@ -23,12 +23,12 @@ from .utils import resolve_resource_path
 def qualified_reference(package: str, reference: str) -> str:
     """'reference' with the package it is written in, if it is written relative to one.
 
-    ':H59 Brass' in '//vendor' is '//vendor:H59 Brass', and 'metal:al' is
-    '//vendor/metal:al'; a reference that names its package from the root, and
-    a bare word that names none (which no lookup reads as relative), are kept
-    as written.
+    ':H59 Brass' in '//vendor' is '//vendor:H59 Brass', a bare 'steel' is
+    '//vendor:steel' (both name the writing package's own, as 'cmf._split'
+    reads them), and 'metal:al' is '//vendor/metal:al'. A reference that names
+    its package from the root is kept as written.
     """
-    if not package or ":" not in reference or reference.startswith("//"):
+    if not package or reference.startswith("//"):
         return reference
     resolved_package, name = resolve_resource_path(package, reference)
     return "%s:%s" % (resolved_package, name)

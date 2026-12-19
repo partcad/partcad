@@ -52,6 +52,11 @@ parts:
     path: nut.step
     parameters:
       material: {type: string, default: ":steel"}
+  bare-nut:
+    type: step
+    path: nut.step
+    parameters:
+      material: {type: string, default: steel}
 """
 
 ROOT = """
@@ -124,6 +129,9 @@ parts:
   vendor-nut:
     type: alias
     source: //vendor:nut
+  vendor-bare-nut:
+    type: alias
+    source: //vendor:bare-nut
   brick:
     type: stl
     path: box.stl
@@ -397,10 +405,12 @@ def test_an_alias_is_drawn_in_its_source_s_colour_and_made_of_its_material(ctx):
     assert alias["material"] == "%s:alu" % ctx.get_project(".").name
 
 
-def test_an_alias_in_another_package_is_made_of_the_material_its_source_names(ctx):
-    # ':steel' is written in //vendor, where the nut is: the alias here reads it
-    # there, and not as a material of its own package, which has none of that name.
-    alias = ctx.get_part(":vendor-nut")
+@pytest.mark.parametrize("name", ["vendor-nut", "vendor-bare-nut"])
+def test_an_alias_in_another_package_is_made_of_the_material_its_source_names(ctx, name):
+    # ':steel' and a bare 'steel' are both written in //vendor, where the nut is:
+    # the alias here reads it there, and not as a material of its own package,
+    # which has none of that name.
+    alias = ctx.get_part(":" + name)
     assert alias._shape_properties()["material"] == "//vendor:steel"
     material = alias.get_material(ctx)
     assert material is not None
