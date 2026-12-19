@@ -105,7 +105,8 @@ class _SharedRead:
         self.lock = threading.Lock()
         # The event of the read under way, set when it is over, or None.
         self.reading = None
-        # (file digest, precision, wrappers' source) -> (root, mechanism)
+        # (file digest, precision, wrappers' source) -> (root, mechanism), of
+        # the last read: every read writes over the files the others name.
         self.found = {}
 
 
@@ -308,9 +309,12 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         writes the part files into one directory, and a second run would be
         rewriting them while the first one's are being read. So what is shared
         is per *directory*, across every factory of the process
-        ('_shared_read'), and not per factory. What it found is used again only
-        while the files it names are still there: a state directory can be
-        cleared under a process that lives on.
+        ('_shared_read'), and not per factory. Only the last read is
+        remembered - each writes over the files the others name, and one that
+        fails may have written over some of them - and nothing remembered is
+        used while a read is writing. What it found is used again only while
+        the files it names are still there: a state directory can be cleared
+        under a process that lives on.
         Waited for by polling, as a derived part's build is
         ('Project._materialize_derived_part_async'): the two are on different
         loops, and the wait is for a sandbox run.
@@ -324,30 +328,34 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             # wrappers are edited, and what they read now is not what they read.
             key = (digest, precision, source_key.wrappers_key())
             with shared.lock:
-                found = shared.found.get(key)
-                if found is not None and _files_exist(found[0]):
-                    self._read = (digest, found)
-                    return found
                 reading = shared.reading
                 if reading is None:
+                    # Nothing is writing into the directory: what was found is
+                    # as it was written.
+                    found = shared.found.get(key)
+                    if found is not None and _files_exist(found[0]):
+                        self._read = (digest, found)
+                        return found
+                    # This read writes over the files every entry names, and
+                    # may fail part way through doing it: none of them is to
+                    # be used again, from now on.
+                    shared.found = {}
                     shared.reading = done = threading.Event()
+                    done.key = key
             if reading is not None:
+                # Somebody is writing into the directory: nothing found there is
+                # to be read until they are done.
                 while not reading.is_set():
                     await asyncio.sleep(0.01)
-                # A read that failed failed for whoever was waiting on it too:
-                # running it again for each of them is the same failure again.
-                if getattr(reading, "error", None) is not None:
+                # A read of the same question that failed failed for whoever was
+                # waiting on it too: running it again for each of them is the
+                # same failure again. One of another question is not this one's.
+                if getattr(reading, "error", None) is not None and getattr(reading, "key", None) == key:
                     raise reading.error
                 continue
             try:
                 found = await self._read_async()
                 with shared.lock:
-                    # What a read of another content of the file found, or a
-                    # read by other wrappers, named files this read has just
-                    # written over: its tree would now be one shape's names over
-                    # another's geometry. Reads that differ only in precision
-                    # write the same files, and stay.
-                    shared.found = {k: v for k, v in shared.found.items() if k[0] == digest and k[2] == key[2]}
                     shared.found[key] = found
                 self._read = (digest, found)
                 return found

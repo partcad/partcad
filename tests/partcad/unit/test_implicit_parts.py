@@ -393,3 +393,55 @@ def test_an_import_read_is_of_its_reader_as_it_is(tmp_path, monkeypatch, stub_im
     reader.write_text("# two\n")
     asyncio.run(ctx._get_assembly(":robot").do_instantiate())
     assert stub_import_reader == ["robot", "robot"]
+
+
+TWO_READINGS = "  Coarse:\n    type: step\n    path: AeroAssembly.step\n    precision: 2\n"
+
+
+def test_a_read_that_fails_leaves_nothing_of_the_last_one_to_use(tmp_path, monkeypatch, counted_reads):
+    """It may have written over some of the files the last one named before it failed."""
+    stubbed = AssemblyFactoryStep._read_async
+
+    async def failing(self):
+        if self.name == "Coarse":
+            counted_reads.append(self.name)
+            raise ValueError("Failed to read STEP file")
+        return await stubbed(self)
+
+    monkeypatch.setattr(AssemblyFactoryStep, "_read_async", failing)
+    _, ctx = package(tmp_path, monkeypatch, extra=TWO_READINGS)
+    project = ctx.get_project("")
+    asyncio.run(implicit_parts.of_owner_async(project, "assembly", "AeroAssembly"))
+    with pytest.raises(ValueError):
+        asyncio.run(implicit_parts.of_owner_async(project, "assembly", "Coarse"))
+    asyncio.run(implicit_parts.of_owner_async(project, "assembly", "AeroAssembly"))
+    assert counted_reads == ["AeroAssembly", "Coarse", "AeroAssembly"]
+
+
+def test_nothing_remembered_is_used_while_a_read_is_writing(tmp_path, monkeypatch, counted_reads):
+    """A caller whose read is remembered waits for the one under way, and then reads again: it wrote over its files."""
+    stubbed = AssemblyFactoryStep._read_async
+    started = []
+
+    async def slow(self):
+        if self.name == "Coarse":
+            started.append(True)
+            await asyncio.sleep(0.2)
+        return await stubbed(self)
+
+    monkeypatch.setattr(AssemblyFactoryStep, "_read_async", slow)
+    _, ctx = package(tmp_path, monkeypatch, extra=TWO_READINGS)
+    project = ctx.get_project("")
+    asyncio.run(implicit_parts.of_owner_async(project, "assembly", "AeroAssembly"))
+
+    async def overlap():
+        coarse = asyncio.ensure_future(implicit_parts.of_owner_async(project, "assembly", "Coarse"))
+        while not started:
+            await asyncio.sleep(0.01)
+        fine = await implicit_parts.of_owner_async(project, "assembly", "AeroAssembly")
+        return await coarse, fine
+
+    coarse, fine = asyncio.run(overlap())
+    assert set(coarse) == {name.replace("AeroAssembly/", "Coarse/") for name in AERO_PARTS}
+    assert set(fine) == AERO_PARTS
+    assert counted_reads == ["AeroAssembly", "Coarse", "AeroAssembly"]
