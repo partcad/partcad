@@ -46,6 +46,12 @@ materials:
   steel:
     density: 7850
     color: ":Medium Stone Grey"
+parts:
+  nut:
+    type: step
+    path: nut.step
+    parameters:
+      material: {type: string, default: ":steel"}
 """
 
 ROOT = """
@@ -115,6 +121,9 @@ parts:
   red-box-again:
     type: alias
     source: red-box
+  vendor-nut:
+    type: alias
+    source: //vendor:nut
   brick:
     type: stl
     path: box.stl
@@ -131,6 +140,7 @@ def ctx(tmp_path):
     (tmp_path / "partcad.yaml").write_text(textwrap.dedent(ROOT))
     # Found, never read: nothing here builds geometry.
     (tmp_path / "box.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n")
+    (tmp_path / "vendor" / "nut.step").write_text("ISO-10303-21;\nEND-ISO-10303-21;\n")
     (tmp_path / "box.stl").write_text("solid box\nendsolid box\n")
     (tmp_path / "wall.assy").write_text(
         "links:\n"
@@ -384,7 +394,17 @@ def test_an_alias_is_drawn_in_its_source_s_colour_and_made_of_its_material(ctx):
     assert ctx.get_part(":red-box-again")._shape_properties()["color"] == "#C91A09"
     alias = ctx.get_part(":alu-box-again")._shape_properties()
     assert alias["color"] == "#A8A9AD"
-    assert alias["material"] == ":alu"
+    assert alias["material"] == "%s:alu" % ctx.get_project(".").name
+
+
+def test_an_alias_in_another_package_is_made_of_the_material_its_source_names(ctx):
+    # ':steel' is written in //vendor, where the nut is: the alias here reads it
+    # there, and not as a material of its own package, which has none of that name.
+    alias = ctx.get_part(":vendor-nut")
+    assert alias._shape_properties()["material"] == "//vendor:steel"
+    material = alias.get_material(ctx)
+    assert material is not None
+    assert material.project_name == "//vendor"
 
 
 def test_a_part_named_with_a_material_is_drawn_in_its_claim(ctx):

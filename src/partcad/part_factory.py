@@ -17,6 +17,21 @@ from . import shape_envelope, telemetry
 from .part import Part
 from .shape_config import NO_DEFAULT, is_a_length
 from .shape_factory import ShapeFactory
+from .utils import resolve_resource_path
+
+
+def qualified_reference(package: str, reference: str) -> str:
+    """'reference' with the package it is written in, if it is written relative to one.
+
+    ':H59 Brass' in '//vendor' is '//vendor:H59 Brass', and 'metal:al' is
+    '//vendor/metal:al'; a reference that names its package from the root, and
+    a bare word that names none (which no lookup reads as relative), are kept
+    as written.
+    """
+    if not package or ":" not in reference or reference.startswith("//"):
+        return reference
+    resolved_package, name = resolve_resource_path(package, reference)
+    return "%s:%s" % (resolved_package, name)
 
 
 @telemetry.instrument()
@@ -274,12 +289,19 @@ class PartFactory(ShapeFactory):
         'material' cannot acquire one by the back door, and only where nothing
         has been recorded already - a reader that found the real answer in the
         file outranks what the declaration asked for.
+
+        Recorded with its package, when the declaration wrote it relative to
+        its own (':H59 Brass'): what this part reports is what an alias or an
+        enrich of it in another package reports too (see
+        'Shape._shape_properties'), and that package would otherwise read
+        ':H59 Brass' as a material of its own, find none, and weigh nothing.
         """
         if not isinstance(config, dict):
             return
         parameters = config.get("parameters")
         if not isinstance(parameters, dict):
             return
+        package = getattr(self.target_project, "name", "") or ""
         for name, key in self.OBJECT_TYPE_PARAMETER_PROPERTIES.items():
             if name not in self.ACCEPTED_OBJECT_TYPE_PARAMETERS:
                 continue
@@ -293,7 +315,7 @@ class PartFactory(ShapeFactory):
             if not isinstance(properties, dict):
                 properties = {}
                 config[shape_envelope.KEY_PROPERTIES] = properties
-            properties.setdefault(key, value)
+            properties.setdefault(key, qualified_reference(package, value))
         self.record_declared_color(config, parameters)
 
     def record_declared_color(self, config: dict, parameters: dict) -> None:
