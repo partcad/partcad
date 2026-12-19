@@ -661,22 +661,39 @@ reason `timeouts` and `staging` are there.
   (the Digital Thread's watch, with `live`) is drawn so that where the drawing falls more than
   `run_render.KEEP_UP_SECONDS` (one second of the run) behind the newest frame landed, it goes to that frame:
   `run_poses.Poses.frames` yields `HELD` for the frames passed over, which the encoder is handed as the picture
-  before them, so the video still lasts as long as the run. **The bound is one second, at the encoder** (review V11
-  of stage 9: at 1280x720 and 5 a second a watch was 1.6 to 2.9 s behind and growing with no frame skipped,
-  because the skip looked at the frame taken next while up to eight drawn or being drawn - two a painter - waited
-  in front of the encoder, and GStreamer's queue could hold a second more). Each picture of a watch is handed to
-  the encoder no later than `KEEP_UP_SECONDS` (1 s) after its frame is due - when it landed, by the clock, from
-  the frame file's time (`run_poses.LANDED_KEY`), or, of a run handing frames over faster than it runs, when its
-  time comes in the video, which cannot be before - or the newest picture done is handed in its place
-  (`render_run._drawn_as_they_land`): one frame a painter in flight, a drawing not done by its frame's deadline
-  is not waited for (and becomes the picture held once it is, so a watch whose every drawing is late still
-  moves), and the queue in front of the encoder holds one frame (`max-size-buffers=1`, FFmpeg's
-  `-thread_queue_size 1`). Measured at the hand-over, 1.002 s at most with either encoder. What the encoder adds
-  after that is its own latency, not a queue: VP8 with `lag-in-frames=0` and a cluster per frame, measured from the
-  hand-over to the frame's cluster in the file at 0.022 s mean, 0.05 s most at 1280x720 (0.07 / 0.20 s at
-  1920x1080) with GStreamer on four cores - so a watch is at most 1.05 s behind its run here (1.2 s at 1920x1080),
-  with drawing deliberately slowed to 1 s or 2 s a frame as without (0.57 s when drawing keeps up), where it was 2.3
-  to 4.4 s with the drawing slowed. GStreamer is what draws a run's video wherever it is there, and the `-gstreamer`
+  before them, so the video still lasts as long as the run. **The bound is one second, of the hand-over to the
+  encoder** (review V11 of stage 9: at 1280x720 and 5 a second a watch was 1.6 to 2.9 s behind and growing with no
+  frame skipped, because the skip looked at the frame taken next while up to eight drawn or being drawn - two a
+  painter - waited in front of the encoder, and GStreamer's queue could hold a second more). Each picture of a watch
+  is handed to the encoder no later than `KEEP_UP_SECONDS` (1 s) after its frame is due - when it landed, by the
+  clock, from the frame file's time (`run_poses.LANDED_KEY`), or, of a run handing frames over faster than it runs,
+  when its time comes in the video, which cannot be before - or the newest picture done is handed in its place
+  (`render_run._drawn_as_they_land`): a drawing not done by its frame's deadline is not waited for (and becomes the
+  picture held once it is, so a watch whose every drawing is late still moves), one done by the time it is reached
+  is handed on however late, and the queue in front of the encoder holds one frame (`max-size-buffers=1`, FFmpeg's
+  `-thread_queue_size 1`; traced, the hand-over takes 2 ms in the middle and 34 ms at most). **A watch within its
+  bound is drawn as one without**: two frames a painter in flight, each handed on as it is drawn, nothing passed
+  over. **One that falls behind it drops the frames waiting for a painter**, each the picture before it, so that the
+  painters go on to frames that can still be shown in time (review W3 of stage 9: with one frame a painter in
+  flight, a watch that reached its bound stayed there - each drawing done a moment past its deadline, passed over,
+  and its picture shown a frame late - and 70 of 141 frames were passed over at 640x360 where the code before review
+  V11 passed over none; the window was not the cause, the drop is: driven with drawings that only sleep, four
+  painters of 0.4 s against a run's 14 frames a second passed 88 of 112 over, the pictures handed on 1.43 s old in
+  the middle, with one frame a painter in flight or two; dropping what waits passes 47 over, two in seven being
+  more than can be drawn, the pictures 0.91 s old - and of 0.32 s, 32 and 9, where an eighth cannot). Measured at
+  the hand-over, 1.002 s at most with either encoder. What the encoder adds after that is its own latency, not a
+  queue: VP8 with `lag-in-frames=0` and a cluster per frame, measured from the hand-over to the frame's cluster in the
+  file at 0.022 s mean, 0.05 s most at 1280x720 (0.07 / 0.20 s at 1920x1080) with GStreamer on four cores - so a
+  picture is in the file at most 1.05 s after its frame landed here (1.2 s at 1920x1080), with drawing deliberately
+  slowed to 1 s or 2 s a frame as without, where it was 2.3 to 4.4 s with the drawing slowed. **The bound is not one
+  on what a client sees**, which is later by what comes after the file: the daemon reads the growing file every
+  `run_render.VIDEO_POLL_SECONDS` (0.1 s) and sends what it grew by, and the last frame's cluster is whole only when
+  the file is closed, at the run's end. Measured at the client, through the daemon - from being told a frame landed
+  (`feed_frame`) to having the bytes that complete its cluster, a 10 s run landing 25 frames a second in real time -
+  on four cores with nothing else running: at 640x360 and 14 a second 0.38 to 0.44 s in the middle, 0.45 to 0.50 s
+  for nine frames in ten, 1.09 to 1.23 s at most, which is the last frame; at 1280x720 and 5 a second 0.79 to 0.88 s,
+  0.86 to 1.01 s and 1.34 to 1.65 s; nothing passed over, as before review V11 (W3's report has the runs, and the
+  same on three cores). GStreamer is what draws a run's video wherever it is there, and the `-gstreamer`
   image every video type runs in carries it. The FFmpeg it falls back to adds a frame: its WebM muxer writes a
   frame's cluster when the next frame comes, so a watch there is one frame's time later - 1.3 s at 5 a second -
   and its last frame comes out when the run ends. A test slows the

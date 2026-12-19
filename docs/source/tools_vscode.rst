@@ -217,8 +217,10 @@ group is for). The Digital Thread opens on Design:
     result. A run of poses is watched as it happens, too: the page says how far it has
     got and plays the video PartCAD draws of it as each frame lands -- at the size of the pane, and at no more frames
     a second than it is drawn at there, so that it keeps up with the run where it can; each of its pictures is
-    handed to the encoder within a second of its frame landing, and one not drawn by then is shown as the picture
-    before it, the video then a preview that says how many of its frames were. A run of a mesh says how far
+    handed to the encoder within a second of its frame landing (the pane has it a few tenths of a second after
+    that, once it is encoded and read out of the growing file), and one not drawn by then is shown as the picture
+    before it - as is each frame still waiting to be drawn, so that those after it are drawn in time - the video
+    then a preview that says how many of its frames were. A run of a mesh says how far
     it has got as it goes, and plays its video once the run is over and it is drawn. All of it is from where the
     scene is looked at when it is rendered. A plugin that takes no pictures has not failed: a line says so where they would be.
 
