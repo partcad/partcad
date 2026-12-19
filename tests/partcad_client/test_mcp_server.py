@@ -2354,3 +2354,14 @@ def test_q13_what_the_commands_take_the_tools_take(tmp_path):
     # 'at' of a state is 'before' or 'after', as '--at' of 'pc qual sim export' is.
     schema = next(t for t in using(server, lambda c: c.list_tools()).tools if t.name == "qual_sim_export")
     assert schema.input_schema["properties"]["at"]["anyOf"][0]["enum"] == ["before", "after"]
+
+
+def test_the_range_of_a_run_s_colours_reaches_the_daemon_as_the_command_sends_it(tmp_path):
+    """Review V8 of stage 9: 'pc qual sim render --range', for a run that hands over a value per point."""
+    daemon, server = serve(tmp_path, {"qual.sim.render": lambda params, emit: {"exports": [], "failed": []}})
+    call(server, "qual_sim_render", {"object": "block", "at": 0.2, "range": "0:10", "path": "out"})
+    (render,) = requests(daemon, "qual.sim.render")
+    assert render["range"] == "0:10"
+    tools = {t.name: t for t in using(server, lambda c: c.list_tools()).tools}
+    assert "range" in tools["qual_sim_render"].input_schema["properties"]
+    assert not {"field", "deformation", "step"} & set(tools["qual_sim_render"].input_schema["properties"])

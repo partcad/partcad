@@ -213,7 +213,8 @@ group is for). The Digital Thread opens on Design:
     slider under them that asks for the frame at the time it is let go at (``pc qual sim render -t png --at``);
     and **3D**, for a run whose plugin hands over its poses or a mesh, the run played on a stage of its own that
     turns while it plays (``pc qual sim render -t glb``) -- a mesh bending as it plays, coloured by its value where
-    it carries one. A run of poses is watched as it happens, too: the page says how far it has
+    it carries one, with the scale those colours are on beside it, as an analysis's legend stands beside its
+    result. A run of poses is watched as it happens, too: the page says how far it has
     got and plays the video PartCAD draws of it as each frame lands -- at the size of the pane, and at no more frames
     a second than it is drawn at there, so that it keeps up with the run where it can. A run of a mesh says how far
     it has got as it goes, and plays its video once the run is over and it is drawn. All of it is from where the

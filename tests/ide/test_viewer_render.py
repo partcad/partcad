@@ -484,6 +484,8 @@ def test_a_run_s_animated_gltf_plays_in_the_simulation_tab_s_3d_view(browser):
     # At its end the slider says the end and the run is posed there, not at its start again (review G10).
     assert answer["ended"] == "2 s of 2 s", answer
     assert answer["endX"] is not None and answer["endX"] > 0.99, answer
+    # A run drawn from its poses is in its own colours: no scale is drawn beside it.
+    assert answer["legend"] is False, answer
 
 
 def test_a_run_played_in_3d_is_framed_on_what_moves_not_on_the_ground(browser):
@@ -583,6 +585,13 @@ def test_a_mesh_run_plays_in_the_simulation_tab_s_3d_view_its_colours_moving_wit
     assert late["red"] > 1000 and late["red"] > 10 * max(early["red"], 1), summary
     # The plate came down: what it takes is taller at its end than near its start.
     assert late["rows"] > early["rows"], summary
+    # Beside it, the scale its colours are on, as the Analysis tab draws a result's beside it (review V8 of stage
+    # 9): the words the glTF says it in - a picture's ('scale_said') - and PartCAD's ramp from its low end.
+    legend = answer["legend"]
+    assert legend["shown"], summary
+    assert legend["ends"] == ["0 mm", "20 mm"], summary
+    assert legend["rows"] == ["Colour: deflection (mm)"], summary
+    assert legend["ramp"].startswith("linear-gradient(to right, rgb(59, 77, 191) 0%"), summary
 
 
 def test_a_mesh_run_painted_without_a_gpu_is_painted_its_colours_frame_by_frame(browser, tmp_path):

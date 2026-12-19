@@ -114,6 +114,12 @@ def process(path, request):
         return wrapper_common.failure(e)
 
 
+# What a 'range' asked of a run that hands over no values is refused with.
+NO_RANGE = "'range' is what the colours of a run's values span, and this run hands over none: %s"
+NO_RANGE_POSES = "its plugin hands over where its bodies are ('feed: poses'), which are drawn in their own colours"
+NO_RANGE_RECORDING = "what it left is its plugin's own recording and pictures, coloured as the plugin drew them"
+
+
 def _process(path, request):
     fmt = str(request.get("output_format") or "png").lower()
     if fmt not in FORMATS:
@@ -124,6 +130,10 @@ def _process(path, request):
         import draw_bound
 
         draw_bound.configure(request.get("draw_limits"), address_limit=True)
+    elif request.get("range") not in (None, "auto"):
+        # Only a run that hands over a value per point has colours on a range
+        # (review V8 of stage 9): the rest are drawn as they are.
+        raise OptionError(NO_RANGE % (NO_RANGE_POSES if from_poses(request) else NO_RANGE_RECORDING))
     if fmt == "video":
         if from_mesh(request):
             return _mesh_video(path, request)

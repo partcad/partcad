@@ -112,7 +112,7 @@
                 "description": "Which field of a result a picture is coloured by: one its record holds - 'von_mises', 'displacement', 'temperature' ('--field'); a vector is coloured by its magnitude and a tensor by its von Mises equivalent"
               },
               "range": {
-                "description": "What range the colours of a result span ('--range'): 'auto' (its own, low to high), 'allowable' (nought up to the limit it was judged against), or two numbers, low first, or '<low>:<high>'",
+                "description": "What range the colours of a result span ('--range'): 'auto' (its own, low to high), 'allowable' (nought up to the limit it was judged against), or two numbers, low first, or '<low>:<high>'. Of a simulation's run, whose plugin hands over a value per point ('feed: mesh'), two numbers alone: a run that hands over none refuses it",
                 "oneOf": [
                   { "type": "string", "pattern": "^(auto|allowable|-?[0-9.eE+-]+:-?[0-9.eE+-]+)$" },
                   { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }

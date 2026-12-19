@@ -23,7 +23,11 @@
 // 20 mm blocks a dozen pixels across (review D11) - lit as a scene is, and
 // looped. Under it: play and pause, and a slider over the
 // run's length that moves it to a time, as the time slider under the pictures
-// does - here without a round trip, since every time is in the file.
+// does - here without a round trip, since every time is in the file. Beside it,
+// for a mesh run coloured by its values, the scale they are on: the colour bar
+// the Analysis tab draws beside a result ('caeLegend.drawLegend'), from what
+// the glTF says of it ('extras.bar', in the words a picture of the run says it
+// in, 'scale_said.said' - review V8 of stage 9).
 //
 // Kept out of 'simulation.ts', which only asks for a player through
 // 'SimulationCallbacks.player3d': three and its loaders are ES modules the
@@ -35,8 +39,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
+import { drawLegend, LegendBar } from './caeLegend';
 import { el } from './dom';
 import { LOOK_CHANGED } from './look';
+import type { CaeData } from './messages';
 import { posedTime, runTime } from './simulation';
 import type { SimulationPlayer } from './simulation';
 import { Surface, createSurface, lookOf, softwareNotice } from './surface';
@@ -62,7 +68,10 @@ export function playRun3d(glb: Uint8Array): SimulationPlayer {
 
 class RunPlayer3d implements SimulationPlayer {
     public readonly element = el('div', 'simulation-3d');
+    private readonly view = el('div', 'simulation-3d-view');
     private readonly host = el('div', 'simulation-3d-stage');
+    /** Beside the stage: the scale a mesh run's colours are on, where the glTF says one. */
+    private readonly side = el('div', 'cae-side simulation-3d-side');
     private readonly play = el('button', 'simulation-3d-play', 'Pause');
     private readonly slider = el('input', 'simulation-time-slider simulation-3d-time');
     private readonly said = el('span', 'simulation-time-value', '');
@@ -102,18 +111,23 @@ class RunPlayer3d implements SimulationPlayer {
         });
         const bar = el('div', 'simulation-time simulation-3d-bar');
         bar.append(this.play, this.slider, this.said);
-        this.element.append(this.host, bar);
+        this.side.hidden = true;
+        this.view.append(this.host, this.side);
+        this.element.append(this.view, bar);
         void this.start(glb);
     }
 
     private async start(glb: Uint8Array): Promise<void> {
-        let gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] };
+        let gltf: Parsed;
         try {
             gltf = await parse(glb);
         } catch (error: unknown) {
             this.say(`The run could not be read: ${error instanceof Error ? error.message : String(error)}`);
             return;
         }
+        // The scale its colours are on, beside it, before anything is drawn:
+        // the words are the file's, which the stage cannot fail to say.
+        this.side.hidden = !drawLegend(this.side, { bar: scaleOf(gltf.extras) } as CaeData);
         let surface: Surface;
         try {
             surface = await createSurface('the simulation view');
@@ -308,14 +322,53 @@ class RunPlayer3d implements SimulationPlayer {
     }
 }
 
-/** A '.glb' as three reads it: its scene and its animations. */
-async function parse(glb: Uint8Array): Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }> {
+/** A '.glb' as three reads it: its scene, its animations, and what the file says of itself ('extras'). */
+interface Parsed {
+    scene: THREE.Group;
+    animations: THREE.AnimationClip[];
+    extras: unknown;
+}
+
+async function parse(glb: Uint8Array): Promise<Parsed> {
     const buffer = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer;
     return await new Promise((resolve, reject) => {
         // No resource path: a '.glb' holds all it draws, and a reference out of
         // it is one a webview must not follow.
-        new GLTFLoader().parse(buffer, '', (gltf) => resolve(gltf), reject);
+        new GLTFLoader().parse(
+            buffer,
+            '',
+            (gltf) =>
+                resolve({
+                    scene: gltf.scene,
+                    animations: gltf.animations,
+                    extras: (gltf.parser?.json as { extras?: unknown } | undefined)?.extras,
+                }),
+            reject,
+        );
     });
+}
+
+/**
+ * The colour bar a mesh run's glTF says its colours are on ('run_mesh.write_glb':
+ * 'extras.bar', '{ends, mark, rows}' as 'scale_said.said' says it), or null
+ * where it says none - a run drawn from its poses, a mesh with no values, a
+ * glTF from elsewhere. Only what is words is kept: a file is not trusted to be
+ * what PartCAD wrote.
+ */
+export function scaleOf(extras: unknown): LegendBar | null {
+    const bar = (extras as { bar?: unknown } | null | undefined)?.bar as LegendBar | null | undefined;
+    if (typeof bar !== 'object' || bar === null) {
+        return null;
+    }
+    const ends =
+        Array.isArray(bar.ends) && bar.ends.length === 2 && bar.ends.every((end) => typeof end === 'string')
+            ? bar.ends
+            : null;
+    const rows = Array.isArray(bar.rows) ? bar.rows : [];
+    if (ends === null && rows.length === 0) {
+        return null;
+    }
+    return { ends, mark: typeof bar.mark === 'number' ? bar.mark : null, rows };
 }
 
 /**

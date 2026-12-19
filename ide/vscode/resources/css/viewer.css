@@ -3127,9 +3127,18 @@ input.switch:focus-visible {
     min-height: 0;
 }
 
+/* The stage, and beside it on the right the scale a mesh run's colours are on,
+   as the Analysis tab's legend stands beside a result (review V8 of stage 9). */
+.simulation-3d-view {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
 .simulation-3d-stage {
     position: relative;
     flex: 1 1 auto;
+    min-width: 0;
     min-height: 0;
     overflow: hidden;
     border: 1px solid var(--vscode-panel-border, transparent);

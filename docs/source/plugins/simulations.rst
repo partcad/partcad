@@ -342,10 +342,26 @@ or nothing; a video of every frame of the stretch, drawn once the run is over
 (the run is watched by how far it has got, not live); and ``-t glb``, a glTF of
 morph targets -- the mesh once, a target a frame, its points and its colours,
 and a weights channel moving from each target to the next between their frames
--- which the Simulation tab's **3D** plays as it plays a run of poses. A trajectory (``-t csv``) is a
+-- which the Simulation tab's **3D** plays as it plays a run of poses, with the
+scale its colours are on beside it, as the Analysis tab draws a result's. A trajectory (``-t csv``) is a
 table of bodies, which a mesh has none of, and is refused saying so. A type a
 package supplies can be handed the frames themselves (``frames: mesh``, see
 :ref:`a type that takes frames <output-frames>`).
+
+A run whose frames carry a value per point is drawn as an analysis's result
+is: on white unless ``--background`` says another colour, with its legend, and
+coloured on the values of what is drawn -- a frame at ``--at`` on its own lowest
+and highest value, the sheet on those of its first and last frames, a video and
+a glTF on those of the stretch they show. So two pictures of one run at two
+times are on two scales unless ``--range <low>:<high>`` (the ``range`` of a
+``simulation: render:`` type, two numbers) puts both on one; the legend then
+says the range was asked. A run that hands over no values -- a mesh with
+colours or none, a run of poses, a recording -- refuses ``--range``, saying why.
+
+.. code-block:: shell
+
+  PC_TELEMETRY_TYPE=none pc --no-ansi qual sim render -t png --at 0.2 --range 0:10 :plate
+  PC_TELEMETRY_TYPE=none pc --no-ansi qual sim render -t png --at 1.96 --range 0:10 :plate
 
 Neither plugin PartCAD maintains hands over a mesh today: MuJoCo and Gazebo move
 rigid bodies. The nearest is MuJoCo's deformable bodies (``flexcomp``), whose

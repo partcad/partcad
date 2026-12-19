@@ -43,6 +43,28 @@ BACKGROUND = click.option(
     type=str,
     show_envvar=True,
 )
+# '--background' of a record's picture, each saying what it is drawn on unasked
+# - which is not the editor's #1F1F1F of a design's video (review V8 of stage 9).
+RESULT_BACKGROUND = click.option(
+    "--background",
+    help=(
+        "What a picture or a video of a result is drawn on, as '#RRGGBB': white unless given, as the built-in "
+        "types draw a result, its legend in ink that reads on it"
+    ),
+    type=str,
+    show_envvar=True,
+)
+RUN_BACKGROUND = click.option(
+    "--background",
+    help=(
+        "What a picture or a video PartCAD draws of a run is drawn on, as '#RRGGBB'. Unless given: for a run "
+        "drawn from its poses, the background its scene states, else white; a run whose plugin hands over a "
+        "mesh is drawn as an analysis's result is, on white with its legend. A run's own recording is the "
+        "plugin's picture, and takes none"
+    ),
+    type=str,
+    show_envvar=True,
+)
 NO_VISUALS = click.option(
     "--no-visuals",
     "no_visuals",

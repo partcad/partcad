@@ -52,6 +52,7 @@ sys.path.append(os.path.dirname(__file__))
 import raster_scene  # noqa: E402
 import render_raster  # noqa: E402
 import render_result  # noqa: E402
+import scale_said  # noqa: E402
 
 # The farthest from the scene's origin a point can be, in millimetres - a
 # thousand kilometres, as for a body ('partcad.feeds.MAX_POSITION'): past it
@@ -286,22 +287,63 @@ class MeshFrames:
             yield self.frame(header["index"])
 
 
+def asked_range(value):
+    """'(low, high)' of the 'range' asked, or None where none was: OptionError naming what it takes otherwise.
+
+    '<low>:<high>' as the command line sends it ('pc qual sim render --range'),
+    or two numbers as a 'simulation: render:' type says it ('range: [0, 10]');
+    'auto' is what is drawn when nothing is asked, the values' own.
+    """
+    if value is None or value == "auto":
+        return None
+    if value == "allowable":
+        raise render_raster.OptionError(
+            "'range' of a run is two numbers, '<low>:<high>': 'allowable' is of an analysis's result, and a run's "
+            "values were judged against no limit"
+        )
+    parts = value.split(":") if isinstance(value, str) else value
+    try:
+        low, high = (float(v) for v in parts)
+    except (TypeError, ValueError):
+        raise render_raster.OptionError(
+            "'range' of a run is two numbers in the unit of its values, '<low>:<high>', not %r" % (value,)
+        ) from None
+    if not (math.isfinite(low) and math.isfinite(high)) or not low < high:
+        raise render_raster.OptionError(
+            "'range' is two finite numbers, '<low>:<high>', the low one first and below the high one: not %r" % (value,)
+        )
+    return low, high
+
+
+# What a 'range' asked of a run whose frames hold no values is refused with.
+NO_VALUES = (
+    "'range' is what the colours of a run's values span, and the frames of this run hold no values - its plugin "
+    "hands over its points%s, which are drawn as they are"
+)
+
+
+def _no_values(frames):
+    colours = any(frame.get("colours") is not None for frame in frames)
+    return render_raster.OptionError(NO_VALUES % (" and their colours" if colours else ""))
+
+
 def value_range(frames, asked=None):
-    """'(low, high)' of the values of 'frames' - or 'asked' ('[low, high]') where a range was asked; None without values."""
-    if asked is not None:
-        try:
-            low, high = (float(v) for v in asked)
-        except (TypeError, ValueError):
-            raise render_raster.OptionError("'range' is two numbers, low and high, not %r" % (asked,)) from None
-        if not (math.isfinite(low) and math.isfinite(high)) or high < low:
-            raise render_raster.OptionError("'range' is a low and a higher number, not %r" % (asked,))
-        return low, high
+    """'(low, high)' of the values of 'frames' - or the range 'asked' ('asked_range') where one was; None without values.
+
+    A range asked of frames that hold no values is refused ('NO_VALUES'): it
+    would colour nothing.
+    """
     lows = [
         float(frame["values"].min()) for frame in frames if frame.get("values") is not None and len(frame["values"])
     ]
     highs = [
         float(frame["values"].max()) for frame in frames if frame.get("values") is not None and len(frame["values"])
     ]
+    span = asked_range(asked)
+    if span is not None:
+        if not lows:
+            raise _no_values(frames)
+        return span
     if not lows:
         return None
     return min(lows), max(highs)
@@ -351,13 +393,16 @@ def survey(frames, asked=None) -> dict:
     on one scale; worked out before the first frame is drawn, holding one
     frame at a time.
     """
+    span = asked_range(asked)
     low = high = None
     lows, highs = [], []
     count = 0
+    colours = False
     for frame in frames:
         if not frame:
             continue
         count += 1
+        colours = colours or frame.get("colours") is not None
         points = frame["points"]
         low = points.min(axis=0) if low is None else np.minimum(low, points.min(axis=0))
         high = points.max(axis=0) if high is None else np.maximum(high, points.max(axis=0))
@@ -367,10 +412,31 @@ def survey(frames, asked=None) -> dict:
             highs.append(float(values.max()))
     if not count:
         raise render_raster.OptionError("the run handed over no frame to draw")
-    span = value_range([], asked) if asked is not None else ((min(lows), max(highs)) if lows else None)
-    if asked is not None and not lows:
-        span = None
+    if span is not None and not lows:
+        raise render_raster.OptionError(NO_VALUES % (" and their colours" if colours else ""))
+    if span is None and lows:
+        span = (min(lows), max(highs))
     return {"low": low, "high": high, "span": span, "count": count}
+
+
+def scale_of(span, value, request):
+    """What the colours of a stretch are on, as a result's legend is told it ('scale_said'); None without values.
+
+    '{"ramp", "low", "high", "field", "quantity", "unit", "range"}': the
+    stretch's own lowest and highest value ('auto') or the range asked
+    ('given', which the legend says), and what the manifest says the values are.
+    """
+    if span is None:
+        return None
+    value = value or {}
+    scale = {"ramp": render_result.ramp_bytes(), "low": span[0], "high": span[1]}
+    if value.get("name"):
+        scale["field"] = value["name"]
+        scale["quantity"] = value["name"]
+    if value.get("unit"):
+        scale["unit"] = value["unit"]
+    scale["range"] = "given" if asked_range(request.get("range")) is not None else "auto"
+    return scale
 
 
 class Drawn:
@@ -388,15 +454,7 @@ class Drawn:
         self.centre = (low + high) / 2.0
         self.sphere = float(np.linalg.norm(high - low)) / 2.0 * ROOM or 1.0
         self.span = surveyed["span"]
-        scale = None
-        if self.span is not None:
-            scale = {"ramp": render_result.ramp_bytes(), "low": self.span[0], "high": self.span[1]}
-            if self.value.get("name"):
-                scale["field"] = self.value["name"]
-                scale["quantity"] = self.value["name"]
-            if self.value.get("unit"):
-                scale["unit"] = self.value["unit"]
-            scale["range"] = "asked" if request.get("range") is not None else "auto"
+        scale = scale_of(self.span, self.value, request)
         asked = dict(request)
         if not legend or self.span is None:
             asked["legend"] = False
@@ -594,8 +652,15 @@ def write_glb(path, frames, manifest, request) -> dict:
         document["animations"] = [{"name": "run", "channels": channels, "samplers": samplers}]
     if span is not None:
         value = (manifest or {}).get("value") or {}
+        # The scale its colours are on, as numbers ('field') and as a legend
+        # says it beside its bar ('bar', 'scale_said.said'): what the
+        # Simulation tab's 3D player draws beside the run, in the words a
+        # picture of the run says it in (review V8 of stage 9).
+        scale = scale_of(span, value, request)
+        bar = scale_said.said({key: item for key, item in scale.items() if key != "ramp"}, {})
         document["extras"] = {
-            "field": {"low": span[0], "high": span[1], "name": value.get("name"), "unit": value.get("unit")}
+            "field": {"low": span[0], "high": span[1], "name": value.get("name"), "unit": value.get("unit")},
+            "bar": bar,
         }
     with open(path, "wb") as f:
         f.write(run_glb._glb(document, bytes(buffer.data)))  # pylint: disable=protected-access

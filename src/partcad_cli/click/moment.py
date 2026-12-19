@@ -37,7 +37,8 @@ AT = click.option(
     metavar="before|after|SECONDS",
     help=(
         "One moment of the run instead of its sheet: 'before' or 'after' - the two pictures the sheet is made "
-        "of - or a time in seconds, the frame of the run's recording then"
+        "of - or a time in seconds, the frame of the run's recording then. A run whose plugin hands over a "
+        "value per point is coloured on that frame's own lowest and highest value unless '--range' says another"
     ),
     show_envvar=True,
 )

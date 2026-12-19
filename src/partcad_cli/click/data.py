@@ -12,6 +12,10 @@ simulated, the plugin and the scene): the field `legend` of a `cae: render:` or
 `simulation: render:` file type, for one run (docs/design/export-and-render.md,
 5.1, 5.2 and 7.2).
 
+`--range` of a simulation's run is two numbers its colours span, for a run whose
+plugin hands over a value per point (`feed: mesh`), which is otherwise coloured on
+the values of what is drawn - a frame's own at `--at` (review V8 of stage 9).
+
 `--field`, `--range` and `--deformation` are what a picture of an analysis's
 result is coloured by, for a result that holds its values (the result record,
 stage 6): which field, over which range - its own (`auto`), from nought to the
@@ -96,6 +100,37 @@ RANGE = click.option(
     ),
     show_envvar=True,
 )
+
+
+def parse_run_range(ctx, param, value):
+    """'<low>:<high>' with low below high, as the daemon is sent it; None where not given (a run's own range).
+
+    A run's values were judged against no limit, so 'allowable' is no range of one.
+    """
+    if value is not None and value.strip().lower() == "allowable":
+        raise click.BadParameter(
+            "of a simulation's run is '<low>:<high>': 'allowable' is of an analysis's result, and a run's values "
+            "were judged against no limit"
+        )
+    if value is not None and value.strip().lower() == "auto":
+        return None
+    return parse_range(ctx, param, value)
+
+
+# '--range' of 'pc qual sim render': two numbers, for a run whose plugin hands
+# over a value per point (review V8 of stage 9).
+RUN_RANGE = click.option(
+    "--range",
+    callback=parse_run_range,
+    metavar="LOW:HIGH",
+    help=(
+        "The values a run's colours span, two numbers in the unit of what its plugin hands over, so that two "
+        "pictures of one run compare: without it a picture at '--at' is on its frame's own lowest and highest "
+        "value, and the sheet, a video and a glTF on those of what they show. Of a run whose plugin hands over a "
+        "value per point ('feed: mesh'); refused for one that hands over none. The 'range' of the file type"
+    ),
+    show_envvar=True,
+)
 DEFORMATION = click.option(
     "--deformation",
     type=click.FloatRange(min=0),
@@ -113,6 +148,14 @@ def data_options(command, fields=False):
     names = ["--no-legend"] + (["--field", "--range", "--deformation"] if fields else [])
     command = click.option_panel(PANEL, options=names)(command)
     for option in reversed([NO_LEGEND] + ([FIELD, RANGE, DEFORMATION] if fields else [])):
+        command = option(command)
+    return command
+
+
+def run_data_options(command):
+    """'data_options' of a simulation's run: '--no-legend', and '--range' of a run that hands over values."""
+    command = click.option_panel(PANEL, options=["--no-legend", "--range"])(command)
+    for option in reversed([NO_LEGEND, RUN_RANGE]):
         command = option(command)
     return command
 

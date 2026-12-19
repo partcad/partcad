@@ -29,10 +29,10 @@ import rich_click as click
 from .... import object_kind
 from ....canvas import NO_CREDIT, QUALITY, SIZE, credit_params
 from ....cut import cut_options, cut_params
-from ....data import data_options, data_params
+from ....data import data_params, run_data_options
 from ....exported import Growing, write_renders
 from ....impl_params import impl_param_option, impl_param_params
-from ....look import BACKGROUND, STYLE
+from ....look import RUN_BACKGROUND, STYLE
 from ....moment import moment_options, moment_params
 from ....parameters import param_option, param_params
 from ....service import run
@@ -96,11 +96,11 @@ from .export import IMPL_PARAM_HELP
 @camera_options
 @cut_options
 @STYLE
-@BACKGROUND
+@RUN_BACKGROUND
 @SIZE
 @QUALITY
 @NO_CREDIT
-@data_options
+@run_data_options
 @moment_options
 @click.option(
     "--preset",

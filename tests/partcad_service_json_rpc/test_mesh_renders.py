@@ -515,3 +515,38 @@ def test_a_type_in_a_container_reaches_the_frames_both_ways_files_reach_one(mesh
         assert os.path.dirname(said["directory"]) == spools
     assert spools not in kwargs["input_dirs"]
     assert _runs(runs) == 1
+
+
+def _glb_document(path):
+    data = path.read_bytes()
+    (length,) = struct.unpack("<I", data[12:16])
+    return json.loads(data[20 : 20 + length])
+
+
+def test_a_range_asked_of_a_mesh_run_reaches_its_drawing_and_its_glb_says_it(meshed, tmp_path):
+    """Review V8 of stage 9: '--range' of 'pc qual sim render', which a run that feeds values takes."""
+    session, _runs = meshed
+    own = _render(session, format="glb")
+    asked = _render(session, format="glb", range="0:40")
+    assert own["failed"] == [] and asked["failed"] == [], (own, asked)
+    own_bar = _glb_document(_file(own, tmp_path, "own.glb"))["extras"]["bar"]
+    asked_bar = _glb_document(_file(asked, tmp_path, "asked.glb"))["extras"]["bar"]
+    assert asked_bar["ends"] == ["0 mm", "40 mm"] and own_bar["ends"] != asked_bar["ends"], (own_bar, asked_bar)
+    # 'allowable' is of an analysis's result: refused before anything is drawn.
+    with pytest.raises(JsonRpcError) as refused:
+        _render(session, format="png", at=0.2, range="allowable")
+    assert "a simulation's run has no limit its values were judged against" in str(refused.value)
+
+
+def test_a_mesh_run_s_video_is_on_white_unless_a_background_is_asked(meshed, tmp_path):
+    """Review V8 of stage 9: drawn as an analysis's result is - on white with its legend - and '--background' is honoured."""
+    session, _runs = meshed
+    for name, asked, expected in (
+        ("white.webm", {}, (255, 255, 255)),
+        ("asked.webm", {"background": "#203040"}, (32, 48, 64)),
+    ):
+        video = _render(session, format="webm", size="320x240", **{"from": 0.4, "to": 0.6}, **asked)
+        assert video["failed"] == [], video
+        (frame,) = list(video_encode.decode_frames(str(_file(video, tmp_path, name)), 320, 240, 25, limit=1))
+        # A corner, which nothing is drawn over; within what VP9's colour conversion moves a channel.
+        assert all(abs(int(c) - e) <= 6 for c, e in zip(frame[2, 2], expected)), (name, frame[2, 2])

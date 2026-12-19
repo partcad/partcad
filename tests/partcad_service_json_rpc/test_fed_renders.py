@@ -228,6 +228,19 @@ def test_a_run_its_bound_cut_says_so_wherever_its_length_is_said(fed, monkeypatc
     assert _runs(runs) == 1
 
 
+def test_a_range_asked_of_a_run_that_hands_over_no_values_is_refused_saying_why(fed, caplog):
+    """Review V8 of stage 9: a run drawn from its poses is in its own colours - '--range' colours nothing of it."""
+    session, _runs = fed
+    with caplog.at_level(logging.ERROR):
+        answer = _render(session, format="png", at=0.4, range="0:1")
+    assert answer["exports"] == [] and len(answer["failed"]) == 1
+    said = "\n".join(r.getMessage() for r in caplog.records)
+    assert (
+        "'range' is what the colours of a run's values span, and this run hands over none: its plugin hands "
+        "over where its bodies are ('feed: poses')" in said
+    ), said
+
+
 def test_a_frame_the_cache_no_longer_holds_runs_the_simulation_again(fed):
     """A frame is a cache entry nothing else refers to: one that is gone is a miss, as any other (4.3)."""
     session, runs = fed

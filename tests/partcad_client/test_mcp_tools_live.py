@@ -290,6 +290,7 @@ CALLS = [
             "quality": 70,
             "credit": False,
             "legend": False,
+            "range": "0:10",
             "at": 0.5,
             "start": 0,
             "end": 1,

@@ -364,3 +364,92 @@ def test_no_gltf_writer_writes_a_number_that_is_no_number(value):
         with pytest.raises(Exception) as refused:
             write()
         assert "a number that is no number (NaN or infinity)" in str(refused.value), refused.value
+
+
+def _said(result):
+    return [item.get("text") for item in result["drawn"] if item.get("text")]
+
+
+def test_two_stills_of_one_run_asked_one_range_are_on_it(tmp_path):
+    """Review V8 of stage 9: a still is on its own frame's range unless 'range' says one - then both are on it."""
+    from PIL import Image
+
+    frames = _write(tmp_path / "frames")
+    request = _request(frames, output_format="png", feed_frames=50, feed_rate=25.0, size="640x400")
+    own = _render(tmp_path / "own.png", dict(request, at=0.08))
+    assert "0.816 mm" in _said(own), _said(own)
+
+    def red(path):
+        with Image.open(path) as image:
+            rgb = np.asarray(image.convert("RGB")).astype(int)
+        return int(np.all(np.abs(rgb - (230, 89, 38)) < 40, axis=2).sum())
+
+    # On its own range the early frame's far edge is at the top of it: red.
+    own_red = red(tmp_path / "own.png")
+    for asked in ("0:20", [0, 20]):
+        early = _render(tmp_path / "early.png", dict(request, at=0.08, range=asked))
+        late = _render(tmp_path / "late.png", dict(request, at=1.96, range=asked))
+        for result in (early, late):
+            assert result["success"], result.get("exception")
+            assert "0 mm" in _said(result) and "20 mm" in _said(result), _said(result)
+            assert any("over the range asked" in text for text in _said(result)), _said(result)
+        # The early frame has come down 0.816 mm of the 20 the bar spans: what
+        # red is left is the bar's own end.
+        assert red(tmp_path / "early.png") * 4 < own_red, (red(tmp_path / "early.png"), own_red)
+
+
+def test_a_glb_of_a_mesh_run_says_its_scale_as_its_legend_says_it(tmp_path):
+    """Review V8 of stage 9: what the Simulation tab's 3D player draws beside the run, in the words a picture says."""
+    frames = _write(tmp_path / "frames", frames=10)
+    request = _request(frames, output_format="glb", feed_frames=10, feed_rate=25.0)
+    assert _render(tmp_path / "own.glb", request)["success"]
+    document, _data = _glb(tmp_path / "own.glb")
+    field, bar = document["extras"]["field"], document["extras"]["bar"]
+    assert (field["low"], field["high"], field["name"], field["unit"]) == (0.0, DROP, "deflection", "mm")
+    assert bar["ends"] == ["0 mm", "20 mm"], bar
+    assert bar["rows"] == [{"text": "Colour: deflection (mm)", "role": "line"}], bar
+    assert _render(tmp_path / "asked.glb", dict(request, range="0:40"))["success"]
+    document, _data = _glb(tmp_path / "asked.glb")
+    assert (document["extras"]["field"]["low"], document["extras"]["field"]["high"]) == (0.0, 40.0)
+    assert document["extras"]["bar"]["ends"] == ["0 mm", "40 mm"]
+    assert document["extras"]["bar"]["rows"][0]["text"] == "Colour: deflection (mm), over the range asked"
+
+
+@pytest.mark.parametrize(
+    "fmt, more",
+    [("png", {"at": 0.04}), ("png", {}), ("glb", {})],
+    ids=["still", "sheet", "glb"],
+)
+def test_a_range_asked_of_a_mesh_with_no_values_is_refused_saying_why(tmp_path, fmt, more):
+    frames = _write(tmp_path / "frames", frames=5, values=False, colours=True)
+    request = _request(frames, output_format=fmt, feed_frames=5, feed_rate=25.0, range="0:1", **more)
+    result = _render(tmp_path / ("out." + fmt), request)
+    assert not result["success"]
+    assert "the frames of this run hold no values - its plugin hands over its points and their colours" in (
+        result["exception"]
+    ), result["exception"]
+
+
+@pytest.mark.parametrize(
+    "asked, said",
+    [
+        ("5:1", "the low one first and below the high one"),
+        ("1:1", "the low one first and below the high one"),
+        ("0:nan", "two finite numbers"),
+        ("wide", "two numbers in the unit of its values, '<low>:<high>'"),
+        ("allowable", "'allowable' is of an analysis's result, and a run's values were judged against no limit"),
+    ],
+)
+def test_a_range_that_is_no_range_of_a_run_is_refused_saying_what_one_is(tmp_path, asked, said):
+    frames = _write(tmp_path / "frames", frames=5)
+    request = _request(frames, output_format="png", feed_frames=5, feed_rate=25.0, at=0.04, range=asked)
+    result = _render(tmp_path / "out.png", request)
+    assert not result["success"] and said in result["exception"], result
+
+
+def test_a_range_of_auto_is_a_run_s_own(tmp_path):
+    frames = _write(tmp_path / "frames", frames=5)
+    request = _request(frames, output_format="png", feed_frames=5, feed_rate=25.0, at=0.16, size="640x400")
+    assert _said(_render(tmp_path / "a.png", dict(request, range="auto"))) == _said(
+        _render(tmp_path / "b.png", request)
+    )

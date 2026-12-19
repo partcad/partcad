@@ -333,6 +333,13 @@ ResultRange = Annotated[
     Optional[str],
     Field(description="The range the colours span: 'auto', 'allowable' or 'LOW:HIGH' ('--range')."),
 ]
+RunRange = Annotated[
+    Optional[str],
+    Field(
+        description="The values a run's colours span, 'LOW:HIGH' in their unit ('--range'): of a run whose plugin "
+        "hands over a value per point, so that two of its pictures compare; refused for one that hands over none."
+    ),
+]
 Deformation = Annotated[
     Optional[float], Field(description="How many times its displacement the part is drawn moved ('--deformation').")
 ]
@@ -1319,6 +1326,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         quality: Quality = None,
         credit: Credit = None,
         legend: Legend = None,
+        range: RunRange = None,
         at: At = None,
         start: FromTime = None,
         end: ToTime = None,
@@ -1331,7 +1339,8 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
 
         A picture of a moment, or a video of a stretch of it ('start' and 'end' in seconds), drawn from the run
         - made, or read back from the cache. Without a path a picture comes back as the image; a video needs one.
-        A run has no fields, so the options of a result's colours are not here: the daemon refuses them.
+        A run has no fields, so a result's field, deformation and step are not here; the range its colours span
+        is, for a run that hands over a value per point.
         """
         request = {"package": package, "object": object, "format": format, **_kind_flag(kind)}
         try:
@@ -1354,6 +1363,7 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
                 quality=quality,
                 credit=credit,
                 legend=legend,
+                range=range,
                 preset=preset,
                 fps=fps,
             )

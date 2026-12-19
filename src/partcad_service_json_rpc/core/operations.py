@@ -8631,10 +8631,22 @@ def qual_sim_render(session, params):
     impl_params = _plugin_params(params)
     options = _record_render_options(pc, params)
     for key in RESULT_OPTIONS:
-        if key in options:
+        # A range is of a run's values too - of one whose plugin hands over a
+        # value per point (review V8 of stage 9), which the renderer knows and
+        # refuses it of any other.
+        if key in options and key != "range":
             raise JsonRpcError(
                 USAGE_ERROR, "'--%s' is of an analysis's result, which has fields; a simulation's run has none" % key
             )
+    if options.get("range") == "auto":
+        # What a run is coloured on when nothing is asked.
+        options.pop("range")
+    elif options.get("range") == "allowable":
+        raise JsonRpcError(
+            USAGE_ERROR,
+            "'--range allowable' is of an analysis's result: a simulation's run has no limit its values were "
+            "judged against - '--range <low>:<high>' colours it on two numbers of your own",
+        )
     # Read with every other option, before anything is resolved, so that one
     # that is no section is said first; no run is cut (refused below).
     cut = _section(params)

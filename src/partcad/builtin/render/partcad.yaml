@@ -944,11 +944,16 @@ simulation:
     # ('render_run.py'). A frame of a recording is picked, not drawn: it is from
     # one viewpoint at one size, and the camera is refused for it. A run whose
     # plugin writes its poses ('feed: poses') is drawn by PartCAD instead, from
-    # wherever the camera says and in the background asked for (4.2).
+    # wherever the camera says and in the background asked for (4.2). One
+    # whose plugin writes a mesh with a value per point ('feed: mesh') is
+    # drawn as an analysis's result is, on white with its legend, coloured on
+    # the values of what is drawn - a frame's own at '--at', the stretch's in a
+    # video or a glTF - or on the 'range' asked; a run that hands over no
+    # values refuses a 'range' (review V8 of stage 9).
     png:
       desc: The run on one sheet - its description, before and after, and whether its validation held - or one frame of it.
       nickname: PNG
-      reads: [camera, background, size, credit, legend, at]
+      reads: [camera, background, size, credit, legend, at, range]
       path: render_run.py
       extension: png
       pythonRequirements:
@@ -960,7 +965,7 @@ simulation:
     jpeg:
       desc: The run's sheet or one frame of it, as 'png' draws it, JPEG-compressed.
       nickname: JPEG
-      reads: [camera, background, size, quality, credit, legend, at]
+      reads: [camera, background, size, quality, credit, legend, at, range]
       path: render_run.py
       extension: jpg
       pythonRequirements:
@@ -977,7 +982,7 @@ simulation:
     glb:
       desc: The run as an animated glTF - each body a node and its poses an animation, or a mesh and a morph target a frame - which the 3D view plays.
       nickname: glTF (animated)
-      reads: [from, to]
+      reads: [from, to, range]
       path: render_run.py
       extension: glb
       pythonRequirements:
@@ -995,7 +1000,7 @@ simulation:
     mp4:
       desc: The run's recording, trimmed and encoded again, as a MP4 video.
       nickname: MP4 video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: mp4
       pythonRequirements:
@@ -1010,7 +1015,7 @@ simulation:
     m4v:
       desc: The run's recording, trimmed and encoded again, as a M4V video.
       nickname: M4V video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: m4v
       pythonRequirements:
@@ -1025,7 +1030,7 @@ simulation:
     mov:
       desc: The run's recording, trimmed and encoded again, as a QuickTime video.
       nickname: QuickTime video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: mov
       pythonRequirements:
@@ -1040,7 +1045,7 @@ simulation:
     qt:
       desc: The run's recording, trimmed and encoded again, as a QuickTime video, .qt.
       nickname: QuickTime video, .qt
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: qt
       pythonRequirements:
@@ -1055,7 +1060,7 @@ simulation:
     mkv:
       desc: The run's recording, trimmed and encoded again, as a Matroska video.
       nickname: Matroska video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: mkv
       pythonRequirements:
@@ -1070,7 +1075,7 @@ simulation:
     webm:
       desc: The run's recording, trimmed and encoded again, as a WebM video.
       nickname: WebM video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: webm
       pythonRequirements:
@@ -1085,7 +1090,7 @@ simulation:
     avi:
       desc: The run's recording, trimmed and encoded again, as a AVI video.
       nickname: AVI video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: avi
       pythonRequirements:
@@ -1100,7 +1105,7 @@ simulation:
     wmv:
       desc: The run's recording, trimmed and encoded again, as a Windows Media video.
       nickname: Windows Media video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: wmv
       pythonRequirements:
@@ -1115,7 +1120,7 @@ simulation:
     asf:
       desc: The run's recording, trimmed and encoded again, as a ASF video.
       nickname: ASF video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: asf
       pythonRequirements:
@@ -1130,7 +1135,7 @@ simulation:
     ogv:
       desc: The run's recording, trimmed and encoded again, as a Ogg video.
       nickname: Ogg video
-      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec]
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
       path: render_run.py
       extension: ogv
       pythonRequirements:

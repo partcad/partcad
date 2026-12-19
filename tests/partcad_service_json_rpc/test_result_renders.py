@@ -579,11 +579,19 @@ def test_scale_to_allowable_is_no_parameter_of_a_solver_and_is_said_once(valued,
     assert (said["low"], said["high"], said["range"]) == (0.0, 250.0, "allowable")
 
 
-@pytest.mark.parametrize("asked", [{"field": "von_mises"}, {"range": "auto"}, {"deformation": 2}, {"step": 1}])
-def test_result_options_are_refused_on_a_simulation_s_run(solver, asked):
+@pytest.mark.parametrize(
+    "asked, said",
+    [
+        ({"field": "von_mises"}, "'--field' is of an analysis's result"),
+        ({"deformation": 2}, "'--deformation' is of an analysis's result"),
+        ({"step": 1}, "'--step' is of an analysis's result"),
+        # A run's colours span a range too, of numbers (review V8 of stage 9) - but no limit judged a run's values.
+        ({"range": "allowable"}, "'--range allowable' is of an analysis's result"),
+    ],
+)
+def test_result_options_are_refused_on_a_simulation_s_run(solver, asked, said):
     session, _fake, _renders = solver
-    (key,) = asked
-    with pytest.raises(JsonRpcError, match="'--%s' is of an analysis's result" % key):
+    with pytest.raises(JsonRpcError, match=said):
         operations.qual_sim_render(session, {"object": "bracket", "format": "png", **asked})
 
 

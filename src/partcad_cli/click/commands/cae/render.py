@@ -28,7 +28,7 @@ from ...cut import cut_options, cut_params
 from ...data import data_params, field_data_options
 from ...exported import write_renders
 from ...impl_params import impl_param_option, impl_param_params
-from ...look import BACKGROUND
+from ...look import RESULT_BACKGROUND
 from ...moment import step_options, step_params
 from ...parameters import param_option, param_params
 from ...service import run
@@ -94,7 +94,7 @@ from ...viewport import camera_options, camera_params
 )
 @camera_options
 @cut_options
-@BACKGROUND
+@RESULT_BACKGROUND
 @SIZE
 @QUALITY
 @NO_CREDIT

@@ -553,6 +553,9 @@ async function playRun(): Promise<Record<string, unknown>> {
     slider.dispatchEvent(new Event('change'));
     const canvas = stage.querySelector('canvas');
     const error = player.element.querySelector('.error')?.textContent ?? null;
+    // A run drawn from its poses is in its own colours: no scale beside it.
+    const side = player.element.querySelector('.simulation-3d-side') as HTMLElement | null;
+    const legend = side !== null && !side.hidden && side.querySelector('.cae-legend') !== null;
     player.dispose();
     player.element.remove();
     return {
@@ -564,6 +567,7 @@ async function playRun(): Promise<Record<string, unknown>> {
         endX,
         drew: canvas !== null && canvas.width > 0 && canvas.height > 0,
         error,
+        legend,
     };
 }
 
@@ -839,6 +843,12 @@ async function playMeshRun(glb: string): Promise<Record<string, unknown>> {
     const early = await at(length * 0.04);
     const late = await at(length);
     slider.dispatchEvent(new Event('change'));
+    // The scale its colours are on, beside the stage (review V8 of stage 9):
+    // what it says, and the ramp its bar is drawn in.
+    const side = player.element.querySelector('.simulation-3d-side') as HTMLElement | null;
+    const texts = (selector: string) =>
+        [...(side?.querySelectorAll(selector) ?? [])].map((node) => node.textContent ?? '');
+    const strip = side?.querySelector('.cae-legend-bar') as HTMLElement | null | undefined;
     const answer = {
         error: player.element.querySelector('.error')?.textContent ?? null,
         backend: stage.dataset.backend ?? null,
@@ -847,6 +857,12 @@ async function playMeshRun(glb: string): Promise<Record<string, unknown>> {
         height: copy.height,
         early,
         late,
+        legend: {
+            shown: side !== null && !side.hidden,
+            rows: texts('.cae-legend-row'),
+            ends: [...texts('.cae-legend-low'), ...texts('.cae-legend-high')],
+            ramp: strip?.style.background ?? null,
+        },
     };
     player.dispose();
     player.element.remove();

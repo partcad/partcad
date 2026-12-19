@@ -862,11 +862,59 @@ def test_cae_render_refuses_what_is_no_field_range_deformation_or_step_before_th
     assert rendered.calls == []
 
 
-def test_sim_render_takes_no_field_range_deformation_or_step():
-    for option in ("--field", "--range", "--deformation", "--step"):
+def test_sim_render_takes_no_field_deformation_or_step():
+    # '--range' it takes: of a run whose plugin hands over values (review V8 of stage 9).
+    for option in ("--field", "--deformation", "--step"):
         result = _invoke("qual", "sim", "render", "-t", "png", option, "1", ":b")
         assert result.exit_code == 2, (option, result.output)
         assert "No such option" in _said(result)
+
+
+def _sim_rendered(monkeypatch):
+    from partcad_cli.click.commands.qual.sim import render as sim_render
+
+    calls = []
+
+    def run(cli_ctx, method, params, needs_context=False, on_event=None, closing=None):
+        calls.append(params)
+        return {"exports": [], "failed": []}
+
+    monkeypatch.setattr(sim_render, "run", run)
+    return calls
+
+
+def test_sim_render_sends_the_range_a_run_s_colours_span(monkeypatch, tmp_path):
+    """Review V8 of stage 9: two stills of one run can be made to compare - both on the range asked."""
+    calls = _sim_rendered(monkeypatch)
+    result = _invoke("qual", "sim", "render", "-t", "png", "--at", "0.2", "--range", "0:1e1", "-O", str(tmp_path), ":b")
+    assert result.exit_code == 0, result.output
+    assert calls[0]["range"] == "0.0:10.0"
+    # 'auto' is what a run is drawn on unasked: nothing is sent.
+    result = _invoke("qual", "sim", "render", "-t", "png", "--range", "auto", "-O", str(tmp_path), ":b")
+    assert result.exit_code == 0, result.output
+    assert "range" not in calls[1]
+
+
+@pytest.mark.parametrize(
+    "span, said",
+    [
+        ("allowable", "'allowable' is of an analysis's result, and a run's values were judged against no limit"),
+        ("5:1", "its low end first and below its high one - '1:5', perhaps"),
+        ("wide", "'<low>:<high>'"),
+    ],
+)
+def test_sim_render_refuses_a_range_that_is_none_of_a_run_s_before_the_daemon(monkeypatch, span, said):
+    calls = _sim_rendered(monkeypatch)
+    result = _invoke("qual", "sim", "render", "-t", "png", "--range", span, ":b")
+    assert result.exit_code == 2, result.output
+    assert said in _said(result)
+    assert calls == []
+
+
+def test_sim_render_s_help_says_which_range_a_still_is_on_and_what_a_video_is_drawn_on():
+    said = _said(_invoke("qual", "sim", "render", "--help"))
+    assert "on that frame's own lowest and highest value unless '--range' says another" in said, said
+    assert "drawn as an analysis's result is, on white with its legend" in said, said
 
 
 def test_sim_export_writes_the_trajectory_it_is_answered_with(answered, tmp_path):

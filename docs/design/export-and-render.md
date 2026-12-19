@@ -761,7 +761,16 @@ wrappers' source key (the new `feed.py`), the run key of every plugin that says 
 Built in stage 9, from mesh frames (`builtin/render/run_mesh.py`, dispatched from `render_run.py` by the feed's
 kind): `png` and `jpeg` at `--at` - that frame, framed on itself and coloured on its own range - and the sheet of a
 run, its first frame and its last on one scale, with a row saying the scale ("Coloured by deflection: from 0 mm
-(blue) to 20 mm (red)"); every video type, each frame drawn; and `glb`. **Unlit where the colours are the answer**:
+(blue) to 20 mm (red)"); every video type, each frame drawn; and `glb`. **Those defaults stay, and `--range
+<low>:<high>` overrides them** (review V8 of stage 9: two stills of one run could not be made to compare): the
+`range` of a `simulation: render:` type, read by every built-in one, two numbers; the legend says it was asked
+("over the range asked"); a run that hands over no values - a mesh with colours or none, poses, a recording - and
+`allowable`, of which a run has no limit, are refused, each in a sentence. Such a run is drawn as a result is,
+**on white** with its legend, and `--background` is honoured; `--help` of `pc qual sim render` says so rather than
+the editor's `#1F1F1F` of a design's video. The `glb` says its scale twice (`extras.field` as numbers, `extras.bar`
+as a picture's legend says it, `scale_said.said`), and **the Simulation tab's 3D player draws that colour bar beside
+the run**, as the Analysis tab draws a result's (`caeLegend.drawLegend`), from the words the file carries rather than
+any it composes. **Unlit where the colours are the answer**:
 a value per point is PartCAD's ramp over one scale for the stretch, drawn as `raster_scene.ColouredMesh` draws a
 result; producer colours, or none, are **lit** (Lambert, one light, a grey where nothing is said). **The `glb` is
 morph targets** (decided here): the mesh once, a target a frame holding its points' and its colours' differences
