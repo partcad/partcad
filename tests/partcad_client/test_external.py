@@ -2268,6 +2268,34 @@ def test_a_copy_with_several_files_in_the_format_asked_for_opens_none_of_another
     assert os.path.basename(path) == "stack.xml"
 
 
+def test_a_copy_s_model_named_twice_is_told_apart_by_what_was_sent_with_the_name(workspace_socket, tmp_path):
+    """Two models of one base name in two directories: the one `render.inline` sent the bytes of."""
+    produced = {
+        "filename": "main.xml",
+        "content": b"<mujoco b/>",
+        "files": [
+            {"name": "a/main.xml", "content": b"<mujoco a/>"},
+            {"name": "b/main.xml", "content": b"<mujoco b/>"},
+        ],
+    }
+    path = external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert path == os.path.join(external.object_copy_dir(str(tmp_path), "//one:stack"), "b", "main.xml")
+
+
+def test_a_copy_s_model_named_twice_alike_is_refused_rather_than_guessed(workspace_socket, tmp_path):
+    produced = {
+        "filename": "main.xml",
+        "content": b"<mujoco/>",
+        "files": [
+            {"name": "a/main.xml", "content": b"<mujoco/>"},
+            {"name": "b/main.xml", "content": b"<mujoco/>"},
+        ],
+    }
+    with pytest.raises(external.ExternalToolError) as caught:
+        external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert "a/main.xml, b/main.xml" in str(caught.value)
+
+
 def test_a_copy_whose_model_cannot_be_told_apart_is_refused(workspace_socket, tmp_path):
     produced = {
         "filename": "arm.stl",

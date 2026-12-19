@@ -1198,11 +1198,24 @@ def write_object_copy(root: str, object_name: str, produced: dict, extension: st
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(content)
-        written.append((name, path))
+        written.append((name, path, content))
     if not written:
         raise ExternalToolError("None of the files written for %s could be kept here." % object_name)
+
+    def named(candidates):
+        """The one of ``candidates`` `render.inline` named, or None when it names none of them, or several.
+
+        It names a file by its base name, which two in different directories
+        can share; the bytes it sent with the name tell those apart.
+        """
+        by_name = [c for c in candidates if posixpath.basename(c[0]) == produced.get("filename")]
+        if len(by_name) > 1:
+            chosen = framing.as_bytes(produced.get("content"))
+            by_name = [c for c in by_name if c[2] == chosen]
+        return by_name[0][1] if len(by_name) == 1 else None
+
     wanted = "." + extension.lstrip(".").lower()
-    matching = [(name, path) for name, path in written if _extension_of(name) == wanted]
+    matching = [c for c in written if _extension_of(c[0]) == wanted]
     if len(matching) == 1:
         return matching[0][1]
     if matching:
@@ -1210,22 +1223,22 @@ def write_object_copy(root: str, object_name: str, produced: dict, extension: st
         # includes. Only one of them is opened, and never a file of another
         # format: the one `render.inline` names, or the one at the top named
         # after the object, or none.
-        for name, path in matching:
-            if posixpath.basename(name) == produced.get("filename"):
-                return path
+        chosen = named(matching)
+        if chosen is not None:
+            return chosen
         stem = _object_stem(object_name)
-        top = [path for name, path in matching if "/" not in name and posixpath.splitext(name)[0] == stem]
+        top = [path for name, path, _ in matching if "/" not in name and posixpath.splitext(name)[0] == stem]
         if len(top) == 1:
             return top[0]
         raise ExternalToolError(
             "The copy of %s is %d %s files (%s), and PartCAD cannot tell which of them to open. Export it with "
             "'pc export -O <directory>' and open the one that is the model with 'pc adhoc ide open'."
-            % (object_name, len(matching), extension.upper(), ", ".join(name for name, _ in matching))
+            % (object_name, len(matching), extension.upper(), ", ".join(c[0] for c in matching))
         )
     # None in the format asked for, by its extension: the file type writes
     # another, and the one `render.inline` names is the one it meant.
-    named = [path for name, path in written if posixpath.basename(name) == produced.get("filename")]
-    return named[0] if named else written[0][1]
+    chosen = named(written)
+    return chosen if chosen is not None else written[0][1]
 
 
 def opens_in_place(spec: Tool, path: str, object_type: Optional[str], kind: str) -> bool:
