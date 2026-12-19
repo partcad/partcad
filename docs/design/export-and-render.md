@@ -654,7 +654,29 @@ reason `timeouts` and `staging` are there.
   (the Digital Thread's watch, with `live`) is drawn so that where the drawing falls more than
   `run_render.KEEP_UP_SECONDS` (one second of the run) behind the newest frame landed, it goes to that frame:
   `run_poses.Poses.frames` yields `HELD` for the frames passed over, which the encoder is handed as the picture
-  before them, so the video still lasts as long as the run. Such a video is a preview, and says so: its answer and
+  before them, so the video still lasts as long as the run. **The bound is one second, at the encoder** (review V11
+  of stage 9: at 1280x720 and 5 a second a watch was 1.6 to 2.9 s behind and growing with no frame skipped,
+  because the skip looked at the frame taken next while up to eight drawn or being drawn - two a painter - waited
+  in front of the encoder, and GStreamer's queue could hold a second more). Each picture of a watch is handed to
+  the encoder no later than `KEEP_UP_SECONDS` (1 s) after its frame is due - when it landed, by the clock, from
+  the frame file's time (`run_poses.LANDED_KEY`), or, of a run handing frames over faster than it runs, when its
+  time comes in the video, which cannot be before - or the newest picture done is handed in its place
+  (`render_run._drawn_as_they_land`): one frame a painter in flight, a drawing not done by its frame's deadline
+  is not waited for (and becomes the picture held once it is, so a watch whose every drawing is late still
+  moves), and the queue in front of the encoder holds one frame (`max-size-buffers=1`, FFmpeg's
+  `-thread_queue_size 1`). Measured at the hand-over, 1.002 s at most with either encoder. What the encoder adds
+  after that is its own latency, not a queue: VP8 with `lag-in-frames=0` and a cluster per frame, measured from the
+  hand-over to the frame's cluster in the file at 0.022 s mean, 0.05 s most at 1280x720 (0.07 / 0.20 s at
+  1920x1080) with GStreamer on four cores - so a watch is at most 1.05 s behind its run here (1.2 s at 1920x1080),
+  with drawing deliberately slowed to 1 s or 2 s a frame as without (0.57 s when drawing keeps up), where it was 2.3
+  to 4.4 s with the drawing slowed. GStreamer is what draws a run's video wherever it is there, and the `-gstreamer`
+  image every video type runs in carries it. The FFmpeg it falls back to adds a frame: its WebM muxer writes a
+  frame's cluster when the next frame comes, so a watch there is one frame's time later - 1.3 s at 5 a second -
+  and its last frame comes out when the run ends. A test slows the
+  drawing to 1.2 s a frame on frames landing at 25 a second and holds every hand-over under the bound, with frames
+  skipped (`test_run_poses`). `skipped` counts the video's frames shown as the picture before them, as its length
+  counts them - not the run's frames passed over, which at 25 a second against a video's 5 made a preview say
+  "106 of its 50 frames". Such a video is a preview, and says so: its answer and
   its `feed_end` carry `skipped`, its title says how many of how many frames (`matroska_finish(title=)`), and the
   tab says it above the player. **A video drawn live that passed over no frame is the run's video**, of a run that
   ended well and that its bound did not cut: it is stored as the answer to the same request without `live`

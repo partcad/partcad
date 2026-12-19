@@ -1381,7 +1381,15 @@ class Pipeline:
             new += list(element) + ["!"]
         new += ["videoconvert", "!", self.raw_caps()]
 
-        encode = ["queue", "!"]
+        encode = ["queue"]
+        if self.live:
+            # One frame waiting in front of the encoder, and no more: a video
+            # drawn live is handed its frames no later than its bound after
+            # they landed ('render_run._drawn_as_they_land'), and a queue of a
+            # second of them in front of the encoder would undo that (review
+            # V11 of stage 9).
+            encode += ["max-size-buffers=1", "max-size-bytes=0", "max-size-time=0"]
+        encode += ["!"]
         encode += video_encoder(
             encoder, self.preset, self.quality, self.bitrate, float(self.fps), self.width, self.height, self.threads
         )
@@ -2212,6 +2220,10 @@ class FFmpegPipeline(Pipeline):
         keyframes = max(1, int(round(fps * KEYFRAME_SECONDS)))
         tokens = [ffmpeg(), "-hide_banner", "-loglevel", "error", "-y"]
         tokens += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (self.width, self.height)]
+        if self.live:
+            # One frame read ahead of the encoder, as GStreamer's queue is held
+            # to one: no backlog in front of it (review V11 of stage 9).
+            tokens += ["-thread_queue_size", "1"]
         tokens += ["-r", self.framerate(), "-i", "-"]
         tokens += ["-an", "-c:v", encoder, "-pix_fmt", pixels, "-g", str(keyframes)]
         if self.threads:

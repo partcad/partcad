@@ -726,3 +726,78 @@ def test_a_frame_drawn_as_the_run_goes_is_handed_on_at_once_not_once_a_window_of
     assert result["success"], result.get("exception")
     assert grew == [True], "the video did not grow until more frames had landed"
     assert result["video"]["frames"] == 12
+
+
+def test_a_watch_whose_drawing_is_slow_stays_within_its_bound_and_skips_frames(tmp_path, monkeypatch):
+    """Review V11 of stage 9: a watch skipped frames by how far behind the frame it took next was, while up to eight
+    drawn or being drawn waited in front of the encoder - 1.6 to 2.9 s behind at 1280x720 and growing, nothing
+    skipped. Each picture is now handed to the encoder within the bound ('poses_keep_up') of its frame landing, or
+    the picture before it is: here every drawing takes longer than the bound itself, on frames landing in real time,
+    and the lag still stays under it, with frames skipped and the video whole."""
+    import feed
+    import render_run
+    import run_poses
+
+    bound, delay, rate, count = 1.0, 1.2, 25.0, 75
+    original = run_poses.PosedRun.draw
+
+    def slow(self, *args, **kwargs):
+        # Drawn deliberately slower than the bound: no drawing can be in time.
+        time.sleep(delay)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(run_poses.PosedRun, "draw", slow)
+    handed = []
+    drawn_frames = render_run._drawn_frames  # pylint: disable=protected-access
+
+    def timed(*args, **kwargs):
+        for image in drawn_frames(*args, **kwargs):
+            handed.append(time.monotonic())
+            yield image
+
+    monkeypatch.setattr(render_run, "_drawn_frames", timed)
+    frames = tmp_path / "frames"
+    _write_frames(frames, 1, end=False)
+    out = tmp_path / "watch.webm"
+    landed = {}
+
+    def produce():
+        # Once frame 0 is drawn and handed on - the watch is going - a frame every 1/25 s, by the clock.
+        deadline = time.monotonic() + 60
+        while not handed and time.monotonic() < deadline:
+            time.sleep(0.005)
+        start = time.monotonic()
+        landed[0] = handed[0] if handed else start
+        for index in range(1, count):
+            while time.monotonic() < start + index / rate:
+                time.sleep(0.002)
+            _put(frames, feed.frame_name(index), feed.encode(feed.frame(index, index / rate, _pose(15 - index * 0.1))))
+            landed[index] = time.monotonic()
+        _put(frames, "end.json", json.dumps({"error": None, "frames": count}).encode("utf-8"))
+
+    producer = threading.Thread(target=produce)
+    producer.start()
+    result = _render(
+        out,
+        _request(
+            output_format="video",
+            container_format="webm",
+            poses=str(frames),
+            poses_live=True,
+            poses_keep_up=bound,
+            feed_rate=rate,
+            size="160x120",
+            codec="vp8",
+            threads=2,
+        ),
+    )
+    producer.join()
+    assert result["success"], result.get("exception")
+    # The video is whole: a frame for every one the run handed over, as long as the run.
+    assert result["video"]["frames"] == count and len(handed) == count
+    # Frames were skipped - counted in the video's frames - and the video says it is a preview.
+    assert 0 < result["video"]["skipped"] < count, result["video"]
+    # Every picture after the first was handed on within the bound of its frame landing (a scheduling quantum of
+    # headroom): a drawing three times as slow as the run cannot push the watch behind.
+    lags = [handed[k] - landed[k] for k in range(1, count)]
+    assert max(lags) <= bound + 0.25, max(lags)

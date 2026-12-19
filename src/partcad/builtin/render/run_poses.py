@@ -87,6 +87,11 @@ IDLE_SECONDS = 600.0
 # How often a directory of frames is looked at while it is live.
 POLL_SECONDS = 0.05
 
+# What a frame read live says it landed at: the wall-clock time its file was
+# written, by this machine's clock ('time.time'), which a watch's lag is
+# measured from where its picture is handed to the encoder (review V11 of stage 9).
+LANDED_KEY = "_landed"
+
 
 class _Held:
     """A frame passed over to keep up with the run: the picture before it is shown in its place."""
@@ -161,7 +166,7 @@ class Poses:
         # The frames passed over to keep up with the run ('frames' with 'keep_up').
         self.skipped = 0
 
-    def _read(self, name, limit):
+    def _read(self, name, limit, landed=None):
         path = os.path.join(self.directory, name)
         try:
             flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -170,8 +175,13 @@ class Poses:
             return None
         with os.fdopen(handle, "rb") as f:
             # A file, and nothing else that can be opened: a pipe is never read.
-            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            status = os.fstat(f.fileno())
+            if not stat.S_ISREG(status.st_mode):
                 return None
+            if landed is not None:
+                # When it landed, by the clock of this machine: what a watch's
+                # lag is measured from (review V11 of stage 9).
+                landed.append(status.st_mtime)
             return f.read(limit + 1)
 
     def manifest(self):
@@ -201,16 +211,20 @@ class Poses:
         return True
 
     def frame(self, index):
-        """Frame 'index', or None where it is not there (yet)."""
+        """Frame 'index', or None where it is not there (yet) - and, read live, when it landed ('LANDED_KEY')."""
         _appearance, feed, _kinematics = _wrappers()
-        data = self._read(feed.frame_name(index), feed.MAX_FRAME_BYTES)
+        landed = [] if self.live else None
+        data = self._read(feed.frame_name(index), feed.MAX_FRAME_BYTES, landed)
         if data is None:
             return None
         try:
-            return feed.decode_frame(data, index)
+            found = feed.decode_frame(data, index)
         except feed.FeedError as e:
             self.warnings.append("frame %d of the feed is not one, and is passed over: %s" % (index, e))
             return {}
+        if landed:
+            found[LANDED_KEY] = landed[0]
+        return found
 
     def _there(self, index):
         _appearance, feed, _kinematics = _wrappers()

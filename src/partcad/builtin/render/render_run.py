@@ -49,6 +49,7 @@ in its answer ('skipped') and in its title.
 import math
 import os
 import sys
+import time
 
 sys.path.append(os.path.dirname(__file__))
 import legend
@@ -1077,8 +1078,23 @@ def _drawn_video(path, request):
         live=live,
     )
     try:
-        _before, written = pipeline.run(told.counting(_drawn_frames(run, frames, painters, credit, live), pulled))
-        skipped = poses.skipped if live else 0
+        # A watch's bound ('poses_keep_up'): no picture is handed to the encoder
+        # later than that after its frame landed - one that would be is passed
+        # over, the picture before it held (review V11 of stage 9).
+        bound = _keep_up(request) if live else None
+        # The video's frames shown as the picture before them - passed over by
+        # the run's lead, or not drawn within the bound: counted in the video's
+        # frames, as 'written' is (review V11 of stage 9: the feed's frames
+        # passed over were counted, at 25 a second against a video's 5, and a
+        # preview said "106 of its 50 frames").
+        held_frames = [0]
+
+        def held():
+            held_frames[0] += 1
+
+        drawn = _drawn_frames(run, frames, painters, credit, live, bound=bound, held=held)
+        _before, written = pipeline.run(told.counting(drawn, pulled))
+        skipped = held_frames[0] if live else 0
         if not live:
             os.replace(target, path)
         elif container in video_encode.MATROSKA_CONTAINERS:
@@ -1290,7 +1306,7 @@ def _threads(request):
     return int(render_raster.number(request, "threads", default, low=1, high=64, integer=True))
 
 
-def _drawn_frames(run, frames, painters, credit, live=False):
+def _drawn_frames(run, frames, painters, credit, live=False, bound=None, held=None):
     """Each of 'frames' drawn by 'run', by as many threads as there are 'painters', handed out in order.
 
     numpy lets go of the interpreter while it works on whole arrays, which is
@@ -1302,6 +1318,13 @@ def _drawn_frames(run, frames, painters, credit, live=False):
     their own, so that a frame drawn is handed on at once - not once the
     window behind it has filled, which held a watch eight frames behind its
     run whatever drawing one cost (review H5 of the G re-check).
+
+    'bound', in seconds, live: no picture is handed on later than that after
+    its frame landed ('run_poses.LANDED_KEY'). One that would be - still being
+    drawn when its time is up, or late before it was reached - is the picture
+    before it, and 'held' is called (review V11 of stage 9: a watch skipped
+    frames by how far behind the frame it took next was, while eight drawn
+    or being drawn waited in front of the encoder, and fell 2.9 s behind).
     """
     import concurrent.futures
     import queue
@@ -1324,6 +1347,10 @@ def _drawn_frames(run, frames, painters, credit, live=False):
         return credit(image) if credit is not None else image
 
     last = None
+    if live and bound is not None:
+        # One frame a painter in flight, and none handed on past its bound.
+        yield from _drawn_as_they_land(frames, draw, len(painters), len(painters), bound=bound, held=held)
+        return
     if len(painters) == 1:
         for frame in frames:
             image = draw(frame)
@@ -1350,13 +1377,20 @@ def _drawn_frames(run, frames, painters, credit, live=False):
             yield last
 
 
-def _drawn_as_they_land(frames, draw, threads, window):
+def _drawn_as_they_land(frames, draw, threads, window, bound=None, held=None):
     """'frames' - landing as a run goes - each drawn by 'draw' on 'threads' threads, handed on in order as it is done.
 
     A thread of its own takes each frame as it lands and has it drawn, never
     more than 'window' ahead of the one handed on; this one hands on each
     drawing the moment it is done. A frame passed over ('run_poses.HELD') is
-    the picture before it.
+    the picture before it. With 'bound' (seconds) a drawing is waited for only
+    until its frame is that long overdue - due when it landed, or, of a run
+    handing frames over faster than it runs, when its time comes in the video
+    (the first frame's hand-over and its time in the run set that clock):
+    past it, the picture before it is handed on in its place and 'held'
+    called - so that what is handed on is never more than 'bound' behind the
+    run, however long a drawing takes. The first frame is always waited for:
+    there is no picture before it.
     """
     import concurrent.futures
     import queue
@@ -1382,7 +1416,7 @@ def _drawn_as_they_land(frames, draw, threads, window):
         def take():
             try:
                 for frame in frames:
-                    if stop.is_set() or not put(executor.submit(draw, frame)):
+                    if stop.is_set() or not put((frame, executor.submit(draw, frame))):
                         return
             except BaseException as e:  # pylint: disable=broad-except
                 put(e)
@@ -1392,6 +1426,12 @@ def _drawn_as_they_land(frames, draw, threads, window):
         taker = threading.Thread(target=take, name="partcad-frames", daemon=True)
         taker.start()
         last = None
+        # Drawings that were not done in time, oldest first: each becomes the
+        # picture held once it is, so that a watch whose every drawing is late
+        # still moves - shown in the place of a later frame, never late itself.
+        late = []
+        # When the first frame was handed on, and its time in the run.
+        opened = None
         try:
             while True:
                 item = drawing.get()
@@ -1399,8 +1439,49 @@ def _drawn_as_they_land(frames, draw, threads, window):
                     break
                 if isinstance(item, BaseException):
                     raise item
-                image = item.result()
-                last = last if image is run_poses.HELD else image
+                frame, future = item
+                while late and late[0].done():
+                    finished = late.pop(0)
+                    if not finished.cancelled() and finished.exception() is None:
+                        image = finished.result()
+                        last = last if image is run_poses.HELD else image
+                landed = frame.get(run_poses.LANDED_KEY) if isinstance(frame, dict) else None
+                if landed is not None and isinstance(frame.get("time"), (int, float)) and opened is None:
+                    # The first frame's hand-over starts the watch's clock.
+                    opened = (time.time(), float(frame["time"]))
+                if bound is not None and last is not None and landed is not None:
+                    # Due when it landed - or, of a run handing frames over
+                    # faster than it runs, when its time comes in the video:
+                    # never before it can be shown.
+                    due = landed
+                    if opened is not None and isinstance(frame.get("time"), (int, float)):
+                        due = max(landed, opened[0] + float(frame["time"]) - opened[1])
+                    left = float(bound) - (time.time() - due)
+                    try:
+                        if left <= 0:
+                            raise concurrent.futures.TimeoutError()
+                        image = future.result(timeout=left)
+                    except concurrent.futures.TimeoutError:
+                        # Too late to be shown as the run happens: the picture
+                        # before it in its place - and its own kept for later
+                        # where it is being drawn, not drawn where it is not.
+                        if not future.cancel():
+                            late.append(future)
+                        if held is not None:
+                            held()
+                        yield last
+                        continue
+                else:
+                    image = future.result()
+                if image is run_poses.HELD:
+                    # Passed over by the run's lead: the picture before it.
+                    if held is not None and last is not None:
+                        held()
+                    yield last
+                    continue
+                # Done in time: the drawings still late are older than it.
+                late.clear()
+                last = image
                 yield last
         finally:
             stop.set()
@@ -1409,5 +1490,5 @@ def _drawn_as_they_land(frames, draw, threads, window):
                     item = drawing.get_nowait()
                 except queue.Empty:
                     break
-                if isinstance(item, concurrent.futures.Future):
-                    item.cancel()
+                if isinstance(item, tuple):
+                    item[1].cancel()
