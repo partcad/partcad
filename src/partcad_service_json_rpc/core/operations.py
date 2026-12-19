@@ -1773,6 +1773,7 @@ def open_tools(session, params):
 
     builtin = pc.output.BUILTIN_PACKAGES[pc.output.OPEN]
     declared = {}
+    packages = {}
     # 'has_stuff=False': a plugin package declares implementations and no
     # objects at all, so the default filter - which keeps only packages holding
     # sketches, parts, assemblies or scenes - would drop precisely the ones this
@@ -1788,7 +1789,76 @@ def open_tools(session, params):
         for tool_name, config in section.items():
             if isinstance(config, dict):
                 declared[tool_name] = config
-    return {"tools": declared}
+                packages[tool_name] = name
+    # 'packages' says which package declared each: a scene is written for an
+    # engine's application by that engine's package ('<package>:mjcf'), which
+    # is the package that declares the application. A client from before it
+    # reads 'tools' alone.
+    return {"tools": declared, "packages": packages}
+
+
+# What 'object.source' answers about: what can be written to a file, which is
+# what an application on the client's machine is handed.
+_OPENABLE = ("part", "assembly", "scene", "sketch")
+
+
+def object_source(session, params):
+    """Which object a name is, and the file it is read from: for `pc ide open <object>`.
+
+    The package-graph half of opening an object in a third-party application,
+    and nothing more. Opening is the client's -- the window belongs to whoever
+    ran the command, and a daemon can be remote -- so this opens nothing, and
+    there is still no method that does. What the client needs from here is
+    what only the package graph can say: which package owns the name, what kind
+    of object it is, the type it is declared with, and the file it is read from.
+    With that the client either opens the file itself -- and brings an edit
+    back into it -- or, for an object with no file of its own it can use (a
+    script, an alias, an extrude, an assembly, an object of a package this
+    machine does not have the files of), asks ``render.inline`` for a copy in a
+    format the application opens.
+
+    Takes what every method naming one object takes: ``object``, ``package``,
+    ``params`` and the kind flags (``sketch``, ``assembly``, ``scene``), or
+    ``kind``. ``path`` is absolute, on this daemon's machine, and None for an
+    object that is read from no file; ``parameters`` says the name assigns
+    values, which no file holds. Nothing is built: a factory is made, and a
+    script is not run.
+    """
+    ctx = _ctx(session, params)
+    if ctx is None:
+        return None
+    pc = session.partcad
+
+    refusal = "Only a part, an assembly, a scene or a sketch is opened in another application; '%s' is none of them"
+    flagged = _object_kind(params)
+    if flagged is not None and flagged not in _OPENABLE:
+        raise JsonRpcError(USAGE_ERROR, refusal % flagged)
+    _refuse_said_kind(params, _OPENABLE, refusal)
+
+    resolved = _resolve_object(ctx, pc, params)
+    if resolved is None:
+        return None
+    package, name = resolved
+    said = flagged or _said_kind(params)
+    kind = _kind_of(ctx, package, name, said) or "part"
+    if kind not in _OPENABLE:
+        raise JsonRpcError(USAGE_ERROR, refusal % kind)
+    qualified = _qualified(package, name)
+    obj = _getter(ctx, kind)(qualified)
+    if obj is None:
+        raise JsonRpcError(USAGE_ERROR, "%s %s is not found" % (kind.capitalize(), qualified))
+
+    config = getattr(obj, "config", None) or {}
+    path = getattr(obj, "path", None)
+    return {
+        "object": qualified,
+        "package": package,
+        "name": name,
+        "kind": kind,
+        "type": config.get("type"),
+        "path": os.path.abspath(path) if isinstance(path, str) and path else None,
+        "parameters": ";" in name,
+    }
 
 
 def adhoc_convert(session, params):
@@ -7873,6 +7943,12 @@ def render_inline(session, params):
 
     An implementation that writes nothing has said why in the log, which the
     client is streaming; the error here says only that there is no file.
+
+    An implementation that writes more than one file -- a model and the meshes
+    it refers to, side by side -- is answered with all of them too, as
+    ``files``: ``name``, relative to where they were written, and ``content``
+    each. ``content`` is still the newest, for a client that reads one file.
+    `pc ide open` writes them all out, so the file it opens finds the others.
     """
     import asyncio
     import shutil
@@ -7966,6 +8042,17 @@ def render_inline(session, params):
         filepath = max(written, key=os.path.getmtime)
         with open(filepath, "rb") as f:
             content = f.read()
+        # Every file, when there is more than one: a file type whose file
+        # refers to others beside it -- an MJCF model and the meshes it names
+        # -- is no use without them, and they are about to be removed.
+        files = None
+        if len(written) > 1:
+            files = []
+            # Not 'path', which is the object this answers about.
+            for output_path in sorted(written):
+                with open(output_path, "rb") as f:
+                    data = content if output_path == filepath else f.read()
+                files.append({"name": os.path.relpath(output_path, directory).replace(os.sep, "/"), "content": data})
     finally:
         shutil.rmtree(directory, ignore_errors=True)
 
@@ -7974,7 +8061,7 @@ def render_inline(session, params):
     # it was asked for by.
     answered = next((result for result in (results or {}).values() if isinstance(result, dict)), None) or {}
     viewport = answered.get("viewport")
-    return {
+    answer = {
         "object": path,
         "format": fmt,
         "filename": filename,
@@ -7983,6 +8070,9 @@ def render_inline(session, params):
         "viewport": viewport if isinstance(viewport, dict) else None,
         "section": section,
     }
+    if files is not None:
+        answer["files"] = files
+    return answer
 
 
 def _compound(pc, params) -> bool:

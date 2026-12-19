@@ -3463,7 +3463,11 @@ def test_open_tools_reports_the_applications_a_package_declares():
     """
     declared = open_tools_of({"//plugin": {"open": {"gazebo": {"displayName": "Gazebo", "sceneType": "world"}}}})
 
-    assert declared == {"tools": {"gazebo": {"displayName": "Gazebo", "sceneType": "world"}}}
+    assert declared == {
+        "tools": {"gazebo": {"displayName": "Gazebo", "sceneType": "world"}},
+        # Which package declared it: the one that writes a scene in its format.
+        "packages": {"gazebo": "//plugin"},
+    }
 
 
 def test_open_tools_does_not_send_the_built_in_table_over_the_wire():
@@ -3483,7 +3487,76 @@ def test_open_tools_does_not_send_the_built_in_table_over_the_wire():
 
 
 def test_a_package_with_no_open_section_contributes_nothing():
-    assert open_tools_of({"//other": {"parts": {"cube": {"type": "step"}}}}) == {"tools": {}}
+    assert open_tools_of({"//other": {"parts": {"cube": {"type": "step"}}}}) == {"tools": {}, "packages": {}}
+
+
+# ---- object.source -------------------------------------------------------------
+
+
+def test_object_source_says_which_object_a_name_is_and_the_file_it_is_read_from():
+    """What `pc ide open <object>` asks: the package graph's half of opening it, and no more."""
+    session, _ = make_session()
+    session.partcad_ctx.shapes[("part", "//:cube")] = FakeObject(
+        "cube", config={"type": "step"}, path="/w/my parts/my cube.step"
+    )
+
+    found = operations.object_source(session, {"object": "cube"})
+
+    assert found == {
+        "object": "//:cube",
+        "package": "//",
+        "name": "cube",
+        "kind": "part",
+        "type": "step",
+        # Absolute on the daemon's machine: on Windows, on its current drive.
+        "path": os.path.abspath("/w/my parts/my cube.step"),
+        "parameters": False,
+    }
+
+
+def test_object_source_of_an_object_read_from_no_file_says_so():
+    session, _ = make_session()
+    session.partcad_ctx.shapes[("assembly", "//:pair")] = FakeObject("pair", config={"type": "alias"})
+
+    found = operations.object_source(session, {"object": "pair", "assembly": True})
+
+    assert (found["kind"], found["type"], found["path"]) == ("assembly", "alias", None)
+
+
+def test_object_source_says_the_name_assigns_values():
+    """No file holds them, so the client has the package write a copy instead."""
+    session, _ = make_session()
+    session.partcad_ctx.shapes[("part", "//:cube;size=3")] = FakeObject("cube", config={"type": "cadquery"})
+
+    found = operations.object_source(session, {"object": "cube", "params": ["size=3"]})
+
+    assert found["object"] == "//:cube;size=3"
+    assert found["parameters"] is True
+
+
+@pytest.mark.parametrize("params", [{"object": "port", "interface": True}, {"object": "port", "kind": "interface"}])
+def test_object_source_refuses_what_is_not_written_to_a_file(params):
+    session, _ = make_session()
+    with pytest.raises(operations.JsonRpcError) as caught:
+        operations.object_source(session, params)
+    assert caught.value.code == operations.USAGE_ERROR
+    assert "'interface' is none of them" in caught.value.message
+
+
+def test_object_source_of_a_name_that_is_nothing_says_it_is_not_found():
+    session, _ = make_session()
+    with pytest.raises(operations.JsonRpcError) as caught:
+        operations.object_source(session, {"object": "nothing"})
+    assert caught.value.message == "Part //:nothing is not found"
+
+
+def test_object_source_is_registered_and_opens_nothing():
+    """There is still no method that opens anything: the registry has a question about a name, not an opening."""
+    from partcad_service_json_rpc.rpc.methods import build_registry
+
+    registry = build_registry()
+    assert "object.source" in registry
+    assert not [method for method in registry if method.split(".")[-1] == "open"]
 
 
 def fake_output_module(builtin=("svg",)):
@@ -5253,6 +5326,40 @@ def test_render_inline_returns_the_file_it_rendered():
     # Nothing aimed, nothing cut: the configuration's picture of the whole object.
     assert part.render_kwargs[0]["section"] is None
     assert "viewport_origin" not in part.render_kwargs[0]
+
+
+class FakeModelWithMeshes(FakeRenderable):
+    """A scene whose file type writes a model and the meshes it names beside it, as MJCF does."""
+
+    async def render_async(self, ctx, format_name, output_dir=None, options_package=None, **kwargs):
+        self.render_calls.append((format_name, options_package))
+        os.makedirs(os.path.join(output_dir, "meshes"))
+        for name, content, when in (("meshes/arm.stl", b"solid arm", 1000), ("stack.xml", b"<mujoco/>", 2000)):
+            path = os.path.join(output_dir, *name.split("/"))
+            with open(path, "wb") as f:
+                f.write(content)
+            os.utime(path, (when, when))
+        return {}
+
+
+def test_render_inline_returns_every_file_when_it_wrote_several():
+    """The meshes a model refers to are no use left behind in a directory that is about to be removed."""
+    session = _inline_session(builtin=("mjcf",))
+    session.partcad_ctx.shapes[("scene", "//:stack")] = FakeModelWithMeshes("stack", kind="scene")
+
+    result = operations.render_inline(session, {"package": "//", "object": "stack", "kind": "scene", "format": "mjcf"})
+
+    # The object it is about, and not one of the files it wrote...
+    assert result["object"] == "//:stack"
+    # ...the one file it always answered with, for a client that reads one...
+    assert (result["filename"], result["content"]) == ("stack.xml", b"<mujoco/>")
+    # ...and all of them, by where they are relative to each other.
+    assert result["files"] == [
+        {"name": "meshes/arm.stl", "content": b"solid arm"},
+        {"name": "stack.xml", "content": b"<mujoco/>"},
+    ]
+    # One segment per file on the wire, not one more for the file named twice.
+    assert len(framing.encode_message(result, attachments=True)[2:]) == 2
 
 
 def test_render_inline_aims_and_cuts_the_picture_it_is_asked_for():

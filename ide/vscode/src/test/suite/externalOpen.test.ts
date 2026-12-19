@@ -10,7 +10,15 @@
 
 import * as assert from 'assert';
 
-import { OpenFailed, OpenFailure, downloadOf, logTail, readOpenAnswer, stepOf } from '../../common/externalOpen';
+import {
+    OpenFailed,
+    OpenFailure,
+    commandUnknown,
+    downloadOf,
+    logTail,
+    readOpenAnswer,
+    stepOf,
+} from '../../common/externalOpen';
 
 function failureOf(run: Parameters<typeof readOpenAnswer>[0]): OpenFailure {
     try {
@@ -144,14 +152,14 @@ suite('What `pc ide open` says', () => {
             status: 1,
             steps: ['Starting the container for FreeCAD (freecad/freecad)...'],
         });
-        assert.strictEqual(failure.error, 'pc ide open exited with status 1 and printed no result.');
+        assert.strictEqual(failure.error, 'pc adhoc ide open exited with status 1 and printed no result.');
         assert.ok(failure.log?.includes('KeyError: OSType'));
         assert.deepStrictEqual(failure.steps, ['Starting the container for FreeCAD (freecad/freecad)...']);
     });
 
     test('a `pc` that could not be run says so', () => {
         const failure = failureOf({ stdout: '', stderr: '', status: 'ENOENT', steps: [] });
-        assert.strictEqual(failure.error, 'pc ide open could not be run (ENOENT) and printed no result.');
+        assert.strictEqual(failure.error, 'pc adhoc ide open could not be run (ENOENT) and printed no result.');
     });
 
     test('a `pc` too old to know the command is told to update', () => {
@@ -162,6 +170,28 @@ suite('What `pc ide open` says', () => {
             steps: [],
         });
         assert.ok(failure.error.includes('update PartCAD'));
+    });
+
+    test('a `pc` without `pc adhoc ide open` is told apart, to be asked again as `pc ide open`', () => {
+        // PartCAD's command loader, for a group it has but a command it has not.
+        const loader = { stdout: '', stderr: "Error: Unknown command: 'ide'. Try `--help`.\n", status: 1, steps: [] };
+        assert.strictEqual(commandUnknown(loader), true);
+        // click's own words, for a group it has not either.
+        const click = { stdout: '', stderr: "Error: No such command 'adhoc'.\n", status: 2, steps: [] };
+        assert.strictEqual(commandUnknown(click), true);
+        assert.ok(failureOf(loader).error.includes('update PartCAD'));
+    });
+
+    test('a `pc` that has the command is not asked again, whatever it says', () => {
+        // A failure is a result: the JSON says why, and the reason may mention anything.
+        const answered = {
+            stdout: '{"ok": false, "path": "x.step", "error": "Unknown command in the file"}',
+            stderr: 'Unknown command',
+            status: 1,
+            steps: [],
+        };
+        assert.strictEqual(commandUnknown(answered), false);
+        assert.strictEqual(commandUnknown({ stdout: '', stderr: 'Segmentation fault' }), false);
     });
 
     test('a failure from a `pc` that reports no attempt is read as it was', () => {

@@ -44,8 +44,8 @@ def plain_output_requested(args) -> bool:
 def stdout_is_a_document(args) -> bool:
     """Whether this command line writes one document to standard output, which no log line may land in.
 
-    ``pc ide open --json``, and ``pc open --json`` by its old name: standard
-    output is one JSON object. The ANSI renderer draws on standard output, and
+    ``pc ide open --json`` and ``pc adhoc ide open --json``, and ``pc open
+    --json`` by its old name: standard output is one JSON object. The ANSI renderer draws on standard output, and
     what the root callback says before the subcommand runs -- the warnings held
     until there is a renderer -- comes before the subcommand could say
     otherwise. So it is read off the arguments as given, like
