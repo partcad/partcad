@@ -11,12 +11,15 @@ plugin and the renderer for real, the frames in a files cache of the test's own.
 What is pinned: every built-in fuser draws the run from the frames the cache
 holds without running it again ('png' at a time and as a sheet, a video, the
 'glb' of morph targets); 'output.formats' lists them for a 'feed: mesh' plugin,
-and no trajectory; a frame the cache no longer holds runs the plugin again; and
+and no trajectory; a frame the cache no longer holds runs the plugin again; a
+run just made is drawn from the frames it handed over, once, with the file
+cache off or full, and says in one sentence where they were kept nowhere; and
 'pc qual sim export -t csv' says why a mesh has none.
 """
 
 import glob
 import json
+import logging
 import os
 import struct
 import sys
@@ -136,6 +139,101 @@ def test_a_mesh_frame_the_cache_no_longer_holds_runs_the_simulation_again(meshed
     os.remove(frames[mesh_plate.FRAMES - 1])
     answer = _render(session, format="png", size="640x480")
     assert answer["failed"] == [] and _runs(runs) == 2
+
+
+def _cache_off(session, tmp_path):
+    """The file cache off ('cache: false'): no tier at all."""
+    from partcad.cache import Cache
+
+    off = sim_fixtures._cache(tmp_path, "artifacts").user_config  # pylint: disable=protected-access
+    off.cache = False
+    session.partcad_ctx.cache_artifacts = Cache("artifacts", off)
+    assert not session.partcad_ctx.cache_artifacts.enabled
+
+
+def test_a_mesh_run_is_drawn_from_the_frames_it_handed_over_with_the_file_cache_off(meshed, tmp_path):
+    # Review V1 of stage 9: with no file cache, a mesh run was drawn from
+    # nothing ("the render is not a regular file reached through no link") and
+    # its plugin ran twice. Each command now runs it once and draws from the
+    # frames it handed over - as a poses run is drawn.
+    session, runs = meshed
+    _cache_off(session, tmp_path)
+    sheet = _render(session, format="png", credit=False)
+    assert sheet["failed"] == [], sheet
+    assert _runs(runs) == 1
+    with Image.open(_file(sheet, tmp_path, "sheet.png")) as image:
+        assert image.size[0] >= 1600
+    late = _render(session, format="jpeg", at=1.96, size="640x400")
+    assert late["failed"] == [], late
+    assert _runs(runs) == 2
+    video = _render(session, format="webm", size="320x240", **{"from": 0.4, "to": 1.2})
+    assert video["failed"] == [], video
+    assert _runs(runs) == 3
+    glb = _render(session, format="glb")
+    assert glb["failed"] == [], glb
+    assert _runs(runs) == 4
+    with Image.open(_file(late, tmp_path, "late.jpg")) as image:
+        assert image.size == (640, 400)
+    found = video_encode.discover(str(_file(video, tmp_path, "run.webm")))
+    assert abs(found["duration"] - 0.8) < 0.1
+    data = _file(glb, tmp_path, "run.glb").read_bytes()
+    (length,) = struct.unpack("<I", data[12:16])
+    (mesh,) = json.loads(data[20 : 20 + length])["meshes"]
+    assert len(mesh["primitives"][0]["targets"]) == mesh_plate.FRAMES - 1
+
+
+def test_a_mesh_run_is_drawn_once_when_the_store_of_its_frames_fails(meshed, tmp_path, monkeypatch):
+    # The other half of V1: a cache that is on, and takes none of the frames -
+    # full, or failing. The run just made is drawn from what it handed over;
+    # a later command finds the run's answer and not its frames, and runs it
+    # once more, drawn from what that run handed over.
+    from partcad import cache_backend_files
+
+    session, runs = meshed
+
+    async def full(self, _name, _source):
+        # What the files tier does on a full disk: says so, and takes nothing.
+        self.unstored(OSError(28, "No space left on device"))
+        return False
+
+    monkeypatch.setattr(cache_backend_files.FilesCacheBackend, "write_file_async", full)
+    first = _render(session, format="png", at=0.5, size="320x240")
+    assert first["failed"] == [], first
+    assert _runs(runs) == 1
+    second = _render(session, format="glb")
+    assert second["failed"] == [], second
+    assert _runs(runs) == 2
+    data = _file(second, tmp_path, "run.glb").read_bytes()
+    (length,) = struct.unpack("<I", data[12:16])
+    (mesh,) = json.loads(data[20 : 20 + length])["meshes"]
+    assert len(mesh["primitives"][0]["targets"]) == mesh_plate.FRAMES - 1
+
+
+def test_a_mesh_run_whose_frames_were_kept_nowhere_says_so_in_one_sentence(meshed, tmp_path, monkeypatch, caplog):
+    # Where they truly cannot be had - not kept for the drawing, and no cache
+    # to read them back from - the answer says which, once, and the plugin is
+    # not run again for the same end.
+    from partcad import feeds
+
+    session, runs = meshed
+    _cache_off(session, tmp_path)
+
+    def cannot(self, name, handle):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(feeds.Spool, "keep_file", cannot)
+    with caplog.at_level(logging.INFO, logger="partcad"):
+        answer = _render(session, format="png", at=0.5, size="320x240")
+    assert answer["failed"] == ["//sim:block: the simulation 'stays'"], answer
+    assert _runs(runs) == 1
+    (error,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert error == (
+        "//sim:block: the simulation 'stays': the png could not be drawn: the frames of this mesh run were not"
+        " kept: frame 0 could not be kept for the drawing: [Errno 28] No space left on device; and the file cache"
+        " is off"
+    ), error
+    said = " ".join(r.getMessage() for r in caplog.records)
+    assert "regular file" not in said and "running it again" not in said, said
 
 
 def test_a_trajectory_of_a_mesh_run_is_refused_saying_why(meshed):

@@ -709,7 +709,14 @@ reason `timeouts` and `staging` are there.
 **A mesh feed, built in stage 9, is held to all of that**, and to the N1 rule besides: the daemon reads a frame's
 header and no array of it. The spool hands each frame over as the descriptor its header was read through
 (`feeds._take_mesh`), the frame is kept in the file cache as the file the plugin wrote (`Cache.write_file_async`,
-a piece at a time), and is put back into a drawing's spool the same way (`Spool.put_file`). A client is told of
+a piece at a time), and is put back into a drawing's spool the same way (`Spool.put_file`). The run a command has
+just made is drawn from the frames it handed over, whatever the cache did with them: each is linked into the
+drawing's spool by the descriptor its header was read through as it lands (`Spool.keep_file`, copied where the
+system cannot link one), as a poses frame is written into it - and the cache is asked only for what was not kept,
+all of it for a run read back from the cache. With the file cache off or full, the drawing is made from those, and
+the plugin runs once (review V1 of stage 9: such a run could not be drawn, and ran twice). Where a frame was kept
+neither way, one sentence says so - which frame, why, and that the cache is off or does not hold it - and the run
+is not made again for the same end. A client is told of
 each frame by its header - its number, time and counts - on the notification stream, as of a pose. Measured over a
 plate of 160,801 points and 320,000 triangles, forty frames and 108 MB in the cache: the daemon grew by 15 MB past
 what it held cold over the run and four renders of it, and read past its copies 3.5 MB on the request that ran it

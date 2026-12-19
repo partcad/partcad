@@ -122,6 +122,10 @@ class Fuser(pc_feeds.Listener):
         # ('tell_end'), so that what it has when it is told is the whole file.
         self.hold_end = False
         self._told_end = False
+        # Of a mesh feed: the frames kept in the spool as they landed
+        # ('mesh_files'), and why one could not be, the first time.
+        self.kept = set()
+        self.unkept = None
 
     def _tell(self, kind, **payload) -> None:
         if self.events is None:
@@ -154,6 +158,25 @@ class Fuser(pc_feeds.Listener):
             if self.spool.kind != pc_feed.MESH:
                 self._put(pc_feed.frame_name(index), pc_feed.encode(frame))
             self.count = max(self.count, index + 1)
+
+    def mesh_files(self, frames) -> None:
+        """Keep each mesh frame of a run being made, as it lands, in the spool the drawing reads ('Spool.keep_file').
+
+        A poses frame is written into the spool as it lands; a mesh frame is
+        kept the same way, so that a run just made is drawn from the frames it
+        handed over, once, whether or not the cache could take them (review V1
+        of stage 9) - and copied out of the cache only where the run was read
+        back from it ('_draw_afterwards').
+        """
+        if self.spool.kind != pc_feed.MESH:
+            return
+        for index, _header, data in frames:
+            try:
+                self.spool.keep_file(pc_feed.mesh_frame_name(index), data.handle)
+                self.kept.add(index)
+            except (OSError, ValueError) as e:
+                if self.unkept is None:
+                    self.unkept = "frame %d could not be kept for the drawing: %s" % (index, e)
 
     def frames(self, manifest, frames) -> None:
         if manifest is not None and self.manifest is None:
@@ -611,7 +634,13 @@ async def render_async(
             if result.error is not None and not fuser.count:
                 return result, None
             drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run)
-        return result, (None if drawn is _MISSED else drawn)
+            if drawn is _MISSED:
+                # Run again, and still nothing to draw from: said, rather than
+                # answered with no drawing for the caller to trip over.
+                raise record_render.RenderError(
+                    "the cache no longer holds the frames of its run, and running it again handed over none"
+                )
+        return result, drawn
     finally:
         _forget_ready(holder)
         task = holder.get("task")
@@ -694,11 +723,25 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         indices = mesh_wanted(
             request, count, rate, summary.get("triangles_at") or [], _needs_frames(impl, request) or takes is not None
         )
-        restored = await pc_feeds.Frames(
-            getattr(ctx, "cache_artifacts", None), result.artifact_key, kind=pc_feed.MESH
-        ).restore_async(indices, fuser.spool)
-        if restored is None:
-            return _MISSED
+        # Those the run just made kept as they landed are drawn from there;
+        # only what it did not keep is asked of the cache - all of them, for a
+        # run read back from it.
+        missing = [index for index in indices if index not in fuser.kept]
+        # And those it kept that this drawing does not draw are not left for
+        # it to find: a type handed the spool is handed what it asked for.
+        wanted = set(indices)
+        for index in sorted(fuser.kept - wanted):
+            fuser.spool.drop_file(pc_feed.mesh_frame_name(index))
+        fuser.kept &= wanted
+        if missing:
+            store = pc_feeds.Frames(getattr(ctx, "cache_artifacts", None), result.artifact_key, kind=pc_feed.MESH)
+            restored = await store.restore_async(missing, fuser.spool)
+            if restored is None:
+                if fuser.kept or fuser.unkept is not None:
+                    # Made just now, and still not all there: running it again
+                    # would end the same way.
+                    raise record_render.RenderError(unkept_said(fuser, store))
+                return _MISSED
         fuser.count = max(fuser.count, count)
     elif _needs_frames(impl, request) and not fuser.count:
         # Read back from the cache: so are its frames, by number - only those
@@ -737,6 +780,13 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         # The run's key stands for its frames: they are read back from it.
         unkeyed=("poses", "mesh_frames"),
     )
+
+
+def unkept_said(fuser, store) -> str:
+    """Why a mesh run just made cannot be drawn: some of its frames were kept neither for the drawing nor in the cache."""
+    why = [fuser.unkept] if fuser.unkept else []
+    why.append("the file cache does not hold them" if store.enabled else "the file cache is off")
+    return "the frames of this mesh run were not kept: %s" % "; and ".join(why)
 
 
 def _afterwards(request, result, fuser, after_run=None) -> dict:

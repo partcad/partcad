@@ -261,6 +261,39 @@ class Spool:
             os.replace(os.path.join(str(self.record), written), os.path.join(str(self.record), name))
         return copied
 
+    def keep_file(self, name, handle) -> int:
+        """Put the binary file open as 'handle' into the spool as 'name', atomically: its length.
+
+        What a drawing keeps of a mesh frame its run has just handed over, so
+        that the run is drawn from the frames it handed over whatever the cache
+        did with them (review V1 of stage 9: with the file cache off or full, a
+        mesh run could not be drawn at all, and its plugin ran twice). The same
+        file, linked by its descriptor where the system can (Linux's
+        '/proc/self/fd'): the file whose header was read, never a name looked up
+        again in a directory the producer writes into, and nothing copied. Else
+        copied through that descriptor, a piece at a time ('put_file').
+        """
+        if not isinstance(name, str) or "/" in name or "\\" in name or name in ("", ".", ".."):
+            raise ValueError("%s is no name a spool's file can have" % pc_feed.quote(name))
+        size = os.fstat(handle.fileno()).st_size
+        if self.record.fd is not None and os.path.isdir("/proc/self/fd"):
+            written = ".%s.partial" % name
+            self._remove(written)
+            try:
+                os.link("/proc/self/fd/%d" % handle.fileno(), written, dst_dir_fd=self.record.fd, follow_symlinks=True)
+            except (OSError, NotImplementedError, TypeError):
+                pass
+            else:
+                os.replace(written, name, src_dir_fd=self.record.fd, dst_dir_fd=self.record.fd)
+                return size
+        handle.seek(0)
+        return self.put_file(name, handle)
+
+    def drop_file(self, name) -> None:
+        """Remove the file 'name' from the spool, where it is there: what a drawing kept and will not draw."""
+        if isinstance(name, str) and "/" not in name and "\\" not in name and name not in ("", ".", ".."):
+            self._remove(name)
+
     def _take_mesh(self, name, index):
         """'(header, handle)' of the mesh frame 'name', its header read and nothing else - or None, said, where it is none.
 
@@ -705,6 +738,16 @@ class Listener:
     def frames(self, manifest, frames) -> None:
         pass
 
+    def mesh_files(self, frames) -> None:
+        """Of a mesh feed, '[(index, header, MeshFrame)]' as they land, before they leave the producer's spool.
+
+        A listener that draws the run keeps what it will draw from here
+        ('Spool.keep_file'), as a poses frame is written into its spool: the run
+        is then drawn from the frames it handed over, whatever the cache did
+        with them. Called before 'frames'; the default keeps nothing.
+        """
+        pass
+
     def end(self, error=None) -> None:
         pass
 
@@ -814,6 +857,10 @@ class Run:
                     self.triangles_at.append(index)
                 self.points = max(self.points, header["points"])
                 self.triangles = max(self.triangles, header.get("triangles") or 0)
+            try:
+                self.listener.mesh_files(taken)
+            except Exception as e:  # pylint: disable=broad-except
+                pc_logging.debug("A listener of the feed could not keep its frames: %s" % e)
         self.stored += await self.frames.store_async(taken)
         self.count = max(self.count, taken[-1][0] + 1)
         self.last_time = taken[-1][1]["time"]
