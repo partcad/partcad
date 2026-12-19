@@ -2254,6 +2254,35 @@ def test_a_copy_in_several_files_keeps_them_where_the_one_opened_says_they_are(w
         assert f.read() == b"solid arm"
 
 
+def test_a_copy_with_several_files_in_the_format_asked_for_opens_none_of_another(workspace_socket, tmp_path):
+    """Two models and a newer mesh: the one named after the object is opened, and never the mesh."""
+    produced = {
+        "filename": "arm.stl",
+        "files": [
+            {"name": "include.xml", "content": b"<include/>"},
+            {"name": "stack.xml", "content": b"<mujoco/>"},
+            {"name": "arm.stl", "content": b"solid arm"},
+        ],
+    }
+    path = external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert os.path.basename(path) == "stack.xml"
+
+
+def test_a_copy_whose_model_cannot_be_told_apart_is_refused(workspace_socket, tmp_path):
+    produced = {
+        "filename": "arm.stl",
+        "files": [
+            {"name": "main.xml", "content": b"<mujoco/>"},
+            {"name": "include.xml", "content": b"<include/>"},
+            {"name": "arm.stl", "content": b"solid arm"},
+        ],
+    }
+    with pytest.raises(external.ExternalToolError) as caught:
+        external.write_object_copy(str(tmp_path), "//one:stack", produced, "xml")
+    assert "cannot tell which of them to open" in str(caught.value)
+    assert "main.xml" in str(caught.value) and "include.xml" in str(caught.value)
+
+
 def test_the_file_of_a_copy_opened_is_the_one_in_the_format_asked_for(workspace_socket, tmp_path):
     """Whichever was written last: what was asked for is a model, not one of its meshes."""
     produced = {
@@ -2353,50 +2382,101 @@ def test_every_application_is_described_with_where_it_comes_from(monkeypatch):
     assert described["freecad"]["image"] == "linuxserver/freecad:latest"
 
 
+def _copy(tmp_path, name="//test:pair", files=None):
+    """A copy of ``name`` as `pc ide open` writes one: one STEP, or ``files`` -- (name, content) pairs."""
+    if files is None:
+        produced = {"content": b"ISO-10303-21;\n", "extension": "step"}
+        extension = "step"
+    else:
+        produced = {"files": [{"name": n, "content": c} for n, c in files], "filename": files[-1][0]}
+        extension = os.path.splitext(files[-1][0])[1].lstrip(".")
+    return external.write_object_copy(str(tmp_path), name, produced, extension)
+
+
+def _kept_dirs(tmp_path, name="//test:pair"):
+    directory = external.object_copy_dir(str(tmp_path), name)
+    parent = os.path.dirname(directory)
+    prefix = os.path.basename(directory) + "-edited-"
+    return sorted(os.path.join(parent, d) for d in os.listdir(parent) if d.startswith(prefix))
+
+
 def test_a_copy_of_an_object_is_never_written_back(monkeypatch, spawned, tmp_path, workspace_socket):
-    """An edit to a copy is kept, under a name of its own: the object has no file it could go into."""
+    """An edit to a copy is kept, moved aside with the rest of it: the object has no file it could go into."""
     _installed(monkeypatch, "freecad")
-    copy = workspace_socket / "open" / "pair-0123.step"
-    copy.parent.mkdir()
-    copy.write_text("ISO-10303-21;\n")
+    copy = _copy(tmp_path)
     spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
 
-    result = external.open_file(str(copy), copy_of="//test:pair", workspace=str(tmp_path))
+    result = external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path))
 
     assert result.changed
     assert result.written_back is None
     assert result.object == "//test:pair"
     assert result.to_dict()["object"] == "//test:pair"
-    assert os.path.basename(result.edited).startswith("pair-0123-edited-")
-    assert result.edited.endswith(".step")
+    [kept] = _kept_dirs(tmp_path)
+    assert result.edited == os.path.join(kept, "pair.step")
     with open(result.edited) as f:
         assert f.read().endswith("edited\n")
+    # Where the next open writes a fresh copy, nothing is left to write over.
+    assert not os.path.exists(external.object_copy_dir(str(tmp_path), "//test:pair"))
 
 
 def test_an_edited_copy_is_not_written_over_by_the_next_open(monkeypatch, spawned, tmp_path, workspace_socket):
     """Each open writes a fresh copy where the last one was; what was edited in the last one is elsewhere by then."""
     _installed(monkeypatch, "freecad")
-    copy = workspace_socket / "open" / "pair-0123.step"
-    copy.parent.mkdir()
     spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
     kept = []
     for _ in range(2):
-        copy.write_text("ISO-10303-21;\n")
-        kept.append(external.open_file(str(copy), copy_of="//test:pair", workspace=str(tmp_path)).edited)
+        copy = _copy(tmp_path)
+        kept.append(external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path)).edited)
 
     assert len(set(kept)) == 2
     assert all(os.path.isfile(path) for path in kept)
 
 
+def test_a_change_to_only_a_mesh_of_a_copy_is_an_edit_kept_with_its_model(
+    monkeypatch, spawned, tmp_path, workspace_socket
+):
+    """The model is what is opened, and a mesh beside it is what was changed: still an edit, and kept whole."""
+    _installed(monkeypatch, "freecad")
+    copy = _copy(tmp_path, files=[("meshes/arm.stl", b"solid arm\n"), ("pair.step", b"ISO-10303-21;\n")])
+    mesh = os.path.join(os.path.dirname(copy), "meshes", "arm.stl")
+    spawned.edit = lambda command: open(mesh, "a").write("edited\n")
+
+    result = external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path))
+
+    assert result.changed
+    [kept] = _kept_dirs(tmp_path)
+    assert result.edited == os.path.join(kept, "pair.step")
+    with open(os.path.join(kept, "meshes", "arm.stl")) as f:
+        assert f.read().endswith("edited\n")
+
+
 def test_an_unedited_copy_is_left_where_it_is(monkeypatch, spawned, tmp_path, workspace_socket):
     _installed(monkeypatch, "freecad")
-    copy = workspace_socket / "open" / "pair-0123.step"
-    copy.parent.mkdir()
-    copy.write_text("ISO-10303-21;\n")
-    result = external.open_file(str(copy), copy_of="//test:pair", workspace=str(tmp_path))
+    copy = _copy(tmp_path)
+    result = external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path))
     assert not result.changed
     assert result.edited is None
-    assert sorted(os.listdir(copy.parent)) == ["pair-0123.step"]
+    assert sorted(os.listdir(os.path.dirname(copy))) == ["pair.step"]
+    assert _kept_dirs(tmp_path) == []
+
+
+def test_an_edited_copy_that_cannot_be_moved_aside_is_said_to_be_where_it_was(
+    monkeypatch, spawned, tmp_path, workspace_socket
+):
+    _installed(monkeypatch, "freecad")
+    copy = _copy(tmp_path)
+    spawned.edit = lambda command: open(command[-1], "a").write("edited\n")
+    attempt = external.OpenAttempt()
+
+    def refuse(_source, _target):
+        raise OSError("in use")
+
+    monkeypatch.setattr(external.os, "replace", refuse)
+    result = external.open_file(copy, copy_of="//test:pair", workspace=str(tmp_path), attempt=attempt)
+
+    assert result.edited == copy == result.path
+    assert any("which the next open of this object writes over: in use" in step for step in attempt.steps)
 
 
 def test_the_workspace_a_copy_belongs_to_is_the_one_mounted(docker, tmp_path, workspace_socket):

@@ -2200,10 +2200,11 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
     object into -- STEP for FreeCAD, STL for Blender, and a scene in the format its application reads, by the
     package that declares the application (``<package>:mjcf``) -- and sends the file itself, and every file
     beside it that it refers to (a model's meshes), so a daemon on another machine works too. The copy is kept
-    in a directory of its own, one per object, under this workspace's own directory. An edit to it is kept
-    beside it, under the copy's name with ``-edited-<time>`` added, so that the next open of the object, which
-    writes a fresh copy, writes over nothing; its path is printed, since the object has no file it could be
-    written back into.
+    in a directory of its own, one per object, under this workspace's own directory. When any file in it has
+    changed by the time the application closes -- the model, or only one of its meshes -- the whole directory is
+    moved aside, as the copy's directory with ``-edited-<time>`` added, so that the next open of the object,
+    which writes a fresh copy, writes over nothing; the path of the edited file is printed, since the object has
+    no file it could be written back into.
 
   A file that is there is still opened as a file by ``pc ide open``, for an editor older than
   ``pc adhoc ide open``, with a note on standard error saying what to run instead. A name spelled like a file
