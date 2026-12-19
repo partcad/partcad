@@ -79,17 +79,21 @@ assemblies:
             timestep: 0.0005
             samples: 199
           # At rest, the worm holds the moment of the upper arm's weight about
-          # the knee: m g d, with m the 0.8644 kg it weighs (its parts name no
-          # material, so 2700 kg/m^3, as MuJoCo was handed it) and d the 305.5 mm
-          # its centre of mass is out from the knee's axis -- and gives as much as
-          # that moment turns its 2000 N*m/rad, under a tenth of a degree. On the way
+          # the knee: m g d, with m the 0.9017 kg it weighs (goBILDA's parts in
+          # the materials goBILDA names, and the motor, its mount and the hook,
+          # which name none, at PartCAD's default 2700 kg/m^3, as MuJoCo was
+          # handed it) and d the
+          # 300.1 mm its centre of mass is out from the knee's axis -- and gives as
+          # much as that moment turns its 2000 N*m/rad, under a tenth of a degree.
+          # They are worked out by hand on purpose, so that a part that comes to
+          # weigh something else fails here and is looked at. On the way
           # it swung past that: let go at once, a spring this lightly damped
           # carries a load to three quarters as far again before it settles.
           validation: &held |
             (
                 abs(
                     (90 - after["joints"]["knee"]["pos"]) * 3.14159265 / 180 * 2000
-                    / (0.8644 * 9.81 * 0.3055)
+                    / (0.9017 * 9.81 * 0.3001)
                     - 1
                 ) < 0.01
                 and max(90 - s["joints"]["knee"]["pos"] for s in result["samples"])
@@ -143,6 +147,10 @@ parts:
   #
   # Written by /pc:cae-fea-from-sim from the 'after' reading of 'dropped', at
   # t = 1.0 s, in MuJoCo; README.md has the run's numbers and the arithmetic.
+  # That reading was taken when no part of the arm named a material and the
+  # upper arm weighed 0.8644 kg. It is 0.9017 kg now, and the knee ends the run
+  # passing 2.654 N*m rather than 2.590: the loads below are 2.5% under what the
+  # run reports today, until the skill is run again (README.md, section 3).
   knee-gear:
     type: alias
     source: //pub/robotics/parts/gobilda:motion/worm_gear_28t
