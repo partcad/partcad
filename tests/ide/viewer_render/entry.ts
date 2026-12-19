@@ -831,7 +831,12 @@ async function playMeshRun(glb: string): Promise<Record<string, unknown>> {
             }
             copy.width = drawn.width;
             copy.height = drawn.height;
-            const pixels = await readDrawn(drawn, copy, (read) => rampInk(read, copy.width).columns > 0);
+            const pixels = await readDrawn(
+                drawn,
+                copy,
+                (read) => rampInk(read, copy.width).columns > 0,
+                () => slider.dispatchEvent(new Event('input')),
+            );
             found = rampInk(pixels, copy.width);
             if (found.columns === 0) {
                 await wait(50);
@@ -965,20 +970,29 @@ async function paintedMeshRun(glb: string): Promise<Record<string, unknown>> {
  * is sized, so it is read a frame later. Which one a case gets depends on
  * whether an earlier case took WebGL away: read only one way, a case passed in
  * the module's order and drew nothing run on its own.
+ *
+ * 'poke', where it is given, tells the view something changed just before each
+ * frame is asked for, for a view that draws only then ('simulation3d.ts'): its
+ * frame callback was asked for before this one, so it draws in the frame this
+ * reads (review W2 of stage 9: a mesh run, paused at a time, was read a frame
+ * after the one it was drawn in - blank on WebGL, the backend the Simulation tab
+ * gets - and passed only after a case that had left the page on WebGPU).
  */
 async function readDrawn(
     drawn: HTMLCanvasElement,
     copy: HTMLCanvasElement,
     shows: (pixels: Uint8ClampedArray) => boolean,
+    poke?: () => void,
 ): Promise<Uint8ClampedArray> {
     let pixels = new Uint8ClampedArray();
     for (let frame = 0; frame < 2; frame++) {
-        await new Promise<void>((resolve) =>
+        await new Promise<void>((resolve) => {
+            poke?.();
             requestAnimationFrame(() => {
                 copy.getContext('2d')?.drawImage(drawn, 0, 0);
                 resolve();
-            }),
-        );
+            });
+        });
         pixels = copy.getContext('2d')?.getImageData(0, 0, copy.width, copy.height).data ?? new Uint8ClampedArray();
         if (shows(pixels)) {
             break;
