@@ -11,9 +11,9 @@ Status words, as in [`cmf.md`](cmf.md) and [`additive.md`](additive.md): **built
 settled in review and is not built; **proposed** is written here and not agreed yet; **open** is not decided at all.
 *Unverified* marks a claim that could not be confirmed from a primary source.
 [Section 16](#16-decisions-taken-in-review) lists what the review decided, and
-[section 18](#18-open-questions) says that nothing is still open. **Approved for implementation**, a stage of
-[section 17](#17-roadmap) at a time with a review between stages; stages 1 to 7 - the commands to the drawing - are
-implemented on the branch this record is on.
+[section 18](#18-open-questions) lists the five questions still open, for the owner. **Approved for implementation**, a
+stage of [section 17](#17-roadmap) at a time with a review between stages; all nine stages - the commands to the mesh
+feed - are implemented on the branch this record is on.
 
 ## Contents
 
@@ -683,9 +683,10 @@ reason `timeouts` and `staging` are there.
   (`run_render._kept_as_drawn`, `record_render.store_async`) - the CLI's as much as the watch's, since `pc` never
   asks to keep up - which is why a run drawn from its poses is now keyed by the run's key alone, its spool's
   frames no longer digested (`unkeyed`): they are what that key stands for, and a live spool and the one read back
-  afterwards are never the same files. That moved every cached drawing of a run once. It is framed on where the
-  bodies start, with room, as a live video is, where one drawn afterwards is framed on everything they moved
-  through: either is the run's video. The tab asked the watch as "Save to ..." asked a WebM from it - VP8, which it
+  afterwards are never the same files. That moved every cached drawing of a run once. A video drawn afterwards is
+  framed as a live one is - on where the bodies start, with room - wherever the run stays inside that, so the two are
+  one video (review H4 of the G re-check); a run that goes further than that picture is drawn whole framed on all it
+  went through, and its watch is not stored. The tab asked the watch as "Save to ..." asked a WebM from it - VP8, which it
   plays (review E1); the credit line, which a saved file carries - so one watched whole was the saved file; the
   review of H6 took that back, below. PartCAD's
   software painter draws the run's scene (a block over a floor, `tests/partcad/unit/test_run_poses.py`) at 6.8
@@ -1657,9 +1658,10 @@ Method names mirror the commands, as the registry says they do:
   `render` and `export` tools stay as they are for a release, described as what they now are. A tool must not come to
   mean something its command does not, and today's `export` already does. Built in the review of stage 3 part A (Q3):
   the two send `design.render` and `design.export` with `inline`, falling back to `render.inline` on `-32601` as
-  `pc design` falls back to `render.objects`, so each is held to its verb; `export` takes `render` for a picture, a
-  video or a document written to a file, and writes the files a type writes beside its own (`beside`), each name held
-  to `partcad_utils.exported_names` and to the workspace.
+  `pc design` falls back to `render.objects`, so each is held to its verb; `export` writes every type as the object's
+  data, a picture's type without the credit line, and takes no `render` - a render is asked of the `render` tool
+  ([decision 26](#16-decisions-taken-in-review), review S7 of stage 4) - and writes the files a type writes beside its
+  own (`beside`), each name held to `partcad_utils.exported_names` and to the workspace.
 - Built in stage 8 (part A): `output.formats` is registered. `subject` is `design` (the default), `cae`, `simulation`
   or `cam`, each with the parameters of the command that writes it, resolved as that command resolves them and
   never run; `verb` keeps one verb's. Each entry is a type's `name`, `type` (what `-t` takes: the name, or
@@ -1855,8 +1857,9 @@ As built:
   and `choices` for the result it hands over, from its file, once: N1 stands), the conditions drawn where `boundary`
   says they land and the findings pinned where they say (`at`), numbered as listed; Field, Step, Range and Deformation
   colour the model again through `cae.render -t glb` - in its place, from where it is looked at, with the run's
-  solver and remesh, which is what makes it that run - and Play is its `webm`. While a section is set the result is
-  drawn in the run's own colours and the controls are disabled, saying so. The mesh stays unlit.
+  solver and remesh, which is what makes it that run - and Play is its `webm`. A section is sent with each choice
+  (review D9 of stage 8): what comes back is drawn as the cut over the result, on the whole result's scale, and
+  Play stays the whole result, since a result that moves is not cut. The mesh stays unlit.
 - **One pane**: `RunsPane` (`ide/vscode/src/webview/runsPane.ts`) holds the list, the toolbar - the field naming who
   runs a row, the button that runs it afresh, Save - and which run each answer is kept as; `AnalysisView` and
   `SimulationView` extend it, and keep what is theirs.
