@@ -361,3 +361,35 @@ def test_a_read_is_of_the_wrappers_as_they_are(tmp_path, monkeypatch, counted_re
     monkeypatch.setattr(source_key, "wrappers_key", lambda: "after")
     asyncio.run(ctx._get_assembly(":AeroAssembly").do_instantiate())
     assert counted_reads == ["AeroAssembly", "AeroAssembly"]
+
+
+def test_a_read_by_other_wrappers_is_not_used_again_after_they_are_back(tmp_path, monkeypatch, counted_reads):
+    """Wrappers edited and the edit undone: the read of the edit wrote over the files the first one named."""
+    from partcad import source_key
+
+    _, ctx = package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+    monkeypatch.setattr(source_key, "wrappers_key", lambda: "a")
+    project.implicit_parts()
+    monkeypatch.setattr(source_key, "wrappers_key", lambda: "b")
+    project.implicit_parts()
+    monkeypatch.setattr(source_key, "wrappers_key", lambda: "a")
+    project.implicit_parts()
+    assert counted_reads == ["AeroAssembly"] * 3
+
+
+def test_an_import_read_is_of_its_reader_as_it_is(tmp_path, monkeypatch, stub_import_reader):
+    from partcad import output
+
+    reader = tmp_path / "reader.py"
+    reader.write_text("# one\n")
+
+    async def materialize(ctx, impl):
+        return str(reader)
+
+    monkeypatch.setattr(output, "materialize_script", materialize)
+    ctx = _urdf_package(tmp_path, monkeypatch)
+    ctx.get_project("").implicit_parts()
+    reader.write_text("# two\n")
+    asyncio.run(ctx._get_assembly(":robot").do_instantiate())
+    assert stub_import_reader == ["robot", "robot"]

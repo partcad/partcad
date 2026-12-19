@@ -336,8 +336,11 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         failed read is the failure of whoever was waiting on it too.
         """
         await self.download_file_async(self.assembly)
+        # The reader too, by content: a package's own reader edited under a
+        # process that lives on reads something else.
+        script = await output.materialize_script(self.ctx, self.impl)
         while True:
-            key = self._read_key()
+            key = self._read_key() + (file_digest(script) if os.path.exists(script) else None,)
             with self._read_lock:
                 # Reused only while the files it names are there: a state
                 # directory can be cleared under a process that lives on.

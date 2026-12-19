@@ -342,9 +342,12 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             try:
                 found = await self._read_async()
                 with shared.lock:
-                    # What a read of another content of the file found is of a
-                    # file nobody has any more.
-                    shared.found = {k: v for k, v in shared.found.items() if k[0] == digest}
+                    # What a read of another content of the file found, or a
+                    # read by other wrappers, named files this read has just
+                    # written over: its tree would now be one shape's names over
+                    # another's geometry. Reads that differ only in precision
+                    # write the same files, and stay.
+                    shared.found = {k: v for k, v in shared.found.items() if k[0] == digest and k[2] == key[2]}
                     shared.found[key] = found
                 self._read = (digest, found)
                 return found
