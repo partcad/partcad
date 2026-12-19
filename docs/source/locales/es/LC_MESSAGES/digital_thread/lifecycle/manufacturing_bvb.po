@@ -244,4 +244,3 @@ msgstr ""
 #~ "puede ser cualquiera de las dos "
 #~ "cosas se **compra**, que es lo que"
 #~ " supone la lista de materiales."
-

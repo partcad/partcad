@@ -189,4 +189,3 @@ msgstr ""
 #~ "that declares ``thermal:`` and disabled "
 #~ "for everything else."
 #~ msgstr "这个标签页对声明了 ``thermal:`` 的零件启用，而对其他一切都禁用。"
-

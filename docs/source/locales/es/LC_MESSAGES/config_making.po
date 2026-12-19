@@ -3625,4 +3625,3 @@ msgstr ""
 #~ msgstr ""
 #~ "`output[\"format\"]`: la lista de formatos "
 #~ "admitidos (por ejemplo, `[\"step\"]`)"
-

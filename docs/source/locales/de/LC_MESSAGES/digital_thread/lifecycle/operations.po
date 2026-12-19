@@ -720,4 +720,3 @@ msgstr ""
 #~ "Ein Paket hat **Requirements** -- seine"
 #~ " eigenen (siehe :ref:`requirements`) -- und"
 #~ " **Operations**, womit es sich öffnet."
-

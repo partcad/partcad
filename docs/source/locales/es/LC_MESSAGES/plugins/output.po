@@ -312,4 +312,3 @@ msgstr ""
 " que está ``formatOptions:`` en la declaración de la simulación: una "
 "ejecución de física quiere que todos los cuerpos puedan moverse "
 "libremente, lo contrario de lo que significa una escena por sí sola."
-

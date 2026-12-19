@@ -316,4 +316,3 @@ msgstr ""
 "``formatOptions:`` an der Simulationsdeklaration da: ein Physiklauf will "
 "jeden Körper frei beweglich, das Gegenteil davon, was eine Szene für sich"
 " bedeutet."
-

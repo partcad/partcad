@@ -129,4 +129,3 @@ msgid ""
 msgstr ""
 "Aportar una pieza, un ensamblaje o una interfaz a él se trata en "
 ":doc:`/contributing`."
-

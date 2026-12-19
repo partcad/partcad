@@ -217,4 +217,3 @@ msgstr "Pide un plano como cualquier otro archivo renderizado."
 #~ " no se pueden dibujar ahí; en "
 #~ "su lugar se guardan y se abren "
 #~ "en otro programa."
-

@@ -1835,4 +1835,3 @@ msgstr ""
 #~ "world** （SDFormat）、一个 **MuJoCo model** （MJCF）—"
 #~ " 是由实现它的那个插件包写出的，所以要通过那个包来指名它，并从命令行导出：``pc export -t "
 #~ "sim-gazebo:world``。"
-

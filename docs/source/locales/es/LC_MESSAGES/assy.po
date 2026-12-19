@@ -2035,4 +2035,3 @@ msgstr ""
 #~ "que `connectPorts` es específico para "
 #~ "conectar con puertos y sin acoplamiento"
 #~ " de interfaces."
-

@@ -140,4 +140,3 @@ msgstr "根据对象的实测尺寸和这些渲染图写出它的 ``summary:`` �
 #~ "wheel, dragged with the pointer, and "
 #~ "put back with a double-click."
 #~ msgstr "从一个列表里选择格式：**PNG**、**JPEG** 或 **SVG**。图片可以用鼠标滚轮缩放、用指针拖动，双击即可复位。"
-

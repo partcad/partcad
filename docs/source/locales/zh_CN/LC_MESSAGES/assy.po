@@ -1670,4 +1670,3 @@ msgstr ""
 #~ " `connect` 这几个部分是互斥的。 `connectPorts` 和 "
 #~ "`connect` 都用于通过匹配零件的端口来将它们彼此连接。 `connect` 是通用的，而 "
 #~ "`connectPorts` 则专用于通过端口进行连接、且不涉及接口配合的场景。"
-

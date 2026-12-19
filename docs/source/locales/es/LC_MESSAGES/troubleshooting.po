@@ -822,4 +822,3 @@ msgstr ""
 #~ " el ``partcad-json-rpc`` que ``pip``"
 #~ " coloca en su ``PATH`` y lo usa"
 #~ " en lugar de descargar nada."
-

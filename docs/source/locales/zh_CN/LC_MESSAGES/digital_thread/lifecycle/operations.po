@@ -567,4 +567,3 @@ msgstr ""
 #~ "（绘制它那唯一平面的图，而不是实体的三个平面和透视），以及 **Operations** 。包有 "
 #~ "**Requirements** -- 它自己的（参见 :ref:`requirements` "
 #~ "） -- 和 **Operations** ，它就是在后者上打开的。"
-

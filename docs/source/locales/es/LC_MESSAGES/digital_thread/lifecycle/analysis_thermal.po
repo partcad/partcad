@@ -218,4 +218,3 @@ msgstr ""
 #~ "La pestaña está habilitada para una "
 #~ "pieza que declara ``thermal:`` y "
 #~ "deshabilitada para todo lo demás."
-

@@ -239,4 +239,3 @@ msgstr ""
 #~ "aktiviert, das ``dynamic:`` deklariert, und"
 #~ " für alles andere deaktiviert -- mit"
 #~ " dem Grund beim Überfahren."
-

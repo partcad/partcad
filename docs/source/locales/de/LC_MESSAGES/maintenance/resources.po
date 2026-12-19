@@ -149,4 +149,3 @@ msgstr ""
 "selbst auf einem Daemon, der schon läuft, seit die Variable gesetzt "
 "wurde. Die Thread-Pools sind die Ausnahme: sie gehören zum Prozess des "
 "Daemons und behalten die Größe, mit der er gestartet ist."
-

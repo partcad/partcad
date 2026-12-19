@@ -6419,4 +6419,3 @@ msgstr ""
 
 #~ msgid "``pc supply order`` — Place an order with suppliers."
 #~ msgstr "``pc supply order`` — 向供应商下订单。"
-

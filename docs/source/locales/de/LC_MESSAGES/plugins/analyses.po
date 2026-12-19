@@ -506,4 +506,3 @@ msgstr ""
 #~ " Ein leeres ist ein Bestehen, und "
 #~ "das ist es, was die Analyseprüfungen "
 #~ "von ``pc qual test`` verlangen."
-

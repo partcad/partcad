@@ -2696,4 +2696,3 @@ msgstr ""
 #~ " und eine ID, die mit dem "
 #~ "Zustandsverzeichnis mitwandert, würde einen "
 #~ "Rechner als mehrere zählen."
-

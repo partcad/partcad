@@ -697,4 +697,3 @@ msgstr ""
 #~ " Fläche und zwei Linien. Text, Maße"
 #~ " und Schraffuren sind keine Geometrie "
 #~ "und werden daraus ausgelassen."
-

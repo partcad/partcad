@@ -3479,4 +3479,3 @@ msgstr ""
 #~ "Simplemente no describe nada: el entorno"
 #~ " que se describe pertenece al paquete"
 #~ " que escribió el script."
-

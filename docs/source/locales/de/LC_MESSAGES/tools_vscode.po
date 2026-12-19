@@ -2215,4 +2215,3 @@ msgstr ""
 #~ "dieses Paket benannt und von der "
 #~ "Befehlszeile exportiert: ``pc export -t "
 #~ "sim-gazebo:world``."
-

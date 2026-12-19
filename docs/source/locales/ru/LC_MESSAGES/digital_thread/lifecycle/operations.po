@@ -703,4 +703,3 @@ msgstr ""
 #~ "есть **Requirements** -- его собственные "
 #~ "(см. :ref:`requirements`) -- и **Operations**,"
 #~ " на которой он открывается."
-

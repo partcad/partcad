@@ -2178,4 +2178,3 @@ msgstr ""
 #~ " ese paquete y se exporta desde "
 #~ "la línea de comandos: ``pc export "
 #~ "-t sim-gazebo:world``."
-

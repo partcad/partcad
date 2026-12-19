@@ -4182,4 +4182,3 @@ msgstr ""
 #~ " Paket, das das ``main`` des Index"
 #~ " verfolgt, scheitert bei seinem nächsten"
 #~ " ``pc ops deps update --all``. "
-

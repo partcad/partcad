@@ -162,4 +162,3 @@ msgstr ""
 #~ "Das Bild wird mit dem Mausrad "
 #~ "gezoomt, mit dem Zeiger gezogen und "
 #~ "mit einem Doppelklick zurückgesetzt."
-

@@ -507,4 +507,3 @@ msgstr ""
 #~ "que declara ``requirements:`` y ausente "
 #~ "para todos los demás objetos, así "
 #~ "que no hay nada que pedir."
-

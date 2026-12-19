@@ -3668,4 +3668,3 @@ msgstr ""
 #~ msgstr ""
 #~ "`output[\"format\"]`: die Liste der "
 #~ "unterstützten Formate (z. B. `[\"step\"]`)"
-

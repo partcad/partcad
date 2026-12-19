@@ -161,4 +161,3 @@ msgstr ""
 #~ " ratón, se arrastra con el puntero"
 #~ " y se devuelve a su sitio con"
 #~ " un doble clic."
-

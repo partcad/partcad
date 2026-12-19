@@ -2668,4 +2668,3 @@ msgstr ""
 #~ "a usted, y un identificador que se"
 #~ " moviera con el directorio de estado"
 #~ " contaría una máquina como varias."
-

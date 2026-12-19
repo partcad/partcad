@@ -2282,4 +2282,3 @@ msgstr ""
 #~ "directory would count one machine as "
 #~ "several."
 #~ msgstr "遥测 id 也保存在它旁边，理由相同但方向相反：它用于标识你，而一个随状态目录一起迁移的 id，会把同一台机器统计成好几台。"
-

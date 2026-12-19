@@ -239,4 +239,3 @@ msgstr ""
 #~ "desactivada -- con el motivo al "
 #~ "pasar el puntero -- para todo lo"
 #~ " demás."
-

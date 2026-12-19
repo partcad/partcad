@@ -409,4 +409,3 @@ msgid ""
 msgstr ""
 "Эскиз строится определяемым пакетом типом так же, через раздел "
 "``sketchTypes:``: см. :doc:`/plugins/sketch_types`."
-

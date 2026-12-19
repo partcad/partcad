@@ -552,4 +552,3 @@ msgstr ""
 #~ "índice empezó a seguir esa rama. "
 #~ "Exija lo mismo a los paquetes de"
 #~ " una biblioteca propia."
-

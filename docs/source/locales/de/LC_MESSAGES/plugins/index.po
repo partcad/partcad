@@ -324,4 +324,3 @@ msgstr ""
 #~ "sich ändert, sagt das mit einem "
 #~ "``CACHE_VERSION`` auf Modulebene, das gelesen"
 #~ " wird, ohne das Skript auszuführen."
-

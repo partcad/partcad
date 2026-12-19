@@ -710,4 +710,3 @@ msgstr ""
 #~ "**Requirements** -- los suyos (véase "
 #~ ":ref:`requirements`) -- y **Operations**, en"
 #~ " la que abre."
-

@@ -637,4 +637,3 @@ msgstr ""
 #~ "Ergebnis zwischengespeichert wird. Das Skript"
 #~ " setzt ``output`` oder definiert "
 #~ "``process(path, request)``, das es zurückgibt:"
-

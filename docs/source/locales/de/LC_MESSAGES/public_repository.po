@@ -130,4 +130,3 @@ msgid ""
 msgstr ""
 "Ein Teil, eine Baugruppe oder ein Interface dazu beizutragen, wird in "
 ":doc:`/contributing` behandelt."
-

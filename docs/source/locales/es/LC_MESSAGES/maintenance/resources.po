@@ -146,4 +146,3 @@ msgstr ""
 "antes de que se estableciera la variable. Los pools de hilos son la "
 "excepción: pertenecen al proceso del daemon, y conservan el tamaño con el"
 " que arrancó."
-

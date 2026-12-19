@@ -698,4 +698,3 @@ msgstr ""
 #~ " El texto, las cotas y los "
 #~ "sombreados no son geometría y se "
 #~ "dejan fuera."
-

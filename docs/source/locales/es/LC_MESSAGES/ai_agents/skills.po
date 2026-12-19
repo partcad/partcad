@@ -1390,4 +1390,3 @@ msgstr ""
 #~ "y se barren las piezas, y con "
 #~ "lo que se dibuja el límite de "
 #~ "un puerto."
-

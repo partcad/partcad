@@ -636,4 +636,3 @@ msgstr ""
 #~ "con el resultado. El script asigna "
 #~ "``output``, o define ``process(path, "
 #~ "request)`` devolviéndolo:"
-

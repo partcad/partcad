@@ -203,4 +203,3 @@ msgstr "什么固定住零件，是对实际装配体的一项判断，所以这
 #~ "-- with the reason on hover -- "
 #~ "for everything else."
 #~ msgstr "这个标签页对声明了 ``dynamic:`` 的零件启用，而对其他一切都禁用 -- 鼠标悬停时会显示原因。"
-

@@ -506,4 +506,3 @@ msgstr ""
 #~ "vacío es un acierto, y es lo "
 #~ "que exigen las comprobaciones de "
 #~ "análisis de ``pc qual test``."
-

@@ -1749,4 +1749,3 @@ msgstr ""
 #~ "otro. El propio lector de mallas "
 #~ "de PartCAD lo lee de vuelta, "
 #~ "triángulo a triángulo."
-

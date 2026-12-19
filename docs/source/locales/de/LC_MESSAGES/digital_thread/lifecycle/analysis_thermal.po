@@ -216,4 +216,3 @@ msgstr ""
 #~ "Der Tab ist für ein Teil "
 #~ "aktiviert, das ``thermal:`` deklariert, und"
 #~ " für alles andere deaktiviert."
-

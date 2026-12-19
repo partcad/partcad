@@ -1586,4 +1586,3 @@ msgstr ""
 #~ "ändern (``list_methods`` markiert sie). Ein"
 #~ " Healthcheck, der den Host reparieren "
 #~ "würde, wird ebenfalls zurückgewiesen."
-

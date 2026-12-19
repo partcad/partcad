@@ -243,4 +243,3 @@ msgstr ""
 #~ "gewählt wurde, wird eine Zeile, die "
 #~ "beides sein kann, **gekauft**, und das"
 #~ " ist es, was die Stückliste annimmt."
-

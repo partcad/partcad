@@ -110,4 +110,3 @@ msgid ""
 "Contributing a part, an assembly or an interface to it is covered in "
 ":doc:`/contributing`."
 msgstr "向它贡献一个零件、一个装配体或一个接口，参见 :doc:`/contributing` 。"
-

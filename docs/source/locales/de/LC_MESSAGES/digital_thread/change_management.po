@@ -570,4 +570,3 @@ msgstr ""
 #~ "der Index anfing, diesen Branch zu "
 #~ "verfolgen. Halten Sie die Pakete einer"
 #~ " eigenen Bibliothek an dasselbe."
-

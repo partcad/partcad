@@ -1564,4 +1564,3 @@ msgstr ""
 #~ "(``list_methods`` los marca). También se "
 #~ "rechaza una comprobación de estado que"
 #~ " arregle el host."
-

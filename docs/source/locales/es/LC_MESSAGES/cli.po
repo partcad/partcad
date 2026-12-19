@@ -7718,4 +7718,3 @@ msgstr ""
 
 #~ msgid "``pc supply order`` — Place an order with suppliers."
 #~ msgstr "``pc supply order`` — Realiza un pedido con los proveedores."
-

@@ -220,4 +220,3 @@ msgstr "Fordert eine Zeichnung an wie jede andere gerenderte Datei."
 #~ "nicht gezeichnet werden; es wird "
 #~ "stattdessen gespeichert und in einem "
 #~ "anderen Programm geöffnet."
-

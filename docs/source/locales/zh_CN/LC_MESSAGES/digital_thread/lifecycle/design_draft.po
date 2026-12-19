@@ -194,4 +194,3 @@ msgstr "像索取其他任何渲染文件那样去索取一张图纸。"
 #~ "there; it is saved and opened in"
 #~ " another program instead."
 #~ msgstr "标签页上会显示一张图片，可以缩放、拖动，并双击复位。PDF 或 DXF 无法在那里绘制；它们会被保存下来，再用别的程序打开。"
-

@@ -2622,4 +2622,3 @@ msgstr "每个技能运行的都是这些同样的命令，走的是同一套缓
 #~ "than the stock, or the axis points"
 #~ " away from it."
 #~ msgstr "``Cut #N (...) takes nothing off the stock``：长度超过了坯料，或者轴线指向了坯料之外。"
-
