@@ -275,10 +275,25 @@ def test_a_default_field_the_result_does_not_hold_is_refused_when_written():
 
 
 def _rewritten(data, change):
-    """'data' with its JSON chunk changed by 'change(document)': a result as somebody else might write it."""
+    """'data' with its JSON chunk changed by 'change(document)': a result as somebody else might write it.
+
+    Packed here rather than by PartCAD's own writer ('cae_support.pack_glb'), which refuses what another writer may
+    still put in the file - a NaN, which Python's 'json' writes as 'NaN' (review V5 of stage 9) - and which the
+    reader has to hold to all the same."""
     document, binary = cae_section.split(data)
     change(document)
-    return cae_support.pack_glb(document, binary)
+    header = json.dumps(document, separators=(",", ":")).encode()
+    header += b" " * (-len(header) % 4)
+    binary = binary + b"\0" * (-len(binary) % 4)
+    return b"".join(
+        (
+            struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(header) + 8 + len(binary)),
+            struct.pack("<I4s", len(header), b"JSON"),
+            header,
+            struct.pack("<I4s", len(binary), b"BIN\0"),
+            binary,
+        )
+    )
 
 
 def _said(document):
@@ -367,6 +382,11 @@ def test_steps_and_limits_that_are_not_are_dropped_bounded():
     assert loaded.steps == [{"step": 0}]
     assert len(loaded.limits) == 1
     assert len([p for p in loaded.problems if "limit" in p]) == 2
+    # Such a file is one PartCAD itself never writes.
+    document, binary = cae_section.split(static_result().glb())
+    edit(document)
+    with pytest.raises(ValueError, match="no number"):
+        cae_support.pack_glb(document, binary)
 
 
 # --- Chosen, coloured, and the scale said ------------------------------------------

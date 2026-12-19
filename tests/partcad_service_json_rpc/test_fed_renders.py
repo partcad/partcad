@@ -182,6 +182,18 @@ def asked(monkeypatch):
     return seen
 
 
+@pytest.fixture
+def unhurried(monkeypatch):
+    """A watch that keeps up within a minute rather than a second ('run_render.KEEP_UP_SECONDS').
+
+    For the tests of what is done with a watch that passed over no frame: on a machine the whole suite shares, a
+    drawing more than a second late is passed over (review V11 of stage 9), and the watch is then a preview - which
+    is not what those tests are about. What a watch passes over to keep up is held in 'test_run_poses'."""
+    from partcad import run_render
+
+    monkeypatch.setattr(run_render, "KEEP_UP_SECONDS", 60.0)
+
+
 def test_a_fed_run_is_drawn_from_any_viewpoint_size_and_stretch_without_running_it_again(fed, tmp_path):
     """Specification 5."""
     session, runs = fed
@@ -550,7 +562,7 @@ def _drawn_whole(monkeypatch):
 
 
 def test_a_stored_watch_and_a_whole_draw_of_the_same_run_agree_frame_for_frame(
-    fed, client, drawn, tmp_path, monkeypatch
+    fed, client, drawn, tmp_path, monkeypatch, unhurried
 ):
     """Review H4 of the G re-check: a watch that passed over nothing was stored as the run's video, and served - but
     framed otherwise than a whole draw of that run, the stack about half the size: the answer to one request depended
@@ -572,7 +584,7 @@ def test_a_stored_watch_and_a_whole_draw_of_the_same_run_agree_frame_for_frame(
         assert abs(one - other).mean() < 2.0, (index, abs(one - other).mean())
 
 
-def test_a_watch_a_body_left_the_picture_of_is_not_the_run_s_video(fed, client, drawn, tmp_path):
+def test_a_watch_a_body_left_the_picture_of_is_not_the_run_s_video(fed, client, drawn, tmp_path, unhurried):
     """Review H4: a run that goes further than the picture it starts in leaves the picture drawn live, and is framed
     on all it went through drawn whole - so the watch is not stored, and the request draws the whole video, once."""
     session, runs = fed
@@ -584,7 +596,7 @@ def test_a_watch_a_body_left_the_picture_of_is_not_the_run_s_video(fed, client, 
     assert drawn == ["webm", "webm"]
 
 
-def test_a_watch_that_kept_up_is_the_run_s_video_and_saving_it_draws_nothing_again(fed, client, drawn):
+def test_a_watch_that_kept_up_is_the_run_s_video_and_saving_it_draws_nothing_again(fed, client, drawn, unhurried):
     """Review G3 of the D re-check: the file a completed watch grew was not what the cache held, so the first
     'qual.sim.render -t webm' after it - "Save to ..." - drew everything again (55.3 s on four cores). A watch that
     passed over no frame IS the run's video: stored as the answer to the same request without 'live', and read back."""
@@ -632,7 +644,7 @@ def test_a_watch_s_renderer_is_ready_before_the_run_is_started(fed, client, monk
     assert order == [] and _runs(runs) == 1
 
 
-def test_a_watch_asked_at_its_pane_s_size_and_rate_is_the_video_saved_at_them(fed, client, drawn, tmp_path):
+def test_a_watch_asked_at_its_pane_s_size_and_rate_is_the_video_saved_at_them(fed, client, drawn, tmp_path, unhurried):
     """Review H5: the Simulation tab asks a watch at its pane's size and at no more frames a second than are drawn
     there, and asks "Save to ..." of a run it watched at the same - so that a watch that is the run's video is read
     back, as before (review G3), and at another rate is another video."""

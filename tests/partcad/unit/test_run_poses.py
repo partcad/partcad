@@ -797,7 +797,9 @@ def test_a_watch_whose_drawing_is_slow_stays_within_its_bound_and_skips_frames(t
     assert result["video"]["frames"] == count and len(handed) == count
     # Frames were skipped - counted in the video's frames - and the video says it is a preview.
     assert 0 < result["video"]["skipped"] < count, result["video"]
-    # Every picture after the first was handed on within the bound of its frame landing (a scheduling quantum of
-    # headroom): a drawing three times as slow as the run cannot push the watch behind.
+    # Every picture after the first was handed on within the bound of its frame landing: a drawing slower than the
+    # bound cannot push the watch behind. A second of headroom, because a worker shares the machine with the others
+    # (CLAUDE.md) - 0.25 s was passed on an idle machine and not under the whole suite; the code before review V11
+    # lags 3.96 to 3.98 s here on an idle one, so the second still tells the two apart.
     lags = [handed[k] - landed[k] for k in range(1, count)]
-    assert max(lags) <= bound + 0.25, max(lags)
+    assert max(lags) <= bound + 1.0, max(lags)
