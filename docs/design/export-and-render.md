@@ -826,8 +826,11 @@ the cache asked for headers and nothing else, `Frames.headers_async`). Every fra
 where it is read: a point or a value that is no number, a triangle on a point it does not have, more triangles than
 `drawMaxTriangles` (by its header, before its arrays), each refused naming the frame. And every drawing PartCAD
 starts - a package's type, and the programs it starts, as much as PartCAD's own - runs under an address-space limit
-a little above `drawMaxMemory`, which PartCAD's wrapper sets in the process it starts (`wrapper_export.run`), in a
-container as here; where the platform has none, the drawing says so once. `output.formats` lists them for a plugin that says
+of what its process has mapped when the limit is set, plus `drawMaxMemory`, plus a gibibyte of headroom
+(`draw_bound.ADDRESS_HEADROOM`): 1,466,978,880 bytes with the setting at 1,000,000 and 6,326,284,288 at the default
+4 GiB where it was measured (review W4 of stage 9, which "a little above `drawMaxMemory`" had said), set by PartCAD's
+wrapper in the process it starts (`wrapper_export.run`) and inherited by every program that one starts, `encode`
+among them, in a container as here; where the platform has none, the drawing says so once. `output.formats` lists them for a plugin that says
 `feed: mesh` - and no `csv` trajectory, which `pc qual sim export` refuses saying a mesh has no bodies.
 
 **A type that takes frames** (`frames: mesh` on a `simulation: render:` or `cae: render:` declaration,

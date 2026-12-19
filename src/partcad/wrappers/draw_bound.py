@@ -15,8 +15,11 @@ of whoever asked, handed to it in its request ('draw_limits'):
     process's own resident size, read from the kernel where it says it
     ('/proc/self/statm'), checked before every array it reads and every so
     many triangles it makes - and, where the platform has one, a limit on its
-    address space a little above it, so that whatever is not checked fails as
-    a MemoryError rather than taking the machine;
+    address space: what it has mapped when the limit is set, plus this bound,
+    plus 'ADDRESS_HEADROOM', which every program it starts inherits (review W4
+    of stage 9: "a little above" it, said of a limit 1.4 GB above a bound of
+    1 MB), so that whatever is not checked fails as a MemoryError rather than
+    taking the machine;
   - how many triangles a drawing may make ('drawMaxTriangles',
     PC_DRAW_MAX_TRIANGLES): a field crafted to cross every stop of the scale
     on every edge cuts a triangle into eighteen;
@@ -103,8 +106,9 @@ def configure(said=None, address_limit=False):
     """Take the bounds 'said' in a request ('{"memory", "triangles", "bytes"}', whole numbers above nought).
 
     What is not said, or is no such number, keeps its default. With
-    'address_limit', also limit the process's address space a little above
-    the memory bound, where the platform can - Linux; macOS takes such a
+    'address_limit', also limit the process's address space - to what it has
+    mapped now, plus the memory bound, plus 'ADDRESS_HEADROOM' - where the
+    platform can - Linux; macOS takes such a
     limit and does not enforce it, and Windows has none - and where it cannot,
     say why in 'unbounded', for the answer to carry (review N12).
     """
@@ -311,19 +315,50 @@ def work_of_plan(steps, points):
     return work
 
 
-def work_of_mesh(frames, points):
+# What a drawing past 'drawMaxWork' asks for, by what it draws (review W4 of
+# stage 9: a still was told to ask for '--from', '--to' or '--fps', which it
+# does not take): a run's video or glTF fewer frames; a picture none - it
+# reads the frames it shows and no others; a result's frames fewer of them.
+MESH_WORK_ASKS = {
+    "run": "ask for a shorter stretch (--from, --to) or fewer frames (--fps)",
+    "picture": "a picture reads no fewer, so it is drawn only with that setting raised",
+    "result": "ask for fewer frames (--fps, --duration) or one step (--step)",
+}
+
+
+def mesh_work_said(look, frames, points, work, limit, setting, many=str):
+    """The sentence a drawing of mesh frames past 'drawMaxWork' says, for a 'look' of 'MESH_WORK_ASKS'.
+
+    The daemon says it too, of the frames' headers, before any is copied
+    (`partcad.run_render.mesh_bounds_said'), which a test holds to this one.
+    """
+    what = {"run": "a drawing of this run", "picture": "a picture of this run", "result": "a drawing of this result"}
+    return (
+        "%s would read %d frame%s of %d points%s - %s points, more than the %s a drawing reads - %s says how many: %s"
+        % (
+            what[look],
+            frames,
+            "" if frames == 1 else "s",
+            points,
+            "" if frames == 1 else " each",
+            many(work),
+            many(limit),
+            setting,
+            MESH_WORK_ASKS[look],
+        )
+    )
+
+
+def work_of_mesh(frames, points, look="run"):
     """Raise Over if reading 'frames' frames of a mesh feed of 'points' points each is more than a drawing does.
 
     A mesh run's frames are its geometry, read here and nowhere before: its
-    work is its frames times its points, said before the first is read.
+    work is its frames times its points, said before the first is read - and
+    what to ask for instead, by what is drawn ('look', of 'MESH_WORK_ASKS').
     """
     work = frames * points
     if work > limits["work"]:
-        raise Over(
-            "a drawing of this run would read %d frames of %d points each - %s points, more than the %s a drawing "
-            "reads - %s says how many: ask for a shorter stretch (--from, --to) or fewer frames (--fps)"
-            % (frames, points, _many(work), _many(limits["work"]), said("work"))
-        )
+        raise Over(mesh_work_said(look, frames, points, work, limits["work"], said("work"), many=_many))
     return work
 
 

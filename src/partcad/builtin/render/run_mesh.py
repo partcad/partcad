@@ -295,8 +295,12 @@ class MeshFrames:
             "colours": None if colours is None else np.ascontiguousarray(colours[:, :3]),
         }
 
-    def frames(self, indices):
-        """Each of 'indices' that is there, read, in order - the work of reading them said first ('draw_bound')."""
+    def frames(self, indices, picture=False):
+        """Each of 'indices' that is there, read, in order - the work of reading them said first ('draw_bound').
+
+        'picture': they are a picture's - a still, the sheet - which reads no
+        fewer, and is told so past the bound rather than to ask for fewer.
+        """
         _feed, bound = _wrappers()
         headers = []
         for index in indices:
@@ -304,7 +308,7 @@ class MeshFrames:
             if header is not None:
                 headers.append(header)
         points = max((header["points"] for header in headers), default=0)
-        bound.work_of_mesh(len(headers), points)
+        bound.work_of_mesh(len(headers), points, look="picture" if picture else "run")
         for header in headers:
             yield self.frame(header["index"])
 

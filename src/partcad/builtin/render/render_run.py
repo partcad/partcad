@@ -723,10 +723,10 @@ def _mesh_moments(request):
         raise OptionError("the run handed over no frame to take its states from")
     # Its first and last frames kept: a refused one has no picture.
     ends = [kept[0], kept[-1]] if len(kept) > 1 else kept
-    surveyed = run_mesh.survey(frames.frames(ends), request.get("range"))
+    surveyed = run_mesh.survey(frames.frames(ends, picture=True), request.get("range"))
     width, height = PICTURE_SIZE
     drawn = run_mesh.Drawn(request, width, height, surveyed, frames.manifest(), legend=False)
-    pictures = [drawn.picture(frame) for frame in frames.frames(ends)]
+    pictures = [drawn.picture(frame) for frame in frames.frames(ends, picture=True)]
     row = drawn.scale_row()
     if row is not None:
         request[_SCALE_ROW] = row
@@ -752,9 +752,9 @@ def _mesh_at(request, seconds):
     if frames.refused(index):
         raise OptionError(REFUSED_SAID % (index, seconds))
     width, height = _frame_size(request)
-    surveyed = run_mesh.survey(frames.frames([index]), request.get("range"))
+    surveyed = run_mesh.survey(frames.frames([index], picture=True), request.get("range"))
     drawn = run_mesh.Drawn(request, width, height, surveyed, frames.manifest())
-    (frame,) = list(frames.frames([index]))
+    (frame,) = list(frames.frames([index], picture=True))
     if frame is None:
         raise OptionError("the frame of the run at %g s is not there" % seconds)
     # What it says, and where - its legend - as a result's picture says it.

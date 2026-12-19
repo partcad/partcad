@@ -1035,7 +1035,7 @@ def mesh_frames(loaded, field=None, step=None, span=None, deformation=None, fps=
         moments = [(each, None) for each in loaded.step_numbers(field)]
     else:
         moments = [(step, None)]
-    draw_bound.work_of_mesh(len(moments), loaded.count)
+    draw_bound.work_of_mesh(len(moments), loaded.count, look="result")
 
     def frames():
         for k, (each, phase) in enumerate(moments):

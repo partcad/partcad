@@ -1503,8 +1503,9 @@ Object commands
   triangle bound is drawn inside the memory bound (twenty million triangles are made into a model in 2.3 GB and drawn
   in 2.4 GB), and one step of a result of many steps is drawn holding that step alone. A value of one of these
   settings that is no whole number above nought is said once and the default used instead; one past what a machine
-  can use is said once and capped. On Linux the drawing process also bounds its address space a little above
-  ``drawMaxMemory``, so that whatever it does not check fails there rather than taking the machine; macOS takes such a
+  can use is said once and capped. On Linux the drawing process also bounds its address space -- to what it has
+  mapped when the bound is set, plus ``drawMaxMemory``, plus a gibibyte, which every program it starts inherits --
+  so that whatever it does not check fails there rather than taking the machine; macOS takes such a
   bound and does not enforce it, and Windows has none, so there what the process holds is checked as it draws (its
   peak on macOS, its working set on Windows) and the daemon says once that its address space is not bounded. A run's record is one cache entry, at most ``cacheFilesMaxEntrySize``:
   one over it is cached without the files it kept, so that each export of one solves the run again, and one whose

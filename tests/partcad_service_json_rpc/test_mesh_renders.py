@@ -401,7 +401,17 @@ def _counting_copies(monkeypatch):
             1000,
             {"format": "webm", "size": "160x120"},
             "a drawing of this run would read 50 frames of 441 points each - 22050 points, more than the 1000 a "
-            "drawing reads - the 'drawMaxWork' setting (PC_DRAW_MAX_WORK) says how many",
+            "drawing reads - the 'drawMaxWork' setting (PC_DRAW_MAX_WORK) says how many: ask for a shorter stretch "
+            "(--from, --to) or fewer frames (--fps)",
+        ),
+        (
+            # Review W4 of stage 9: a still was told to ask for '--from', '--to'
+            # or '--fps', none of which it takes.
+            "draw_max_work",
+            100,
+            {"format": "png", "at": 0.5},
+            "a picture of this run would read PICTURED - the 'drawMaxWork' setting (PC_DRAW_MAX_WORK) says how "
+            "many: a picture reads no fewer, so it is drawn only with that setting raised",
         ),
         (
             "draw_max_memory",
@@ -430,6 +440,10 @@ def test_a_drawing_past_a_bound_is_refused_by_its_frames_headers_before_any_is_c
         answer = _render(session, **params)
     assert answer["failed"] == ["//sim:block: the simulation 'stays'"], answer
     (error,) = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    if "PICTURED" in said:
+        # The frame at 0.5 s, and frame 0, whose triangles it is drawn with.
+        said = said.replace("PICTURED", "2 frames of 441 points each - 882 points, more than the 100 a drawing reads")
+        assert "--from" not in error and "--fps" not in error, error
     assert said in error, error
     if setting == "draw_max_memory":
         assert "more than the 100.0 KB a drawing may hold - the 'drawMaxMemory' setting (PC_DRAW_MAX_MEMORY)" in error
@@ -446,6 +460,9 @@ def test_the_bounds_are_named_as_the_drawing_names_them():
     sys.path.pop(0)
     for name, (setting, variable) in run_render.BOUND_NAMES.items():
         assert draw_bound.SETTINGS[name][:2] == (setting, variable)
+    # And what is asked for past 'drawMaxWork', by what is drawn (review W4 of stage 9).
+    for look, ask in run_render.MESH_WORK_ASKS.items():
+        assert draw_bound.MESH_WORK_ASKS[look] == ask, look
 
 
 @pytest.mark.parametrize("mode", ["upload", "mount"])
@@ -568,6 +585,10 @@ def test_a_mesh_run_with_a_refused_frame_is_drawn_whole_from_the_frames_it_kept_
     assert glb["failed"] == [] and webm["failed"] == [], caplog.text
     assert _runs(runs) == 1
     assert "running it again" not in caplog.text and "does not hold them" not in caplog.text, caplog.text
+    # What drawing it says is said of the simulation, not of the scene it is
+    # drawn in (review W4 of stage 9).
+    assert "//sim:block: the simulation '%s': drawing a video of" % scenario in caplog.text, caplog.text
+    assert not any("//builtin/scene" in r.getMessage() for r in caplog.records), caplog.text
     # The frames kept, each a target at its own time: 50 frames, one refused, the first the mesh itself.
     data = _file(glb, tmp_path, "run.glb").read_bytes()
     (length,) = struct.unpack("<I", data[12:16])

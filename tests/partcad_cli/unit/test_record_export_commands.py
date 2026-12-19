@@ -900,7 +900,9 @@ def test_sim_render_sends_the_range_a_run_s_colours_span(monkeypatch, tmp_path):
     [
         ("allowable", "'allowable' is of an analysis's result, and a run's values were judged against no limit"),
         ("5:1", "its low end first and below its high one - '1:5', perhaps"),
-        ("wide", "'<low>:<high>'"),
+        ("wide", "is '<low>:<high>', two numbers in the unit of what the run's plugin hands over, not 'wide'"),
+        # One number: told what a run's range is, and not offered an analysis's (review W4 of stage 9).
+        ("5", "is '<low>:<high>', two numbers in the unit of what the run's plugin hands over, not '5'"),
     ],
 )
 def test_sim_render_refuses_a_range_that_is_none_of_a_run_s_before_the_daemon(monkeypatch, span, said):
@@ -908,6 +910,7 @@ def test_sim_render_refuses_a_range_that_is_none_of_a_run_s_before_the_daemon(mo
     result = _invoke("qual", "sim", "render", "-t", "png", "--range", span, ":b")
     assert result.exit_code == 2, result.output
     assert said in _said(result)
+    assert "'allowable' or" not in _said(result) and "'auto'" not in _said(result), _said(result)
     assert calls == []
 
 

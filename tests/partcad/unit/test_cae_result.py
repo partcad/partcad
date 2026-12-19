@@ -723,6 +723,32 @@ def test_the_work_of_a_video_is_its_frames_pixels_and_every_surface_coloured_afr
         draw_bound.configure()
 
 
+def test_the_work_of_mesh_frames_says_what_to_ask_for_by_what_is_drawn():
+    """Review W4 of stage 9: a still past 'drawMaxWork' was told to ask for a shorter stretch or fewer frames, none of
+    which a picture takes, and a result's frames were 'this run'. Each look is told what it can ask for."""
+    import draw_bound
+
+    draw_bound.configure({"work": 100})
+    try:
+        said = {}
+        for look in ("run", "picture", "result"):
+            with pytest.raises(draw_bound.Over) as e:
+                draw_bound.work_of_mesh(1 if look == "picture" else 3, 441, look=look)
+            said[look] = str(e.value)
+        assert draw_bound.work_of_mesh(1, 100, look="picture") == 100
+    finally:
+        draw_bound.configure()
+    setting = "the 'drawMaxWork' setting (PC_DRAW_MAX_WORK) says how many"
+    assert said == {
+        "run": "a drawing of this run would read 3 frames of 441 points each - 1323 points, more than the 100 a "
+        "drawing reads - %s: ask for a shorter stretch (--from, --to) or fewer frames (--fps)" % setting,
+        "picture": "a picture of this run would read 1 frame of 441 points - 441 points, more than the 100 a drawing "
+        "reads - %s: a picture reads no fewer, so it is drawn only with that setting raised" % setting,
+        "result": "a drawing of this result would read 3 frames of 441 points each - 1323 points, more than the 100 a "
+        "drawing reads - %s: ask for fewer frames (--fps, --duration) or one step (--step)" % setting,
+    }, said
+
+
 def test_planning_a_video_of_many_steps_is_refused_before_a_step_is_read(monkeypatch):
     """Review N4: ten thousand steps are each read for one scale over all of them - bounded the same way, and the
     sentence names '--step'."""

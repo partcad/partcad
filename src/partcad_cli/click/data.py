@@ -63,11 +63,16 @@ def parse_range(_ctx, _param, value):
     text = value.strip().lower()
     if text in ("auto", "allowable"):
         return text
-    parts = text.split(":")
+    return _two_numbers(value, "is 'auto', 'allowable' or '<low>:<high>', not %r")
+
+
+def _two_numbers(value, refused):
+    """'<low>:<high>' with low below high, as the daemon is sent it; 'refused' (with the value) where it is no such pair."""
+    parts = value.strip().lower().split(":")
     try:
         low, high = (float(part) for part in parts)
     except ValueError:
-        raise click.BadParameter("is 'auto', 'allowable' or '<low>:<high>', not %r" % value) from None
+        raise click.BadParameter(refused % value) from None
     if not (math.isfinite(low) and math.isfinite(high)):
         raise click.BadParameter("is two finite numbers, '<low>:<high>': %r has an end that is no number" % value)
     if not low < high:
@@ -112,9 +117,11 @@ def parse_run_range(ctx, param, value):
             "of a simulation's run is '<low>:<high>': 'allowable' is of an analysis's result, and a run's values "
             "were judged against no limit"
         )
-    if value is not None and value.strip().lower() == "auto":
+    if value is None or value.strip().lower() == "auto":
         return None
-    return parse_range(ctx, param, value)
+    # Two numbers and nothing else: what a run's range is (review W4 of stage
+    # 9: '--range=5' was told "is 'auto', 'allowable' or '<low>:<high>'").
+    return _two_numbers(value, "is '<low>:<high>', two numbers in the unit of what the run's plugin hands over, not %r")
 
 
 # '--range' of 'pc qual sim render': two numbers, for a run whose plugin hands

@@ -489,6 +489,7 @@ async def render_async(
     cache=True,
     unkeyed=(),
     who=None,
+    subject=None,
 ) -> dict:
     """Write one render of a record to 'path': 'impl' run on 'inputs' (by request key) with 'request'; its result.
 
@@ -506,7 +507,9 @@ async def render_async(
     simulation or the analysis drawn, as its other lines are - or else of
     'shape' (review V3 of stage 9: a simulation's were said of the scene it is
     drawn in, '//builtin/scene:subject;subject=...'); and said again for a
-    render read back from the cache, which is the same render.
+    render read back from the cache, which is the same render. 'subject' is
+    the '(package, item)' a video's drawing is an action of and opens its
+    window for - the object simulated - or else 'shape' (review W4 of stage 9).
     """
     from . import cache_artifacts
 
@@ -545,7 +548,7 @@ async def render_async(
             full["progress"] = os.path.join(
                 os.path.dirname(os.path.abspath(path)), "." + os.path.basename(path) + PROGRESS_SUFFIX
             )
-            result = await _drawn_watched(shape, ctx, impl, script, full, path)
+            result = await _drawn_watched(shape, ctx, impl, script, full, path, who, subject)
         else:
             result = await shape._run_implementation_async(  # pylint: disable=protected-access
                 ctx, impl, script, full, path
@@ -645,7 +648,7 @@ def _named_after(found: dict, path: str) -> dict:
     return found
 
 
-async def _drawn_watched(shape, ctx, impl, script, full, path):
+async def _drawn_watched(shape, ctx, impl, script, full, path, who=None, subject=None):
     """Run a video's renderer, reading how far it has got as it draws: its start said, its window opened, its progress.
 
     The renderer writes '{"done", "of", "triangles", "work"}' beside its file
@@ -655,11 +658,17 @@ async def _drawn_watched(shape, ctx, impl, script, full, path):
     five minutes; every answer after moves the action's progress. A sandbox
     that shares no files with this machine says nothing until it is done, and
     the video is drawn all the same.
+
+    Its lines are said of 'who', and its action and window are of 'subject'
+    ('(package, item)'): a simulation's, not the scene it is drawn in, which
+    said '//builtin/scene:subject;subject=...: drawing a video' (review W4 of
+    stage 9). Else of 'shape'.
     """
     import asyncio
 
     progress = full["progress"]
-    where = "%s:%s" % (shape.project_name, shape.name)
+    package, item = subject or (shape.project_name, shape.name)
+    where = who or "%s:%s" % (package, item)
     state = {"window": None}
 
     def read():
@@ -692,16 +701,14 @@ async def _drawn_watched(shape, ctx, impl, script, full, path):
                     "%s: drawing a video of %d frames of %s triangles" % (where, of, triangles if triangles else "its")
                 )
                 seconds = max(60.0, 2.0 * float(work or 0) / WORK_PER_SECOND)
-                state["window"] = pc_logging.Timeout(
-                    seconds, shape.project_name, shape.name, reason="drawing a video of %d frames" % of
-                )
+                state["window"] = pc_logging.Timeout(seconds, package, item, reason="drawing a video of %d frames" % of)
                 state["window"].__enter__()
             if isinstance(done, int) and isinstance(of, int) and of > 0:
                 # And the count, which the editor's "Save to ..." says: so many
                 # of so many frames drawn (review of H6).
                 pc_logging.progress(min(1.0, done / of), done=min(done, of), of=of)
 
-    with pc_logging.Action("Video", shape.project_name, shape.name):
+    with pc_logging.Action("Video", package, item):
         watcher = asyncio.ensure_future(watch())
         try:
             return await shape._run_implementation_async(  # pylint: disable=protected-access

@@ -152,3 +152,42 @@ def test_a_video_drawn_as_its_run_goes_says_so_once_and_how_many_of_the_frames_l
     assert progress[0] == 0.0 and 0.25 in progress and progress[-1] == 1.0, progress
     # No window of its own: the run's is the one it is inside.
     assert [e for e in announced if e["kind"] in timeouts.KINDS] == []
+
+
+def test_a_simulation_s_video_is_said_of_the_simulation_and_its_action_and_window_are_of_the_object_simulated(
+    tmp_path, announced, caplog
+):
+    """Review W4 of stage 9: '-t webm' of a mesh run logged '//builtin/scene:subject;subject=//:cube,...: drawing a
+    video of 40 frames of its triangles' - said of the scene the run is drawn in, which nobody asked for. What the
+    drawing says is said of the simulation ('who'), and its action and its window are of the object simulated
+    ('subject'), as everything else said of the run is."""
+
+    class Scene(_Renderer):
+        project_name = "//builtin/scene"
+        name = "subject;subject=//pub/beam:beam,viewpoint=default"
+
+    full = {"progress": str(tmp_path / ".x.webm.progress")}
+    with caplog.at_level(logging.INFO, logger="partcad"):
+        _drawn_as_a_simulation(Scene(), full, tmp_path)
+    said = [e["message"] for e in announced if e["kind"] == "log"]
+    assert said.count("//pub/beam:beam: the simulation 'falls': drawing a video of 5 frames of 70 triangles") == 1, said
+    assert not any("//builtin/scene" in each for each in said), said
+    windows = [timeouts.subject(e) for e in announced if e["kind"] in timeouts.KINDS]
+    assert windows == ["//pub/beam:beam", "//pub/beam:beam"], windows
+    starts = [(e["op"], e["item"]) for e in announced if e["kind"] == "action_start"]
+    assert ("Video", "beam") in starts and not any("scene" in str(item) for _op, item in starts), starts
+
+
+def _drawn_as_a_simulation(shape, full, tmp_path):
+    asyncio.run(
+        record_render._drawn_watched(
+            shape,
+            None,
+            None,
+            None,
+            full,
+            str(tmp_path / "x.webm"),
+            who="//pub/beam:beam: the simulation 'falls'",
+            subject=("//pub/beam", "beam"),
+        )
+    )

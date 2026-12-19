@@ -61,6 +61,15 @@ def process(path, request):
         if request.get("stray") and k == 1 and producer.active:
             with open(os.path.join(producer.spool, "stray.bin"), "w") as f:
                 f.write("not a frame")
+        if request.get("junk") and k == 1 and producer.active:
+            # Frames that are none, under the numbers it hands over next: the
+            # frames after them are those whose time has come by then.
+            for index in range(producer.count, producer.count + int(request["junk"])):
+                partial = os.path.join(producer.spool, ".junk.partial")
+                with open(partial, "w") as f:
+                    f.write('{"index": %d, "time": "soon"}' % index)
+                os.replace(partial, os.path.join(producer.spool, feed.frame_name(index)))
+            producer.count += int(request["junk"])
         if request.get("fail_after") is not None and k == int(request["fail_after"]):
             raise RuntimeError("the stub simulator diverged at frame %d" % k)
         if request.get("gate") and k == int(request.get("gate_after", 4)):
@@ -187,6 +196,25 @@ def test_what_is_no_frame_in_the_spool_is_removed_unread_and_said(ctx, caplog):
     assert result.error is None
     assert any("'stray.bin' is no frame of the feed" in r.getMessage() for r in caplog.records)
     assert result.result["feed"]["frames"] == 11
+
+
+def test_a_run_whose_frames_are_refused_by_the_thousand_says_how_many_when_it_ends(ctx, caplog):
+    """Review W4 of stage 9: a run handing over 100,000 frames that were none said the one sentence of them as they
+    were refused (review V6) and nothing when it ended. It ends saying how many, and which, once."""
+    import logging
+
+    with caplog.at_level(logging.WARNING):
+        result = _run(ctx, params={"junk": 1000, "steps": 1010})
+    assert result.error is None
+    said = [r.getMessage() for r in caplog.records if "it handed over were refused" in r.getMessage()]
+    assert len(said) == 1, said
+    assert "1000 frames it handed over were refused, as said above (frames 2 to 1001): they are left out" in said[0]
+    # Frames 0 and 1, and 1002 to 1010.
+    assert "drawn from the 11 frames it kept" in said[0], said
+    assert result.result["feed"]["refused"] == [[2, 1001]]
+    # And as they were refused: one sentence, not a thousand.
+    refusals = [r.getMessage() for r in caplog.records if "is not one" in r.getMessage()]
+    assert len(refusals) == 1 and refusals[0].endswith(" - and 999 more like it"), refusals
 
 
 def test_a_run_read_back_from_the_cache_says_its_feed_and_runs_nothing(ctx):

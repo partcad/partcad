@@ -589,6 +589,9 @@ async def render_async(
     # Whom what the drawing's type says is of: the simulation, not the scene it
     # is drawn in (review V3 of stage 9).
     who = "%s:%s: the simulation '%s'" % (shape.project_name, shape.name, declaration.name)
+    # And what its drawing is an action of, and opens a window for: the object
+    # simulated (review W4 of stage 9).
+    subject = (shape.project_name, shape.name)
     # A mesh run is drawn once it is over (its frames are files in the cache,
     # which a drawing reads; nothing of them is handed on as it lands), a poses
     # run as it goes too.
@@ -619,7 +622,16 @@ async def render_async(
                 fuser.sink = sender.put
             holder["task"] = asyncio.ensure_future(
                 record_render.render_async(
-                    ctx, scene, impl, {"poses": spool.path}, asked, path, wrapped=wrapped, cache=False, who=who
+                    ctx,
+                    scene,
+                    impl,
+                    {"poses": spool.path},
+                    asked,
+                    path,
+                    wrapped=wrapped,
+                    cache=False,
+                    who=who,
+                    subject=subject,
                 )
             )
             if remote is not None:
@@ -674,7 +686,7 @@ async def render_async(
             return result, None
         # No frame landed: the run was read back from the cache, frames and all.
         from_cache = not fuser.count
-        drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run, who)
+        drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run, who, subject)
         if from_cache and drawn is not _MISSED:
             say_cut("%s:%s: the simulation '%s'" % (shape.project_name, shape.name, declaration.name), result)
             # What was said of its feed as it ended, said again for the same
@@ -697,7 +709,9 @@ async def render_async(
                 return result, drawn
             if result.error is not None and not fuser.count:
                 return result, None
-            drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run, who)
+            drawn = await _draw_afterwards(
+                ctx, scene, wrapped, impl, request, path, result, fuser, after_run, who, subject
+            )
             if drawn is _MISSED:
                 # Run again, and still nothing to draw from: said, rather than
                 # answered with no drawing for the caller to trip over.
@@ -762,7 +776,9 @@ async def _closing(task, closing: float) -> None:
 _MISSED = object()
 
 
-async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run=None, who=None):
+async def _draw_afterwards(
+    ctx, scene, wrapped, impl, request, path, result, fuser, after_run=None, who=None, subject=None
+):
     """Draw a run that is over with 'impl' into 'path', its frames read back from the cache where none landed: its result.
 
     '_MISSED' where a frame it needs is one the cache no longer holds - a miss,
@@ -833,7 +849,12 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
             headers.update(found)
         from . import cae as pc_cae
 
-        over = mesh_bounds_said(pc_cae.draw_limits(ctx), headers, holds_all=takes is not None or _holds_all(impl))
+        over = mesh_bounds_said(
+            pc_cae.draw_limits(ctx),
+            headers,
+            holds_all=takes is not None or _holds_all(impl),
+            picture=takes is None and not _reads_a_stretch(impl),
+        )
         if over is not None:
             raise record_render.RenderError(over)
         if missing:
@@ -879,8 +900,16 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         # The run's key stands for its frames: they are read back from it.
         unkeyed=("poses", "mesh_frames"),
         who=who,
+        subject=subject,
     )
 
+
+# What a drawing past 'drawMaxWork' asks for, as the drawing's own
+# ('wrappers/draw_bound.MESH_WORK_ASKS', which a test holds this to).
+MESH_WORK_ASKS = {
+    "run": "ask for a shorter stretch (--from, --to) or fewer frames (--fps)",
+    "picture": "a picture reads no fewer, so it is drawn only with that setting raised",
+}
 
 # How a drawing's bounds are named, as the drawing's own ('wrappers/draw_bound.SETTINGS', which a test holds this to).
 BOUND_NAMES = {
@@ -899,7 +928,12 @@ def _holds_all(impl) -> bool:
     return str(impl.format_name).lower() == "glb"
 
 
-def mesh_bounds_said(limits: dict, headers: dict, holds_all: bool = False):
+def _reads_a_stretch(impl) -> bool:
+    """Whether a look at a run reads a stretch of its frames - a video, a 3D one, a trajectory - rather than a picture's."""
+    return str(impl.parameters.get("output_format") or "").lower() in ("video", "glb", "trajectory")
+
+
+def mesh_bounds_said(limits: dict, headers: dict, holds_all: bool = False, picture: bool = False):
     """Why drawing the mesh frames 'headers' ('{index: header}') is past a bound whoever asked set; None where it is not.
 
     Worked out of their headers alone - nothing of a frame past its header is
@@ -935,10 +969,23 @@ def mesh_bounds_said(limits: dict, headers: dict, holds_all: bool = False):
         points = max(points, int(header.get("points") or 0))
     work = len(ordered) * points
     if work > limits["work"]:
+        # What to ask for instead, by what is drawn - a picture reads no
+        # fewer (review W4 of stage 9) - as the drawing says it
+        # ('wrappers/draw_bound.mesh_work_said', which a test holds this to).
+        look = "picture" if picture else "run"
         return (
-            "a drawing of this run would read %d frames of %d points each - %d points, more than the %d a drawing "
-            "reads - %s says how many: ask for a shorter stretch (--from, --to) or fewer frames (--fps)"
-            % (len(ordered), points, work, limits["work"], _bound("work"))
+            "%s would read %d frame%s of %d points%s - %d points, more than the %d a drawing reads - %s says how many: %s"
+            % (
+                "a picture of this run" if picture else "a drawing of this run",
+                len(ordered),
+                "" if len(ordered) == 1 else "s",
+                points,
+                "" if len(ordered) == 1 else " each",
+                work,
+                limits["work"],
+                _bound("work"),
+                MESH_WORK_ASKS[look],
+            )
         )
     from . import records
 

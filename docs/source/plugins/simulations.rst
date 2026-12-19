@@ -340,10 +340,16 @@ process that draws them: PartCAD's own drawing checks each frame again as it
 reads it, and refuses a point or a value that is no number, a triangle on a
 point the frame does not have, and a frame with no extent -- every point at one
 place, nothing of it to draw -- naming the frame. Every drawing PartCAD starts --
-its own and a type a package supplies, and every program that one starts, which
-inherits it -- runs under a limit on its address space a little above
-``drawMaxMemory``, set by PartCAD's wrapper in the process it starts, in a
-container as on this machine. Where the platform has no such limit (macOS takes
+its own and a type a package supplies -- runs under a limit on its address
+space, set by PartCAD's wrapper in the process it starts, in a container as on
+this machine: what that process has mapped when the limit is set (the
+interpreter, NumPy, and the stacks and arenas its threads reserved, which grow
+with the number of cores), plus ``drawMaxMemory``, plus a gibibyte of headroom.
+It is a limit on address space, not on memory held, and it is well above
+``drawMaxMemory``: with the setting at 1,000,000 bytes it was 1,466,978,880 bytes
+where it was measured, and at the default 4 GiB, 6,326,284,288. A program the
+drawing starts -- the encoder of a video, ``encode`` -- inherits that same limit
+rather than one of its own. Where the platform has no such limit (macOS takes
 one and does not enforce it; Windows has none) the drawing says so once, and a
 type a package supplies is then held to the headers' bounds and to nothing else.
 
