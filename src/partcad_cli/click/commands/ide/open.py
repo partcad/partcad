@@ -31,10 +31,10 @@ src/partcad_cli/AGENTS.md). Then one of two things happens, here:
   The daemon writes it in the first format on the application's list PartCAD
   writes such an object into -- `render.inline`, the bytes of the file rather
   than a path, so this works with a daemon on another machine -- and it is
-  kept under the workspace's own state directory. An edit to it is kept
-  beside it under a name of its own -- the next open writes a fresh copy
-  where it was -- and its path is printed: there is nothing of the object's
-  own to write it back into. A scene for MuJoCo is written by the package that declares MuJoCo
+  kept in a directory of its own under the workspace's state directory. A
+  change to any file in it moves the whole directory aside under a name of
+  its own -- the next open writes a fresh copy where it was -- and the path
+  is printed: there is nothing of the object's own to write it back into. A scene for MuJoCo is written by the package that declares MuJoCo
   (`<package>:mjcf`), which is what a file on its own could not reach.
 
 The window opens here, from this process, on this machine's display, as it

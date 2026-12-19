@@ -1870,8 +1870,8 @@ an MJCF model, for MuJoCo -- opens that file, and an edit to it is an edit to th
 scene, as an edit to a STEP part's file is to the part. Any other scene the
 package that declares the engine writes in the engine's format --
 ``<package>:mjcf`` for MuJoCo, with the meshes it refers to beside it -- and
-that copy is what opens; an edit to it is kept beside it, under a name of its
-own. A file is handed over only when it already is in
+that copy is what opens; an edit to it, to the model or to one of its meshes,
+is kept with the rest of the copy, moved aside under a name of its own. A file is handed over only when it already is in
 the engine's format. MuJoCo reads MJCF and nothing else, and
 ``pc adhoc ide open`` converts no file into it: MJCF is written by the MuJoCo
 plugin's exporter, and a file on its own has no package around it to reach that

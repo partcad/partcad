@@ -5349,7 +5349,9 @@ def test_render_inline_returns_every_file_when_it_wrote_several():
 
     result = operations.render_inline(session, {"package": "//", "object": "stack", "kind": "scene", "format": "mjcf"})
 
-    # The one file it always answered with, for a client that reads one...
+    # The object it is about, and not one of the files it wrote...
+    assert result["object"] == "//:stack"
+    # ...the one file it always answered with, for a client that reads one...
     assert (result["filename"], result["content"]) == ("stack.xml", b"<mujoco/>")
     # ...and all of them, by where they are relative to each other.
     assert result["files"] == [

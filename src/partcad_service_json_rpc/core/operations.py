@@ -8048,10 +8048,11 @@ def render_inline(session, params):
         files = None
         if len(written) > 1:
             files = []
-            for path in sorted(written):
-                with open(path, "rb") as f:
-                    data = content if path == filepath else f.read()
-                files.append({"name": os.path.relpath(path, directory).replace(os.sep, "/"), "content": data})
+            # Not 'path', which is the object this answers about.
+            for output_path in sorted(written):
+                with open(output_path, "rb") as f:
+                    data = content if output_path == filepath else f.read()
+                files.append({"name": os.path.relpath(output_path, directory).replace(os.sep, "/"), "content": data})
     finally:
         shutil.rmtree(directory, ignore_errors=True)
 

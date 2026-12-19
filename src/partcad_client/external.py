@@ -813,9 +813,10 @@ def open_file(
     image that can take minutes (see `_fetch_image`).
 
     ``copy_of`` names the object ``path`` is a copy of, made for this open
-    (`object_copy_path`): an edit to it has nowhere to go back to, so it is
-    kept, beside the copy under a name of its own (`_keep_edited`), and said
-    to be (``edited``), never reported as written back into the object.
+    (`write_object_copy`): a change to any file of it -- the copy's directory
+    is what is compared -- has nowhere to go back to, so the directory is kept,
+    moved aside under a name of its own (`_keep_edited`), and the file is said
+    to be there (``edited``), never reported as written back into the object.
 
     ``workspace`` is the workspace the file belongs to, when the caller knows
     and the file cannot say: a copy made for this open is under the
@@ -860,8 +861,13 @@ def open_file(
             opened, target_type = _transcode(spec, resolved, root, object_type, transcode, say)
 
     # The whole directory where the application opens a project rather than a
-    # file: KiCad saves the board beside the project it was handed.
-    watched = os.path.dirname(opened) if spec.companions else None
+    # file: KiCad saves the board beside the project it was handed. And the
+    # whole directory of a copy of an object, which is every file the copy is
+    # made of -- a model and its meshes, any of which can be what was edited.
+    copy_dir = None
+    if copy_of is not None and _is_within(opened, object_copy_dir(root, copy_of)):
+        copy_dir = object_copy_dir(root, copy_of)
+    watched = copy_dir or (os.path.dirname(opened) if spec.companions else None)
 
     def state() -> Optional[str]:
         return _tree_digest(watched) if watched else _digest(opened)
@@ -924,7 +930,7 @@ def open_file(
         # object's own to bring the edit back into. Kept under a name of its
         # own, since the next open of the object writes a fresh copy where this
         # one is -- which would be over the edit.
-        result.edited = watched or _keep_edited(opened, say)
+        result.edited = _keep_edited(copy_dir, opened, say) if copy_dir else (watched or opened)
         return result
     if target_type is None:
         # Opened as it is: the edit is already where the object lives.
@@ -1097,27 +1103,28 @@ def own_file(path: str, root: str) -> bool:
     return os.path.isfile(path) and _is_within(path, root) and not _is_within(path, resolved_state_dir())
 
 
-def _keep_edited(path: str, say: Callable[[str], None]) -> str:
-    """Move an edited copy of an object to a name of its own beside it, and return that name.
+def _keep_edited(copy_dir: str, opened: str, say: Callable[[str], None]) -> str:
+    """Move the directory of an edited copy of an object aside, and return where the file opened is now.
 
-    ``<copy>-edited-<UTC time>.<extension>``: the copy's name says which object
-    it is of, the time which open it was edited in, and nothing that a later
-    open writes is ever called that. Left where it is, and said, should it not
-    move: an edit is never lost to tidiness.
+    The whole directory, as ``<directory>-edited-<UTC time>``: the edit may be
+    to any file of the copy -- a mesh rather than the model that names it --
+    and a model kept apart from its meshes would no longer find them. The name
+    says which object it is a copy of and which open it was edited in, and
+    nothing a later open writes is ever called that. Left where it is, and said,
+    should it not move: an edit is never lost to tidiness.
     """
-    stem, extension = os.path.splitext(path)
     stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
-    kept = "%s-edited-%s%s" % (stem, stamp, extension)
+    kept = "%s-edited-%s" % (copy_dir, stamp)
     count = 1
     while os.path.exists(kept):
         count += 1
-        kept = "%s-edited-%s-%d%s" % (stem, stamp, count, extension)
+        kept = "%s-edited-%s-%d" % (copy_dir, stamp, count)
     try:
-        os.replace(path, kept)
+        os.replace(copy_dir, kept)
     except OSError as e:
-        say("Your changes stay in %s, which the next open of this object writes over: %s" % (path, e))
-        return path
-    return kept
+        say("Your changes stay in %s, which the next open of this object writes over: %s" % (copy_dir, e))
+        return opened
+    return os.path.join(kept, os.path.relpath(opened, copy_dir))
 
 
 def _object_stem(object_name: str) -> str:
@@ -1166,8 +1173,9 @@ def write_object_copy(root: str, object_name: str, produced: dict, extension: st
     model and the meshes it names -- each at the name it was written under, so
     that the file opened finds the rest where it says they are; the one opened
     is the one in the format asked for, by its extension, or else the one
-    `render.inline` names. Nothing is removed first: what an earlier open kept
-    beside it (`_keep_edited`) stays.
+    `render.inline` names -- and when several are in it and neither says, the
+    ambiguity is refused rather than guessed at. An edited copy of an earlier
+    open was moved aside (`_keep_edited`), so nothing here writes over it.
     """
     from partcad_utils import framing
 
@@ -1194,9 +1202,28 @@ def write_object_copy(root: str, object_name: str, produced: dict, extension: st
     if not written:
         raise ExternalToolError("None of the files written for %s could be kept here." % object_name)
     wanted = "." + extension.lstrip(".").lower()
-    matching = [path for name, path in written if _extension_of(name) == wanted]
+    matching = [(name, path) for name, path in written if _extension_of(name) == wanted]
     if len(matching) == 1:
-        return matching[0]
+        return matching[0][1]
+    if matching:
+        # Several files in the format asked for -- a model and one it
+        # includes. Only one of them is opened, and never a file of another
+        # format: the one `render.inline` names, or the one at the top named
+        # after the object, or none.
+        for name, path in matching:
+            if posixpath.basename(name) == produced.get("filename"):
+                return path
+        stem = _object_stem(object_name)
+        top = [path for name, path in matching if "/" not in name and posixpath.splitext(name)[0] == stem]
+        if len(top) == 1:
+            return top[0]
+        raise ExternalToolError(
+            "The copy of %s is %d %s files (%s), and PartCAD cannot tell which of them to open. Export it with "
+            "'pc export -O <directory>' and open the one that is the model with 'pc adhoc ide open'."
+            % (object_name, len(matching), extension.upper(), ", ".join(name for name, _ in matching))
+        )
+    # None in the format asked for, by its extension: the file type writes
+    # another, and the one `render.inline` names is the one it meant.
     named = [path for name, path in written if posixpath.basename(name) == produced.get("filename")]
     return named[0] if named else written[0][1]
 
