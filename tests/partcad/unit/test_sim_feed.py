@@ -464,13 +464,17 @@ def test_a_sandbox_sent_files_hands_the_frames_over_while_the_plugin_still_runs(
 
 
 def test_a_plugin_says_its_feed_once_and_it_is_no_parameter_of_it():
-    """'feed: poses' (docs/design/export-and-render.md, 8): one kind, of the kinds there are, held out of the request."""
+    """'feed: poses' or 'feed: mesh' (docs/design/export-and-render.md, 8): one of the kinds there are, held out of the request.
+
+    A raster feed is the record's third kind, and not built: no kind of feed.
+    """
     import types
 
     from partcad import output
 
     assert simulation.feed_of(types.SimpleNamespace(config={"feed": "poses"})) == "poses"
-    for said in ("mesh", ["poses"], None, 3):
+    assert simulation.feed_of(types.SimpleNamespace(config={"feed": "mesh"})) == "mesh"
+    for said in ("raster", ["poses"], None, 3):
         assert simulation.feed_of(types.SimpleNamespace(config={"feed": said})) is None
     assert output.FEED_KEY in output.SIMULATION_KEYS
 
@@ -481,9 +485,10 @@ def test_the_schema_takes_the_feed_there_is_and_refuses_another():
     from partcad.lint.all import get_partcad_schema
 
     validator = jsonschema.Draft7Validator(get_partcad_schema())
-    good = {"simulation": {"mujoco": {"path": "s.py", "feed": "poses"}}}
-    bad = {"simulation": {"mujoco": {"path": "s.py", "feed": "mesh"}}}
-    assert not list(validator.iter_errors(good))
+    for kind in ("poses", "mesh"):
+        good = {"simulation": {"mujoco": {"path": "s.py", "feed": kind}}}
+        assert not list(validator.iter_errors(good)), kind
+    bad = {"simulation": {"mujoco": {"path": "s.py", "feed": "raster"}}}
     assert list(validator.iter_errors(bad))
 
 

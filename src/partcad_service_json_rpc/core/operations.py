@@ -2848,7 +2848,17 @@ def qual_sim_export(session, params):
                     raise JsonRpcError(
                         USAGE_ERROR,
                         "'%s' is written by PartCAD from the poses a plugin hands over ('feed: poses'), and '%s' "
-                        "hands over none; nor does it keep one: %s" % (fmt, who, refusal),
+                        "hands over %s; nor does it keep one: %s"
+                        % (
+                            fmt,
+                            who,
+                            (
+                                "a mesh ('feed: mesh'), which has no bodies to write"
+                                if pc_simulation.feed_of(impl) == "mesh"
+                                else "none"
+                            ),
+                            refusal,
+                        ),
                     )
                 written[declaration.name] = export_impl
 
@@ -8619,9 +8629,9 @@ def qual_sim_render(session, params):
                 return _as_either(drawn, lambda: qual_sim_export(session, _either_export(params)))
             raise
         where = "%s: the simulation '%s'" % (_qualified(package, object_name), declaration.name)
-        # A plugin that writes its poses has its run drawn by PartCAD, from any
-        # viewpoint (specifications 5 and 15).
-        feeding = pc_simulation.feed_of(impl_plugin) == "poses"
+        # A plugin that writes its poses, or a mesh, has its run drawn by
+        # PartCAD, from any viewpoint (specifications 5 and 15).
+        feeding = pc_simulation.feed_of(impl_plugin) is not None
         # A recording is from the viewpoint the run was asked for, and pictures
         # of it are picked, not drawn (specification 13): the viewpoint names
         # the run, and a section or a look is no picture of any. Refused before
@@ -11566,13 +11576,19 @@ def _simulation_formats(ctx, pc, params, listed, not_loaded):
                 reads=[],
                 kept=True,
             )
-        poses = pc_simulation.feed_of(impl) == "poses"
+        fed = pc_simulation.feed_of(impl)
+        poses = fed is not None
 
-        def writable(name, record_impl, poses=poses):
+        def writable(name, record_impl, fed=fed):
             # A trajectory and a 3D video are made of the poses a plugin hands
             # over; a recording is pictures from one viewpoint ('qual.sim.export'
-            # and 'qual.sim.render' refuse both without a 'feed: poses').
-            return poses or str(record_impl.parameters.get("output_format") or "") not in ("trajectory", "glb")
+            # and 'qual.sim.render' refuse both without a 'feed: poses'). A mesh
+            # feed is drawn as poses are, and has a 3D video - its glTF's morph
+            # targets - but no bodies to write a trajectory of.
+            made_of = str(record_impl.parameters.get("output_format") or "")
+            if fed == "mesh":
+                return made_of != "trajectory"
+            return fed == "poses" or made_of not in ("trajectory", "glb")
 
         def narrow(reads, poses=poses):
             # A recording is from one viewpoint, fixed when the run was asked

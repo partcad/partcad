@@ -13,7 +13,10 @@ in the scene it wrote, where that body is - a position and an orientation. PartC
 wrote the scene, so it holds the geometry already; with where each body is, it
 draws the run from any viewpoint, at any size, over any stretch of time,
 afterwards and without running the simulator again
-(docs/design/export-and-render.md, 4.2 and 4.3).
+(docs/design/export-and-render.md, 4.2 and 4.3). A **mesh** feed is for what
+deforms - a soft body, a transient result, a free surface: a time and the
+points, with a value or a colour each where the producer has one, and the
+triangles between them said once or with every frame that changes them.
 
 A feed is **live**: the producer writes each frame as it has it, into a *spool*
 - a directory the request names, inside PartCAD's cache directory - each one
@@ -33,7 +36,10 @@ What a spool holds, and only that:
     (`kind`, `rate`, `unit`), the bodies it names, and what the producer added
     to the scene PartCAD wrote (`added`: a ground plane, a light, a height
     field), so that what is drawn is what the engine saw;
-  * `frame-<8 digits>.json` - one frame each, numbered from nought;
+  * `frame-<8 digits>.json` - one frame each, numbered from nought; of a
+    **mesh** feed, `frame-<8 digits>.mesh` - a header and the arrays
+    (`MESH_FRAME_FORMAT`): a time, the points, optionally a value or a colour
+    each, and the triangles where they are said;
   * nothing else: a name of any other form is a file being written (one that
     begins with a dot) or a stray, and a stray is removed unread.
 
@@ -55,10 +61,12 @@ import re
 # or the manifest holds.
 VERSION = 1
 
-# The kinds of feed there are. A mesh feed (points that move) and a raster one
-# (pictures) are the record's next two kinds; poses is the one built.
+# The kinds of feed there are: poses (where each body PartCAD named is) and
+# mesh (points that move, and the triangles between them - for what deforms).
+# A raster one (pictures) is the record's third kind, not built.
 POSES = "poses"
-KINDS = (POSES,)
+MESH = "mesh"
+KINDS = (POSES, MESH)
 
 # Where a request asks for a feed: '{"spool": <directory>, "kind": "poses",
 # "rate": <frames a simulated second>}'. A producer handed none feeds nothing.
@@ -108,6 +116,39 @@ UNIT = "mm"
 # drawn is what the engine saw: a ground plane, a light, a height field, a sky.
 ADDED_KINDS = ("plane", "light", "heightfield", "sky")
 
+# A **mesh** frame: one file, 'frame-<8 digits>.mesh', written atomically as a
+# poses frame is - a header that says what it holds, then the arrays:
+#
+#   MESH_MAGIC (8 bytes) | the header's length, 4 bytes little-endian |
+#   the header, JSON padded with spaces to a multiple of 4 bytes |
+#   the points, little-endian float32 x, y, z each, in millimetres |
+#   the values, one little-endian float32 a point, where the header says 'values' |
+#   the colours, one RGBA byte quadruple a point, where it says 'colours' |
+#   the triangles, three little-endian uint32 indices each, where it says some.
+#
+# The header is '{"index", "time", "points": <count>, "triangles": <count>,
+# "values": <bool>, "colours": <bool>}'. A frame that says no triangles has the
+# last ones said: the triangles are said once, in frame nought, or with every
+# frame whose connectivity changes. The counts are bounded by name before
+# anything else is read (MAX_POINTS, MAX_TRIANGLES, MAX_MESH_FRAME_BYTES), and a
+# file whose length is not what its counts say is no frame. So the header is
+# all a reader that only keeps the frames has to read - PartCAD's daemon reads
+# no array of a mesh frame; what draws one does, under its own bounds.
+MESH_FRAME_FORMAT = "frame-%08d.mesh"
+MESH_FRAME_PATTERN = re.compile(r"frame-([0-9]{8})\.mesh\Z")
+MESH_MAGIC = b"PCMESH\x00\x01"
+MAX_MESH_HEADER = 4096
+MAX_POINTS = 1 << 24
+MAX_TRIANGLES = 1 << 25
+MAX_MESH_FRAME_BYTES = 1 << 30
+# What a point holds, in bytes: three float32; a value, one; a colour, RGBA.
+POINT_BYTES = 12
+VALUE_BYTES = 4
+COLOUR_BYTES = 4
+TRIANGLE_BYTES = 12
+# What a mesh feed's manifest may say its values are: '{"name", "unit"}'.
+VALUE = "value"
+
 # The events a client that asked for the live feed is told of each frame by, as
 # the 'kind' of a forwarded 'log' event - the way the timeout window's markers
 # travel ('partcad_utils.timeouts'), so that a client that knows nothing of them
@@ -151,10 +192,16 @@ def frame_name(index: int) -> str:
     return FRAME_FORMAT % index
 
 
-def frame_index(name: str):
-    """The number of the frame a spool's file 'name' holds, or None where it is no frame's name."""
-    found = FRAME_PATTERN.match(str(name))
+def frame_index(name: str, kind: str = POSES):
+    """The number of the frame a spool's file 'name' holds, or None where it is no frame's name - of a feed of 'kind'."""
+    found = (MESH_FRAME_PATTERN if kind == MESH else FRAME_PATTERN).match(str(name))
     return int(found.group(1)) if found else None
+
+
+def mesh_frame_name(index: int) -> str:
+    """The name mesh frame 'index' is written under in a spool."""
+    frame_name(index)
+    return MESH_FRAME_FORMAT % int(index)
 
 
 def is_partial(name: str) -> bool:
@@ -328,7 +375,166 @@ def decode_manifest(data: bytes) -> dict:
     for key in ("timestep", "gravity", "duration"):
         if key in found:
             decoded[key] = found[key]
+    if found["kind"] == MESH and found.get(VALUE) is not None:
+        value = found.get(VALUE)
+        if not isinstance(value, dict):
+            raise FeedError('what a mesh feed\'s values are is \'{"name", "unit"}\', not %s' % quote(value))
+        said = {"name": _name(value.get("name"), "what a mesh feed's values are")}
+        if value.get("unit") is not None:
+            said["unit"] = _name(value.get("unit"), "the unit of a mesh feed's values")
+        decoded[VALUE] = said
     return decoded
+
+
+def mesh_sizes(header: dict) -> dict:
+    """Where each array of a mesh frame is, '{"points", "values", "colours", "triangles": (offset, bytes)}', and its 'end'.
+
+    Offsets from the frame's first byte, worked out of the counts its header
+    says; 'end' is the length the file has to be.
+    """
+    at = len(MESH_MAGIC) + 4 + header["header_bytes"]
+    sizes = {}
+    for name, size in (
+        ("points", header["points"] * POINT_BYTES),
+        ("values", header["points"] * VALUE_BYTES if header["values"] else 0),
+        ("colours", header["points"] * COLOUR_BYTES if header["colours"] else 0),
+        ("triangles", header["triangles"] * TRIANGLE_BYTES),
+    ):
+        sizes[name] = (at, size)
+        at += size
+    sizes["end"] = at
+    return sizes
+
+
+def _count(value, what, most):
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= most:
+        raise FeedError("%s is a whole number from 0 to %d, not %s" % (what, most, quote(value)))
+    return value
+
+
+def decode_mesh_header(data: bytes, index=None, size=None) -> dict:
+    """A mesh frame's header, from the frame's first bytes - at least its magic, its length and itself - held to what one is.
+
+    Bounded by name before anything is read past it: no more than MAX_POINTS
+    points or MAX_TRIANGLES triangles, and - with 'size', the file's length -
+    a file exactly as long as its counts say, and no longer than
+    MAX_MESH_FRAME_BYTES. 'index' is the number its name says. FeedError
+    where it is no mesh frame's.
+    """
+    if size is not None and size > MAX_MESH_FRAME_BYTES:
+        raise FeedError("a mesh frame is at most %d bytes, and this one is %d" % (MAX_MESH_FRAME_BYTES, size))
+    if len(data) < len(MESH_MAGIC) + 4 or not data.startswith(MESH_MAGIC):
+        raise FeedError("a mesh frame begins with %s" % quote(MESH_MAGIC))
+    length = int.from_bytes(data[len(MESH_MAGIC) : len(MESH_MAGIC) + 4], "little")
+    if length == 0 or length > MAX_MESH_HEADER or length % 4:
+        raise FeedError("a mesh frame's header is 4 to %d bytes, a multiple of 4, not %d" % (MAX_MESH_HEADER, length))
+    start = len(MESH_MAGIC) + 4
+    if len(data) < start + length:
+        raise FeedError("a mesh frame's header is %d bytes, and the frame ends before it does" % length)
+    try:
+        found = json.loads(data[start : start + length].decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise FeedError("a mesh frame's header is JSON: %s" % e) from None
+    if not isinstance(found, dict):
+        raise FeedError("a mesh frame's header is a JSON object")
+    number = found.get("index")
+    if isinstance(number, bool) or not isinstance(number, int) or number < 0 or number >= MAX_FRAMES:
+        raise FeedError("a frame says its number, from 0 to %d" % (MAX_FRAMES - 1))
+    if index is not None and number != index:
+        raise FeedError("the frame named %d says it is frame %d" % (index, number))
+    time = _finite(found.get("time"), "a frame's time")
+    if time < 0:
+        raise FeedError("a frame's time is nought or more, not %g" % time)
+    header = {
+        "index": number,
+        "time": time,
+        "points": _count(found.get("points"), "a mesh frame's points", MAX_POINTS),
+        "triangles": _count(found.get("triangles", 0), "a mesh frame's triangles", MAX_TRIANGLES),
+        "values": found.get("values", False) is True,
+        "colours": found.get("colours", False) is True,
+        "header_bytes": length,
+    }
+    for key in ("values", "colours"):
+        if found.get(key, False) not in (True, False):
+            raise FeedError("a mesh frame's '%s' is true or false, not %s" % (key, quote(found.get(key))))
+    if header["points"] == 0:
+        raise FeedError("a mesh frame has points")
+    if size is not None:
+        end = mesh_sizes(header)["end"]
+        if size != end:
+            raise FeedError(
+                "a mesh frame of %d points%s%s and %d triangles is %d bytes, and this one is %d"
+                % (
+                    header["points"],
+                    ", a value each" if header["values"] else "",
+                    ", a colour each" if header["colours"] else "",
+                    header["triangles"],
+                    end,
+                    size,
+                )
+            )
+    return header
+
+
+def _flat_bytes(values, code: str, width: int, what: str) -> bytes:
+    """'values' - an array (anything with 'astype') or a sequence of numbers or of tuples - as little-endian bytes of 'code'."""
+    import array
+    import sys
+
+    numpy_code = {"f": "<f4", "I": "<u4", "B": "u1"}[code]
+    if hasattr(values, "astype"):
+        return values.astype(numpy_code).reshape(-1).tobytes()
+    flat = array.array(code)
+    for each in values:
+        if isinstance(each, (list, tuple)):
+            if len(each) != width:
+                raise FeedError("each of %s is %d numbers" % (what, width))
+            flat.extend(each)
+        else:
+            flat.append(each)
+    if sys.byteorder != "little" and code != "B":
+        flat.byteswap()
+    return flat.tobytes()
+
+
+def encode_mesh_frame(index: int, time: float, points, triangles=None, values=None, colours=None) -> bytes:
+    """A mesh frame as it is written: 'points' (millimetres, x, y, z each), and optionally the triangles, values, colours.
+
+    Each is an array or a sequence - of numbers, or of tuples of a point's or a
+    triangle's numbers; a colour is RGB or RGBA bytes.
+    """
+    point_bytes = _flat_bytes(points, "f", 3, "the points")
+    count = len(point_bytes) // POINT_BYTES
+    if count * POINT_BYTES != len(point_bytes) or count == 0:
+        raise FeedError("a mesh frame's points are three numbers each, and there is at least one")
+    triangle_bytes = b"" if triangles is None else _flat_bytes(triangles, "I", 3, "the triangles")
+    value_bytes = b"" if values is None else _flat_bytes(values, "f", 1, "the values")
+    colour_bytes = b""
+    if colours is not None:
+        if hasattr(colours, "astype") and len(getattr(colours, "shape", ())) == 2 and colours.shape[1] == 3:
+            import numpy  # only where an array was handed over, so numpy is there
+
+            colours = numpy.concatenate([colours, numpy.full((colours.shape[0], 1), 255, dtype=colours.dtype)], 1)
+        elif not hasattr(colours, "astype"):
+            colours = [tuple(c) + (255,) if len(c) == 3 else tuple(c) for c in colours]
+        colour_bytes = _flat_bytes(colours, "B", 4, "the colours")
+    if value_bytes and len(value_bytes) != count * VALUE_BYTES:
+        raise FeedError("a mesh frame has a value for each of its %d points" % count)
+    if colour_bytes and len(colour_bytes) != count * COLOUR_BYTES:
+        raise FeedError("a mesh frame has a colour for each of its %d points" % count)
+    header = {
+        "index": int(index),
+        "time": float(time),
+        "points": count,
+        "triangles": len(triangle_bytes) // TRIANGLE_BYTES,
+        "values": bool(value_bytes),
+        "colours": bool(colour_bytes),
+    }
+    text = json.dumps(header, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    text += b" " * (-len(text) % 4)
+    return b"".join(
+        (MESH_MAGIC, len(text).to_bytes(4, "little"), text, point_bytes, value_bytes, colour_bytes, triangle_bytes)
+    )
 
 
 def requested(request) -> dict:
@@ -347,7 +553,7 @@ def requested(request) -> dict:
         limit = MAX_FRAMES
     return {
         SPOOL: str(request.get(SPOOL_KEY) or asked[SPOOL]),
-        KIND: asked.get(KIND) or POSES,
+        KIND: asked.get(KIND) if asked.get(KIND) in KINDS else POSES,
         RATE: min(rate, MAX_RATE),
         LIMIT: limit,
     }
@@ -382,6 +588,7 @@ class Producer(object):
     def __init__(self, request):
         asked = requested(request)
         self.spool = asked[SPOOL] if asked else None
+        self.kind = asked[KIND] if asked else POSES
         self.rate = asked[RATE] if asked else DEFAULT_RATE
         self.limit = asked[LIMIT] if asked else MAX_FRAMES
         self.count = 0
@@ -405,7 +612,7 @@ class Producer(object):
         if not self.active or self.manifested:
             return
         try:
-            self._write(MANIFEST, manifest(self.rate, bodies, added, **said))
+            self._write(MANIFEST, manifest(self.rate, bodies, added, kind=self.kind, **said))
             self.manifested = True
         except (OSError, ValueError, TypeError) as e:
             self.problem = "the feed could not be written: %s" % e
@@ -428,6 +635,30 @@ class Producer(object):
             self._stop(time)
             return False
         return True
+
+    def mesh_frame(self, time, points, triangles=None, values=None, colours=None):
+        """Write the next frame of a mesh feed: its points (mm), and its triangles where they are new, values, colours.
+
+        The triangles are said with the first frame and with every frame whose
+        connectivity changes; a frame handed none has the last ones said.
+        """
+        if not self.active:
+            return
+        if self.count >= self.limit:
+            self._stop(time)
+            return
+        if not self.manifested:
+            self.manifest()
+            if not self.active:
+                return
+        try:
+            partial = os.path.join(self.spool, ".%s.partial" % mesh_frame_name(self.count))
+            with open(partial, "wb") as f:
+                f.write(encode_mesh_frame(self.count, time, points, triangles, values, colours))
+            os.replace(partial, os.path.join(self.spool, mesh_frame_name(self.count)))
+            self.count += 1
+        except (OSError, ValueError, TypeError) as e:
+            self.problem = "the feed stopped at frame %d: %s" % (self.count, e)
 
     def frame(self, time, bodies, joints=None):
         """Write the next frame: 'bodies' is '{name: {"pos": [mm x 3], "quat": [w, x, y, z]}}'."""

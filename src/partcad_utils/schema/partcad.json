@@ -866,7 +866,7 @@
         "export": { "$ref": "#/definitions/record-output-section" },
         "format": { "type": "string", "minLength": 1, "description": "The file type the scene is exported to before the plugin is started" },
         "formatOptions": { "type": "object", "description": "Export parameters for that conversion, e.g. 'static: false' to let the bodies move" },
-        "feed": { "enum": ["poses"], "description": "The feed the plugin writes: 'poses' - where each body is, frame by frame - from which PartCAD draws the run itself, from any viewpoint, at any size, afterwards ('pc qual sim render'). A plugin that says so is asked for no picture and no video" },
+        "feed": { "enum": ["poses", "mesh"], "description": "The feed the plugin writes, from which PartCAD draws the run itself, from any viewpoint, at any size, afterwards ('pc qual sim render'): 'poses' - where each body is, frame by frame - or 'mesh' - the points of what deforms, with a value or a colour each where it has one, and the triangles between them. A plugin that says so is asked for no picture and no video" },
         "pythonVersion": { "type": "string", "minLength": 1 },
         "pythonRequirements": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
         "gpu": { "type": "boolean", "default": false, "description": "Whether it needs an NVIDIA GPU: it runs where it can reach one (a container handed the GPU through the NVIDIA Container Toolkit, in an image of its own that carries a graphics stack; otherwise a sandbox on the host), and its check is skipped rather than failed on a machine with no GPU at all" },

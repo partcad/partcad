@@ -1,0 +1,111 @@
+#
+# PartCAD, 2026
+#
+# Licensed under Apache License, Version 2.0.
+#
+"""A simulation whose plugin says 'feed: mesh': its frames taken while it runs, kept as files, read back by number.
+
+The plugin is the bending plate of 'mesh_plate.py' - 50 frames of 441 points,
+a value each, its triangles said once - run through 'simulation.run_async' as a
+real one is, in the host sandbox and in one that is sent files.
+"""
+
+import asyncio
+import os
+import sys
+import types
+
+import pytest
+
+from partcad import feeds
+from partcad_utils import feed as pc_feed
+
+sys.path.insert(0, os.path.dirname(__file__))
+import mesh_plate  # noqa: E402
+import test_sim_feed  # noqa: E402
+
+sys.path.pop(0)
+
+
+@pytest.fixture
+def ctx(tmp_path, monkeypatch):
+    return mesh_plate.context(tmp_path, monkeypatch)
+
+
+class Recorder(feeds.Listener):
+    def __init__(self):
+        self.batches = []
+        self.ended = []
+
+    def frames(self, manifest, frames):
+        self.batches.append((manifest, [(index, dict(frame)) for index, frame in frames]))
+
+    def end(self, error=None):
+        self.ended.append(error)
+
+    @property
+    def headers(self):
+        return [frame for _manifest, batch in self.batches for _index, frame in batch]
+
+
+def test_a_plugin_that_feeds_a_mesh_is_asked_for_it_and_its_frames_are_kept(ctx):
+    recorder = Recorder()
+    result = mesh_plate.run(ctx, recorder)
+    assert result.error is None, result.error
+    summary = result.result["feed"]
+    assert summary["kind"] == pc_feed.MESH
+    assert summary["frames"] == mesh_plate.FRAMES
+    assert summary["triangles_at"] == [0]
+    assert summary["points"] == mesh_plate.SIDE**2
+    assert summary["triangles"] == 2 * (mesh_plate.SIDE - 1) ** 2
+    assert summary["manifest"]["value"] == {"name": "deflection", "unit": "mm"}
+    # The listener was told of each frame by its header: no array.
+    headers = recorder.headers
+    assert [header["index"] for header in headers] == list(range(mesh_plate.FRAMES))
+    assert all("bodies" not in header and header["points"] == 441 for header in headers)
+    assert recorder.ended == [None]
+    # Each frame is in the cache as the file the plugin wrote, read back into a drawing's spool.
+    frames = feeds.Frames(ctx.cache_artifacts, result.artifact_key, kind=pc_feed.MESH)
+    drawing_ctx = types.SimpleNamespace(user_config=ctx.user_config)
+    with feeds.Spool(drawing_ctx, "draw", kind=pc_feed.MESH) as drawing:
+        back = asyncio.run(frames.restore_async([0, 49], drawing))
+        assert [header["index"] for header in back] == [0, 49]
+        data = open(os.path.join(drawing.path, pc_feed.mesh_frame_name(49)), "rb").read()
+        header = pc_feed.decode_mesh_header(data, 49, len(data))
+        assert header["triangles"] == 0 and header["values"]
+    # Nothing of the run's spool is left.
+    assert [n for n in os.listdir(os.path.join(ctx.user_config.internal_state_dir, "cache", "feeds"))] == []
+    # The verdict reads what the plugin answered.
+    assert result.passed is not False
+
+
+def test_a_mesh_run_read_back_from_the_cache_hands_over_nothing_and_says_its_feed(ctx):
+    first = mesh_plate.run(ctx)
+    assert first.error is None, first.error
+    recorder = Recorder()
+    again = mesh_plate.run(ctx, recorder)
+    assert again.error is None
+    assert recorder.headers == []
+    assert again.result["feed"] == first.result["feed"]
+
+
+def test_a_mesh_run_that_fails_halfway_has_handed_over_what_ran(ctx):
+    recorder = Recorder()
+    result = mesh_plate.run(ctx, recorder, params={"fail_after": 9})
+    assert result.error is not None
+    assert [header["index"] for header in recorder.headers] == list(range(10))
+    assert recorder.ended and "cracked at frame 9" in str(recorder.ended[0])
+
+
+def test_a_sandbox_sent_files_hands_a_mesh_feed_over_while_the_plugin_runs(ctx, tmp_path, monkeypatch):
+    """Upload mode: the spool is in the container, and 'collect' takes the mesh frames out of there as it writes."""
+    service = test_sim_feed.uploading.__wrapped__(ctx, tmp_path, monkeypatch)
+    recorder = Recorder()
+    result = mesh_plate.run(ctx, recorder, params={"slow": 0.01})
+    assert result.error is None, result.error
+    assert [header["index"] for header in recorder.headers] == list(range(mesh_plate.FRAMES))
+    assert pc_feed.mesh_frame_name(4) in service.collected
+    frames = feeds.Frames(ctx.cache_artifacts, result.artifact_key, kind=pc_feed.MESH)
+    with feeds.Spool(types.SimpleNamespace(user_config=ctx.user_config), "draw", kind=pc_feed.MESH) as drawing:
+        assert [h["index"] for h in asyncio.run(frames.restore_async(range(50), drawing))] == list(range(50))
+    assert not service.module._LIVE  # pylint: disable=protected-access

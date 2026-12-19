@@ -196,7 +196,7 @@ FEED_RATE = float(VIDEO_FPS)
 
 
 def feed_of(impl):
-    """The kind of feed a plugin says it writes, of the kinds there are ('poses'), or None."""
+    """The kind of feed a plugin says it writes, of the kinds there are ('poses', 'mesh'), or None."""
     declared = (getattr(impl, "config", None) or {}).get(FEED_KEY)
     return declared if isinstance(declared, str) and declared in pc_feed.KINDS else None
 
@@ -1084,11 +1084,13 @@ async def run_async(
             video = video_request(ctx, snapshot)
             # A plugin that writes its poses is asked for them instead: no
             # picture of its own, and no viewpoint or size in its question.
-            feeding = feed_of(impl) == pc_feed.POSES
+            # Of either kind: a mesh feed is drawn by PartCAD as a poses feed is.
+            feed_kind = feed_of(impl)
+            feeding = feed_kind is not None
             feed_question = None
             if feeding:
                 snapshot, video = None, None
-                feed_question = {"kind": pc_feed.POSES, "rate": FEED_RATE}
+                feed_question = {"kind": feed_kind, "rate": FEED_RATE}
 
             # The same question asked again is a read: the directory is put
             # back as the run that answered it left it, scene and all, and the
@@ -1200,10 +1202,10 @@ async def run_async(
                     if ready is not None:
                         await ready()
                     # Inside the cache directory, held for the run, removed with it.
-                    spool = holds.enter_context(pc_feeds.Spool(ctx, declaration.name))
+                    spool = holds.enter_context(pc_feeds.Spool(ctx, declaration.name, kind=feed_kind))
                     feed_run = pc_feeds.Run(
                         spool,
-                        pc_feeds.Frames(cache, result.artifact_key),
+                        pc_feeds.Frames(cache, result.artifact_key, kind=feed_kind),
                         FEED_RATE,
                         listener,
                         limit=getattr(ctx.user_config, "simulation_max_frames", None),

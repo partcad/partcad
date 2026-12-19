@@ -25,6 +25,18 @@ end of it (docs/design/export-and-render.md, 4.3):
 The first and the last state of a run are in its record, as 'before' and
 'after', so the sheet and the two pictures never depend on what the cache still
 holds of the feed.
+
+A **mesh** feed ('partcad_utils.feed.MESH') is taken the same way, with one
+difference that is the point of it: its frames hold arrays - points, values,
+colours, triangles - and this process reads none of them (the rule of review
+N1: no model array in the daemon). Of a mesh frame it reads the header, which
+says the counts, bounds them by name and says how long the file has to be; a
+file that is not as long as its counts say is no frame. The frame then goes
+into the cache as a file, a piece at a time, from the descriptor its header was
+read through ('Frames.store_async'), and comes out of it the same way into the
+directory a drawing reads ('Frames.restore_async'): what reads the arrays is
+the drawing process, under its own bounds ('drawMaxMemory', 'drawMaxTriangles',
+'drawMaxWork').
 """
 
 from __future__ import annotations
@@ -49,6 +61,15 @@ SPOOLS = os.path.join("cache", "feeds")
 
 # What a frame entry and the manifest are stored as under the run's feed key.
 MANIFEST_ENTRY = "manifest"
+# What a mesh frame is stored as, under a key of its own ('Frames.mesh_hash').
+MESH_ENTRY = "mesh"
+
+# How much of a mesh frame is read to know what it is: its magic, its header's
+# length, its header - no array.
+MESH_HEAD = len(pc_feed.MESH_MAGIC) + 4 + pc_feed.MAX_MESH_HEADER
+
+# The piece a mesh frame is copied in, in bytes: never held whole.
+COPY_PIECE = 1 << 20
 
 
 def entry_name(index: int) -> str:
@@ -64,7 +85,9 @@ class Spool:
     a process the producer left behind can swap it for a link at any moment.
     """
 
-    def __init__(self, ctx, label: str = ""):
+    def __init__(self, ctx, label: str = "", kind: str = pc_feed.POSES):
+        # Which feed it holds ('partcad_utils.feed.KINDS'): what its frames are named and hold.
+        self.kind = kind if kind in pc_feed.KINDS else pc_feed.POSES
         root = os.path.join(ctx.user_config.internal_state_dir, SPOOLS)
         os.makedirs(root, exist_ok=True)
         label = re.sub(r"[^A-Za-z0-9_.-]", "_", str(label or ""))[:40]
@@ -181,7 +204,12 @@ class Spool:
         if not isinstance(name, str) or "/" in name or "\\" in name or name in ("", ".", ".."):
             self._said("%s is no name a spool's file can have: left out" % pc_feed.quote(name))
             return
-        if len(data) > max(pc_feed.MAX_FRAME_BYTES, pc_feed.MAX_MANIFEST_BYTES):
+        most = (
+            pc_feed.MAX_MESH_FRAME_BYTES
+            if pc_feed.frame_index(name, pc_feed.MESH) is not None
+            else max(pc_feed.MAX_FRAME_BYTES, pc_feed.MAX_MANIFEST_BYTES)
+        )
+        if len(data) > most:
             self._said("%s is %d bytes, more than a frame may be: left out" % (pc_feed.quote(name), len(data)))
             return
         written = ".%s.partial" % name if atomic else name
@@ -200,6 +228,82 @@ class Spool:
             if atomic:
                 os.replace(os.path.join(str(self.record), written), os.path.join(str(self.record), name))
 
+    def put_file(self, name, source) -> int:
+        """Copy the binary file 'source' into the spool as 'name', atomically, a piece at a time: the bytes copied.
+
+        What a mesh frame read back from the cache is written into a drawing's
+        spool with: through the descriptor, following no link, never held whole.
+        """
+        if not isinstance(name, str) or "/" in name or "\\" in name or name in ("", ".", ".."):
+            raise ValueError("%s is no name a spool's file can have" % pc_feed.quote(name))
+        written = ".%s.partial" % name
+        self._remove(written)
+        copied = 0
+        if self.record.fd is not None:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow.NOFOLLOW | no_follow.BINARY
+            target = os.fdopen(os.open(written, flags, 0o644, dir_fd=self.record.fd), "wb")
+        else:
+            target = open(os.path.join(str(self.record), written), "xb")
+        with target:
+            while True:
+                piece = source.read(COPY_PIECE)
+                if not piece:
+                    break
+                target.write(piece)
+                copied += len(piece)
+                if copied > pc_feed.MAX_MESH_FRAME_BYTES:
+                    raise ValueError(
+                        "%s is more than the %d bytes a frame may be" % (name, pc_feed.MAX_MESH_FRAME_BYTES)
+                    )
+        if self.record.fd is not None:
+            os.replace(written, name, src_dir_fd=self.record.fd, dst_dir_fd=self.record.fd)
+        else:
+            os.replace(os.path.join(str(self.record), written), os.path.join(str(self.record), name))
+        return copied
+
+    def _take_mesh(self, name, index):
+        """'(header, handle)' of the mesh frame 'name', its header read and nothing else - or None, said, where it is none.
+
+        Opened through the spool's descriptor and no link; its length asked of
+        the file system before anything is read, and refused above what a mesh
+        frame may be; then only its first bytes are read: the header, which
+        bounds its counts by name and says how long the file has to be
+        ('partcad_utils.feed.decode_mesh_header'). The arrays are left in it,
+        for the drawing process. The handle is the caller's to close.
+        """
+        handle = records.open_file(self.record, name)
+        if handle is None:
+            self._said(
+                "%s is not a regular file of the spool, reached through no link: removed unread" % pc_feed.quote(name)
+            )
+            return None
+        try:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                handle.close()
+                return None
+            size = records.size_of(handle)
+            if size > pc_feed.MAX_MESH_FRAME_BYTES:
+                self._said(
+                    "%s is %d bytes, more than the %d a mesh frame may be: removed unread"
+                    % (pc_feed.quote(name), size, pc_feed.MAX_MESH_FRAME_BYTES)
+                )
+                handle.close()
+                return None
+            header = pc_feed.decode_mesh_header(handle.read(min(size, MESH_HEAD)), index, size)
+        except pc_feed.FeedError as e:
+            self._said("frame %d is not one: %s" % (index, e))
+            handle.close()
+            return None
+        except OSError:
+            handle.close()
+            return None
+        header["bytes"] = size
+        return header, handle
+
+    def remove_taken(self, name) -> None:
+        """Remove the frame 'name' from the spool, once what was taken of it is where it goes."""
+        self._remove(name)
+
     def _once(self, kind, problem) -> None:
         """Say 'problem' the first time something of 'kind' happens in this run, and nothing the times after."""
         if kind not in self._told:
@@ -214,6 +318,8 @@ class Spool:
         """
         if self.diverged is not None:
             return None
+        if self.kind == pc_feed.MESH:
+            return self._accepted_mesh(index, frame)
         far = [name for name, pose in frame["bodies"].items() if max(abs(c) for c in pose["pos"]) > MAX_POSITION]
         if far:
             self.diverged = frame["time"]
@@ -262,6 +368,50 @@ class Spool:
         self._last = (index, frame["time"])
         return dict(frame, bodies=bodies)
 
+    def _accepted_mesh(self, index, header):
+        """'header' as it is kept, or None where it is refused: numbered once and in order, later than the last, triangles first.
+
+        Where its points are is not known here - no array is read - so a frame
+        that puts one past MAX_POSITION, or that is not a number, is refused by
+        what draws it; here, the order, the time and whether any triangles were
+        said by the time it came: a frame that says none has the last ones said.
+        """
+        if self._last is not None:
+            last_index, last_time = self._last
+            if index <= last_index:
+                self._once(
+                    "order",
+                    "frame %d came after frame %d: a frame is numbered once and in order, and this one and every "
+                    "other that is not are left out" % (index, last_index),
+                )
+                return None
+            if not header["time"] > last_time:
+                self._once(
+                    "time",
+                    "frame %d is at %.6g s, not after frame %d at %.6g s: time goes forward, and this frame and every "
+                    "other that does not are left out" % (index, header["time"], last_index, last_time),
+                )
+                return None
+        if header["triangles"]:
+            self._triangles = (index, header["points"])
+        elif getattr(self, "_triangles", None) is None:
+            self._once(
+                "triangles",
+                "frame %d says no triangles, and no frame before it did: the triangles are said with the first "
+                "frame, so this one and every other before them are left out" % index,
+            )
+            return None
+        elif self._triangles[1] != header["points"]:
+            self._once(
+                "points",
+                "frame %d has %d points and says no triangles, and the triangles of frame %d are of %d points: a "
+                "frame whose points change says its triangles, so this one is left out"
+                % (index, header["points"], self._triangles[0], self._triangles[1]),
+            )
+            return None
+        self._last = (index, header["time"])
+        return dict(header, triangles_at=self._triangles[0])
+
     def _said(self, problem) -> None:
         if problem not in self.problems:
             self.problems.append(problem)
@@ -306,7 +456,7 @@ class Spool:
         for name in names:
             if name in (pc_feed.MANIFEST, pc_feed.CUT):
                 continue
-            index = pc_feed.frame_index(name)
+            index = pc_feed.frame_index(name, self.kind)
             if index is not None:
                 numbered.append((index, name))
             elif pc_feed.is_partial(name):
@@ -344,6 +494,21 @@ class Spool:
                 missing = self._next
                 break
             self._next = index + 1
+            if self.kind == pc_feed.MESH:
+                # Its header and nothing else: the arrays stay in the file, which
+                # is the caller's to store from and remove ('Run._take_async').
+                found = self._take_mesh(name, index)
+                if found is None:
+                    self._remove(name)
+                    continue
+                header, handle = found
+                kept = self._accepted(index, header)
+                if kept is None:
+                    handle.close()
+                    self._remove(name)
+                    continue
+                frames.append((index, kept, MeshFrame(name, handle, header["bytes"])))
+                continue
             data = self._read(name, pc_feed.MAX_FRAME_BYTES)
             self._remove(name)
             if data is None:
@@ -362,6 +527,25 @@ class Spool:
         self._waiting = missing
         self.taken += len(frames)
         return frames
+
+
+class MeshFrame:
+    """A mesh frame taken out of a spool: its name there, the handle its header was read through, and its length.
+
+    What the run stores from, a piece at a time ('Frames.store_async'), and
+    then closes and removes ('Spool.remove_taken').
+    """
+
+    def __init__(self, name, handle, size):
+        self.name = name
+        self.handle = handle
+        self.size = size
+
+    def close(self) -> None:
+        try:
+            self.handle.close()
+        except OSError:
+            pass
 
 
 # The farthest from the scene's origin a body can be, in millimetres - a thousand
@@ -384,13 +568,22 @@ class Frames:
     what failed to be stored is kept in 'problems', for the run to say.
     """
 
-    def __init__(self, cache, key: typing.Optional[str]):
+    def __init__(self, cache, key: typing.Optional[str], kind: str = pc_feed.POSES):
         self.cache = cache
+        self.key = key
+        self.kind = kind
         self.problems = []
         self.hash = None
         if key and cache is not None and getattr(cache, "enabled", False):
             self.hash = CacheHash("feed:%s" % key, cache=True)
             self.hash.add_string(key)
+
+    def mesh_hash(self, index: int) -> CacheHash:
+        """The key mesh frame 'index' is stored under, as a file of its own: the run's key and its number."""
+        found = CacheHash("feed:%s:%d" % (self.key, int(index)), cache=True)
+        found.add_string(self.key)
+        found.add_string("mesh frame %d" % int(index))
+        return found
 
     @property
     def enabled(self) -> bool:
@@ -404,10 +597,31 @@ class Frames:
         )
 
     async def store_async(self, frames) -> int:
-        """Store '[(index, frame, bytes)]', each under its number; how many some tier took."""
+        """Store '[(index, frame, bytes)]', each under its number; how many some tier took.
+
+        Of a mesh feed, '[(index, header, MeshFrame)]': each frame copied into
+        the cache from the descriptor its header was read through, a piece at a
+        time - none of its arrays is read here.
+        """
         if not self.enabled or not frames:
             return 0
         frames = list(frames)
+        if self.kind == pc_feed.MESH:
+            stored = 0
+            for index, _header, frame in frames:
+                try:
+                    took = await self.cache.write_file_async(
+                        self.mesh_hash(index), MESH_ENTRY, frame.handle, frame.size
+                    )
+                except Exception as e:  # pylint: disable=broad-except
+                    took = False
+                    if not self.problems:
+                        self.problems.append(str(e))
+                if took:
+                    stored += 1
+                elif not self.problems:
+                    self.problems.append("no tier of the cache took frame %d" % index)
+            return stored
         stored = 0
         for start in range(0, len(frames), BATCH):
             batch = frames[start : start + BATCH]
@@ -427,6 +641,33 @@ class Frames:
             return pc_feed.decode_manifest(found[MANIFEST_ENTRY]) if MANIFEST_ENTRY in found else None
         except pc_feed.FeedError:
             return None
+
+    async def restore_async(self, indices, spool: "Spool") -> typing.Optional[list]:
+        """Mesh frames 'indices' put back into 'spool' under their names, their headers in order - or None on a miss.
+
+        Copied out of the cache a piece at a time, into the spool a drawing
+        reads; only the header of each is read here, which has to be what it
+        was (its number, its length): an entry that is not is a miss, as any
+        other, and the run is made again.
+        """
+        if not self.enabled:
+            return None
+        headers = []
+        for index in indices:
+            source = await self.cache.open_data_async(self.mesh_hash(index), MESH_ENTRY)
+            if source is None:
+                return None
+            with source:
+                try:
+                    header = pc_feed.decode_mesh_header(source.read(MESH_HEAD), index)
+                    source.seek(0)
+                    size = spool.put_file(pc_feed.mesh_frame_name(index), source)
+                except (pc_feed.FeedError, OSError, ValueError):
+                    return None
+            if size != pc_feed.mesh_sizes(header)["end"]:
+                return None
+            headers.append(header)
+        return headers
 
     async def read_async(self, indices) -> typing.Optional[list]:
         """Frames 'indices', in order - or None where the cache no longer holds one of them: a miss, as any other."""
@@ -510,13 +751,23 @@ class Run:
         self.manifest = None
         self.last_time = None
         self._manifest_stored = False
+        # Of a mesh feed: the frames that said their triangles, and the most
+        # points and triangles a frame had - what a drawing reads back with a
+        # frame, and what the work of drawing them is worked out from.
+        self.triangles_at = []
+        self.points = 0
+        self.triangles = 0
+
+    @property
+    def kind(self) -> str:
+        return self.spool.kind
 
     def request(self) -> dict:
         """What the producer is asked for: the feed and its spool ('partcad_utils.feed.requested')."""
         return {
             pc_feed.REQUEST_KEY: {
                 pc_feed.SPOOL: self.spool.path,
-                pc_feed.KIND: pc_feed.POSES,
+                pc_feed.KIND: self.spool.kind,
                 pc_feed.RATE: self.rate,
                 pc_feed.LIMIT: self.limit,
             },
@@ -535,6 +786,16 @@ class Run:
             except Exception as e:  # pylint: disable=broad-except
                 pc_logging.debug("The feed could not be collected from the sandbox: %s" % e)
         taken = self.spool.drain(final=final)
+        try:
+            await self._keep_async(taken)
+        finally:
+            for _index, _frame, data in taken:
+                if isinstance(data, MeshFrame):
+                    # Stored from, or refused: closed, and out of the spool.
+                    data.close()
+                    self.spool.remove_taken(data.name)
+
+    async def _keep_async(self, taken) -> None:
         if taken and taken[-1][0] >= self.limit:
             # Past the bound: kept no more, and the time reached is said once.
             kept = [item for item in taken if item[0] < self.limit]
@@ -547,6 +808,12 @@ class Run:
             await self.frames.store_manifest_async(self.manifest)
         if not taken:
             return
+        if self.kind == pc_feed.MESH:
+            for index, header, _data in taken:
+                if header.get("triangles"):
+                    self.triangles_at.append(index)
+                self.points = max(self.points, header["points"])
+                self.triangles = max(self.triangles, header.get("triangles") or 0)
         self.stored += await self.frames.store_async(taken)
         self.count = max(self.count, taken[-1][0] + 1)
         self.last_time = taken[-1][1]["time"]
@@ -604,7 +871,13 @@ class Run:
         is said, that it was cut is said too, and a request that may keep more
         runs it again ('cut_short').
         """
-        found = {"kind": pc_feed.POSES, "rate": self.rate, "frames": self.count}
+        found = {"kind": self.kind, "rate": self.rate, "frames": self.count}
+        if self.kind == pc_feed.MESH:
+            # Which frames said their triangles - a drawing reads the last one
+            # said with each frame - and the most points and triangles a frame had.
+            found["triangles_at"] = list(self.triangles_at)
+            found["points"] = self.points
+            found["triangles"] = self.triangles
         if self.manifest is not None:
             found["manifest"] = self.manifest
         if self.last_time is not None:

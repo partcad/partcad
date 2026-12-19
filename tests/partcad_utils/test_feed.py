@@ -80,7 +80,7 @@ def test_a_manifest_is_held_to_what_one_is():
     good = feed.encode(feed.manifest(25, ["block"], [{"kind": "plane", "z": 0}], timestep=0.002))
     decoded = feed.decode_manifest(good)
     assert decoded["rate"] == 25.0 and decoded["added"] == [{"kind": "plane", "z": 0}] and decoded["timestep"] == 0.002
-    for change in ({"version": 2}, {"kind": "mesh"}, {"rate": 0}, {"rate": 5000}, {"unit": "m"},
+    for change in ({"version": 2}, {"kind": "raster"}, {"rate": 0}, {"rate": 5000}, {"unit": "m"},
                    {"added": [{"kind": "dragon"}]}):  # fmt: skip
         with pytest.raises(feed.FeedError):
             feed.decode_manifest(feed.encode({**feed.manifest(25), **change}))
