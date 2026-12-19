@@ -267,7 +267,16 @@ def process(path, request):
             },
             f,
         )
-    return {"success": True, "exception": None}
+    # And a file beside it, named after it, as 'vmesh' writes its grid.
+    with open(path + ".seen.txt", "w") as f:
+        f.write("%d frames" % len(names))
+    # What a type says beside its file: here, how many frames it was handed.
+    return {
+        "success": True,
+        "exception": None,
+        "files": [os.path.basename(path) + ".seen.txt"],
+        "warnings": ["%d frames were handed over" % len(names)],
+    }
 """
 
 
@@ -299,6 +308,35 @@ def test_a_type_that_takes_mesh_frames_is_handed_every_frame_of_the_stretch(mesh
     assert said["frames"] == [0] + list(range(10, 20))
     whole = json.loads(_render(session, format="//sim:meshseq")["exports"][0]["files"][0]["content"])
     assert whole["frames"] == list(range(mesh_plate.FRAMES))
+    assert _runs(runs) == 1
+
+
+def test_what_a_simulation_s_type_says_is_in_the_answer_and_said_of_the_simulation(
+    meshed, monkeypatch, tmp_path, caplog
+):
+    # Review V3 of stage 9: 'qual.sim.render' answered no warnings - the IDE's
+    # Save dialog shows an answer's - and the log said them of the scene the
+    # run is drawn in ('//builtin/scene:subject;subject=//:cube,...').
+    session, runs = meshed
+    _with_frames_type(session, monkeypatch, tmp_path)
+    with caplog.at_level(logging.WARNING, logger="partcad"):
+        answer = _render(session, format="//sim:meshseq", **{"from": 0.4, "to": 0.8})
+    said = "//sim:block: the simulation 'stays': 11 frames were handed over"
+    assert answer["warnings"] == [said], answer.get("warnings")
+    # The file the type wrote beside its own is answered with it, named after it.
+    names = [entry["name"] for entry in answer["exports"][0]["files"]]
+    assert names == ["render.json", "render.json.seen.txt"], names
+    logged = [
+        r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and "handed over" in r.getMessage()
+    ]
+    assert logged == [said], logged
+    assert not any("//builtin/scene" in r.getMessage() for r in caplog.records)
+    # Read back from the cache, the same render says the same.
+    again = _render(session, format="//sim:meshseq", **{"from": 0.4, "to": 0.8})
+    assert again["warnings"] == [said], again.get("warnings")
+    # And so is it read back from the cache.
+    files = {entry["name"]: bytes(entry["content"]) for entry in again["exports"][0]["files"]}
+    assert files["render.json.seen.txt"] == b"11 frames", files
     assert _runs(runs) == 1
 
 
@@ -351,6 +389,9 @@ def test_a_type_in_a_container_reaches_the_frames_both_ways_files_reach_one(mesh
     assert answer["failed"] == [], answer
     said = json.loads(answer["exports"][0]["files"][0]["content"])
     assert said["kind"] == "mesh" and said["frames"] == list(range(mesh_plate.FRAMES))
+    # The file beside it came back from the container with it, both ways (review V3 of stage 9).
+    beside = {entry["name"]: entry["content"] for entry in answer["exports"][0]["files"][1:]}
+    assert {name: bytes(content) for name, content in beside.items()} == {"render.json.seen.txt": b"50 frames"}
     assert said["points"] == mesh_plate.SIDE**2 and said["bytes"] > 441 * 12
     from partcad import feeds
 

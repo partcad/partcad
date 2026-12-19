@@ -27,6 +27,7 @@ with PartCAD's sources on the path ('PYTHONPATH=<checkout>/src').
 
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -148,6 +149,18 @@ def test_the_frames_go_to_the_encoder_on_one_grid_with_their_triangles(stand_in,
         assert np.asarray(frame["faces"]) - 1 == pytest.approx(triangles)
     assert said["frames"] == 8 and said["points"] == SIDE * SIDE and said["triangles"] == 2 * (SIDE - 1) ** 2
     assert "millimetres that offset plus its coordinates times the step" in answer["notes"][0]
+    # The grid and the times in a file of their own beside the bitstream, each
+    # number the very float the frames were moved onto the grid with (review V3
+    # of stage 9), and listed as a file the type wrote.
+    assert answer["files"] == ["run.vmesh.json"]
+    grid = json.loads((tmp_path / "run.vmesh.json").read_text(encoding="utf-8"))
+    assert grid["offset_mm"] == said["offset_mm"] and grid["step_mm"] == said["step_mm"]
+    assert grid["rate"] == 25.0 and grid["times_s"] == [k / 25.0 for k in range(8)]
+    assert grid["undo"] == render_vmesh.UNDO and grid["frames"] == 8
+    # And the note says them as they read back, naming the file.
+    numbers = [float(n) for n in re.findall(r"-?\d[\d.e+-]*", answer["notes"][0].split(" a second")[0])]
+    assert numbers[:4] == [said["step_mm"]] + said["offset_mm"], (numbers, said)
+    assert "'run.vmesh.json' beside it says all of this" in answer["notes"][0]
     # The values per point are not in it, and that is said.
     assert "the values per point of its frames are not in it" in answer["warnings"][0]
 
@@ -259,23 +272,35 @@ def test_in_a_container_sent_files_the_frames_go_by_request_paths(stand_in, tmp_
     for name in os.listdir(frames_dir):
         os.remove(os.path.join(frames_dir, name))
 
+    # The directory it is drawn in is its own, and named as written, as PartCAD
+    # names it ('Shape'): the bitstream and the grid beside it come back in it.
     result = server.handle_execute_command(
         command=command,
         stdin=base64.b64encode(ocp_serialize.dumps(request).encode("utf-8")).decode("utf-8"),
         output_files=[str(out)],
+        output_dirs=[str(out.parent)],
         input_dirs=packed,
     )
     assert result["exit_code"] == 0, base64.b64decode(result["stderr"]).decode("utf-8", "replace")
     answer = shape_envelope.deserialize(base64.b64decode(result["stdout"]))
     assert answer["success"], answer
-    handed = json.loads(base64.b64decode(result["output_files"][str(out)]))
+    import io
+    import tarfile
+
+    with tarfile.open(fileobj=io.BytesIO(base64.b64decode(result["output_dirs"][str(out.parent)])), mode="r:gz") as tar:
+        back = {m.name.lstrip("./"): tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
+    assert sorted(back) == ["run.vmesh", "run.vmesh.json"], sorted(back)
+    handed = json.loads(back["run.vmesh"])
+    grid = json.loads(back["run.vmesh.json"])
+    assert grid["step_mm"] == 100.0 / 1023 and grid["frames"] == 3
     assert handed["config"]["frameCount"] == "3" and len(handed["frames"]) == 3
     assert handed["config"]["srcMesh"].endswith("frame_%04d.obj")
     # Through PartCAD's wrapper what reaches the user is the note: the grid, in words and numbers
     # ('wrapper_export' passes on the answer keys it knows, and 'vmesh' is not one of them).
     assert "vmesh" not in answer
     step = 100.0 / 1023
-    assert "coded on a grid of %.6g mm from (0, 0, " % step in answer["notes"][0], answer["notes"]
+    assert "coded on a grid of %r mm from (0.0, 0.0, " % step in answer["notes"][0], answer["notes"]
+    assert answer["files"] == ["run.vmesh.json"], answer.get("files")
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -341,7 +366,9 @@ def test_a_deforming_plate_comes_back_through_the_reference_decoder(tmp_path):
     answer = render_vmesh.process(str(bitstream), {"mesh_frames": frames_dir, "position_bits": 16})
     assert answer["success"], answer
     said = answer["vmesh"]
-    offset, step = np.asarray(said["offset_mm"]), said["step_mm"]
+    # Undone with what the file beside the bitstream says, as a user would.
+    grid = json.loads((tmp_path / "plate.vmesh.json").read_text(encoding="utf-8"))
+    offset, step = np.asarray(grid["offset_mm"]), grid["step_mm"]
     out = tmp_path / "decoded"
     out.mkdir()
     ran = subprocess.run(

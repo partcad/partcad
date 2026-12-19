@@ -527,14 +527,13 @@ def _drawn_whole(monkeypatch):
     """Render requests asked from now on draw again rather than read the render cache - their run read back as ever."""
     from partcad import cache_artifacts
 
-    original = cache_artifacts.restore_async
+    # A render is read back with the files its type wrote beside it
+    # ('record_render', 'cache_artifacts.restore_files_async'); a run with
+    # 'restore_async', which is left as it is.
+    async def unread(_store, _key, _path):
+        return None
 
-    async def unread(store, key, *args, **kwargs):
-        if "render" in (kwargs.get("files") or {}):
-            return None
-        return await original(store, key, *args, **kwargs)
-
-    monkeypatch.setattr(cache_artifacts, "restore_async", unread)
+    monkeypatch.setattr(cache_artifacts, "restore_files_async", unread)
 
 
 def test_a_stored_watch_and_a_whole_draw_of_the_same_run_agree_frame_for_frame(
@@ -1059,11 +1058,13 @@ def test_a_render_stopped_halfway_stops_the_run_closes_the_video_of_what_ran_and
     remove = records.remove_staging
 
     def keeping(directory):
-        # The file the renderer closed, as it was when the request let go of it.
-        for name in os.listdir(str(directory)):
-            if name.endswith(".webm"):
-                with open(os.path.join(str(directory), name), "rb") as f:
-                    closed["bytes"] = f.read()
+        # The file the renderer closed, as it was when the request let go of it
+        # - drawn in a directory of its own inside the staging one.
+        for where, _dirs, names in os.walk(str(directory)):
+            for name in names:
+                if name.endswith(".webm"):
+                    with open(os.path.join(where, name), "rb") as f:
+                        closed["bytes"] = f.read()
         return remove(directory)
 
     monkeypatch.setattr(records, "remove_staging", keeping)
@@ -1292,11 +1293,13 @@ def test_ctrl_c_on_a_render_waits_for_the_video_of_what_ran_and_leaves_one_that_
     remove = records.remove_staging
 
     def keeping(directory):
-        # The file the renderer closed, as it was when the request let go of it.
-        for name in os.listdir(str(directory)):
-            if name.endswith(".webm"):
-                with open(os.path.join(str(directory), name), "rb") as f:
-                    closed["bytes"] = f.read()
+        # The file the renderer closed, as it was when the request let go of it
+        # - drawn in a directory of its own inside the staging one.
+        for where, _dirs, names in os.walk(str(directory)):
+            for name in names:
+                if name.endswith(".webm"):
+                    with open(os.path.join(where, name), "rb") as f:
+                        closed["bytes"] = f.read()
         return remove(directory)
 
     monkeypatch.setattr(records, "remove_staging", keeping)

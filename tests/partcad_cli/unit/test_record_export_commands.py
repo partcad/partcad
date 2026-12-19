@@ -137,6 +137,28 @@ def test_one_file_is_named_by_the_type_and_by_its_own_extension_where_that_is_an
     assert os.listdir(tmp_path) == [expected]
 
 
+def test_a_render_and_the_file_its_type_wrote_beside_it_are_written_together(tmp_path, monkeypatch):
+    # What 'vmesh' answers (review V3 of stage 9): the bitstream, and the grid
+    # it is coded on as '<file>.json' - a run of two files, so written whole.
+    monkeypatch.chdir(tmp_path)
+    answer = {
+        "exports": [
+            {
+                "stem": "block.stays",
+                "whole": True,
+                "files": [
+                    {"name": "render.vmesh", "content": b"bitstream"},
+                    {"name": "render.vmesh.json", "content": b'{"step_mm": 0.1}'},
+                ],
+            }
+        ]
+    }
+    written = exported.write_files(answer, "vmesh")
+    place = tmp_path / "block.stays.vmesh"
+    assert written == [str(place / "render.vmesh"), str(place / "render.vmesh.json")], written
+    assert (place / "render.vmesh.json").read_bytes() == b'{"step_mm": 0.1}'
+
+
 def test_one_kept_file_is_never_written_as_the_model(answered, tmp_path):
     """A kept '.glb' of a run whose model is '.glb' was written over the model's own name."""
     answered.exports = [

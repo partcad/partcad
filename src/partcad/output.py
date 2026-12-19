@@ -1726,9 +1726,14 @@ def messages(result, key: str) -> list:
 
 
 def report_messages(result, prefix: str) -> None:
-    """Log what a result says beside its answer: 'warnings' as WARNING, 'notes' as INFO, each led by 'prefix'."""
+    """Log what a result says beside its answer: 'warnings' as WARNING, 'notes' as INFO, each led by 'prefix'.
+
+    A warning is also handed to what the request running this collects for its
+    answer ('pc_logging.collecting_said'), as it is logged.
+    """
     for warning in messages(result, WARNINGS_KEY):
         pc_logging.warning("%s: %s" % (prefix, warning))
+        pc_logging.said("%s: %s" % (prefix, warning))
     for note in messages(result, NOTES_KEY):
         pc_logging.info("%s: %s" % (prefix, note))
 

@@ -478,7 +478,17 @@ def _full_request(impl, inputs: dict, request: dict) -> dict:
 
 
 async def render_async(
-    ctx, shape, impl, inputs: dict, request: dict, path: str, wrapped=None, keyed=None, cache=True, unkeyed=()
+    ctx,
+    shape,
+    impl,
+    inputs: dict,
+    request: dict,
+    path: str,
+    wrapped=None,
+    keyed=None,
+    cache=True,
+    unkeyed=(),
+    who=None,
 ) -> dict:
     """Write one render of a record to 'path': 'impl' run on 'inputs' (by request key) with 'request'; its result.
 
@@ -491,12 +501,19 @@ async def render_async(
     stands for it in the key ('render_key'), and for the inputs named in
     'unkeyed': a run's frames, which its key stands for. Raises with what the
     implementation said when it writes nothing.
+
+    What the implementation says beside its file is said of 'who' - the
+    simulation or the analysis drawn, as its other lines are - or else of
+    'shape' (review V3 of stage 9: a simulation's were said of the scene it is
+    drawn in, '//builtin/scene:subject;subject=...'); and said again for a
+    render read back from the cache, which is the same render.
     """
     from . import cache_artifacts
 
     script = await output.materialize_script(ctx, impl)
     full = _full_request(impl, inputs, request)
     store = getattr(ctx, "cache_artifacts", None) if cache else None
+    who = who or "%s:%s" % (shape.project_name, shape.name)
     # The directory the render is written into - one the caller named, the
     # user's own among them - held from before anything is put into it until
     # it is stored: the script is somebody else's code, and can put a link to
@@ -512,9 +529,11 @@ async def render_async(
                 {k: v for k, v in full.items() if k != output.INPUT_FILES_KEY},
                 keyed,
             )
-            found = await cache_artifacts.restore_async(store, key, files={"render": path})
+            found = await cache_artifacts.restore_files_async(store, key, path)
             if found is not None and records.is_written_file(path):
                 pc_logging.debug("%s: '%s' drawn from the cache" % (shape.name, impl.format_name))
+                found = _named_after(found, path)
+                output.report_messages(found, who)
                 return found
         if wrapped is not None:
             full["wrapped"] = wrapped
@@ -542,9 +561,9 @@ async def render_async(
             raise RenderError(said or "the '%s' render wrote nothing" % impl.format_name)
         if not records.is_written_file(path):
             raise RenderError("the '%s' render said it succeeded and wrote no file" % impl.format_name)
-        output.report_messages(result, "%s:%s" % (shape.project_name, shape.name))
+        output.report_messages(result, who)
         if store is not None and key is not None:
-            await cache_artifacts.store_async(store, key, result, files={"render": path})
+            await _store(store, key, result, path, shape)
         return result
 
 
@@ -556,8 +575,6 @@ async def store_async(ctx, impl, inputs: dict, request: dict, path: str, result:
     frames is the run's video, which drawing it again afterwards makes once more
     (review G3 of the D re-check) - so that the same request is read back.
     """
-    from . import cache_artifacts
-
     store = getattr(ctx, "cache_artifacts", None)
     if store is None or not records.is_written_file(path):
         return False
@@ -573,7 +590,59 @@ async def store_async(ctx, impl, inputs: dict, request: dict, path: str, result:
     )
     if key is None:
         return False
-    return bool(await cache_artifacts.store_async(store, key, result, files={"render": path}))
+    return bool(await _store(store, key, result, path))
+
+
+# What a stored render keeps of the other files its type said it wrote: their
+# names, as what each adds to the name of the file asked for.
+_BESIDE_KEY = "__beside__"
+
+
+def beside(result, path):
+    """The suffixes of the other files a render type said it wrote ('output.FILES_KEY'); None where one is not '<file><suffix>'.
+
+    A render's other files are named after its file - 'vmesh' writes the grid
+    its bitstream is coded on as '<file>.json' (review V3 of stage 9) - so that
+    a render read back from the cache under another name has them under that
+    name too, and a client names each after the run ('exported_names.single').
+    """
+    listed = result.get(output.FILES_KEY) if isinstance(result, dict) else None
+    if not isinstance(listed, list):
+        return []
+    base = os.path.basename(path)
+    suffixes = []
+    for name in listed:
+        name = str(name)
+        if name == base:
+            continue
+        if not name.startswith(base) or len(name) == len(base) or "/" in name or "\\" in name:
+            return None
+        suffixes.append(name[len(base) :])
+    return suffixes
+
+
+async def _store(store, key, result, path, shape=None) -> bool:
+    """Store the render at 'path' and the files its type said it wrote beside it, under 'key'."""
+    from . import cache_artifacts
+
+    suffixes = beside(result, path)
+    if suffixes is None:
+        pc_logging.debug(
+            "%s: the '%s' render wrote files not named after its own, so it is not cached"
+            % (getattr(shape, "name", "?"), os.path.basename(path))
+        )
+        return False
+    base = os.path.basename(path)
+    kept = dict(result, **{_BESIDE_KEY: suffixes})
+    return bool(await cache_artifacts.store_files_async(store, key, kept, path, [base + each for each in suffixes]))
+
+
+def _named_after(found: dict, path: str) -> dict:
+    """A render read back from the cache, the other files it lists named after 'path', as they were put back."""
+    suffixes = found.pop(_BESIDE_KEY, None)
+    if isinstance(suffixes, list):
+        found[output.FILES_KEY] = [os.path.basename(path) + str(each) for each in suffixes]
+    return found
 
 
 async def _drawn_watched(shape, ctx, impl, script, full, path):

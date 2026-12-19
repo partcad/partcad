@@ -486,6 +486,14 @@ def _held_by_current_task(shape) -> bool:
     return task is not None and bool(owners) and owners.get(id(shape)) is task
 
 
+def _own(path) -> bool:
+    """Whether the directory 'path' is to be written in holds nothing else yet: the render's own."""
+    try:
+        return all(name == os.path.basename(path) for name in os.listdir(os.path.dirname(os.path.abspath(path))))
+    except OSError:
+        return False
+
+
 def _file_identity(path: str):
     """Which file is at 'path' and as of when, to tell afterwards whether a run replaced it; or None.
 
@@ -3509,12 +3517,28 @@ class Shape(ShapeConfiguration):
             # sandbox works those out from the command itself, and only the
             # output is beyond inference.
             written = [output_.path for output_ in outputs]
+            # And a render of a record drawn into a directory of its own: what
+            # else its type writes beside its file ('output.FILES_KEY' - the grid
+            # 'vmesh' codes its bitstream on, review V3 of stage 9) comes back
+            # with it. Of its own only: a directory holding anything else - a
+            # run's record, with its recordings - would send that back too.
+            # A video drawn as a run's frames land is read out as it grows, and
+            # is the one file it writes: left as it was.
+            drawn = (
+                [os.path.dirname(os.path.abspath(outputs[0].path))]
+                if inputs and _own(outputs[0].path) and not outputs[0].request.get("poses_live")
+                else []
+            )
             if container:
                 extra = {"input_dirs": input_dirs, "output_files": written}
-                if recorded:
-                    extra["output_dirs"] = recorded
+                if recorded or drawn:
+                    extra["output_dirs"] = recorded + drawn
             elif getattr(runtime, "EXCHANGES_FILES", False):
-                extra = {"output_files": written, "session": session, **request_paths.written(runtime, *recorded)}
+                extra = {
+                    "output_files": written,
+                    "session": session,
+                    **request_paths.written(runtime, *recorded, *drawn),
+                }
                 if not together and outputs[0].request.get("poses_live"):
                     # A video drawn as a run's frames land: they are sent into
                     # its spool, and the video read as it grows, while it runs -

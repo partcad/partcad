@@ -8,6 +8,7 @@
 # Licensed under Apache License, Version 2.0.
 
 import atexit
+import contextlib
 import contextvars
 import logging
 import threading
@@ -449,6 +450,37 @@ class Process(object):
 
 # The innermost action open in this context, which 'progress' reports for.
 _current_action: contextvars.ContextVar = contextvars.ContextVar("partcad_current_action", default=None)
+
+# What the implementations a request ran said beside their answers, for that
+# request's answer ('collecting_said'): kept here rather than on PartCAD's side
+# because the daemon reloads 'partcad' in place, and a context variable of a
+# module reloaded is a new one nobody set.
+_said: contextvars.ContextVar = contextvars.ContextVar("partcad_said", default=None)
+
+
+@contextlib.contextmanager
+def collecting_said():
+    """Collect, for as long as this is open, the warnings implementations give beside their answers: the list of them.
+
+    What a render or an export method hands back beside its files (review V3
+    of stage 9: only 'render.inline' did, and the IDE's Save dialog showed what
+    the other methods' types said to nobody). Each is as it is logged, led by
+    whom it is of ('partcad.output.report_messages'), and each once. The tasks
+    'asyncio.run' starts see the list; a thread pool's worker does not.
+    """
+    found: list = []
+    reset = _said.set(found)
+    try:
+        yield found
+    finally:
+        _said.reset(reset)
+
+
+def said(message: str) -> None:
+    """Add 'message' - a warning an implementation gave, as it is logged - to what is being collected, once; nothing when nothing is."""
+    found = _said.get()
+    if found is not None and message not in found:
+        found.append(message)
 
 
 def progress(fraction: float, done: int | None = None, of: int | None = None) -> None:

@@ -21,7 +21,8 @@ is on. Positions are not normalised by a box: they are scaled by
 (2^qp - 1) / (2^positionBitDepth - 1), rounded and clamped to [0, 2^qp - 1], so
 a negative coordinate silently becomes nought. So the frames are moved and
 scaled onto that grid first - one grid for every frame, the box of all of them -
-and how to undo it ('offset_mm', 'step_mm') is said in the answer and in a note.
+and how to undo it ('offset_mm', 'step_mm'), with each frame's time, is in
+a file of its own beside the bitstream, '<file>.json', and said in a note.
 
 **What is kept.** The geometry, frame by frame, and the connectivity: with
 'baseIsSrc', 'subdivIsBase', no subdivision iteration and no displacement video
@@ -63,6 +64,11 @@ SAID = 2000
 
 class VmeshError(ValueError):
     """What cannot be encoded as asked, said."""
+
+
+# The file beside the bitstream that says its grid and its frames' times: '<file>.json'.
+GRID_SUFFIX = ".json"
+UNDO = "a decoded point's coordinates times step_mm, plus offset_mm, are where it is in millimetres"
 
 
 def _bin(name):
@@ -211,25 +217,38 @@ def _process(path, request):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     rate = float(manifest.get("rate") or 25.0)
+    said = {
+        "encoder": TMM,
+        "frames": len(found),
+        "rate": rate,
+        "times_s": [float(time) for time, _points, _tris in found],
+        "points": int(max(len(points) for _t, points, _tris in found)),
+        "triangles": int(max(len(tris) for _t, _points, tris in found)),
+        "position_bits": bits,
+        "offset_mm": [float(c) for c in offset],
+        "step_mm": float(step),
+        "bytes": os.path.getsize(path),
+    }
+    # What the bitstream does not say - its grid, its frames' times - in a file
+    # of its own beside it, '<file>.json' (review V3 of stage 9): a decoded
+    # point's coordinates times 'step_mm', plus 'offset_mm', are where it is in
+    # millimetres. Written by 'json', whose numbers are each float's shortest
+    # spelling that reads back as that float: exact.
+    grid_file = path + GRID_SUFFIX
+    with open(grid_file, "w", encoding="utf-8") as f:
+        json.dump({"undo": UNDO, **said}, f, indent=2)
+        f.write("\n")
     answer = {
         "success": True,
         "exception": None,
-        "files": [],
-        "vmesh": {
-            "encoder": TMM,
-            "frames": len(found),
-            "rate": rate,
-            "points": int(max(len(points) for _t, points, _tris in found)),
-            "triangles": int(max(len(tris) for _t, _points, tris in found)),
-            "position_bits": bits,
-            "offset_mm": [float(c) for c in offset],
-            "step_mm": float(step),
-            "bytes": os.path.getsize(path),
-        },
+        "files": [os.path.basename(grid_file)],
+        "vmesh": said,
         "notes": [
-            "its positions are coded on a grid of %.6g mm from (%.6g, %.6g, %.6g) mm: a decoded point is in "
-            "millimetres that offset plus its coordinates times the step - %d frames at %g a second, which the "
-            "bitstream does not say" % ((step,) + tuple(float(c) for c in offset) + (len(found), rate))
+            # Each number as 'repr' spells it, which reads back as the very float.
+            "its positions are coded on a grid of %r mm from (%r, %r, %r) mm: a decoded point is in millimetres "
+            "that offset plus its coordinates times the step - %d frames at %r a second, which the bitstream does "
+            "not say; '%s' beside it says all of this, and each frame's time"
+            % ((float(step),) + tuple(float(c) for c in offset) + (len(found), rate, os.path.basename(grid_file)))
         ],
     }
     if dropped:

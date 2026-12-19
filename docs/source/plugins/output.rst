@@ -175,6 +175,19 @@ command line, with the request pointed at where it landed (``useDockerRemote``).
 What the type writes is the render, cached under the run's or the result's key
 like any other.
 
+A type that writes a file beside its render lists it in its answer's ``files``,
+named after the render's file: ``vmesh`` writes the grid it coded the bitstream
+on as ``<file>.json``, and answers ``"files": ["run.vmesh.json"]`` for
+``run.vmesh``. PartCAD draws every render of a run or a result in a directory of
+its own, so what the type writes there comes back with the render from a
+container that is sent files, is cached with it, and is handed to the client
+beside it: a run of two files, which a client writes as one directory,
+``<run>.vmesh/``, holding ``render.vmesh`` and ``render.vmesh.json``. A
+listed file named otherwise is not cached, and one that did not come back is
+said in a warning. What a type says beside its file -- its ``warnings`` -- is in
+the method's answer too, said of the simulation or the scenario it drew, and the
+Save dialog of the Digital Thread shows it.
+
 ``partcad-render-vdmc``, incubated in PartCAD's repository
 (``incubator/partcad-render-vdmc``) until it has one of its own, is the one there
 is: ``vmesh``, the frames encoded as MPEG V-DMC by the reference software, in a

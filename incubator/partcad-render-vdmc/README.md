@@ -52,9 +52,14 @@ So `render_vmesh.py`:
 3. runs `encode` with what keeps the input's connectivity (`baseIsSrc: 1`, `subdivIsBase: 1`,
    `subdivisionIterationCount: 0`, `encodeDisplacements: 0`), no texture (`encodeTextureVideo: 0`), and
    each frame on its own (`analyzeGof: 0`);
-4. writes the bitstream, and says in a note how to undo the grid: a decoded point is in millimetres
-   `offset + coordinates x step`, with the offset and the step in the note. The bitstream does not say
-   them, nor the frames' times: it is a sequence of frames, at the feed's rate, which the note says too.
+4. writes the bitstream, and beside it **`<file>.json`** - `run.vmesh.json` beside `run.vmesh` - with what
+   the bitstream does not say: the grid, as `offset_mm` and `step_mm`, each the very float the frames were
+   moved onto it with (JSON's spelling of a number reads back as that number); `rate` and each frame's
+   time in seconds (`times_s`), since the bitstream is a sequence of frames at the feed's rate; and the
+   frame, point and triangle counts, `position_bits` and the encoder. **Undoing the grid:** a decoded
+   point is in millimetres `offset_mm + coordinates x step_mm`, axis by axis. A note says the same, each
+   number spelled as it reads back, and names the file. A client writes the two as one directory,
+   `<run>.vmesh/`, holding `render.vmesh` and `render.vmesh.json`.
 
 What it does not carry, and says so in a warning when the frames had it: **a value or a colour per
 point** (a mesh run's or a result's field). PartCAD's own `png`, `webm` and `glb` of the same frames are
@@ -86,7 +91,8 @@ Decoding, then, is
 decode --compressed=run.vmesh --decMesh=frame_%04d.ply --decTex=frame_%04d.png --decMat=frame_%04d.mtl --startFrameIndex=0
 ```
 
-and each `frame_NNNN.ply`'s points, times the note's step plus its offset, are the frame in millimetres.
+and each `frame_NNNN.ply`'s points, times `step_mm` plus `offset_mm` of `run.vmesh.json`, are the frame
+in millimetres; frame `N` is at `times_s[N]`.
 
 ## The round trip
 

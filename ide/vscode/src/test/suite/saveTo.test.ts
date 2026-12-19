@@ -1148,6 +1148,23 @@ suite('"Save to ...": every state is said', () => {
         ]);
     });
 
+    test("what a run's type said is said once it is saved, as a design's is (review V3 of stage 9)", async () => {
+        const { ui, seen } = fakeUi({
+            pick: () => ({ type: 'meshseq', verb: 'render', label: 'Mesh sequence (//p)' }),
+            file: vscode.Uri.file('/mine/arm.json'),
+        });
+        const said = "//p:arm: the simulation 'drop': 11 frames were handed over";
+        const { send } = fakeDaemon({
+            exports: [{ stem: 'arm.drop', whole: false, files: [{ name: 'render.json', content: bytes('{}') }] }],
+            warnings: [said],
+        });
+        await saveTo(RUN, ui, send);
+        assert.deepStrictEqual(
+            seen.said.filter((one) => one.level === 'warning'),
+            [{ level: 'warning', text: said, title: 'Mesh sequence (//p) said of the simulation of //p:arm' }],
+        );
+    });
+
     test('a file named beside another and not sent is refused, not written empty and counted (the review of T, U7)', async () => {
         for (const answer of [
             { filename: 'cube.json', content: bytes('{}'), beside: [{ name: 'cube.bin' }] },

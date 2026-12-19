@@ -829,8 +829,15 @@ at that commit with its own CMake (which fetches HM, the metric and its GLFW, UV
 and keeps the licence of it and of every dependency beside the binaries, in `/opt/vdmc/licenses`. Its script puts
 every frame on one grid - the box of all of them, 2^`position_bits` - 1 steps along its longest side, 16 bits by
 default - writes them as OBJ, and encodes them with the input's connectivity kept, no texture, each frame on its own.
-The bitstream does not say the grid or the times, so the answer's note does: a decoded point is in millimetres the
-offset plus its coordinates times the step. A value or a colour per point is not in it, and a warning says so. **The
+The bitstream does not say the grid or the times, so a file beside it does, `<file>.json` (`offset_mm`, `step_mm`,
+`rate`, each frame's time; review V3 of stage 9 - a note at six digits could not undo a grid it did not spell
+exactly): a decoded point is in millimetres the offset plus its coordinates times the step. The note says the same,
+each number as it reads back, and names the file. A render type's other files are its answer's `files`, named after
+its file; a run's or a result's render is drawn in a directory of its own, so that they come back from a container
+with it, are cached with it, and reach the client beside it - a run of several files, which a client writes as the
+directory `<run>.vmesh/` holding `render.vmesh` and `render.vmesh.json`.
+What a type says beside its file reaches every render and export method's answer as `warnings`, said of the
+simulation or the scenario drawn - not of the scene a run is drawn in. A value or a colour per point is not in it, and a warning says so. **The
 round trip** (the roadmap's proof) ran with the reference software built natively here, there being no Docker: a
 plate of 441 points and 800 triangles bending over eight frames came back through `decode` with the eight frames,
 each one's 800 triangles as sent (matched by position, turning the same way) and every point within half a step on

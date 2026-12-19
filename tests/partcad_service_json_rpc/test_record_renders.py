@@ -247,8 +247,8 @@ def answers(monkeypatch):
     kept = []
     original = record_render.render_async
 
-    async def render_async(ctx, shape, impl, inputs, request, path):
-        result = await original(ctx, shape, impl, inputs, request, path)
+    async def render_async(ctx, shape, impl, inputs, request, path, **kwargs):
+        result = await original(ctx, shape, impl, inputs, request, path, **kwargs)
         kept.append({"request": dict(request), "result": result, "layered": dict(impl.parameters)})
         return result
 
@@ -736,6 +736,55 @@ def test_an_option_the_type_reads_not_is_said(solver, caplog):
     said = [r.getMessage() for r in caplog.records if "reads no" in r.getMessage()]
     assert any("'glb' reads no --size" in line for line in said), said
     assert any("'glb' reads no --no-legend" in line for line in said), said
+
+
+def test_what_the_type_of_a_result_s_picture_says_is_in_the_answer_said_of_the_scenario(solver, monkeypatch, caplog):
+    # Review V3 of stage 9: 'cae.render' answered no warnings, and the IDE's
+    # Save dialog shows an answer's. Said as the log says it, of the scenario,
+    # and again when the picture is read back from the cache.
+    session, _fake, _renders = solver
+    ran = Shape._run_implementation_async
+    saying = [True]
+
+    async def says(shape, ctx, impl, script, request, path):
+        result = await ran(shape, ctx, impl, script, request, path)
+        if saying[0] and impl.format_name == "png" and isinstance(result, dict):
+            result = {**result, "warnings": ["the legend has no room for its title"]}
+        return result
+
+    monkeypatch.setattr(Shape, "_run_implementation_async", says)
+    with caplog.at_level(logging.WARNING, logger="partcad"):
+        answer = _render(session, format="png", scenario="loaded")
+    (said,) = answer["warnings"]
+    assert said.endswith(": the legend has no room for its title") and "loaded" in said, said
+    logged = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING and "no room" in r.getMessage()]
+    assert logged == [said], logged
+    again = _render(session, format="png", scenario="loaded")
+    assert again["warnings"] == [said], again.get("warnings")
+    # A request whose types said nothing answers no 'warnings' at all.
+    saying[0] = False
+    assert "warnings" not in _render(session, format="png", scenario="sized")
+
+
+def test_a_method_that_answers_nothing_else_answers_what_its_types_said(monkeypatch):
+    from partcad_utils import logging as utils_logging
+
+    @operations._answering_said  # pylint: disable=protected-access
+    def quiet(_session, _params):
+        return None
+
+    @operations._answering_said  # pylint: disable=protected-access
+    def noisy(_session, _params):
+        partcad.output.report_messages({"warnings": ["a", "a", "b"]}, "//:cube")
+        return None
+
+    assert quiet(None, {}) is None
+    assert noisy(None, {}) == {"warnings": ["//:cube: a", "//:cube: b"]}
+    # Collected for the request it is said in, and nowhere else.
+    partcad.output.report_messages({"warnings": ["c"]}, "//:cube")
+    with utils_logging.collecting_said() as found:
+        pass
+    assert found == []
 
 
 def test_bytes_cross_and_paths_do_not(solver, tmp_path):

@@ -2713,6 +2713,39 @@ def _qual_simulate(session, params):
     }
 
 
+def _answering_said(method):
+    """A render or export method that hands back, as its answer's 'warnings', what the types it ran said beside their files.
+
+    Each as it is logged, led by whom it is of - the object, the analysis's
+    scenario, the simulation - and each once ('pc_logging.collecting_said'):
+    the IDE's Save dialog shows an answer's warnings, and only 'render.inline'
+    gave any (review V3 of stage 9), while what the type of an analysis's or a
+    simulation's picture said reached only the log - a client started
+    '--quiet', as one with no logging of its own is, never sees that. A method
+    that answers nothing else ('render.objects', whose files are written where
+    it was told) answers only them, where there are any.
+    """
+    import functools
+
+    from partcad_utils import logging as utils_logging
+
+    @functools.wraps(method)
+    def answering(session, params):
+        with utils_logging.collecting_said() as said:
+            answer = method(session, params)
+        if not said:
+            return answer
+        if answer is None:
+            return {"warnings": list(said)}
+        if isinstance(answer, dict):
+            already = [str(each) for each in answer.get("warnings") or []]
+            return {**answer, "warnings": already + [each for each in said if each not in already]}
+        return answer
+
+    return answering
+
+
+@_answering_said
 def qual_sim_export(session, params):
     """Hand out what a simulation's run kept, of one type: ``pc qual sim export``.
 
@@ -2992,7 +3025,7 @@ def _export_fed_run(pc, ctx, shape, kind, declaration, impl, stem, plugin, impl_
     where = "%s: the simulation '%s'" % (_qualified(shape.project_name, shape.name), declaration.name)
     directory = pc.records.make_staging("partcad-export-")
     try:
-        out = os.path.join(directory, "run.%s" % impl.extension(impl.format_name))
+        out = _drawn_into(directory, "run.%s" % impl.extension(impl.format_name))
         try:
             result, done = asyncio.run(
                 run_render.render_async(
@@ -3011,7 +3044,7 @@ def _export_fed_run(pc, ctx, shape, kind, declaration, impl, stem, plugin, impl_
             pc.logging.error("%s: its plugin handed over no frame to write the %s of" % (where, impl.format_name))
             failed.append(where)
             return
-        exports.append(_render_answer(pc, stem, out, budget, where))
+        exports.append(_render_answer(pc, stem, out, budget, where, done))
     finally:
         pc.records.remove_staging(directory)
 
@@ -7016,6 +7049,7 @@ def _requested_analyses(pc, shape, path, params, doing="export") -> list:
     return asked
 
 
+@_answering_said
 def cae_export(session, params):
     """Hand out the files an analysis's run kept, of one type, byte for byte: ``pc cae export``.
 
@@ -7549,7 +7583,19 @@ def _over_budget(budget, size, where, what, at_least=False, then="nothing of it 
         )
 
 
-def _render_answer(pc, stem, path, budget, where):
+def _drawn_into(directory, name) -> str:
+    """Where a render of a record is drawn in the staging 'directory': as 'name', in a directory of its own.
+
+    Its own, so that what else its type writes beside it ('output.FILES_KEY')
+    comes back with it from a sandbox that is sent files ('Shape'), and nothing
+    of what it was drawn from - a model, a plan - beside it goes back and forth.
+    """
+    own = os.path.join(str(directory), "drawn")
+    os.mkdir(own)
+    return os.path.join(own, name)
+
+
+def _render_answer(pc, stem, path, budget, where, drawn=None):
     """One run's render, as an export's entry is: '{stem, whole, files: [{name, content}]}'.
 
     Held to the request's budget as an export is ('_export_budget'): one budget
@@ -7557,14 +7603,46 @@ def _render_answer(pc, stem, path, budget, where):
     anything is read - a render answered 160 KB of model past a limit of 1000
     bytes that refused the export of the same run. Handed out from its file
     ('_handed_out'), never read into this process's memory.
+
+    And every file the type said it wrote beside it ('output.FILES_KEY' of
+    'drawn', its answer), each a file of the same directory: 'vmesh' writes
+    the grid its bitstream is coded on as '<file>.json' (review V3 of stage
+    9). A run of several files is answered whole, as an export of several is,
+    and a client writes it as the directory '<stem>.<type>/' holding them
+    ('exported_names.whole'): 'render.vmesh' and 'render.vmesh.json'.
     """
-    content = _handed_out(path)
-    if content is None:
-        raise RuntimeError("%s: the render is not a regular file reached through no link: %s" % (where, path))
-    size = len(content) if isinstance(content, bytes) else content.size
-    _over_budget(budget, size, where, "a render")
-    budget.used += size
-    return {"stem": stem, "whole": False, "files": [{"name": os.path.basename(path), "content": content}]}
+    from partcad_utils import exported_names
+
+    files = []
+    names = [os.path.basename(path)]
+    listed = drawn.get(pc.output.FILES_KEY) if isinstance(drawn, dict) else None
+    for name in listed if isinstance(listed, list) else ():
+        name = str(name)
+        if name in names:
+            continue
+        reason = exported_names.problem(name, one_part=True)
+        if reason is not None:
+            raise RuntimeError("%s: the type named a file it wrote beside its render %r: %s" % (where, name, reason))
+        names.append(name)
+    for index, name in enumerate(names):
+        item = os.path.join(os.path.dirname(path), name)
+        content = _handed_out(item)
+        if content is None and index:
+            # Said, and the render answered without it: a sandbox that is sent
+            # files and sends back only what it is asked for - an older
+            # 'partcad-service-remote-docker' - keeps what it was not.
+            pc.logging.warning(
+                "%s: the type said it wrote '%s' beside its render, and it did not come back from where it ran"
+                % (where, name)
+            )
+            continue
+        if content is None:
+            raise RuntimeError("%s: the render is not a regular file reached through no link: %s" % (where, item))
+        size = len(content) if isinstance(content, bytes) else content.size
+        _over_budget(budget, size, where, "a render")
+        budget.used += size
+        files.append({"name": name, "content": content})
+    return {"stem": stem, "whole": len(files) > 1, "files": files}
 
 
 def _handed_out(path):
@@ -7885,6 +7963,7 @@ def _implementation_label(pc, project, format_name, section) -> str:
     return "%s (%s)" % (nickname, who) if nickname else who
 
 
+@_answering_said
 def cae_render(session, params):
     """Draw an analysis's result from its record: ``pc cae render``.
 
@@ -8061,7 +8140,7 @@ def cae_render(session, params):
                     model_path, extension = model["path"], "glb"
                 stem = pc.records.stem_of(object_name, pc.cae.model_suffix(analysis, scenario))
                 out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
-                out = os.path.join(directory, "render." + out_ext)
+                out = _drawn_into(directory, "render." + out_ext)
                 request = dict(asked)
                 request["legend_rows"] = result_legend(
                     pc,
@@ -8099,12 +8178,12 @@ def cae_render(session, params):
                     # renderer rather than worked out again (review N4).
                     inputs["plan"] = plan
                 try:
-                    asyncio.run(record_render.render_async(ctx, shape, impl, inputs, request, out))
+                    drawn = asyncio.run(record_render.render_async(ctx, shape, impl, inputs, request, out, who=where))
                 except Exception as e:  # pylint: disable=broad-except
                     pc.logging.error("%s: the %s could not be drawn: %s" % (where, impl.format_name, e))
                     failed.append(where)
                     continue
-                answer = _render_answer(pc, stem, out, budget, where)
+                answer = _render_answer(pc, stem, out, budget, where, drawn)
                 answer["files"][0]["name"] = "render.%s" % out_ext
                 # What a client that draws the legend itself - a 'glb' has none
                 # in it - says beside it: the rows a picture's legend says, the
@@ -8433,7 +8512,7 @@ def _draw_fed_run(
 
     directory = pc.records.make_staging("partcad-render-")
     try:
-        out = os.path.join(directory, "render." + out_ext)
+        out = _drawn_into(directory, "render." + out_ext)
         try:
             result, drawn = asyncio.run(
                 run_render.render_async(
@@ -8469,7 +8548,7 @@ def _draw_fed_run(
                 % (where, result.error, " (%.3g s)" % seconds if isinstance(seconds, (int, float)) else "")
             )
             failed.append(where)
-        answer = _render_answer(pc, stem, out, budget, where)
+        answer = _render_answer(pc, stem, out, budget, where, drawn)
         skipped = ((drawn or {}).get("video") or {}).get("skipped")
         if isinstance(skipped, int) and not isinstance(skipped, bool) and skipped > 0:
             # A preview: the frames a watch passed over to keep up with the run.
@@ -8485,6 +8564,7 @@ def _draw_fed_run(
 _RUN_VIEWPOINT = ("--view", "--viewport-origin", "--viewport-up", "--turn")
 
 
+@_answering_said
 def qual_sim_render(session, params):
     """Draw a simulation's run from what it left: ``pc qual sim render``.
 
@@ -8798,7 +8878,7 @@ def qual_sim_render(session, params):
                         failed.append(where)
                         continue
                     out_ext = impl.extension({"jpeg": "jpg"}.get(impl.format_name, impl.format_name))
-                    out = os.path.join(directory, "render." + out_ext)
+                    out = _drawn_into(directory, "render." + out_ext)
                     request = dict(used)
                     request["sheet"] = run_legend(
                         pc,
@@ -8807,7 +8887,9 @@ def qual_sim_render(session, params):
                     )
                     request["recording_fps"] = pc_simulation.VIDEO_FPS
                     try:
-                        asyncio.run(record_render.render_async(ctx, shape, impl, inputs, request, out))
+                        drawn = asyncio.run(
+                            record_render.render_async(ctx, shape, impl, inputs, request, out, who=where)
+                        )
                     except Exception as e:  # pylint: disable=broad-except
                         pc.logging.error("%s: the %s could not be drawn: %s" % (where, impl.format_name, e))
                         failed.append(where)
@@ -8815,7 +8897,7 @@ def qual_sim_render(session, params):
                     if _record_gone(pc, result.record, where):
                         failed.append(where)
                         continue
-                    exports.append(_render_answer(pc, stem, out, budget, where))
+                    exports.append(_render_answer(pc, stem, out, budget, where, drawn))
                     pc.logging.info("%s: %s.%s" % (where, stem, out_ext))
                 finally:
                     pc.records.remove_staging(directory)
@@ -10839,6 +10921,7 @@ def _design(session, params, verb):
     return render_objects(session, params)
 
 
+@_answering_said
 def render_objects(session, params):
     """Render/export parts, assemblies, scenes, sketches, or interfaces to files.
 

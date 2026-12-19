@@ -867,6 +867,9 @@ def build_server(bridge: Bridge, scope: PathScope) -> MCPServer:
         outcome.result["bytes"] = written[0]["bytes"]
         if beside:
             outcome.result["beside"] = written[1:]
+        if produced.get("warnings"):
+            # What the type said beside the file, as the answer says it.
+            outcome.result["warnings"] = produced["warnings"]
         return report(outcome)
 
     # --- One tool per command that writes a file (docs/design/export-and-render.md, section 9) ---------------
@@ -2908,6 +2911,9 @@ def _deliver_one(scope: PathScope, outcome: Outcome, path: Optional[str], fmt: s
     except _Unwritable as e:
         return _refusal(str(e))
     outcome.result = {"object": produced.get("object"), "format": fmt, "written": written}
+    if produced.get("warnings"):
+        # What the type said beside the file, as the answer says it.
+        outcome.result["warnings"] = produced["warnings"]
     return report(outcome)
 
 

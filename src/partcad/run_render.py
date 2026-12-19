@@ -531,6 +531,9 @@ async def render_async(
     """
     scene = pc_simulation.scene_of(ctx, shape, kind, declaration)
     wrapped = await scene.get_wrapped(ctx)
+    # Whom what the drawing's type says is of: the simulation, not the scene it
+    # is drawn in (review V3 of stage 9).
+    who = "%s:%s: the simulation '%s'" % (shape.project_name, shape.name, declaration.name)
     # A mesh run is drawn once it is over (its frames are files in the cache,
     # which a drawing reads; nothing of them is handed on as it lands), a poses
     # run as it goes too.
@@ -561,7 +564,7 @@ async def render_async(
                 fuser.sink = sender.put
             holder["task"] = asyncio.ensure_future(
                 record_render.render_async(
-                    ctx, scene, impl, {"poses": spool.path}, asked, path, wrapped=wrapped, cache=False
+                    ctx, scene, impl, {"poses": spool.path}, asked, path, wrapped=wrapped, cache=False, who=who
                 )
             )
             if remote is not None:
@@ -616,7 +619,7 @@ async def render_async(
             return result, None
         # No frame landed: the run was read back from the cache, frames and all.
         from_cache = not fuser.count
-        drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run)
+        drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run, who)
         if from_cache and drawn is not _MISSED:
             say_cut("%s:%s: the simulation '%s'" % (shape.project_name, shape.name, declaration.name), result)
         if drawn is _MISSED:
@@ -633,7 +636,7 @@ async def render_async(
                 return result, drawn
             if result.error is not None and not fuser.count:
                 return result, None
-            drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run)
+            drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run, who)
             if drawn is _MISSED:
                 # Run again, and still nothing to draw from: said, rather than
                 # answered with no drawing for the caller to trip over.
@@ -698,7 +701,7 @@ async def _closing(task, closing: float) -> None:
 _MISSED = object()
 
 
-async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run=None):
+async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run=None, who=None):
     """Draw a run that is over with 'impl' into 'path', its frames read back from the cache where none landed: its result.
 
     '_MISSED' where a frame it needs is one the cache no longer holds - a miss,
@@ -729,10 +732,10 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         missing = [index for index in indices if index not in fuser.kept]
         # And those it kept that this drawing does not draw are not left for
         # it to find: a type handed the spool is handed what it asked for.
-        wanted = set(indices)
-        for index in sorted(fuser.kept - wanted):
+        drawing = set(indices)
+        for index in sorted(fuser.kept - drawing):
             fuser.spool.drop_file(pc_feed.mesh_frame_name(index))
-        fuser.kept &= wanted
+        fuser.kept &= drawing
         if missing:
             store = pc_feeds.Frames(getattr(ctx, "cache_artifacts", None), result.artifact_key, kind=pc_feed.MESH)
             restored = await store.restore_async(missing, fuser.spool)
@@ -779,6 +782,7 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         keyed={"run": result.artifact_key},
         # The run's key stands for its frames: they are read back from it.
         unkeyed=("poses", "mesh_frames"),
+        who=who,
     )
 
 
@@ -913,7 +917,17 @@ async def pictures_async(ctx, result, directory: str, video: bool = True) -> dic
             if size.get("width") and size.get("height"):
                 request["size"] = "%dx%d" % (int(size["width"]), int(size["height"]))
             path = os.path.join(directory, "%s.%s" % (moment, impl.extension(fmt)))
-            drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser)
+            drawn = await _draw_afterwards(
+                ctx,
+                scene,
+                wrapped,
+                impl,
+                request,
+                path,
+                result,
+                fuser,
+                who="%s: the simulation '%s'" % (result.object_name, declaration.name),
+            )
             if drawn is _MISSED:
                 pc_logging.warning(
                     "%s: the simulation '%s': the cache no longer holds the frames of its run, so it is shown "

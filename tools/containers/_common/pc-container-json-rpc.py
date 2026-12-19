@@ -76,7 +76,9 @@ service put it before the command runs:
   to one is pointed into this call's directory, and whatever is there after the
   command ends is sent back under the caller's name. A name that is also an
   input is an *in-place edit* -- an application opening a file and saving it --
-  and it comes back too.
+  and it comes back too. One inside a directory of ``output_dirs`` is written
+  there instead, under its own name, and comes back with it -- with whatever
+  the command wrote beside it -- unless it is a file `tail` reads.
 * ``output_dirs`` are directories to send back whole after the command: packed
   the way ``input_dirs`` are in JSON, and in frames as a tree whose files are
   blobs -- leaving out every file that is exactly what the caller sent, since
@@ -1834,6 +1836,11 @@ def handle_collect(directory, live=None, frames=False):
     return {"files": dict((name, base64.b64encode(data).decode("ascii")) for name, data in files.items())}
 
 
+def _tailed(live, name) -> bool:
+    """Whether a running command's growing file 'name' is read out by offset (`tail`): it stays an output file."""
+    return isinstance(live, dict) and name in (live.get("tail") or ())
+
+
 def _execute(command, cwd, output_files, output_dirs, allowed, env, carried, live=None):
     output_files = list(output_files or [])
     output_dirs = list(output_dirs or [])
@@ -1901,6 +1908,14 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried, liv
                     # Opened and saved: an in-place edit, which the caller wants back.
                     produced[original] = path
             elif original in output_files:
+                # In a directory sent back whole, it is written there, under its
+                # own name, and comes back with it: what a command writes beside
+                # its output - a type's '<file>.json' - is then where it said.
+                inside = _relocate(original, {d: directories[d] for d in output_dirs if d in directories})
+                if inside is not None and not _tailed(live, original):
+                    os.makedirs(os.path.dirname(inside), exist_ok=True)
+                    command[i] = inside
+                    continue
                 path = exchanged(i, original)
                 produced[original] = path
                 command[i] = path
