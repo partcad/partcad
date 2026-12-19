@@ -849,9 +849,10 @@ class PythonRuntime(runtime.Runtime):
             stdout = stdout_of(stdout)
             stderr = decode_output(stderr)
             returncode, stderr = self._ended(p.returncode, stderr)
+            stderr = runtime.loggable_output(cmd, stderr)
 
             if stdout:
-                pc_logging.debug("Output of %s: %s", shown, loggable(stdout))
+                pc_logging.debug("Output of %s: %s", shown, runtime.loggable_output(cmd, loggable(stdout)))
             if stderr:
                 if returncode == 0:
                     pc_logging.warning("%s produced stderr: %s" % (shown, stderr))
@@ -973,6 +974,7 @@ class PythonRuntime(runtime.Runtime):
             stdout = stdout_of(stdout)
             stderr = decode_output(stderr)
             returncode, stderr = await self._ended_async(p.returncode, stderr)
+            stderr = runtime.loggable_output(cmd, stderr)
             if getattr(p, "zygote_lost", False):
                 # Reported as killed, which it was -- by its zygote going, which
                 # it had asked the kernel for, and which is the part worth saying.
@@ -983,7 +985,7 @@ class PythonRuntime(runtime.Runtime):
                 stderr = note if not stderr else stderr.rstrip() + "\n" + note
 
             if stdout:
-                pc_logging.debug("Output of %s: %s", shown, loggable(stdout))
+                pc_logging.debug("Output of %s: %s", shown, runtime.loggable_output(cmd, loggable(stdout)))
             if stderr:
                 if returncode == 0:
                     pc_logging.warning("%s produced stderr: %s" % (shown, stderr))
