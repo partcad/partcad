@@ -959,8 +959,13 @@ def test_in_a_sandbox_sent_its_files_the_video_grows_on_the_client_while_the_run
     # Each command declared what is asked of it and nothing else (V12): the
     # run its spool for 'collect', the renderer the spool it reads for
     # 'deliver' and its video for 'tail' - each under an id of its own, which
-    # every such call carried.
-    run, render = [live for live in uploading.declared if live and (live["collect"] or live["deliver"] or live["tail"])]
+    # every such call carried. Told apart by what each collects, not by which
+    # was declared first: sent its files, the renderer is not waited for, and
+    # starts beside the run in either order.
+    declared = [live for live in uploading.declared if live and (live["collect"] or live["deliver"] or live["tail"])]
+    assert len(declared) == 2, declared
+    (run,) = [live for live in declared if live["collect"]]
+    (render,) = [live for live in declared if not live["collect"]]
     assert len(run["collect"]) == 1 and run["deliver"] == [] and run["tail"] == []
     assert render["collect"] == [] and len(render["deliver"]) == 1 and len(render["tail"]) == 1
     assert render["tail"][0].endswith(".webm") and run["id"] != render["id"]

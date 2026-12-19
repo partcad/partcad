@@ -413,11 +413,23 @@ _ADDRESS_SPACE = (
 
 
 def pytest_runtest_teardown(item, nextitem):
-    """Give the worker back the address space it started with, if the test limited it.
+    """Give the worker back the address space it started with, if the test limited it, and the drawing bounds.
+
+    A drawing script called in process takes the bounds its request says
+    ('draw_bound.configure': 'drawMaxTriangles', 'drawMaxWork' ...) for the
+    process, which is its own in the sandbox; in a worker, a test asking for a
+    hundred triangles left every result drawn after it refused at a hundred
+    (stage 9's 'test_run_mesh'). They go back to their defaults.
 
     A hook rather than an autouse fixture: a fixture per test is two files per
     test in the allure results (see 'partcad_at_its_own_version').
     """
+    for name in ("draw_bound", "partcad.wrappers.draw_bound"):
+        bound = sys.modules.get(name)
+        if bound is not None and getattr(bound, "limits", None) != getattr(bound, "DEFAULTS", None):
+            bound.limits.clear()
+            bound.limits.update(bound.DEFAULTS)
+            bound.unbounded = None
     if _ADDRESS_SPACE is None:
         return
     if _resource.getrlimit(_resource.RLIMIT_AS) != _ADDRESS_SPACE:
