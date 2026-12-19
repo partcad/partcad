@@ -23,7 +23,7 @@ import os
 from logging.handlers import RotatingFileHandler
 from typing import Optional
 
-from . import timeouts
+from . import feed, timeouts
 from .logging import ops, release_held_warnings
 
 # The process/action markers PartCAD emits as log records carrying a `pc_event`
@@ -32,14 +32,18 @@ from .logging import ops, release_held_warnings
 # before it ignores a kind it does not know.
 PC_EVENTS = ("process_start", "process_end", "action_start", "action_end", "action_progress")
 
-# What an 'action_progress' marker carries besides the action it is about.
+# What an 'action_progress' marker carries besides the action it is about: the
+# fraction, and - where it is a fraction of a count, frames of a video - the
+# count, so many ('done') of so many ('of'), which a client may say in words.
 PROGRESS = "progress"
+DONE = "done"
+OF = "of"
 
 # The ops this backend takes over, and gives back in 'fini'. The timeout window
 # markers travel the same way as the others but are not in 'PC_EVENTS': they
 # are not progress, nothing renders them, and what reads them is the client
 # connection itself (see 'partcad_utils.timeouts').
-_OPS = PC_EVENTS + timeouts.KINDS
+_OPS = PC_EVENTS + timeouts.KINDS + ("feed_event",)
 
 # Rotating file defaults: enough to keep a useful history without unbounded growth.
 FILE_MAX_BYTES = 10 * 1024 * 1024
@@ -75,10 +79,12 @@ def _action_end(op: str, package: str, item: str = None) -> None:
     _emit_event("action_end", op, package, item)
 
 
-def _action_progress(op: str, package: str, item: str = None, fraction: float = 0.0) -> None:
+def _action_progress(op: str, package: str, item: str = None, fraction: float = 0.0, done=None, of=None) -> None:
+    extra = {"pc_event": "action_progress", "op": op, "package": package, "item": item, PROGRESS: fraction}
+    if done is not None and of is not None:
+        extra[DONE], extra[OF] = done, of
     logging.getLogger("partcad").critical(
-        "action_progress: %s: %s: %s: %s" % (op, package, item, fraction),
-        extra={"pc_event": "action_progress", "op": op, "package": package, "item": item, PROGRESS: fraction},
+        "action_progress: %s: %s: %s: %s" % (op, package, item, fraction), extra=extra
     )
 
 
@@ -105,6 +111,28 @@ def _emit_timeout(kind: str, seconds: float, package: str, item: str = None, rea
     )
 
 
+def _feed_event(event: dict) -> None:
+    """A run's feed event ('partcad_utils.feed'), handed to the client's hook as it is - never logged.
+
+    Not a log record, as the other markers are: a run hands over thousands of
+    frames, and every handler of the logger - Sentry's among them, which made
+    each CRITICAL record an event of its own, ten milliseconds apiece - would
+    see each. Through the same hook, in the same thread, so it reaches the
+    client in order with the log lines around it.
+    """
+    if not isinstance(event, dict) or event.get("kind") not in feed.EVENT_KINDS:
+        return
+    handler = _forward_handler
+    hook = getattr(handler, "_hook", None) if handler is not None else None
+    if hook is None:
+        return
+    try:
+        hook(dict(event))
+    except Exception:  # pylint: disable=broad-except
+        # As a log record whose hook failed is: the client is told nothing more.
+        pass
+
+
 def record_to_event(record: logging.LogRecord) -> dict:
     """Turn a log record into the structured event dict sent to the client."""
     pc_event = getattr(record, "pc_event", None)
@@ -125,6 +153,8 @@ def record_to_event(record: logging.LogRecord) -> dict:
         }
         if pc_event == "action_progress":
             event[PROGRESS] = getattr(record, PROGRESS, None)
+            if getattr(record, OF, None) is not None:
+                event[DONE], event[OF] = getattr(record, DONE, None), getattr(record, OF)
         return event
     return {
         "kind": "log",
@@ -272,6 +302,7 @@ def init(hook, log_file: str = None, file_level: int = logging.DEBUG) -> None:
     ops.action_progress = _action_progress
     ops.timeout_start = _timeout_start
     ops.timeout_end = _timeout_end
+    ops.feed_event = _feed_event
 
     # Now that a warning reaches the client, say the ones that were held back
     # because nothing could: the daemon finds those while importing 'partcad',

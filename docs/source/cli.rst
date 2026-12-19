@@ -95,7 +95,7 @@ there is nothing to turn on and no command of your own to run.
 Naming an object
 ****************
 
-An object is named by its name and nothing else: ``pc render bolt``, ``pc qual test //pub/std/metric/m:m3-screw``,
+An object is named by its name and nothing else: ``pc design render bolt``, ``pc qual test //pub/std/metric/m:m3-screw``,
 ``pc info firmware``. Within a package a name means **one object, whatever kind of object it is** -- a part, an
 interface, an assembly, a sketch, a scene or a piece of software -- so the name alone says which one it is, and
 ``pc`` finds out what kind it is rather than asking you.
@@ -146,9 +146,9 @@ the root down. The last path separator is optional, so ``//pub/examples/...`` is
 The suffix can also be written on an **object** name, in front of the ``:``, which is what makes it more than
 a flag::
 
-    pc render ...:bolt                   # every object named 'bolt', here and below
-    pc render //pub/examples...:bolt     # every object named 'bolt' in that subtree
-    pc export -a ...:frame               # every assembly named 'frame', here and below
+    pc design render ...:bolt                   # every object named 'bolt', here and below
+    pc design render //pub/examples...:bolt     # every object named 'bolt' in that subtree
+    pc design export -a ...:frame               # every assembly named 'frame', here and below
     pc info ...:bolt                     # what each of them is
 
 An object name that carries the suffix also says where the walk starts, so it wins over ``-P`` — the same rule
@@ -170,8 +170,8 @@ once::
 An excluded package is not loaded by the walk at all, which is what makes it worth having for a package served
 by a repository plugin: none of the requests its children would have cost are made. It does not make the package
 unreachable -- an assembly elsewhere in the tree can still use one of its parts -- only absent from the walk.
-Every command that walks a subtree takes it: ``pc qual test``, ``pc render``, ``pc export``, ``pc lint``, ``pc info``,
-``pc qual test --simulation``, ``pc cam`` and the ``pc list`` commands.
+Every command that walks a subtree takes it: ``pc qual test``, ``pc design render``, ``pc design export``, ``pc lint``, ``pc info``,
+``pc qual test --simulation``, ``pc design cam`` and the ``pc list`` commands.
 
 ``-r``/``--recursive`` is the older spelling of a ``...`` on the package name and still works everywhere it
 did. It cannot say where the walk starts, it is not available on every command that could use one (``pc info``
@@ -189,20 +189,22 @@ An object that declares ``parameters:`` is asked for with particular values by w
 a ``;`` and separated by commas -- every command that takes an object takes such a name, because an object with
 particular values *is* that name::
 
-    pc render "bolt;length=30,size=M4"
-    pc export -t step "//pub/std/metric/m:m-thru;size=4,depth=2"
+    pc design render "bolt;length=30,size=M4"
+    pc design export -t step "//pub/std/metric/m:m-thru;size=4,depth=2"
 
 ``-p``/``--param <name>=<value>`` says the same one value at a time, and is repeated for several. It is the
-spelling with nothing to quote: a shell takes the ``;`` above for the end of the command, so that ``pc render
+spelling with nothing to quote: a shell takes the ``;`` above for the end of the command, so that ``pc design render
 bolt;length=30`` unquoted renders the bolt at its default length and then sets a shell variable::
 
-    pc render bolt -p length=30 -p size=M4        # the same request as the first one above
-    pc render "bolt;length=20" -p length=30       # a value given with -p wins over the name's
-    pc render ...:bolt -p length=30               # every bolt from here down, each thirty long
+    pc design render bolt -p length=30 -p size=M4        # the same request as the first one above
+    pc design render "bolt;length=20" -p length=30       # a value given with -p wins over the name's
+    pc design render ...:bolt -p length=30               # every bolt from here down, each thirty long
 
-``pc render``, ``pc export``, ``pc qual test``, ``pc qual test --simulation``, ``pc cam``, ``pc cae`` (``info`` and
-``params`` included), ``pc sim info``, ``pc sim params``, ``pc instructions``, ``pc info``, ``pc params``, ``pc bom`` and
-``pc ide view`` take it. A list is written with commas, ``-p include=BEND_UP,BEND_DOWN``, and each
+``pc design render``, ``pc design export``, ``pc design cam``, ``pc qual test``, ``pc qual test --simulation``,
+``pc cae`` (``info``, ``params``, ``export`` and ``render`` included), ``pc qual sim export``, ``pc qual sim render``,
+``pc sim info``, ``pc sim params``,
+``pc instructions``, ``pc info``,
+``pc params``, ``pc bom`` and ``pc ide view`` take it. A list is written with commas, ``-p include=BEND_UP,BEND_DOWN``, and each
 value is read as the type its parameter declares. ``-p`` with no object to give the values to is refused.
 
 What either spelling produces is named by its values too -- in the log, in the cache, and in the files it is
@@ -253,12 +255,12 @@ resolve, a package it could not fetch -- rather than with "the PartCAD service s
 Declaring a timeout is also saying the assembly is slow, and ``--fast-only`` (``-f``) leaves out every assembly
 and scene that says so::
 
-    pc render --fast-only //pub...       # render everything quick in the whole public index
+    pc design render --fast-only //pub...       # render everything quick in the whole public index
     pc qual test -r --fast-only               # test this package and everything below it, the quick parts
 
 It is read from the declaration alone, so leaving an object out builds nothing. An assembly that *places* a
 slow one is built by building that one, and is left out only if it declares a timeout of its own. The flag is
-offered by ``pc render``, ``pc export``, ``pc qual test``, ``pc qual test --simulation``, ``pc list`` and ``pc search``; on ``pc qual test``
+offered by ``pc design render``, ``pc design export``, ``pc qual test``, ``pc qual test --simulation``, ``pc list`` and ``pc search``; on ``pc qual test``
 and ``pc qual test --simulation`` it is ``--fast-only`` alone, since ``-f`` is their ``--filter``. Every recursive run over
 ``//pub`` in PartCAD's own CI passes it.
 
@@ -351,7 +353,18 @@ Host commands
     paste into a bug.
   - ``pc system reset`` — Reset all internal state maintained by PartCAD, for example to clear a corrupted
     cache.
-  - ``pc system prune`` — Remove the containers and images PartCAD created for the ``docker`` sandbox.
+  - ``pc system prune`` — Remove the containers and images PartCAD created for the ``docker`` sandbox, and the
+    records analyses and simulations left under its state directory (``analyze/``, ``simulate/``); ``--stale``
+    leaves the records. A record a run is using -- from the moment the run empties it until whoever asked for it
+    has read it, which for ``pc cae export`` and ``pc qual sim export`` is after the run -- is left, and said: a
+    run holds a lock on the file ``<record>.lock`` beside it, which a prune asks for without waiting. It also
+    removes, whatever is asked, the copies of models a PartCAD process that has ended kept for the Analysis tab's
+    sections: each process keeps them in a directory of its own, ``models/<pid>-<token>``, under its workspace's
+    daemon directory (``workspaces/<user>/<workspace>/``), held the same way while it lives; one a killed daemon
+    left is nobody's, and is removed too by the next daemon of that workspace as it starts. So, again whatever is
+    asked, is a cache entry a process killed while it stored it left half written beside the cache's entries
+    (``cache/<tier>/<entry>.<id>.tmp``) that nothing has written for an hour -- the cache is every process's at
+    once, so its age is what says nobody is writing it -- which a daemon also sweeps as it starts.
     Only what carries PartCAD's labels (see ``tools/containers/README.md``), so an image somebody else put on
     the machine is never touched — and neither is a third-party sandbox image whose author did not adopt the
     convention, which has to be removed by hand. ``--stale`` narrows it to what is out of date: images built
@@ -727,7 +740,7 @@ Object commands
   The tests cover whether the object builds (``cad``), whether it can be manufactured or purchased
   (``manufacturability`` and the methods below it), whether an assembly's connection instructions can be
   followed (``connect``; see "Testing the instructions" in :doc:`/assy`), whether the route a machine would cut
-  it with can be produced (``cam``; see :ref:`pc cam <cam>`), whether every scenario of the engineering
+  it with can be produced (``cam``; see :ref:`pc design cam <cam>`), whether every scenario of the engineering
   analyses a part asks for comes back clean (``fea``, ``dynamic``, ``thermal`` and ``cfd``; see
   :ref:`pc cae <cae>`, and :ref:`-I/--impl-param <cae-params>` for tuning their implementations for one run),
   whether a
@@ -740,7 +753,7 @@ Object commands
   passing it, and says, for each requirement not met, what it found instead. The features a section lists are
   prose, and are for the ``/pc:qual-test`` agent skill to judge.
 
-  ``manufacturability`` answered to the name ``cam`` until :ref:`pc cam <cam>` existed, at which point one word
+  ``manufacturability`` answered to the name ``cam`` until :ref:`pc design cam <cam>` existed, at which point one word
   was answering two questions -- "can this be made at all" and "here is the program that makes it". They are
   different checks now, and ``-f`` filters by name *prefix*: ``-f manufacturability`` selects that check and its
   seven method-specific siblings, and ``-f cam`` selects the route check alone.
@@ -818,12 +831,138 @@ Object commands
   purpose: one simulation by name, and everything the plugin reported, which is why it does run such a
   declaration and says it ran. See "Running a simulation" in :doc:`/digital_thread/lifecycle/simulation`.
 
-  PartCAD implements no simulator: a package imports one and names it in ``simulation:``
+  PartCAD implements no simulator: a package that provides one declares it in its ``simulation:`` section,
+  and a simulation names it by ``path`` -- ``path: //pub/feature/simulate/mujoco:mujoco`` under ``qual: sim:
+  <name>:``, a package the object's package imports
   (`partcad-sim-mujoco <https://github.com/partcad/partcad-sim-mujoco>`_ is the MuJoCo one and
   `partcad-sim-gazebo <https://github.com/partcad/partcad-sim-gazebo>`_ the Gazebo one; each also declares
   the reader, the writer and the ``pc ide open`` entry for that engine's own scene format). The *scene* does
   have a built-in default -- an empty world holding the object -- so a simulation of a part standing on its
   own is a few lines. See :doc:`/digital_thread/lifecycle/simulation` and ``examples/feature_simulate``.
+
+.. _qual-sim-export:
+
+``pc qual sim export``
+  Write what a simulation's run kept, of one type, or the state it started from or ended at -- the export
+  ``pc cae export`` is for an analysis (see :ref:`pc cae export <cae-export>`). A run leaves a *record*: its run directory,
+  holding what the plugin keeps -- the model exactly as it was simulated, the scene the simulator was started
+  with -- cached whole with the run. ``-t <type>`` names a type the plugin keeps, written byte for byte, and
+  ``-t yaml`` or ``-t json`` a state, with ``--at before`` or ``--at after`` (the default) saying which: the
+  same file ``--before`` and ``--after`` of ``pc qual test --simulation`` save, written by the same code. It
+  takes the object, ``-a``, ``-S``, ``-f``, ``--plugin`` and ``-p`` as that command does, plus ``-I <name>=<value>``
+  for a parameter of the plugin for this run (``pc sim params`` lists them; an unknown name is refused before
+  anything runs), and runs whatever of the simulation is not cached::
+
+      pc qual sim export -t yaml --at before -f sinks :block   # block.sinks.before.yaml
+      pc qual sim export -t json :block                        # block.<simulation>.after.json, for each one
+      pc qual sim export -t mjcf :block      # block.<simulation>.mjcf/: MuJoCo's scene, its meshes, its names
+      pc qual sim export -t csv -f sinks :block                # block.sinks.csv: the trajectory
+
+  ``-t csv`` is **the trajectory**, which no plugin writes: PartCAD writes it from the poses a plugin that hands
+  them over (``feed: poses``) handed over -- the run made, or read back from the cache with its frames -- one row
+  per body per frame: ``time_s,frame,body,x_mm,y_mm,z_mm,qw,qx,qy,qz``, where each body's origin is in
+  millimetres in the scene's frame and how it is turned as a unit quaternion. A body a frame does not place has
+  no row of that frame, and a body is one PartCAD named in the scene it wrote for the run: any other name a frame
+  gives -- ``=1+1``, which a spreadsheet reads as a formula -- is refused, named, once, and has no row. A run its
+  ``simulation.maxFrames`` cut says where, wherever its frames are handed out. It is declared under
+  ``simulation: export:`` of ``//builtin/render`` (``trajectory.py``),
+  and a plugin that hands over no poses -- nor keeps a ``csv`` of its own -- is refused before anything runs.
+
+  A kept file is written as ``<object>.<simulation>.<extension>``, several or a directory under
+  ``<object>.<simulation>.<type>/``, and a state as ``<object>.<simulation>.<at>.<yaml|json>``, under ``-O`` or
+  the current directory -- the daemon sends their bytes, and no path of its own. A type the plugin does not
+  keep is refused naming the ones it does, as ``keeps:`` on its ``simulation:`` declaration says (see
+  :doc:`/plugins/simulations`), and ``--at`` with a type that is not a state is refused. An export judges
+  nothing: a ``validation:`` that does not hold does not make it exit non-zero, and it writes no receipt. A
+  simulation that could not be run does, once what the others kept is written, and so does one that kept none
+  of the type asked for; each is said once, with why.
+
+.. _qual-sim-render:
+
+``pc qual sim render``
+  Draw a simulation's run from what it left -- the render ``pc cae render`` is for an analysis (see
+  :ref:`pc cae render <cae-render>`). The run is the one ``pc qual test --simulation`` makes, read back from the
+  cache when nothing it depends on has changed, and it is never simulated again to be drawn: the pictures the
+  plugin took before anything moved and when it was over, and the recording of the whole run, are what is
+  drawn from::
+
+      pc qual sim render -f climbs -t png :rover               # the run on one sheet
+      pc qual sim render -f climbs -t png --at after :rover    # one frame: 'before', 'after', or a time
+      pc qual sim render -f climbs -t png --at 2.5 :rover      # the recording's frame at 2.5 s
+      pc qual sim render -f climbs -t mp4 --from 1 --to 3 :rover   # two seconds of the recording, as MP4
+
+  A ``png`` or a ``jpeg`` with no ``--at`` is **the sheet** of the run: the simulation's ``desc`` across the
+  top, the picture before on the left and the one after on the right, each captioned with its time, an arrow
+  from one to the other, and under them whether the ``validation:`` held (or that it states none), the
+  criteria, how much time was simulated, the plugin (``<nickname> (<package>:<name>)``) and the scene.
+  ``--no-legend`` leaves those last rows off. With ``--at`` it is **one frame**: ``before`` and ``after`` are
+  the two pictures the sheet is made of, and a time in seconds is the frame of the recording then; a time past
+  its end is refused with the run's length. A video type -- ``webm``, ``mp4`` and the rest of the ten a
+  design's video takes -- is **the recording**, trimmed to ``--from`` and ``--to`` (its start and its end by
+  default) and encoded again, by GStreamer, or by FFmpeg where there is no GStreamer (see
+  :ref:`video-encoders`), in the type's own codec -- VP9 in a WebM -- or the one ``--codec`` names among those its
+  container carries (``--codec vp8``, the one the Digital Thread asks for: its player plays no VP9). Every picture
+  and every frame carries "Rendered by PartCAD" unless ``--no-credit``; the pictures a plugin hands back are not
+  stamped, what PartCAD draws of them is.
+
+  **A recording is from one viewpoint, at one size**, fixed when the run was asked for (by the scene's own
+  ``render: png:`` -- see :doc:`/digital_thread/lifecycle/simulation`). So the viewpoint is part of which run it is:
+  ``--view``, ``--viewport-origin``, ``--viewport-up`` and ``--turn`` name the run made from there -- read back from the
+  cache, or run as any run is -- while ``--section``, ``--style`` and ``--background`` are refused before anything
+  runs, saying which viewpoint it is from; ``--size`` scales what was recorded. ``output.formats`` says the same: a
+  recorded run's types read no viewpoint.
+
+  **A run whose plugin writes its poses** (``feed: poses`` on its ``simulation:`` declaration, as
+  ``partcad-sim-mujoco`` and ``partcad-sim-gazebo`` do) is drawn by PartCAD itself, from where every body was frame by
+  frame, so none of that is refused: any viewpoint, any size, any moment, any stretch, and ``-t glb`` -- the run as an
+  animated glTF, its geometry once and each body moved by its poses, with no credit line and no legend::
+
+      pc qual sim render -f climbs -t webm :rover                          # drawn by PartCAD, as the run goes
+      pc qual sim render -f climbs -t png --view front --at 2.5 :rover     # another look; nothing runs again
+      pc qual sim render -f climbs -t glb :rover                           # the run as an animated glTF
+
+  A run whose plugin writes a mesh (``feed: mesh`` -- what deforms: a soft body, a free surface; see
+  :ref:`sim-feeds`) is drawn the same way from the points of each frame: a frame at ``--at`` and the sheet on
+  PartCAD's ramp, with a row saying the value's range, where the frames carry a value per point, and lit where they
+  carry colours or nothing; a video of every frame of the stretch, drawn once the run is over; and ``-t glb``, the
+  mesh once and a morph target a frame. A trajectory (``-t csv``) is refused, a mesh having no bodies, and a type a
+  package supplies that says ``frames: mesh`` is handed the frames themselves -- as ``pc cae render`` hands such a
+  type an analysis's steps, or a mode swinging, made into frames (see :ref:`a type that takes frames
+  <output-frames>`).
+
+  The frames are kept in the cache under the run's key, so another look at the same run runs nothing, and the
+  scene's own viewpoint aims the run's pictures as it aims the design's. A video is drawn as the run goes and
+  written as it grows -- a run that fails, times out or is stopped leaves the video of what ran -- in a sandbox
+  that shares this machine's files and in one that is sent them (``useDockerRemote``, the ``remote`` sandbox)
+  alike: there the frames are sent in as they land and the video is read out as it grows. While it grows a WebM or
+  Matroska file says no length -- it is written as a stream, so that what has arrived plays -- and once it is closed
+  it is written again as a file that says how long it is and where each moment is, and the pieces that changed are
+  sent again, so the file written here is that one. A run's video is framed on where its bodies start, with as
+  much room again around them, however it is drawn; drawn afterwards, a run that goes further than that is framed
+  on all it went through. So one drawn as the run went, of a run that stayed in its picture, is the run's video,
+  and is kept: the next ``pc qual sim render`` of the same video -- the same type, size, rate, viewpoint and codec --
+  reads it back rather than drawing it again. A video of a run is at the run's own rate -- its feed's, 25 frames a
+  second, or its recording's -- unless ``--fps`` asks fewer: then each of its frames is the run's nearest to it, and
+  it lasts as long as the run; more than the run hands over is the run's own. The renderer of a video drawn as the
+  run goes is started, and its scene loaded, before the run is -- in a sandbox that shares this machine's files it
+  says so, and the run waits for it, a first one on a new state directory included -- so that no frame waits for
+  it; and it says how far it has got, as a video of a result does: so many frames drawn of so many the run has
+  handed over. Stopped with Ctrl-C, ``pc`` stops the run and says that the
+  video of what ran is being closed, and waits for it, writing what arrives, so that the file left here says how long
+  it is and plays what ran; a second Ctrl-C leaves at once, with the file as it is, and tells the daemon to stop
+  closing it -- as a ``pc`` that is killed tells it by having gone. However a render is stopped -- Ctrl-C once or
+  twice, ``pc`` killed, a timeout -- it leaves nothing beside the file it was writing under ``-O``, and nothing in the
+  system's temporary directory: whatever its renderer made as it worked is named after that file and removed once
+  the renderer is gone, as ``pc design render`` of a video does too. A
+  ``partcad-service-remote-docker`` older than this release draws it once the run is over. A run read back from
+  the cache is drawn straight away. It takes the object, ``-a``, ``-S``, ``-f``,
+  ``--plugin``, ``-p`` and ``-I`` as ``pc qual sim export`` does, and ``-e`` for a package whose ``simulation:
+  render:`` the file type is also read from. Each is written as ``<object>.<simulation>.<extension>`` -- with
+  ``--at``, ``<object>.<simulation>.<at>.<extension>`` -- under ``-O`` or the current directory: the daemon sends
+  the bytes, and no path of its own. A render judges nothing: a validation that did not hold is what the
+  sheet says, and no failure of the command. A simulation that could not be run, or drawn, is said once and
+  makes it exit 1 once the others are written. How a run's pictures are configured is in
+  :ref:`how a run's result is drawn <record-render-config>`.
 
 ``pc qual add``
   Declare a qualification test of an object, writing ``<object>.qual.<subtype>.<name>`` into its package:
@@ -1127,6 +1266,12 @@ Object commands
               convection:
                 rail: 10          # cooled by the air, W/(m^2*K)
 
+  A condition is applied to the ports of the instances it names. A part keeps one port of a name, so two
+  interfaces it implements unnamed whose ports have one name (``p`` of each) leave it one port ``p``, at the place
+  of one of them: PartCAD warns when a condition names either one, rather than applying it at the other's place
+  without a word. Naming the instances (``implements: {left: one, right: two}``) tells their ports apart
+  (``one-p``, ``two-p``).
+
   Beside its conditions, every scenario takes ``desc:``; ``feature:``, the feature of the part's
   :ref:`requirements <requirements>` it demonstrates (a name or a list, which the IDE's Requirements tab lists
   beside the simulations that name it, and which ``pc qual test`` fails when the requirements declare no such
@@ -1287,6 +1432,180 @@ Object commands
   export or a render implementation is declared in its own (see :ref:`output-files`), and installed as a
   dependency.
 
+  .. _cae-export:
+
+  **What a run kept** is ``pc cae export``. Beside its model, a run leaves a *record*: what the solver wrote in
+  its own formats that the implementation keeps -- CalculiX's deck (``inp``) and results (``frd``), OpenFOAM's
+  case directory -- cached whole with the run, under the same key. ``pc cae export -t <type>`` writes the files
+  of one type exactly as the solver wrote them, byte for byte, for the next tool -- ParaView, the solver run
+  again by hand, a report. It takes the options ``pc cae <analysis>`` takes, with the analysis as a flag
+  (``--fea``, ``--dynamic``, ``--thermal``, ``--cfd``; none is every analysis the part declares), and runs
+  whatever of the analysis is not cached::
+
+      pc cae export --fea -f loaded -t inp :bracket       # bracket.fea.loaded.inp
+      pc cae export --cfd -t case -O out :duct            # out/duct.cfd.inlet.case/system/controlDict, ...
+
+  One file is written as ``<part>.<analysis>.<scenario>.<extension>``; several, or a directory, under
+  ``<part>.<analysis>.<scenario>.<type>/`` as the record keeps them, since a case's files refer to each other by
+  those names. They go under ``-O`` or the current directory: the daemon sends their bytes and names, and no
+  path of its own, so this works the same against a daemon on another machine. **A type the implementation
+  does not keep is refused before anything runs**, naming the ones it does -- a CalculiX implementation keeping
+  its deck and its results, and writing no mesh, answers ``'<package>:fea' keeps no 'msh': it keeps 'frd',
+  'inp'``. Which types it keeps is what its package declares on its file type (``keeps:``, see
+  :ref:`cae-section`), so it is known without running anything. A type it keeps that a run did not write after
+  all -- or none of whose files can be handed out -- leaves the command nothing of that run to write, which is a
+  failure: it is said once, with why, and the command exits 1 once what the other runs kept is written. An
+  implementation that declares no ``keeps:`` keeps nothing,
+  and every type is refused: its record is the model alone, which is what an implementation written before
+  records leaves -- the solver packages of the public index declare theirs as each is updated. One type is
+  every implementation's: ``vtu``, a VTK grid of every field of the result at every step, for ParaView. Elmer
+  keeps its own; for a solver that keeps none, PartCAD writes it from the result its record holds (see
+  :ref:`pc cae render <cae-render>`), and a run whose solver handed over no result -- a coloured model alone -- says so and writes
+  nothing. PartCAD's VTU has its points in millimetres, the unit a displacement is in, so that ParaView's *Warp By
+  Vector* moves the part by what it moved; each field at each step is an array of its own (``von_mises``, or
+  ``von_mises_step2`` in a result of several steps), and the grid's *field data* says what they are --
+  ``length_unit``, each field's ``quantities`` and ``units`` in the order of ``fields``, and every step's number
+  (``step``) with, where the result says them, its ``time_s``, its ``mode`` and its ``frequency_Hz``::
+
+      pc cae export --fea -f loaded -t vtu :bracket       # bracket.fea.loaded.vtu, every field, ParaView's
+
+  An export judges
+  nothing, so a finding of the analysis does not make it exit non-zero; a scenario that could not be run does,
+  once what the others kept is written, since what was asked for is then missing. The daemon reads what it hands
+  out into its memory to send it, so one request -- every file of every run it covers, an export, a render
+  (``pc cae render``, ``pc qual sim render``, ``pc design render``) or the pictures of ``pc qual test
+  --simulation`` alike -- is bounded by ``exportMaxSize`` (``PC_EXPORT_MAX_SIZE``, 2 GB unless set): a request
+  over it is refused by its size, which the file system is asked before anything is read, naming the size and the
+  setting.
+
+  A run's result is at most ``resultMaxSize`` (``PC_RESULT_MAX_SIZE``, 1 GB unless set -- a run of a million points
+  over ten steps). One larger is not kept, and the run is not lost for it: its findings and the files it kept are
+  the answer, and ``pc cae <analysis>`` says that there is no model of it to hand back, with its size, the limit and
+  the setting. The daemon reads nothing of a result: it is read, coloured, cut, planned for a video and written as a
+  VTU by a process of its own, which holds no more than ``drawMaxMemory`` (``PC_DRAW_MAX_MEMORY``, 4 GB) over what
+  it held as it started (the interpreter and NumPy, a quarter of a gigabyte), makes no more triangles than ``drawMaxTriangles`` (``PC_DRAW_MAX_TRIANGLES``, 20 million) cutting or deforming it, writes no
+  more than ``drawMaxSize`` (``PC_DRAW_MAX_SIZE``, 1 GB) and draws no more than ``drawMaxOverdraw``
+  (``PC_DRAW_MAX_OVERDRAW``, 64) layers over the pixels of a picture on average, counted as they are drawn. A video does no more than
+  ``drawMaxWork`` (``PC_DRAW_MAX_WORK``, 2 billion) triangles and pixels drawn -- its frames times their triangles
+  and pixels, and every surface coloured afresh: once for a turn, once a step for a transient -- and a video of a
+  transient reads its steps for its one scale only while they are no more than that many numbers. Both are worked out
+  from the result's own counts before anything is drawn, and refused naming what to ask for instead: fewer frames
+  (``--fps``, ``--duration``), a smaller picture (``--size``), or one step (``--step``). A video under way says what
+  it draws (so many frames of so many triangles), waits for it in a window sized by its work rather than the
+  client's five minutes, and says how far it has got; a default video (100 frames at 1280x720) of a result of a
+  hundred thousand points took 27 seconds on the machine it was measured on, of half a million 54 and of a million
+  73. A result past any of these bounds is said in one sentence naming the setting, as soon as it is known: the
+  triangles a result says it has before any of it is read, and what cutting it at the scale's stops makes at
+  least, and the model that writes at least, before anything is cut; and a section, what its cut would hold and
+  the triangles it works over, from the counts the model says, before any of it is cut. A cut of a million
+  triangles and cells or more says what it cuts and is waited for in a window of its own (a section of seven
+  million triangles took 46 seconds where it was measured). The defaults agree: whatever is inside the
+  triangle bound is drawn inside the memory bound (twenty million triangles are made into a model in 2.3 GB and drawn
+  in 2.4 GB), and one step of a result of many steps is drawn holding that step alone. A value of one of these
+  settings that is no whole number above nought is said once and the default used instead; one past what a machine
+  can use is said once and capped. On Linux the drawing process also bounds its address space -- to what it has
+  mapped when the bound is set, plus ``drawMaxMemory``, plus a gibibyte, which every program it starts inherits --
+  so that whatever it does not check fails there rather than taking the machine; macOS takes such a
+  bound and does not enforce it, and Windows has none, so there what the process holds is checked as it draws (its
+  peak on macOS, its working set on Windows) and the daemon says once that its address space is not bounded. A run's record is one cache entry, at most ``cacheFilesMaxEntrySize``:
+  one over it is cached without the files it kept, so that each export of one solves the run again, and one whose
+  model and result alone are over it is not cached, so that every analysis, render and export of it solves it again
+  -- which is said, with the size and the setting. The limit is on what is stored: a record, or a picture, a model
+  or a video drawn from it, whose files are larger is packed to see whether it fits (an 85 MB model of half a
+  million points packs to 29.5 MB), into a file and never into memory; one whose files are more than eight times
+  ``cacheFilesMaxEntrySize`` is known from their sizes not to fit, and is neither packed nor cached. A cache
+  directory nothing can be stored in -- full, or read-only -- is said once in each command, with why: what is asked
+  for is still made, and made again every time until there is room.
+
+  .. _cae-render:
+
+  **A picture of a result** is ``pc cae render``. It is drawn from the run's record -- the *result* the solver
+  handed over: its surface, and what it worked out as values, each field with its name, unit and kind (a scalar,
+  a vector such as the displacement, a tensor such as the stress), per point or per face, at each step or mode,
+  and the limits it was judged against with the peak each reached -- by a file type of ``cae: render:`` (see
+  :ref:`how a run's result is drawn <record-render-config>`), and the run is the one ``pc cae <analysis>`` makes, read back from the cache
+  when nothing it depends on has changed: drawing it from elsewhere, at another size, cut by a section, with
+  another background, of another field or over another range solves nothing again. It takes the options
+  ``pc cae export`` takes, and the camera (``--view``, ``--viewport-origin``, ``--viewport-up``, ``--turn``), the
+  cut (``--section``), ``--background``, ``--size``, ``--quality``, ``--no-credit`` and ``--no-legend`` -- and
+  what is coloured:
+
+  * ``--field <name>`` -- which field (``von_mises``, ``displacement``, ``temperature``); what the result says to
+    show when not given. A vector is coloured by its magnitude, a tensor by its von Mises equivalent. A field the
+    result does not hold is refused, naming the ones it does.
+  * ``--range auto|allowable|<low>:<high>`` -- the values the colours span: the field's own (``auto``), from
+    nought to the limit it was judged against (``allowable``: red at the yield strength over the safety factor),
+    or two numbers in the field's unit. ``allowable`` of a field judged against nothing is drawn over its own
+    range, and said.
+  * ``--deformation <factor>`` -- the surface moved by its displacement times the factor, which the legend says.
+  * ``--step <n>`` -- the step drawn, or a mode by its number; its frequency is in the legend. A video of a mode
+    is that mode swinging. A result of one static answer has no steps to ask for, and says so.
+  * ``--fps``, ``--duration``, ``--preset``, ``--codec`` -- a video's frames a second (25 by default), its length
+    in seconds (4 by default: a mode swings once a second, a transient's steps play over all of it, one step turns
+    once), its encoder's preset, and its codec where the container carries more than one (``vp9``, the default,
+    or ``vp8`` in a WebM -- the Digital Thread's **Play** asks for VP8, which its player plays).
+
+  ::
+
+      pc cae render --fea -f loaded -t png :bracket                  # bracket.fea.loaded.png, with its legend
+      pc cae render --fea -t png --view front --no-legend :bracket   # every FEA scenario, from the front
+      pc cae render --fea -f loaded -t png --field von_mises --range 0:200 --deformation 50 :bracket
+      pc cae render --fea -f loaded -t png --range allowable :bracket  # red at what the part is held to
+      pc cae render --dynamic -t webm --step 3 :bracket              # the third mode, swinging
+      pc cae render --thermal -t mp4 --duration 10 --fps 30 :bracket # a transient, its steps over ten seconds
+      pc cae render --fea -f loaded -t glb :bracket                  # the coloured model itself
+
+  ``png`` and ``jpeg`` are **the result with its legend** beside it (5.1 of the design record): what it is of
+  -- the part, the scenario and its ``desc``, the implementation that ran it, as ``<nickname> (<package>:<type>)``
+  -- and the verdict ``pc cae <analysis>`` gives: passed, or failed -- which it is on any finding, as the
+  command exits 1 on any -- with how many findings of each kind (``Failed: 1 error and 2 warnings``). Where a
+  finding carries its numbers -- a part that yields, from a solver using PartCAD's verdicts -- it says the
+  material failed, naming the material, its yield strength and the peak; a finding that says so only in words
+  is shown as it is, and nothing is said of the material. Under that come the other findings, worst first,
+  each once and in its own words, led by its kind where it is no error (``Warning: ...``, ``Note: ...``) --
+  the three worst, and how many more ``pc cae <analysis>`` lists; two that say the same are one line saying
+  how many it stands for -- so a part that yields is said to yield once. Where the result carries the limit its
+  stress was judged against, the material's row is the result's own numbers: ``Material held: steel - von Mises
+  stress peaks at 120 MPa, under its yield strength over a safety factor of 1.5 of 167 MPa (28% to spare)``, or
+  ``Material failed: ... past its ...``; a limit of anything else is said as ``Held:`` or ``Failed:``. A limit the
+  result says is not held and no finding of the run says so is a warning of its own (``Warning: ... past its ...;
+  the run reported no finding of it``), never under a headline that says nothing was found -- the run passes on
+  its findings, and its headline says ``reported no finding - 1 warning from its record`` -- and PartCAD says it
+  when it reads such a record, and the command's summary line under that warning says the same
+  (``<part>: FEA 'loaded' reported no finding - 1 warning from its record``). Then the
+  scale: what is coloured, in which unit and over which range (``Colour: von Mises stress (MPa), from nought to
+  its yield strength``), the step or mode (``Mode 3, 412 Hz``), the deformation (``Deformed x50``), and a colour
+  bar, low to high, with its numbers and unit at its ends and **the limit marked** on it as a line across it --
+  or, where the limit is past either end, said under it. It says nothing the run did not: a result whose solver
+  handed over a coloured model and no values (a solver package from before results) is drawn as that model,
+  with a bar with no numbers, and ``--field``, ``--range``, ``--deformation`` and ``--step`` are said to be
+  unused. **The colours are the values', drawn unlit**: a pixel inside a face is the ramp's colour of the value
+  there, whatever the viewpoint, with no light, shade or tone mapping on it (the corners' colours blended
+  across each triangle as it is seen in depth, the triangles cut at the ramp's stops first). ``glb`` is the
+  field asked for, coloured over the range asked, as a 3D file, with no legend and no credit. ``--section``
+  cuts the result first, through its volume where it keeps one, as the Analysis tabs' section sliders do.
+
+  **A video of a result** (``webm``, ``mp4``, ``mkv``, ``mov`` and the other containers ``pc design render``
+  writes) moves as the result does: a mode swings -- its shape moved by a sine of the deformation, its field
+  that sine's size, on the scale of the whole swing, the deformation chosen to show the shape where
+  ``--deformation`` does not say, since a mode's amplitude is arbitrary, and the legend saying which; a field
+  of several steps plays them in order, on one scale for every step; and a result of one step turns about the
+  vertical once. Every frame carries the legend of a picture, its step or mode said as it changes. A video of a
+  result whose solver handed over no values is refused, and so is ``--section`` of one.
+
+  **A type a package supplies that says** ``frames: mesh`` (``-t <package>:<type>``) is handed the result made into
+  mesh frames, as a run whose plugin writes a mesh hands them over: the same steps or the same swing a video
+  shows, over ``--duration`` at ``--fps``, ``--field`` and ``--deformation`` as asked -- made by PartCAD's reader of
+  results in the type's own sandbox, so the result is read one way for both (see :ref:`a type that takes frames
+  <output-frames>`)::
+
+      pc cae render --dynamic --step 2 --duration 1 --fps 10 -t //pub/render/vdmc:vmesh :bracket   # MPEG V-DMC
+
+  Each is written as ``<part>.<analysis>.<scenario>.<extension>`` under ``-O`` or the current directory, the
+  daemon sending the bytes and no path of its own. A render judges nothing: a finding is what its legend says,
+  and no failure of the command; a scenario that could not be run or drawn is said once, and makes it exit 1
+  once the others are written. ``--at``, ``--from`` and ``--to`` are a simulation's and are refused here.
+
   .. _cae-params:
 
   **Everything about an analysis** is ``pc cae info <analysis>``: which implementation runs it and why that one
@@ -1362,21 +1681,21 @@ Object commands
 
 .. _cam:
 
-``pc cam``
+``pc design cam``
   Produce the route files of the objects that declare one: the program a machine cuts them with. It takes the
   object's own outline, offsets it by the radius of the cutter, and cuts it at a series of depths -- a 2.5D
   route, which is what a CNC router does to sheet goods and what a mill does to a plate::
 
-      pc cam                    # every object of this package that says how it is made
-      pc cam :panel             # one of them
-      pc cam :nameplate         # one that is a sketch, found by its name like a part
-      pc cam -m laser :gasket   # one that could be made either way, written for the laser
-      pc cam -P ...             # this package and everything it imports
-      pc cam ...:panel          # every panel from here down
-      pc cam --materialize      # and write what each machine makes into its part's file
+      pc design cam                    # every object of this package that says how it is made
+      pc design cam :panel             # one of them
+      pc design cam :nameplate         # one that is a sketch, found by its name like a part
+      pc design cam -m laser :gasket   # one that could be made either way, written for the laser
+      pc design cam -P ...             # this package and everything it imports
+      pc design cam ...:panel          # every panel from here down
+      pc design cam --materialize      # and write what each machine makes into its part's file
 
   Unlike ``pc cae``, this is a **package-level** command. An analysis is asked of one part; a route is what a
-  package's cut list is made of, so with nothing named ``pc cam`` produces one for every sketch and part of
+  package's cut list is made of, so with nothing named ``pc design cam`` produces one for every sketch and part of
   the package that says how it is made and passes over every object that does not, silently. Most
   objects are never cut, and a package where three parts of forty are is the ordinary case rather than
   thirty-seven warnings. Naming an object that declares nothing *is* an error: naming one is asking about it,
@@ -1451,7 +1770,7 @@ Object commands
 
   The route is written to ``<object>.<extension>`` -- ``panel.nc`` -- beside the package, or wherever ``-O``
   says. ``--json`` prints what was produced as the array it is: the file, the implementation that wrote it,
-  and whatever that implementation counted about the route. ``pc cam`` exits non-zero if any object it was
+  and whatever that implementation counted about the route. ``pc design cam`` exits non-zero if any object it was
   asked about produced no route, and reports every one of them rather than stopping at the first: a route is
   a file, and an object whose section is wrong must not cost the other nineteen theirs.
 
@@ -1488,7 +1807,7 @@ Object commands
   file of its own is refused rather than written over. From then on the file is the part, and
   ``pc qual test``'s ``materialize`` check says whether it still is what the machine makes::
 
-      pc cam --materialize :bracket-printed   # bracket-printed.nc and bracket-printed.brep
+      pc design cam --materialize :bracket-printed   # bracket-printed.nc and bracket-printed.brep
 
   A printer's route is written like a router's (see :ref:`additive`); ``-m fff`` routes a printed part that
   names no printer, with the usual settings.
@@ -1770,14 +2089,32 @@ Object commands
   ``--measure`` measures how much each changed part moved and ``--test`` runs the qualification tests of every
   object reached, both of which build shapes. ``--exit-code`` exits with 1 when anything is breaking.
 
-``pc export``
-  Export a 3D view of parts, assemblies, or scenes. The object is found by its name whatever its kind (see
-  :ref:`object-names`). Choose the format with ``-t``:
-  ``step``, ``brep``, ``stl``, ``3mf``, ``threejs``, ``obj``, ``gltf``, ``iges``, ``urdf``, or any
-  file type a package implements itself (see :ref:`output-files`). Use ``-O`` to set the output directory,
-  and ``-P <package>...`` or ``...:<name>`` to export the packages below this one too (see
-  :ref:`recursive-names`). ``urdf`` writes a ``.urdf`` file plus a directory of the mesh files it
-  references.
+.. _pc-design:
+
+``pc design export``
+  Export parts, assemblies, scenes or sketches as **data for the next tool**: a file another tool reads back in
+  and goes on working with. The object is found by its name whatever its kind (see :ref:`object-names`). Choose
+  the format with ``-t``: ``step``, ``brep``, ``stl``, ``3mf``, ``threejs``, ``obj``, ``gltf``, ``iges``,
+  ``urdf``, ``svg``, ``dxf``, or any file type a package declares under ``export:`` (see :ref:`output-files`). With
+  no ``-t``, every type the object declares under ``export:``, and nothing else. ``svg`` and ``dxf`` are the
+  drawing as data: every layer, a sketch's own as it was read, the hidden edges on a layer of their own, and what
+  the object is -- ``pc design export -t dxf -s :outline`` read back as a sketch has the layers it had.
+  ``pc design render -t svg`` is the picture of it instead (see below). Use ``-O`` to set the output directory, and
+  ``-P <package>...`` or ``...:<name>`` to export the packages below this one too (see :ref:`recursive-names`).
+  ``urdf`` writes a ``.urdf`` file plus a directory of the mesh files it references.
+
+  ``pc design export`` and ``pc design render`` are the Design phase of the Digital Thread on the command line,
+  with ``pc design cam`` beside them, and they are two **verbs**: an export is data for the next tool and takes
+  no viewpoint, no size and no colour, because nobody is looking; a render is a view for a person. Each command
+  holds to its verb. Asked for a file type of the other's, it writes it for no object, and a run nothing of which
+  was its verb's is refused with the command that writes it -- before anything is built, for one named object
+  and for PartCAD's own types::
+
+      $ pc design export -t png :bracket
+      'png' is a render type, not an export one: pc design render -t png
+
+  Which verb a type is of is the section that owns it (see :ref:`output-files`): a built-in type is its
+  package's wherever another package lists it, and a type of a package's own is the section it declares it in.
 
   ``--filter`` exports a *part* of one assembly or scene: the links it names, where the assembly put
   them, without writing anything into the package (see :ref:`assy-filter`). It applies to one named assembly
@@ -1805,21 +2142,61 @@ Object commands
   exporter is applied to another package's objects -- the same answer for every file type at once, where
   ``-t <package>:<type>`` is the answer for one.
 
-``pc render``
-  Render a 2D projection of parts, assemblies, or scenes onto a plane. Choose the format with ``-t``:
-  ``svg``, ``png``, ``jpeg``, ``dxf``, ``readme``, ``pdf``, ``html``, or any file type a package implements
-  itself (see :ref:`output-files`). ``-e`` works the same way as it does for ``pc export``, reading the
-  ``render:`` options from another package. ``-P <package>...`` and ``...:<name>`` render a whole subtree, the
-  same way they do for ``pc export`` (see :ref:`recursive-names`). ``-p <name>=<value>`` renders the object
-  with that value of one of its parameters, the same as naming it ``<name>;<parameter>=<value>`` (see
-  :ref:`parameter-values`).
+``pc design render``
+  Render parts, assemblies, scenes or sketches as **a view for a person**: a 2D projection (``svg``, ``dxf``), a
+  picture (``png``, ``jpeg``), a video of the object turning (see :ref:`videos`), a document (``readme``,
+  ``pdf``, ``html``), or any file type a package declares under ``render:`` (see :ref:`output-files`). Every
+  picture, projection and frame of a video says "Rendered by PartCAD", small: a projection in a strip added under
+  the drawing, which nothing in the drawing moves for, and a picture or a frame in its bottom left corner, smaller
+  in a small one; ``--no-credit`` leaves it off, which is what a measurement of the picture asks for. An ``svg`` or a ``dxf`` rendered is one layer of what is seen; ``pc design export -t svg`` is the
+  drawing as data, with its layers. With no
+  ``-t``, every type the object declares under ``render:``, and the documents -- the package's README and the
+  books its assemblies ask for. A file type of ``export:`` is held off with the command that writes it, as
+  ``pc design export`` holds off a ``render:`` one (see below for a type each object may say otherwise of).
+  ``-e`` works the same way as it does for ``pc design
+  export``, reading the ``render:`` options from another package. ``-P <package>...`` and ``...:<name>`` render
+  a whole subtree, the same way they do for ``pc design export`` (see :ref:`recursive-names`). ``-p
+  <name>=<value>`` renders the object with that value of one of its parameters, the same as naming it
+  ``<name>;<parameter>=<value>`` (see :ref:`parameter-values`).
 
-  ``--filter`` renders a *part* of one assembly or scene, exactly as it does for ``pc export`` above:
+  Its options are grouped as ``--help`` lists them, and every command that draws something takes the groups that
+  apply to it under the same names: **what** (the object, ``-P``, ``-r``, ``--fast-only``, ``-x``, ``-p`` and the
+  kind flags), **where to** (``-t``, ``-O``, ``-e``), **subset** (``--filter``, ``--compound``), **camera**
+  (``--view``, ``--viewport-origin``, ``--viewport-up``, ``--turn``), **cut** (``--section``), **look**
+  (``--style``, ``--background``, ``--no-visuals``), **canvas** (``--size``, ``--quality``,
+  ``--reproducible``, ``--no-credit``), **overlays** (the ports, interfaces and callouts), **video** (``--fps``, ``--duration``,
+  ``--speed``, ``--append``, ``--preset``, ``--codec``) and **documents** (``--ignore-manufacturability``). Each of them is
+  also a field of the file type in ``partcad.yaml``, and a file type says which of them it reads (``reads:``, see
+  :ref:`output-files`). Asked for one it does not read, the run says so, rather than handing it over to be
+  ignored -- ``pc design render -t dxf --style shaded`` draws the DXF and warns ``'dxf' reads no '--style'``.
+  With no ``-t``, an option is said only when no type the run writes reads it. What a file type reads is what the
+  declaration that chose its script says -- a package or an object that replaces PartCAD's ``dxf`` with a script of
+  its own says it again, or nothing is said about it.
+
+  Which of the two commands writes a file type is each object's to say, by the configuration it is written with:
+  the object's own, then its package's, then the ``-e`` package's, under the package a ``-t <package>:<type>``
+  names and PartCAD's own types, which are what they are wherever they are listed. So ``pc design export -t sheet
+  -r`` writes the ``sheet`` of every object it is an export of, and says once per package which objects it passed
+  over and the command that writes theirs; a run nothing of which is an export is refused, naming that command.
+
+  ``--section AXIS=FROM:TO`` cuts the object to a box before it is drawn, in millimetres in the frame of its
+  root -- ``--section z=0:10`` keeps what lies between those two planes -- and is repeated, or comma-separated
+  (``z=0:10,x=-5:5``), for a box; an axis left out is not cut. It is what the Digital Thread's section sliders
+  ask for, and cuts every file the run writes:
 
   .. code-block:: shell
 
-    pc render -t png --filter head.yaml -O ./ logo
-    pc render -t png --filter '{bone1: null, bone2: null}' -O ./ logo
+    pc design render -t dxf --section z=0:10 :bracket
+    pc design render -t png --style shaded --section x=-20:0 --view front :gearbox
+
+  ``--compound`` draws every assembly and scene as its compound, as it exports one (see ``pc design export``).
+
+  ``--filter`` renders a *part* of one assembly or scene, exactly as it does for ``pc design export`` above:
+
+  .. code-block:: shell
+
+    pc design render -t png --filter head.yaml -O ./ logo
+    pc design render -t png --filter '{bone1: null, bone2: null}' -O ./ logo
 
   The file it writes is the one an unfiltered render would have written, under the object's own name, so two
   filters of one object overwrite each other -- use ``-O`` to send them to directories of their own. Unlike
@@ -1840,7 +2217,7 @@ Object commands
 
   .. code-block:: shell
 
-    pc render -t png --with-all --with-internals --port bolt:thread-m8 -O ./ logo
+    pc design render -t png --with-all --with-internals --port bolt:thread-m8 -O ./ logo
 
   ``--with-ports`` draws every port of the object on the projection: a coordinate frame at each, with the long
   arrow along ``+Z`` — the direction a part travels along when it is connected through that port — and the
@@ -1876,7 +2253,7 @@ Object commands
 
   .. code-block:: shell
 
-    pc render -t png --with-component-names --with-component-prices -O ./ logo
+    pc design render -t png --with-component-names --with-component-prices -O ./ logo
 
   ``--with-materials`` puts a callout on every *cluster* of a material, naming it: the faces of one material, of
   one part or of several, each of which touches another of them or is closer to it than
@@ -1888,7 +2265,7 @@ Object commands
 
   .. code-block:: shell
 
-    pc render -t png --with-materials -O ./ logo
+    pc design render -t png --with-materials -O ./ logo
 
   ``--without-port-names`` and ``--without-interface-names`` draw the ports and the interfaces without their
   names, for a picture that has too many of them to read; the names are written by default. With ``--filter``,
@@ -1916,9 +2293,9 @@ Object commands
 
   .. code-block:: shell
 
-    pc render -t png --view front -O ./ bracket
-    pc render -t png --view top --viewport-up 0,1,0.5 -O ./ bracket
-    pc render -t png --viewport-origin 120,-40,60 -O ./ bracket
+    pc design render -t png --view front -O ./ bracket
+    pc design render -t png --view top --viewport-up 0,1,0.5 -O ./ bracket
+    pc design render -t png --viewport-origin 120,-40,60 -O ./ bracket
 
   All three are the ``viewport_origin`` and ``viewport_up`` of a render file type in ``partcad.yaml``
   (see :ref:`output-files`), passed for one command instead of written down — so they layer on top of whatever
@@ -1932,7 +2309,7 @@ Object commands
 
   .. code-block:: shell
 
-    pc render -t svg --view front --turn 0,0,45 -O ./ bracket
+    pc design render -t svg --view front --turn 0,0,45 -O ./ bracket
 
   ``--style shaded`` draws a ``png`` or a ``jpeg`` lit and in perspective, as the Digital Thread's 3D view draws
   it, instead of as the projection's lines; ``--size`` (``512x512`` for a picture, or a name such as ``square``
@@ -1949,8 +2326,8 @@ Object commands
 
   .. code-block:: shell
 
-    pc render -t svg --view top --reproducible -O ./exact bracket
-    pc render -t svg --view top --no-reproducible -O ./polygonal bracket
+    pc design render -t svg --view top --reproducible -O ./exact bracket
+    pc design render -t svg --view top --no-reproducible -O ./polygonal bracket
 
   ``--no-visuals`` draws every part as it is, never as the :ref:`visual <part-visual>` it declares: the picture
   of what an export, ``pc qual test`` and a simulation see. Without it, PartCAD's own pictures (``svg``, ``png``,
@@ -1959,7 +2336,7 @@ Object commands
 
   .. code-block:: shell
 
-    pc render -t svg --view top --no-visuals -S living-room
+    pc design render -t svg --view top --no-visuals -S living-room
 
   A rendered file is named after the object, so several views of one object go into directories of their own
   rather than over each other:
@@ -1968,7 +2345,7 @@ Object commands
 
     for view in front top iso; do
       mkdir -p ./views/$view
-      pc render -t png --view $view -O ./views/$view bracket
+      pc design render -t png --view $view -O ./views/$view bracket
     done
 
   ``-t readme`` generates a markdown document instead of a projection: the package document (``README.md``,
@@ -1980,7 +2357,7 @@ Object commands
 
   The package document lists an object only under a picture of it, rendered with the image file type its
   ``render:`` section declares (``svg``, ``png`` or ``jpeg``). A picture that is not there yet is rendered on
-  demand, where ``pc render`` writes it, so ``pc render -t readme`` on a package nobody rendered before lists
+  demand, where ``pc design render`` writes it, so ``pc design render -t readme`` on a package nobody rendered before lists
   every object it would picture. One that file type excludes, one that is not finalized and one declaring
   ``timeout:`` under ``--fast-only`` stay unlisted until a picture of them is there.
 
@@ -1993,9 +2370,9 @@ Object commands
   the links. Whatever has to be made before a step can be done is explained just before it: a sub-assembly
   gets a page showing it as it should look once it is together, followed by its own steps, and a part that is
   manufactured rather than bought gets a page saying what it is made from, its manufacturing instructions
-  written out, and — where it declares a job a route can be produced for (see ``pc cam``) — the route drawn
+  written out, and — where it declares a job a route can be produced for (see ``pc design cam``) — the route drawn
   from above. Something used in several places is explained once, with how many to make, in the lowest-level
-  assembly that holds every place it is used, so it is made before the first step that needs it. ``pc render``
+  assembly that holds every place it is used, so it is made before the first step that needs it. ``pc design render``
   writes the complete book — every sub-assembly that is built and every part that is — and ``pc instructions``
   below writes as much of it as is asked for.
 
@@ -2034,9 +2411,27 @@ Object commands
   assembly that is not meant to be built at all (``manufacturable: false``, on the assembly or inherited from
   its package) is refused too; pass ``--ignore-manufacturability`` to generate the document anyway.
 
+``pc render``, ``pc export`` and ``pc cam``
+  What ``pc design render``, ``pc design export`` and ``pc design cam`` were called before there was a
+  ``pc design``. All three still run, as they did, and are left out of ``pc --help``. They say nothing about
+  it -- unlike ``pc open`` and ``pc inspect``, which print what to type instead -- because they are in CI jobs, in
+  the ``launch.json`` of every package ``pc init`` created, and in the READMEs of the index, where a note on
+  every run would be a note nobody asked for. ``pc cam`` is ``pc design cam`` under its old name. ``pc render``
+  and ``pc export`` keep the options they had and are held to no verb: each writes whatever file type it is
+  asked for, of either section -- ``pc export -t png`` writes a PNG -- and with no ``-t``, everything an object
+  declares under ``render:`` and ``export:`` alike, and the documents. Besides which options they offer and what
+  the log line calls the run, the two differ in one thing: ``pc export`` writes exports. An ``svg`` or a ``dxf`` it
+  writes is what ``pc design export`` writes -- every layer, the edges a picture hides on a ``Hidden`` layer of their
+  own, what the object is -- so ``pc export -t dxf`` of a part carries its hidden edges, where it once had the
+  visible ones alone; and nothing it writes says "Rendered by PartCAD", a PNG included. ``pc render`` draws the
+  picture, and the line, as it always did - unless it is told not to: it takes ``--no-credit``, the one option it
+  has gained, since only it draws the line and only where nothing forbids it. Where each file goes -- a package's ``prefix`` and ``output_dir`` under
+  ``export:`` or ``render:`` -- and which objects each writes are as they always were. ``pc init`` writes ``pc design render`` into
+  a new ``launch.json``, and finds a ``pc render`` it wrote before rather than adding a second "Render".
+
 ``pc instructions``
   Write the assembly instructions of the assembly named, as ``-t pdf`` (the default) or ``-t html``, into the
-  current directory or the one ``-O`` names. It is the book ``pc render -t pdf`` writes, and the one the IDE's
+  current directory or the one ``-O`` names. It is the book ``pc design render -t pdf`` writes, and the one the IDE's
   **Assembly** tab shows and saves; what differs is that it asks how much of it to write:
 
   * on its own, this assembly's own steps, in the order of its links, with a sub-assembly added as the finished
@@ -2071,7 +2466,7 @@ Putting an object in front of a person, in one of two windows -- the IDE's own *
 extension's "Open in..." menu runs) -- and asking the IDE what it is showing (``pc ide state``). Two more set the
 IDE up: ``pc ide install`` puts the PartCAD extension into an editor, and ``pc ide workspace <directory>`` opens a
 package as an editor's workspace, in the PartCAD workbench. None of them leaves anything new in the package: that
-is what ``pc export`` and ``pc render`` are for. ``pc ide view`` and ``pc ide open`` used to be ``pc inspect`` and
+is what ``pc design export`` and ``pc design render`` are for. ``pc ide view`` and ``pc ide open`` used to be ``pc inspect`` and
 ``pc open``; those names still work, are left out of ``pc --help``, and print a note on stderr saying what to type
 instead.
 
@@ -2083,9 +2478,10 @@ instead.
   read: ``--design-3d``, ``--design-2d``, ``--design-draft``, ``--design-cmf``, ``--design-cam``; ``--analysis-fea``,
   ``--analysis-dynamic``, ``--analysis-thermal``, ``--analysis-cfd``; ``--manufacturing-bvb``,
   ``--manufacturing-build``, ``--manufacturing-buy``, ``--manufacturing-bom``, ``--manufacturing-assembly``;
-  ``--validation-test``, ``--validation-simulation``; ``--operations-revisions``, ``--operations-used-by``. With
-  none, the viewer stays on whichever tab it is on. ``--analysis-dynamic`` and ``--analysis-thermal`` open the
-  FEA tab, on its Dynamic or Thermal group. The analysis tabs and the
+  ``--qualification-basic``, ``--qualification-topology``, ``--qualification-simulation``,
+  ``--qualification-other``; ``--operations-revisions``, ``--operations-dependencies``, ``--operations-used-by``,
+  ``--operations-impact``. With none, the viewer stays on whichever tab it is on. ``--analysis-dynamic`` and
+  ``--analysis-thermal`` open the FEA tab, on its Dynamic or Thermal group. The analysis tabs and the
   Simulation tab list what the object declares -- its scenarios of that analysis, its simulations -- and select
   the first; ``--scenario <name>`` selects the one of that name instead, and is refused with any other tab. The tab travels with the
   shape, so it is the window that draws the object that switches; a tab that does not apply to the object (FEA
@@ -2154,9 +2550,12 @@ instead.
     not be asked -- it is collapsed -- and the values are the applied ones.
   * ``viewer`` -- the Digital Thread: the ``tab`` and ``subTab`` on screen (``design``/``2d``), what every tab
     strip offers and which tabs are disabled, and for **each sub-tab** its ``filters`` -- what it would send
-    ``pc render --filter``, or ``null`` for the whole object -- and its ``selections``: the boxes ticked in its
-    tree, the port overlays on the 2D tab, and the value of every control in its pane (format, drawing package,
-    switches). They differ by sub-tab, which is why each has its own entry. ``screenshot`` is the path of a PNG of
+    ``pc design render --filter``, or ``null`` for the whole object -- and its ``selections``: the boxes ticked in its
+    tree, the port overlays on the 2D tab, the value of every control in its pane (format, drawing package,
+    switches), and what each video in it says of itself (``videos``: whether it has loaded and how long it says
+    it is -- ``null`` while it says nothing, ``live`` while it is a run growing as it is watched -- how far of it
+    can be sought in, what it is fed from, ``mse`` or ``blob``, and in what codec, why it failed, and which WebM
+    codecs the editor's player takes). They differ by sub-tab, which is why each has its own entry. ``screenshot`` is the path of a PNG of
     the sub-tab on screen, written by the IDE into its temporary directory (``/tmp/partcad-viewer-design-2d-<time>.png``
     on Linux); when one cannot be taken -- the panel is closed, or hidden behind another editor --
     ``screenshotError`` says why.
@@ -2209,6 +2608,12 @@ instead.
   The type alone does not say which: a ``cadquery`` file declared under ``sketches:`` is a drawing, the same
   file under ``parts:`` a solid. The VS Code extension passes the kind of the object you clicked.
 
+  ``--origin page|drawing`` says where an SVG sketch's (0, 0) is, as its declaration's ``origin:`` does (see
+  :doc:`/config_sketches`), so that the application is handed the sketch at the coordinates it has in PartCAD.
+  The edit is converted back over the source as PartCAD's export, which says it is drawn at the sketch's own
+  coordinates and is read there: unedited, the round trip leaves the sketch where it was. The VS Code extension
+  passes the sketch's ``origin:`` when it declares one.
+
   When the application closes, the file it was given is compared with what it was before:
 
   * **Unchanged** -- nothing happens, and ``No changes.`` says so.
@@ -2231,8 +2636,8 @@ instead.
   is how a file that already is one goes straight over without any conversion at all.
 
   An object that only means something inside a package -- an ASSY file, a URDF -- has nothing to convert
-  ad-hoc, and is refused with that for the same reason: export it to a mesh first (``pc export -t stl``), or
-  a scene to its engine's format (``pc export -t sim-mujoco:mjcf``), and open that.
+  ad-hoc, and is refused with that for the same reason: export it to a mesh first (``pc design export -t stl``), or
+  a scene to its engine's format (``pc design export -t sim-mujoco:mjcf``), and open that.
 
   KiCad is handed the board rather than the file named, when the two are not the same: a ``kicad`` part *is*
   the STEP file KiCad's command line writes out of the board, so ``pc ide open --with kicad`` on it opens the
@@ -2421,13 +2826,15 @@ Other commands
   read as ``sdf`` unless told otherwise: a build123d or CadQuery script takes ``--input build123d`` or
   ``--input cadquery``.
 
-  ``pc adhoc render`` takes what ``pc render`` takes wherever that means something for a file in no package —
+  ``pc adhoc render`` takes what ``pc design render`` takes wherever that means something for a file in no package —
   and with no ``partcad.yaml`` to configure anything in, these are the only way to say any of it:
 
   - ``--view``, ``--viewport-origin``, ``--viewport-up`` and ``--turn`` aim the projection, and
-    ``--reproducible`` / ``--no-reproducible`` pick the algorithm, exactly as for ``pc render``;
+    ``--reproducible`` / ``--no-reproducible`` pick the algorithm, exactly as for ``pc design render``;
+  - ``--no-credit`` leaves off the "Rendered by PartCAD" the picture carries, as for ``pc design render``:
+    what a measurement of the picture asks for;
   - ``--style``, ``--size``, ``--background`` and ``--quality`` say how a ``png`` or a ``jpeg`` is drawn, also as
-    for ``pc render``: ``--style shaded`` is the 3D view's picture of the file;
+    for ``pc design render``: ``--style shaded`` is the 3D view's picture of the file;
   - ``-t``/``--format`` is another spelling of ``--output``, and ``-O``/``--output-dir`` writes into a directory
     when no output file is named: the file is then named after the input;
   - ``-p``/``--param <name>=<value>`` sets a parameter of a script (a build123d or CadQuery script's parameters
@@ -2447,20 +2854,20 @@ Other commands
     pc adhoc render part --style shaded --turn 30 --size square bracket.step bracket.png
     pc adhoc render part -e ./drawing-style -t svg-thin -O ./out bracket.step
 
-  The rest of ``pc render``'s options have nothing to act on here: there is no package to walk (``-P``, ``-r``,
+  The rest of ``pc design render``'s options have nothing to act on here: there is no package to walk (``-P``, ``-r``,
   ``--fast-only``, ``--exclude``), the subcommand says what the file holds (``-s``, ``-i``, ``-a``, ``-S``), a
   file in no package has no ports or interfaces (``--with-*``, ``--port``) and a part or a sketch no links
   (``--filter``), no instruction book is rendered ad hoc (``--ignore-manufacturability``), and no video either
-  (``--fps``, ``--duration``, ``--speed``, ``--append``, ``--preset``).
+  (``--fps``, ``--duration``, ``--speed``, ``--append``, ``--preset``, ``--codec``).
 
   Which of the two to use is which kind of file is wanted, and it is the same distinction as between
-  ``pc export`` and ``pc render``: geometry another CAD tool can go on working with, or a picture. ``pc adhoc
+  ``pc design export`` and ``pc design render``: geometry another CAD tool can go on working with, or a picture. ``pc adhoc
   convert`` writes only the formats PartCAD itself does; a file type a package implements is ``pc adhoc render
-  -e``'s, or ``pc export``'s on a package that imports it.
+  -e``'s, or ``pc design export``'s on a package that imports it.
 
   The assembly formats ``assy`` and ``urdf`` are refused by both: an ASSY file is a set of references to the
   parts of a package and a URDF becomes a part per link, so neither means anything without one. Declare it in a
-  package and use ``pc convert assembly``, ``pc export`` or ``pc render`` instead.
+  package and use ``pc convert assembly``, ``pc design export`` or ``pc design render`` instead.
 
   ``pc adhoc convert part --compound`` reads the input as the **assembly** it holds -- a STEP or glTF assembly,
   or a URDF, which is accepted this way only -- and writes its compound, one part (see :ref:`part-compound`):

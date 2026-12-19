@@ -208,7 +208,7 @@ the same package:
 
 .. code-block:: shell
 
-  pc export -t sim-gazebo:world :workcell       # writes workcell.world plus its meshes
+  pc design export -t sim-gazebo:world :workcell       # writes workcell.world plus its meshes
 
 and ``pc convert scene`` moves a scene between the two formats, rewriting the
 package around it:
@@ -260,8 +260,8 @@ meshes it references:
 
 .. code-block:: shell
 
-  pc export -t sim-mujoco:mjcf :cell        # a scene
-  pc export -t sim-mujoco:mjcf :arm         # or an assembly
+  pc design export -t sim-mujoco:mjcf :cell        # a scene
+  pc design export -t sim-mujoco:mjcf :arm         # or an assembly
 
 It is also the format ``pc qual test --simulation`` hands a scene to MuJoCo in (see
 :ref:`sim-engines`), and the one ``pc ide open --with mujoco`` expects a file to

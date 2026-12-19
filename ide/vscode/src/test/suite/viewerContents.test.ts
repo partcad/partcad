@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// A package's Contents tab: its README, as 'pc render' writes it, drawn in the
+// A package's Contents tab: its README, as 'pc design render' writes it, drawn in the
 // panel (see 'webview/contents.ts').
 //
 // What is pinned here is what the pane makes of the parsed document -- the

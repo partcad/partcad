@@ -153,15 +153,15 @@ does not matter — the pair names a direction, so ``[0, -100, 0]`` is the front
 of any object wherever it sits, and the projection is scaled to fit whatever it
 is written into.
 
-``pc render`` takes the same two as ``--viewport-origin``/``--viewport-up``, and
+``pc design render`` takes the same two as ``--viewport-origin``/``--viewport-up``, and
 names the common directions with ``--view`` (``front``, ``back``, ``left``,
 ``right``, ``top``, ``bottom``, ``iso``), for a view that belongs to one command
 rather than to the package:
 
 .. code-block:: shell
 
-  pc render -t png --view front -O ./ bracket
-  pc render -t png --viewport-origin 120,-40,60 -O ./ bracket
+  pc design render -t png --view front -O ./ bracket
+  pc design render -t png --viewport-origin 120,-40,60 -O ./ bracket
 
 A file that is not in a package at all is rendered by ``pc adhoc render``, which
 takes the same three options. They are the only way to aim one, there being no
@@ -195,8 +195,8 @@ in the future.
 
   .. code-block:: shell
 
-    pc export -t stl <part path>
-    pc export -t step -a <assembly path>
+    pc design export -t stl <part path>
+    pc design export -t step -a <assembly path>
 
 
 ==============
@@ -222,8 +222,8 @@ files and import those files into the CAD Design GUI of your choice.
   .. code-block:: shell
 
     # Some "export to a file" examples:
-    pc export [-P <package>] -t stl <part>
-    pc export [-P <package>] -t step -a <assembly>
+    pc design export [-P <package>] -t stl <part>
+    pc design export [-P <package>] -t step -a <assembly>
 
 Python: CadQuery
 ----------------
@@ -345,14 +345,14 @@ shell
 
     # custom.sh
     for part in $PART_LIST; do
-      pc render -t png $part
+      pc design render -t png $part
     done
 
   .. code-block:: shell
 
     # custom.sh
     for assembly in $ASSEMBLY_LIST; do
-      pc render -t png -a $assembly
+      pc design render -t png -a $assembly
     done
 
 ==============

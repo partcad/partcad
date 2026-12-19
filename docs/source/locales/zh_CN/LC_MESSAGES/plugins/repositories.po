@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/plugins/repositories.rst:3
 msgid "Repositories"
@@ -133,6 +133,7 @@ msgid ""
 msgstr "``enrich`` 所指向的仓库可以是另一个包的——用户就是这样在自己的包里设置某个插件的参数，而不必触碰声明该插件的那个包："
 
 #: ../../source/plugins/repositories.rst:98
+#, fuzzy
 msgid ""
 "It runs as that package's plugin -- its script, the "
 "``pythonRequirements`` its sandbox is prepared with, its directory -- "
@@ -141,46 +142,50 @@ msgid ""
 "them is the user's own ``~/.partcad/config.yaml``, under ``parameters``, "
 "by the plugin's name; PartCAD keys what it caches of a plugin's answers "
 "on those overrides, so a change to one is not answered from what was "
-"cached before it."
+"cached before it. The same holds for the ``enrich`` itself: what it gives"
+" the plugin (``with:``) and the version the plugin it runs states "
+"(``CACHE_VERSION``) name its cache, so a package that changes its "
+"``with:`` - a catalogue's index named by a newer commit - is answered "
+"afresh."
 msgstr ""
 "它作为那个包的插件运行——它的脚本、它的沙箱所准备的 ``pythonRequirements``、它的目录——带着 ``enrich`` "
 "给它的参数，并且在第一次被请求时、该包可以加载之后创建。设置这些参数的另一种方式是用户自己的 "
 "``~/.partcad/config.yaml``，在 ``parameters`` 之下按插件的名称设置；PartCAD "
 "用这些覆盖值作为键来缓存插件的答复，所以修改其中之一不会从之前缓存的内容中得到答复。"
 
-#: ../../source/plugins/repositories.rst:104
+#: ../../source/plugins/repositories.rst:106
 msgid ""
 "**A repository script answers one generic key/value request.** There is "
 "no method per kind of object:"
 msgstr "**仓库脚本回答的是一个通用的键/值请求。** 不存在按对象种类划分的方法："
 
-#: ../../source/plugins/repositories.rst:107
+#: ../../source/plugins/repositories.rst:109
 msgid ""
 "``request[\"api\"] == \"get\"``, ``request[\"key\"]`` is the key being "
 "asked for"
 msgstr "``request[\"api\"] == \"get\"`` ，而 ``request[\"key\"]`` 就是被问到的那个键"
 
-#: ../../source/plugins/repositories.rst:108
+#: ../../source/plugins/repositories.rst:110
 msgid ""
 "``request[\"query\"]`` is the same key taken apart, so a script need not "
 "parse it (see below)"
 msgstr "``request[\"query\"]`` 是把同一个键拆开后的结果，所以脚本无需解析它（见下文）"
 
-#: ../../source/plugins/repositories.rst:109
+#: ../../source/plugins/repositories.rst:111
 msgid "``output[\"result\"]`` is the value, or ``null`` when the key is unknown"
 msgstr "``output[\"result\"]`` 就是那个值，而在键未知时为 ``null``"
 
-#: ../../source/plugins/repositories.rst:111
+#: ../../source/plugins/repositories.rst:113
 msgid ""
 "The keys address every kind of data uniformly, which is why serving a new"
 " kind of object or a new piece of metadata needs no new API:"
 msgstr "这些键以统一的方式寻址每一种数据，正因如此，要提供一种新的对象种类或一项新的元数据，并不需要新的 API："
 
-#: ../../source/plugins/repositories.rst:114
+#: ../../source/plugins/repositories.rst:116
 msgid "``objects/<kind>``"
 msgstr "``objects/<kind>``"
 
-#: ../../source/plugins/repositories.rst:115
+#: ../../source/plugins/repositories.rst:117
 #, python-brace-format
 msgid ""
 "Every object of a kind, as ``{name: config, ...}``. The kinds are those "
@@ -191,30 +196,30 @@ msgstr ""
 "某一种类的全部对象，形式为 ``{name: config, ...}``。这些种类就是 ``Project.OBJECT_KINDS`` "
 "中的那些：``material``、``color``、``finish``、``interface``、``sketch``、``part``、``assembly``、``scene``、``provider``、``repository``、``software``、``partType``、``sketchType``。"
 
-#: ../../source/plugins/repositories.rst:120
+#: ../../source/plugins/repositories.rst:122
 msgid "``objects/<kind>/<name>``"
 msgstr "``objects/<kind>/<name>``"
 
-#: ../../source/plugins/repositories.rst:121
+#: ../../source/plugins/repositories.rst:123
 msgid ""
 "One object's config, fetched without listing the whole repository. Answer"
 " this one and a package of ten thousand parts costs one request per part "
 "used."
 msgstr "单个对象的配置，取它时不必列出整个仓库。只要回答这一个键，一个有一万个零件的包就只需为每个用到的零件付出一次请求。"
 
-#: ../../source/plugins/repositories.rst:124
+#: ../../source/plugins/repositories.rst:126
 msgid "``deps``"
 msgstr "``deps``"
 
-#: ../../source/plugins/repositories.rst:125
+#: ../../source/plugins/repositories.rst:127
 msgid "The names of the child packages."
 msgstr "各个子包的名称。"
 
-#: ../../source/plugins/repositories.rst:127
+#: ../../source/plugins/repositories.rst:129
 msgid "``meta``"
 msgstr "``meta``"
 
-#: ../../source/plugins/repositories.rst:128
+#: ../../source/plugins/repositories.rst:130
 msgid ""
 "Package-level properties -- ``desc``, ``render``, ``manufacturable``, "
 "``suppliers`` -- and ``objectKinds``."
@@ -222,11 +227,11 @@ msgstr ""
 "包一级的属性 -- ``desc`` 、 ``render`` 、 ``manufacturable`` 、 ``suppliers`` -- "
 "以及 ``objectKinds`` 。"
 
-#: ../../source/plugins/repositories.rst:131
+#: ../../source/plugins/repositories.rst:133
 msgid "``files/<path>``"
 msgstr "``files/<path>``"
 
-#: ../../source/plugins/repositories.rst:132
+#: ../../source/plugins/repositories.rst:134
 msgid ""
 "The base64-encoded content of a file an object references by ``path``. A "
 "plugin-backed package has no source tree, so a file-backed object's file "
@@ -236,11 +241,11 @@ msgstr ""
 "某个对象通过 ``path`` 引用的那个文件，其内容以 base64 "
 "编码给出。由插件支撑的包没有源码树，所以以文件为依托的对象在被构建时，它的文件会从插件取来并落到该包的缓存目录里。"
 
-#: ../../source/plugins/repositories.rst:137
+#: ../../source/plugins/repositories.rst:139
 msgid "``search/<kind>?q=<text>&limit=<n>``"
 msgstr "``search/<kind>?q=<text>&limit=<n>``"
 
-#: ../../source/plugins/repositories.rst:138
+#: ../../source/plugins/repositories.rst:140
 #, python-brace-format
 msgid ""
 "The objects the repository finds for a search, ``{name: config, ...}`` "
@@ -253,7 +258,7 @@ msgstr ""
 "``searchKinds`` 下列出了该种类的包。此时 ``pc search parts`` "
 "会询问插件，而不是匹配它所列出的内容，这正是使一个没有人能列出的目录变得可搜索的办法。"
 
-#: ../../source/plugins/repositories.rst:143
+#: ../../source/plugins/repositories.rst:145
 msgid ""
 "A search is recursive by default, so each package of the plugin's tree is"
 " asked in turn. A plugin whose search at the top already finds everything"
@@ -271,11 +276,11 @@ msgstr ""
 " 的各个分类），则省略它，每个包都会被询问。会搜索的包算作其中有内容，所以 ``pc list packages -r`` "
 "即使在它什么都没列出时也会显示它。"
 
-#: ../../source/plugins/repositories.rst:153
+#: ../../source/plugins/repositories.rst:155
 msgid "``objects/<kind>/<name>;<param>=<value>,...``"
 msgstr "``objects/<kind>/<name>;<param>=<value>,...``"
 
-#: ../../source/plugins/repositories.rst:154
+#: ../../source/plugins/repositories.rst:156
 msgid ""
 "One parametrized instance, for a package whose ``meta`` lists the kind "
 "under ``instanceKinds``: the plugin resolves it itself, so a parameter "
@@ -284,7 +289,18 @@ msgstr ""
 "一个参数化的实例，适用于其 ``meta`` 在 ``instanceKinds`` "
 "下列出了该种类的包：插件自己来解析它，所以参数可以选择另一个文件或另一种格式，而不只是另一个取值。"
 
-#: ../../source/plugins/repositories.rst:158
+#: ../../source/plugins/repositories.rst:160
+msgid ""
+"A repository script is told what every plugin is told about the user, "
+"``request[\"userInfo\"]``: the country, the state and city, the language "
+"and the currency (see \"What a provider is told about the user\" in "
+":ref:`providers`). A catalogue can serve its country's range with it - a "
+"manufacturer whose American and European ranges differ, say - and PartCAD"
+" keys what it keeps of a plugin's answers on it as well, so an answer "
+"given for one country is not served in another."
+msgstr ""
+
+#: ../../source/plugins/repositories.rst:168
 msgid ""
 "A repository script may also answer ``login`` -- the api ``pc login`` "
 "asks, and every kind of plugin may answer -- to get the user's "
@@ -293,7 +309,7 @@ msgstr ""
 "仓库脚本也可以回答 ``login``——即 ``pc login`` 所请求的 "
 "api，每一种插件都可以回答——以获得用户对它所对接的服务的凭据。参见 :ref:`plugin-login` 。"
 
-#: ../../source/plugins/repositories.rst:162
+#: ../../source/plugins/repositories.rst:172
 msgid ""
 "For a hierarchy, a child package's requests are **prefixed with its "
 "subfolder**: a child in ``motors`` asks for ``motors/objects/part``, "
@@ -302,7 +318,7 @@ msgstr ""
 "对于层次结构，子包的请求会 **带上它那个子文件夹作为前缀**：位于 ``motors`` 中的子包会去请求 "
 "``motors/objects/part`` 、 ``motors/deps`` 等等，而这些全都由同一个脚本来提供。"
 
-#: ../../source/plugins/repositories.rst:166
+#: ../../source/plugins/repositories.rst:176
 msgid ""
 "**PartCAD takes the key apart for the script**, in "
 "``request[\"query\"]``, the way it reads a name everywhere else -- so a "
@@ -314,7 +330,7 @@ msgstr ""
 "中，方式与它在其他任何地方读取名称一样——所以名称中以百分号编码携带的值（用 ``%2C`` 表示会把它拆开的 ``,``，用 ``%3B`` "
 "表示 ``;``）会以解码后的形式到达，脚本也就无需自带解析器而把它解析错："
 
-#: ../../source/plugins/repositories.rst:180
+#: ../../source/plugins/repositories.rst:190
 msgid ""
 "``request[\"key\"]`` is still there, and a script written before "
 "``query`` existed goes on reading it. A name a script *writes* -- a "
@@ -327,11 +343,11 @@ msgstr ""
 "的名称——搜索命中项的名称——必须按 PartCAD 书写名称的方式拼写，它只对会被误读的内容进行转义：同时含有 ``=`` 的值中的 ``,``"
 " （``%2C``），以及含有看似转义序列的内容的值中的每一个 ``%`` （``%25``）。"
 
-#: ../../source/plugins/repositories.rst:187
+#: ../../source/plugins/repositories.rst:197
 msgid "Model sites"
 msgstr "模型网站"
 
-#: ../../source/plugins/repositories.rst:189
+#: ../../source/plugins/repositories.rst:199
 msgid ""
 "A repository for a website of downloadable models -- Thingiverse, "
 "Printables, Sketchfab and the like -- answers for a name rather than "
@@ -343,7 +359,7 @@ msgstr ""
 "等）的仓库，是对名称作答而不是列出目录，并从模型的文件中挑出一个来构建。PartCAD 给这样的脚本提供了一个工具包 "
 "``plugin_models``，在 PartCAD 运行它的任何地方，都可以像导入任何模块一样导入它："
 
-#: ../../source/plugins/repositories.rst:211
+#: ../../source/plugins/repositories.rst:221
 msgid ""
 "The script says how its site is asked; ``plugin_models`` says what "
 "PartCAD is answered. It names a model ``763622``, its files "
@@ -366,19 +382,19 @@ msgstr ""
 "读取了工具包没有提供的格式时，会有测试失败。`github.com/partcad <https://github.com/partcad>`_ "
 "下的 ``partcad-repo-*`` 插件就是这样写的；其余内容参见该模块的文档字符串。"
 
-#: ../../source/plugins/repositories.rst:224
+#: ../../source/plugins/repositories.rst:234
 msgid "Examples"
 msgstr "示例"
 
-#: ../../source/plugins/repositories.rst:226
+#: ../../source/plugins/repositories.rst:236
 msgid "Three example packages, in increasing order of realism."
 msgstr "三个示例包，按贴近真实的程度递增排列。"
 
-#: ../../source/plugins/repositories.rst:228
+#: ../../source/plugins/repositories.rst:238
 msgid "``examples/plugin_repository_basic``"
 msgstr "``examples/plugin_repository_basic``"
 
-#: ../../source/plugins/repositories.rst:229
+#: ../../source/plugins/repositories.rst:239
 msgid ""
 "A flat package of parts read from a CSV file. The whole plugin is one "
 "short script, ``csv.py``, and the data is ``example.csv`` beside it. It "
@@ -392,31 +408,31 @@ msgstr ""
 "仓库，以及对它的一个把文件名固定下来的 ``enrich``——这就是值得照抄的那个模式。它还回答 ``search/part``，所以 ``pc"
 " search`` 会向它询问。"
 
-#: ../../source/plugins/repositories.rst:242
+#: ../../source/plugins/repositories.rst:252
 msgid ""
 "The part it serves is an ordinary part in the Digital Thread -- the "
 "package it belongs to simply has no source tree:"
 msgstr "它所提供的那个零件，在 Digital Thread 中就是一个普通的零件 -- 只不过它所属的那个包根本没有源码树："
 
-#: ../../source/plugins/repositories.rst:245
+#: ../../source/plugins/repositories.rst:255
 msgid "A part served by the CSV repository plugin, shown in the Digital Thread"
 msgstr "由 CSV 仓库插件提供的一个零件，显示在 Digital Thread 中"
 
-#: ../../source/plugins/repositories.rst:253
+#: ../../source/plugins/repositories.rst:263
 msgid "``examples/plugin_repository_tree``"
 msgstr "``examples/plugin_repository_tree``"
 
-#: ../../source/plugins/repositories.rst:254
+#: ../../source/plugins/repositories.rst:264
 msgid ""
 "The same idea with a hierarchy, which is where the subfolder prefix is "
 "exercised:"
 msgstr "同样的思路，但带层次结构，而这正是子文件夹前缀得到检验的地方："
 
-#: ../../source/plugins/repositories.rst:264
+#: ../../source/plugins/repositories.rst:274
 msgid "``examples/plugin_repository_full``"
 msgstr "``examples/plugin_repository_full``"
 
-#: ../../source/plugins/repositories.rst:265
+#: ../../source/plugins/repositories.rst:275
 msgid ""
 "The realistic one: the data is served by an HTTP endpoint (``server.py``)"
 " that the plugin (``remote.py``) calls, rather than hardcoded in the "

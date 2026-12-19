@@ -25,7 +25,16 @@ import render_raster
 # light it pixel by pixel ('raster_scene._mapped_light').
 # 5: a shaded picture is lit as its look and its file type's 'lighting' say
 # ('render_raster.lighting_of'), which it was handed before and did not read.
-CACHE_VERSION = 5
+# 6: "Rendered by PartCAD" in the bottom left corner, with 'credit'.
+# 7: the line drawn smaller in a picture too small for it, or left out, and in
+# black or white on a background too close to its grey.
+# 8: the credit line outlined in the background it was decided on, black or
+# white over anything else, and a pixel wide at least below its legible size
+# (see 'credit.draw_on_image')
+# 9: black or white only over what is under a stroke or its outline, not
+# anything in the box around the letters; and where the background is not said,
+# the colour most of the box is, not their mean.
+CACHE_VERSION = 9
 
 # This projection's, for the reason 'render_svg.TESSELLATION' gives: it is drawn
 # by 'render_svg.process()'. A literal, because it is read without running this.

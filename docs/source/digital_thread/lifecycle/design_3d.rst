@@ -27,7 +27,7 @@ something underneath it is hidden.
 Under each line is what that object says about connections: a line per
 **interface** instance with its ports under it, and a ``ports`` line for the
 ports belonging to no interface. Every port is drawn as a coordinate frame --
-the same frames ``pc render --with-ports`` draws on a projection -- and a port
+the same frames ``pc design render --with-ports`` draws on a projection -- and a port
 whose interface gives it a sketch shows that too, half see-through, in the blue
 of its ``+Z``: the shape the connection happens across, which is what makes an
 opening readable as one. The ``<ports>`` and ``<interfaces>`` lines start folded
@@ -42,9 +42,9 @@ Down the right is the **view panel**, folded away until the side bar button at
 the top of that edge brings it out -- and then out on every tab at once. From
 the top: an **orientation gizmo** to drag the view round, or click an axis to
 look along it; a button per axis (**X**, **-X**, **Y**, **-Y**, **Z**, **-Z**),
-which are the views ``pc render --view`` names; the **viewpoint** as
+which are the views ``pc design render --view`` names; the **viewpoint** as
 ``viewport_origin``, ``viewport_up`` and a target, ready to be copied into a
-``render:`` section or onto ``pc render --viewport-origin``, with the
+``render:`` section or onto ``pc design render --viewport-origin``, with the
 **projection** right after its title and **Fit** and **Reset** beside it; a
 two-ended **section** slider per axis, starting at the faces of the bounding
 box, which cuts the exact geometry before it is drawn rather than clipping the
@@ -144,7 +144,7 @@ On the command line
   pc ide view :bracket                  # show it, on whichever tab the panel is on
   pc ide view --design-3d :bracket      # show it on this tab
   pc info :bracket                      # what it is and what it measures
-  pc render --with-ports :bracket       # the same ports, drawn on a picture
+  pc design render --with-ports :bracket       # the same ports, drawn on a picture
 
 ``pc ide view`` shows an object in the Digital Thread from a terminal, and
 ``pc ide state`` reports what the panel is showing -- including the boxes ticked

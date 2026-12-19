@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/plugins/login.rst:5
 msgid "Logging in"
@@ -52,11 +52,37 @@ msgstr ""
 "在站点的登录页打开用户的浏览器，其中装有 PartCAD "
 "的扩展，用来取走登录之后留下的东西。它们返回的任何内容都会作为用户对该插件参数的覆盖值保存在用户的配置文件中，因此之后的每个请求都会把它们交给该插件。"
 
-#: ../../source/plugins/login.rst:23
+#: ../../source/plugins/login.rst:22
+msgid ""
+"Name a parameter that holds a credential for what it is -- ``token``, "
+"``api_key``, ``oauth_token``, ``session``, ``password``, "
+"``client_secret`` -- because PartCAD reads that last word of the name "
+"(``partcad_utils.config_report.is_credential_parameter``) and handles "
+"such a parameter in two ways:"
+msgstr ""
+
+#: ../../source/plugins/login.rst:26
+msgid ""
+"``pc config`` and ``pc system status config`` print its value as "
+"``<scrubbed>``, and so does the daemon's ``pc daemon status config``."
+msgstr ""
+
+#: ../../source/plugins/login.rst:28
+msgid ""
+"What PartCAD keeps of a package the plugin serves is keyed on the user's "
+"overrides of the plugin's parameters, but a credential counts there only "
+"by whether it is set, not by its value. Logging in, and logging out, make"
+" PartCAD ask the plugin again. A renewed token does not: a site hands "
+"over the same file whichever token asked for it. A plugin's answer of "
+"nothing is never kept, so a refusal under an expired token is not served "
+"under the next one."
+msgstr ""
+
+#: ../../source/plugins/login.rst:35
 msgid "The script"
 msgstr "脚本"
 
-#: ../../source/plugins/login.rst:25
+#: ../../source/plugins/login.rst:37
 msgid ""
 "PartCAD runs the script with ``__name__ == \"login\"``, as it runs "
 "``get`` or ``quote``, with two globals:"
@@ -64,11 +90,11 @@ msgstr ""
 "PartCAD 以 ``__name__ == \"login\"`` 运行脚本，就像运行 ``get`` 或 ``quote`` "
 "一样，带有两个全局变量："
 
-#: ../../source/plugins/login.rst:27
+#: ../../source/plugins/login.rst:39
 msgid "``request``"
 msgstr "``request``"
 
-#: ../../source/plugins/login.rst:28
+#: ../../source/plugins/login.rst:40
 msgid ""
 "As for any api. ``request[\"parameters\"]`` holds the plugin's parameters"
 " with the user's overrides applied -- so the credentials an earlier ``pc "
@@ -77,11 +103,11 @@ msgstr ""
 "与任何 api 一样。``request[\"parameters\"]`` 保存应用了用户覆盖值之后的插件参数——也就是先前的 ``pc "
 "login`` 所保存的凭据，或者用户手工设置的，或通过 ``--extra-param`` 设置的。"
 
-#: ../../source/plugins/login.rst:31
+#: ../../source/plugins/login.rst:43
 msgid "``partcad_login``"
 msgstr "``partcad_login``"
 
-#: ../../source/plugins/login.rst:32
+#: ../../source/plugins/login.rst:44
 #, python-brace-format
 msgid ""
 "PartCAD's callback. ``partcad_login.open_browser(...)`` opens the user's "
@@ -91,7 +117,7 @@ msgstr ""
 "PartCAD 的回调。``partcad_login.open_browser(...)`` 打开用户的浏览器，并返回它所捕获的内容 "
 "``{name: value}``。三个属性说明这是哪一种运行："
 
-#: ../../source/plugins/login.rst:35
+#: ../../source/plugins/login.rst:47
 msgid ""
 "``partcad_login.check`` is true under ``pc login --check``, when "
 "``open_browser`` raises ``partcad_login.CheckOnly`` instead of opening "
@@ -100,7 +126,7 @@ msgstr ""
 "在 ``pc login --check`` 下 ``partcad_login.check`` 为真，此时 ``open_browser`` "
 "不会打开任何东西，而是抛出 ``partcad_login.CheckOnly``；"
 
-#: ../../source/plugins/login.rst:37
+#: ../../source/plugins/login.rst:49
 msgid ""
 "``partcad_login.non_interactive`` is true under ``pc login --agent`` "
 "(``--non-interactive``) and in the ``login`` tool of ``pc mcp``: nobody "
@@ -112,13 +138,13 @@ msgstr ""
 " 工具中，``partcad_login.non_interactive`` 为真：屏幕前没有人可以使用浏览器，只有一个 AI 智能体，此时 "
 "``open_browser`` 会抛出 ``partcad_login.InstructionsNeeded``——参见 `无人在屏幕前`_ ；"
 
-#: ../../source/plugins/login.rst:40
+#: ../../source/plugins/login.rst:52
 msgid ""
 "``partcad_login.values`` is what was handed over with ``pc login --set "
 "NAME=VALUE``, by capture name."
 msgstr "``partcad_login.values`` 是通过 ``pc login --set NAME=VALUE`` 交给它的内容，按捕获名称索引。"
 
-#: ../../source/plugins/login.rst:42
+#: ../../source/plugins/login.rst:54
 #, python-brace-format
 msgid ""
 "and answers ``output = {\"result\": {\"parameters\": {...}, \"message\": "
@@ -130,7 +156,7 @@ msgstr ""
 "\"...\"}}`` 作答——即要保存的参数，以及给用户的一行信息——或者抛出异常。没有 ``login`` 分支的脚本回答 ``{}``，此时"
 " ``pc login`` 会说明该插件没有登录功能。"
 
-#: ../../source/plugins/login.rst:66
+#: ../../source/plugins/login.rst:78
 msgid ""
 "**The callback is replayed.** The plugin runs where every plugin runs, in"
 " a sandbox on the daemon, which may be another machine; the browser "
@@ -151,11 +177,11 @@ msgstr ""
 " ``login``。第 n 次调用返回第 n 个结果。因此 ``login`` "
 "在每次调用之前都必须是相同的，并且在一个不得发生两次的操作之前不能做任何事——检查凭据和构造 URL 并不属于这类操作。"
 
-#: ../../source/plugins/login.rst:75
+#: ../../source/plugins/login.rst:87
 msgid "What the browser is asked"
 msgstr "对浏览器提出的要求"
 
-#: ../../source/plugins/login.rst:77
+#: ../../source/plugins/login.rst:89
 msgid ""
 "``open_browser(url, capture, title=None, guide=None, require=\"all\", "
 "done_when=None, timeout=600, instructions=None)``:"
@@ -163,26 +189,26 @@ msgstr ""
 "``open_browser(url, capture, title=None, guide=None, require=\"all\", "
 "done_when=None, timeout=600, instructions=None)``："
 
-#: ../../source/plugins/login.rst:80
+#: ../../source/plugins/login.rst:92
 msgid "``url``"
 msgstr "``url``"
 
-#: ../../source/plugins/login.rst:81
+#: ../../source/plugins/login.rst:93
 msgid "Where the browser goes, once the extension has been handed the rest."
 msgstr "浏览器所前往的地方，在扩展拿到其余内容之后。"
 
-#: ../../source/plugins/login.rst:83
+#: ../../source/plugins/login.rst:95
 msgid "``capture``"
 msgstr "``capture``"
 
-#: ../../source/plugins/login.rst:84
+#: ../../source/plugins/login.rst:96
 #, python-brace-format
 msgid ""
 "What to bring back, a list of ``{\"name\": ..., <source>: {...}}`` with "
 "exactly one source each:"
 msgstr "要带回什么，是一个由 ``{\"name\": ..., <source>: {...}}`` 组成的列表，每项恰好有一个来源："
 
-#: ../../source/plugins/login.rst:86
+#: ../../source/plugins/login.rst:98
 #, python-brace-format
 msgid ""
 "``cookie``: ``{\"url\", \"name\"}`` -- read with the browser's cookie "
@@ -191,12 +217,12 @@ msgstr ""
 "``cookie``：``{\"url\", \"name\"}``——通过浏览器的 cookie API 读取，包括 HttpOnly "
 "cookie；"
 
-#: ../../source/plugins/login.rst:87
+#: ../../source/plugins/login.rst:99
 #, python-brace-format
 msgid "``localStorage`` / ``sessionStorage``: ``{\"origin\", \"key\"}``;"
 msgstr "``localStorage`` / ``sessionStorage``：``{\"origin\", \"key\"}``；"
 
-#: ../../source/plugins/login.rst:88
+#: ../../source/plugins/login.rst:100
 #, python-brace-format
 msgid ""
 "``dom``: ``{\"url\", \"selector\", \"property\"}`` -- off the first "
@@ -206,7 +232,7 @@ msgstr ""
 "``dom``：``{\"url\", \"selector\", \"property\"}``——取自 ``url`` 处页面上第一个与 "
 "``selector`` 匹配的元素（默认是 ``textContent``，或者 ``value``，或者某个 ``attribute``）；"
 
-#: ../../source/plugins/login.rst:90
+#: ../../source/plugins/login.rst:102
 #, python-brace-format
 msgid ""
 "``redirect``: ``{\"url\", \"param\"}`` -- from the query or the fragment "
@@ -216,14 +242,14 @@ msgstr ""
 "``redirect``：``{\"url\", \"param\"}``——取自与 ``url`` 匹配的地址的查询串或片段，OAuth "
 "隐式授权就是这样交出它的令牌的；页面不必加载；"
 
-#: ../../source/plugins/login.rst:92
+#: ../../source/plugins/login.rst:104
 #, python-brace-format
 msgid ""
 "``ask``: ``{\"label\", \"secret\"}`` -- an input in the extension's "
 "banner, for something the user copies."
 msgstr "``ask``：``{\"label\", \"secret\"}``——扩展横幅中的一个输入框，用于用户要复制的内容。"
 
-#: ../../source/plugins/login.rst:94
+#: ../../source/plugins/login.rst:106
 msgid ""
 "Any source may add ``match``, a regular expression the value has to match"
 " to count, so that what a visitor has is never taken for what a signed-in"
@@ -236,19 +262,19 @@ msgstr ""
 "JavaScript 那样读取它以及下面的 ``contains``，所以只有两种语言读法相同的内容才会被采用：不能有诸如 ``(?i)`` "
 "之类的内联标志，不能有 ``(?P<name>...)``，不能有 ``\\A`` 或 ``\\Z``，不能有占有量词。"
 
-#: ../../source/plugins/login.rst:98
+#: ../../source/plugins/login.rst:110
 msgid "``require``"
 msgstr "``require``"
 
-#: ../../source/plugins/login.rst:99
+#: ../../source/plugins/login.rst:111
 msgid "``\"all\"`` or ``\"any\"`` of the captures."
 msgstr "各项捕获中的 ``\"all\"`` 或 ``\"any\"``。"
 
-#: ../../source/plugins/login.rst:100
+#: ../../source/plugins/login.rst:112
 msgid "``done_when``"
 msgstr "``done_when``"
 
-#: ../../source/plugins/login.rst:101
+#: ../../source/plugins/login.rst:113
 #, python-brace-format
 msgid ""
 "``{\"url\": ...}``, ``{\"selector\": ...}`` or ``{\"fetch\": {\"url\", "
@@ -260,11 +286,11 @@ msgstr ""
 "\"status\"}}``：在发送捕获内容之前还必须成立的条件——最后一种是从浏览器中、用用户自己的会话去询问站点。没有它时，横幅的 "
 "**Done** 按钮就是信号。"
 
-#: ../../source/plugins/login.rst:104
+#: ../../source/plugins/login.rst:116
 msgid "``guide``"
 msgstr "``guide``"
 
-#: ../../source/plugins/login.rst:105
+#: ../../source/plugins/login.rst:117
 #, python-brace-format
 msgid ""
 "Steps, each ``{\"url\", \"selector\", \"contains\", \"text\"}``. On a "
@@ -282,19 +308,19 @@ msgstr ""
 "in”往往是一个除了文本之外什么都无法区分的按钮——就会被显示出来：该元素被高亮，页面其余部分变灰，有一个指针指向它，旁边是 "
 "``text``。点击仍然可以穿透。``done_when`` 的 ``selector`` 也接受 ``contains``。"
 
-#: ../../source/plugins/login.rst:110
+#: ../../source/plugins/login.rst:122
 msgid "``timeout``"
 msgstr "``timeout``"
 
-#: ../../source/plugins/login.rst:111
+#: ../../source/plugins/login.rst:123
 msgid "How many seconds ``pc login`` waits for the browser."
 msgstr "``pc login`` 等待浏览器多少秒。"
 
-#: ../../source/plugins/login.rst:112
+#: ../../source/plugins/login.rst:124
 msgid "``instructions``"
 msgstr "``instructions``"
 
-#: ../../source/plugins/login.rst:113
+#: ../../source/plugins/login.rst:125
 msgid ""
 "For whoever has no browser to use: a few plain sentences on any other way"
 " in -- an API key and the page that makes one, an application of one's "
@@ -304,15 +330,15 @@ msgstr ""
 "给没有浏览器可用的人看的：用几句平实的话说明任何其他途径——API 密钥以及生成密钥的页面、自己的应用程序、环境变量——与 PartCAD "
 "在其余部分所说的话一起打印出来（见下文）。永远不会发送给扩展。"
 
-#: ../../source/plugins/login.rst:117
+#: ../../source/plugins/login.rst:129
 msgid "URL patterns are globs over the whole address, ``*`` matching anything."
 msgstr "URL 模式是针对整个地址的 glob，``*`` 匹配任何内容。"
 
-#: ../../source/plugins/login.rst:120
+#: ../../source/plugins/login.rst:132
 msgid "With nobody at the screen"
 msgstr "无人在屏幕前"
 
-#: ../../source/plugins/login.rst:122
+#: ../../source/plugins/login.rst:134
 msgid ""
 "``pc login --agent`` -- or ``--non-interactive``, the same switch; "
 "``--interactive``, the default, turns it back -- is for an AI agent or a "
@@ -329,7 +355,7 @@ msgstr ""
 "会改为打印一个人本来会在浏览器里做的事：在哪里登录、要带回的每个值以及它在哪里找到——cookie 的名称、存储键、要复制的内容的标签——插件在 "
 "``instructions`` 中所说的任何内容，以及把它交回来的命令："
 
-#: ../../source/plugins/login.rst:136
+#: ../../source/plugins/login.rst:148
 msgid ""
 "and exits with status 3: not logged in, and not failed either. The agent "
 "asks its user for what is listed and runs that command; ``--set`` answers"
@@ -341,7 +367,7 @@ msgstr ""
 "并以状态码 3 退出：没有登录，但也不算失败。智能体向其用户索要所列出的内容并运行那条命令；``--set`` 用这些值回答插件的 "
 "``open_browser``——两种模式下，只要这些值够用——而插件会像检查浏览器带回来的东西那样，向站点检查它们，所以错误的值会在那里失败，并且不会保存任何东西。"
 
-#: ../../source/plugins/login.rst:141
+#: ../../source/plugins/login.rst:153
 msgid ""
 "``pc mcp`` logs in the same way and only that way, unless the agent says "
 "the user is at the screen: its ``login`` tool answers with the same "
@@ -351,7 +377,7 @@ msgstr ""
 "``pc mcp`` 以同样的方式登录，而且只用这一种方式，除非智能体说明用户就在屏幕前：它的 ``login`` "
 "工具以同样的说明和要交回的名称作答，并以 ``values`` 的形式取回它们（参见 :doc:`/ai_agents/mcp` ）。"
 
-#: ../../source/plugins/login.rst:145
+#: ../../source/plugins/login.rst:157
 #, python-brace-format
 msgid ""
 "A plugin that knows better than its browser request what to tell an agent"
@@ -361,11 +387,11 @@ msgstr ""
 "比它的浏览器请求更清楚该对智能体说什么的插件，可以读取 ``partcad_login.non_interactive``，并且不调用 "
 "``open_browser``，直接自己回答 ``{\"result\": {\"instructions\": \"...\"}}``。"
 
-#: ../../source/plugins/login.rst:150
+#: ../../source/plugins/login.rst:162
 msgid "The browser and the extension"
 msgstr "浏览器与扩展"
 
-#: ../../source/plugins/login.rst:152
+#: ../../source/plugins/login.rst:164
 msgid ""
 "``pc login`` opens the user's default browser -- as Windows, macOS or "
 "Linux record it -- in a profile of PartCAD's own "
@@ -397,7 +423,7 @@ msgstr ""
 "上的 Google Chrome——会被跳过，改用一个能满足的已安装浏览器；如果一个也没有，``pc login`` "
 "会打印一个用来手工粘贴这些值的页面的地址。"
 
-#: ../../source/plugins/login.rst:165
+#: ../../source/plugins/login.rst:177
 msgid ""
 "The browser starts on a page ``pc login``'s listener serves on "
 "``127.0.0.1``, which hands the extension what the plugin asked for. "
@@ -420,7 +446,7 @@ msgstr ""
 "``127.0.0.1`` "
 "上的页面无法证明是谁提供的：电脑上的任何程序都可以，没有它的话，某个程序就可以让扩展在用户打开的窗口中捕获它自己选定的会话。随后扩展只向那个监听器回报，并关闭窗口。监听器只应答它自己的地址，并且只针对每一步所获得的随机令牌。"
 
-#: ../../source/plugins/login.rst:174
+#: ../../source/plugins/login.rst:186
 msgid ""
 "Some sites put a check that a person is there -- \"Verify you are human\""
 " -- in front of their sign-in. The extension's bar says so on such a "
@@ -431,7 +457,7 @@ msgstr ""
 "有些站点会在登录之前放一道确认有人在场的检查——“Verify you are "
 "human”。扩展的栏在这样的页面上会这么说，除此之外它什么也不做：由人来回答，没有任何东西替他点击，而插件拿到的永远只有登录所留下的凭据，绝不会是这道检查授予浏览器的任何东西。"
 
-#: ../../source/plugins/login.rst:179
+#: ../../source/plugins/login.rst:191
 msgid ""
 "The extension is built and published from the ``browsers/`` directory of "
 "the PartCAD repository (see its ``README.md``)."

@@ -92,8 +92,9 @@ def write_frame(writer, message, attachments: bool = False) -> None:
 
     ``attachments`` as there: only for a peer that said it reads them.
     """
-    for chunk in framing.encode_message(message, attachments):
-        writer.write(chunk)
+    for piece in framing.encode_message(message, attachments):
+        for chunk in framing.piece_chunks(piece):
+            writer.write(chunk)
 
 
 async def read_frame(reader, peer=None):

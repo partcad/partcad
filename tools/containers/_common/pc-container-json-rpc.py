@@ -76,7 +76,9 @@ service put it before the command runs:
   to one is pointed into this call's directory, and whatever is there after the
   command ends is sent back under the caller's name. A name that is also an
   input is an *in-place edit* -- an application opening a file and saving it --
-  and it comes back too.
+  and it comes back too. One inside a directory of ``output_dirs`` is written
+  there instead, under its own name, and comes back with it -- with whatever
+  the command wrote beside it -- unless it is a file `tail` reads.
 * ``output_dirs`` are directories to send back whole after the command: packed
   the way ``input_dirs`` are in JSON, and in frames as a tree whose files are
   blobs -- leaving out every file that is exactly what the caller sent, since
@@ -92,6 +94,41 @@ with where each allowed name resolves in this container, or null -- so a caller
 looking for an application under one of several names can find out which this
 image has, on a daemon it cannot ``docker exec`` into.
 
+And three more, asked while an `execute` is still running -- the server is
+threaded, so a second request is answered beside the first -- and only of what
+that `execute` said may be asked of it: ``"live": {"id": <a secret the caller
+chose>, "collect": [paths], "deliver": [paths], "tail": [names]}``. Each of
+them names the command by that id (``"live": <id>``) and what it reaches by the
+caller's path, as the `execute` declared it, and is refused anything else -- a
+running command's other output directories (a record's, whose path a caller can
+know), and every command but its own. What each reaches is held by a
+descriptor from when the command's directories are made until it is answered,
+and every name in it is reached through that descriptor without following a
+link (`_Held`).
+
+`collect`, ``{"directory": <a path of its output_dirs declared for collect>,
+"live": <id>}``, answers with the regular files that appeared directly in it
+since it was last asked, and removes them there (`handle_collect`). It is how a
+feed's frames leave a container as the command writes them
+(`partcad_utils.feed`), rather than all together when it is over.
+
+`deliver`, ``{"directory": <a path declared for deliver: an input directory the
+command was sent, or one below it>, "files": {name: bytes}, "live": <id>}``,
+writes each file into it, whole and under its name at once (`handle_deliver`);
+and `tail`, ``{"file": <a name declared for tail: one of its output_files, or a
+file in one of its output_dirs>, "offset": n, "live": <id>}``, answers with what
+that file holds from ``offset`` on, at most `TAIL_MAX` bytes, and how large it
+is now (`handle_tail`), leaving it where it is. For a command that reads and
+writes as it goes -- a video drawn from a feed's frames as they land
+(`partcad.run_render`): the frames that land after it started reach it, and the
+video it writes leaves the container as it grows rather than once it is over.
+
+And `stop`, ``{"live": <id>}``: the command running under that id is killed --
+its caller no longer waits for it, its request cancelled or its client gone --
+and answers as a killed command does; asked before it has started, it is killed
+as it starts. Every command PartCAD sends here carries an id for this, whether or
+not it declares anything else.
+
 What can be run is the allowlist: ``PC_CONTAINER_ALLOWED_COMMANDS``, a JSON object
 mapping a name to an absolute path -- or to ``null``, meaning "whatever that name
 resolves to on this container's PATH", for an application whose install
@@ -102,6 +139,22 @@ under ``PC_CONTAINER_SANDBOX_ROOT`` may run too; see `_sandbox_interpreter`.
 ``PC_CONTAINER_TOKEN``, when set, is a bearer token every request must carry. A
 container PartCAD starts for its own use on this machine listens on loopback and
 has one anyway, since it costs nothing; one reached across a network needs it.
+It is taken out of the service's environment as it starts (`take_token`), so
+that no command it runs inherits it: a solver that writes its environment into
+a file it keeps -- code_saturne's ``summary`` does -- would otherwise hand the
+token to whoever reads that file.
+
+What the token is for is keeping others off the port: whoever can reach it and
+does not hold the token runs nothing. What it is not is a secret from what the
+container runs. A command started here runs as the service's user, in the
+service's container, and so can read the service's initial environment out of
+``/proc/<service pid>/environ`` - taking it out of ``os.environ`` does not
+clear what the kernel keeps of how the process started. What that would grant
+is this service, which the command is inside already: nothing more. Even so the
+service makes itself undumpable as it starts, where the platform has the call
+(`not_dumpable`: ``prctl(PR_SET_DUMPABLE, 0)`` on Linux, through the C library,
+best effort): a process that is not dumpable has its ``/proc/<pid>/environ`` and
+``mem`` readable by root alone, not by a process of the same user (review K8).
 
 ``GET /`` answers without authentication and without running anything, so that
 whoever started the container can tell when it is ready: Docker reports a
@@ -142,13 +195,32 @@ from socketserver import ThreadingMixIn
 # one of the additions below. 1 is the service as it was before them; 2 sends
 # in-place edits back, sends `output_dirs`, resolves a null allowlist entry on
 # PATH and rewrites `cwd`; 3 holds a `lock` around a command; 4 takes `env` and
-# answers `which`; 5 speaks frames, keeps a store, and answers `missing`.
+# answers `which`; 5 speaks frames, keeps a store, and answers `missing`; 6
+# answers `collect` while an `execute` is still running; 7 answers `deliver` and
+# `tail` while it runs, and `stop`s it. All of them reach only what the `execute`
+# declared `live`, under the id its caller gave it.
 #
 # A container always runs the release of the PartCAD that started it, so
 # nothing PartCAD starts needs to ask. `partcad-service-remote-docker` reports
 # the same number on its own `GET /`, and it is a service on another machine,
 # installed on its own -- so that is where a client does ask.
-PROTOCOL = 5
+PROTOCOL = 7
+
+# The protocol `collect` arrived in.
+COLLECT_PROTOCOL = 6
+
+# The protocol `deliver` and `tail` arrived in: what a video drawn live from
+# frames that are still landing needs of the container it is drawn in.
+LIVE_PROTOCOL = 7
+
+# The most one `tail` answers with, in bytes: what is left is asked for next.
+TAIL_MAX = 1 << 20
+
+# The most one `collect` answers with, in bytes, all its files together, and the
+# most one file it hands over may be: what is left is asked for next time, or
+# comes back with the command's answer as everything else it wrote does.
+COLLECT_MAX_BYTES = 16 << 20
+COLLECT_MAX_FILE = 1 << 20
 
 # The protocol frames arrived in: what a client asks a service for before it
 # sends one, whatever the protocol has grown to since.
@@ -1263,16 +1335,20 @@ def handle_execute_command(
     allowed=None,
     lock=None,
     env=None,
+    live=None,
 ):
     """Run one command in the JSON dialect, and answer with what it produced: payloads base64.
 
     ``lock`` is ``{"path": ..., "exclusive": bool}``: a file under the sandbox
     root held around the command (see `_held`). ``env`` sets variables for this
-    one command, from `ENV_ALLOWED` only.
+    one command, from `ENV_ALLOWED` only. ``live`` is what may be asked of it
+    while it runs (see the module's docstring).
     """
     env = _check_request(env, lock)
+    live = _check_live(live)
+    carried = _Json(stdin, input_files, input_dirs)
     with _held(lock):
-        result = _execute(command, cwd, output_files, output_dirs, allowed, env, _Json(stdin, input_files, input_dirs))
+        result = _execute(command, cwd, output_files, output_dirs, allowed, env, carried, live)
     return _Json.answer(result)
 
 
@@ -1289,6 +1365,7 @@ def handle_execute_frames(
     lock=None,
     env=None,
     store=None,
+    live=None,
 ):
     """Run one command in the frame dialect: every payload bytes, directories as trees.
 
@@ -1299,9 +1376,10 @@ def handle_execute_frames(
     ``output_dirs`` trees (see `tree_back`).
     """
     env = _check_request(env, lock)
+    live = _check_live(live)
     carried = _Frames(stdin, input_files, input_trees, blobs, store or default_store())
     with _held(lock):
-        return _execute(command, cwd, output_files, output_dirs, allowed, env, carried)
+        return _execute(command, cwd, output_files, output_dirs, allowed, env, carried, live)
 
 
 def handle_missing(digests, store=None):
@@ -1311,7 +1389,459 @@ def handle_missing(digests, store=None):
     return {"missing": (store or default_store()).missing(digests)}
 
 
-def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
+# What one command's `live` may name of each kind, at most.
+LIVE_MAX = 16
+
+# What may be asked of a command while it runs, each by the caller's spelling.
+_LIVE_KINDS = ("collect", "deliver", "tail")
+
+# The id a caller gives a command's `live`: long enough that nobody else guesses
+# it, and plain.
+_LIVE_ID = re.compile(r"[A-Za-z0-9_-]{16,128}\Z")
+
+# The commands running now that declared what may be asked of them while they
+# run, each by the id its caller gave it: a `_Live`. In here from when its
+# directories are made until it is answered.
+_LIVE = {}
+_RUNNING_GUARD = threading.Lock()
+
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+
+# Whether this system reaches what is in a directory through the directory's
+# descriptor: every system a container runs. Not Windows, where this service
+# runs in tests only, and a directory is reached by its path.
+_BY_DESCRIPTOR = bool(
+    hasattr(os, "O_DIRECTORY")
+    and all(f in os.supports_dir_fd for f in (os.open, os.stat, os.unlink, os.rename, os.mkdir))
+    and os.listdir in os.supports_fd
+)
+
+
+def _check_live(live):
+    """``live`` as a request may send it, or None; refused before anything is unpacked or run."""
+    if live is None:
+        return None
+    if not isinstance(live, dict):
+        raise ExecuteError(-32602, "live must be an object")
+    unknown = sorted(str(key) for key in live if key not in _LIVE_KINDS and key != "id")
+    if unknown:
+        raise ExecuteError(-32602, "live names %s; it names id, %s" % (", ".join(unknown), ", ".join(_LIVE_KINDS)))
+    ident = live.get("id")
+    if not isinstance(ident, str) or not _LIVE_ID.match(ident):
+        raise ExecuteError(-32602, "live.id must be 16 to 128 letters, digits, '-' or '_'")
+    checked = {"id": ident}
+    for kind in _LIVE_KINDS:
+        paths = live.get(kind) or []
+        if not isinstance(paths, list) or not all(isinstance(p, str) and p and "\0" not in p for p in paths):
+            raise ExecuteError(-32602, "live.%s must be a list of paths" % kind)
+        if len(paths) > LIVE_MAX:
+            raise ExecuteError(-32602, "live.%s names more than the %d one command may" % (kind, LIVE_MAX))
+        checked[kind] = list(paths)
+    return checked
+
+
+class _Held(object):
+    """A directory a running command declared live, held until the command is answered.
+
+    By a descriptor opened without following a link, and every name in it
+    reached through that descriptor and not followed either: what `collect`,
+    `deliver` and `tail` touch is that directory, whatever is renamed or linked
+    in its place while the command runs. By its path where this system has no
+    descriptors of directories (`_BY_DESCRIPTOR`), refusing a link there too.
+    """
+
+    def __init__(self, path, fd=None):
+        self.path = path
+        self.fd = fd
+
+    @classmethod
+    def open(cls, path):
+        if _BY_DESCRIPTOR:
+            return cls(path, os.open(path, os.O_RDONLY | os.O_DIRECTORY | _NOFOLLOW))
+        if os.path.islink(path) or not os.path.isdir(path):
+            raise NotADirectoryError(errno.ENOTDIR, "not a directory", path)
+        return cls(path)
+
+    def _sub(self, name):
+        if self.fd is None:
+            return _Held.open(os.path.join(self.path, name))
+        return _Held(
+            os.path.join(self.path, name), os.open(name, os.O_RDONLY | os.O_DIRECTORY | _NOFOLLOW, dir_fd=self.fd)
+        )
+
+    def below(self, parts, create=False):
+        """The directory ``parts`` below this one, held the same way; each part made first where ``create`` says."""
+        held = self.dup()
+        try:
+            for part in parts:
+                if create:
+                    try:
+                        if held.fd is None:
+                            os.mkdir(os.path.join(held.path, part), 0o755)
+                        else:
+                            os.mkdir(part, 0o755, dir_fd=held.fd)
+                    except FileExistsError:
+                        pass
+                inner = held._sub(part)
+                held.close()
+                held = inner
+            return held
+        except BaseException:
+            held.close()
+            raise
+
+    def dup(self):
+        return _Held(self.path, None if self.fd is None else os.dup(self.fd))
+
+    def close(self):
+        if self.fd is not None and self.fd >= 0:
+            fd, self.fd = self.fd, -1
+            os.close(fd)
+
+    def names(self):
+        return os.listdir(self.path if self.fd is None else self.fd)
+
+    def lstat(self, name):
+        if self.fd is None:
+            return os.lstat(os.path.join(self.path, name))
+        return os.stat(name, dir_fd=self.fd, follow_symlinks=False)
+
+    def open_file(self, name, flags, mode=0o644):
+        flags |= _NOFOLLOW | getattr(os, "O_BINARY", 0)
+        if self.fd is None:
+            return os.open(os.path.join(self.path, name), flags, mode)
+        return os.open(name, flags, mode, dir_fd=self.fd)
+
+    def unlink(self, name):
+        if self.fd is None:
+            os.unlink(os.path.join(self.path, name))
+        else:
+            os.unlink(name, dir_fd=self.fd)
+
+    def replace(self, source, target):
+        if self.fd is None:
+            os.replace(os.path.join(self.path, source), os.path.join(self.path, target))
+        else:
+            os.replace(source, target, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+
+
+class _Live(object):
+    """What one running command declared may be asked of it while it runs, by the caller's spelling of each.
+
+    ``collect`` and ``deliver`` hold a directory each (`_Held`); ``tail`` holds
+    the directory a file is written into and the parts of its name below it.
+    """
+
+    def __init__(self, ident):
+        self.ident = ident
+        self.collect = {}
+        self.deliver = {}
+        self.tail = {}
+        # The command's process once it is started, and whether `stop` asked
+        # for it before it was: both under the guard.
+        self.process = None
+        self.stopped = False
+
+    def close(self):
+        held = list(self.collect.values()) + list(self.deliver.values()) + [h for h, _ in self.tail.values()]
+        for entry in held:
+            try:
+                entry.close()
+            except OSError:
+                pass
+
+
+def _placed(path, directories):
+    """``(directory here, parts below it)`` for the caller's ``path``, in whichever of ``directories`` holds it.
+
+    ``directories`` maps the caller's path of each to where it is here. The
+    longest first: a spool inside a package that was sent whole, a video
+    inside an output directory. Never above one: a "." or ".." among the parts
+    below is no path here, and None is answered, as it is for a path none holds.
+    """
+    for host_path in sorted(directories, key=len, reverse=True):
+        inside = _within(path, host_path)
+        if inside is None:
+            continue
+        if any(part in (".", "..") for part in inside):
+            return None
+        return directories[host_path], tuple(inside)
+    return None
+
+
+def _declared(live, directories, output_dirs, produced):
+    """The `_Live` of a command about to run, holding what its ``live`` names: refused if it names what it does not have.
+
+    ``directories`` is every directory the command was sent or writes into, by
+    the caller's path, as it is here; ``produced`` its output files.
+    """
+    entry = _Live(live["id"])
+    try:
+        for path in live["collect"]:
+            if path not in output_dirs:
+                raise ExecuteError(-32602, "live.collect names %s, which is not among its output_dirs" % path)
+            entry.collect[path] = _Held.open(directories[path])
+        sent = dict((host_path, here) for host_path, here in directories.items() if host_path not in output_dirs)
+        for path in live["deliver"]:
+            placed = _placed(path, sent)
+            if placed is None:
+                raise ExecuteError(-32602, "live.deliver names %s, which is in no directory it was sent" % path)
+            top = _Held.open(placed[0])
+            try:
+                entry.deliver[path] = top.below(placed[1], create=True)
+            finally:
+                top.close()
+        written = dict((host_path, directories[host_path]) for host_path in output_dirs)
+        for name in live["tail"]:
+            if name in produced:
+                here = produced[name]
+                entry.tail[name] = (_Held.open(os.path.dirname(here)), (os.path.basename(here),))
+                continue
+            placed = _placed(name, written)
+            if placed is None or not placed[1]:
+                raise ExecuteError(-32602, "live.tail names %s, which is no file it writes" % name)
+            entry.tail[name] = (_Held.open(placed[0]), placed[1])
+    except OSError as e:
+        entry.close()
+        raise ExecuteError(-32602, "What live names cannot be held here: %s" % e)
+    except BaseException:
+        entry.close()
+        raise
+    return entry
+
+
+def _reached(live, kind, key):
+    """A copy of what the command running under the id ``live`` declared as ``key`` for ``kind``: the caller's to close.
+
+    None where no command runs under that id, or it declared no such thing.
+    Copied under the guard, so that a command answered meanwhile closes only
+    its own.
+    """
+    if not isinstance(live, str) or not isinstance(key, str):
+        return None
+    with _RUNNING_GUARD:
+        entry = _LIVE.get(live)
+        found = getattr(entry, kind).get(key) if entry is not None else None
+        if found is None:
+            return None
+        if kind == "tail":
+            return found[0].dup(), found[1]
+        return found.dup()
+
+
+def _plain_name(name) -> bool:
+    """Whether 'name' names a file directly in a directory, and one 'collect' would hand over: no path, no dot first."""
+    return (
+        isinstance(name, str)
+        and 0 < len(name) <= 255
+        and "/" not in name
+        and "\\" not in name
+        and "\0" not in name
+        and not name.startswith(".")
+    )
+
+
+def handle_deliver(directory, files, live=None, frames=False):
+    """Write ``files`` into the directory ``directory`` the running command ``live`` declared for `deliver`.
+
+    Each file is written beside its final name, under a name that begins with a
+    dot, through no link, and then renamed onto it: a reader polling the
+    directory sees a file whole or not at all, which is what a feed's frames
+    are read as (`partcad_utils.feed`). A name with a path in it, or one that
+    begins with a dot, is refused; so is a file larger than COLLECT_MAX_FILE,
+    and more than COLLECT_MAX_BYTES at once. Answers ``{"written": [name, ...]}``.
+    """
+    if not isinstance(directory, str) or not directory:
+        raise ExecuteError(-32602, "directory must be a path the running command declared for deliver")
+    if not isinstance(files, dict):
+        raise ExecuteError(-32602, "files must be an object of names and their contents")
+    contents = {}
+    total = 0
+    for name, data in files.items():
+        if not _plain_name(name):
+            raise ExecuteError(-32602, "A file delivered is named by a plain name, without a dot first: %r" % (name,))
+        if isinstance(data, str) and not frames:
+            try:
+                data = base64.b64decode(data, validate=True)
+            except (ValueError, TypeError):
+                raise ExecuteError(-32602, "The content of %r is not base64" % name)
+        if not isinstance(data, (bytes, bytearray, memoryview)):
+            raise ExecuteError(-32602, "The content of %r is not bytes" % name)
+        data = bytes(data)
+        if len(data) > COLLECT_MAX_FILE:
+            raise ExecuteError(
+                -32602, "%r is %d bytes, more than the %d a file delivered may be" % (name, len(data), COLLECT_MAX_FILE)
+            )
+        total += len(data)
+        if total > COLLECT_MAX_BYTES:
+            raise ExecuteError(-32602, "More than the %d bytes one delivery may carry" % COLLECT_MAX_BYTES)
+        contents[name] = data
+    held = _reached(live, "deliver", directory)
+    if held is None:
+        raise ExecuteError(-32602, "No command running here reads %s" % directory)
+    written = []
+    try:
+        for name, data in contents.items():
+            partial = ".%s.partial" % name
+            try:
+                held.unlink(partial)
+            except OSError:
+                pass
+            handle = held.open_file(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL)
+            with os.fdopen(handle, "wb") as f:
+                f.write(data)
+            held.replace(partial, name)
+            written.append(name)
+    except OSError as e:
+        raise ExecuteError(-32602, "%s could not be written into: %s" % (directory, e))
+    finally:
+        held.close()
+    return {"written": sorted(written)}
+
+
+def handle_tail(file, offset=0, live=None, frames=False):
+    """What the file ``file`` the running command ``live`` declared for `tail` holds from ``offset`` on, and how large it is now.
+
+    Read through no link, at most TAIL_MAX bytes, and left where it is: it
+    comes back whole with the command's answer, as every output file does. A
+    file the command has not written yet holds nothing. Answers
+    ``{"data": bytes, "size": n, "file": "<device>:<inode>"}``, base64 in the
+    JSON dialect, and ``file`` null where there is none yet: which file was
+    read, since one written as a stream is put in place of by the same file
+    closed (``matroska_finish``), and what that one holds past where the stream
+    ended is no more of the stream - a reader stops reading it as growth there.
+    """
+    if not isinstance(file, str) or not file:
+        raise ExecuteError(-32602, "file must be a name the running command declared for tail")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ExecuteError(-32602, "offset must be a whole number of bytes, nought or more")
+    found = _reached(live, "tail", file)
+    if found is None:
+        raise ExecuteError(-32602, "No command running here writes %s" % file)
+    top, parts = found
+    data, size, ident = b"", 0, None
+    handle = None
+    try:
+        try:
+            directory = top.below(parts[:-1])
+        except FileNotFoundError:
+            directory = None
+        if directory is not None:
+            try:
+                handle = directory.open_file(parts[-1], os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+            except FileNotFoundError:
+                handle = None
+            finally:
+                directory.close()
+    except OSError as e:
+        raise ExecuteError(-32602, "%s cannot be read: %s" % (file, e))
+    finally:
+        top.close()
+    if handle is not None:
+        status = os.fstat(handle)
+        if not stat.S_ISREG(status.st_mode):
+            os.close(handle)
+            raise ExecuteError(-32602, "%s is not a regular file" % file)
+        ident = "%d:%d" % (status.st_dev, status.st_ino)
+        with os.fdopen(handle, "rb") as f:
+            size = status.st_size
+            if offset < size:
+                f.seek(offset)
+                data = f.read(min(TAIL_MAX, size - offset))
+    if frames:
+        return {"data": data, "size": size, "file": ident}
+    return {"data": base64.b64encode(data).decode("ascii"), "size": size, "file": ident}
+
+
+def handle_stop(live):
+    """Stop the command running under the id ``live``: killed now, and answered as a command that was killed is.
+
+    What a caller asks of a command it no longer waits for - a request
+    cancelled, its client gone - which would otherwise run on to its end for
+    nobody. Asked before it has started, it is killed as it starts. Answers
+    ``{"stopped": true}``.
+    """
+    if not isinstance(live, str) or not live:
+        raise ExecuteError(-32602, "live must be the id a running command was given")
+    with _RUNNING_GUARD:
+        entry = _LIVE.get(live)
+        if entry is None:
+            raise ExecuteError(-32602, "No command running here was given that id")
+        entry.stopped = True
+        process = entry.process
+    if process is not None:
+        _stop(process)
+    return {"stopped": True}
+
+
+def _stop(process):
+    """Kill a command `stop` asked to stop: what it started that still holds its output goes as it is answered (`communicate`)."""
+    try:
+        process.kill()
+    except OSError:
+        pass
+
+
+def handle_collect(directory, live=None, frames=False):
+    """What appeared in the directory ``directory`` the running command ``live`` declared for `collect`: handed over and removed.
+
+    Only regular files directly in it are handed over, each through no link,
+    no larger than COLLECT_MAX_FILE, and no more than COLLECT_MAX_BYTES of them
+    at once; a name that begins with a dot is a file still being written and is
+    left. What is not handed over stays where it is, and comes back with the
+    command's answer as everything else it wrote does. Answers
+    ``{"files": {name: bytes}}``, base64 in the JSON dialect.
+    """
+    if not isinstance(directory, str) or not directory:
+        raise ExecuteError(-32602, "directory must be a path the running command declared for collect")
+    held = _reached(live, "collect", directory)
+    if held is None:
+        raise ExecuteError(-32602, "No command running here writes into %s" % directory)
+    files = {}
+    total = 0
+    try:
+        try:
+            names = sorted(held.names())
+        except OSError:
+            names = []
+        for name in names:
+            if name.startswith("."):
+                continue
+            try:
+                status = held.lstat(name)
+            except OSError:
+                continue
+            if not stat.S_ISREG(status.st_mode) or status.st_size > COLLECT_MAX_FILE:
+                continue
+            if total + status.st_size > COLLECT_MAX_BYTES:
+                break
+            try:
+                handle = held.open_file(name, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+            except OSError:
+                continue
+            with os.fdopen(handle, "rb") as f:
+                data = f.read(COLLECT_MAX_FILE + 1)
+            if len(data) > COLLECT_MAX_FILE:
+                continue
+            try:
+                held.unlink(name)
+            except OSError:
+                continue
+            files[name] = data
+            total += len(data)
+    finally:
+        held.close()
+    if frames:
+        return {"files": files}
+    return {"files": dict((name, base64.b64encode(data).decode("ascii")) for name, data in files.items())}
+
+
+def _tailed(live, name) -> bool:
+    """Whether a running command's growing file 'name' is read out by offset (`tail`): it stays an output file."""
+    return isinstance(live, dict) and name in (live.get("tail") or ())
+
+
+def _execute(command, cwd, output_files, output_dirs, allowed, env, carried, live=None):
     output_files = list(output_files or [])
     output_dirs = list(output_dirs or [])
 
@@ -1347,6 +1877,7 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
     # sends it -- so a directory per call that is never removed is a disk that
     # fills up.
     scratch = []
+    declared = None
     try:
         directories = carried.directories(scratch)
         for host_path in output_dirs:
@@ -1377,6 +1908,14 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
                     # Opened and saved: an in-place edit, which the caller wants back.
                     produced[original] = path
             elif original in output_files:
+                # In a directory sent back whole, it is written there, under its
+                # own name, and comes back with it: what a command writes beside
+                # its output - a type's '<file>.json' - is then where it said.
+                inside = _relocate(original, {d: directories[d] for d in output_dirs if d in directories})
+                if inside is not None and not _tailed(live, original):
+                    os.makedirs(os.path.dirname(inside), exist_ok=True)
+                    command[i] = inside
+                    continue
                 path = exchanged(i, original)
                 produced[original] = path
                 command[i] = path
@@ -1384,6 +1923,15 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
                 relocated = _relocate(original, directories)
                 if relocated is not None:
                     command[i] = relocated
+        if live is not None:
+            # What `collect`, `deliver` and `tail` may reach of it while it
+            # runs, held from now until it is answered; nothing else of it is.
+            entry = _declared(live, directories, output_dirs, produced)
+            with _RUNNING_GUARD:
+                if live["id"] in _LIVE:
+                    entry.close()
+                    raise ExecuteError(-32602, "A command running here was given the same live.id")
+                _LIVE[live["id"]] = declared = entry
 
         if cwd:
             relocated = _relocate(cwd, directories)
@@ -1412,6 +1960,12 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
             )
         except OSError as e:
             raise ExecuteError(-32000, "Execution error: %s" % e)
+        if declared is not None:
+            with _RUNNING_GUARD:
+                declared.process = process
+                stopped = declared.stopped
+            if stopped:
+                _stop(process)
         # Over when the command is, rather than when the last process holding
         # its output lets go: a command that died here left the request open
         # for good, and the lock on the environment with it (see `communicate`).
@@ -1446,6 +2000,11 @@ def _execute(command, cwd, output_files, output_dirs, allowed, env, carried):
             "output_dirs": dirs,
         }
     finally:
+        if declared is not None:
+            with _RUNNING_GUARD:
+                if _LIVE.get(declared.ident) is declared:
+                    del _LIVE[declared.ident]
+            declared.close()
         for directory in scratch:
             shutil.rmtree(directory, ignore_errors=True)
 
@@ -1471,7 +2030,18 @@ def handle_which(names, allowed=None):
     return {name: (resolve_command(name, allowed) if name in allowed else None) for name in names}
 
 
-_JSON_PARAMS = ("command", "stdin", "cwd", "input_files", "output_files", "input_dirs", "output_dirs", "lock", "env")
+_JSON_PARAMS = (
+    "command",
+    "stdin",
+    "cwd",
+    "input_files",
+    "output_files",
+    "input_dirs",
+    "output_dirs",
+    "lock",
+    "env",
+    "live",
+)
 _FRAME_PARAMS = (
     "command",
     "stdin",
@@ -1483,6 +2053,7 @@ _FRAME_PARAMS = (
     "output_dirs",
     "lock",
     "env",
+    "live",
 )
 
 
@@ -1495,7 +2066,7 @@ def dispatch(payload, frames=False, store=None):
     request_id = payload.get("id") if isinstance(payload, dict) else None
     if not isinstance(payload, dict) or payload.get("method") is None:
         return {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32600, "message": "Invalid request"}}
-    if payload["method"] not in ("execute", "which", "missing"):
+    if payload["method"] not in ("execute", "which", "missing", "collect", "deliver", "tail", "stop"):
         return {
             "jsonrpc": "2.0",
             "id": request_id,
@@ -1509,6 +2080,14 @@ def dispatch(payload, frames=False, store=None):
             result = handle_which(params.get("names"))
         elif payload["method"] == "missing":
             result = handle_missing(params.get("digests"), store)
+        elif payload["method"] == "collect":
+            result = handle_collect(params.get("directory"), params.get("live"), frames=frames)
+        elif payload["method"] == "deliver":
+            result = handle_deliver(params.get("directory"), params.get("files"), params.get("live"), frames=frames)
+        elif payload["method"] == "tail":
+            result = handle_tail(params.get("file"), params.get("offset", 0), params.get("live"), frames=frames)
+        elif payload["method"] == "stop":
+            result = handle_stop(params.get("live"))
         elif frames:
             result = handle_execute_frames(
                 store=store, **dict((key, params[key]) for key in _FRAME_PARAMS if key in params)
@@ -1608,10 +2187,47 @@ def serve(host="0.0.0.0", port=DEFAULT_PORT, token=None, store=None):
     return server_class((host, port), handler)
 
 
+def take_token(environ=None):
+    """The bearer token every request must carry, taken out of 'environ' (this process's): None for none.
+
+    Taken, not read: what this service runs inherits its environment, and a
+    command has no use for the key to the service that ran it.
+    """
+    environ = os.environ if environ is None else environ
+    return environ.pop("PC_CONTAINER_TOKEN", None) or None
+
+
+# The 'prctl' option that says whether a process may be dumped, and so whether
+# a process of the same user may read its '/proc/<pid>/environ' and 'mem'.
+PR_SET_DUMPABLE = 4
+
+
+def not_dumpable() -> bool:
+    """Make this process undumpable where the platform can (Linux): whether it was. Never raises.
+
+    Best effort, standard library only: through the C library's 'prctl', which
+    a platform without it - or a C library 'ctypes' cannot find - leaves this
+    process as it was, and says so by answering False.
+    """
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        import ctypes
+        import ctypes.util
+
+        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
+        return libc.prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) == 0
+    except (OSError, AttributeError, TypeError, ValueError):
+        return False
+
+
 def main():
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
+    # Before anything else, so that the token is never readable by what it runs
+    # through '/proc' (see the module's docstring).
+    not_dumpable()
     port = int(os.environ.get("PC_CONTAINER_PORT") or DEFAULT_PORT)
-    token = os.environ.get("PC_CONTAINER_TOKEN") or None
+    token = take_token()
     server = serve("0.0.0.0", port, token)
     log.info(
         "PartCAD container service (protocol %d) on port %d; allowed: %s; store: %s",

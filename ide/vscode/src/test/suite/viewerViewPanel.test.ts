@@ -173,7 +173,7 @@ function brick(location?: ShowNode['location']): ShowNode {
 }
 
 suite('The view panel: where a view is looked at from', () => {
-    test("each axis view is the view 'pc render --view' names, from that side", () => {
+    test("each axis view is the view 'pc design render --view' names, from that side", () => {
         near(axisView('x').origin, [100, 0, 0]);
         near(axisView('-y').origin, [0, -100, 0]);
         near(axisView('-y').up, [0, 0, 1]);

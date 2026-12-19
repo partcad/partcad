@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/config_sketches.rst:5
 msgid "Sketches"
@@ -55,7 +55,7 @@ msgstr "Archivos"
 msgid "DXF"
 msgstr "DXF"
 
-#: ../../source/config_sketches.rst:20 ../../source/config_sketches.rst:320
+#: ../../source/config_sketches.rst:20 ../../source/config_sketches.rst:375
 msgid "SVG"
 msgstr "SVG"
 
@@ -168,30 +168,49 @@ msgstr ""
 "<https://en.wikipedia.org/wiki/AutoCAD_DXF>`_. Dichos bocetos se declaran"
 " usando la siguiente sintaxis:"
 
-#: ../../source/config_sketches.rst:146
+#: ../../source/config_sketches.rst:148
 msgid ""
-"The sketch is **every face** the selected layers draw. Each layer's "
-"lines, arcs, circles, ellipses, splines and polylines are joined end to "
-"end into outlines; each closed outline becomes a face, with the outlines "
-"inside it as its holes. A drawing of several outlines -- side by side, or"
-" one on each of several layers -- is a sketch of several faces. A line "
-"that does not close bounds nothing, and is kept as the **wire** it is, "
-"beside the faces: an outline and the bend lines across it are a sketch of"
-" one face and two lines. Text, dimensions and hatches are not geometry "
-"and are left out of it."
+"The sketch is **every face** the selected layers draw, read the way a "
+"person reads the drawing. Each layer is read on its own, and its lines, "
+"arcs, circles, ellipses, splines and polylines are taken together "
+"wherever they **touch or cross**, whichever entities drew them:"
 msgstr ""
-"El boceto es **cada cara** que dibujan las capas seleccionadas. Las "
-"líneas, los arcos, los círculos, las elipses, las splines y las "
-"polilíneas de cada capa se unen extremo con extremo formando contornos; "
-"cada contorno cerrado se convierte en una cara, con los contornos que "
-"están dentro de él como sus agujeros. Un dibujo de varios contornos -- "
-"uno al lado de otro, o uno en cada una de varias capas -- es un boceto de"
-" varias caras. Una línea que no cierra no delimita nada, y se conserva "
-"como el **wire** que es, junto a las caras: un contorno y las líneas de "
-"plegado que lo cruzan son un boceto de una cara y dos líneas. El texto, "
-"las cotas y los sombreados no son geometría y se dejan fuera."
 
-#: ../../source/config_sketches.rst:155
+#: ../../source/config_sketches.rst:153
+msgid ""
+"each such group of lines encloses what its **outer boundary** encloses. "
+"Four lines meeting end to end enclose a rectangle, and an outline drawn "
+"in pieces that stop where a bend line meets it encloses the whole plate, "
+"not the part on one side of the bend;"
+msgstr ""
+
+#: ../../source/config_sketches.rst:157
+msgid ""
+"a group inside the area another one encloses is a **hole** in it, a group"
+" inside that hole is an island again, and so on: a plate and the circles "
+"drawn inside it are a plate with holes;"
+msgstr ""
+
+#: ../../source/config_sketches.rst:160
+msgid ""
+"the lines that bound no face -- a bend line across a plate, a line that "
+"ends inside the area or sticks out of it, an outline with a gap in it -- "
+"are kept as the **wires** they are, beside the faces."
+msgstr ""
+
+#: ../../source/config_sketches.rst:164
+msgid ""
+"So a drawing of several outlines -- side by side, or one on each of "
+"several layers -- is a sketch of several faces, outlines drawn across "
+"each other are the area they cover together, and an outline and the bend "
+"lines across it are a sketch of one face and two lines. An outline is "
+"split into pieces where another line meets it, as the drawing draws it. "
+"Ends within ``tolerance`` of each other (a millionth of a unit by "
+"default) are one end, and a line drawn twice is one line. Text, "
+"dimensions and hatches are not geometry and are left out of it."
+msgstr ""
+
+#: ../../source/config_sketches.rst:172
 msgid ""
 "**Block references** (``INSERT``, and the grids ``MINSERT`` places) draw "
 "what the block draws, where the reference puts it: moved, turned, scaled "
@@ -210,7 +229,7 @@ msgstr ""
 "cualquier otra capa se queda en esa capa donde sea que se coloque el "
 "bloque, y los filtros de capa de más abajo la seleccionan ahí."
 
-#: ../../source/config_sketches.rst:162
+#: ../../source/config_sketches.rst:179
 msgid ""
 "A **mirrored** arc, circle or polyline -- what ``MIRROR`` writes, and "
 "what a block reference with a negative scale places -- is read where it "
@@ -220,7 +239,7 @@ msgstr ""
 "``MIRROR``, y lo que coloca una referencia de bloque con una escala "
 "negativa -- se leen donde se reflejaron."
 
-#: ../../source/config_sketches.rst:166
+#: ../../source/config_sketches.rst:183
 msgid ""
 "The sketch is in **millimetres**, whatever the drawing is drawn in: its "
 "numbers are scaled by what ``$INSUNITS`` says they are, so a one-inch "
@@ -244,11 +263,11 @@ msgstr ""
 "annotations`). La propia salida DXF de PartCAD dice que está en "
 "milímetros."
 
-#: ../../source/config_sketches.rst:178
+#: ../../source/config_sketches.rst:195
 msgid "Layers, and reading one drawing several ways"
 msgstr "Capas, y leer un mismo dibujo de varias maneras"
 
-#: ../../source/config_sketches.rst:180
+#: ../../source/config_sketches.rst:197
 msgid ""
 "``include`` and ``exclude`` are **object-type parameters**: the ``dxf`` "
 "type contributes them rather than the author of the sketch inventing "
@@ -262,7 +281,7 @@ msgstr ""
 "una pieza (consulte :ref:`parameters`). De ahí se siguen dos cosas, y "
 "ambas son el motivo de que sea así."
 
-#: ../../source/config_sketches.rst:185
+#: ../../source/config_sketches.rst:202
 msgid ""
 "First, they exist whether or not the declaration mentions them, so "
 "whoever *refers* to the sketch can set them -- and a reference is the "
@@ -274,7 +293,7 @@ msgstr ""
 "referencia es el lugar natural para decidir esto, porque qué capas se "
 "quieren depende de para qué se está usando el boceto:"
 
-#: ../../source/config_sketches.rst:215
+#: ../../source/config_sketches.rst:232
 msgid ""
 "A list is written with commas in it, as above. Nothing has to be declared"
 " in advance for either reference to work, and each of them is its own "
@@ -287,7 +306,7 @@ msgstr ""
 "así que los dos no tienen que renderizarse dos veces ni mantenerse "
 "sincronizados a mano."
 
-#: ../../source/config_sketches.rst:220
+#: ../../source/config_sketches.rst:237
 msgid ""
 "Layer names are matched **case-insensitively**, and only one of "
 "``include`` and ``exclude`` may be given -- both are the DXF importer's "
@@ -307,14 +326,17 @@ msgstr ""
 "exclusión. Una referencia que establece *ambos* se rechaza, igual que se "
 "rechaza una declaración que escribe los dos."
 
-#: ../../source/config_sketches.rst:228
+#: ../../source/config_sketches.rst:245
+#, fuzzy
 msgid ""
-"What the selected layers draw that does not close is imported as the "
+"What the selected layers draw that bounds no face is imported as the "
 "**wires** it is, beside the faces the rest bound. That is what a drawing "
 "of bend lines is: two parallel lines across a blank are where it is "
-"folded, and a line is open by nature. PartCAD says so when it happens, "
-"because the other way to arrive there is an outline with a gap in it, "
-"which is a mistake rather than a drawing of lines."
+"folded, and a line encloses nothing by nature. PartCAD says so when it "
+"happens, because the other way to arrive there is an outline with a gap "
+"in it, which is a mistake rather than a drawing of lines. Lines that "
+"close an outline but do not lie in one plane bound no face at all, and "
+"the whole drawing is then imported as its lines, with a warning."
 msgstr ""
 "Lo que dibujan las capas seleccionadas y no cierra se importa como los "
 "**wires** que es, junto a las caras que delimita el resto. Eso es lo que "
@@ -324,7 +346,7 @@ msgstr ""
 "llegar ahí es un contorno con un hueco, que es un error y no un dibujo de"
 " líneas."
 
-#: ../../source/config_sketches.rst:235
+#: ../../source/config_sketches.rst:254
 msgid ""
 "Second, the fields above are the **default** the reference overrides. "
 "They go on meaning exactly what they always meant, and a sketch that "
@@ -337,7 +359,7 @@ msgstr ""
 "capas. La forma larga también está disponible, para un boceto que quiera "
 "describir su propio valor predeterminado:"
 
-#: ../../source/config_sketches.rst:251
+#: ../../source/config_sketches.rst:270
 msgid ""
 "Every other sketch type rejects the two names, the way a part type "
 "rejects an object-type parameter it cannot honour: a layer is something a"
@@ -349,11 +371,11 @@ msgstr ""
 " una capa es algo que tiene un DXF, y aceptar el parámetro en silencio en"
 " un SVG dejaría a un paquete creyendo que estaba filtrando algo."
 
-#: ../../source/config_sketches.rst:259
+#: ../../source/config_sketches.rst:278
 msgid "Annotations"
 msgstr "Anotaciones"
 
-#: ../../source/config_sketches.rst:261
+#: ../../source/config_sketches.rst:280
 msgid ""
 "A DXF entity may carry **extended data** -- XDATA -- which is what an "
 "application wrote against that entity, in the file, beside the geometry. "
@@ -367,7 +389,7 @@ msgstr ""
 "puede: dos líneas idénticas son un doblado hacia arriba de 90 grados y un"
 " doblado hacia abajo de 30, y nada en las líneas dice cuál es cuál."
 
-#: ../../source/config_sketches.rst:267
+#: ../../source/config_sketches.rst:286
 msgid ""
 "PartCAD reads it as the file is imported and carries it beside the "
 "geometry from then on, so it is a property of the **sketch** rather than "
@@ -388,11 +410,11 @@ msgstr ""
 "práctica las instrucciones de chapa hay que leerlas de un DXF -- pero no "
 "por el diseño de nada."
 
-#: ../../source/config_sketches.rst:275
+#: ../../source/config_sketches.rst:294
 msgid "Both of the usual spellings are read, and either may be used:"
 msgstr "Se leen las dos grafías habituales, y se puede usar cualquiera de ellas:"
 
-#: ../../source/config_sketches.rst:288
+#: ../../source/config_sketches.rst:307
 msgid ""
 "Keys are read case-insensitively -- ``ANGLE`` and ``angle`` are one key "
 "-- and values are kept exactly as the file states them. What is carried "
@@ -413,7 +435,7 @@ msgstr ""
 " modo que las anotaciones describen lo que hay en el boceto y no lo que "
 "se filtró de él."
 
-#: ../../source/config_sketches.rst:296
+#: ../../source/config_sketches.rst:315
 msgid ""
 "They describe a block's **contents**, where the references put them, "
 "rather than the references: a bend line drawn once in a block and placed "
@@ -433,7 +455,7 @@ msgstr ""
 "diga otra cosa: una referencia anotada con ``angle=90`` lo dice de cada "
 "línea que dibuja su bloque."
 
-#: ../../source/config_sketches.rst:304
+#: ../../source/config_sketches.rst:323
 msgid ""
 "``pc info`` on the sketch prints them, under ``Annotations``, beside what"
 " the drawing says about *itself*: which DXF it is, what ``$INSUNITS`` "
@@ -455,7 +477,7 @@ msgstr ""
 "filtro de capas que no coincidió con nada y una capa que no está en el "
 "archivo producen los dos un boceto sin nada dentro."
 
-#: ../../source/config_sketches.rst:313
+#: ../../source/config_sketches.rst:332
 msgid ""
 "A STEP file states the same kind of thing in its own vocabulary -- a "
 "``PROPERTY_DEFINITION`` hung on a product or on one named feature of one,"
@@ -470,7 +492,58 @@ msgstr ""
 "informa de ellas bajo ``Properties`` y ``Layers``, con las claves pasadas"
 " a minúsculas de la misma manera."
 
-#: ../../source/config_sketches.rst:322
+#: ../../source/config_sketches.rst:341
+msgid "Line weights"
+msgstr ""
+
+#: ../../source/config_sketches.rst:343
+msgid ""
+"A DXF states how heavy each line is plotted -- its **line weight**, from "
+"0 (the thinnest line a device draws) to 2.11 mm -- for each entity, or "
+"for its layer, which is what an entity that says nothing of its own is "
+"drawn at. It is how a drawing tells a cut from a score, or an outline "
+"from a centre line, and a sketch is faces and edges, which have nowhere "
+"to keep it."
+msgstr ""
+
+#: ../../source/config_sketches.rst:349
+msgid ""
+"So PartCAD reads it with the rest, and records beside the geometry which "
+"edges of the sketch are drawn at which weight. An entity's own weight "
+"wins over its layer's; one a block draws ``BYBLOCK`` is drawn at its "
+"reference's; one that says ``DEFAULT``, on a layer that states none, has "
+"no weight of its own. Each element in the annotations carries its weight "
+"(``lineweight``, in millimetres), and each layer ``pc info`` lists "
+"carries the one it states."
+msgstr ""
+
+#: ../../source/config_sketches.rst:356
+msgid ""
+"A drawing of the sketch is drawn at them again (see :ref:`line weights in"
+" a drawing <output-line-weights>`): a DXF as each layer's line weight, an"
+" SVG as each layer's stroke width. The drawing as data (``pc design "
+"export -t svg``, and what ``pc convert sketch`` writes) marks the weight "
+"on the layer as well (``data-partcad-line-weight``, in millimetres); a "
+"picture of it (``pc design render -t svg``) is one layer, whose lines "
+"show the weights and say nothing more. An SVG sketch reads that mark "
+"back, so a DXF converted to an SVG and back again keeps its weights; it "
+"is the only thing an SVG is read for a weight from -- a stroke width is "
+"how a line is painted, and every SVG has one whether or not its author "
+"thought of a weight. The recorded edges move with the sketch when it is "
+"offset or scaled; the weights do not change, since a line weight is how "
+"wide a line is plotted, whatever the size of what it draws."
+msgstr ""
+
+#: ../../source/config_sketches.rst:369
+msgid ""
+"The layers of a DXF are kept the same way: which edges of the sketch each"
+" layer drew is recorded beside it, moved with it, and ``pc design export "
+"-t dxf`` of the sketch writes each edge on the layer it came from -- so "
+"the DXF read back as a sketch has the layers it had. A rendered DXF is "
+"one layer, as a picture is."
+msgstr ""
+
+#: ../../source/config_sketches.rst:377
 msgid ""
 "A sketch can be defined using an `SVG "
 "<https://en.wikipedia.org/wiki/SVG>`_ file. Such sketches are declared "
@@ -480,21 +553,86 @@ msgstr ""
 "<https://en.wikipedia.org/wiki/SVG>`_. Dichos bocetos se declaran usando "
 "la siguiente sintaxis:"
 
-#: ../../source/config_sketches.rst:339
+#: ../../source/config_sketches.rst:394
+msgid ""
+"``origin`` says where the drawing's (0, 0) is. ``page`` puts the lower "
+"left corner of the page there, wherever the file places its page: a "
+"drawing made in an editor is usually laid out on its page, and where that"
+" page sits among the file's coordinates is the editor's business rather "
+"than the drawing's. ``drawing`` keeps the file's own coordinates, as its "
+"``viewBox`` states them, so that a circle drawn at (20, 30) is read at "
+"(20, 30). Unsaid, the file decides, and a file that says nothing is read "
+"from its page."
+msgstr ""
+
+#: ../../source/config_sketches.rst:402
+msgid ""
+"A drawing PartCAD exported says where its (0, 0) is: "
+"``origin=\"drawing\"`` in its ``<metadata>``, because it is the object at"
+" the object's own coordinates and its page is only the drawing with half "
+"a line around it. Such a file is read in its own coordinates **whatever**"
+" ``origin`` declares -- a declaration written about the file an editor "
+"made, which this one replaced. That is what keeps a sketch where it was "
+"when ``pc ide open`` writes an edit back over its source: read from the "
+"page's corner, it moved by half a line's width every time. A sketch "
+"converted into SVG (``pc convert sketch <name> -t svg``) is declared with"
+" ``origin: drawing`` as well. A length in ``mm`` or ``cm`` is read "
+"exactly: ``width=\"120mm\"`` over ``viewBox=\"0 0 120 40\"`` is 120 "
+"millimetres wide. The line weights such a file marks its layers with are "
+"read as the sketch's own (see :ref:`sketch-line-weights`)."
+msgstr ""
+
+#: ../../source/config_sketches.rst:415
+msgid ""
+"What an SVG draws is read as :ref:`a DXF's lines are <sketch-outlines>`. "
+"A **filled** element is the face it fills, with its holes. What the "
+"**unfilled** elements draw -- lines, polylines, rectangles, circles, "
+"ellipses and paths -- is taken together wherever it touches or crosses, "
+"whichever elements the pieces come from: PartCAD draws a rectangle as "
+"four ``<line>`` elements, and an editor often draws an outline and the "
+"holes in it as paths of their own. Each group encloses what its outer "
+"boundary encloses, a group inside another is a hole in it, and what "
+"bounds no face is kept as the **wire** it is, beside the faces, with a "
+"warning. Faces that overlap, filled or not, are one region. ``use-wires: "
+"true`` reads only the outlines -- those of the filled elements among them"
+" -- and ``use-faces: true`` only the filled elements."
+msgstr ""
+
+#: ../../source/config_sketches.rst:427
+msgid ""
+"That is also what reading a *picture* of a solid gives, such as the SVG "
+"PartCAD renders of a part: its lines cross, so they are one group, and "
+"the sketch is the part's silhouette, with every line drawn inside it kept"
+" as a wire. A sketch meant to be extruded is better drawn as one: its "
+"outline and its holes, and nothing else."
+msgstr ""
+
+#: ../../source/config_sketches.rst:433
+msgid ""
+"Every element is read where the file draws it, under whatever "
+"``transform`` it is placed by. The library that reads SVG files for "
+"PartCAD (`ocpsvg <https://github.com/snoyer/ocpsvg>`_ 0.6 and 0.7) "
+"applies the transform of a ``<rect>`` it could not fold into the "
+"rectangle's coordinates -- one that is flipped, turned or skewed -- "
+"twice, and misplaces a skewed circle or ellipse; PartCAD reads those "
+"elements itself."
+msgstr ""
+
+#: ../../source/config_sketches.rst:441
 msgid "CAD Scripts"
 msgstr "Scripts CAD"
 
-#: ../../source/config_sketches.rst:341
+#: ../../source/config_sketches.rst:443
 msgid "See the \"CAD Scripts\" section in the \"Parts\" chapter below."
 msgstr ""
 "Consulte la sección \"Scripts CAD\" en el capítulo \"Piezas\" más "
 "adelante."
 
-#: ../../source/config_sketches.rst:344
+#: ../../source/config_sketches.rst:446
 msgid "Sketch types"
 msgstr "Tipos de boceto"
 
-#: ../../source/config_sketches.rst:346
+#: ../../source/config_sketches.rst:448
 msgid ""
 "A sketch whose ``type`` is ``:<name>`` (a ``sketchTypes:`` entry of its "
 "own package) or ``<package>:<name>`` (one of another package, a "
@@ -508,7 +646,7 @@ msgstr ""
 "boceto, que se ejecuta en el sandbox con los ``parameters`` resueltos del"
 " boceto y devuelve sus caras, contornos y aristas:"
 
-#: ../../source/config_sketches.rst:365
+#: ../../source/config_sketches.rst:467
 msgid ""
 "See :doc:`/plugins/sketch_types` for what the script is handed and what "
 "it hands back, and ``examples/produce_sketch_wrapper`` for the whole of "
@@ -517,3 +655,46 @@ msgstr ""
 "Véase :doc:`/plugins/sketch_types` para saber qué recibe y qué devuelve "
 "el script, y ``examples/produce_sketch_wrapper`` para el conjunto "
 "completo."
+
+#~ msgid ""
+#~ "The sketch is **every face** the "
+#~ "selected layers draw. Each layer's "
+#~ "lines, arcs, circles, ellipses, splines "
+#~ "and polylines are joined end to "
+#~ "end into outlines; each closed outline"
+#~ " becomes a face, with the outlines"
+#~ " inside it as its holes. A "
+#~ "drawing of several outlines -- side "
+#~ "by side, or one on each of "
+#~ "several layers -- is a sketch of"
+#~ " several faces. A line that does "
+#~ "not close bounds nothing, and is "
+#~ "kept as the **wire** it is, beside"
+#~ " the faces: an outline and the "
+#~ "bend lines across it are a sketch"
+#~ " of one face and two lines. "
+#~ "Text, dimensions and hatches are not "
+#~ "geometry and are left out of it."
+#~ msgstr ""
+#~ "El boceto es **cada cara** que "
+#~ "dibujan las capas seleccionadas. Las "
+#~ "líneas, los arcos, los círculos, las "
+#~ "elipses, las splines y las polilíneas"
+#~ " de cada capa se unen extremo "
+#~ "con extremo formando contornos; cada "
+#~ "contorno cerrado se convierte en una "
+#~ "cara, con los contornos que están "
+#~ "dentro de él como sus agujeros. Un"
+#~ " dibujo de varios contornos -- uno"
+#~ " al lado de otro, o uno en "
+#~ "cada una de varias capas -- es "
+#~ "un boceto de varias caras. Una "
+#~ "línea que no cierra no delimita "
+#~ "nada, y se conserva como el "
+#~ "**wire** que es, junto a las "
+#~ "caras: un contorno y las líneas de"
+#~ " plegado que lo cruzan son un "
+#~ "boceto de una cara y dos líneas."
+#~ " El texto, las cotas y los "
+#~ "sombreados no son geometría y se "
+#~ "dejan fuera."

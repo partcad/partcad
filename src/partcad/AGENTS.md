@@ -207,8 +207,11 @@ at all).
   and the pipes are closed from this end; the caller sees the signal (`process_crash.describe_termination`
   says SIGKILL is probably out of memory) seconds after the death. Every launch point goes through one of
   those three, and a bare `communicate()` on a sandbox process is this bug again. Nor is a pip that was killed
-  mid-install recorded as having installed anything (`record_install_unless_killed`): its death is raised as
-  the failure of whatever needed the package, and the next run installs it afresh. The container service
+  mid-install, or that ran to the end and failed, recorded as having installed anything
+  (`record_install_unless_killed`): the failure is raised as the failure of whatever needed the package -- the
+  package, the environment, pip's status and the end of what it said -- and the next run installs it afresh. A
+  failed install used to be recorded, and the sandbox was then taken for provisioned without the package: every
+  later run died on a missing module ('No module named OCP') far from the install, and nothing tried it again. The container service
   passes `wait_after_success`, because a command that exited 0 there may be an application's launcher that
   handed its window to a child -- the wait `pc ide open` exists to make.
 
@@ -728,6 +731,14 @@ at all).
   It also has no built-in package -- PartCAD ships no solver -- so `output.builtin_project()` answers `None`
   for it and everything downstream has to cope with a missing bottom layer.
 
+  `Shape.render_async(as_export=True)` (and `Project`'s and `Context`'s, which pass it on) is what `pc export` and
+  the daemon's `export.part|assembly|scene` ask: each type in `output.data_verb`'s verb -- the export of `svg` and
+  `dxf`, the one section of any other type -- with `credit: false` over whatever was asked, and
+  `output_getopts(placed_as_before=True)` putting the file where the no-verb reading of both sections puts it
+  (`prefix`, `output_dir`). Nothing else of a `render:` section crosses. Decided by the owner on 2026-12-15:
+  "'pc export' (for DXF and SVG included) must not add any 'rendered by'. Only 'pc render' can if not forbidden
+  explicitly."
+
   What is genuinely new is the two halves either side of the script. Going in, the *part* declares the
   boundary conditions in a section named after the analysis, because they belong to the part and not to
   whoever analyses it -- as a map of named **scenarios**, the way `qual: sim:` is a map of simulations, since a
@@ -824,6 +835,50 @@ at all).
   model, the route program or the exported file by *role*, so it goes back wherever the next caller asks for it; a simulation's whole run directory, with the directory's path in the result replaced by a
   placeholder, so a hit read through a shared tier points at this machine's copy. One entry, so a hit is never
   a result whose model went missing.
+
+  **An analysis leaves a record too** (`./src/partcad/records.py`): a directory under the internal state
+  directory, one per object, analysis, scenario, implementation and package path (`records.analysis_directory`),
+  emptied before each run and named to the implementation in the request (`records.KEY`), into which it keeps the
+  solver's own files by type with the record writer (`wrappers/record.py`, `cae_support.Record`), which writes the
+  manifest (`records.MANIFEST`). The model is copied into the record as `partcad-model<ext>`
+  (`records.model_in`) and the record is stored **whole** (`directory=`), because `restore_async` refuses a role
+  file outside the directory: a hit puts the record back and copies the model to where it is asked for. The
+  request the key is worked out from is not touched -- the record's path goes into a copy -- since the key is
+  computed lazily from it. An implementation from before records writes no manifest, and its record is the model
+  alone. `keeps:` (`output.KEEPS_KEY`) is reserved and kept out of `keyed_config`: which types a script keeps is
+  the declaration's to say, read without running (`records.kept_by`), and no part of what a run computes. A
+  container sandbox mounts the record (`input_dirs`, `output_dirs`), and one that is sent files carries it
+  behind `--request-paths` and gets it back through `request_paths.written`.
+
+  **A run directory is the one the run opened, never its path again** (`records.Opened`): an analysis's
+  record, a simulation's run directory and a qualification plugin's (`<state>/analyze`, `simulate`,
+  `qual-runs`). A process an implementation leaves behind can swap the path for a link at any moment, so
+  everything PartCAD does there after opening it goes through the held descriptor, each part below it with
+  `dir_fd` and `O_NOFOLLOW`: emptying, a cache put back, reading, storing, the model put in (`records.put`),
+  and what PartCAD writes in before the run - the scene a simulation is handed and a qualification's subject
+  are exported into a directory of PartCAD's own first and copied in with `records.put_tree`, because an
+  exporter, and an export put back from its own cache, write by path. What a sandbox that is sent files hands
+  back is written through the descriptor too: `request_paths.written` passes the record as held
+  (`records.held`, by path, for the task that opened it) and `container_files.write_back` writes through its
+  `fd`. An implementation is not started on a path that no longer names the directory (`still_there`), and
+  a run whose path was swapped is neither cached nor handed out. The review of the stage-3 fixes keeps the
+  list of every such place; a new one goes through the descriptor or says why a path is safe there.
+
+  **So is every directory PartCAD makes for code it runs to write into and then reads back**
+  (`records.staging`, or `make_staging`/`remove_staging` around a `try`): the scene and the subject staged
+  before they are copied into a run, a render's or an export's output that is handed to a client, a
+  thumbnail, a conversion, a route, a remesh, a guide's pictures, an import's converted files. It lives in
+  the shared temporary directory, which a container in `mount` mode has bound in, so a process left behind
+  can rename it away and put a link to anywhere in its place between two steps. It is opened through no link
+  the moment `mkdtemp` makes it (private, empty and ours, or refused), and then: read back with
+  `records.open_written`/`read_written`, listed with `regular_files`, copied into a record with `put_tree`,
+  moved out with `move_out`, written into by PartCAD itself with `create_in`, written back into by a sandbox
+  that is sent files and by a cache entry put back through the descriptor (`records.holder`: a path below a
+  directory held finds it), and removed by emptying it through the descriptor - the path itself only while
+  it still names it. What was written through a swapped path is then simply not there, and a run that
+  needed it fails saying the directory was replaced. Outside every directory held, `open_written` still
+  refuses a link left where the file should be. A feed's spool is registered the same way
+  (`records.register`).
 
   An export or a render writes into a directory it shares with every other object's output, so it cannot be
   taken whole: the implementation says what it wrote besides `path` -- `files` in its result
@@ -2019,10 +2074,14 @@ at all).
   says exactly what that approximation keeps and drops; a shape that is not a deposit is cut as
   `wrapper_section` cuts it.
 
-  **Every section is cut one way** (`section_cuts`), whether it is of an object's geometry (`shape_section`,
-  `shape_visible`) or of an analysis result (`cae.cut_async`). The box itself -- what a section is, and whether it
+  **Every section of an object's geometry is cut one way** (`section_cuts`, for `shape_section` and
+  `shape_visible`); an analysis result is cut where its model is made or read -- the drawing process,
+  `//builtin/render/result_prepare.py`, with `wrappers/cae_section.py` (`cae.client_model_async`, and
+  `cae.prepare_result_async` with a `section` for `pc cae render --section`), which the daemon starts and never
+  reads after (review N1): one at a time per part, under the shape's lock, and killed with its request as below.
+  The box itself -- what a section is, and whether it
   leaves a thing whole, takes all of it or passes through it -- is one sandbox-side module,
-  `wrappers/section_box.py`, which every cut wrapper imports, and every cut wrapper answers alike:
+  `wrappers/section_box.py`, which every cut wrapper and `cae_section` import, and every cut wrapper answers alike:
   `{success, exception, cut, errors}` (`section_box.serve`). Around the wrapper, `section_cuts.run_async` is the
   one runner: **one cut of a part at a time** (a part's cuts take turns, keyed on its `package:name`; the same
   question asked meanwhile is cut once), **remembered in memory and never on disk** (`CUTS_PER_PART` of each kind

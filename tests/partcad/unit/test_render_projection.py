@@ -109,6 +109,7 @@ def _svg_implementation():
         raise e
 
     wrapper_common.handle_exception = handle_exception
+    wrapper_common.credit_wanted = lambda request: bool(request.get("credit", False))
     ocp_serialize = types.ModuleType("ocp_serialize")
     ocp_serialize.compound_of = lambda shapes: list(shapes)
 
@@ -122,7 +123,11 @@ def _svg_implementation():
         "label_layout": types.ModuleType("label_layout"),
         "stroke_text": types.ModuleType("stroke_text"),
     }
-    saved = {key: sys.modules.get(key, None) for key in list(stubs) + ["appearance"]}
+    # 'projection' is the real one, imported against the stubbed kernel for this
+    # load and taken out again: left behind, it would be what the real
+    # 'render_svg' a later test loads found, with the stand-ins in it.
+    saved = {key: sys.modules.get(key, None) for key in list(stubs) + ["appearance", "projection"]}
+    sys.modules.pop("projection", None)
     sys.modules.update(stubs)
     try:
         # The real one: it is plain Python, and it is what says what colour the
@@ -481,7 +486,9 @@ def _render(context, tmp_path, name, reproducible, **viewport):
     part = context.get_part(name)
     assert part is not None
     path = str(tmp_path / ("%s.svg" % name))
-    part.render(context, "svg", filepath=path, reproducible=reproducible, **viewport)
+    # Measured: without the credit line, which is drawn in a corner of the
+    # drawing and is not the object.
+    part.render(context, "svg", filepath=path, reproducible=reproducible, credit=False, **viewport)
     assert os.path.exists(path), "nothing was rendered"
     with open(path, encoding="utf-8") as f:
         segments = _segments(f.read())

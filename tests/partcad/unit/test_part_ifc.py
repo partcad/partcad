@@ -204,6 +204,45 @@ def test_an_opening_a_port_and_the_spatial_structure_are_not_elements(tmp_path):
     assert assembly_file.assembly_in(path, "ifc") is None
 
 
+def test_elements_across_the_pieces_a_file_is_read_in_are_counted(tmp_path, monkeypatch):
+    """Review K7: the whole IFC was read into memory where STEP reads a megabyte at a time; read in pieces now, each
+    cut where a record ends a line - so a record, and an element and its shape, may fall in different pieces."""
+    text = open(os.path.join(DATA, "piping.ifc"), "rb").read()
+    path = tmp_path / "piping.ifc"
+    path.write_bytes(text)
+    for size in (64, 97, 1000):
+        monkeypatch.setattr(assembly_file, "_CHUNK", size)
+        assert assembly_file.assembly_in(path, "ifc") == "its model holds several elements", size
+    one = tmp_path / "valve.ifc"
+    one.write_bytes(open(os.path.join(DATA, "valve.ifc"), "rb").read())
+    monkeypatch.setattr(assembly_file, "_CHUNK", 64)
+    assert assembly_file.assembly_in(one, "ifc") is None
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes here")
+@pytest.mark.timeout(60)
+@pytest.mark.parametrize("what", ["link", "pipe"])
+def test_an_ifc_in_a_directory_partcad_made_is_read_through_no_link_and_no_pipe(tmp_path, what):
+    """Review K7: a link named a.ifc was followed and answered, and a pipe named f.ifc waited on for good, where the
+    '.step' beside them answered at once."""
+    from partcad import records
+
+    outside = tmp_path / "elsewhere.ifc"
+    outside.write_bytes(open(os.path.join(DATA, "piping.ifc"), "rb").read())
+    with records.staging("test-ifc-", directory=str(tmp_path)) as held:
+        name = os.path.join(held, "a.ifc")
+        if what == "link":
+            os.symlink(outside, name)
+        else:
+            os.mkfifo(name)
+        # Not read - what it points at holds several elements, and would be said
+        # to - nor waited on: left to the part's reader, as a file that cannot
+        # be read here is ('test_assembly_file.py').
+        assert assembly_file.assembly_in(name, "ifc") is None
+        with pytest.raises(FileNotFoundError, match="not a regular file reached through no link"):
+            assembly_file._ifc_elements(name, 2)
+
+
 def test_a_globalid_after_spaces_is_still_one(tmp_path):
     """Part 21 allows spaces and line breaks between tokens: 'IFCWALL( 'guid',...)' is a record like any other."""
     text = open(os.path.join(DATA, "piping.ifc"), encoding="utf-8").read()

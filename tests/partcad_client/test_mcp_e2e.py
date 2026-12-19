@@ -40,12 +40,19 @@ def short_dirs(monkeypatch):
     # So that 'daemon.stop_daemon' below finds the socket the server's daemon
     # bound, which is under the same $HOME.
     monkeypatch.setenv("HOME", home)
+    # The daemon the server starts serves from the state directory under that
+    # $HOME - not this process's, which was resolved before it was set: asked of
+    # this process's, the stop below found nothing and left it running (Q11 of
+    # the review of stage 3 part A).
+    state_dir = os.path.join(home, ".partcad")
     try:
         yield home, workdir
     finally:
-        daemon.stop_daemon(workdir, wait=10)
+        daemon.stop_daemon(workdir, wait=10, state_dir=state_dir)
+        alive = daemon.live_daemon_dirs(state_dir=state_dir)
         shutil.rmtree(home, ignore_errors=True)
         shutil.rmtree(workdir, ignore_errors=True)
+        assert alive == [], "the daemon the test started is still running: %s" % alive
 
 
 def server(home, workdir):

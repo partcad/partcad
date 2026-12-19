@@ -161,7 +161,19 @@ export type PartConfig = {
     manufacturable?: boolean;
     /** The parameters it declares, by name, each as PartCAD normalized it (`type`, `default`, ...). */
     parameters?: Record<string, Record<string, unknown>>;
+    /** An SVG sketch's 'origin:': where its (0, 0) is, 'page' or 'drawing' (`partcad.sketch_factory_svg`). */
+    origin?: string;
 };
+
+/**
+ * Where an SVG sketch's (0, 0) is, as its declaration says - what `pc ide open
+ * --origin` takes, so that an application is handed the sketch at the
+ * coordinates it has in PartCAD - or undefined where it says nothing usable.
+ */
+export function sketchOrigin(config: PartConfig | undefined): string | undefined {
+    const origin = config?.origin;
+    return origin === 'page' || origin === 'drawing' ? origin : undefined;
+}
 
 /** Whether ``file`` is in a folder of this window's workspace. */
 function isInWorkspace(file: string): boolean {

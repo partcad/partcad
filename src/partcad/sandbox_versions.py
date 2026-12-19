@@ -143,6 +143,28 @@ EZDXF = "ezdxf==1.4.4"
 # is the one that read the image's size and mean colour in the first place.
 PILLOW = "pillow==12.2.0"
 
+# The FFmpeg a video is encoded with where GStreamer is missing: the
+# 'imageio-ffmpeg' wheel, which carries an 'ffmpeg' binary of its own. Every
+# video file type of '//builtin/render' declares it - a design's and a run's
+# alike - so that a machine with neither GStreamer nor an FFmpeg of its own
+# still writes one ('video_encode.backend').
+IMAGEIO_FFMPEG = "imageio-ffmpeg==0.6.0"
+
+# What the readers and the route of the built-in packages install for one type
+# each, pinned here beside the rest so that a test holds the packages to them
+# (as it holds every 'pythonRequirements' under 'src/partcad/builtin'): the
+# offsets of a printed part's route ('//builtin/cam'), and the part types of
+# '//builtin/import' that read a stage, a point cloud, a raster and a medical
+# volume. usd-core 26.11 is Python 3.11 and newer; 25.11 the last for 3.10.
+PYCLIPPER = "pyclipper==1.4.0"
+USD_CORE = ('usd-core==26.11; python_version >= "3.11"', 'usd-core==25.11; python_version < "3.11"')
+RASTERIO = "rasterio==1.4.4"
+LASPY = "laspy==2.7.0"
+LAZRS = "lazrs==0.8.2"
+PYE57 = "pye57==0.4.19"
+NIBABEL = "nibabel==5.3.2"
+PYNRRD = "pynrrd==1.1.3"
+
 # Installing a package on the left overwrites files owned by the packages on
 # the right, so those have to be installed again afterwards -- forcibly, since
 # pip otherwise considers them satisfied and leaves the clobbered files alone.

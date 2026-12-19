@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/config_scenes.rst:3
 msgid "Scenes"
@@ -65,14 +65,15 @@ msgstr ""
 " материалов, её показывает ``pc ide view``."
 
 #: ../../source/config_scenes.rst:27
+#, fuzzy
 msgid ""
 "What separates the two is intent, and one rule follows from it. An "
 "assembly is a *product*: it says what it is made of and, through the "
 "``how:`` section of each ``connect:``, how it is put together, which is "
-"what the assembly instruction book (``pc render -t pdf``) is generated "
-"from. A scene states only an end state. Nothing in it was assembled, so "
-"there is nothing to say about the assembling, and ``how:`` is rejected "
-"rather than ignored (see :doc:`/assy`)."
+"what the assembly instruction book (``pc design render -t pdf``) is "
+"generated from. A scene states only an end state. Nothing in it was "
+"assembled, so there is nothing to say about the assembling, and ``how:`` "
+"is rejected rather than ignored (see :doc:`/assy`)."
 msgstr ""
 "Эти два различает замысел, и из него следует одно правило. Сборка -- это "
 "*продукт*: она говорит, из чего она состоит и, через раздел ``how:`` "
@@ -85,7 +86,7 @@ msgstr ""
 msgid "Declare scenes"
 msgstr "Объявление сцен"
 
-#: ../../source/config_scenes.rst:70
+#: ../../source/config_scenes.rst:83
 msgid ""
 "The declaration points at the file that holds the scene and nothing else:"
 " there is no assembly object in between. An ``.assy`` file in an "
@@ -97,11 +98,11 @@ msgstr ""
 "``assemblies:`` — это сборка, а тот же самый файл в разделе ``scenes:`` —"
 " сцена."
 
-#: ../../source/config_scenes.rst:86
+#: ../../source/config_scenes.rst:99
 msgid "Scenes take parameters, aliases and enriches exactly as assemblies do:"
 msgstr "Сцены принимают параметры, псевдонимы и enrich ровно так же, как сборки:"
 
-#: ../../source/config_scenes.rst:97
+#: ../../source/config_scenes.rst:110
 msgid ""
 "A scene's ASSY file may place another scene (``scene:``) and weld what a "
 "link places to the world (``fixed: true``), and neither is allowed in an "
@@ -115,11 +116,11 @@ msgstr ""
 "телом, а в сборке всё к ней прикреплено. Ключи см. в :ref:`assy-scenes`, "
 "а правило -- в :ref:`sim-bodies`."
 
-#: ../../source/config_scenes.rst:104
+#: ../../source/config_scenes.rst:117
 msgid "Gravity, and the fluid a scene is filled with"
 msgstr "Гравитация и жидкость, которой заполнена сцена"
 
-#: ../../source/config_scenes.rst:105
+#: ../../source/config_scenes.rst:118
 msgid ""
 "A scene is a world as well as an arrangement, and may say two things "
 "about that world which an assembly cannot: the gravity in it, and the "
@@ -129,7 +130,7 @@ msgstr ""
 " мире две вещи, которых не может сказать сборка: какая в нём гравитация и"
 " какой жидкостью он заполнен."
 
-#: ../../source/config_scenes.rst:117
+#: ../../source/config_scenes.rst:130
 msgid ""
 "``gravity:`` is a vector in **m/s^2**, in the scene's own frame: ``[0, 0,"
 " -9.81]`` is Earth with Z up, ``[0, 0, -1.62]`` the Moon, ``[0, 0, 0]`` "
@@ -152,7 +153,7 @@ msgstr ""
 "1000 м/с^2 -- вектор, записанный по ошибке в мм/с^2, даёт тысячу g -- "
 "отмечается как, вероятно, заданная не в той единице."
 
-#: ../../source/config_scenes.rst:126
+#: ../../source/config_scenes.rst:139
 msgid ""
 "``medium:`` names a :ref:`material <materials>`, resolved the way a "
 "part's material is (``:brine`` is the ``brine`` this package catalogues),"
@@ -175,7 +176,7 @@ msgstr ""
 " не вакуумом, а о среде, материал которой не указывает ни плотности, ни "
 "вязкости, сообщается."
 
-#: ../../source/config_scenes.rst:136
+#: ../../source/config_scenes.rst:149
 msgid ""
 "``pc info`` reports the world a scene resolved to. What each engine makes"
 " of either key, and what it does not model, is in :ref:`sim-scenes` and "
@@ -185,11 +186,104 @@ msgstr ""
 "каждым из этих ключей каждый движок и чего он не моделирует, написано в "
 ":ref:`sim-scenes` и :ref:`sim-engines`."
 
-#: ../../source/config_scenes.rst:143
+#: ../../source/config_scenes.rst:156
+msgid "Background and lighting"
+msgstr ""
+
+#: ../../source/config_scenes.rst:157
+msgid ""
+"A scene is also seen: a workcell against the wall of the factory it "
+"stands in, lit by the lamps over its bench. It may say both, the way "
+"SDFormat's ``<scene>`` and ``<light>`` and MuJoCo's ``<light>`` and "
+"headlight do, under the names those formats use:"
+msgstr ""
+
+#: ../../source/config_scenes.rst:183
+msgid ""
+"``background:`` is a colour: any CSS colour (``\"#20232A\"``, "
+"``slategray``, ``\"rgb(32 35 42)\"``), a colour a package catalogues "
+"(``:wall``, see :ref:`cmf-declarations`), or ``[red, green, blue]`` from "
+"0 to 1, as SDFormat and MuJoCo write one. It is opaque: what would show "
+"through it is not the scene's to say."
+msgstr ""
+
+#: ../../source/config_scenes.rst:188
+msgid ""
+"``lighting:`` says what lights it. ``studio`` is how strongly PartCAD's "
+"own lights light it -- the rig the 3D view has always been lit with, "
+"placed from the size of what it shows, which is what MuJoCo's headlight "
+"is to a MuJoCo model: 1 as always, 0 or ``false`` off, anything else "
+"scales all of it. ``ambient`` is light that falls on every face from "
+"everywhere alike, as a colour (SDFormat's ``<ambient>``). ``lights`` are "
+"the scene's own, each a ``directional`` light shining along its "
+"``direction`` from infinitely far, a ``point`` light shining every way "
+"from its ``position``, or a ``spot`` shining from its ``position`` along "
+"its ``direction`` in a cone. Positions are millimetres in the scene's own"
+" frame, as every placement in it is, and angles degrees. A light's "
+"``intensity`` of 1 draws a face turned squarely to it in that face's own "
+"colour, and it does not dim with distance short of its ``range``: a scene"
+" is drawn at every scale, and a light that faded with the square of the "
+"distance would light a 10 mm part and a 10 m hall alike in no way anybody"
+" declares."
+msgstr ""
+
+#: ../../source/config_scenes.rst:203
+msgid ""
+"What a scene leaves unsaid is **PartCAD's defaults**, which are also how "
+"anything that is not a scene is seen: the editor's own background in the "
+"PartCAD IDE, ``#1F1F1F``, lit by the studio alone, with no ambient light "
+"and no lights of its own. A user may say otherwise for everything at "
+"once, in the ``look:`` section of the PartCAD configuration "
+"(``~/.partcad/config.yaml``), written as a scene's look is but placing no"
+" lights -- a light stands somewhere in a scene, and the configuration is "
+"about everything:"
+msgstr ""
+
+#: ../../source/config_scenes.rst:220
+msgid ""
+"It is what the Digital Thread's 3D view and a shaded picture or a video "
+"``pc design render`` draws are both seen as, so that the two draw one "
+"object one way. Nearer words stand over it: in the 3D view, the VS Code "
+"extension's settings (``partcad.viewer.background``, ``.studioLighting`` "
+"and ``.ambientLight``, see :doc:`/tools_vscode`); in a render, the file "
+"type's own ``background`` and ``lighting`` (see :ref:`shaded-pictures`); "
+"and in both, a scene that states one. Each field is looked up on its own "
+"-- a scene that states only ``studio`` keeps the ``ambient`` the "
+"configuration or a setting says. A field of the configuration that cannot"
+" be made sense of is said once and left to PartCAD."
+msgstr ""
+
+#: ../../source/config_scenes.rst:230
+msgid ""
+"A scene that is an ``alias`` or an ``enrich`` of another is seen as that "
+"one is, under whichever of the two keys it states itself -- a "
+"``lighting:`` of its own replaces the other's whole. A colour either "
+"names by reference is the one its own package catalogues: ``:wall`` in "
+"the scene being referred to is that package's ``wall``, whichever package"
+" refers to it."
+msgstr ""
+
+#: ../../source/config_scenes.rst:236
+msgid ""
+"The Digital Thread's 3D view draws all of it, on every graphics backend, "
+"and so does ``pc design render``: a shaded PNG or JPEG of the scene and "
+"its videos are drawn on its background and lit by its lighting -- the "
+"studio scaled, the ambient colour, its own lights in their colours -- as "
+"the 3D view lights them, unless the file type's own ``background`` or "
+"``lighting`` -- the package's, the shape's or ``--background`` -- says "
+"otherwise. A drawing of lines keeps its white paper and is lit by "
+"nothing. Neither key is geometry, so changing either rebuilds nothing, "
+"and ``pc info`` reports both. A ``background`` or a light that cannot be "
+"made sense of is an error naming the scene: a picture is refused rather "
+"than drawn on a colour nobody asked for, and the 3D view says so and "
+"shows the scene as it would any other."
+msgstr ""
+
+#: ../../source/config_scenes.rst:251
 msgid "Rooms: the walls standing on a plan"
 msgstr "Комнаты: стены, стоящие на плане"
 
-#: ../../source/config_scenes.rst:144
+#: ../../source/config_scenes.rst:252
 msgid ""
 "For laying out a space rather than making anything -- a floor plan, an "
 "apartment for sale, the room a machine is going to stand in -- a scene "
@@ -199,7 +293,7 @@ msgstr ""
 "квартиры на продажу, помещения, в котором встанет станок, -- сцена может "
 "быть стенами, стоящими на эскизе её плана:"
 
-#: ../../source/config_scenes.rst:163
+#: ../../source/config_scenes.rst:271
 msgid ""
 "The plan is made of **straight lines and arcs of circles**, on the XY "
 "plane, and draws three kinds of thing, told apart by their geometry "
@@ -208,7 +302,7 @@ msgstr ""
 "План состоит из **прямых и дуг окружностей** в плоскости XY и рисует три "
 "вида вещей, различаемых одной лишь геометрией:"
 
-#: ../../source/config_scenes.rst:166
+#: ../../source/config_scenes.rst:274
 msgid ""
 "An **outline** -- a face, or a closed wire inside no other -- is a "
 "**room**: its walls look into it, and are named ``wall-1``, ``wall-2``, "
@@ -220,7 +314,7 @@ msgstr ""
 "``wall-2``, ... в порядке, в котором их встречает обход вокруг неё, с "
 "продолжением нумерации от одной комнаты к следующей."
 
-#: ../../source/config_scenes.rst:169
+#: ../../source/config_scenes.rst:277
 msgid ""
 "A **closed space** -- a hole in a face, or a closed wire inside an "
 "outline -- is a closet, a lift shaft, a column: a space walled in rather "
@@ -232,7 +326,7 @@ msgstr ""
 "обнесённое стенами, а не просматриваемое внутрь. Его стены смотрят "
 "наружу, в окружающую комнату, и называются ``enclosure-<k>-<n>``."
 
-#: ../../source/config_scenes.rst:172
+#: ../../source/config_scenes.rst:280
 msgid ""
 "A **standalone wall** -- a line, or lines joined end to end, that close "
 "nothing -- is a wall standing in a room, ``partition-<k>-<n>``: between "
@@ -242,7 +336,7 @@ msgstr ""
 " не замыкают, -- это стена, стоящая в комнате, ``partition-<k>-<n>``: "
 "между двумя частями её или двумя комнатами одного контура."
 
-#: ../../source/config_scenes.rst:176
+#: ../../source/config_scenes.rst:284
 msgid ""
 "Loose edges, as a DXF of lines nobody joined into polylines draws them, "
 "are joined end to end first. The scene is one :ref:`wall <walls>` per "
@@ -256,7 +350,7 @@ msgstr ""
 " и повёрнута так, как идёт ребро. Линия -- прямая стена, а дуга -- "
 "стена-дуга с радиусом и длиной дуги."
 
-#: ../../source/config_scenes.rst:181
+#: ../../source/config_scenes.rst:289
 msgid ""
 "A wall's face is on the plan, and its thickness goes back from there, to "
 "the left of the walk. Every wall of a room looks into it, whichever way "
@@ -280,24 +374,25 @@ msgstr ""
 " от этого направления: нарисуйте её в обратную сторону, чтобы толщина "
 "оказалась по другую сторону линии."
 
-#: ../../source/config_scenes.rst:191
+#: ../../source/config_scenes.rst:299
+#, fuzzy
 msgid ""
 "A room's walls are ``//builtin/building:wall`` unless the scene says "
 "otherwise (``wall``), and that is a **solid** -- a physical wall, which "
 "``pc qual test`` checks, a simulation collides with and an export writes "
 "-- whose :ref:`visual <part-visual>` is the one-sided surface of its "
 "face, seen from the room. So a picture of the room taken from outside, in"
-" the 3D view or by ``pc render``, is taken *through* the walls nearest "
-"the camera, and shows the far walls from the inside, the way a dollhouse "
-"or a sales brochure shows a flat; from straight above, every wall is seen"
-" edge-on, and the drawing is the plan. What stands in the room -- the "
-"walls around its closed spaces, and its standalone walls -- is seen from "
-"every side, and is ``//builtin/building:interior-wall`` unless the scene "
-"says otherwise (``interiorWall``): the same solid wall with no visual, "
-"drawn as the solid it is, so that a closet, a shaft or a wall between two"
-" rooms looks like walls from wherever it is seen. A STEP export of the "
-"same plan, its simulation and its dimensioned drawing have every wall "
-"with its thickness."
+" the 3D view or by ``pc design render``, is taken *through* the walls "
+"nearest the camera, and shows the far walls from the inside, the way a "
+"dollhouse or a sales brochure shows a flat; from straight above, every "
+"wall is seen edge-on, and the drawing is the plan. What stands in the "
+"room -- the walls around its closed spaces, and its standalone walls -- "
+"is seen from every side, and is ``//builtin/building:interior-wall`` "
+"unless the scene says otherwise (``interiorWall``): the same solid wall "
+"with no visual, drawn as the solid it is, so that a closet, a shaft or a "
+"wall between two rooms looks like walls from wherever it is seen. A STEP "
+"export of the same plan, its simulation and its dimensioned drawing have "
+"every wall with its thickness."
 msgstr ""
 "Стены комнаты -- это ``//builtin/building:wall``, если сцена не говорит "
 "иного (``wall``), а она -- **тело**, физическая стена, которую проверяет "
@@ -316,7 +411,7 @@ msgstr ""
 "откуда бы их ни видели. STEP-экспорт того же плана, его симуляция и его "
 "чертёж с размерами содержат каждую стену с её толщиной."
 
-#: ../../source/config_scenes.rst:206
+#: ../../source/config_scenes.rst:314
 msgid ""
 "Where two walls meet at a **right angle**, they meet the way they are "
 "built: with nothing missing and nothing in both. Their thickness is "
@@ -362,7 +457,7 @@ msgstr ""
 " по другую сторону, и в углах отдельной стены; два её конца остаются как "
 "нарисованы."
 
-#: ../../source/config_scenes.rst:225
+#: ../../source/config_scenes.rst:333
 msgid ""
 "A plan is refused, with the reason, rather than approximated where its "
 "walls would stand in each other or could not be built: two outlines that "
@@ -380,7 +475,7 @@ msgstr ""
 "замкнутого пространства, сплайн (``edge 3 of ... is a B-spline``) или "
 "что-либо вне плоскости XY."
 
-#: ../../source/config_scenes.rst:232
+#: ../../source/config_scenes.rst:340
 msgid ""
 "``sketch:``, ``height:`` and ``thickness:`` may be ``%...%`` expressions "
 "over the scene's parameters, and PartCAD ships one such scene, "
@@ -398,7 +493,7 @@ msgstr ""
 "через ``enrich``. Называйте эскиз полностью, потому что он принадлежит "
 "вашему пакету, а не ``//builtin``:"
 
-#: ../../source/config_scenes.rst:249
+#: ../../source/config_scenes.rst:357
 msgid ""
 "A room's own :ref:`CMF <cmf>` -- its ``color``, ``material`` and "
 "``finish`` parameters -- paints every wall of it, over whatever colour "
@@ -408,7 +503,7 @@ msgstr ""
 "``material`` и ``finish`` -- окрашивает каждую её стену поверх любого "
 "цвета, который указывает сама стена:"
 
-#: ../../source/config_scenes.rst:268
+#: ../../source/config_scenes.rst:376
 msgid ""
 "That goes further than an assembly's CMF goes, which reaches only an item"
 " that states none of its own, and on purpose: a room *is* its walls, and "
@@ -420,7 +515,7 @@ msgstr ""
 "которую поставляет PartCAD, указывает цвет -- тёплый серый только для "
 "отображения, -- чтобы комната, которую никто не красил, рисовалась в нём."
 
-#: ../../source/config_scenes.rst:273
+#: ../../source/config_scenes.rst:381
 msgid ""
 "``wall:`` names the part each wall is, ``//builtin/building:wall`` unless"
 " it says otherwise. Whatever it names is asked for with the parameters "
@@ -448,7 +543,7 @@ msgstr ""
 "``//builtin/building:wall``. Сама ``//builtin/building:wall-surface`` "
 ":ref:`приватна <private-objects>`, и комнату из неё построить нельзя."
 
-#: ../../source/config_scenes.rst:284
+#: ../../source/config_scenes.rst:392
 msgid ""
 "A room is a scene, so it is not manufacturable, and its walls are not "
 "either: see :ref:`walls` for what that excuses them from in ``pc qual "
@@ -457,11 +552,11 @@ msgstr ""
 "Комната -- это сцена, поэтому она не технологична, и её стены тоже: см. "
 ":ref:`walls`, от чего это освобождает их в ``pc qual test``."
 
-#: ../../source/config_scenes.rst:288
+#: ../../source/config_scenes.rst:396
 msgid "Scene types a plugin adds"
 msgstr "Типы сцен, которые добавляет плагин"
 
-#: ../../source/config_scenes.rst:289
+#: ../../source/config_scenes.rst:397
 msgid ""
 "Beside ``assy`` and ``walls``, a scene may be declared in a format an "
 ":doc:`import plugin </plugins/importers>` reads, and PartCAD itself ships"
@@ -471,11 +566,11 @@ msgstr ""
 "который читает :doc:`плагин импорта </plugins/importers>`, и сам PartCAD "
 "не поставляет ни одного из них:"
 
-#: ../../source/config_scenes.rst:292
+#: ../../source/config_scenes.rst:400
 msgid "``sim-gazebo:world``"
 msgstr "``sim-gazebo:world``"
 
-#: ../../source/config_scenes.rst:293
+#: ../../source/config_scenes.rst:401
 msgid ""
 "An `SDFormat <http://sdformat.org/>`_ ``.world`` file, read as a scene "
 "directly. Declared by `partcad-sim-gazebo <https://github.com/partcad"
@@ -485,11 +580,11 @@ msgstr ""
 "как сцена напрямую. Объявляется пакетом `partcad-sim-gazebo "
 "<https://github.com/partcad/partcad-sim-gazebo>`_."
 
-#: ../../source/config_scenes.rst:297
+#: ../../source/config_scenes.rst:405
 msgid "``sim-mujoco:mjcf``"
 msgstr "``sim-mujoco:mjcf``"
 
-#: ../../source/config_scenes.rst:298
+#: ../../source/config_scenes.rst:406
 msgid ""
 "A `MuJoCo <https://mujoco.org/>`_ model, which is the one format that is "
 "both a scene type and an assembly type -- the section that declares it is"
@@ -501,7 +596,7 @@ msgstr ""
 " и решает это тот раздел, который её объявляет. Объявляется пакетом "
 "`partcad-sim-mujoco <https://github.com/partcad/partcad-sim-mujoco>`_."
 
-#: ../../source/config_scenes.rst:303
+#: ../../source/config_scenes.rst:411
 msgid ""
 "Both are read, written and opened by the same package that simulates the "
 "format. :doc:`/plugins/importers` describes each in full, with the "
@@ -512,11 +607,11 @@ msgstr ""
 "полностью, вместе с теми командами, которые импортируют, экспортируют и "
 "преобразуют между ними."
 
-#: ../../source/config_scenes.rst:308
+#: ../../source/config_scenes.rst:416
 msgid "Simulating a scene"
 msgstr "Симуляция сцены"
 
-#: ../../source/config_scenes.rst:309
+#: ../../source/config_scenes.rst:417
 msgid ""
 "A scene can be the thing a claim is about, not only the world another "
 "object is tested in: a stack of blocks that stands, a pile that does not "
@@ -532,15 +627,15 @@ msgstr ""
 "её по этому. См. :ref:`Симуляция сцены <qualifying-a-scene>` в фазе "
 "квалификации."
 
-#: ../../source/config_scenes.rst:316
+#: ../../source/config_scenes.rst:424
 msgid "Agent skills"
 msgstr "Навыки агентов"
 
-#: ../../source/config_scenes.rst:318
+#: ../../source/config_scenes.rst:426
 msgid "``/pc:des-scene-gen``"
 msgstr "``/pc:des-scene-gen``"
 
-#: ../../source/config_scenes.rst:319
+#: ../../source/config_scenes.rst:427
 msgid ""
 "Lays out a scene from a description. Every object is a basic part (see "
 ":ref:`basic_parts`) unless it needs more detail, is placed with "

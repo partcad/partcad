@@ -230,10 +230,12 @@ def _image_source(image: Image) -> Optional[str]:
     gets mailed around, and a picture that lives next to it on the machine that
     generated it does not survive that trip.
     """
-    if image.file and os.path.exists(image.file):
+    from . import records
+
+    data = records.read_back(image.file) if image.file else None
+    if data is not None:
         mime = mimetypes.guess_type(image.file)[0] or "application/octet-stream"
-        with open(image.file, "rb") as f:
-            payload = base64.b64encode(f.read()).decode("ascii")
+        payload = base64.b64encode(data).decode("ascii")
         return "data:%s;base64,%s" % (mime, payload)
     return image.src
 
@@ -394,8 +396,13 @@ class _Embedder:
         found = self.read.get(image.file)
         if found is None:
             mime = mimetypes.guess_type(image.file)[0] or "application/octet-stream"
-            with open(image.file, "rb") as f:
-                payload = f.read()
+            # A picture drawn into a directory PartCAD made is read through it
+            # ('records.read_back'); a package's own, as it is.
+            from . import records
+
+            payload = records.read_back(image.file)
+            if payload is None:
+                raise FileNotFoundError(image.file)
             if not self.image_bytes:
                 payload = "data:%s;base64,%s" % (mime, base64.b64encode(payload).decode("ascii"))
             found = self.read[image.file] = (mime, payload)

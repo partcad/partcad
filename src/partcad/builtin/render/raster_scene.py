@@ -146,6 +146,9 @@ MAX_TEXTURE = 1024
 # How many candidate pixels the rasterizer works on at once. Bounds the memory a
 # frame takes - about a hundred bytes per candidate - whatever is being drawn.
 CHUNK = 1 << 20
+# How many triangles of an unlit mesh ('draw_unlit') are drawn at a time: what
+# each holds while it is drawn is some two hundred bytes.
+UNLIT_CHUNK = 1 << 18
 
 # How many pixels of faces whose texture has other maps are lit at once
 # ('_mapped_light'), which takes far more memory per pixel than rasterizing.
@@ -1115,7 +1118,7 @@ class Scene:
     from either side, the lines - and 'draw' only has to look at it.
     """
 
-    def __init__(self, groups, pixels, warnings=None, lighting=None):
+    def __init__(self, groups, pixels, warnings=None, lighting=None, frame=None):
         """'groups' is '[(colour, shape)]', a colour being what 'appearance' writes ('#RRGGBB[AA]').
 
         Or '[(colour, one_sided, shape)]', saying of each group whether it is
@@ -1140,6 +1143,11 @@ class Scene:
         which is what decides how finely it is tessellated. 'lighting' is what
         lights it ('Lighting'), its lights where the object is: PartCAD's own
         when not given.
+
+        'frame' is the box '(low, high)' the picture is framed on, when it is
+        not the groups' own: what a run is drawn in, whose bodies move, so that
+        every frame of it is framed alike and the camera stands still ('posed').
+        A group outside it - a ground plane - is drawn, and frames nothing.
         """
         groups = [
             (group[0], False, group[1], None, None) if len(group) == 2 else (tuple(group) + (None, None))[:5]
@@ -1148,8 +1156,12 @@ class Scene:
         boxes = [box for box in (bounding_box(group[2]) for group in groups) if box is not None]
         if not boxes:
             raise ValueError("There is nothing to draw: the object has no geometry")
-        low = np.min([box[0] for box in boxes], axis=0)
-        high = np.max([box[1] for box in boxes], axis=0)
+        if frame is not None:
+            low = np.asarray(frame[0], dtype=np.float64)
+            high = np.asarray(frame[1], dtype=np.float64)
+        else:
+            low = np.min([box[0] for box in boxes], axis=0)
+            high = np.max([box[1] for box in boxes], axis=0)
         size = high - low
         self.center = (low + high) / 2.0
         # Half the largest dimension: what 'frame()' in 'scene.ts' places its
@@ -1160,7 +1172,13 @@ class Scene:
         self.sphere = float(np.linalg.norm(size)) / 2.0 or 1.0
         tolerance = tolerance_for(float(np.linalg.norm(size)), pixels)
         # The lights where the object is drawn: about its middle, as every point is.
-        self.lighting = (DEFAULT_LIGHTING if lighting is None else lighting).moved(self.center)
+        self._lighting = DEFAULT_LIGHTING if lighting is None else lighting
+        self.lighting = self._lighting.moved(self.center)
+        # Where each group's points and lines are, by its place in 'groups':
+        # what 'posed' moves a group by.
+        self.group_points = []
+        self.group_segments = []
+        segment_count = 0
 
         points, normals, corners, colors, opacity, sides, finishes = [], [], [], [], [], [], []
         said, emissions, transmitted, tints = [], [], [], []
@@ -1205,6 +1223,7 @@ class Scene:
                 if len(c):
                     p, n, c = refine(p, n, c, MAX_EDGE * self.radius)
                 uv = np.zeros((len(c), 3, 2))
+            self.group_points.append((offset, offset + (len(p) if len(c) else 0)))
             if len(c):
                 points.append(p - self.center)
                 normals.append(n)
@@ -1241,9 +1260,11 @@ class Scene:
                 map_indices.append(np.full(len(c), map_index, dtype=np.int64))
                 offset += len(p)
             lines = free_edges(shape, tolerance)
+            self.group_segments.append((segment_count, segment_count + len(lines)))
             if len(lines):
                 segments.append(lines - self.center)
                 segment_colors.append(np.repeat([edge_color(rgb)], len(lines), axis=0))
+                segment_count += len(lines)
 
         if points:
             self.points = np.concatenate(points)
@@ -1302,6 +1323,50 @@ class Scene:
         # 'transmitted' how much of what is behind each triangle shows through
         # it, tinted by its colour 'tint' (sRGB, 0 to 1): see 'Painter.draw'.
         self.finished = self.said
+
+    def posed(self, moves, frame=None):
+        """This scene with some of its groups moved: what a frame of a run is drawn as.
+
+        'moves' is '{group index: (rotation, translation)}' - a 3x3 rotation and
+        a translation, in the frame the groups were given in - each taking that
+        group from where it was given to where it is now; a group not named
+        stays. The triangles, the lines and the normals are moved, and lit
+        again where they now are; nothing is tessellated again, so a frame costs
+        what a turn of a video costs plus the lighting. 'frame' frames it anew,
+        as the constructor's does; by default it is framed as this one is, so
+        the camera does not move between frames.
+        """
+        posed = object.__new__(type(self))
+        posed.__dict__.update(self.__dict__)
+        if frame is not None:
+            low = np.asarray(frame[0], dtype=np.float64)
+            high = np.asarray(frame[1], dtype=np.float64)
+            size = high - low
+            posed.center = (low + high) / 2.0
+            posed.radius = float(np.max(size)) / 2.0 or 1.0
+            posed.sphere = float(np.linalg.norm(size)) / 2.0 or 1.0
+        points = self.points + self.center
+        normals = self.normals.copy()
+        segments = self.segments + self.center
+        for index, (rotation, translation) in moves.items():
+            rotation = np.asarray(rotation, dtype=np.float64).reshape(3, 3)
+            translation = np.asarray(translation, dtype=np.float64).reshape(3)
+            start, end = self.group_points[index]
+            if end > start:
+                points[start:end] = points[start:end] @ rotation.T + translation
+                normals[start:end] = normals[start:end] @ rotation.T
+            start, end = self.group_segments[index]
+            if end > start:
+                segments[start:end] = segments[start:end] @ rotation.T + translation
+        posed.points = points - posed.center
+        posed.normals = normals
+        posed.segments = segments - posed.center
+        posed.lighting = self._lighting.moved(posed.center)
+        posed.front = diffuse(posed.points, normals, posed.radius, posed.lighting)
+        posed.back = diffuse(posed.points, -normals, posed.radius, posed.lighting)
+        if self.map_sets:
+            posed.tangent, posed.bitangent = _tangents(posed.points, self.corners, self.uv, self.map_set >= 0)
+        return posed
 
     def lit(self, eye, back=False):
         """'(colour, diffuse, specular, metal)' at each point from one side, for a camera at 'eye'.
@@ -1501,7 +1566,41 @@ class Planes:
         return weights
 
 
-def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, select=None):
+def _least(corners):
+    """The least of each row's three values: what 'corners.min(axis=1)' is, at a fraction of its time.
+
+    A reduction along an axis of three is most of a frame's arithmetic done
+    that way, a million triangles at a time; two element-wise minimums are the
+    same numbers.
+    """
+    return np.minimum(np.minimum(corners[:, 0], corners[:, 1]), corners[:, 2])
+
+
+def _most(corners):
+    """The greatest of each row's three values; see '_least'."""
+    return np.maximum(np.maximum(corners[:, 0], corners[:, 1]), corners[:, 2])
+
+
+class OverDrawn(ValueError):
+    """A picture whose triangles were sampled more than 'max_samples' times before it was given up: 'samples', how many.
+
+    'samples' is what was drawn when it was given up, counted pixel by pixel -
+    not an estimate - so a picture said to draw more than so many layers over
+    its pixels did draw at least that many ('layers') on average before it
+    stopped: an average over the frame, not a count kept for each pixel.
+    """
+
+    def __init__(self, samples, pixels):
+        super().__init__(
+            "its triangles were drawn over its pixels %d times on average and more" % (samples // max(pixels, 1))
+        )
+        self.samples = samples
+        self.layers = samples // max(pixels, 1)
+
+
+def rasterize(
+    sx, sy, planes, width, height, near, zbuffer, owner, limit=None, select=None, max_samples=None, more=None
+):
     """Which triangle is nearest at each pixel, into 'owner' and 'zbuffer'.
 
     'sx' and 'sy' are (M, 3): each triangle's corners on the screen; 'planes' is
@@ -1520,19 +1619,28 @@ def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, s
     'owner' (the triangle drawn at each pixel, flattened, -1 where none is) and
     'zbuffer' (how far it is) are filled in place: they are a frame's worth of
     memory each, and allocated afresh every frame they cost more than drawing.
+
+    'more' draws over what an earlier call drew rather than afresh: '(offset,
+    drawn)', where 'offset' is what the first of these triangles is numbered in
+    'owner' and 'drawn' a one-item list of the samples drawn so far, added to -
+    how a mesh is drawn a bounded number of triangles at a time. 'max_samples'
+    bounds the samples drawn, counted as they are (OverDrawn past it).
     """
-    owner.fill(-1)
-    zbuffer.fill(np.inf)
+    offset, drawn = more if more is not None else (0, [0])
+    if more is None:
+        owner.fill(-1)
+        zbuffer.fill(np.inf)
     if not len(sx):
         return
 
-    keep = np.all(planes.depth > near, axis=1) & (np.abs(planes.area) > 1e-12)
+    depth = planes.depth
+    keep = (depth[:, 0] > near) & (depth[:, 1] > near) & (depth[:, 2] > near) & (np.abs(planes.area) > 1e-12)
     if select is not None:
         keep &= select
-    top = np.maximum(np.ceil(sy.min(axis=1) - 0.5), 0)
-    bottom = np.minimum(np.floor(sy.max(axis=1) - 0.5), height - 1)
-    left = np.maximum(np.ceil(sx.min(axis=1) - 0.5), 0)
-    right = np.minimum(np.floor(sx.max(axis=1) - 0.5), width - 1)
+    top = np.maximum(np.ceil(_least(sy) - 0.5), 0)
+    bottom = np.minimum(np.floor(_most(sy) - 0.5), height - 1)
+    left = np.maximum(np.ceil(_least(sx) - 0.5), 0)
+    right = np.minimum(np.floor(_most(sx) - 0.5), width - 1)
     keep &= (bottom >= top) & (right >= left)
     selected = np.nonzero(keep)[0]
     if not len(selected):
@@ -1540,7 +1648,8 @@ def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, s
 
     rows = (bottom - top + 1)[selected].astype(np.int64)
     # At most what each triangle's box holds, to cut the work into pieces of a
-    # bounded size.
+    # bounded size. Only that: a box is no measure of what a thin triangle
+    # across it draws (review N5), so the bound is held to the samples drawn.
     estimate = np.cumsum(rows * (right - left + 1)[selected].astype(np.int64))
     cuts = np.unique(np.searchsorted(estimate, np.arange(CHUNK, estimate[-1], CHUNK)))
     edges = ((0, 1), (1, 2), (2, 0))
@@ -1567,6 +1676,9 @@ def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, s
         last = np.minimum(np.floor(high - 0.5), width - 1).astype(np.int64)
         lengths = np.maximum(last - first + 1, 0)
         total = int(lengths.sum())
+        drawn[0] += total
+        if max_samples is not None and drawn[0] > max_samples:
+            raise OverDrawn(drawn[0], width * height)
         if not total:
             continue
         pixel_row = np.repeat(np.arange(len(row_y)), lengths)
@@ -1582,7 +1694,7 @@ def rasterize(sx, sy, planes, width, height, near, zbuffer, owner, limit=None, s
             pixel, z, triangle = pixel[nearer], z[nearer], triangle[nearer]
         np.minimum.at(zbuffer, pixel, z)
         won = z <= zbuffer[pixel]
-        owner[pixel[won]] = triangle[won]
+        owner[pixel[won]] = triangle[won] + offset
 
 
 def _shade(owner, planes, width, corner_colors):
@@ -1832,3 +1944,102 @@ def _draw_lines(image, zbuffer, scene, basis, eye, width, height, camera, near, 
             if zbuffer is not None:
                 visible = z[inside] <= zbuffer[pixel] * (1.0 + LINE_BIAS)
             image[pixel[visible]] = color[inside][visible]
+
+
+# --------------------------------------------------------------------------- #
+# Unlit: a mesh whose colours are the answer                                  #
+# --------------------------------------------------------------------------- #
+
+
+class ColouredMesh:
+    """A triangle mesh with a colour at every point, drawn as it is coloured: what a result of an analysis is.
+
+    'points' (n, 3), 'corners' (m, 3) indices into them, three per triangle,
+    and 'colours' (n, 3) the sRGB bytes of each point. Centred on the middle of
+    its box, as a 'Scene' is, and with the sphere around that box that the
+    camera is framed on ('frame_distance').
+    """
+
+    def __init__(self, points, corners, colours):
+        points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+        if not len(points):
+            raise ValueError("There is nothing to draw: the mesh has no points")
+        low, high = points.min(axis=0), points.max(axis=0)
+        size = high - low
+        self.center = (low + high) / 2.0
+        self.points = points - self.center
+        corners = np.asarray(corners)
+        if corners.dtype not in (np.int32, np.int64):
+            corners = corners.astype(np.int64)
+        self.corners = corners.reshape(-1, 3)
+        colours = np.asarray(colours)
+        # Bytes are kept as bytes - a quarter of the memory - and blended as floats where a pixel is drawn.
+        self.colours = (colours if colours.dtype == np.uint8 else colours.astype(np.float32)).reshape(-1, 3)
+        self.radius = float(np.max(size)) / 2.0 or 1.0
+        self.sphere = float(np.linalg.norm(size)) / 2.0 or 1.0
+
+
+def draw_unlit(mesh, camera, turn, width, height, background=(0xFF, 0xFF, 0xFF), supersample=1, max_overdraw=None):
+    """A picture of 'mesh', turned by 'turn', in its own colours: (height, width, 3) sRGB bytes.
+
+    Nothing lights it, and nothing is tone mapped: every pixel of a triangle is
+    its corners' colours blended across it as it is seen in depth (see
+    'Planes.weights'), as the bytes the colours are given in - so a pixel
+    inside a face is the colour the mesh gives the point under it, from
+    whichever side and whatever the viewpoint. Both sides of every triangle are
+    drawn. 'supersample' draws it that many times larger each way and averages
+    down, which smooths the edges and leaves a pixel wholly inside a face of one
+    colour that colour exactly. 'max_overdraw' is the most layers of triangles
+    it may draw over its pixels on average: the samples drawn, counted as they
+    are drawn, against that many times the pixels of the frame (OverDrawn past
+    it) - an average, so one pixel may be drawn over more than that.
+    """
+    ss = max(1, int(supersample))
+    big_w, big_h = int(width) * ss, int(height) * ss
+    basis, eye = camera.turned(turn)
+    near = mesh.radius / 100.0
+    image = np.empty((big_w * big_h, 3), dtype=np.uint8)
+    image[:] = np.asarray(background, dtype=np.uint8)
+    zbuffer = np.empty(big_w * big_h, dtype=np.float32)
+    owner = np.empty(big_w * big_h, dtype=np.int32)
+    zbuffer.fill(np.inf)
+    owner.fill(-1)
+    if len(mesh.corners):
+        sx, sy, depth = _project(mesh.points, basis, eye, big_w, big_h, camera)
+        most = None if max_overdraw is None else int(max_overdraw) * big_w * big_h
+        # A bounded number of triangles at a time (UNLIT_CHUNK), into one depth
+        # buffer: what drawing holds is the frame and the points, whatever the
+        # number of triangles, and not every triangle's corners at once.
+        drawn = [0]
+        for at in range(0, len(mesh.corners), UNLIT_CHUNK):
+            corners = mesh.corners[at : at + UNLIT_CHUNK]
+            planes = Planes(sx[corners], sy[corners], depth[corners], camera.perspective)
+            rasterize(
+                sx[corners], sy[corners], planes, big_w, big_h, near, zbuffer, owner, max_samples=most,
+                more=(at, drawn),
+            )  # fmt: skip
+            del planes, corners
+        # Coloured from the triangles seen, and those only: a pixel's own.
+        covered = np.nonzero(owner >= 0)[0]
+        if len(covered):
+            seen, which = np.unique(owner[covered], return_inverse=True)
+            corners = mesh.corners[seen]
+            planes = Planes(sx[corners], sy[corners], depth[corners], camera.perspective)
+            x = (covered % big_w).astype(np.float32) + 0.5
+            y = (covered // big_w).astype(np.float32) + 0.5
+            weights = planes.weights(which, *planes.offsets(which, x, y))
+            colours = mesh.colours[corners]
+            colors = colours[which, 0] * weights[:, 0:1]
+            colors += colours[which, 1] * weights[:, 1:2]
+            colors += colours[which, 2] * weights[:, 2:3]
+            image[covered] = np.clip(np.rint(colors), 0, 255).astype(np.uint8)
+    frame = image.reshape(big_h, big_w, 3)
+    if ss == 1:
+        return frame.copy()
+    total = np.zeros((int(height), int(width), 3), dtype=np.uint32)
+    for row in range(ss):
+        for column in range(ss):
+            total += frame[row::ss, column::ss]
+    total += (ss * ss) // 2
+    total //= ss * ss
+    return total.astype(np.uint8)

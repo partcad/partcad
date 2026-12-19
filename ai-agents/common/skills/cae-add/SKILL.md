@@ -241,12 +241,22 @@ Read four things in the log:
 
 - the measurement, logged as a warning even when it passes:
   `Peak von Mises stress 5.95 MPa (15% of the allowable 40 MPa), peak displacement 1.04 mm`;
-- the findings, or `... found nothing to report`;
+- the findings, or `... found nothing to report` -- or `... reported no finding - 1 warning from its
+  record`, under a warning that the result's record says a limit is not held: the run passes, and that
+  warning is still the one to read;
 - with a `validation:`, whether it holds, the expression, and every measurement
   it was judged on, each with its unit;
 - every other warning: a condition that reached no surface did nothing, and the
   analysis then answered another question -- a validation does not catch that
   unless it bounds something the missing condition would have moved.
+
+To look at the result rather than read it: `pc --no-ansi cae render --fea -f <scenario>
+-t png -O ./out :<part>` draws it with its legend -- the verdict, the material held or
+failed with its peak and limit, and a colour bar with numbers and the limit marked --
+from the run's record, solving nothing again. `--field <name>`, `--range
+auto|allowable|<low>:<high>`, `--deformation <factor>` and `--step <mode>` choose what
+is coloured (`--dynamic -t webm --step 3` is the third mode swinging), and `pc cae
+export -t vtu` writes every field for ParaView.
 
 `--json` prints a list, each finding with `severity`, `message`, `where` and
 `scenario`; a `validation:` that does not hold is one of them, with `where:
@@ -257,6 +267,11 @@ pass says nothing about conditions the scenario does not state. A failure is a f
 neither the limit nor the conditions to make it pass unless the user asks.
 `pc --no-ansi qual test -f <analysis> :<part> 2>&1` runs every scenario as a
 check, which is what `/pc:qual-test` does.
+
+Through PartCAD's MCP server (`pc mcp`), `pc cae render` and `pc cae export` are the
+`cae_render` and `cae_export` tools, with the same options, and what a part's runs can be
+written as is `output.formats` with `subject: cae` (through `execute`) - which lists a video
+or a `vtu` only for a solver that hands over its values (`result: values`).
 
 ## 7. Show it in the IDE
 

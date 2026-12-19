@@ -105,7 +105,7 @@ faint, so that the faces read in place. A chip at the top of the view says what 
 again, and so does showing another object.
 
 **The 3D tab** draws each face in its colour and, where its finish says how rough or how metallic it is, as a shaded
-``pc render`` draws it: a smooth finish has a sharp highlight, a metal one takes its colour from what it reflects, and
+``pc design render`` draws it: a smooth finish has a sharp highlight, a metal one takes its colour from what it reflects, and
 both reflect the room. A denser material -- a higher index -- reflects more of it, a finish of lower specular strength
 less; a face that lets light through shows what is behind it, tinted by its colour; and a glowing colour adds its own
 light. Below 100% on the **Opacity** slider every face is drawn plain, finish or no finish, with no glow and nothing

@@ -7,8 +7,8 @@
 
 Two kinds of thing are cut by the Digital Thread's section sliders: an object's
 geometry, a BREP node at a time ('wrapper_section.py', and 'wrapper_visible.py'
-for a print), and an analysis result, a mesh ('wrapper_cae_section.py' running
-'cae_section'). They are cut by different arithmetic - a boolean against a box,
+for a print), and an analysis result, a mesh ('cae_section', run by the drawing
+process, '//builtin/render/result_prepare.py'). They are cut by different arithmetic - a boolean against a box,
 triangles and cells clipped by planes - but by the same box, and they have to
 agree on what the box is and on what it does to something before any of that
 arithmetic is done. Two copies of that rule are two answers to "is this part in

@@ -74,6 +74,18 @@ others ``//pub/feature/cae`` registers for this analysis, and taking any other
 name typed into it -- so a machine whose solver is elsewhere is one choice away
 from an answer rather than stuck on an error. **Analyse** runs it again.
 
+**Save**, after it, opens **Save to ...** (see :ref:`partcad-save-to`) for the
+scenario on screen: what its run kept, by the types ``pc cae export`` writes
+(``vtu`` of the result's fields, the solver's own files its implementation
+keeps), and pictures of the result, by those ``pc cae render`` draws (PNG, JPEG,
+the binary glTF of the coloured model, and the videos for a result of values) --
+each as ``<nickname> (<package>)``, the package being whoever writes it. A picture
+is drawn as the tab shows it: from its viewpoint, cut where its section cuts.
+A video is the type's own file -- its own size, rate and codec, what ``pc cae
+render -t <type>`` writes -- of what the tab shows (the field, step, range,
+deformation and section), drawn once under a notification that says so many of
+so many frames drawn, and kept. Before the scenario has run there is nothing to save, and the dialog says so.
+
 Beside it, **Remeshed with** says whether the part is remade by a remesh plugin
 before it is meshed (see `Remeshing it first`_), and with which: ticked, with
 the scenario's own ``remesh:`` selected, for a scenario that has one, and
@@ -87,6 +99,23 @@ the scenario that way, the way another solver does.
   :width: 100%
   :align: center
   :alt: The Analysis group's FEA tab: the scenario list, the stress field, and "Analysed by"
+
+A solver that hands its result over as values -- PartCAD colours it -- offers
+beside the legend what else it can be drawn as: **Field**, **Step**, **Range**,
+**Deformation** and **Play**, each asking ``pc cae render`` for the run drawn
+that way and none of them solving again (see :doc:`/tools_vscode`). The
+view panel beside it, brought out, holds the viewpoint and the **section** the
+result is cut to, which a choice is drawn cut to as well:
+
+.. figure:: /images/dt-analysis-controls.png
+  :width: 100%
+  :align: center
+  :alt: The FEA tab of a result handed over as values: Field, Range, Deformation and Play beside the legend, and the view panel out
+
+  Solved by a CalculiX that hands its result over as values, which the public index does not pin yet: the
+  picture is taken from a copy of the examples naming it as a local package, ``//calculix_local:fea``, which
+  is the name **Analysed by** shows. From ``examples/`` the tab names the index's CalculiX, which colours its
+  model itself and offers none of these.
 
 The tab is enabled for a part that declares ``fea:``, ``dynamic:`` or
 ``thermal:`` and disabled for everything else, which it says when the mouse is

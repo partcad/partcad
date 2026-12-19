@@ -1874,3 +1874,23 @@ def test_a_pidfd_this_interpreter_cannot_signal_through_is_let_go(monkeypatch):
             child.close()
 
     asyncio.run(main())
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc/self"), reason="a process's state is read from /proc")
+def test_a_zygote_that_goes_by_itself_is_reaped_at_once(tmp_path, monkeypatch):
+    """Review H8 of the G re-check: a zygote ends by itself once it has been idle long enough, and nothing asked
+    after it until the next call wanted one - it stayed defunct under the daemon until then. It is waited for from
+    the moment it starts."""
+    monkeypatch.setattr(sandbox_zygote, "IDLE", 1.0)
+    script = _script(tmp_path, ECHO)
+    p, stdout, _stderr = asyncio.run(_call(tmp_path, script))
+    assert p.returncode == 0 and b"in=0" in stdout
+    zygote = _starting(tmp_path)
+    pid = zygote.pid
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and os.path.exists("/proc/%d" % pid):
+        time.sleep(0.1)
+    assert not os.path.exists("/proc/%d" % pid), "the zygote that went is still there: %s" % (
+        open("/proc/%d/stat" % pid).read().rsplit(")", 1)[1].split()[0]
+    )
+    assert zygote.stale()

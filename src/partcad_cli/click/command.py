@@ -182,19 +182,21 @@ command_groups = [
             # The IDE's Operations tabs: the revisions of a package or an object,
             # what it depends on, what uses it, and what a change reaches.
             "ops",
-            "export",
-            "render",
-            # Beside `render` because `pc render -t pdf` writes the same book:
-            # this is the one that asks which parts of it to write, and that
-            # reads the Build vs Buy choices of this machine.
+            # The IDE's Design tabs: an object written out as data for the next
+            # tool (`pc design export`), as a view for a person (`pc design
+            # render`) and as the program a machine cuts it with (`pc design
+            # cam`). `pc export`, `pc render` and `pc cam` are what the three
+            # were called before, hidden and silent (see `shims.py`), and so in
+            # no panel.
+            "design",
+            # Beside `design` because `pc design render -t pdf` writes the same
+            # book: this is the one that asks which parts of it to write, and
+            # that reads the Build vs Buy choices of this machine.
             "instructions",
-            # Beside `export` and `render` because that is what it is: the third
-            # thing a script produces from a shape, configured in a section of
-            # `partcad.yaml` of the same shape as theirs. `cam` is the fourth,
-            # and sits here for the same reason -- it produces the program a
-            # machine cuts the shape with.
+            # Beside `design` because that is what it is: the third thing a
+            # script produces from a shape, configured in a section of
+            # `partcad.yaml` of the same shape as `export:` and `render:`.
             "cae",
-            "cam",
         ],
     },
     {

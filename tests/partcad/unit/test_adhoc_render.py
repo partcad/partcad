@@ -108,7 +108,7 @@ def test_an_assembly_format_is_refused_and_points_at_the_package_command(tmp_pat
     assert "only means anything inside a package" in message
     # The advice is the render one, not the conversion one: the user asked for a
     # picture, so 'pc convert assembly' is not what they want next.
-    assert "pc render" in message
+    assert "pc design render" in message
     assert "Cannot render from" in message
 
 

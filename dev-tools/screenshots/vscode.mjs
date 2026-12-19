@@ -538,7 +538,72 @@ export async function filled(page, selector, timeout = 900000) {
     await sleep(2000);
 }
 
+/**
+ * Wait until every video on screen in the Digital Thread knows how long it is.
+ *
+ * A video's controls read "0:00 / 0:00" until its metadata has loaded, and a
+ * headless editor takes its time over that: the Simulation pictures were all
+ * taken of that poster (review D12), of a file ten seconds long. So a picture
+ * with a video in it waits for 'loadedmetadata' - a 'readyState' of at least
+ * HAVE_METADATA and a finite 'duration' - and a video that never gets there in
+ * 'timeout' is an error, not a picture of its poster.
+ */
+export async function videoMetadata(page, timeout = 120000) {
+    const frame = await viewer(page);
+    // Asked again and again rather than with 'waitForFunction', which the
+    // webview's Content Security Policy refuses: it evaluates a string.
+    const deadline = Date.now() + timeout;
+    for (;;) {
+        const ready = await frame.evaluate(() =>
+            [...document.querySelectorAll('video')]
+                .filter((video) => video.offsetParent !== null)
+                .every((video) => video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0),
+        );
+        if (ready) {
+            break;
+        }
+        if (Date.now() > deadline) {
+            const states = await frame.evaluate(() =>
+                [...document.querySelectorAll('video')]
+                    .filter((video) => video.offsetParent !== null)
+                    .map((video) =>
+                        JSON.stringify({
+                            readyState: video.readyState,
+                            networkState: video.networkState,
+                            duration: String(video.duration),
+                            error: video.error ? `${video.error.code} ${video.error.message}` : null,
+                            src: video.currentSrc.slice(0, 12),
+                            mse:
+                                typeof MediaSource === 'undefined'
+                                    ? 'none'
+                                    : ['vp9', 'vp8', 'vp09.00.10.08', 'vp09.00.41.08', 'vp9.0', 'av01.0.08M.08'].map(
+                                          (codec) =>
+                                              `${codec}:${MediaSource.isTypeSupported(`video/webm; codecs="${codec}"`)}`,
+                                      ),
+                        }),
+                    ),
+            );
+            throw new Error(`a video on screen did not load its metadata in ${timeout / 1000} s: ${states.join(', ')}`);
+        }
+        await sleep(250);
+    }
+    await sleep(500);
+}
+
 /** Where the 3D view is drawn, on the page. */
+/**
+ * Hide the 3D view's floating "Save to ..." button, for a picture cut to what is
+ * drawn (see 'trimmed'): it is a picture of geometry, and the button is not
+ * what it shows - every picture of the whole tab keeps it.
+ */
+export async function hideSave(page) {
+    await (await viewer(page)).evaluate(() => {
+        for (const button of document.querySelectorAll('.view-save')) {
+            button.style.visibility = 'hidden';
+        }
+    });
+}
+
 export async function canvas(page) {
     return await (await viewer(page)).locator('#viewer').boundingBox();
 }

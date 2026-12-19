@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 23:20+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,10 +18,10 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:3
-#: ../../source/digital_thread/lifecycle/simulation.rst:979
+#: ../../source/digital_thread/lifecycle/simulation.rst:1111
 msgid "Simulation"
 msgstr "Симуляция"
 
@@ -264,40 +264,120 @@ msgstr ""
 
 #: ../../source/digital_thread/lifecycle/simulation.rst:151
 msgid ""
-"What is shown is the run. The video the plugin recorded plays in a player"
-" with the usual controls -- play and pause, replay, a step back and "
-"forward, a position to drag, the speed, and full screen, which takes the "
-"editor into Zen Mode while it lasts. Until it is played, the player's "
-"still is the two pictures the plugin took: before anything moved on the "
-"left, when the run was over on the right, with an arrow between them. A "
-"run whose plugin recorded no video shows those two side by side instead, "
-"and a plugin that takes no pictures at all has not failed -- a line says "
-"so where they would be. All of it is drawn from the viewpoint the scene "
-"is rendered from (see :ref:`sim-snapshots` and :ref:`sim-video`)."
+"What is shown is the run, in as many ways as it has, and a switch over it"
+" says which: **Video**, **3D** and **Pictures**, kept from one simulation"
+" to the next."
 msgstr ""
-"Показывается сам запуск. Видео, записанное плагином, воспроизводится в "
-"проигрывателе с обычными элементами управления -- воспроизведение и "
-"пауза, повтор, шаг назад и вперёд, перетаскиваемая позиция, скорость и "
-"полный экран, на время которого редактор переходит в режим Zen Mode. Пока"
-" видео не запущено, неподвижный кадр проигрывателя -- это два снимка, "
-"сделанных плагином: слева -- до того, как что-либо сдвинулось, справа -- "
-"когда запуск завершился, со стрелкой между ними. Запуск, плагин которого "
-"не записал видео, показывает эти два снимка рядом, а плагин, который "
-"вообще не делает снимков, не считается сбойным -- на их месте об этом "
-"говорит строка. Всё это рисуется с той точки зрения, с которой "
-"отрисовывается сцена (см. :ref:`sim-snapshots` и :ref:`sim-video`)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:162
+#: ../../source/digital_thread/lifecycle/simulation.rst:154
 msgid ""
-"Over the player, as on the Draft tab, **Simulated by** names the plugin "
-"-- filled in with the one the simulation names, offering the ones PartCAD"
-" knows of, and taking any other name typed into it, which runs it with "
-"that one the way ``pc qual test --simulation --plugin`` does -- and "
-"**Simulate** runs it afresh. Under the player, **Criteria**, **Before** "
-"and **After** open on a click: the ``validation:`` expression, and the "
-"``before`` and ``after`` the plugin reported, which are exactly what that"
-" expression is evaluated over. A validation that passed for the wrong "
-"reason is found here."
+"**Video** plays the run's video in a player with the usual controls -- "
+"play and pause, replay, a step back and forward, a position to drag, the "
+"speed, and full screen, which takes the editor into Zen Mode while it "
+"lasts. Until it is played, its still is the run's two pictures. Every "
+"video the tab plays is asked of PartCAD in VP8 WebM, the one an editor's "
+"player plays -- VS Code's plays no H.264 and, in some builds, no VP9 -- "
+"so a plugin's own recording is never played as it came: it is drawn again"
+" in VP8 from what the run left (``pc qual sim render -t webm --codec "
+"vp8``), saying so over the still until it is. An editor whose player "
+"cannot play even that says so over the still, naming the codec and the "
+"ones it plays. What the tab plays is a preview at the pane's size; "
+"**Save** writes a video as the command line writes it -- the type's own "
+"file, its own size, rate and codec (a WebM in VP9), exactly what ``pc "
+"qual sim render -t <type>`` writes for the run -- from where the tab's "
+"pictures are taken, drawn once under a notification that says so many of "
+"so many frames drawn and can be cancelled, and kept, so that saving it "
+"again reads it back."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:169
+msgid ""
+"**Pictures** are those two side by side: before anything moved on the "
+"left, when the run was over on the right, with an arrow between them, "
+"each zoomed with the wheel about the pointer and moved by dragging (a "
+"double-click puts it back). Under them, a **time** slider over the run's "
+"length -- the time its ``after`` is at -- asks, once let go, for the "
+"frame at that time (``pc qual sim render -t png --at <seconds>``) and "
+"shows it between the two. A run with no video shows its pictures alone, "
+"and a plugin that takes no pictures at all has not failed -- a line says "
+"so where they would be."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:177
+msgid ""
+"**3D** plays the run on a stage of its own, turned, panned and zoomed "
+"while it plays, with play and pause and a slider over its length: the "
+"animated glTF PartCAD draws of it (``pc qual sim render -t glb``). It is "
+"framed on what moves, wherever the run takes it, rather than on a ground "
+"plane the engine added. It is offered for a run whose plugin hands over "
+"its poses (``feed: poses``, see :ref:`qual-sim-render`), which is what "
+"the glTF is made of -- and for one whose plugin hands over a mesh "
+"(``feed: mesh``, see :ref:`sim-feeds`), whose glTF is the mesh once and a"
+" morph target a frame: the plate bends as it plays, coloured by its value"
+" on PartCAD's ramp where the frames carry one."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:188
+msgid ""
+"A run whose plugin hands over its poses is also **watched as it "
+"happens**: while it runs, the page says how far it has got -- its time, "
+"of the length its plugin said the run lasts where it said one, and its "
+"frame -- and plays the video PartCAD draws of it as each frame lands "
+"(``pc qual sim render -t webm --codec vp8`` asked live), fed to its "
+"player piece by piece as each lands. Once it is over the verdict is asked"
+" for alone and is there at once, and the video is the one just watched, "
+"written again as a file that says how long it is, so that its player "
+"shows its length and moves to any moment of it; the two pictures are "
+"drawn when **Pictures** is chosen, each saying it is being drawn until it"
+" is. A watch shows the run as it happens: where drawing falls more than a"
+" second behind the run, it goes to the newest frame that has landed, "
+"holding the picture before it, so that the video still lasts as long as "
+"the run. Such a video is a **preview**, and says so: in the page, above "
+"its player, and in its title. A run's video is framed on where its bodies"
+" start, with as much room again around them, whether it is drawn as the "
+"run goes or afterwards; only a run that goes further than that is framed "
+"afterwards on all it went through. So a watch that passed over no frame "
+"of a run that stayed in its picture is the run's video, and asking for "
+"that same video again reads it back rather than drawing it again; a watch"
+" a body left the picture of is drawn whole when it is asked for, once. A "
+"watch is asked at the size of the pane it is shown in -- as wide as it "
+"is, sixteen by nine, from 320 to 1280 pixels wide -- and at no more "
+"frames a second than PartCAD's painter draws there (on four cores, 5 at "
+"1280x720, 8 at 960x540, 14 at 640x360), each the run's frame nearest it, "
+"so that it keeps up where it can and lasts as long as the run either way;"
+" its renderer is started and ready before the run is, so that the first "
+"frame waits for nothing. The video of a run watched is asked again at "
+"that size and rate: the same video, read back. A video saved is not that "
+"preview but the type's own file, drawn once (see **Video** above). The "
+"first run of an editor session, whose plugin PartCAD has not loaded yet: "
+"it is asked for as a watch, and drawn as it lands or, for a plugin that "
+"records its run, as it was recorded. Leaving a simulation that is being "
+"watched for another takes nothing back of it; a watch the tab takes back "
+"-- another object shown -- is stopped at once, and its row says so and "
+"that **Simulate** runs it again. All of it is drawn from the viewpoint "
+"the scene is rendered from (see :ref:`sim-snapshots` and :ref:`sim-"
+"video`), until the view panel says another."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:223
+#, fuzzy
+msgid ""
+"Over the player, as on the analysis tabs, **Simulated by** names the "
+"plugin -- filled in with the one the simulation names, offering the ones "
+"PartCAD knows of, and taking any other name typed into it, which runs it "
+"with that one the way ``pc qual test --simulation --plugin`` does -- "
+"**Simulate** runs it afresh, and **Save** opens **Save to ...** (see :ref"
+":`partcad-save-to`) for the run on screen: its record, by the types ``pc "
+"qual sim export`` writes (the ``before`` and ``after`` as YAML or JSON, "
+"and what the plugin keeps), and a picture or a video of it, by those ``pc"
+" qual sim render`` draws -- from the viewpoint it is shown from, and a "
+"picture at the time the slider under its pictures was let go at, where it"
+" was (``--at``). Before it has run there is nothing to save, and the "
+"dialog says so. Under the player, **Criteria**, **Before** and **After** "
+"open on a click: the ``validation:`` expression, and the ``before`` and "
+"``after`` the plugin reported, which are exactly what that expression is "
+"evaluated over. A validation that passed for the wrong reason is found "
+"here."
 msgstr ""
 "Над проигрывателем, как и на вкладке Draft, **Simulated by** называет "
 "плагин -- он заполнен тем, что назван в симуляции, предлагает те, о "
@@ -309,7 +389,7 @@ msgstr ""
 "плагин, -- именно на них это выражение и вычисляется. Здесь "
 "обнаруживается проверка, которая прошла по неверной причине."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:171
+#: ../../source/digital_thread/lifecycle/simulation.rst:239
 msgid ""
 "The Qualification group's Simulation tab: the simulation that was run, "
 "the scene before and after it, and the criteria"
@@ -317,21 +397,27 @@ msgstr ""
 "Вкладка Simulation группы Qualification: выполненная симуляция, сцена до "
 "и после неё и критерии"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:176
+#: ../../source/digital_thread/lifecycle/simulation.rst:244
 msgid ""
 "The video's size is this machine's to say rather than the package's -- "
-"``simulation.videoResolution``, HD unless it says otherwise -- and the "
-":ref:`view panel's <dt-design-3d>` viewpoint applies here too: choosing "
-"one runs the simulation again with its pictures taken from there, because"
-" the viewpoint is part of the question a run is cached under."
+"``simulation.videoResolution``, HD unless it says otherwise. The "
+":ref:`view panel's <dt-design-3d>` viewpoint draws the pictures again "
+"from there -- both of them, and the frame at the slider's time -- as ``pc"
+" qual sim render`` draws them, from what the run left: it **never runs "
+"the simulation again**. It is offered where the run's pictures read a "
+"viewpoint, which is what PartCAD says of each type (see "
+":doc:`/ai_agents/mcp`, ``output.formats``): a run PartCAD draws from its "
+"poses is drawn from wherever it is asked, and a run whose plugin recorded"
+" it is from where it was recorded, so the panel says its PNG does not "
+"read ``--viewport-origin``. Before the first run of a session that is not"
+" known -- the plugin is not loaded, and what PartCAD can say without it "
+"is not the whole of it -- and the panel says so, naming the plugin, until"
+" the run has loaded it and the tab has asked again. The video is not "
+"offered beside pictures drawn from elsewhere: it is from where the scene "
+"is rendered from, and **Reset** brings it back."
 msgstr ""
-"Размер видео задаёт эта машина, а не пакет -- "
-"``simulation.videoResolution``, HD, если не указано иное, -- и точка "
-"зрения :ref:`панели вида <dt-design-3d>` действует и здесь: её выбор "
-"запускает симуляцию заново со снимками, сделанными оттуда, потому что "
-"точка зрения входит в тот вопрос, под которым кэшируется запуск."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:182
+#: ../../source/digital_thread/lifecycle/simulation.rst:260
 msgid ""
 "The tab is disabled for anything that declares no simulation; "
 "Qualification itself never is, for its :doc:`Basic tab "
@@ -345,11 +431,11 @@ msgstr ""
 "--qualification-simulation`` открывает её из терминала, а ``--scenario "
 "<name>`` выбирает одну симуляцию по имени."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:191
+#: ../../source/digital_thread/lifecycle/simulation.rst:269
 msgid "On the command line"
 msgstr "В командной строке"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:203
+#: ../../source/digital_thread/lifecycle/simulation.rst:281
 msgid ""
 "``pc qual test --simulation`` is this page in one command, and ``pc qual "
 "test``'s ``sim`` check is the same runs with a pass or a fail on the end."
@@ -365,11 +451,11 @@ msgstr ""
 " что происходит, когда запуск зависает или падает, -- а ``pc qual test "
 "--simulation`` в :doc:`/cli` -- справочник по команде."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:213
+#: ../../source/digital_thread/lifecycle/simulation.rst:291
 msgid "Declaring a simulation"
 msgstr "Объявление симуляции"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:215
+#: ../../source/digital_thread/lifecycle/simulation.rst:293
 msgid ""
 "``qual: sim:`` is an optional section of a part, an assembly or a scene: "
 "simulations are the ``sim`` subtype of qualification test (see "
@@ -383,11 +469,11 @@ msgstr ""
 "симуляция под собственным именем -- именно его выбирает ``-f`` и именно "
 "его отчёт печатает рядом с вердиктом -- и задаёт:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:221
+#: ../../source/digital_thread/lifecycle/simulation.rst:299
 msgid "``scene``"
 msgstr "``scene``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:222
+#: ../../source/digital_thread/lifecycle/simulation.rst:300
 msgid ""
 "The world the object is placed in, by full path. It may be left out: the "
 "default, ``//builtin/scene:subject``, is an empty world that holds the "
@@ -402,11 +488,11 @@ msgstr ""
 "приспособление, на котором стоять, бак с водой, наклонный пол, -- это "
 "ваша собственная сцена; см. :ref:`sim-scenes`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:228
+#: ../../source/digital_thread/lifecycle/simulation.rst:306
 msgid "``offset``"
 msgstr "``offset``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:229
+#: ../../source/digital_thread/lifecycle/simulation.rst:307
 msgid ""
 "Where the object's origin goes in that scene, as a location (``[[x, y, "
 "z], [axis x, axis y, axis z], angle]``, in millimetres and degrees). It "
@@ -425,11 +511,11 @@ msgstr ""
 "10 мм, чтобы стоять на полу; ``buoy`` вдобавок повёрнут на 60 градусов, "
 "чтобы быть отпущенным в наклонном положении."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:237
+#: ../../source/digital_thread/lifecycle/simulation.rst:315
 msgid "``path``"
 msgstr "``path``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:238
+#: ../../source/digital_thread/lifecycle/simulation.rst:316
 msgid ""
 "The engine plugin that runs it, by full path: ``sim-mujoco:mujoco`` is "
 "the ``mujoco`` simulation of the package this one imported as ``sim-"
@@ -441,11 +527,11 @@ msgstr ""
 "здесь как ``sim-mujoco``. Значения по умолчанию нет, поскольку PartCAD не"
 " реализует симулятор сам; см. :ref:`sim-engines`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:243
+#: ../../source/digital_thread/lifecycle/simulation.rst:321
 msgid "``params``"
 msgstr "``params``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:244
+#: ../../source/digital_thread/lifecycle/simulation.rst:322
 msgid ""
 "Values of the plugin's own parameters for this run -- ``duration``, "
 "``samples``, ``gravity`` and the others each plugin lists (see :ref:`sim-"
@@ -455,11 +541,11 @@ msgstr ""
 "``duration``, ``samples``, ``gravity`` и остальные, которые перечисляет "
 "каждый плагин (см. :ref:`sim-engines`)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:248
+#: ../../source/digital_thread/lifecycle/simulation.rst:326
 msgid "``validation``"
 msgstr "``validation``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:249
+#: ../../source/digital_thread/lifecycle/simulation.rst:327
 msgid ""
 "A Python expression over what the engine reported, true when what "
 "happened is what was supposed to happen; see :ref:`sim-validation`."
@@ -468,19 +554,19 @@ msgstr ""
 "произошедшее совпадает с тем, что должно было произойти; см. :ref:`sim-"
 "validation`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:252
+#: ../../source/digital_thread/lifecycle/simulation.rst:330
 msgid "``desc``"
 msgstr "``desc``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:253
+#: ../../source/digital_thread/lifecycle/simulation.rst:331
 msgid "The claim in words, for whoever reads the result."
 msgstr "Заявление словами -- для того, кто читает результат."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:255
+#: ../../source/digital_thread/lifecycle/simulation.rst:333
 msgid "``feature``"
 msgstr "``feature``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:256
+#: ../../source/digital_thread/lifecycle/simulation.rst:334
 msgid ""
 "The feature of the object's :ref:`requirements` that this simulation "
 "demonstrates, by name, or a list of them. Nothing that runs the "
@@ -497,7 +583,7 @@ msgstr ""
 " одна из симуляций которого называет функцию, не объявленную в его "
 "требованиях."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:263
+#: ../../source/digital_thread/lifecycle/simulation.rst:341
 msgid ""
 "An object may declare as many simulations as it likes, and two of them "
 "can make opposite claims about one part in two worlds: ``float`` rises in"
@@ -508,7 +594,7 @@ msgstr ""
 "всплывает в ``tank`` и падает в сцене по умолчанию, которая является "
 "вакуумом."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:267
+#: ../../source/digital_thread/lifecycle/simulation.rst:345
 msgid ""
 "Relative names in a declaration -- ``sim-mujoco:mujoco``, ``:tilted`` -- "
 "resolve from the package the object is in, not from where the command was"
@@ -521,7 +607,7 @@ msgstr ""
 "разрешает каждое из них так же, как ``pc qual test --simulation`` в этом "
 "пакете."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:272
+#: ../../source/digital_thread/lifecycle/simulation.rst:350
 msgid ""
 "``qual: sim:`` is not part of what the object is built from: declaring or"
 " editing a simulation does not rebuild the object. The section's schema "
@@ -531,7 +617,7 @@ msgstr ""
 "правка симуляции не пересобирает объект. Схема раздела -- в "
 ":ref:`simulate`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:276
+#: ../../source/digital_thread/lifecycle/simulation.rst:354
 msgid ""
 "A ``simulate:`` section, naming each plugin ``simulation:``, is how this "
 "used to be written. It is still read, with a warning to write ``qual: "
@@ -543,11 +629,11 @@ msgstr ""
 "вместо этого ``qual: sim:`` с ``path:``, пока пакеты индекса не перейдут "
 "на это."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:284
+#: ../../source/digital_thread/lifecycle/simulation.rst:362
 msgid "Scenes as worlds"
 msgstr "Сцены как миры"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:286
+#: ../../source/digital_thread/lifecycle/simulation.rst:364
 msgid ""
 "A simulation is never of an object alone: it is of an object *in a "
 "world*. That world is an ordinary :ref:`scene <scenes>`, of any scene "
@@ -559,11 +645,11 @@ msgstr ""
 "любого типа, а сценой для симуляции её делает одна особенность: она "
 "принимает объект как параметр."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:291
+#: ../../source/digital_thread/lifecycle/simulation.rst:369
 msgid "The default scene"
 msgstr "Сцена по умолчанию"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:293
+#: ../../source/digital_thread/lifecycle/simulation.rst:371
 msgid ""
 "``//builtin/scene:subject`` holds the object being simulated and nothing "
 "else. It states no gravity, so a run in it is under the engine's own -- "
@@ -578,11 +664,11 @@ msgstr ""
 " не входят в сцену: экспортёр каждого движка пишет свои (см. :ref:`sim-"
 "engines`)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:300
+#: ../../source/digital_thread/lifecycle/simulation.rst:378
 msgid "Writing a simulation scene"
 msgstr "Написание сцены для симуляции"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:302
+#: ../../source/digital_thread/lifecycle/simulation.rst:380
 msgid ""
 "When a simulation runs, PartCAD sets three parameters of the scene it "
 "names, and a scene that is to hold the object declares them:"
@@ -590,11 +676,11 @@ msgstr ""
 "При запуске симуляции PartCAD задаёт три параметра той сцены, которую она"
 " называет, и сцена, которая должна содержать объект, объявляет их:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:305
+#: ../../source/digital_thread/lifecycle/simulation.rst:383
 msgid "``subject``"
 msgstr "``subject``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:306
+#: ../../source/digital_thread/lifecycle/simulation.rst:384
 msgid ""
 "The full path of the object being simulated (``//package:part``). It is "
 "assigned whatever else the declaration says, which is what lets one scene"
@@ -604,11 +690,11 @@ msgstr ""
 "независимо от того, что ещё сказано в объявлении, -- именно это позволяет"
 " одной сцене обслуживать каждый объект, который её называет."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:310
+#: ../../source/digital_thread/lifecycle/simulation.rst:388
 msgid "``subject_kind``"
 msgstr "``subject_kind``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:311
+#: ../../source/digital_thread/lifecycle/simulation.rst:389
 msgid ""
 "``part``, ``assembly`` or ``scene``, because an ASSY link names each with"
 " a key of its own (``part:``, ``assembly:``, ``scene:``). A scene placed "
@@ -620,11 +706,11 @@ msgstr ""
 "``scene:``). У сцены, помещённой в мир, каждый её элемент остаётся "
 "отдельным телом (см. :ref:`sim-bodies`)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:315
+#: ../../source/digital_thread/lifecycle/simulation.rst:393
 msgid "``subject_offset``"
 msgstr "``subject_offset``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:316
+#: ../../source/digital_thread/lifecycle/simulation.rst:394
 msgid ""
 "The declaration's ``offset``, as seven numbers separated by spaces -- the"
 " translation, then the axis, then the angle. Not the location as it is "
@@ -637,7 +723,7 @@ msgstr ""
 " записываться внутри имени экземпляра, где ``,`` и ``;`` являются "
 "разделителями."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:321
+#: ../../source/digital_thread/lifecycle/simulation.rst:399
 msgid ""
 "An ASSY file is a Jinja2 template (see :ref:`sim-templates`), and that is"
 " how the scene places the object. This is ``tilted.assy`` from "
@@ -647,17 +733,18 @@ msgstr ""
 "сцена размещает объект. Вот ``tilted.assy`` из "
 "``examples/feature_simulate`` целиком:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:333
+#: ../../source/digital_thread/lifecycle/simulation.rst:411
+#, fuzzy
 msgid ""
 "and its declaration, which gives each parameter a default so that the "
-"scene on its own -- what ``pc render`` draws and ``pc ide view`` shows --"
-" holds something:"
+"scene on its own -- what ``pc design render`` draws and ``pc ide view`` "
+"shows -- holds something:"
 msgstr ""
 "и его объявление, которое задаёт каждому параметру значение по умолчанию,"
 " чтобы сцена сама по себе -- то, что рисует ``pc render`` и показывает "
 "``pc ide view`` -- что-то содержала:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:355
+#: ../../source/digital_thread/lifecycle/simulation.rst:433
 msgid ""
 "A scene that declares no ``subject`` parameter cannot hold the object, "
 "and a simulation that names one fails. Anything else the world needs -- a"
@@ -669,11 +756,11 @@ msgstr ""
 "приспособление, наклонная плоскость, контейнер, -- присоединяется к сцене"
 " звеном рядом с объектом, как и любая другая её часть."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:361
+#: ../../source/digital_thread/lifecycle/simulation.rst:439
 msgid "Gravity, and the fluid a scene is filled with"
 msgstr "Гравитация и жидкость, которой заполнена сцена"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:363
+#: ../../source/digital_thread/lifecycle/simulation.rst:441
 msgid ""
 "A scene may say what its world is like as well as where things are in it:"
 " the gravity in it, and the fluid it is filled with."
@@ -682,7 +769,7 @@ msgstr ""
 "том, каков её мир: о гравитации в ней и о жидкости, которой она "
 "заполнена."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:375
+#: ../../source/digital_thread/lifecycle/simulation.rst:453
 msgid ""
 "``gravity:`` is a vector, so a world whose Z axis is not up says so, and "
 "so does a ramp with no edge -- ``tilted`` above is a level floor under a "
@@ -707,7 +794,7 @@ msgstr ""
 "отвергается, -- в :ref:`scenes`; что делает со средой каждый движок -- в "
 ":ref:`sim-engines`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:385
+#: ../../source/digital_thread/lifecycle/simulation.rst:463
 msgid ""
 "A simulation cannot ask the default scene for water. The fluid a part is "
 "simulated in is a fact about the world, like the fixture it stands on, so"
@@ -724,7 +811,7 @@ msgstr ""
 "относительно ``//builtin/scene``, а не относительно пакета, который его "
 "написал."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:392
+#: ../../source/digital_thread/lifecycle/simulation.rst:470
 #, python-brace-format
 msgid ""
 "**Which gravity a run is under**, in order: the declaration's own "
@@ -736,11 +823,11 @@ msgstr ""
 "значение по умолчанию движка (9,81 м/с² у MuJoCo, 9,8 у SDFormat, оба "
 "вдоль -Z)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:400
+#: ../../source/digital_thread/lifecycle/simulation.rst:478
 msgid "What becomes a body"
 msgstr "Что становится телом"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:402
+#: ../../source/digital_thread/lifecycle/simulation.rst:480
 msgid ""
 "Which parts of a world move together is the decision everything in a "
 "simulation rests on, and PartCAD makes it from what the two kinds of "
@@ -752,75 +839,75 @@ msgstr ""
 "означают два вида компоновки: **сборка** -- это продукт, который кто-то "
 "собрал, а **сцена** лишь указывает, где что находится."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:411
+#: ../../source/digital_thread/lifecycle/simulation.rst:489
 msgid "How a link is placed"
 msgstr "Как размещается звено"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:412
+#: ../../source/digital_thread/lifecycle/simulation.rst:490
 msgid "Inside an assembly"
 msgstr "Внутри сборки"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:413
+#: ../../source/digital_thread/lifecycle/simulation.rst:491
 msgid "Inside a scene"
 msgstr "Внутри сцены"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:414
+#: ../../source/digital_thread/lifecycle/simulation.rst:492
 msgid "``location:``"
 msgstr "``location:``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:415
+#: ../../source/digital_thread/lifecycle/simulation.rst:493
 msgid "attached to what holds it"
 msgstr "прикреплено к тому, что его держит"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:416
-#: ../../source/digital_thread/lifecycle/simulation.rst:419
-#: ../../source/digital_thread/lifecycle/simulation.rst:422
+#: ../../source/digital_thread/lifecycle/simulation.rst:494
+#: ../../source/digital_thread/lifecycle/simulation.rst:497
+#: ../../source/digital_thread/lifecycle/simulation.rst:500
 msgid "a body of its own"
 msgstr "отдельное тело"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:417
+#: ../../source/digital_thread/lifecycle/simulation.rst:495
 msgid "``connect:`` that keeps no degree of freedom"
 msgstr "``connect:``, не оставляющий степеней свободы"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:418
+#: ../../source/digital_thread/lifecycle/simulation.rst:496
 msgid "attached to what it is connected to"
 msgstr "прикреплено к тому, с чем соединено"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:420
+#: ../../source/digital_thread/lifecycle/simulation.rst:498
 msgid "``connect:`` that keeps one (see :ref:`assy-joints`)"
 msgstr "``connect:``, оставляющий одну (см. :ref:`assy-joints`)"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:421
+#: ../../source/digital_thread/lifecycle/simulation.rst:499
 msgid "a joint to what it is connected to"
 msgstr "шарнир к тому, с чем соединено"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:423
+#: ../../source/digital_thread/lifecycle/simulation.rst:501
 msgid "an assembly"
 msgstr "сборка"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:424
+#: ../../source/digital_thread/lifecycle/simulation.rst:502
 msgid "attached or jointed by its link, as a part is; its own joints still move"
 msgstr ""
 "прикреплена или присоединена шарниром своим звеном, как деталь; её "
 "собственные шарниры по-прежнему движутся"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:425
+#: ../../source/digital_thread/lifecycle/simulation.rst:503
 msgid "one tree of bodies, its root free"
 msgstr "одно дерево тел, его корень свободен"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:426
+#: ../../source/digital_thread/lifecycle/simulation.rst:504
 msgid "a scene (``scene:``)"
 msgstr "сцена (``scene:``)"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:427
+#: ../../source/digital_thread/lifecycle/simulation.rst:505
 msgid "not allowed"
 msgstr "не допускается"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:428
+#: ../../source/digital_thread/lifecycle/simulation.rst:506
 msgid "every element a body of its own, recursively"
 msgstr "каждый элемент -- отдельное тело, рекурсивно"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:430
+#: ../../source/digital_thread/lifecycle/simulation.rst:508
 msgid ""
 "**Every element of a scene is a body of its own**, and so is every "
 "element of a scene placed inside it. A scene's ``connect:`` places one "
@@ -833,7 +920,7 @@ msgstr ""
 "сценой: каждый блок находится там, где находится, и ничто его там не "
 "держит."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:434
+#: ../../source/digital_thread/lifecycle/simulation.rst:512
 msgid ""
 "**Everything inside an assembly is attached.** Parts attached to each "
 "other are *one* rigid body -- there are no fixed joints -- whose mass, "
@@ -848,7 +935,7 @@ msgstr ""
 "свободы, -- это шарнир между двумя телами, поэтому сборка -- это одно "
 "тело или дерево тел на её шарнирах."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:439
+#: ../../source/digital_thread/lifecycle/simulation.rst:517
 msgid ""
 "**An assembly placed in a scene** is one tree of bodies, and its root "
 "body is free."
@@ -856,7 +943,7 @@ msgstr ""
 "**Сборка, помещённая в сцену**, -- это одно дерево тел, и её корневое "
 "тело свободно."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:441
+#: ../../source/digital_thread/lifecycle/simulation.rst:519
 msgid ""
 "**An element marked** ``fixed: true`` is welded to the world -- a table, "
 "a tank's walls, a robot bolted to the floor. Free is the default, so "
@@ -871,7 +958,7 @@ msgstr ""
 " звену, которое помещает её в сцену, а закрепление сцены закрепляет "
 "каждый её элемент."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:459
+#: ../../source/digital_thread/lifecycle/simulation.rst:537
 msgid ""
 "A scene that is itself the claim -- a stack that stands, a pile that does"
 " not slide -- declares ``qual: sim:`` the way a part does, and the world "
@@ -887,7 +974,7 @@ msgstr ""
 "test`` находят её по имени, как находят деталь. Ключи ASSY -- в :ref"
 ":`assy-scenes`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:465
+#: ../../source/digital_thread/lifecycle/simulation.rst:543
 msgid ""
 "The rule is PartCAD's one copy of it, in the module the engine plugins "
 "import for it (``kinematics.py``, beside ``mass_properties.py``): the "
@@ -914,11 +1001,11 @@ msgstr ""
 "деталь с геометрией отдельным свободным телом, что является правилом для "
 "сцены из деталей, а не для деталей сборки. См. :ref:`sim-limitations`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:479
+#: ../../source/digital_thread/lifecycle/simulation.rst:557
 msgid "Mechanisms"
 msgstr "Механизмы"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:481
+#: ../../source/digital_thread/lifecycle/simulation.rst:559
 msgid ""
 "An assembly whose connections keep a degree of freedom is a "
 "**mechanism**, and what it does can often be worked out on paper -- which"
@@ -934,13 +1021,13 @@ msgstr ""
 " замкнутой форме, и рядом с ним по одной сборке на каждый остальной вид "
 "шарнира, каждая -- по своей (таблица в его ``README.md``):"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:492
+#: ../../source/digital_thread/lifecycle/simulation.rst:570
 msgid "Three things make one, and each is a declaration PartCAD already reads:"
 msgstr ""
 "Механизм образуют три вещи, и каждая из них -- объявление, которое "
 "PartCAD уже читает:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:494
+#: ../../source/digital_thread/lifecycle/simulation.rst:572
 msgid ""
 "**A joint.** A connection whose interfaces keep a freedom once joined -- "
 "``motion: revolute`` on the frame's ``axle`` interface, here -- is a "
@@ -954,7 +1041,7 @@ msgstr ""
 "``joint:``, поскольку именно имя читает проверка: "
 "``after[\"joints\"][\"swing\"][\"pos\"]``."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:498
+#: ../../source/digital_thread/lifecycle/simulation.rst:576
 msgid ""
 "**Where it starts.** ``toParams`` places the joint where the run starts, "
 "and the parameter at zero is the joint's zero. The engine is told the "
@@ -967,7 +1054,7 @@ msgstr ""
 "том виде, в каком его указывает PartCAD: маятник начинает с ``90`` и "
 "проходит ``0`` в нижней точке."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:502
+#: ../../source/digital_thread/lifecycle/simulation.rst:580
 msgid ""
 "**What holds it.** An assembly placed in a scene is one tree of bodies "
 "whose root is free, so a pendulum in the scene PartCAD ships falls, frame"
@@ -981,7 +1068,7 @@ msgstr ""
 "размещает его с ``fixed: true`` -- в ``bolted`` из примера, -- и корень "
 "будет приварен к миру, а шарниры по-прежнему будут двигаться."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:517
+#: ../../source/digital_thread/lifecycle/simulation.rst:595
 msgid ""
 "How each kind of joint is written -- a hinge or a slide per freedom, a "
 "ball, an equality for a screw's thread or a ``mimic``; what of a joint's "
@@ -993,7 +1080,7 @@ msgstr ""
 "``physics:`` шарнира записывается и что сообщается -- описано в "
 "документации плагина. При написании заявления стоит знать две вещи:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:522
+#: ../../source/digital_thread/lifecycle/simulation.rst:600
 #, python-brace-format
 msgid ""
 "**Sample the run finely enough for the claim.** A validation that asks "
@@ -1022,7 +1109,7 @@ msgstr ""
 "у Gazebo примерно одно показание каждые 21 мс, и каждое опаздывает не "
 "более чем на одно сообщение."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:532
+#: ../../source/digital_thread/lifecycle/simulation.rst:610
 msgid ""
 "**The two bodies of a joint do not collide with each other.** A pin sits "
 "in its bore by design, and the engine is told so."
@@ -1030,11 +1117,11 @@ msgstr ""
 "**Два тела одного шарнира не сталкиваются друг с другом.** Палец сидит в "
 "своём отверстии по замыслу, и движку об этом сообщается."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:539
+#: ../../source/digital_thread/lifecycle/simulation.rst:617
 msgid "Materials and physical properties"
 msgstr "Материалы и физические свойства"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:541
+#: ../../source/digital_thread/lifecycle/simulation.rst:619
 msgid ""
 "Whether a stack stands, a float rises or a block slides is decided by "
 "what the parts are made of as much as by their shape. The model an engine"
@@ -1054,11 +1141,11 @@ msgstr ""
 "info`` и для экспорта в URDF, поэтому то, сколько по словам ``pc info`` "
 "весит деталь, -- это то, сколько она весит в симуляции."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:550
+#: ../../source/digital_thread/lifecycle/simulation.rst:628
 msgid "What a part is made of"
 msgstr "Из чего сделана деталь"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:552
+#: ../../source/digital_thread/lifecycle/simulation.rst:630
 msgid ""
 "A :ref:`material <materials>` is a set of facts about a substance, "
 "declared in a ``materials:`` section and shared like any other object. A "
@@ -1076,7 +1163,7 @@ msgstr ""
 "Перечисленные там стандартные каталоги покрывают обычные пластики, "
 "металлы и жидкости."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:559
+#: ../../source/digital_thread/lifecycle/simulation.rst:637
 msgid ""
 "A part names its material with the ``material`` parameter, on the part "
 "types that make one homogeneous body (see :ref:`parameters`), and the "
@@ -1092,11 +1179,11 @@ msgstr ""
 "построенные одним скриптом, могут быть сделаны из разного, как ``block`` "
 "и ``block_ptfe`` в ``feature_simulate``:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:578
+#: ../../source/digital_thread/lifecycle/simulation.rst:656
 msgid "Stating what the material cannot say"
 msgstr "Указание того, чего не может сказать материал"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:580
+#: ../../source/digital_thread/lifecycle/simulation.rst:658
 msgid ""
 "A part states a value under ``properties: physics:`` when its geometry "
 "and its material cannot say it. A sealed float is drawn as the solid it "
@@ -1109,7 +1196,7 @@ msgstr ""
 "массу; поплавок со свинцовым грузом в нижней части указывает ещё и то, "
 "где он балансирует:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:596
+#: ../../source/digital_thread/lifecycle/simulation.rst:674
 msgid ""
 "A stated value beats the material, because a measured part beats the "
 "substance it is made of, and whatever the part does not state is still "
@@ -1121,11 +1208,11 @@ msgstr ""
 "по-прежнему вычисляется: поплавок выше поворачивается так, как говорит "
 "его тело, при том весе, который он указывает."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:601
+#: ../../source/digital_thread/lifecycle/simulation.rst:679
 msgid "Where each value comes from"
 msgstr "Откуда берётся каждое значение"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:603
+#: ../../source/digital_thread/lifecycle/simulation.rst:681
 msgid ""
 "Each value is the first of these that applies -- what the part states; "
 "what its solid comes to at the density of its material; and, for an "
@@ -1143,7 +1230,7 @@ msgstr ""
 " поэтому они не могут противоречить друг другу. Полный порядок и все "
 "свойства, которые может указать деталь, -- в :ref:`properties`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:611
+#: ../../source/digital_thread/lifecycle/simulation.rst:689
 msgid ""
 "The volume a part displaces and that volume's centroid -- its centre of "
 "buoyancy -- are always measured from the solid, never stated: a float "
@@ -1159,7 +1246,7 @@ msgstr ""
 "разница между тем, где тело балансирует, и тем, где его выталкивает, и "
 "поворачивает ``buoy`` в правильное положение."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:617
+#: ../../source/digital_thread/lifecycle/simulation.rst:695
 msgid ""
 "Two cases are worth knowing about. A part that names no material with a "
 "density, and states no mass, has no known mass: ``pc info`` says so "
@@ -1176,11 +1263,11 @@ msgstr ""
 "материал. А деталь, в которой нет тела -- открытая сетка, -- не имеет "
 "объёма, который можно взвесить или вытолкнуть."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:625
+#: ../../source/digital_thread/lifecycle/simulation.rst:703
 msgid "What pc info shows"
 msgstr "Что показывает pc info"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:627
+#: ../../source/digital_thread/lifecycle/simulation.rst:705
 msgid ""
 "``pc info`` reports all of this as ``MassProperties``: each value with "
 "its unit and where it came from -- ``stated``, ``the material "
@@ -1197,7 +1284,7 @@ msgstr ""
 "сообщается как ``Material``, с его плотностью и его трением. См. ``pc "
 "info`` в :doc:`/cli`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:634
+#: ../../source/digital_thread/lifecycle/simulation.rst:712
 msgid ""
 "The values are cached, keyed on the part's geometry and on what they were"
 " derived from, so an edit to the CAD, to the material's density or to a "
@@ -1207,7 +1294,7 @@ msgstr ""
 "были получены, поэтому правка CAD, плотности материала или указанного "
 "значения подхватывается, а правка чего-либо ещё ничего не стоит."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:638
+#: ../../source/digital_thread/lifecycle/simulation.rst:716
 msgid ""
 "Every one of these quantities is SI except lengths, which are "
 "millimetres, and angles, which are degrees -- the units every engine "
@@ -1221,15 +1308,15 @@ msgstr ""
 "в :ref:`materials`). Это обычные числа: единица, записанная внутри "
 "значения, ``\"9.81 m/s^2\"``, не принимается."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:648
+#: ../../source/digital_thread/lifecycle/simulation.rst:726
 msgid "Running a simulation"
 msgstr "Запуск симуляции"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:651
+#: ../../source/digital_thread/lifecycle/simulation.rst:729
 msgid "``pc qual test --simulation``"
 msgstr "``pc qual test --simulation``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:662
+#: ../../source/digital_thread/lifecycle/simulation.rst:740
 msgid ""
 "It exits non-zero when a validation does not hold or a run cannot be "
 "made. A declaration with no ``validation:`` is run and reported as having"
@@ -1250,11 +1337,11 @@ msgstr ""
 ":`sim-snapshots`). Все параметры см. в ``pc qual test --simulation`` в "
 ":doc:`/cli`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:670
+#: ../../source/digital_thread/lifecycle/simulation.rst:748
 msgid "Three of those options are about what is asked and what is kept:"
 msgstr "Три из этих параметров касаются того, что запрашивается и что сохраняется:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:681
+#: ../../source/digital_thread/lifecycle/simulation.rst:759
 msgid ""
 "``--plugin`` runs a simulation with another plugin than the one it names;"
 " everything else the declaration says -- the scene, the offset, the "
@@ -1279,11 +1366,35 @@ msgstr ""
 "симуляцию через ``-f``; и записывают они их на той машине, где "
 "выполняется команда, какая бы машина ни выполняла симуляцию."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:694
+#: ../../source/digital_thread/lifecycle/simulation.rst:769
+msgid ""
+"``pc qual sim export`` writes the same states without judging the run -- "
+"``-t yaml`` or ``-t json``, ``--at before`` or ``--at after`` -- and what"
+" the plugin keeps of the run besides, such as the model exactly as the "
+"engine was handed it, byte for byte (see :ref:`pc qual sim export <qual-"
+"sim-export>`)::"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:776
+msgid ""
+"``pc qual sim render`` draws the run from what it left, never simulating "
+"it again: ``-t png`` is **the whole run on one sheet** -- the "
+"simulation's ``desc`` across the top, the picture before on the left and "
+"the one after on the right with an arrow between them, and under them "
+"whether the validation held, the criteria, the time simulated, the plugin"
+" and the scene -- and with ``--at before``, ``--at after`` or ``--at "
+"<seconds>`` one frame of it; a video type is the recording, trimmed to "
+"``--from`` and ``--to`` and encoded again. The recording is from the "
+"viewpoint above, at the size it was recorded at, so another viewpoint is "
+"refused, saying which one it is from (see :ref:`pc qual sim render <qual-"
+"sim-render>`)::"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:794
 msgid "``pc qual test``'s ``sim`` check"
 msgstr "Проверка ``sim`` команды ``pc qual test``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:696
+#: ../../source/digital_thread/lifecycle/simulation.rst:796
 msgid ""
 "``pc qual test`` holds an object to the same claims every time it runs, "
 "as its ``sim`` check -- ``pc qual test --simulation`` runs that check "
@@ -1298,7 +1409,7 @@ msgstr ""
 "симуляцию тем же кодом, что и ``pc qual test --simulation``, и пользуется"
 " его кэшем."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:702
+#: ../../source/digital_thread/lifecycle/simulation.rst:802
 msgid ""
 "It applies to a part, an assembly or a scene that declares ``qual: sim:``"
 " and to nothing else, so a package of bolts pays nothing for it. The "
@@ -1308,35 +1419,35 @@ msgstr ""
 " ни к чему больше, так что пакет болтов за неё ничего не платит. "
 "Вердикты:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:709
+#: ../../source/digital_thread/lifecycle/simulation.rst:809
 msgid "What happened"
 msgstr "Что произошло"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:710
+#: ../../source/digital_thread/lifecycle/simulation.rst:810
 msgid "Verdict"
 msgstr "Вердикт"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:711
+#: ../../source/digital_thread/lifecycle/simulation.rst:811
 msgid "Every simulation the object declares ran, and every ``validation:`` held"
 msgstr ""
 "Каждая симуляция, объявленная объектом, была выполнена, и каждая "
 "``validation:`` оказалась верной"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:712
+#: ../../source/digital_thread/lifecycle/simulation.rst:812
 msgid "pass"
 msgstr "пройдено"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:713
+#: ../../source/digital_thread/lifecycle/simulation.rst:813
 msgid "A ``validation:`` did not hold, or could not be evaluated"
 msgstr "``validation:`` оказалась неверной или не смогла быть вычислена"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:714
-#: ../../source/digital_thread/lifecycle/simulation.rst:718
-#: ../../source/digital_thread/lifecycle/simulation.rst:720
+#: ../../source/digital_thread/lifecycle/simulation.rst:814
+#: ../../source/digital_thread/lifecycle/simulation.rst:818
+#: ../../source/digital_thread/lifecycle/simulation.rst:820
 msgid "fail"
 msgstr "не пройдено"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:715
+#: ../../source/digital_thread/lifecycle/simulation.rst:815
 msgid ""
 "A run could not be made: no ``simulation:`` named, a plugin or a scene "
 "that cannot be found, a simulator that will not install on this platform,"
@@ -1346,11 +1457,11 @@ msgstr ""
 "или сцена, симулятор не устанавливается на этой платформе, песочница не "
 "собирается, аварийное завершение"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:719
+#: ../../source/digital_thread/lifecycle/simulation.rst:819
 msgid "A run did not finish within its budget (see :ref:`sim-timeouts`)"
 msgstr "Запуск не завершился в отведённое ему время (см. :ref:`sim-timeouts`)"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:721
+#: ../../source/digital_thread/lifecycle/simulation.rst:821
 msgid ""
 "The plugin names a ``container:`` or a ``dockerImage``, and this machine "
 "has no container runtime"
@@ -1358,21 +1469,21 @@ msgstr ""
 "Плагин называет ``container:`` или ``dockerImage``, а на этой машине нет "
 "среды выполнения контейнеров"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:723
+#: ../../source/digital_thread/lifecycle/simulation.rst:823
 msgid "skip, with a ``WARNING`` carrying the whole report"
 msgstr "пропуск, с ``WARNING``, несущим весь отчёт"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:724
+#: ../../source/digital_thread/lifecycle/simulation.rst:824
 msgid "The declaration states no ``validation:``"
 msgstr "Объявление не указывает ``validation:``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:725
+#: ../../source/digital_thread/lifecycle/simulation.rst:825
 msgid "skip when a package or a tree is tested; fail when the object is named"
 msgstr ""
 "пропуск при тестировании пакета или дерева; не пройдено, когда объект "
 "назван явно"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:727
+#: ../../source/digital_thread/lifecycle/simulation.rst:827
 msgid ""
 "A failure names the object, the simulation and the reason. Not running is"
 " a failure rather than a skip, for the reason the engineering analyses "
@@ -1405,7 +1516,7 @@ msgstr ""
 "сколько по словам пакета занимает запуск, -- и его пропуск означал бы "
 "прохождение заявления, которое никто никогда не сможет проверить."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:741
+#: ../../source/digital_thread/lifecycle/simulation.rst:841
 msgid ""
 "A declaration with no ``validation:`` has nothing to be judged by, so "
 "``pc qual test`` does not run it, and what that costs depends on what was"
@@ -1424,7 +1535,7 @@ msgstr ""
 "проваливается: кто-то спросил, делает ли этот объект то, что о себе "
 "говорит, а он ничего не говорит."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:748
+#: ../../source/digital_thread/lifecycle/simulation.rst:848
 msgid ""
 "``--fast-only`` passes over an object that declares a ``timeout:``, as it"
 " does for every check. An object's simulations are checked where the "
@@ -1436,11 +1547,11 @@ msgstr ""
 "тестируется сам по себе, а не повторно для каждой сборки, чья проверка "
 "технологичности обходит детали, из которых она сделана."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:756
+#: ../../source/digital_thread/lifecycle/simulation.rst:856
 msgid "When a run hangs or crashes"
 msgstr "Когда запуск зависает или падает"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:758
+#: ../../source/digital_thread/lifecycle/simulation.rst:858
 msgid ""
 "Every run has a **budget**: how long it may take, in wall-clock seconds, "
 "from the moment the plugin's interpreter starts. Building the sandbox and"
@@ -1454,7 +1565,7 @@ msgstr ""
 "как не учитывается и экспорт сцены. Бюджет -- это первое из "
 "перечисленного, что что-нибудь говорит:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:763
+#: ../../source/digital_thread/lifecycle/simulation.rst:863
 msgid ""
 "``simulation.timeout`` in ``~/.partcad/config.yaml``, or "
 "``PC_SIMULATION_TIMEOUT``: this machine's, over everything else -- the "
@@ -1466,7 +1577,7 @@ msgstr ""
 "-- единственная настройка для того, кто не может править пакет, на "
 "медленной машине или в задании CI, которое предпочитает упасть быстро;"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:767
+#: ../../source/digital_thread/lifecycle/simulation.rst:867
 msgid ""
 "``timeout`` in the declaration's ``params:``, for one simulation that is "
 "known to be slow (or quick);"
@@ -1474,11 +1585,11 @@ msgstr ""
 "``timeout`` в ``params:`` объявления -- для одной симуляции, о которой "
 "известно, что она медленная (или быстрая);"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:769
+#: ../../source/digital_thread/lifecycle/simulation.rst:869
 msgid "``timeout`` in the plugin's own declaration;"
 msgstr "``timeout`` в собственном объявлении плагина;"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:770
+#: ../../source/digital_thread/lifecycle/simulation.rst:870
 msgid ""
 "otherwise the larger of five minutes and ten seconds for every second of "
 "simulated ``duration``."
@@ -1486,7 +1597,7 @@ msgstr ""
 "иначе -- большее из пяти минут и десяти секунд на каждую секунду "
 "симулируемой ``duration``."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:773
+#: ../../source/digital_thread/lifecycle/simulation.rst:873
 msgid ""
 "A value that is not a positive number of seconds is passed over, so the "
 "budget can be moved and never switched off."
@@ -1494,7 +1605,7 @@ msgstr ""
 "Значение, которое не является положительным числом секунд, пропускается, "
 "поэтому бюджет можно сдвинуть, но нельзя отключить."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:790
+#: ../../source/digital_thread/lifecycle/simulation.rst:890
 msgid ""
 "When the budget is spent the run is **stopped, with everything it "
 "started** -- the engine's server and whatever is watching it -- and "
@@ -1505,7 +1616,7 @@ msgstr ""
 "запустил** -- сервером движка и всем, что за ним следит, -- и падает, "
 "сообщая, какой плагин, какой бюджет, что его задало и как его поднять:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:802
+#: ../../source/digital_thread/lifecycle/simulation.rst:902
 msgid ""
 "It is stopped from inside the sandbox, by the wrapper that runs the "
 "plugin, because that is where the engine is: in the ``docker`` sandbox "
@@ -1522,7 +1633,7 @@ msgstr ""
 "убивает всё дерево процессов, когда проходит и она, в том числе в "
 "Windows."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:808
+#: ../../source/digital_thread/lifecycle/simulation.rst:908
 msgid ""
 "A plugin that dies instead -- a non-zero exit, a signal, output that is "
 "not an answer -- fails with how it ended and the last lines it wrote to "
@@ -1535,7 +1646,7 @@ msgstr ""
 "ошибок, где и заканчивается трассировка и где падение говорит, что его "
 "убило:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:818
+#: ../../source/digital_thread/lifecycle/simulation.rst:918
 msgid ""
 "Whatever a plugin leaves running when it returns is stopped too, since a "
 "process that outlives the run holds its output open and the run would "
@@ -1545,7 +1656,7 @@ msgstr ""
 "поскольку процесс, переживший запуск, держит открытым его вывод, и запуск"
 " длился бы столько же, сколько он."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:822
+#: ../../source/digital_thread/lifecycle/simulation.rst:922
 msgid ""
 "Neither a timeout nor a crash is cached, and ``pc qual test`` remembers "
 "no verdict reached on one, so the next run tries again. The engine "
@@ -1564,11 +1675,11 @@ msgstr ""
 "его сервер умирает, и цитирует то, что сказал сервер. В README каждого "
 "сказано, что он проверяет."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:832
+#: ../../source/digital_thread/lifecycle/simulation.rst:932
 msgid "Pictures of a run"
 msgstr "Снимки запуска"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:834
+#: ../../source/digital_thread/lifecycle/simulation.rst:934
 msgid ""
 "Every run is also asked for two pictures of the scene: one before "
 "anything moved and one when the run is over. They are what the IDE's "
@@ -1587,14 +1698,15 @@ msgstr ""
 "не читая чисел: проверка, прошедшая по неверной причине, блок, упавший "
 "*сквозь* другой, а не с него, хорошо видны на них."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:842
+#: ../../source/digital_thread/lifecycle/simulation.rst:942
+#, fuzzy
 msgid ""
 "They are taken from where the scene is looked at when it is rendered: the"
 " ``viewport_origin`` and ``viewport_up`` of its ``render: png:`` "
-"configuration, read exactly as ``pc render -t png`` reads them -- the "
-"scene's own, or failing that its package's -- and the corner a part is "
-"drawn from when neither says anything. So a package that has said how its"
-" world is best looked at has said it once, for both:"
+"configuration, read exactly as ``pc design render -t png`` reads them -- "
+"the scene's own, or failing that its package's -- and the corner a part "
+"is drawn from when neither says anything. So a package that has said how "
+"its world is best looked at has said it once, for both:"
 msgstr ""
 "Они снимаются с той точки, с которой сцена рассматривается при отрисовке:"
 " это ``viewport_origin`` и ``viewport_up`` её конфигурации ``render: "
@@ -1604,7 +1716,32 @@ msgstr ""
 "деталь. Так что пакет, который сказал, как лучше всего смотреть на его "
 "мир, сказал это один раз — для обоих случаев:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:863
+#: ../../source/digital_thread/lifecycle/simulation.rst:963
+msgid ""
+"Unless the simulation's own ``render:`` says otherwise: its ``qual: "
+"sim:`` entry's ``render:``, then the object's and then its package's "
+"``simulation: render:`` -- the ``viewport_origin`` and ``viewport_up`` of"
+" its ``png`` or, where that says none, of its ``webm`` -- comes before "
+"the scene's, for the pictures, for the recording, and for the picture or "
+"video of a run drawn from its poses when no viewpoint is asked for:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:982
+msgid ""
+"A simulation that names no ``scene:`` runs in the built-in "
+"``//builtin/scene:subject``, which says no viewpoint and is nobody's to "
+"edit, so its runs are recorded from that corner unless its own "
+"``render:`` says one; to record them from somewhere else, say it there, "
+"or name a scene of the package's own for it, like ``workcell`` above, and"
+" run it again. The viewpoint is part of what a run is cached under, so a "
+"run recorded from one viewpoint is not picked for another: ``pc qual sim "
+"render`` refuses one no run was recorded from, and says this. Asked for "
+"no viewpoint, it draws the run recorded from where the simulation says "
+"now -- runs it, and says so, where none was recorded from there -- never "
+"a picture of a run recorded before from somewhere else."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:993
 msgid ""
 "The plugin is handed this in the request as ``snapshot`` -- the "
 "viewpoint, the picture's ``width`` and ``height`` (the PNG's), and the "
@@ -1617,7 +1754,7 @@ msgstr ""
 "разрешено писать, — и сообщает в своём результате, какие из них он "
 "нарисовал:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:877
+#: ../../source/digital_thread/lifecycle/simulation.rst:1007
 msgid ""
 "Pictures are optional. A plugin that cannot draw on the machine it runs "
 "on, or that predates them, reports none and the run is exactly as good: "
@@ -1635,11 +1772,11 @@ msgstr ""
 "собственной геометрии своего движка в его собственных позах на CPU, так "
 "что снимку не нужен GPU в песочнице."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:887
+#: ../../source/digital_thread/lifecycle/simulation.rst:1017
 msgid "A video of a run"
 msgstr "Видео запуска"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:889
+#: ../../source/digital_thread/lifecycle/simulation.rst:1019
 msgid ""
 "Every run is asked for a video of the whole of it as well: from the same "
 "viewpoint as the pictures, 25 frames for every second of *simulated* "
@@ -1662,7 +1799,7 @@ msgstr ""
 "запущено. Запуск, чей плагин ничего не записал, показывается как два "
 "снимка рядом."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:898
+#: ../../source/digital_thread/lifecycle/simulation.rst:1028
 msgid ""
 "Its size is this machine's to say rather than the package's, since it is "
 "about the screen it is watched on and the time a run may spend drawing "
@@ -1676,7 +1813,7 @@ msgstr ""
 "либо ``PC_SIMULATION_VIDEO_RESOLUTION``. HD -- 1280 на 720 -- если не "
 "указано иное:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:910
+#: ../../source/digital_thread/lifecycle/simulation.rst:1040
 msgid ""
 "``none`` records no video at all, which is the setting for a machine that"
 " only runs ``pc qual test`` and has no use for one: drawing the frames is"
@@ -1687,13 +1824,15 @@ msgstr ""
 "отрисовка кадров -- это большая часть стоимости короткого запуска "
 "небольшой сцены."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:914
+#: ../../source/digital_thread/lifecycle/simulation.rst:1044
+#, fuzzy
 msgid ""
 "The plugin is handed this in the request as ``video`` -- the format "
-"(WebM, with VP9 in it: the one pairing every browser plays, including the"
-" webview the IDE draws in, which plays no H.264), the name of the file, "
-"the frame rate, the size and the viewpoint -- and says whether it "
-"recorded it in its result:"
+"(WebM, with VP9 in it, which every browser plays; the webview the IDE "
+"draws in plays no H.264, and in some builds no VP9, which is why the "
+"Simulation tab asks for the run's video drawn again in VP8 rather than "
+"playing this one), the name of the file, the frame rate, the size and the"
+" viewpoint -- and says whether it recorded it in its result:"
 msgstr ""
 "Плагину это передаётся в запросе как ``video`` -- формат (WebM с VP9 "
 "внутри: единственная пара, которую воспроизводит каждый браузер, включая "
@@ -1701,7 +1840,7 @@ msgstr ""
 "файла, частота кадров, размер и точка зрения -- и он сообщает в своём "
 "результате, записал ли он его:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:923
+#: ../../source/digital_thread/lifecycle/simulation.rst:1055
 msgid ""
 "Like the pictures it is optional, and part of the question the run is "
 "cached under: a video wanted at another size is another run. ``pc qual "
@@ -1723,11 +1862,11 @@ msgstr ""
 "пределах оставшегося бюджета запуска, и отказываются от него с "
 "предупреждением, а не дают ему стоить запуску ответа."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:935
+#: ../../source/digital_thread/lifecycle/simulation.rst:1067
 msgid "Caching runs"
 msgstr "Кэширование запусков"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:937
+#: ../../source/digital_thread/lifecycle/simulation.rst:1069
 msgid ""
 "A run is cached the way an engineering analysis is (see \"Analyses, "
 "routes and simulations\" under :ref:`caching`): what the plugin reported "
@@ -1742,7 +1881,7 @@ msgstr ""
 " успешный запуск -- никогда тот, у которого истекло время или который "
 "упал."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:943
+#: ../../source/digital_thread/lifecycle/simulation.rst:1075
 msgid ""
 "For a simulation the question is the scene -- which covers the object, a "
 "parameter of it, and so its geometry and everything it is built from -- "
@@ -1767,7 +1906,7 @@ msgstr ""
 " которую смотрят с другого места, — это другой вопрос, и запуск "
 "повторяется."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:953
+#: ../../source/digital_thread/lifecycle/simulation.rst:1085
 msgid ""
 "A ``validation:`` is not part of the question: editing one re-judges the "
 "cached run rather than repeating it, in ``pc qual test --simulation`` and"
@@ -1786,11 +1925,11 @@ msgstr ""
 "результата, неразрешимое объявление и объявление без ``validation:`` "
 "вычисляются заново каждый раз."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:965
+#: ../../source/digital_thread/lifecycle/simulation.rst:1097
 msgid "Engine plugins"
 msgstr "Плагины движков"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:967
+#: ../../source/digital_thread/lifecycle/simulation.rst:1099
 msgid ""
 "An engine is a package, imported like any other dependency. Each of the "
 "two PartCAD maintains declares four things about its engine's own format,"
@@ -1806,36 +1945,36 @@ msgstr ""
 "приложение, которое его открывает (``open:``). Импорт пакета -- это то, "
 "что заставляет работать все четыре сразу."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:977
-#: ../../source/digital_thread/lifecycle/simulation.rst:1062
+#: ../../source/digital_thread/lifecycle/simulation.rst:1109
+#: ../../source/digital_thread/lifecycle/simulation.rst:1226
 msgid "Engine"
 msgstr "Engine"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:978
-#: ../../source/digital_thread/lifecycle/simulation.rst:1737
+#: ../../source/digital_thread/lifecycle/simulation.rst:1110
+#: ../../source/digital_thread/lifecycle/simulation.rst:1901
 msgid "Package"
 msgstr "Пакет"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:980
+#: ../../source/digital_thread/lifecycle/simulation.rst:1112
 msgid "Where the engine comes from"
 msgstr "Откуда берётся движок"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:981
-#: ../../source/digital_thread/lifecycle/simulation.rst:1064
-#: ../../source/digital_thread/lifecycle/simulation.rst:1131
+#: ../../source/digital_thread/lifecycle/simulation.rst:1113
+#: ../../source/digital_thread/lifecycle/simulation.rst:1228
+#: ../../source/digital_thread/lifecycle/simulation.rst:1295
 msgid "MuJoCo"
 msgstr "MuJoCo"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:982
-#: ../../source/digital_thread/lifecycle/simulation.rst:1745
+#: ../../source/digital_thread/lifecycle/simulation.rst:1114
+#: ../../source/digital_thread/lifecycle/simulation.rst:1909
 msgid "`partcad-sim-mujoco`_"
 msgstr "`partcad-sim-mujoco`_"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:983
+#: ../../source/digital_thread/lifecycle/simulation.rst:1115
 msgid "``sim-mujoco:mujoco``"
 msgstr "``sim-mujoco:mujoco``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:984
+#: ../../source/digital_thread/lifecycle/simulation.rst:1116
 msgid ""
 "the ``mujoco`` wheel, which PartCAD installs into the plugin's sandbox --"
 " nothing to install by hand"
@@ -1843,21 +1982,21 @@ msgstr ""
 "wheel ``mujoco``, который PartCAD устанавливает в песочницу плагина -- "
 "вручную устанавливать нечего"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:986
-#: ../../source/digital_thread/lifecycle/simulation.rst:1132
+#: ../../source/digital_thread/lifecycle/simulation.rst:1118
+#: ../../source/digital_thread/lifecycle/simulation.rst:1296
 msgid "Gazebo"
 msgstr "Gazebo"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:987
-#: ../../source/digital_thread/lifecycle/simulation.rst:1741
+#: ../../source/digital_thread/lifecycle/simulation.rst:1119
+#: ../../source/digital_thread/lifecycle/simulation.rst:1905
 msgid "`partcad-sim-gazebo`_"
 msgstr "`partcad-sim-gazebo`_"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:988
+#: ../../source/digital_thread/lifecycle/simulation.rst:1120
 msgid "``sim-gazebo:gazebo``"
 msgstr "``sim-gazebo:gazebo``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:989
+#: ../../source/digital_thread/lifecycle/simulation.rst:1121
 msgid ""
 "a ``gz`` on ``PATH`` or in a ROS installation, or else the container "
 "image the plugin names, which needs a container runtime"
@@ -1865,7 +2004,7 @@ msgstr ""
 "``gz`` в ``PATH`` или в установке ROS, либо же тот образ контейнера, "
 "который называет плагин и для которого нужна среда выполнения контейнеров"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:992
+#: ../../source/digital_thread/lifecycle/simulation.rst:1124
 msgid ""
 "The names assume the package is imported as ``sim-mujoco`` or ``sim-"
 "gazebo``, as every example here does. Each plugin's repository documents "
@@ -1876,11 +2015,11 @@ msgstr ""
 "плагина документирует его движок полностью; дальше следует то, от чего "
 "зависит заявление."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:997
+#: ../../source/digital_thread/lifecycle/simulation.rst:1129
 msgid "What a run is"
 msgstr "Что такое запуск"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:999
+#: ../../source/digital_thread/lifecycle/simulation.rst:1131
 msgid ""
 "Before the plugin starts, PartCAD builds the scene with the object in it "
 "and writes it out in the engine's format, with every part's mass, inertia"
@@ -1896,7 +2035,7 @@ msgstr ""
 "симулируемого времени и сообщает состояние мира до и после (см. :ref"
 ":`sim-validation`)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1006
+#: ../../source/digital_thread/lifecycle/simulation.rst:1138
 msgid ""
 "**What is free in a run is free to move.** The plugin asks the export for"
 " that, through the ``formatOptions`` of its declaration -- ``static: "
@@ -1921,7 +2060,7 @@ msgstr ""
 "limitations`). Каждый экспортёр также записывает плоскость земли под "
 "миром и источник света над ним."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1016
+#: ../../source/digital_thread/lifecycle/simulation.rst:1148
 msgid ""
 "The parameters both plugins take, as fields of the plugin's declaration "
 "or for one run in a declaration's ``params:``:"
@@ -1929,52 +2068,52 @@ msgstr ""
 "Параметры, которые принимают оба плагина, в виде полей объявления плагина"
 " или для одного запуска в ``params:`` объявления:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1023
+#: ../../source/digital_thread/lifecycle/simulation.rst:1155
 msgid "Parameter"
 msgstr "Параметр"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1024
+#: ../../source/digital_thread/lifecycle/simulation.rst:1156
 msgid "Default"
 msgstr "По умолчанию"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1025
+#: ../../source/digital_thread/lifecycle/simulation.rst:1157
 msgid "Meaning"
 msgstr "Значение"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1026
+#: ../../source/digital_thread/lifecycle/simulation.rst:1158
 msgid "``duration``"
 msgstr "``duration``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1027
+#: ../../source/digital_thread/lifecycle/simulation.rst:1159
 msgid "``10.0``"
 msgstr "``10.0``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1028
+#: ../../source/digital_thread/lifecycle/simulation.rst:1160
 msgid "Seconds of simulated time to run for."
 msgstr "Сколько секунд симулируемого времени выполнять."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1029
+#: ../../source/digital_thread/lifecycle/simulation.rst:1161
 msgid "``timestep``"
 msgstr "``timestep``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1030
+#: ../../source/digital_thread/lifecycle/simulation.rst:1162
 msgid "the engine's"
 msgstr "движка"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1031
+#: ../../source/digital_thread/lifecycle/simulation.rst:1163
 msgid "The integration step, in seconds."
 msgstr "Шаг интегрирования, в секундах."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1032
-#: ../../source/digital_thread/lifecycle/simulation.rst:1300
+#: ../../source/digital_thread/lifecycle/simulation.rst:1164
+#: ../../source/digital_thread/lifecycle/simulation.rst:1464
 msgid "``gravity``"
 msgstr "``gravity``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1033
+#: ../../source/digital_thread/lifecycle/simulation.rst:1165
 msgid "the scene's"
 msgstr "сцены"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1034
+#: ../../source/digital_thread/lifecycle/simulation.rst:1166
 msgid ""
 "In m/s², in the scene's frame; overrides the scene's ``gravity:`` for "
 "this run."
@@ -1982,15 +2121,15 @@ msgstr ""
 "В м/с², в системе координат сцены; переопределяет ``gravity:`` сцены для "
 "этого запуска."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1036
+#: ../../source/digital_thread/lifecycle/simulation.rst:1168
 msgid "``samples``"
 msgstr "``samples``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1037
+#: ../../source/digital_thread/lifecycle/simulation.rst:1169
 msgid "``0``"
 msgstr "``0``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1038
+#: ../../source/digital_thread/lifecycle/simulation.rst:1170
 msgid ""
 "Report the state at this many evenly spaced instants as well, as "
 "``samples``."
@@ -1998,15 +2137,15 @@ msgstr ""
 "Сообщать также состояние в указанном числе равномерно распределённых "
 "моментов, как ``samples``."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1040
+#: ../../source/digital_thread/lifecycle/simulation.rst:1172
 msgid "``timeout``"
 msgstr "``timeout``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1041
+#: ../../source/digital_thread/lifecycle/simulation.rst:1173
 msgid "see :ref:`sim-timeouts`"
 msgstr "см. :ref:`sim-timeouts`"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1042
+#: ../../source/digital_thread/lifecycle/simulation.rst:1174
 msgid ""
 "The run's budget, in wall-clock seconds. PartCAD stops the run when it is"
 " spent; both plugins stop a little before, to say how far they got."
@@ -2015,11 +2154,11 @@ msgstr ""
 "запуск, когда он исчерпан; оба плагина останавливаются чуть раньше, чтобы"
 " сообщить, как далеко они продвинулись."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1046
+#: ../../source/digital_thread/lifecycle/simulation.rst:1178
 msgid "Friction and contact"
 msgstr "Трение и контакт"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1048
+#: ../../source/digital_thread/lifecycle/simulation.rst:1180
 msgid ""
 "Each part's friction coefficient is written into every format in its own "
 "spelling -- MJCF's first ``friction`` component, SDFormat's "
@@ -2035,7 +2174,60 @@ msgstr ""
 "указывает трения и не называет материала с ``mu``, получает значение по "
 "умолчанию движка, то есть число, которое никто не выбирал."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1055
+#: ../../source/digital_thread/lifecycle/simulation.rst:1187
+msgid ""
+"Friction is a fact about a surface, and a surface is a material with a "
+"**finish**: timber planed slides at 0.17 where the same timber sawn grips"
+" at 0.23, and more easily along its grain than across it (EN 1995-2). So "
+"a material lists, for each finish it can be given, a coefficient along "
+"the surface's lay and one across it (see :ref:`cmf-friction`), and the "
+"finish says where its lay runs on each face, as its ``direction``. A "
+"part's one friction is, in order: what the part states; the lower of the "
+"two figures its material lists for the finish the part as a whole is "
+"given; its material's ``mu``."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:1196
+msgid ""
+"A part whose faces are finished one by one -- a board, planed along its "
+"length and crosscut at its ends -- gets each face's own figures where the"
+" engine can take them. Which engines can is the plugin's to say. Before a"
+" run that the cache can't answer, PartCAD asks the plugin what it can do "
+"(its ``caps``, as a provider is asked for its own), and reads what it "
+"lists under ``friction``:"
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:1202
+msgid ""
+"**face**: the part comes with a friction per face, which the exporter "
+"writes as one collision element per friction."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:1204
+msgid ""
+"**direction**: each face comes with both figures and the angle of its "
+"lay, which the exporter writes as a first and a second coefficient and "
+"the direction the first applies along."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:1208
+msgid ""
+"Gazebo's plugin lists both: DART gives every ``<collision>`` its own "
+"``<mu>``, ``<mu2>`` and ``<fdir1>``. A plugin that lists ``face`` alone "
+"gets each face's lower figure both ways. One that lists neither, or does "
+"not answer (every plugin written before the question), gets one friction "
+"per part, as plugins always did."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:1214
+msgid ""
+"Each run says what was lost in a warning. The warning names the parts "
+"given less than their faces' figures, and is kept with the run's answer "
+"beside the plugin's own warnings. A part that states its friction keeps "
+"it on every face either way."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/simulation.rst:1219
 msgid ""
 "A contact has two sides, and how their coefficients combine is the "
 "engine's model rather than the part's. The two engines do not agree:"
@@ -2043,11 +2235,11 @@ msgstr ""
 "У контакта две стороны, и то, как складываются их коэффициенты, -- это "
 "модель движка, а не свойство детали. Два движка не согласны между собой:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1063
+#: ../../source/digital_thread/lifecycle/simulation.rst:1227
 msgid "The coefficient of a contact between A and B"
 msgstr "Коэффициент контакта между A и B"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1065
+#: ../../source/digital_thread/lifecycle/simulation.rst:1229
 msgid ""
 "the **larger** of the two (no exporter here sets the ``priority`` that "
 "would change that)"
@@ -2055,15 +2247,15 @@ msgstr ""
 "**большее** из двух (ни один экспортёр здесь не задаёт ``priority``, "
 "который это изменил бы)"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1067
+#: ../../source/digital_thread/lifecycle/simulation.rst:1231
 msgid "Gazebo (DART)"
 msgstr "Gazebo (DART)"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1068
+#: ../../source/digital_thread/lifecycle/simulation.rst:1232
 msgid "the **smaller** of the two"
 msgstr "**меньшее** из двух"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1070
+#: ../../source/digital_thread/lifecycle/simulation.rst:1234
 msgid ""
 "So two blocks of one material meet at that material's ``mu`` in both. A "
 "block on the floor does not: the ground plane each exporter writes states"
@@ -2080,7 +2272,7 @@ msgstr ""
 "запущенном в MuJoCo, соскальзывает верхний блок из PTFE с нижнего, а не "
 "штабель по полу."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1077
+#: ../../source/digital_thread/lifecycle/simulation.rst:1241
 msgid ""
 "MuJoCo's contacts are soft: a body under a steady sideways load slips at "
 "a small steady rate even well inside its friction cone, and with MuJoCo's"
@@ -2104,76 +2296,76 @@ msgstr ""
 "десяти секунд, при неизменном всём, кроме коэффициента, который задан "
 "обоим:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1091
+#: ../../source/digital_thread/lifecycle/simulation.rst:1255
 msgid "Sliding friction"
 msgstr "Трение скольжения"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1092
+#: ../../source/digital_thread/lifecycle/simulation.rst:1256
 msgid "What happens to the top block"
 msgstr "Что происходит с верхним блоком"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1093
+#: ../../source/digital_thread/lifecycle/simulation.rst:1257
 msgid "0.04 (PTFE)"
 msgstr "0.04 (PTFE)"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1094
+#: ../../source/digital_thread/lifecycle/simulation.rst:1258
 msgid "slides 69 mm and falls 20 mm, its own height, to the floor"
 msgstr "сползает на 69 мм и падает на 20 мм, на свою высоту, на пол"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1095
+#: ../../source/digital_thread/lifecycle/simulation.rst:1259
 msgid "0.1"
 msgstr "0.1"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1096
+#: ../../source/digital_thread/lifecycle/simulation.rst:1260
 msgid "slides 63 mm and falls"
 msgstr "сползает на 63 мм и падает"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1097
+#: ../../source/digital_thread/lifecycle/simulation.rst:1261
 msgid "0.2"
 msgstr "0.2"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1098
+#: ../../source/digital_thread/lifecycle/simulation.rst:1262
 msgid "slides 56 mm and falls"
 msgstr "сползает на 56 мм и падает"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1099
+#: ../../source/digital_thread/lifecycle/simulation.rst:1263
 msgid "0.25"
 msgstr "0.25"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1100
+#: ../../source/digital_thread/lifecycle/simulation.rst:1264
 msgid "slides 32 mm and falls"
 msgstr "сползает на 32 мм и падает"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1101
+#: ../../source/digital_thread/lifecycle/simulation.rst:1265
 msgid "0.28"
 msgstr "0.28"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1102
+#: ../../source/digital_thread/lifecycle/simulation.rst:1266
 msgid "slides 34 mm and falls"
 msgstr "сползает на 34 мм и падает"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1103
+#: ../../source/digital_thread/lifecycle/simulation.rst:1267
 msgid "0.3"
 msgstr "0.3"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1104
+#: ../../source/digital_thread/lifecycle/simulation.rst:1268
 msgid "stays: 0.5 mm of creep, 0.4 mm of settling"
 msgstr "остаётся на месте: 0,5 мм сползания, 0,4 мм осадки"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1105
+#: ../../source/digital_thread/lifecycle/simulation.rst:1269
 msgid "0.4"
 msgstr "0.4"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1106
-#: ../../source/digital_thread/lifecycle/simulation.rst:1108
+#: ../../source/digital_thread/lifecycle/simulation.rst:1270
+#: ../../source/digital_thread/lifecycle/simulation.rst:1272
 msgid "the same"
 msgstr "то же самое"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1107
+#: ../../source/digital_thread/lifecycle/simulation.rst:1271
 msgid "1.05 (aluminium)"
 msgstr "1.05 (алюминий)"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1110
+#: ../../source/digital_thread/lifecycle/simulation.rst:1274
 msgid ""
 "A block on a 15-degree slope slides when its friction is below tan 15°, "
 "0.268; MuJoCo's soft contacts put the line a little higher, between 0.28 "
@@ -2187,7 +2379,7 @@ msgstr ""
 "при гравитации строго вниз каждая строка остаётся на месте, включая PTFE,"
 " потому что блок ничто не толкает в сторону."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1115
+#: ../../source/digital_thread/lifecycle/simulation.rst:1279
 msgid ""
 "``friction2``, a coefficient across a second direction, travels between "
 "SDFormat and URDF. MJCF has no second direction -- its other two "
@@ -2203,48 +2395,48 @@ msgstr ""
 " о том, чего MJCF выразить не может, а трение верчения и качения в "
 "прочитанном файле MJCF считаются отброшенными."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1122
+#: ../../source/digital_thread/lifecycle/simulation.rst:1286
 msgid "A scene filled with a fluid"
 msgstr "Сцена, заполненная жидкостью"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1124
+#: ../../source/digital_thread/lifecycle/simulation.rst:1288
 msgid "What the two engines make of a scene's world:"
 msgstr "Что два движка делают с миром сцены:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1130
+#: ../../source/digital_thread/lifecycle/simulation.rst:1294
 msgid "Effect"
 msgstr "Эффект"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1133
+#: ../../source/digital_thread/lifecycle/simulation.rst:1297
 msgid "the scene's ``gravity:``"
 msgstr "``gravity:`` сцены"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1134
-#: ../../source/digital_thread/lifecycle/simulation.rst:1135
-#: ../../source/digital_thread/lifecycle/simulation.rst:1137
-#: ../../source/digital_thread/lifecycle/simulation.rst:1140
+#: ../../source/digital_thread/lifecycle/simulation.rst:1298
+#: ../../source/digital_thread/lifecycle/simulation.rst:1299
+#: ../../source/digital_thread/lifecycle/simulation.rst:1301
+#: ../../source/digital_thread/lifecycle/simulation.rst:1304
 msgid "modelled"
 msgstr "моделируется"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1136
+#: ../../source/digital_thread/lifecycle/simulation.rst:1300
 msgid "drag, from the fluid's density and viscosity"
 msgstr "сопротивление, по плотности и вязкости жидкости"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1138
-#: ../../source/digital_thread/lifecycle/simulation.rst:1141
-#: ../../source/digital_thread/lifecycle/simulation.rst:1145
-#: ../../source/digital_thread/lifecycle/simulation.rst:1147
-#: ../../source/digital_thread/lifecycle/simulation.rst:1148
-#: ../../source/digital_thread/lifecycle/simulation.rst:1150
-#: ../../source/digital_thread/lifecycle/simulation.rst:1151
+#: ../../source/digital_thread/lifecycle/simulation.rst:1302
+#: ../../source/digital_thread/lifecycle/simulation.rst:1305
+#: ../../source/digital_thread/lifecycle/simulation.rst:1309
+#: ../../source/digital_thread/lifecycle/simulation.rst:1311
+#: ../../source/digital_thread/lifecycle/simulation.rst:1312
+#: ../../source/digital_thread/lifecycle/simulation.rst:1314
+#: ../../source/digital_thread/lifecycle/simulation.rst:1315
 msgid "not modelled"
 msgstr "не моделируется"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1139
+#: ../../source/digital_thread/lifecycle/simulation.rst:1303
 msgid "buoyancy, ρ · V · g"
 msgstr "выталкивающая сила, ρ · V · g"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1142
+#: ../../source/digital_thread/lifecycle/simulation.rst:1306
 msgid ""
 "acting at the centre of buoyancy, so that a body with its weight low down"
 " rights itself"
@@ -2252,19 +2444,19 @@ msgstr ""
 "действует в центре плавучести, так что тело с грузом внизу само "
 "выпрямляется"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1144
+#: ../../source/digital_thread/lifecycle/simulation.rst:1308
 msgid "modelled, in ``pc qual test --simulation``"
 msgstr "моделируется, в ``pc qual test --simulation``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1146
+#: ../../source/digital_thread/lifecycle/simulation.rst:1310
 msgid "a free surface: floating at a waterline, partly submerged"
 msgstr "свободная поверхность: плавание по водолинии, частичное погружение"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1149
+#: ../../source/digital_thread/lifecycle/simulation.rst:1313
 msgid "added mass, lift, the Magnus effect"
 msgstr "присоединённая масса, подъёмная сила, эффект Магнуса"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1153
+#: ../../source/digital_thread/lifecycle/simulation.rst:1317
 msgid ""
 "**MuJoCo** is handed the fluid's density and viscosity, which turn on its"
 " passive fluid model: drag, quadratic in speed from the density and "
@@ -2292,7 +2484,7 @@ msgstr ""
 " же модель, открытая в собственном просмотрщике MuJoCo, плавает, но сама "
 "не выпрямляется."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1164
+#: ../../source/digital_thread/lifecycle/simulation.rst:1328
 msgid ""
 "**Gazebo** writes the scene's gravity and nothing for its medium, and its"
 " export says so: the buoyancy system Gazebo Harmonic has measures a mesh "
@@ -2308,11 +2500,11 @@ msgstr ""
 "любую собственную систему, теряет все системы Gazebo по умолчанию. Запуск"
 " в Gazebo сцены, заполненной водой, -- это запуск в вакууме."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1171
+#: ../../source/digital_thread/lifecycle/simulation.rst:1335
 msgid "Writing a plugin of your own"
 msgstr "Написание собственного плагина"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1173
+#: ../../source/digital_thread/lifecycle/simulation.rst:1337
 msgid ""
 "A simulation plugin is declared the way an export implementation is -- a "
 "script, the sandbox it needs, and its parameters -- and the contract is "
@@ -2328,7 +2520,7 @@ msgstr ""
 "и, если плагин умеет их рисовать, два снимка из :ref:`sim-snapshots` и "
 "видео из :ref:`sim-video`. См. :ref:`simulate`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1180
+#: ../../source/digital_thread/lifecycle/simulation.rst:1344
 msgid ""
 "The exporter that writes that file is handed the scene's tree (``decode: "
 "false``), and whatever it writes, which nodes are one body and how the "
@@ -2345,21 +2537,21 @@ msgstr ""
 "формата, исходя из того, что каждый узел дерева говорит о том, что он "
 "содержит (``kind``), закреплён ли он (``fixed``) и каков его ``joint``."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1191
+#: ../../source/digital_thread/lifecycle/simulation.rst:1355
 msgid "Writing a validation"
 msgstr "Написание проверки"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1193
+#: ../../source/digital_thread/lifecycle/simulation.rst:1357
 msgid "``validation:`` is one Python expression, evaluated over three names:"
 msgstr ""
 "``validation:`` -- это одно выражение на Python, вычисляемое над тремя "
 "именами:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1195
+#: ../../source/digital_thread/lifecycle/simulation.rst:1359
 msgid "``before`` and ``after``"
 msgstr "``before`` и ``after``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1196
+#: ../../source/digital_thread/lifecycle/simulation.rst:1360
 msgid ""
 "The state of the world when the run started and when it ended, as the "
 "plugin reported it."
@@ -2367,15 +2559,15 @@ msgstr ""
 "Состояние мира в момент начала запуска и в момент его завершения, в том "
 "виде, в каком его сообщил плагин."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1199
+#: ../../source/digital_thread/lifecycle/simulation.rst:1363
 msgid "``result``"
 msgstr "``result``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1200
+#: ../../source/digital_thread/lifecycle/simulation.rst:1364
 msgid "The whole of what the plugin returned, ``before`` and ``after`` included."
 msgstr "Всё, что вернул плагин, включая ``before`` и ``after``."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1202
+#: ../../source/digital_thread/lifecycle/simulation.rst:1366
 msgid ""
 "It may call the builtins that work over numbers and collections -- "
 "``abs``, ``all``, ``any``, ``min``, ``max``, ``sum``, ``len``, ``zip``, "
@@ -2396,11 +2588,11 @@ msgstr ""
 "выбрасывает исключение, -- это проверка, которая не выполнилась, и о ней "
 "сообщается вместе с исключением."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1211
+#: ../../source/digital_thread/lifecycle/simulation.rst:1375
 msgid "What the plugins report"
 msgstr "Что сообщают плагины"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1213
+#: ../../source/digital_thread/lifecycle/simulation.rst:1377
 msgid ""
 "PartCAD reads nothing inside ``before`` and ``after``: what is in them is"
 " the plugin's vocabulary. The two plugins PartCAD maintains report the "
@@ -2411,27 +2603,27 @@ msgstr ""
 "PartCAD, сообщают один и тот же, поэтому проверка читается одинаково для "
 "любого из движков:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1221
+#: ../../source/digital_thread/lifecycle/simulation.rst:1385
 msgid "Key"
 msgstr "Ключ"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1222
+#: ../../source/digital_thread/lifecycle/simulation.rst:1386
 msgid "Content"
 msgstr "Содержимое"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1223
+#: ../../source/digital_thread/lifecycle/simulation.rst:1387
 msgid "``time``"
 msgstr "``time``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1224
+#: ../../source/digital_thread/lifecycle/simulation.rst:1388
 msgid "Simulated seconds at the reading."
 msgstr "Симулируемые секунды на момент показания."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1225
+#: ../../source/digital_thread/lifecycle/simulation.rst:1389
 msgid "``bodies.<name>.pos``"
 msgstr "``bodies.<name>.pos``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1226
+#: ../../source/digital_thread/lifecycle/simulation.rst:1390
 msgid ""
 "The body's position, ``[x, y, z]`` in **millimetres**, in the world's "
 "frame -- for a body hanging off a mechanism as much as for one standing "
@@ -2441,19 +2633,19 @@ msgstr ""
 " -- как для тела, висящего на механизме, так и для стоящего свободно, в "
 "любом движке."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1229
+#: ../../source/digital_thread/lifecycle/simulation.rst:1393
 msgid "``bodies.<name>.quat``"
 msgstr "``bodies.<name>.quat``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1230
+#: ../../source/digital_thread/lifecycle/simulation.rst:1394
 msgid "The body's orientation, ``[w, x, y, z]``, in the world's frame."
 msgstr "Ориентация тела, ``[w, x, y, z]``, в системе координат мира."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1231
+#: ../../source/digital_thread/lifecycle/simulation.rst:1395
 msgid "``joints.<name>.type``"
 msgstr "``joints.<name>.type``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1232
+#: ../../source/digital_thread/lifecycle/simulation.rst:1396
 msgid ""
 "``revolute``, ``continuous`` (a turn with no limit), ``prismatic`` or "
 "``ball``. Moving to the joint's PartCAD type (:ref:`joints`), keyed by "
@@ -2466,11 +2658,11 @@ msgstr ""
 "перенимают нативные типы шарниров: ``continuous`` тогда читается как "
 "``revolute``."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1236
+#: ../../source/digital_thread/lifecycle/simulation.rst:1400
 msgid "``joints.<name>.pos``, ``joints.<name>.vel``"
 msgstr "``joints.<name>.pos``, ``joints.<name>.vel``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1237
+#: ../../source/digital_thread/lifecycle/simulation.rst:1401
 msgid ""
 "Degrees and deg/s for a turn, millimetres and mm/s for a move. A ball "
 "joint reports ``quat`` and an angular velocity ``[x, y, z]`` in deg/s "
@@ -2480,21 +2672,21 @@ msgstr ""
 " шарнир вместо этого сообщает ``quat`` и угловую скорость ``[x, y, z]`` в"
 " град/с."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1240
+#: ../../source/digital_thread/lifecycle/simulation.rst:1404
 msgid "``joints.<name>.effort``"
 msgstr "``joints.<name>.effort``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1241
+#: ../../source/digital_thread/lifecycle/simulation.rst:1405
 msgid ""
 "What the model's actuators exert along the joint, in N·m or N. MuJoCo "
 "only."
 msgstr "То, что приводы модели развивают по шарниру, в Н·м или Н. Только MuJoCo."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1243
+#: ../../source/digital_thread/lifecycle/simulation.rst:1407
 msgid "``bodies.<name>.loads``"
 msgstr "``bodies.<name>.loads``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1244
+#: ../../source/digital_thread/lifecycle/simulation.rst:1408
 msgid ""
 "What acts on the body: its weight, its contacts, the force and the moment"
 " each of its joints passes it. See :ref:`sim-loads`."
@@ -2502,11 +2694,11 @@ msgstr ""
 "Что действует на тело: его вес, его контакты, сила и момент, которые "
 "передаёт ему каждый его шарнир. См. :ref:`sim-loads`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1246
+#: ../../source/digital_thread/lifecycle/simulation.rst:1410
 msgid "``bodies.<name>.mass``, ``com``, ``acc``, ``angvel``, ``angacc``"
 msgstr "``bodies.<name>.mass``, ``com``, ``acc``, ``angvel``, ``angacc``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1247
+#: ../../source/digital_thread/lifecycle/simulation.rst:1411
 msgid ""
 "Its mass in kg, its centre of mass in mm, how that is accelerating in "
 "m/s², and how fast the body turns and how fast that changes, in deg/s and"
@@ -2516,7 +2708,7 @@ msgstr ""
 "м/с², а также как быстро тело поворачивается и как быстро это меняется, в"
 " град/с и град/с² -- всё в системе координат мира."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1251
+#: ../../source/digital_thread/lifecycle/simulation.rst:1415
 msgid ""
 "A body is named after the link that places it -- an ASSY link's ``name:``"
 " -- and made unique where two would collide. Walking every body, ``for "
@@ -2528,7 +2720,7 @@ msgstr ""
 "Обход всех тел, ``for name in before[\"bodies\"]``, -- надёжная форма, и "
 "именно её использует каждый пример."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1255
+#: ../../source/digital_thread/lifecycle/simulation.rst:1419
 msgid ""
 "**A validation reads PartCAD's names**, whatever the engine's file had to"
 " call things. Each format has rules of its own about names -- SDFormat "
@@ -2550,7 +2742,7 @@ msgstr ""
 "``world``, и в MuJoCo, и в Gazebo. Как его назвал движок, записано в "
 "``<scene file>.names.json`` в каталоге запуска, если это нужно."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1264
+#: ../../source/digital_thread/lifecycle/simulation.rst:1428
 #, python-brace-format
 msgid ""
 "A free body is not reported as a joint, since ``bodies`` already says "
@@ -2570,7 +2762,7 @@ msgstr ""
 "том виде, в каком его указывает PartCAD: тот ``toParams``, с которого он "
 "начинает, и ноль в его нуле."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1271
+#: ../../source/digital_thread/lifecycle/simulation.rst:1435
 msgid ""
 "Beside ``before`` and ``after``, ``result`` carries ``samples`` -- a list"
 " of the same readings at evenly spaced instants, when the run asked for "
@@ -2586,11 +2778,11 @@ msgstr ""
 "``medium`` для запуска MuJoCo в жидкости. Всё, что движок не смог "
 "сообщить, называется в ``warnings``, а не сообщается как ноль."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1281
+#: ../../source/digital_thread/lifecycle/simulation.rst:1445
 msgid "What holds each body, and how hard"
 msgstr "Что удерживает каждое тело и насколько сильно"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1283
+#: ../../source/digital_thread/lifecycle/simulation.rst:1447
 msgid ""
 "Every body in a reading says what acts on it, as ``loads`` -- the loads a"
 " stress analysis of the body, or of a part in it, starts from. Each load "
@@ -2600,19 +2792,19 @@ msgstr ""
 "-- это те нагрузки, с которых начинается расчёт напряжений тела или "
 "детали в нём. Каждая нагрузка -- одна действующая на тело сущность:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1291
+#: ../../source/digital_thread/lifecycle/simulation.rst:1455
 msgid "``kind``"
 msgstr "``kind``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1292
+#: ../../source/digital_thread/lifecycle/simulation.rst:1456
 msgid "What it is"
 msgstr "Что это"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1293
+#: ../../source/digital_thread/lifecycle/simulation.rst:1457
 msgid "``joint``"
 msgstr "``joint``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1294
+#: ../../source/digital_thread/lifecycle/simulation.rst:1458
 msgid ""
 "What one of its joints passes it: the joint to the body it hangs from, "
 "and each joint of a body hanging from it. ``joint`` names it."
@@ -2621,39 +2813,39 @@ msgstr ""
 " оно висит, и каждый шарнир тела, висящего на нём. ``joint`` называет "
 "его."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1296
+#: ../../source/digital_thread/lifecycle/simulation.rst:1460
 msgid "``fixed``"
 msgstr "``fixed``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1297
+#: ../../source/digital_thread/lifecycle/simulation.rst:1461
 msgid "What holds a body a scene fixes: its weld to the world."
 msgstr ""
 "То, что удерживает тело, закреплённое сценой: его сварное соединение с "
 "миром."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1298
+#: ../../source/digital_thread/lifecycle/simulation.rst:1462
 msgid "``contact``"
 msgstr "``contact``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1299
+#: ../../source/digital_thread/lifecycle/simulation.rst:1463
 msgid "Every contact with one other body, added up; ``contacts`` says how many."
 msgstr ""
 "Все контакты с одним другим телом, сложенные вместе; ``contacts`` "
 "говорит, сколько их."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1301
+#: ../../source/digital_thread/lifecycle/simulation.rst:1465
 msgid "Its weight, at its centre of mass."
 msgstr "Его вес, в его центре масс."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1302
+#: ../../source/digital_thread/lifecycle/simulation.rst:1466
 msgid "``buoyancy``"
 msgstr "``buoyancy``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1303
+#: ../../source/digital_thread/lifecycle/simulation.rst:1467
 msgid "The lift of the fluid it is in, at its centre of buoyancy."
 msgstr "Подъёмная сила жидкости, в которой оно находится, в его центре плавучести."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1305
+#: ../../source/digital_thread/lifecycle/simulation.rst:1469
 msgid ""
 "and says where it comes from (``from``: the body at the other end, "
 "``world`` for the world and the ground, the body itself for its weight "
@@ -2667,7 +2859,7 @@ msgstr ""
 "тело в Н и ``torque`` относительно ``at`` в Н·м, оба в системе координат "
 "мира:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1324
+#: ../../source/digital_thread/lifecycle/simulation.rst:1488
 msgid ""
 "A joint's load is everything it passes from one body to the other: what "
 "its constraint holds against, and what its spring, its damper, its "
@@ -2688,7 +2880,7 @@ msgstr ""
 "нагрузку от тела выше, а тело выше -- ту же нагрузку с обратным знаком. "
 "Шесть свобод свободного тела не передают ничего и нагрузкой не являются."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1333
+#: ../../source/digital_thread/lifecycle/simulation.rst:1497
 msgid ""
 "**They add up**: the forces on a body are its ``mass`` times its ``acc``,"
 " and a validation can say so -- the knee above carries the arm's weight "
@@ -2698,7 +2890,7 @@ msgstr ""
 "``acc``, и проверка может это утверждать -- колено выше несёт вес рычага "
 "и его момент, при рычаге в покое:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1344
+#: ../../source/digital_thread/lifecycle/simulation.rst:1508
 msgid ""
 "**Which body a part is in.** A body is the parts welded together (see "
 ":ref:`sim-bodies`), so a load on a body is not yet a load on any one part"
@@ -2725,7 +2917,7 @@ msgstr ""
 "передаётся между двумя деталями, сваренными в одно тело, -- дело самого "
 "тела: жёсткая симуляция этого не видит и ничего об этом не говорит."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1356
+#: ../../source/digital_thread/lifecycle/simulation.rst:1520
 #, python-brace-format
 msgid ""
 "A run that asks for poses alone says ``params: {loads: false}``. MuJoCo "
@@ -2738,15 +2930,15 @@ msgstr ""
 "шарниры, и вес каждого тела, а о том, чего не может, говорит в "
 "``warnings`` (см. :ref:`sim-engines`)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1361
+#: ../../source/digital_thread/lifecycle/simulation.rst:1525
 msgid "Some validations"
 msgstr "Несколько проверок"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1363
+#: ../../source/digital_thread/lifecycle/simulation.rst:1527
 msgid "No body moved 5 mm in any direction:"
 msgstr "Ни одно тело не сместилось на 5 мм ни в одном направлении:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1372
+#: ../../source/digital_thread/lifecycle/simulation.rst:1536
 msgid ""
 "Something ended up more than 5 mm lower than it started -- a block fell "
 "off:"
@@ -2754,11 +2946,11 @@ msgstr ""
 "Что-то оказалось более чем на 5 мм ниже, чем было в начале -- блок "
 "свалился:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1378
+#: ../../source/digital_thread/lifecycle/simulation.rst:1542
 msgid "Everything rose more than 100 mm -- it floats:"
 msgstr "Всё поднялось более чем на 100 мм -- оно плавает:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1384
+#: ../../source/digital_thread/lifecycle/simulation.rst:1548
 msgid ""
 "Upright at the end -- the vertical component of a body's own Z axis, "
 "worked out from ``quat``, is 1 when it is upright and 0 when it lies on "
@@ -2768,7 +2960,7 @@ msgstr ""
 "вычисленная из ``quat``, равна 1, когда оно стоит прямо, и 0, когда оно "
 "лежит на боку:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1394
+#: ../../source/digital_thread/lifecycle/simulation.rst:1558
 #, python-brace-format
 msgid ""
 "Held at every sampled instant and not only at the end -- nothing rose or "
@@ -2778,7 +2970,7 @@ msgstr ""
 "поднялось и не опустилось на 5 мм по ходу дела -- при ``params: {samples:"
 " 20}``:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1405
+#: ../../source/digital_thread/lifecycle/simulation.rst:1569
 msgid ""
 "Choose thresholds well clear of both outcomes. A stack that holds still "
 "creeps and settles by half a millimetre, because contacts are soft; a "
@@ -2791,11 +2983,11 @@ msgstr ""
 "двумя значениями, как 5 мм выше, говорит, что из них произошло, и ничего "
 "больше."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1414
+#: ../../source/digital_thread/lifecycle/simulation.rst:1578
 msgid "Robot description formats"
 msgstr "Форматы описания роботов"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1416
+#: ../../source/digital_thread/lifecycle/simulation.rst:1580
 msgid ""
 "The machinery that writes a world out for an engine also reads and writes"
 " the formats robots and worlds are described in, so a model somebody else"
@@ -2807,12 +2999,12 @@ msgstr ""
 "кем-то другим, -- это объект, в который можно помещать детали, а объект, "
 "построенный из деталей, -- это модель, которую может выполнить движок."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1424
-#: ../../source/digital_thread/lifecycle/simulation.rst:1607
+#: ../../source/digital_thread/lifecycle/simulation.rst:1588
+#: ../../source/digital_thread/lifecycle/simulation.rst:1771
 msgid "URDF"
 msgstr "URDF"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1426
+#: ../../source/digital_thread/lifecycle/simulation.rst:1590
 msgid ""
 "`URDF <https://wiki.ros.org/urdf>`_ is the one of these PartCAD "
 "implements itself, because it describes a robot rather than any one "
@@ -2822,27 +3014,28 @@ msgstr ""
 "PartCAD реализует сам, потому что он описывает робота, а не мир какого-то"
 " одного движка, и его читают и ROS, и MuJoCo, и PyBullet, и Isaac."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1431
+#: ../../source/digital_thread/lifecycle/simulation.rst:1595
 msgid "Reading one"
 msgstr "Чтение"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1438
+#: ../../source/digital_thread/lifecycle/simulation.rst:1602
+#, fuzzy
 msgid ""
 "``add`` declares an assembly of type ``urdf``. Its links become parts "
 "named ``<assembly>/<link>`` -- ordinary parts, which ``pc ide view "
-"robot/forearm`` and ``pc export -t step robot/wrist`` work on like any "
-"other -- placed with every joint at zero, but for a joint whose limits "
-"leave zero out: a legged robot's knee that cannot straighten, a gripper "
-"that cannot close to nought. Such a joint starts at the bound nearest "
-"zero, where the robot can stand, rather than against its own stop, which "
-"would fail ``pc qual test``'s ``connect`` check; and the links below it "
-"are placed with it there. A link's ``<inertial>``, the friction and "
-"contact settings of its ``<gazebo>`` block and its ``<material>`` become "
-"named properties of its part, in PartCAD's units, and are written back on"
-" export. URDF that PartCAD has no property for stops the import, naming "
-"what it found, rather than being carried along unread. How links become "
-"parts, which of a link's shapes is used, and the declaration's options "
-"are under :ref:`assembly-urdf`."
+"robot/forearm`` and ``pc design export -t step robot/wrist`` work on like"
+" any other -- placed with every joint at zero, but for a joint whose "
+"limits leave zero out: a legged robot's knee that cannot straighten, a "
+"gripper that cannot close to nought. Such a joint starts at the bound "
+"nearest zero, where the robot can stand, rather than against its own "
+"stop, which would fail ``pc qual test``'s ``connect`` check; and the "
+"links below it are placed with it there. A link's ``<inertial>``, the "
+"friction and contact settings of its ``<gazebo>`` block and its "
+"``<material>`` become named properties of its part, in PartCAD's units, "
+"and are written back on export. URDF that PartCAD has no property for "
+"stops the import, naming what it found, rather than being carried along "
+"unread. How links become parts, which of a link's shapes is used, and the"
+" declaration's options are under :ref:`assembly-urdf`."
 msgstr ""
 "``add`` объявляет сборку типа ``urdf``. Её звенья становятся деталями с "
 "именами ``<assembly>/<link>`` -- обычными деталями, с которыми ``pc ide "
@@ -2861,7 +3054,7 @@ msgstr ""
 "переносится непрочитанным. Как звенья становятся деталями, какая из форм "
 "звена используется и параметры объявления -- в :ref:`assembly-urdf`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1452
+#: ../../source/digital_thread/lifecycle/simulation.rst:1616
 msgid ""
 "Its **joints are the assembly's**, so a ``urdf`` assembly is a mechanism "
 "as it is read, without converting it: each movable joint is the joint of "
@@ -2884,7 +3077,7 @@ msgstr ""
 "не является деталью, поэтому шарниры с обеих его сторон составляют один "
 "шарнир со всеми их свободами вместе, названный по первому из них."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1461
+#: ../../source/digital_thread/lifecycle/simulation.rst:1625
 msgid ""
 "``import`` converts instead, the way ``pc convert assembly -t assy`` does"
 " below, and leaves the package holding PartCAD's own objects with nothing"
@@ -2894,11 +3087,11 @@ msgstr ""
 "assembly -t assy`` ниже, и оставляет пакет с собственными объектами "
 "PartCAD, в котором ничто не указывает обратно на URDF."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1468
+#: ../../source/digital_thread/lifecycle/simulation.rst:1632
 msgid "Writing one"
 msgstr "Запись"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1474
+#: ../../source/digital_thread/lifecycle/simulation.rst:1638
 msgid ""
 "The export writes the mechanism the assembly is: **a link per rigid "
 "body** and **a joint per pair of bodies**, by the rule of :ref:`sim-"
@@ -2934,7 +3127,7 @@ msgstr ""
 "пробелом внутри, -- записывается под ближайшим, какое они могут вместить "
 "(``world-2``, ``a_b``), и экспорт сообщает, под каким."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1488
+#: ../../source/digital_thread/lifecycle/simulation.rst:1652
 msgid ""
 "Every link carries the mass, centre of mass and inertia of its body -- "
 "its parts' added up, each at its own density, or what a measured link "
@@ -2948,67 +3141,67 @@ msgstr ""
 "свойства трения и контакта в блоке ``<gazebo>``, а материал и цвет каждой"
 " формы в её ``<material>``."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1494
+#: ../../source/digital_thread/lifecycle/simulation.rst:1658
 msgid "Each joint is written by its type (:ref:`joints`):"
 msgstr "Каждый шарнир записывается по своему типу (:ref:`joints`):"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1500
+#: ../../source/digital_thread/lifecycle/simulation.rst:1664
 msgid "The joint is"
 msgstr "Шарнир"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1501
+#: ../../source/digital_thread/lifecycle/simulation.rst:1665
 msgid "In URDF"
 msgstr "В URDF"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1502
+#: ../../source/digital_thread/lifecycle/simulation.rst:1666
 msgid "``revolute``, bounded on either side"
 msgstr "``revolute``, ограниченный с обеих сторон"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1503
+#: ../../source/digital_thread/lifecycle/simulation.rst:1667
 msgid "``revolute``, with ``<limit>``"
 msgstr "``revolute``, с ``<limit>``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1504
+#: ../../source/digital_thread/lifecycle/simulation.rst:1668
 msgid "``revolute``, bounded on neither"
 msgstr "``revolute``, не ограниченный ни с одной стороны"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1505
+#: ../../source/digital_thread/lifecycle/simulation.rst:1669
 msgid "``continuous``"
 msgstr "``continuous``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1506
+#: ../../source/digital_thread/lifecycle/simulation.rst:1670
 msgid "``prismatic``"
 msgstr "``prismatic``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1507
+#: ../../source/digital_thread/lifecycle/simulation.rst:1671
 msgid "``prismatic``, with ``<limit>``"
 msgstr "``prismatic``, с ``<limit>``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1508
+#: ../../source/digital_thread/lifecycle/simulation.rst:1672
 msgid "``planar``, the moves first or the turn first"
 msgstr "``planar``, сначала перемещения или сначала поворот"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1509
+#: ../../source/digital_thread/lifecycle/simulation.rst:1673
 msgid "``planar``, its ``<axis>`` the normal"
 msgstr "``planar``, его ``<axis>`` -- нормаль"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1510
+#: ../../source/digital_thread/lifecycle/simulation.rst:1674
 msgid "``floating``: a body of its own"
 msgstr "``floating``: отдельное тело"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1511
+#: ../../source/digital_thread/lifecycle/simulation.rst:1675
 msgid "``floating``, from the link of the body it was connected to"
 msgstr "``floating``, от звена того тела, с которым оно было соединено"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1512
+#: ../../source/digital_thread/lifecycle/simulation.rst:1676
 msgid "``cylindrical``, ``screw``, ``universal``, ``ball`` or ``composite``"
 msgstr "``cylindrical``, ``screw``, ``universal``, ``ball`` или ``composite``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1513
+#: ../../source/digital_thread/lifecycle/simulation.rst:1677
 msgid "**refused**: URDF has no type for it"
 msgstr "**отвергается**: в URDF нет для него типа"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1515
+#: ../../source/digital_thread/lifecycle/simulation.rst:1679
 msgid ""
 "A refusal is an error that names every joint the URDF cannot hold, its "
 "type, and the ways on: simulate the mechanism in MuJoCo, which writes "
@@ -3024,7 +3217,7 @@ msgstr ""
 "карданного шарнира крестовину -- и соединить его нативными шарнирами. "
 "Ничто не записывается с массой, которую PartCAD не вывел."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1521
+#: ../../source/digital_thread/lifecycle/simulation.rst:1685
 msgid ""
 "A URDF that is read **only for its kinematics** -- by ROS's "
 "``robot_state_publisher`` or by MoveIt -- can have them all the same:"
@@ -3032,7 +3225,7 @@ msgstr ""
 "URDF, который читается **только ради кинематики** -- ROS'овским "
 "``robot_state_publisher`` или MoveIt -- может содержать их все:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1530
+#: ../../source/digital_thread/lifecycle/simulation.rst:1694
 msgid ""
 "writes each such joint as a ``revolute``, ``continuous`` or ``prismatic``"
 " joint per freedom through links with no ``<inertial>`` named "
@@ -3051,11 +3244,11 @@ msgstr ""
 "звено без ``<inertial>`` и его шарниры), поэтому экспорт говорит об этом,"
 " шарнир за шарниром."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1537
+#: ../../source/digital_thread/lifecycle/simulation.rst:1701
 msgid "Frames and units:"
 msgstr "Системы координат и единицы:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1539
+#: ../../source/digital_thread/lifecycle/simulation.rst:1703
 msgid ""
 "**The child link's frame is the joint's moving frame**, so ``<axis>`` is "
 "the freedom's own axis as its parameter's ``dir`` states it, and every "
@@ -3069,7 +3262,7 @@ msgstr ""
 " в ASSY и экспортированный снова, возвращается со своими собственными "
 "системами координат звеньев и осями."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1543
+#: ../../source/digital_thread/lifecycle/simulation.rst:1707
 msgid ""
 "**Metres and radians** at the boundary and nowhere else: limits, "
 "velocities, soft limits and a mimic's offset are converted from "
@@ -3089,7 +3282,7 @@ msgstr ""
 "настройки решателя его ``physics:`` (``springStiffness``, ``stopCfm``...)"
 " -- его блок ``<gazebo>``."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1551
+#: ../../source/digital_thread/lifecycle/simulation.rst:1715
 msgid ""
 "**The root.** A free root body is the URDF's root link, placed where the "
 "tree places it. A body welded to the world (a scene element marked "
@@ -3105,13 +3298,13 @@ msgstr ""
 " поскольку у URDF один корень, свободные тела сцены, в которой их "
 "несколько, висят на ``world`` через шарниры ``floating``."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1557
+#: ../../source/digital_thread/lifecycle/simulation.rst:1721
 msgid "What a URDF cannot state is **reported**, never dropped in silence:"
 msgstr ""
 "О том, чего URDF выразить не может, **сообщается**, и это никогда не "
 "отбрасывается молча:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1559
+#: ../../source/digital_thread/lifecycle/simulation.rst:1723
 msgid ""
 "**the starting value** of a joint (what ``toParams`` sets it to): URDF "
 "has no starting position, and what reads one -- ROS's tools, a robot's "
@@ -3125,7 +3318,7 @@ msgstr ""
 " читает нуль, поэтому робот записывается в нуле PartCAD по каждому "
 "шарниру, а не перенулируется в его стартовом положении;"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1563
+#: ../../source/digital_thread/lifecycle/simulation.rst:1727
 msgid ""
 "**a chain through massless links**, under ``composites: massless``, and a"
 " screw written as one, as approximate, since few simulators honour a "
@@ -3135,7 +3328,7 @@ msgstr ""
 "винт, записанный как таковая, -- как приближение, поскольку мало какие "
 "симуляторы соблюдают ``<mimic>``;"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1565
+#: ../../source/digital_thread/lifecycle/simulation.rst:1729
 msgid ""
 "**a default**: URDF requires ``<limit effort velocity>`` on a "
 "``revolute`` and a ``prismatic`` joint, and one that states no "
@@ -3154,7 +3347,7 @@ msgstr ""
 "``prismatic``, открытый с любой, записывается там на миллион градусов или"
 " миллиметров в сторону;"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1571
+#: ../../source/digital_thread/lifecycle/simulation.rst:1735
 msgid ""
 "the bounds of a ``planar`` or a ``floating`` joint's freedoms, a ball's "
 "one bound, the soft limits or mimic of a joint written as a chain, and a "
@@ -3165,7 +3358,7 @@ msgstr ""
 "цепочка, и свойство, которое есть у PartCAD, но для которого у URDF нет "
 "элемента;"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1574
+#: ../../source/digital_thread/lifecycle/simulation.rst:1738
 msgid ""
 "``dummyMass`` or ``dummyInertia``, where a package still passes them: the"
 " export took them once, for links of a mass nobody measured, and writes "
@@ -3175,7 +3368,7 @@ msgstr ""
 "экспорт когда-то их принимал, для звеньев с массой, которую никто не "
 "измерял, и не записывает ни одной."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1577
+#: ../../source/digital_thread/lifecycle/simulation.rst:1741
 msgid ""
 "``effort``, ``velocity`` and ``composites`` are parameters of the export,"
 " set in a package's own ``export:`` entry for ``urdf`` like any other "
@@ -3185,11 +3378,11 @@ msgstr ""
 "задаваемые в собственной записи ``export:`` пакета для ``urdf``, как и "
 "любые другие (:ref:`output-files`)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1582
+#: ../../source/digital_thread/lifecycle/simulation.rst:1746
 msgid "Converting"
 msgstr "Преобразование"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1589
+#: ../../source/digital_thread/lifecycle/simulation.rst:1753
 msgid ""
 "``pc convert assembly`` rewrites the package rather than producing a "
 "file. To URDF, it writes the ``.urdf`` and its meshes and switches the "
@@ -3205,11 +3398,11 @@ msgstr ""
 " сборку, изложенную так, как её излагает PartCAD, а не переписанные "
 "координаты."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1598
+#: ../../source/digital_thread/lifecycle/simulation.rst:1762
 msgid "How joints become interfaces"
 msgstr "Как шарниры становятся интерфейсами"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1600
+#: ../../source/digital_thread/lifecycle/simulation.rst:1764
 msgid ""
 "Each URDF joint becomes a pair of :ref:`interfaces <interfaces>`, and "
 "each link is connected to its parent through them:"
@@ -3217,15 +3410,15 @@ msgstr ""
 "Каждый шарнир URDF становится парой :ref:`интерфейсов <interfaces>`, и "
 "каждое звено соединяется со своим родителем через них:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1608
+#: ../../source/digital_thread/lifecycle/simulation.rst:1772
 msgid "PartCAD"
 msgstr "PartCAD"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1609
+#: ../../source/digital_thread/lifecycle/simulation.rst:1773
 msgid "the joint, parent side"
 msgstr "шарнир, сторона родителя"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1610
+#: ../../source/digital_thread/lifecycle/simulation.rst:1774
 msgid ""
 "a **socket** interface with one port, which the parent part implements at"
 " the joint's origin, under an instance named after the joint"
@@ -3234,11 +3427,11 @@ msgstr ""
 "реализует в начале координат шарнира, под экземпляром, названным по "
 "шарниру"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1612
+#: ../../source/digital_thread/lifecycle/simulation.rst:1776
 msgid "the joint, child side"
 msgstr "шарнир, сторона потомка"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1613
+#: ../../source/digital_thread/lifecycle/simulation.rst:1777
 msgid ""
 "a **plug** interface, which the child part implements at its own origin, "
 "with ``mates:`` naming the socket"
@@ -3246,11 +3439,11 @@ msgstr ""
 "интерфейс-**штекер**, который дочерняя деталь реализует в собственном "
 "начале координат, а ``mates:`` называет гнездо"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1615
+#: ../../source/digital_thread/lifecycle/simulation.rst:1779
 msgid "``axis``, ``limit`` lower and upper"
 msgstr "``axis``, ``limit`` lower и upper"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1616
+#: ../../source/digital_thread/lifecycle/simulation.rst:1780
 #, python-brace-format
 msgid ""
 "a freedom-of-movement parameter of the socket per degree of freedom -- "
@@ -3272,38 +3465,38 @@ msgstr ""
 "граница: это ``revolute``, открытый с обеих сторон, и ничто не записывает"
 " ``continuous`` в пакет."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1624
+#: ../../source/digital_thread/lifecycle/simulation.rst:1788
 msgid "``safety_controller``, ``mimic``"
 msgstr "``safety_controller``, ``mimic``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1625
+#: ../../source/digital_thread/lifecycle/simulation.rst:1789
 #, python-brace-format
 msgid "``motion: {softLimits, mimic}``"
 msgstr "``motion: {softLimits, mimic}``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1626
+#: ../../source/digital_thread/lifecycle/simulation.rst:1790
 msgid "``limit`` effort and velocity, ``dynamics``"
 msgstr "``limit`` effort и velocity, ``dynamics``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1627
+#: ../../source/digital_thread/lifecycle/simulation.rst:1791
 #, python-brace-format
 msgid "``physics: {maxEffort, maxVelocity, damping, friction}``"
 msgstr "``physics: {maxEffort, maxVelocity, damping, friction}``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1628
+#: ../../source/digital_thread/lifecycle/simulation.rst:1792
 msgid "a joint's ``<gazebo>`` block"
 msgstr "блок ``<gazebo>`` шарнира"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1629
+#: ../../source/digital_thread/lifecycle/simulation.rst:1793
 #, python-brace-format
 msgid "``physics: {springStiffness, springReference, stopCfm, ...}``"
 msgstr "``physics: {springStiffness, springReference, stopCfm, ...}``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1630
+#: ../../source/digital_thread/lifecycle/simulation.rst:1794
 msgid "``calibration``"
 msgstr "``calibration``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1631
+#: ../../source/digital_thread/lifecycle/simulation.rst:1795
 msgid ""
 "nothing: a reference for commissioning a real robot, which says nothing "
 "about the model; counted and reported"
@@ -3311,11 +3504,11 @@ msgstr ""
 "ничего: опорная точка для ввода в строй настоящего робота, которая ничего"
 " не говорит о модели; подсчитывается и отмечается в отчёте"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1633
+#: ../../source/digital_thread/lifecycle/simulation.rst:1797
 msgid "the child link's attachment"
 msgstr "прикрепление дочернего звена"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1634
+#: ../../source/digital_thread/lifecycle/simulation.rst:1798
 #, python-brace-format
 msgid ""
 "``connect: {with: <plug>, name: <parent>, to: <socket>, toInstance: "
@@ -3324,7 +3517,7 @@ msgstr ""
 "``connect: {with: <plug>, name: <parent>, to: <socket>, toInstance: "
 "<joint>, joint: <joint>}``, так что шарнир сохраняет имя из URDF"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1637
+#: ../../source/digital_thread/lifecycle/simulation.rst:1801
 msgid ""
 "The parent implements the socket exactly at the joint's origin, so the "
 "numbers in the ``.assy`` can be checked against the URDF. The socket's "
@@ -3347,7 +3540,7 @@ msgstr ""
 "метров один раз, на входе. Гнездо неподвижного шарнира объявляет ``dof: "
 "[]``, и его потомок приварен к его родителю."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1646
+#: ../../source/digital_thread/lifecycle/simulation.rst:1810
 msgid ""
 "Joints of one kind -- the same type, axis, limits, dynamics and mimic -- "
 "share one interface pair, since what differs between them is where they "
@@ -3363,7 +3556,7 @@ msgstr ""
 " интерфейсов, потому что шарнир URDF ничего не говорит об аппаратуре, "
 "которая его реализует."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1652
+#: ../../source/digital_thread/lifecycle/simulation.rst:1816
 #, python-brace-format
 msgid ""
 "The parameters are what let the assembly be **posed**: ``connect: "
@@ -3387,11 +3580,11 @@ msgstr ""
 "робот может стоять, и так, как это читает сборка ``urdf``. Её экспорт "
 "по-прежнему является тем же URDF в его собственном нуле."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1664
+#: ../../source/digital_thread/lifecycle/simulation.rst:1828
 msgid "What a round trip keeps"
 msgstr "Что сохраняется при круговом преобразовании"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1666
+#: ../../source/digital_thread/lifecycle/simulation.rst:1830
 msgid ""
 "A URDF read as a ``urdf`` assembly and exported is the robot it was, and "
 "so is one converted to ASSY and exported, except that the converter folds"
@@ -3413,15 +3606,15 @@ msgstr ""
 "обратно, -- тот же механизм, каким она была, шарнир за шарниром. Меняется"
 " то, что PartCAD и URDF понимают под звеном:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1679
+#: ../../source/digital_thread/lifecycle/simulation.rst:1843
 msgid "Kept"
 msgstr "Сохраняется"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1680
+#: ../../source/digital_thread/lifecycle/simulation.rst:1844
 msgid "Lost, or changed"
 msgstr "Теряется или меняется"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1681
+#: ../../source/digital_thread/lifecycle/simulation.rst:1845
 msgid ""
 "every movable joint: name, type, frame, axis, limits, effort, velocity, "
 "dynamics, soft limits, mimic, and the joint's ``<gazebo>`` settings"
@@ -3430,7 +3623,7 @@ msgstr ""
 "усилие, скорость, динамика, мягкие пределы, mimic и настройки "
 "``<gazebo>`` шарнира"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1683
+#: ../../source/digital_thread/lifecycle/simulation.rst:1847
 msgid ""
 "the starting value of a joint, which URDF has no place for; the URDF is "
 "the robot at zero"
@@ -3438,11 +3631,11 @@ msgstr ""
 "стартовое значение шарнира, для которого в URDF нет места; URDF -- это "
 "робот в нуле"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1685
+#: ../../source/digital_thread/lifecycle/simulation.rst:1849
 msgid "every link that is a rigid body of its own, under its name"
 msgstr "каждое звено, которое является отдельным твёрдым телом, под своим именем"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1686
+#: ../../source/digital_thread/lifecycle/simulation.rst:1850
 msgid ""
 "a link on a fixed joint: it is one body with its parent, so it comes back"
 " as a shape of the parent's link, where it was"
@@ -3451,7 +3644,7 @@ msgstr ""
 "родителем, поэтому возвращается как форма звена родителя, там, где она "
 "была"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1688
+#: ../../source/digital_thread/lifecycle/simulation.rst:1852
 msgid ""
 "the kinematics of a chain through a link with no geometry, read as a "
 "``urdf`` assembly"
@@ -3459,7 +3652,7 @@ msgstr ""
 "кинематика цепочки через звено без геометрии, прочитанная как сборка "
 "``urdf``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1690
+#: ../../source/digital_thread/lifecycle/simulation.rst:1854
 msgid ""
 "that link's name: it composes into a joint URDF has no type for (two "
 "turns through it are a universal joint), which comes back under "
@@ -3473,7 +3666,7 @@ msgstr ""
 "безмассовое звено, названное по шарниру; при преобразовании в ASSY "
 "цепочка сворачивается в её последний шарнир"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1695
+#: ../../source/digital_thread/lifecycle/simulation.rst:1859
 msgid ""
 "a cylindrical, universal, ball or screw joint, under ``composites: "
 "massless``, as a chain through massless links, read back as the joint it "
@@ -3483,7 +3676,7 @@ msgstr ""
 " massless``, как цепочка через безмассовые звенья, читается обратно как "
 "тот шарнир, которым он был"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1698
+#: ../../source/digital_thread/lifecycle/simulation.rst:1862
 msgid ""
 "the joint's single native element; a screw's coupling is a ``<mimic>`` "
 "few simulators honour; and, without the option, the export, which refuses"
@@ -3492,7 +3685,7 @@ msgstr ""
 "который мало какие симуляторы соблюдают; а без этого параметра -- и сам "
 "экспорт, который отказывается"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1701
+#: ../../source/digital_thread/lifecycle/simulation.rst:1865
 msgid ""
 "every shape, at the placement it had, under the name of its part within "
 "its link"
@@ -3500,7 +3693,7 @@ msgstr ""
 "каждая форма, в том размещении, которое у неё было, под именем её детали "
 "внутри её звена"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1703
+#: ../../source/digital_thread/lifecycle/simulation.rst:1867
 msgid ""
 "every name that carries a package path, which a ROS name cannot; nesting:"
 " an ASSY may group its parts, and a URDF's only grouping is its links"
@@ -3509,23 +3702,23 @@ msgstr ""
 "вложенность: ASSY может группировать свои детали, а единственная "
 "группировка URDF -- это его звенья"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1705
+#: ../../source/digital_thread/lifecycle/simulation.rst:1869
 msgid "geometry, as a triangle mesh"
 msgstr "геометрия, в виде треугольной сетки"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1706
+#: ../../source/digital_thread/lifecycle/simulation.rst:1870
 msgid "exact B-rep geometry; the mesh is a tessellation at a chosen tolerance"
 msgstr "точная геометрия B-rep; сетка -- это триангуляция с выбранным допуском"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1707
+#: ../../source/digital_thread/lifecycle/simulation.rst:1871
 msgid "shape sharing: one mesh, many links"
 msgstr "разделение форм: одна сетка, много звеньев"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1708
+#: ../../source/digital_thread/lifecycle/simulation.rst:1872
 msgid "parametrization: an ASSY parameter, an enrich, an alias"
 msgstr "параметризация: параметр ASSY, enrich, alias"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1709
+#: ../../source/digital_thread/lifecycle/simulation.rst:1873
 msgid ""
 "mass, inertia, friction, contact settings and appearance -- per body, "
 "combined from its parts"
@@ -3533,11 +3726,11 @@ msgstr ""
 "масса, инерция, трение, настройки контакта и внешний вид -- на каждое "
 "тело, сложенные из его деталей"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1711
+#: ../../source/digital_thread/lifecycle/simulation.rst:1875
 msgid "which part in which package a link came from -- the digital thread itself"
 msgstr "то, из какой детали какого пакета пришло звено -- сам Digital Thread"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1713
+#: ../../source/digital_thread/lifecycle/simulation.rst:1877
 msgid ""
 "``pc convert assembly -t assy`` keeps all of that as interfaces and "
 "connections, with one more loss: a chain of joints through a link with no"
@@ -3557,11 +3750,11 @@ msgstr ""
 "подсчитывается и отмечается в отчёте при импорте и в ``pc info``, так что"
 " потеря видна, а не молчалива."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1724
+#: ../../source/digital_thread/lifecycle/simulation.rst:1888
 msgid "SDFormat and MJCF"
 msgstr "SDFormat и MJCF"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1726
+#: ../../source/digital_thread/lifecycle/simulation.rst:1890
 msgid ""
 "`SDFormat <http://sdformat.org/>`_, what Gazebo describes a world in, and"
 " `MJCF <https://mujoco.readthedocs.io/en/stable/XMLreference.html>`_, "
@@ -3575,48 +3768,51 @@ msgstr ""
 "но пакетом плагина движка, а не самим PartCAD, поэтому пакет импортирует "
 "плагин и называет формат через него:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1736
+#: ../../source/digital_thread/lifecycle/simulation.rst:1900
 msgid "Format"
 msgstr "Формат"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1738
+#: ../../source/digital_thread/lifecycle/simulation.rst:1902
 msgid "Declared as"
 msgstr "Объявляется как"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1739
+#: ../../source/digital_thread/lifecycle/simulation.rst:1903
 msgid "Written by"
 msgstr "Записывается командой"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1740
+#: ../../source/digital_thread/lifecycle/simulation.rst:1904
 msgid "SDFormat"
 msgstr "SDFormat"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1742
+#: ../../source/digital_thread/lifecycle/simulation.rst:1906
 msgid "a scene of type ``sim-gazebo:world``"
 msgstr "сцена типа ``sim-gazebo:world``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1743
-msgid "``pc export -t sim-gazebo:world``"
+#: ../../source/digital_thread/lifecycle/simulation.rst:1907
+#, fuzzy
+msgid "``pc design export -t sim-gazebo:world``"
 msgstr "``pc export -t sim-gazebo:world``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1744
+#: ../../source/digital_thread/lifecycle/simulation.rst:1908
 msgid "MJCF"
 msgstr "MJCF"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1746
+#: ../../source/digital_thread/lifecycle/simulation.rst:1910
 msgid "a scene or an assembly of type ``sim-mujoco:mjcf``"
 msgstr "сцена или сборка типа ``sim-mujoco:mjcf``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1747
-msgid "``pc export -t sim-mujoco:mjcf``"
+#: ../../source/digital_thread/lifecycle/simulation.rst:1911
+#, fuzzy
+msgid "``pc design export -t sim-mujoco:mjcf``"
 msgstr "``pc export -t sim-mujoco:mjcf``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1762
+#: ../../source/digital_thread/lifecycle/simulation.rst:1926
+#, fuzzy
 msgid ""
-"A bare ``type: world``, or ``pc export -t mjcf``, resolves to nothing and"
-" says which package to name. A world is always a scene; an MJCF file can "
-"be either, and the section that declares it says which (see "
-":ref:`scenes`, which also has each reader's options)."
+"A bare ``type: world``, or ``pc design export -t mjcf``, resolves to "
+"nothing and says which package to name. A world is always a scene; an "
+"MJCF file can be either, and the section that declares it says which (see"
+" :ref:`scenes`, which also has each reader's options)."
 msgstr ""
 "Просто ``type: world`` или ``pc export -t mjcf`` ни во что не разрешается"
 " и говорит, какой пакет надо назвать. Мир -- это всегда сцена; файл MJCF "
@@ -3624,7 +3820,7 @@ msgstr ""
 "именно (см. :ref:`scenes`, где также перечислены параметры каждого "
 "читателя)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1774
+#: ../../source/digital_thread/lifecycle/simulation.rst:1938
 msgid ""
 "Both readers are best-effort in the way the URDF one is: what a static "
 "arrangement cannot hold -- joints, lights, sensors, actuators, engine "
@@ -3649,11 +3845,11 @@ msgstr ""
 " которых легко ошибиться (углы по умолчанию в градусах, у ориентации пять"
 " написаний, а ``size`` ящика -- это его половинные размеры)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1787
+#: ../../source/digital_thread/lifecycle/simulation.rst:1951
 msgid "Every description is a template"
 msgstr "Каждое описание -- это шаблон"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1789
+#: ../../source/digital_thread/lifecycle/simulation.rst:1953
 msgid ""
 "A URDF, a ``.world`` and an MJCF model are rendered as `Jinja2 "
 "<https://jinja.palletsprojects.com/>`_ templates before they are read, "
@@ -3669,7 +3865,7 @@ msgstr ""
 "же именами: ``param_<name>`` для каждого параметра, который объявляет "
 "объект, и ``name`` для собственного имени объекта."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1810
+#: ../../source/digital_thread/lifecycle/simulation.rst:1974
 msgid ""
 "The rendered file is written under PartCAD's own state directory, never "
 "beside the original, and the file is used as it is when rendering changes"
@@ -3684,11 +3880,11 @@ msgstr ""
 "поэтому сетка ``package://``, включение ``model://`` или файл ``<asset>``"
 " в MJCF работают в шаблоне так же, как и вне его."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1820
+#: ../../source/digital_thread/lifecycle/simulation.rst:1984
 msgid "Opening a scene in a simulator"
 msgstr "Открытие сцены в симуляторе"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1827
+#: ../../source/digital_thread/lifecycle/simulation.rst:1991
 msgid ""
 "Both open a window on the machine the command was run on -- from an "
 "installation there, or with ``--use-docker`` from a container when there "
@@ -3706,7 +3902,7 @@ msgstr ""
 " них. Меню **Open in** в расширении редактора выполняет ту же команду и "
 "предлагает каждый движок только для сцен в его собственном формате."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1834
+#: ../../source/digital_thread/lifecycle/simulation.rst:1998
 msgid ""
 "Each engine is handed a file that already is in its format. MuJoCo reads "
 "MJCF and nothing else, and ``pc ide open`` converts no scene into it: "
@@ -3724,7 +3920,7 @@ msgstr ""
 "что не является MJCF, отвергается с указанием того экспорта, который "
 "работает -- запишите сцену сначала и откройте то, что было записано:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1846
+#: ../../source/digital_thread/lifecycle/simulation.rst:2010
 msgid ""
 "An ASSY scene is refused too, for a reason of its own: it is nothing but "
 "references to the parts of a package, and a file opened on its own has no"
@@ -3735,11 +3931,11 @@ msgstr ""
 "пакета, относительно которого их можно было бы разрешить. См. ``pc ide "
 "open`` в :doc:`/cli`."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1854
+#: ../../source/digital_thread/lifecycle/simulation.rst:2018
 msgid "Examples"
 msgstr "Примеры"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1856
+#: ../../source/digital_thread/lifecycle/simulation.rst:2020
 msgid ""
 "Three packages under `examples/ "
 "<https://github.com/partcad/partcad/tree/main/examples>`_ are the worked "
@@ -3752,7 +3948,7 @@ msgstr ""
 " -- пакет, который можно клонировать и запустить, и каждый проверяется по"
 " своему ответу собственным CI PartCAD."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1862
+#: ../../source/digital_thread/lifecycle/simulation.rst:2026
 msgid ""
 "`feature_simulate "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_simulate>`_"
@@ -3760,7 +3956,7 @@ msgstr ""
 "`feature_simulate "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_simulate>`_"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1864
+#: ../../source/digital_thread/lifecycle/simulation.rst:2028
 msgid ""
 "The smallest claims that can be checked: two blocks, stacked. ``stable`` "
 "has the upper one squarely on the lower; ``unstable`` has it pushed 18 mm"
@@ -3776,7 +3972,7 @@ msgstr ""
 " различает -- оба отрисовываются, экспортируются и перечисляются "
 "одинаково, -- а разделяет их то, что происходит, когда мир включают."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1870
+#: ../../source/digital_thread/lifecycle/simulation.rst:2034
 msgid ""
 "``slippery`` is ``stable`` with one word changed: PTFE instead of "
 "aluminium. Same geometry, same locations, same scene, same simulation, "
@@ -3792,7 +3988,7 @@ msgstr ""
 "блок ничто не тянет в сторону и трение ни о чём не спрашивают. ``sink``, "
 "``float`` и ``buoy`` -- это тот же куб в воде."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1884
+#: ../../source/digital_thread/lifecycle/simulation.rst:2048
 msgid ""
 "feature_simulate's \"stable\" run on the Simulation tab: the stack before"
 " and after"
@@ -3800,7 +3996,7 @@ msgstr ""
 "Запуск \"stable\" из feature_simulate на вкладке Simulation: штабель до и"
 " после"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1890
+#: ../../source/digital_thread/lifecycle/simulation.rst:2054
 msgid ""
 "`feature_simulate_joints "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_simulate_joints>`_"
@@ -3808,7 +4004,7 @@ msgstr ""
 "`feature_simulate_joints "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_simulate_joints>`_"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1892
+#: ../../source/digital_thread/lifecycle/simulation.rst:2056
 msgid ""
 "A **mechanism** -- an assembly whose parts move against each other on "
 "their joints -- and one of every kind of joint PartCAD has, each held to "
@@ -3834,7 +4030,7 @@ msgstr ""
 " цилиндрический, винтовой, карданный, шаровой, плоский, составной, "
 "свободный и неподвижный."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1902
+#: ../../source/digital_thread/lifecycle/simulation.rst:2066
 msgid ""
 "Every run is held to its formula in MuJoCo, and in Gazebo for every kind "
 "Gazebo builds; the four it refuses rather than invent a link nobody "
@@ -3847,7 +4043,7 @@ msgstr ""
 "``README.md`` пакета. Ничто здесь не зависит от материала: масса "
 "сокращается в каждом ответе."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1915
+#: ../../source/digital_thread/lifecycle/simulation.rst:2079
 msgid ""
 "feature_simulate_joints' pendulum on the Simulation tab: released level "
 "on the left, and where it got to on the right"
@@ -3855,7 +4051,7 @@ msgstr ""
 "Маятник из feature_simulate_joints на вкладке Simulation: отпущен в "
 "горизонтальном положении слева и там, куда он дошёл, справа"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1921
+#: ../../source/digital_thread/lifecycle/simulation.rst:2085
 msgid ""
 "`feature_simulate_fea "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_simulate_fea>`_"
@@ -3863,7 +4059,7 @@ msgstr ""
 "`feature_simulate_fea "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_simulate_fea>`_"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1923
+#: ../../source/digital_thread/lifecycle/simulation.rst:2087
 msgid ""
 "The whole way from a simulation to a stress analysis, on a real "
 "mechanism: one arm of `OpenVMP <https://github.com/openvmp/openvmp-"
@@ -3881,7 +4077,7 @@ msgstr ""
 "этих нагрузок достигают одной детали и где, и записывает для детали "
 "сценарий ``fea:``, который их прикладывает."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1931
+#: ../../source/digital_thread/lifecycle/simulation.rst:2095
 msgid ""
 "A worm drive does not run backwards, so the knee stays where the motor "
 "left it and the gear's teeth are what hold it there. The assembly keeps "
@@ -3895,7 +4091,7 @@ msgstr ""
 "к миру вверх ногами с горизонтальной верхней рукой, и отпускание опускает"
 " верхнюю руку на податливость червяка."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1943
+#: ../../source/digital_thread/lifecycle/simulation.rst:2107
 msgid ""
 "feature_simulate_fea's arm on the Simulation tab: let go level on the "
 "left, at rest where the worm holds it on the right"
@@ -3903,15 +4099,15 @@ msgstr ""
 "Рука из feature_simulate_fea на вкладке Simulation: отпущена в "
 "горизонтальном положении слева, в покое там, где её держит червяк, справа"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1950
+#: ../../source/digital_thread/lifecycle/simulation.rst:2114
 msgid "Agent skills"
 msgstr "Навыки агентов"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1952
+#: ../../source/digital_thread/lifecycle/simulation.rst:2116
 msgid "``/pc:cae-fea-from-sim``"
 msgstr "``/pc:cae-fea-from-sim``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1953
+#: ../../source/digital_thread/lifecycle/simulation.rst:2117
 msgid ""
 "Runs an assembly's simulation, reads what acts on the body a part is "
 "welded into at the end of it, and writes that part an ``fea:`` scenario "
@@ -3924,11 +4120,11 @@ msgstr ""
 " Это мост от \"что мир делает с этим механизмом\" к \"что должна "
 "выдержать эта одна деталь\"."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1958
+#: ../../source/digital_thread/lifecycle/simulation.rst:2122
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1959
+#: ../../source/digital_thread/lifecycle/simulation.rst:2123
 msgid ""
 "Runs every simulation as part of giving each requirement a verdict, and "
 "reports one that names a ``feature:`` as evidence for that feature. A "
@@ -3940,11 +4136,11 @@ msgstr ""
 "доказательство для этой функции. Симуляция -- единственный вид "
 "доказательства, который может решить вопрос о поведении."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1964
+#: ../../source/digital_thread/lifecycle/simulation.rst:2128
 msgid "``/pc:qual-sim-add``"
 msgstr "``/pc:qual-sim-add``"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1965
+#: ../../source/digital_thread/lifecycle/simulation.rst:2129
 msgid ""
 "Turns a behaviour you state (\"it does not tip over on a 15 degree "
 "slope\") into a ``qual: sim:`` entry tied to the requirement it "
@@ -3962,17 +4158,17 @@ msgstr ""
 "которые кто-то должен иметь в виду: навык пишет то, которое вы назвали, и"
 " показывает вам условие, прежде чем оно сохраняется."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1976
+#: ../../source/digital_thread/lifecycle/simulation.rst:2140
 msgid "Limitations"
 msgstr "Ограничения"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1978
+#: ../../source/digital_thread/lifecycle/simulation.rst:2142
 msgid ""
 "What a run does not model today, so that a claim is not written against "
 "it:"
 msgstr "Что запуск сегодня не моделирует, чтобы заявление не писали против этого:"
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1980
+#: ../../source/digital_thread/lifecycle/simulation.rst:2144
 msgid ""
 "**Mechanisms in MuJoCo only.** PartCAD decides what becomes a body (see "
 ":ref:`sim-bodies`), and the MuJoCo plugin writes it -- the bodies, the "
@@ -3992,7 +4188,7 @@ msgstr ""
 "пола под ним. Запись их там -- следующий шаг для его экспортёра; см. "
 "`design record`_."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1987
+#: ../../source/digital_thread/lifecycle/simulation.rst:2151
 msgid ""
 "**No closed loops.** A link is placed once, against a link already "
 "placed, so a four-bar linkage cannot be stated (see :ref:`assy-joints`)."
@@ -4001,7 +4197,7 @@ msgstr ""
 "уже размещённого звена, поэтому четырёхзвенный механизм выразить нельзя "
 "(см. :ref:`assy-joints`)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1989
+#: ../../source/digital_thread/lifecycle/simulation.rst:2153
 msgid ""
 "**Joints are what their interfaces say, and no more.** A joint's damping,"
 " friction and spring are written; its ``maxEffort`` and ``maxVelocity`` "
@@ -4019,7 +4215,7 @@ msgstr ""
 "винта, ``mimic`` -- соблюдается так, как MuJoCo соблюдает любую связь: "
 "почти точно и немного мягко под нагрузкой."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1995
+#: ../../source/digital_thread/lifecycle/simulation.rst:2159
 msgid ""
 "**No inputs.** A run starts at rest, where the scene places everything, "
 "and nothing moves it but gravity, contact and the fluid: no initial "
@@ -4029,7 +4225,7 @@ msgstr ""
 "сцена всё размещает, и движет этим только гравитация, контакт и жидкость:"
 " ни начальной скорости, ни двигателя, ни регулятора, ни датчика."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:1998
+#: ../../source/digital_thread/lifecycle/simulation.rst:2162
 msgid ""
 "**Contact is against the part's own shape.** There is no separate, "
 "simpler collision shape. MuJoCo collides only convex shapes and takes the"
@@ -4041,7 +4237,7 @@ msgstr ""
 "выпуклую оболочку всего остального, поэтому в MuJoCo карман, паз или "
 "зазор между пальцами захвата оказываются заполненными."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:2002
+#: ../../source/digital_thread/lifecycle/simulation.rst:2166
 msgid ""
 "**One friction coefficient per body**, the sliding one, combined with the"
 " other body's by the engine's own rule (see `Friction and contact`_)."
@@ -4050,7 +4246,7 @@ msgstr ""
 " с коэффициентом другого тела по собственному правилу движка (см. `Трение"
 " и контакт`_)."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:2004
+#: ../../source/digital_thread/lifecycle/simulation.rst:2168
 msgid ""
 "**No water surface.** A fluid fills the whole world: a body lighter than "
 "it rises for as long as the run lasts rather than coming to float at a "
@@ -4060,7 +4256,7 @@ msgstr ""
 " поднимается столько, сколько длится запуск, а не приходит к плаванию по "
 "водолинии, и ничто никогда не погружено частично."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:2007
+#: ../../source/digital_thread/lifecycle/simulation.rst:2171
 msgid ""
 "**Sealed cavities are flooded.** A body displaces its solid's volume, so "
 "a hollow part is buoyed as if it were open. Draw a float as the solid it "
@@ -4071,7 +4267,7 @@ msgstr ""
 "открытой. Рисуйте поплавок как то тело, которое он вытесняет, и "
 "указывайте его массу."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:2010
+#: ../../source/digital_thread/lifecycle/simulation.rst:2174
 msgid ""
 "**No added mass, lift or Magnus effect**, and drag is MuJoCo's simplest "
 "model of it."
@@ -4079,7 +4275,7 @@ msgstr ""
 "**Никакой присоединённой массы, подъёмной силы или эффекта Магнуса**, а "
 "сопротивление -- это самая простая модель MuJoCo для него."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:2012
+#: ../../source/digital_thread/lifecycle/simulation.rst:2176
 msgid ""
 "**No fluid in Gazebo** at all: a Gazebo run of a scene filled with water "
 "is a run in a vacuum, and its export says so."
@@ -4087,7 +4283,7 @@ msgstr ""
 "**Никакой жидкости в Gazebo** вообще: запуск в Gazebo сцены, заполненной "
 "водой, -- это запуск в вакууме, и его экспорт так и говорит."
 
-#: ../../source/digital_thread/lifecycle/simulation.rst:2014
+#: ../../source/digital_thread/lifecycle/simulation.rst:2178
 msgid ""
 "**No units inside values**: a gravity is ``[0, 0, -9.81]``, not ``\"9.81 "
 "m/s^2\"``."
@@ -4114,3 +4310,71 @@ msgstr ""
 #~ "сделала ли она это, -- это "
 #~ "заявления, за которыми должен стоять "
 #~ "человек."
+
+#~ msgid ""
+#~ "What is shown is the run. The "
+#~ "video the plugin recorded plays in "
+#~ "a player with the usual controls "
+#~ "-- play and pause, replay, a step"
+#~ " back and forward, a position to "
+#~ "drag, the speed, and full screen, "
+#~ "which takes the editor into Zen "
+#~ "Mode while it lasts. Until it is"
+#~ " played, the player's still is the"
+#~ " two pictures the plugin took: before"
+#~ " anything moved on the left, when "
+#~ "the run was over on the right, "
+#~ "with an arrow between them. A run"
+#~ " whose plugin recorded no video shows"
+#~ " those two side by side instead, "
+#~ "and a plugin that takes no "
+#~ "pictures at all has not failed --"
+#~ " a line says so where they "
+#~ "would be. All of it is drawn "
+#~ "from the viewpoint the scene is "
+#~ "rendered from (see :ref:`sim-snapshots` "
+#~ "and :ref:`sim-video`)."
+#~ msgstr ""
+#~ "Показывается сам запуск. Видео, записанное "
+#~ "плагином, воспроизводится в проигрывателе с"
+#~ " обычными элементами управления -- "
+#~ "воспроизведение и пауза, повтор, шаг "
+#~ "назад и вперёд, перетаскиваемая позиция, "
+#~ "скорость и полный экран, на время "
+#~ "которого редактор переходит в режим Zen"
+#~ " Mode. Пока видео не запущено, "
+#~ "неподвижный кадр проигрывателя -- это "
+#~ "два снимка, сделанных плагином: слева --"
+#~ " до того, как что-либо сдвинулось, "
+#~ "справа -- когда запуск завершился, со"
+#~ " стрелкой между ними. Запуск, плагин "
+#~ "которого не записал видео, показывает "
+#~ "эти два снимка рядом, а плагин, "
+#~ "который вообще не делает снимков, не "
+#~ "считается сбойным -- на их месте "
+#~ "об этом говорит строка. Всё это "
+#~ "рисуется с той точки зрения, с "
+#~ "которой отрисовывается сцена (см. :ref"
+#~ ":`sim-snapshots` и :ref:`sim-video`)."
+
+#~ msgid ""
+#~ "The video's size is this machine's "
+#~ "to say rather than the package's "
+#~ "-- ``simulation.videoResolution``, HD unless "
+#~ "it says otherwise -- and the "
+#~ ":ref:`view panel's <dt-design-3d>` "
+#~ "viewpoint applies here too: choosing one"
+#~ " runs the simulation again with its"
+#~ " pictures taken from there, because "
+#~ "the viewpoint is part of the "
+#~ "question a run is cached under."
+#~ msgstr ""
+#~ "Размер видео задаёт эта машина, а "
+#~ "не пакет -- ``simulation.videoResolution``, "
+#~ "HD, если не указано иное, -- и "
+#~ "точка зрения :ref:`панели вида <dt-"
+#~ "design-3d>` действует и здесь: её "
+#~ "выбор запускает симуляцию заново со "
+#~ "снимками, сделанными оттуда, потому что "
+#~ "точка зрения входит в тот вопрос, "
+#~ "под которым кэшируется запуск."

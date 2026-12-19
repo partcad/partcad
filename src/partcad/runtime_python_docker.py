@@ -434,6 +434,15 @@ async def _stopped_to_the_end(runs):
 
 
 @telemetry.instrument()
+def _mount_set(paths) -> list:
+    """What a container started for ``paths`` mounts: the host directories 'docker_mount.mounts' binds, sorted.
+
+    A path nested in one of them is no other mount, so a list that grew by such
+    a path is the same container.
+    """
+    return sorted(docker_mount.mounts(paths))
+
+
 class DockerPythonRuntime(runtime_python.PythonRuntime):
     # What runs here is a 'docker exec' client, and Docker's daemon stops
     # waiting for it two seconds after the command exits: an answer PartCAD has
@@ -473,6 +482,8 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
             sandbox_spec(image, docker_mount.mounts(self._mounted), gpus=self.gpus)
         )
         self._container = None
+        # The directories '_container' was started with (see '_start').
+        self._started_with = None
         # One start at a time per sandbox. Across sandboxes and processes the
         # name is the lock; see 'containers.acquire'.
         self._start_guard = threading.Lock()
@@ -522,32 +533,23 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         trade this makes on purpose: the isolation worth having is the
         container, and the mounts are a stopgap for the paths a wrapper is
         handed. See 'docker_mount.mounts'.
-        """
-        paths = []
-        home = os.path.expanduser("~")
-        # Not the filesystem root, which is what a broken or absent '~' expands
-        # to and is not a thing to bind-mount.
-        if home and os.path.isdir(home) and home.rstrip("/\\"):
-            paths.append(home)
-        # The temporary directory, because a fixed mount is simpler than
-        # arranging for nothing to be temporary. Plenty of things land there
-        # without asking -- an ad-hoc command's generated package, a factory's
-        # intermediate, a caller's own 'mkstemp' -- and each one that a
-        # container cannot open is the same bug found again somewhere new. One
-        # mount ends the category. It is under the home directory on Windows,
-        # where 'mounts' drops it as nested and this costs nothing.
-        paths.append(tempfile.gettempdir())
-        paths += [self.ctx.user_config.internal_state_dir, INSTALL_DIR]
-        root = getattr(self.ctx, "root_path", None)
-        if root:
-            paths.append(root)
-        # What the context asked for on top: a file an ad-hoc command was
-        # pointed at, which lives wherever the user keeps it rather than inside
-        # the generated package. See 'Context.sandbox_paths'.
-        paths += [p for p in getattr(self.ctx, "sandbox_paths", ()) or () if p]
-        return paths
 
-    def _mounts(self, sources) -> dict:
+        The temporary directory, because a fixed mount is simpler than
+        arranging for nothing to be temporary: an ad-hoc command's generated
+        package, a factory's intermediate, a caller's own 'mkstemp' all land
+        there without asking. Every package the context loaded from this
+        machine's files, because a 'type: local' dependency is wherever its
+        'path:' says ('container_mounts.package_paths'). And what the context
+        asked for on top: a file an ad-hoc command was pointed at, wherever the
+        user keeps it ('Context.sandbox_paths').
+
+        One answer with KiCad's and a plugin's containers: this is
+        'container_mounts.standard_paths', and a copy of that list here is how
+        the two came to disagree.
+        """
+        return container_mounts.standard_paths(self.ctx)
+
+    def _mounts(self, sources, paths=None) -> dict:
         """The binds for '_mounted', from where the daemon has them (see 'mount_sources').
 
         With ``sources``, a directory the daemon does not have cannot be bound.
@@ -561,7 +563,8 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         but every directory mount of the container this process runs in -- see
         'client_mounts' -- under a name that says whose they are.
         """
-        paths = self._mounted
+        if paths is None:
+            paths = self._mounted
         if sources is not None:
             home = os.path.expanduser("~")
             missing = unbacked([p for p in paths if p != home], sources)
@@ -629,7 +632,14 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
         name stands for, starting it and racing other processes for it are all
         'containers.acquire'.
         """
-        if self._container is not None:
+        # The directories it has to see, read again every time: a context loads
+        # packages as it is asked for them, and a 'type: local' one outside
+        # every other mount is one more directory to bind. A set that grew is a
+        # container of its own, under a name of its own -- the one started
+        # before goes on serving whoever else uses it, and is not replaced.
+        # Compared by what it mounts, not by what was listed: a package nested
+        # in a directory already bound changes the list and not the container.
+        if self._container is not None and _mount_set(self._mounted) == self._started_with:
             return self._container
 
         if not runtime.docker_available():
@@ -662,7 +672,8 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
                 "sandbox that stays here with 'pythonSandbox' -- 'conda' and 'venv' both work."
             )
 
-        mounts = self._mounts(sources)
+        paths = self._mounted
+        mounts = self._mounts(sources, paths)
         # Made here, before the container binds them: a directory the daemon
         # creates for a bind is root's, and nothing written later can fix that.
         os.makedirs(self._container_home, exist_ok=True)
@@ -673,10 +684,11 @@ class DockerPythonRuntime(runtime_python.PythonRuntime):
             pc_logging.debug("Sandbox mount: %s -> %s" % (host, spec["bind"]))
 
         with self._start_guard:
-            if self._container is None:
+            if self._container is None or self._started_with != _mount_set(paths):
                 endpoint = container_mounts.acquire(sandbox_spec(self.image, mounts, gpus=self.gpus), client=client)
                 self.container_name = endpoint.name
                 self._container = endpoint.container
+                self._started_with = _mount_set(paths)
         return self._container
 
     # ----------------------------------------------------------- execution --
@@ -927,7 +939,7 @@ def _local_service():
 
 
 class _InProcessService:
-    """`partcad-service-remote-docker`'s ``execute`` and ``missing``, called here rather than over HTTP.
+    """`partcad-service-remote-docker`'s ``execute``, ``missing``, ``collect``, ``deliver``, ``tail`` and ``stop``, here, not over HTTP.
 
     The same functions, so a sandbox in ``upload`` mode provisions its
     environment, prepends its interpreter and moves its files exactly as a
@@ -949,6 +961,32 @@ class _InProcessService:
         try:
             if method == "missing":
                 result = {"missing": remote_sandbox.missing(pool, params["image"], params["digests"], timeout=timeout)}
+            elif method == "collect":
+                result = {
+                    "files": remote_sandbox.collect(
+                        str(params.get("directory") or ""), params.get("live"), timeout=timeout
+                    )
+                }
+            elif method == "deliver":
+                written = remote_sandbox.deliver(
+                    str(params.get("directory") or ""), params.get("files") or {}, params.get("live"), timeout=timeout
+                )
+                if written is None:
+                    return {
+                        "error": {"code": -32602, "message": "No command running reads %s" % params.get("directory")}
+                    }
+                result = {"written": written}
+            elif method == "stop":
+                if not remote_sandbox.stop(params.get("live"), timeout=timeout):
+                    return {"error": {"code": -32602, "message": "No command running was given that id"}}
+                result = {"stopped": True}
+            elif method == "tail":
+                found = remote_sandbox.tail(
+                    str(params.get("file") or ""), int(params.get("offset") or 0), params.get("live"), timeout=timeout
+                )
+                if found is None:
+                    return {"error": {"code": -32602, "message": "No command running writes %s" % params.get("file")}}
+                result = {"data": found[0], "size": found[1], "file": found[2]}
             else:
                 result = remote_sandbox.execute(pool, environments, params, timeout=timeout, frames=True)
         except remote_sandbox.ContainerError as e:

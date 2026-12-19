@@ -543,6 +543,22 @@ class Material(cmf.Declaration):
         return self.material_info()
 
 
+def name_of(material) -> typing.Optional[str]:
+    """What 'material' is called where a person reads it: a drawing's title block and a result's legend alike.
+
+    Its full name ('Aluminium'), else its formal one ('Al'), else the name it
+    is declared under - one rule for every place a material is named to a
+    reader, so that a sheet and the legend of the same part cannot call it two
+    things (review M8). None for no material.
+    """
+    if material is None:
+        return None
+    for said in (getattr(material, "full", None), getattr(material, "formal", None), getattr(material, "name", None)):
+        if isinstance(said, str) and said.strip():
+            return said.strip()
+    return None
+
+
 def lookup(ctx, ref: str, quiet: bool = False):
     """The (package, material) a fully qualified reference points at.
 

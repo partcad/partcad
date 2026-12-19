@@ -38,6 +38,11 @@ _answer_framed = False
 # argument they follow: see 'adopt_paths()'. Twins of 'partcad.request_paths'
 # KEY and ARGUMENT.
 PATHS_KEY = "__paths__"
+
+# The file an exact projection of the file being written makes as it begins, if
+# its request names one: set by 'wrapper_export.run' for each file, made and
+# cleared by 'projection._begun'.
+projecting = None
 PATHS_ARGUMENT = "--request-paths"
 
 # Each path the request carried that is somewhere else here, as '(here, there)':
@@ -94,9 +99,10 @@ def quiet_occt():
     banners in front of the user, as a warning, about nothing. Whether a
     transfer worked is what its return value says, and every caller checks it.
 
-    Called by 'handle_input()' when OCP is already loaded, and by every wrapper
-    beside the reader or writer it is about to use, since most import OCP only
-    there. Idempotent and cheap; a sandbox without OCP has nothing to quieten.
+    'handle_input()' has it done for every wrapper the moment OCP is loaded,
+    by whatever loads it ('quiet_occt_when_loaded()'); a wrapper calling it
+    again beside a reader or a writer does no harm. Idempotent and cheap; a
+    sandbox without OCP has nothing to quieten.
     """
     try:
         from OCP.Message import Message, Message_Gravity
@@ -104,6 +110,51 @@ def quiet_occt():
         return
     for printer in Message.DefaultMessenger_s().Printers():
         printer.SetTraceLevel(Message_Gravity.Message_Fail)
+
+
+class _QuietWhenOcctLoads:
+    """A finder on 'sys.meta_path' that quietens OCCT as OCP is first imported, by whoever imports it.
+
+    Most wrappers load OCP only as they decode their request, or as the script
+    they run imports a CAD library, after 'handle_input()' could look for it:
+    one call there saw nothing to quieten, and a call of its own in one wrapper
+    left the other twenty saying OCCT's banners (review T8 of stage 8 B1). So
+    the loader of OCP is wrapped, once, to quieten OCCT when it is done, and
+    the finder takes itself off the path then.
+    """
+
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname != "OCP":
+            return None
+        for finder in list(sys.meta_path):
+            if finder is self or not hasattr(finder, "find_spec"):
+                continue
+            spec = finder.find_spec(fullname, path, target)
+            if spec is not None:
+                break
+        else:
+            return None
+        loader = spec.loader
+        if loader is None or not hasattr(loader, "exec_module"):
+            return spec
+        exec_module = loader.exec_module
+
+        def exec_and_quiet(module):
+            exec_module(module)
+            if self in sys.meta_path:
+                sys.meta_path.remove(self)
+            quiet_occt()
+
+        loader.exec_module = exec_and_quiet
+        return spec
+
+
+def quiet_occt_when_loaded():
+    """Quieten OCCT now if OCP is loaded, or the moment it is: the one place every wrapper passes through."""
+    if "OCP" in sys.modules:
+        quiet_occt()
+    elif not any(isinstance(finder, _QuietWhenOcctLoads) for finder in sys.meta_path):
+        sys.meta_path.insert(0, _QuietWhenOcctLoads())
 
 
 def handle_input(decode=True):
@@ -123,8 +174,8 @@ def handle_input(decode=True):
 
     # Before the script runs, and before anything it imports can print.
     protect_response_channel()
-    if "OCP" in sys.modules:
-        quiet_occt()
+    # Before the request is decoded, which is what loads OCP for most.
+    quiet_occt_when_loaded()
 
     try:
         locale.setlocale(locale.LC_ALL, "en_US.UTF-8")
@@ -977,39 +1028,163 @@ def exception_to_str(exc):
     """
     if exc is None:
         return None
+    if isinstance(exc, ModuleNotFoundError) and exc.name:
+        # Never the whole message: "No module named 'reportlab'" says neither
+        # whose script wanted it nor what to do. A script's imports are
+        # installed from the 'pythonRequirements' of the package it is in, and
+        # of the file type that runs it (see 'output.Implementation').
+        return (
+            "%s: the script needs the Python package that provides '%s', and its sandbox does not have it. "
+            "Name it in 'pythonRequirements' - of the file type, or of the package the script is in"
+            % (exc, exc.name.split(".")[0])
+        )
     return str(exc)
+
+
+def _raised_at(exc, cqscript=None):
+    """'(file, line number, line)' of the code 'exc' was raised from, one frame below the one that caught it; or a reason."""
+    tb = exc.__traceback__
+    if tb is None:
+        return None, None, "No traceback available"
+    # Try to move one level down if available
+    if tb.tb_next is not None:
+        tb = tb.tb_next
+    # Check if tb is still valid
+    try:
+        fname = tb.tb_frame.f_code.co_filename
+        if cqscript is not None and fname == "<cqscript>":
+            fname = cqscript
+
+        # Attempt to read the file and print the specific line
+        try:
+            with open(fname, "r", encoding="utf-8", errors="replace") as fp:
+                lines = fp.read().split("\n")
+                if tb.tb_lineno - 1 < len(lines):
+                    return fname, tb.tb_lineno, lines[tb.tb_lineno - 1].strip()
+                return fname, tb.tb_lineno, "Line number out of range"
+        except Exception as read_err:
+            return fname, tb.tb_lineno, f"Failed to read file {fname}: {read_err}"
+    except AttributeError:
+        return None, None, "No traceback details available"
+
+
+def where(exc, cqscript=None) -> str:
+    """The line of code 'exc' was raised from, as written: what 'handle_exception' writes after the message."""
+    return _raised_at(exc, cqscript)[2]
+
+
+def failure(exc, cqscript=None) -> dict:
+    """A failure answered, and said nowhere else: its message, and the line it was raised on for '--verbose'.
+
+    What a script that catches its own exception answers instead of writing
+    it to standard error as well (review P10): there the core warned of it
+    again, and the one failure was said two and three times.
+    """
+    fname, lineno, line = _raised_at(exc, cqscript)
+    answer = {"success": False, "exception": exception_to_str(exc)}
+    answer["where"] = "%s, line %s: %s" % (os.path.basename(fname), lineno, line) if fname else line
+    return answer
 
 
 def handle_exception(exc, cqscript=None):
     sys.stderr.write("Error: [")
     sys.stderr.write(str(exc).strip())
     sys.stderr.write("] on the line: [")
-
-    tb = exc.__traceback__
-    if tb is None:
-        sys.stderr.write("No traceback available")
-    else:
-        # Try to move one level down if available
-        if tb.tb_next is not None:
-            tb = tb.tb_next
-        # Check if tb is still valid
-        try:
-            fname = tb.tb_frame.f_code.co_filename
-            if cqscript is not None and fname == "<cqscript>":
-                fname = cqscript
-
-            # Attempt to read the file and print the specific line
-            try:
-                with open(fname, "r", encoding="utf-8", errors="replace") as fp:
-                    lines = fp.read().split("\n")
-                    if tb.tb_lineno - 1 < len(lines):
-                        line = lines[tb.tb_lineno - 1]
-                        sys.stderr.write(line.strip())
-                    else:
-                        sys.stderr.write("Line number out of range")
-            except Exception as read_err:
-                sys.stderr.write(f"Failed to read file {fname}: {read_err}")
-        except AttributeError:
-            sys.stderr.write("No traceback details available")
+    sys.stderr.write(where(exc, cqscript))
     sys.stderr.write("]\n")
     sys.stderr.flush()
+
+
+# --------------------------------------------------------------------------- #
+# "Rendered by PartCAD"                                                       #
+# --------------------------------------------------------------------------- #
+#
+# What a render script draws the credit line with (see 'credit' and
+# 'partcad.output.CREDIT_KEY'): PartCAD's own, and a package's own render type
+# alike, so that the line looks the same whoever drew the picture and means the
+# same thing. PartCAD stamps no file somebody else drew - a script that does not
+# call these writes no line - so these are the whole of how a package gives its
+# pictures one.
+
+
+def credit_wanted(request) -> bool:
+    """Whether the file 'request' asks for carries the credit line: its 'credit', which PartCAD always sets."""
+    return bool(request.get("credit", False))
+
+
+def draw_credit_svg(path) -> bool:
+    """Draw the credit line into the SVG at 'path', in a strip added under the drawing (see 'credit.with_strip')."""
+    import credit
+
+    return credit.add_to_svg(path)
+
+
+def draw_credit_dxf(document, extents, layer="0") -> bool:
+    """Draw the credit line into an ezdxf document, in a strip under '(xmin, ymin, xmax, ymax)'."""
+    import credit
+
+    return credit.add_to_dxf(document, extents, layer)
+
+
+def credit_on_sheet(left, bottom, width, height, room, cap=None):
+    """The credit line on a sheet of paper whose size is fixed: '(polylines, stroke width)' in its bottom margin.
+
+    For a drawing sheet - '//builtin/draft''s - which keeps the paper's size and
+    draws the line in the margin outside its frame rather than in a strip added
+    under it (see 'credit.on_sheet'). The polylines are y upwards, in the
+    sheet's units; the line is drawn in 'credit.COLOR_HEX'.
+    """
+    import credit
+
+    return credit.on_sheet(left, bottom, width, height, room, cap)
+
+
+def draw_credit_image(image, background=None):
+    """Draw the credit line into a Pillow image, in place, and hand it back.
+
+    In its bottom left corner, smaller where the picture is small, and not at
+    all where it is too small ('credit_left_out' says which, for a note).
+    'background' is what the picture was drawn on, '(r, g, b)', which the line
+    is read against (see 'credit.draw_on_image'); None to take it from the
+    picture.
+    """
+    import credit
+
+    credit.draw_on_image(image, background)
+    return image
+
+
+def credit_drawer(background=None):
+    """'draw_credit_image' against 'background', as a function of the image alone: what renderPM's hook takes."""
+    return lambda image: draw_credit_image(image, background)
+
+
+def credit_left_out(width, height):
+    """What to note when a raster 'width' by 'height' pixels is too small for the credit line, or None.
+
+    A render script that draws the line into a raster puts it in its result's
+    'notes', which PartCAD says at INFO, once for the file.
+    """
+    import credit
+
+    return credit.left_out(width, height)
+
+
+def credit_corner(width, height):
+    """'(w, h)' of a raster's bottom left corner the credit line takes, margin included; None where it is left out."""
+    import credit
+
+    return credit.raster_corner(width, height)
+
+
+def credit_frame_drawer(width, height, background=None):
+    """A function that draws the credit line into an RGB numpy frame 'width' by 'height', in place.
+
+    It leaves frames too small for the line as they are ('credit_left_out').
+    'background' is what the frames are drawn on, '(r, g, b)': the one look of
+    the whole video is decided against it (see 'credit.frame_drawer').
+    """
+    import credit
+
+    drawer = credit.frame_drawer(width, height, background)
+    return drawer if drawer is not None else (lambda frame: frame)

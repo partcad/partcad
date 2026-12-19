@@ -175,6 +175,10 @@ def _replay(levelno: int, message: str, created) -> None:
     logger = logging.getLogger("partcad")
     if not logger.isEnabledFor(levelno):
         return
+    if levelno < logging.ERROR and _pc_logging.forwarded_said_already(message, levelno):
+        # Said by this process once already - a bad setting both ends read
+        # (review R6 of the N re-check) - and not said twice.
+        return
     # The message is passed as an argument so any '%' in it is never treated as
     # a format specifier.
     record = logger.makeRecord(logger.name, levelno, "(daemon)", 0, "%s", (message,), None)

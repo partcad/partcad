@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/supported.rst:3
 msgid "Supported formats and features"
@@ -148,15 +148,15 @@ msgstr "Automatisierter Kauf von Teilen über die Befehlszeile"
 msgid "Part models (3D)"
 msgstr "Teilemodelle (3D)"
 
-#: ../../source/supported.rst:53 ../../source/supported.rst:98
+#: ../../source/supported.rst:53 ../../source/supported.rst:101
 msgid "Using scripting languages:"
 msgstr "Mit Skriptsprachen:"
 
-#: ../../source/supported.rst:55 ../../source/supported.rst:100
+#: ../../source/supported.rst:55 ../../source/supported.rst:103
 msgid "`CadQuery`_"
 msgstr "`CadQuery`_"
 
-#: ../../source/supported.rst:56 ../../source/supported.rst:101
+#: ../../source/supported.rst:56 ../../source/supported.rst:104
 msgid "`build123d`_"
 msgstr "`build123d`_"
 
@@ -176,27 +176,27 @@ msgstr "`SDF`_"
 msgid "Using CAD files:"
 msgstr "Mit CAD-Dateien:"
 
-#: ../../source/supported.rst:63 ../../source/supported.rst:271
+#: ../../source/supported.rst:63 ../../source/supported.rst:277
 msgid "STEP"
 msgstr "STEP"
 
-#: ../../source/supported.rst:64 ../../source/supported.rst:272
+#: ../../source/supported.rst:64 ../../source/supported.rst:278
 msgid "BREP"
 msgstr "BREP"
 
-#: ../../source/supported.rst:65 ../../source/supported.rst:277
+#: ../../source/supported.rst:65 ../../source/supported.rst:283
 msgid "IGES"
 msgstr "IGES"
 
-#: ../../source/supported.rst:66 ../../source/supported.rst:273
+#: ../../source/supported.rst:66 ../../source/supported.rst:279
 msgid "STL"
 msgstr "STL"
 
-#: ../../source/supported.rst:67 ../../source/supported.rst:274
+#: ../../source/supported.rst:67 ../../source/supported.rst:280
 msgid "3MF"
 msgstr "3MF"
 
-#: ../../source/supported.rst:68 ../../source/supported.rst:276
+#: ../../source/supported.rst:68 ../../source/supported.rst:282
 msgid "OBJ"
 msgstr "OBJ"
 
@@ -212,34 +212,40 @@ msgstr ""
 "und GPU-instanziierte Meshes"
 
 #: ../../source/supported.rst:71
+msgid ""
+"three.js JSON: the JSON model, a ``BufferGeometry``, or an ``Object`` as "
+"the three.js editor saves it"
+msgstr ""
+
+#: ../../source/supported.rst:72
 msgid "FreeCAD (``.FCStd``)"
 msgstr "FreeCAD (``.FCStd``)"
 
-#: ../../source/supported.rst:72
+#: ../../source/supported.rst:73
 msgid "Autodesk Fusion (``.f3d``)"
 msgstr "Autodesk Fusion (``.f3d``)"
 
-#: ../../source/supported.rst:73
+#: ../../source/supported.rst:74
 msgid "SolidWorks parts (``.SLDPRT``)"
 msgstr "SolidWorks-Teile (``.SLDPRT``)"
 
-#: ../../source/supported.rst:74
+#: ../../source/supported.rst:75
 msgid "Autodesk Inventor parts (``.ipt``)"
 msgstr "Autodesk-Inventor-Teile (``.ipt``)"
 
-#: ../../source/supported.rst:75
+#: ../../source/supported.rst:76
 msgid "CATIA V5 parts (``.CATPart``)"
 msgstr "CATIA-V5-Teile (``.CATPart``)"
 
-#: ../../source/supported.rst:76
+#: ../../source/supported.rst:77
 msgid "ACIS and ShapeManager (``.sat``, ``.sab``, ``.smt``, ``.smb``)"
 msgstr "ACIS und ShapeManager (``.sat``, ``.sab``, ``.smt``, ``.smb``)"
 
-#: ../../source/supported.rst:77
+#: ../../source/supported.rst:78
 msgid "Creo View (``.pvz``)"
 msgstr "Creo View (``.pvz``)"
 
-#: ../../source/supported.rst:78
+#: ../../source/supported.rst:79
 msgid ""
 "OpenUSD (``.usd``, ``.usda``, ``.usdc``, ``.usdz``), as the meshes a "
 "stage shows"
@@ -247,7 +253,13 @@ msgstr ""
 "OpenUSD (``.usd``, ``.usda``, ``.usdc``, ``.usdz``), als die Meshes, die "
 "eine Stage zeigt"
 
-#: ../../source/supported.rst:79
+#: ../../source/supported.rst:80
+msgid ""
+"IFC (``.ifc``, IFC2X3, IFC4 and IFC4X3): the elements of a building or a "
+"plant, their materials, property sets and ports"
+msgstr ""
+
+#: ../../source/supported.rst:82
 msgid ""
 "Height maps (ESRI ASCII grids ``.asc``, gray, floating-point and "
 "Terrarium / Terrain-RGB images, 2D NumPy arrays), elevation models in any"
@@ -261,7 +273,7 @@ msgstr ""
 "Imagine), und Punktwolken (LAS und LAZ, E57, PLY, ``.xyz`` und anderer "
 "Text), als Höhenfeld-Volumenkörper"
 
-#: ../../source/supported.rst:82
+#: ../../source/supported.rst:85
 msgid ""
 "Voxels (MagicaVoxel ``.vox``, ``.binvox``, 3D NumPy arrays, NRRD and "
 "NIfTI volumes), as exact solids in their palette's colours; and point "
@@ -271,11 +283,11 @@ msgstr ""
 "NIfTI-Volumen), als exakte Volumenkörper in den Farben ihrer Palette; und"
 " Punktwolken als Voxel"
 
-#: ../../source/supported.rst:84
+#: ../../source/supported.rst:87
 msgid "`KiCad EDA`_ PCBs"
 msgstr "`KiCad EDA`_-Platinen"
 
-#: ../../source/supported.rst:86
+#: ../../source/supported.rst:89
 msgid ""
 "Using a part type the package defines itself (``partTypes``), including "
 "one that reads a file format of its own:"
@@ -283,7 +295,7 @@ msgstr ""
 "Mit einem Teiletyp, den das Paket selbst definiert (``partTypes``), "
 "einschließlich eines, der ein eigenes Dateiformat liest:"
 
-#: ../../source/supported.rst:89
+#: ../../source/supported.rst:92
 msgid ""
 "`SolidCraft`_ designs (``.solidcraft``), Rhino (``.3dm``) and IGES, from "
 "the SolidCraft plugin package (`partcad-solidcraft`_), which downloads "
@@ -293,7 +305,7 @@ msgstr ""
 "dem SolidCraft-Plugin-Paket (`partcad-solidcraft`_), das SolidCraft beim "
 "ersten Gebrauch herunterlädt oder in seinem eigenen Container-Image läuft"
 
-#: ../../source/supported.rst:91
+#: ../../source/supported.rst:94
 msgid ""
 "`µcad`_ source files (``.mu``), from the µcad plugin package (`partcad-"
 "mucad`_), which downloads the build of µcad's command line tool it "
@@ -303,23 +315,23 @@ msgstr ""
 "mucad`_), das beim ersten Gebrauch den von µcad veröffentlichten Build "
 "seines Befehlszeilenwerkzeugs herunterlädt"
 
-#: ../../source/supported.rst:96
+#: ../../source/supported.rst:99
 msgid "Part and interface blueprints (2D)"
 msgstr "Teile- und Interface-Zeichnungen (2D)"
 
-#: ../../source/supported.rst:103
+#: ../../source/supported.rst:106
 msgid "Using file formats:"
 msgstr "Mit Dateiformaten:"
 
-#: ../../source/supported.rst:105 ../../source/supported.rst:262
+#: ../../source/supported.rst:108 ../../source/supported.rst:268
 msgid "DXF"
 msgstr "DXF"
 
-#: ../../source/supported.rst:106 ../../source/supported.rst:259
+#: ../../source/supported.rst:109 ../../source/supported.rst:265
 msgid "SVG"
 msgstr "SVG"
 
-#: ../../source/supported.rst:108
+#: ../../source/supported.rst:111
 msgid ""
 "Using a sketch type the package defines itself (``sketchTypes``), "
 "including one that reads a file format of its own (see "
@@ -329,19 +341,19 @@ msgstr ""
 "einschließlich eines, der ein eigenes Dateiformat liest (siehe "
 ":doc:`/plugins/sketch_types`)."
 
-#: ../../source/supported.rst:113
+#: ../../source/supported.rst:116
 msgid "Assembly models (3D)"
 msgstr "Baugruppenmodelle (3D)"
 
-#: ../../source/supported.rst:115
+#: ../../source/supported.rst:118
 msgid "Using the ``Assembly YAML`` format (see :doc:`/assy`)"
 msgstr "Mit dem Format ``Assembly YAML`` (siehe :doc:`/assy`)"
 
-#: ../../source/supported.rst:117
+#: ../../source/supported.rst:120
 msgid "Automatically maintaining the bill of materials"
 msgstr "Automatische Pflege der Stückliste"
 
-#: ../../source/supported.rst:118
+#: ../../source/supported.rst:121
 msgid ""
 "Generating user-friendly visual assembly instructions (PDF and HTML "
 "instruction books)"
@@ -349,11 +361,11 @@ msgstr ""
 "Erzeugen benutzerfreundlicher visueller Montageanweisungen (PDF- und "
 "HTML-Anleitungsbücher)"
 
-#: ../../source/supported.rst:120
+#: ../../source/supported.rst:123
 msgid "Using URDF, with links, joints and physics"
 msgstr "Mit URDF, mit Links, Gelenken und Physik"
 
-#: ../../source/supported.rst:121
+#: ../../source/supported.rst:124
 msgid ""
 "Using a CAD file that stays the source: STEP, Autodesk Fusion (``.f3d``) "
 "or Creo View (``.pvz``)"
@@ -361,7 +373,7 @@ msgstr ""
 "Mit einer CAD-Datei, die die Quelle bleibt: STEP, Autodesk Fusion "
 "(``.f3d``) oder Creo View (``.pvz``)"
 
-#: ../../source/supported.rst:122
+#: ../../source/supported.rst:125
 msgid ""
 "Using a glTF scene (``.gltf``, ``.glb``), a part per mesh, placed as its "
 "nodes place them"
@@ -369,7 +381,13 @@ msgstr ""
 "Mit einer glTF-Szene (``.gltf``, ``.glb``), ein Teil je Mesh, so "
 "platziert, wie seine Knoten es platzieren"
 
-#: ../../source/supported.rst:123
+#: ../../source/supported.rst:126
+msgid ""
+"Using an IFC model (``.ifc``), a part per element, each with its ports --"
+" and imported, the parts the file connects connected by those ports"
+msgstr ""
+
+#: ../../source/supported.rst:128
 msgid ""
 "``pc filter`` declares a second assembly made of some of the links of an "
 "existing one: a sub-assembly carved out of a big one without editing it "
@@ -379,21 +397,21 @@ msgstr ""
 "einer bestehenden: eine Unterbaugruppe, aus einer großen "
 "herausgeschnitten, ohne sie von Hand zu bearbeiten"
 
-#: ../../source/supported.rst:128
+#: ../../source/supported.rst:133
 msgid "Scenes (3D)"
 msgstr "Szenen (3D)"
 
-#: ../../source/supported.rst:130
+#: ../../source/supported.rst:135
 msgid "Placed arrangements of objects: a workcell, a table, a simulation world."
 msgstr ""
 "Platzierte Anordnungen von Objekten: eine Arbeitszelle, ein Tisch, eine "
 "Simulationswelt."
 
-#: ../../source/supported.rst:132
+#: ../../source/supported.rst:137
 msgid "Stating where things are, rather than how they got there"
 msgstr "Angeben, wo die Dinge sind, und nicht, wie sie dorthin gekommen sind"
 
-#: ../../source/supported.rst:133
+#: ../../source/supported.rst:138
 msgid ""
 "Reading and writing an engine's own scene format through the package that"
 " implements it: `partcad-sim-gazebo`_ for a Gazebo world (SDFormat), "
@@ -405,11 +423,11 @@ msgstr ""
 "(SDFormat), `partcad-sim-mujoco`_ für MJCF, wobei jedes auch den Leser, "
 "den Exporter und den ``pc ide open``-Eintrag für seine Engine deklariert"
 
-#: ../../source/supported.rst:139
+#: ../../source/supported.rst:144
 msgid "Simulation"
 msgstr "Simulation"
 
-#: ../../source/supported.rst:141
+#: ../../source/supported.rst:146
 msgid ""
 "What an object is supposed to do once the world is switched on. See "
 ":doc:`/digital_thread/lifecycle/simulation`."
@@ -417,7 +435,7 @@ msgstr ""
 "Was ein Objekt tun soll, sobald die Welt eingeschaltet ist. Siehe "
 ":doc:`/digital_thread/lifecycle/simulation`."
 
-#: ../../source/supported.rst:143
+#: ../../source/supported.rst:148
 msgid ""
 "``qual: sim:`` on a part, an assembly or a scene: a scene, where in it "
 "the object goes, and the condition that says whether it went as it should"
@@ -426,7 +444,7 @@ msgstr ""
 "Szene, wohin darin das Objekt kommt, und die Bedingung, die sagt, ob es "
 "so gelaufen ist, wie es sollte"
 
-#: ../../source/supported.rst:145
+#: ../../source/supported.rst:150
 msgid ""
 "What becomes a rigid body: every element of a scene, recursively, and "
 "everything inside an assembly attached to it, its connections that keep a"
@@ -439,11 +457,11 @@ msgstr ""
 "mit ``fixed: true`` an der Welt sein, und eine Szene darf eine Szene "
 "platzieren"
 
-#: ../../source/supported.rst:148
+#: ../../source/supported.rst:153
 msgid "``pc qual test --simulation``, which runs it and validates the result"
 msgstr "``pc qual test --simulation``, das sie ausführt und das Ergebnis validiert"
 
-#: ../../source/supported.rst:149
+#: ../../source/supported.rst:154
 msgid ""
 "``pc qual test`` holds every object to it, as its ``sim`` check: write "
 "the claim first, then make it pass"
@@ -452,7 +470,7 @@ msgstr ""
 " schreiben Sie die Behauptung zuerst, und bringen Sie sie dann zum "
 "Bestehen"
 
-#: ../../source/supported.rst:150
+#: ../../source/supported.rst:155
 msgid ""
 "Simulation plugins, declared the way export and render implementations "
 "are: a scene goes in, ``before`` and ``after`` come out. The simulator is"
@@ -465,7 +483,7 @@ msgstr ""
 "``partcad``-Wheels: `partcad-sim-mujoco`_ führt eine in MuJoCo aus und "
 "`partcad-sim-gazebo`_ eine in Gazebo"
 
-#: ../../source/supported.rst:153
+#: ../../source/supported.rst:158
 msgid ""
 "``mu`` on a material, so that what a part is made of decides whether it "
 "stands up: written out as SDFormat's ``<mu>``, URDF's ``<mu1>`` and "
@@ -475,15 +493,15 @@ msgstr ""
 "entscheidet, ob es stehen bleibt: ausgeschrieben als ``<mu>`` von "
 "SDFormat, ``<mu1>`` von URDF und ``friction`` von MJCF"
 
-#: ../../source/supported.rst:158
+#: ../../source/supported.rst:163
 msgid "Engineering analysis"
 msgstr "Technische Analyse"
 
-#: ../../source/supported.rst:160
+#: ../../source/supported.rst:165
 msgid "What the part does before anything is cut."
 msgstr "Was das Teil tut, bevor irgendetwas geschnitten wird."
 
-#: ../../source/supported.rst:162
+#: ../../source/supported.rst:167
 msgid ""
 "``pc cae fea``, finite element analysis: the part says what holds it "
 "(``fix:``) and what pulls on it (``load:``) in terms of its own "
@@ -493,7 +511,7 @@ msgstr ""
 " Interfaces an, was es hält (``fix:``) und was an ihm zieht (``load:``), "
 "sodass die Randbedingungen eine Änderung der Geometrie überdauern"
 
-#: ../../source/supported.rst:164
+#: ../../source/supported.rst:169
 msgid ""
 "``pc cae dynamic``, modal analysis: the natural frequencies of a part, "
 "held as it is"
@@ -501,7 +519,7 @@ msgstr ""
 "``pc cae dynamic``, Modalanalyse: die Eigenfrequenzen eines Teils, so "
 "gehalten, wie es gehalten wird"
 
-#: ../../source/supported.rst:165
+#: ../../source/supported.rst:170
 msgid ""
 "``pc cae thermal``, heat transfer: what is held at a temperature, heated "
 "and cooled"
@@ -509,7 +527,7 @@ msgstr ""
 "``pc cae thermal``, Wärmeübertragung: was auf einer Temperatur gehalten, "
 "geheizt und gekühlt wird"
 
-#: ../../source/supported.rst:166
+#: ../../source/supported.rst:171
 msgid ""
 "``pc cae cfd``, computational fluid dynamics: where the flow goes in and "
 "out, the rest a wall"
@@ -517,7 +535,7 @@ msgstr ""
 "``pc cae cfd``, numerische Strömungsmechanik: wo die Strömung hinein- und"
 " hinausgeht, der Rest eine Wand"
 
-#: ../../source/supported.rst:167
+#: ../../source/supported.rst:172
 msgid ""
 "Each a map of named scenarios, as ``qual: sim:`` is of simulations: ``pc "
 "cae fea`` runs them all, ``-f`` one, and ``pc qual test`` holds the part "
@@ -527,25 +545,26 @@ msgstr ""
 "Simulationen ist: ``pc cae fea`` führt sie alle aus, ``-f`` eines, und "
 "``pc qual test`` hält das Teil an jedem einzelnen fest"
 
-#: ../../source/supported.rst:169
+#: ../../source/supported.rst:174
+#, fuzzy
 msgid ""
-"The **FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD** tabs of the "
-"Digital Thread list the scenarios of the object on screen, and run the "
-"one selected"
+"The **FEA** and **CFD** tabs of the Digital Thread list the scenarios of "
+"the object on screen -- the FEA tab under a **Static**, a **Dynamic** and"
+" a **Thermal** group -- and run the one selected"
 msgstr ""
 "Die Tabs **FEA**, **Dynamic FEA**, **Heat Transfer** und **CFD** des "
 "Digital Thread listen die Szenarien des Objekts auf dem Bildschirm auf "
 "und führen das ausgewählte aus"
 
-#: ../../source/supported.rst:174
+#: ../../source/supported.rst:179
 msgid "Materials"
 msgstr "Materialien"
 
-#: ../../source/supported.rst:176
+#: ../../source/supported.rst:181
 msgid "What a part is made of, as an object of a package."
 msgstr "Woraus ein Teil besteht, als Objekt eines Pakets."
 
-#: ../../source/supported.rst:178
+#: ../../source/supported.rst:183
 msgid ""
 "A ``materials:`` section, and standard catalogues to inherit from rather "
 "than restate: ``//pub/std/manufacturing/material/plastic`` and "
@@ -557,7 +576,7 @@ msgstr ""
 "``.../metal``, benannt nach Bezeichnung und Zustand (``al-6061-t6``, "
 "``ss-316l``, ``ti-6al-4v``, ``petg``, ``peek``)"
 
-#: ../../source/supported.rst:181
+#: ../../source/supported.rst:186
 msgid ""
 "Reported by ``pc info``, carried into the bill of materials, and used by "
 "simulation (``mu``) and by analysis"
@@ -565,23 +584,25 @@ msgstr ""
 "Berichtet von ``pc info``, in die Stückliste übernommen und von der "
 "Simulation (``mu``) und von der Analyse verwendet"
 
-#: ../../source/supported.rst:186
+#: ../../source/supported.rst:191
 msgid "Manufacturing"
 msgstr "Fertigung"
 
-#: ../../source/supported.rst:188
+#: ../../source/supported.rst:193
 msgid "How it gets made, and the program that makes it."
 msgstr "Wie es hergestellt wird, und das Programm, das es herstellt."
 
-#: ../../source/supported.rst:190
+#: ../../source/supported.rst:195
+#, fuzzy
 msgid ""
 "Manufacturing methods: ``additive``, ``subtractive``, ``sheet_metal`` and"
-" ``forming``"
+" ``forming``, and ``engraving`` and ``etching``, which are "
+"``subtractive`` on a router said in the words of the process"
 msgstr ""
 "Fertigungsmethoden: ``additive``, ``subtractive``, ``sheet_metal`` und "
 "``forming``"
 
-#: ../../source/supported.rst:191
+#: ../../source/supported.rst:197
 msgid ""
 "``pcbBasic`` *(in progress: the schema accepts it; the manufacturability "
 "test is not implemented yet)*"
@@ -589,17 +610,18 @@ msgstr ""
 "``pcbBasic`` *(in Arbeit: das Schema akzeptiert es; der "
 "Fertigbarkeitstest ist noch nicht implementiert)*"
 
-#: ../../source/supported.rst:192
+#: ../../source/supported.rst:198
+#, fuzzy
 msgid ""
-"``pc cam`` produces the route files: the object's outline offset by the "
-"cutter radius and cut at a series of depths, the 2.5D program a CNC "
-"router or a mill runs"
+"``pc design cam`` produces the route files: the object's outline offset "
+"by the cutter radius and cut at a series of depths, the 2.5D program a "
+"CNC router or a mill runs"
 msgstr ""
 "``pc cam`` erzeugt die Bahndateien: die Kontur des Objekts, um den "
 "Fräserradius versetzt und in einer Reihe von Tiefen geschnitten, das 2"
 ",5D-Programm, das eine CNC-Oberfräse oder eine Fräsmaschine ausführt"
 
-#: ../../source/supported.rst:194
+#: ../../source/supported.rst:200
 msgid ""
 "A made part is procured as the **stock it is made from**, so the bill of "
 "materials orders sheet and bar rather than a part nobody sells"
@@ -608,7 +630,7 @@ msgstr ""
 "beschafft, die Stückliste bestellt also Blech und Stangen und nicht ein "
 "Teil, das niemand verkauft"
 
-#: ../../source/supported.rst:196
+#: ../../source/supported.rst:202
 msgid ""
 "**Build vs Buy**: a switch per line item deciding whether it is made or "
 "bought, with the lines that can be neither marked ``Incomplete``; the "
@@ -620,7 +642,7 @@ msgstr ""
 "beidem sein können, als ``Incomplete`` markiert sind; die Wahl ist das, "
 "wogegen die Stückliste und die Anweisungen unten dann geschrieben werden"
 
-#: ../../source/supported.rst:199
+#: ../../source/supported.rst:205
 msgid ""
 "``pc instructions`` writes the assembly instructions as PDF or HTML: this"
 " assembly's own steps, or with ``-r``/``-b`` the steps of every sub-"
@@ -633,17 +655,17 @@ msgstr ""
 " Teils, jeweils unmittelbar vor dem Schritt eingefügt, der es zuerst "
 "braucht"
 
-#: ../../source/supported.rst:205
+#: ../../source/supported.rst:211
 msgid "AI agents"
 msgstr "KI-Agenten"
 
-#: ../../source/supported.rst:207
+#: ../../source/supported.rst:213
 msgid "Tooling for AI agents doing mechanical design. See :doc:`/ai_agents/mcp`."
 msgstr ""
 "Werkzeuge für KI-Agenten, die mechanisches Design betreiben. Siehe "
 ":doc:`/ai_agents/mcp`."
 
-#: ../../source/supported.rst:209
+#: ../../source/supported.rst:215
 msgid ""
 "Agent Skills any ``SKILL.md``-aware coding agent can load (``ai-agents/``"
 " in the repository), installed by ``pc init``, and distributed as the "
@@ -653,7 +675,7 @@ msgstr ""
 "(``ai-agents/`` im Repository), installiert von ``pc init`` und verteilt "
 "als das ``pc``-Plugin für Claude Code (siehe :ref:`claude-plugin`)"
 
-#: ../../source/supported.rst:212
+#: ../../source/supported.rst:218
 msgid ""
 "Generate a part, an assembly or a 2D sketch (``/pc:des-gen``, ``/pc:des-"
 "part-gen``, ``/pc:des-assy-gen``, ``/pc:des-sketch-gen``): the agent "
@@ -667,7 +689,7 @@ msgstr ""
 "schreibt aus diesen Zahlen das CAD-Skript und validiert es, indem er es "
 "rendert und seine Projektionen misst"
 
-#: ../../source/supported.rst:215
+#: ../../source/supported.rst:221
 msgid ""
 "Lay out a scene (``/pc:des-scene-gen``): a room on its floor plan, a "
 "building with solid walls, doors and windows, a workcell or a world to "
@@ -681,7 +703,7 @@ msgstr ""
 "``basic``-Primitiv, sofern es nicht mehr Details braucht, platziert per "
 "``location:`` und an der Welt befestigt, sofern es nicht beweglich ist"
 
-#: ../../source/supported.rst:218
+#: ../../source/supported.rst:224
 msgid ""
 "Make a landscape at a real place (``/pc:des-landscape-gen``): the terrain"
 " from a public elevation model, and the roads, buildings, fences, trees "
@@ -692,7 +714,7 @@ msgstr ""
 " Zäune, Bäume und Schilder aus OpenStreetMap, als Szene, in der Objekte "
 "getestet werden"
 
-#: ../../source/supported.rst:220
+#: ../../source/supported.rst:226
 msgid ""
 "Describe an existing object (``/pc:des-describe``), search the catalog "
 "(``/pc:des-search``), add interfaces (``/pc:des-interfaces-add``)"
@@ -701,7 +723,7 @@ msgstr ""
 "durchsuchen (``/pc:des-search``), Interfaces hinzufügen (``/pc:des-"
 "interfaces-add``)"
 
-#: ../../source/supported.rst:222
+#: ../../source/supported.rst:228
 msgid ""
 "Validate an object against its ``requirements:`` (``/pc:qual-test``): "
 "``pc qual test`` for the ports, interfaces and physics it measures, and "
@@ -713,11 +735,11 @@ msgstr ""
 "kann, und das Urteil des Agenten über jedes Feature aus Simulationen, "
 "Renderings, der Stückliste und den Montageanweisungen"
 
-#: ../../source/supported.rst:225
+#: ../../source/supported.rst:231
 msgid "Set a project up (``/pc:sys-init``, ``/pc:sys-setup``)"
 msgstr "Ein Projekt einrichten (``/pc:sys-init``, ``/pc:sys-setup``)"
 
-#: ../../source/supported.rst:227
+#: ../../source/supported.rst:233
 msgid ""
 "An MCP server (``pc mcp``) any MCP client can drive PartCAD through: "
 "list, inspect, render (as an image), test and export objects, and every "
@@ -732,7 +754,7 @@ msgstr ""
 "wird von der VS-Code-Erweiterung registriert und von ``pc init`` in neue "
 "Pakete geschrieben"
 
-#: ../../source/supported.rst:231
+#: ../../source/supported.rst:237
 msgid ""
 "``--no-ansi`` output on every command, so an agent parses plain text "
 "rather than progress bars"
@@ -740,7 +762,7 @@ msgstr ""
 "``--no-ansi``-Ausgabe bei jedem Befehl, sodass ein Agent einfachen Text "
 "und keine Fortschrittsbalken parst"
 
-#: ../../source/supported.rst:232
+#: ../../source/supported.rst:238
 msgid ""
 "Free-form ``comment:`` context in ``Assembly YAML``, written for whoever "
 "reads the assembly next"
@@ -748,11 +770,11 @@ msgstr ""
 "Freier ``comment:``-Kontext in ``Assembly YAML``, geschrieben für den, "
 "der die Baugruppe als Nächster liest"
 
-#: ../../source/supported.rst:236
+#: ../../source/supported.rst:242
 msgid "The Digital Thread"
 msgstr "Der Digital Thread"
 
-#: ../../source/supported.rst:238
+#: ../../source/supported.rst:244
 msgid ""
 "Object-Oriented Programming approach to maintaining part interfaces and "
 "mating information"
@@ -760,7 +782,7 @@ msgstr ""
 "Objektorientierter Programmieransatz für die Pflege von Teile-Interfaces "
 "und Paarungsinformationen"
 
-#: ../../source/supported.rst:239
+#: ../../source/supported.rst:245
 msgid ""
 "Live preview of 3D models while working in Visual Studio Code, with the "
 "requirements an object declares and whether ``pc qual test`` finds them "
@@ -779,7 +801,7 @@ msgstr ""
 " in einem Fenster zeichnet, etwa in einer virtuellen Maschine oder auf "
 "einem Remote-Desktop (siehe :doc:`/tools_vscode`)"
 
-#: ../../source/supported.rst:244
+#: ../../source/supported.rst:250
 msgid ""
 "Open an object in the application that made it (``pc ide open``): "
 "FreeCAD, Blender, KiCad, and Gazebo or MuJoCo from the plugin package for"
@@ -796,7 +818,7 @@ msgstr ""
 "konvertiert, und was dort bearbeitet wird, wird beim Schließen in die "
 "eigene Datei des Objekts zurückgeholt"
 
-#: ../../source/supported.rst:248
+#: ../../source/supported.rst:254
 msgid ""
 "Ask the IDE what it is showing (``pc ide state``): the Explorer's "
 "selection, the Inspector's parameters, and the Digital Thread's tab, "
@@ -808,11 +830,11 @@ msgstr ""
 "Screenshot des Digital Thread, für einen KI-Agenten, der neben Ihnen "
 "arbeitet, um sich anzusehen, was Sie sehen"
 
-#: ../../source/supported.rst:254
+#: ../../source/supported.rst:260
 msgid "Outputs"
 msgstr "Ausgaben"
 
-#: ../../source/supported.rst:256
+#: ../../source/supported.rst:262
 msgid ""
 "2D projections, from any viewing angle (``--view``, or an arbitrary one),"
 " with the connection ports and interfaces drawn on top if asked:"
@@ -821,43 +843,43 @@ msgstr ""
 "beliebigen), auf Wunsch mit den eingezeichneten Verbindungsports und "
 "Interfaces:"
 
-#: ../../source/supported.rst:260
+#: ../../source/supported.rst:266
 msgid "PNG"
 msgstr "PNG"
 
-#: ../../source/supported.rst:261
+#: ../../source/supported.rst:267
 msgid "JPEG"
 msgstr "JPEG"
 
-#: ../../source/supported.rst:264
+#: ../../source/supported.rst:270
 msgid "Documents:"
 msgstr "Dokumente:"
 
-#: ../../source/supported.rst:266
+#: ../../source/supported.rst:272
 msgid "Markdown package and assembly documents"
 msgstr "Markdown-Dokumente für Pakete und Baugruppen"
 
-#: ../../source/supported.rst:267
+#: ../../source/supported.rst:273
 msgid "PDF and HTML assembly instruction books"
 msgstr "PDF- und HTML-Montageanleitungsbücher"
 
-#: ../../source/supported.rst:269
+#: ../../source/supported.rst:275
 msgid "3D models exported to CAD files:"
 msgstr "3D-Modelle, exportiert in CAD-Dateien:"
 
-#: ../../source/supported.rst:275
+#: ../../source/supported.rst:281
 msgid "ThreeJS"
 msgstr "ThreeJS"
 
-#: ../../source/supported.rst:278
+#: ../../source/supported.rst:284
 msgid "glTF"
 msgstr "glTF"
 
-#: ../../source/supported.rst:279
+#: ../../source/supported.rst:285
 msgid "URDF"
 msgstr "URDF"
 
-#: ../../source/supported.rst:280
+#: ../../source/supported.rst:286
 msgid ""
 "Gazebo world (SDFormat) and MJCF (MuJoCo), from the plugin package for "
 "that engine"
@@ -865,13 +887,13 @@ msgstr ""
 "Gazebo-Welt (SDFormat) und MJCF (MuJoCo), aus dem Plugin-Paket für diese "
 "Engine"
 
-#: ../../source/supported.rst:281
+#: ../../source/supported.rst:287
 msgid ""
 "`SolidCraft`_ designs (``.solidcraft``), from the SolidCraft plugin "
 "package"
 msgstr "`SolidCraft`_-Designs (``.solidcraft``), aus dem SolidCraft-Plugin-Paket"
 
-#: ../../source/supported.rst:283
+#: ../../source/supported.rst:289
 msgid ""
 "Output types a package implements itself, for both ``render:`` and "
 "``export:``. See :doc:`/config_output`."

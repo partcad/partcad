@@ -32,6 +32,7 @@ import build123d as b3d
 
 sys.path.append(os.path.dirname(__file__))
 import appearance
+import edge_layers
 import label_layout
 import line_weights
 import material_clusters
@@ -40,6 +41,36 @@ import shape_measure
 import stroke_text
 import viewpoint
 import wrapper_common
+import xml_text
+
+# The hidden-line projection, and what it is measured and filtered with, moved
+# into the wrappers so that '//builtin/draft' draws its views with the same
+# functions (see 'projection'). Answered to here under the names they had, by
+# this module's own callers and by everything that imports it.
+from projection import (  # noqa: E402,F401
+    CURVE_TOLERANCE,
+    MESH_DEFLECTION,
+    MIN_EDGE_LENGTH,
+    MIN_MESH_DEFLECTION,
+    PROJECTION_KEY,
+    PROJECTIONS,
+    TOLERANCE,
+    WRITTEN_AS_IS,
+    _begun,
+    _deflection,
+    _hidden_of,
+    _project_exact,
+    _project_exact_each,
+    _project_polygonal,
+    _project_polygonal_each,
+    _projector,
+    _size,
+    _visible_of,
+    drawable,
+    picture_offset,
+    project,
+)
+from projection import camera_axes as _camera_axes  # noqa: E402
 
 # What this implementation reports for what it produces (see 'partcad.code_version'):
 # raise it with any change that changes that, and everything it produced
@@ -47,7 +78,17 @@ import wrapper_common
 # darker (see 'legible').
 # 6: a node's location composes onto its geometry's root location rather
 # than replacing it ('ocp_serialize.placed').
-CACHE_VERSION = 6
+# 7: "Rendered by PartCAD" in the bottom left corner, with 'credit'.
+# 8: the credit line in a strip of its own under the drawing, the canvas taller
+# by it (see 'credit'); and the export exact and at the object's size.
+# 9: the export says where its (0, 0) is ('ORIGIN_ATTRIBUTE'), and a sketch
+# read from it is where it was; a DXF's layer it cannot name is written under
+# one it can (see 'render_dxf.DrawingDXF.layer_name'). 10: a drawing as flat as a
+# line has its credit sized from its length, not from the stroke around it
+# (see 'credit.extent'). 11: a drawing's credit is sized from no less than a
+# quarter of its longer side, the canvas wider where the line needs it (see
+# 'credit.drawing_extent').
+CACHE_VERSION = 11
 
 # How this implementation meshes what it is handed, for the files of one
 # object to share a decoding and a mesh when they are written together (see
@@ -79,27 +120,6 @@ TESSELLATION = (
     "shape_kind",
 )
 
-# Two points closer than this are the same point, as far as a drawn line goes.
-TOLERANCE = 1e-9
-
-# The shortest curve a projection draws, in the shape's own units. The exact
-# hidden-line algorithm can leave a sliver where a silhouette meets an edge -- a
-# curve a few tenths of a micron long, just above the kernel's own confusion
-# tolerance of 1e-7 -- and build123d writes any curve but a line, a circle or an
-# ellipse by having OCCT approximate it first ('ShapeCustom.BSplineRestriction'),
-# which dies with SIGSEGV on a B-spline that short rather than raising. Ten times
-# that tolerance is still a million times shorter than a pixel of a drawing of
-# anything a millimetre across, so nothing that can be seen is lost.
-#
-# Only those curves: a line, a circle or an ellipse is written from its own
-# parameters, and a sliver of one comes out as an empty path. A few drawings
-# checked in under 'examples/' carry one, and they stay as they are.
-MIN_EDGE_LENGTH = 1e-6
-
-# What build123d repairs the curves of a projected edge to, which the projection
-# of several shapes at once ('_project_exact_each') does exactly as
-# 'project_to_viewport' does it for one.
-CURVE_TOLERANCE = 1e-6
 
 # The layer the shape is drawn on. A shape drawn in several colours gets a layer
 # per colour (see 'appearance'), each one '<g>' with one 'stroke': this one for
@@ -130,6 +150,20 @@ NO_MATERIALS = "Nothing drawn here states what it is made of: give a part a mate
 
 # The colour an annotation is drawn in, dashed.
 ANNOTATIONS_COLOR = (192, 64, 64)
+
+# What a drawing written as data rather than as a picture adds (see 'flattens'):
+# the edges a picture leaves out for not being seen, on a layer of their own,
+# dashed and grey; and what the object is, in an SVG's '<metadata>' under this
+# namespace and in a DXF's header (see 'description').
+HIDDEN_LAYER = "Hidden"
+HIDDEN_COLOR = (128, 128, 128)
+METADATA_NAMESPACE = "https://partcad.org/xmlns/drawing/1"
+# The attribute of that element saying where the drawing's (0, 0) is: 'drawing',
+# the file's own coordinates, which are the object's. Its twin is
+# 'svg_reading.ORIGIN_ATTRIBUTE', which a sketch read from the file honours.
+ORIGIN_ATTRIBUTE = "origin"
+# The one layer a drawing is flattened to.
+FLAT_LAYER = "Drawing"
 
 # The colour the callouts on the components - their names, their prices - are
 # drawn in: the near-black of a drawing's own callouts, which reads against the
@@ -210,6 +244,31 @@ def viewport_up(request):
         return tuple(up)
     if request.get("shape_kind") == "sketch":
         return (0, 1, 0)
+    return (0, 0, 1)
+
+
+def upright(origin, up, look_at=LOOK_AT):
+    """'up', unless it lies along the line of sight from 'origin' to 'look_at' and says nothing of which way is up.
+
+    Then the view's own, as the named views have it ('partcad.render.VIEWS'):
+    +Y looking down on the object, -Y looking up at it, so that +X stays on the
+    right; and Z looking along any other line. A part looked at from
+    straight above ('viewport_origin: [0, 0, 100]') had Z for its up - the
+    default - and the projection failed in OpenCASCADE ("gp_Dir::Crossed() -
+    result vector has zero norm") rather than draw the top view.
+    """
+    sight = [float(o) - float(a) for o, a in zip(origin, look_at)]
+    cross = (
+        sight[1] * up[2] - sight[2] * up[1],
+        sight[2] * up[0] - sight[0] * up[2],
+        sight[0] * up[1] - sight[1] * up[0],
+    )
+    length = math.sqrt(sum(c * c for c in sight)) * math.sqrt(sum(float(c) * float(c) for c in up))
+    if length > 0 and math.sqrt(sum(c * c for c in cross)) > 1e-9 * length:
+        return tuple(up)
+    if abs(sight[0]) < 1e-12 and abs(sight[1]) < 1e-12:
+        return (0, 1, 0) if sight[2] >= 0 else (0, -1, 0)
+    # Not vertical, so Z is across it.
     return (0, 0, 1)
 
 
@@ -306,26 +365,6 @@ def _annotation_edges(annotations):
         except Exception as e:
             sys.stderr.write("Skipping an annotation from %s to %s: %s\n" % (start, end, e))
     return edges
-
-
-def _camera_axes(origin, up, look_at):
-    """Which way is right and which way is up, in 3D, on the finished picture.
-
-    Built exactly as 'project_to_viewport' builds it, out of the same three
-    values, so that a label laid out along these two directions comes out square
-    to the page rather than skewed with the object. (The construction is
-    'gp_Ax2' - it is what orthogonalizes 'up' against the viewing direction, and
-    what decides the handedness of the pair - so it is asked rather than
-    reimplemented.)
-    """
-    from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt
-
-    direction = (b3d.Vector(origin) - b3d.Vector(look_at)).normalized()
-    camera = gp_Ax2()
-    camera.SetAxis(gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction.to_tuple())))
-    camera.SetYDirection(gp_Dir(*b3d.Vector(up).normalized().to_tuple()))
-    right, upward = camera.XDirection(), camera.YDirection()
-    return (right.X(), right.Y(), right.Z()), (upward.X(), upward.Y(), upward.Z())
 
 
 def _polyline_edges(points):
@@ -517,21 +556,18 @@ def _materials(request):
     return [([cluster["name"]], tuple(cluster["at"])) for cluster in found]
 
 
-def _picture_offset(origin, up, look_at, right, upward, reproducible):
-    """What 'project' adds to a point's coordinates in the plane of the picture.
-
-    The two algorithms do not agree on where the picture's origin is: the exact
-    one centres it on 'look_at', the polygonal one leaves it where the camera's
-    axes put it. So rather than knowing which does what, one short line from
-    'look_at' is projected the same way, and where it lands says.
-    """
-    tip = tuple(look_at[axis] + right[axis] + upward[axis] for axis in range(3))
-    probe = project(b3d.Edge.make_line(look_at, tip), origin, up, look_at, reproducible)
-    bounds = b3d.Compound(children=probe).bounding_box()
-    return (bounds.min.X - _dot(look_at, right), bounds.min.Y - _dot(look_at, upward))
+def overlays_asked(request) -> bool:
+    """Whether a request asks for anything drawn over the object: the ports, the interfaces, the callouts."""
+    return bool(
+        request.get("with_ports")
+        or request.get("with_interfaces")
+        or request.get(COMPONENT_NAMES_KEY)
+        or request.get(COMPONENT_PRICES_KEY)
+        or request.get(MATERIALS_KEY)
+    )
 
 
-def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None):
+def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None, depth=None):
     """What "pc render" can be asked to draw on top, as (layer, colour, edges) triples.
 
     'request["ports"]' is what 'partcad.render_overlay' worked out: every port of
@@ -554,6 +590,9 @@ def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None):
     a material rather than once per face or per part (see '_materials').
     'counted', when given, is told how many of those clusters there were
     ('counted["materials"]'), for a caller with nothing else to say none.
+    'depth', when given, is how far along the line of sight every name is put -
+    for a picture in perspective, which draws a name nearer the eye larger: at
+    one depth they are drawn as they were laid out, and none runs into another.
 
     Every name, of any of them, is written around the object rather than on
     it, and joined to what it names by a leader: see 'label_layout'. They are
@@ -642,9 +681,9 @@ def _overlay_edges(request, max_dimension, right, up, keep_out, counted=None):
     # where it is drawn; it is put level with what it names.
     normal = _cross(right, up)
     for (layer, rows, targets, _anchor), label in zip(names, labels):
-        depth = _dot(targets[0], normal)
+        level = _dot(targets[0], normal) if depth is None else depth
 
-        def lift(point, depth=depth):
+        def lift(point, depth=level):
             """A point of the picture's plane, back in 3D at 'depth'."""
             return tuple(point[0] * right[axis] + point[1] * up[axis] + depth * normal[axis] for axis in range(3))
 
@@ -690,261 +729,6 @@ def _interface_shapes(request):
     return shapes
 
 
-# How finely a shape is triangulated before it is projected, as a fraction of
-# its own size. The polygonal projection is of the triangulation, so this is
-# what decides how smooth a curved silhouette comes out there; 1/2000 of the
-# object puts the error well under one pixel of a 512-pixel drawing, which is as
-# true as a picture can be. The exact projection never reads it: it works from
-# the surfaces, which is what makes it the reproducible one.
-MESH_DEFLECTION = 5e-4
-
-# The floor under it, in millimetres, so that a part measured in microns is not
-# asked for a triangulation finer than the kernel's own tolerance.
-MIN_MESH_DEFLECTION = 1e-4
-
-
-def _projector(origin, up, look_at):
-    """The camera 'project_to_viewport' would have built, out of the same three
-    values - see '_camera_axes', which orthogonalizes 'up' the same way."""
-    from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt
-    from OCP.HLRAlgo import HLRAlgo_Projector
-
-    direction = (b3d.Vector(origin) - b3d.Vector(look_at)).normalized()
-    camera = gp_Ax2()
-    camera.SetAxis(gp_Ax1(gp_Pnt(*origin), gp_Dir(*direction.to_tuple())))
-    camera.SetYDirection(gp_Dir(*b3d.Vector(up).normalized().to_tuple()))
-    return HLRAlgo_Projector(camera)
-
-
-def _size(shape):
-    """The largest dimension of 'shape', as build123d's 'bounding_box()' measures it, leaving its mesh on it.
-
-    'bounding_box()' first takes off every triangulation it can
-    ('BRepTools.Clean'), so that it measures the surfaces rather than an
-    approximation of them. Asked here, right before the shape is meshed, that
-    took off the very mesh about to be made again: a file written after
-    another of the same object - the PNG drawn from this projection, written
-    beside the SVG, which share one decoding of the object for exactly this
-    ('TESSELLATION') - found on the faces the mesh it would have made itself,
-    threw it away, and meshed the object from scratch. On a single part, that
-    was nearly all the time the second file took.
-
-    So the same box is measured here without touching the mesh: every surface
-    and every curve exactly, whatever mesh is on it, and the triangles of a
-    face - or the polygon of an edge in no face - only where they are all there
-    is to measure. Those are what 'Clean' leaves where it finds them, since
-    nothing could mesh such a face again; an SDF part or an STL read as a mesh
-    is made of them.
-    """
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
-
-    box = Bnd_Box()
-    BRepBndLib.AddOptimal_s(shape, box, False, False)
-    explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_FACE)
-    while explorer.More():
-        face = TopoDS.Face_s(explorer.Current())
-        if not BRep_Tool.IsGeometric_s(face):
-            BRepBndLib.AddOptimal_s(face, box, True, False)
-        explorer.Next()
-    explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_EDGE, TopAbs_ShapeEnum.TopAbs_FACE)
-    while explorer.More():
-        edge = TopoDS.Edge_s(explorer.Current())
-        if not BRep_Tool.IsGeometric_s(edge):
-            BRepBndLib.AddOptimal_s(edge, box, True, False)
-        explorer.Next()
-    return max(b3d.BoundBox(box).size)
-
-
-def _deflection(shape):
-    """How finely to triangulate this shape, from how big it is."""
-    try:
-        size = _size(shape)
-    except Exception:
-        size = 0.0
-    return max(size * MESH_DEFLECTION, MIN_MESH_DEFLECTION)
-
-
-def _project_exact(shape, origin, up, look_at):
-    """The visible edges, through OCCT's exact hidden-line algorithm.
-
-    build123d's 'Shape.project_to_viewport', which is 'HLRBRep_Algo' underneath.
-    It works from the surfaces themselves, so what it draws is decided by the
-    B-rep and by the kernel's arithmetic on it - and by no intermediate
-    approximation of either, which is the whole of what 'reproducible' buys.
-
-    It is not the default for a picture, and the reason is not taste. Every released OCCT has
-    an out-of-bounds read in the rejection table this algorithm sorts its edge
-    crossings in - 'TableauRejection::Set' tests the row index after
-    dereferencing it, so a row whose sentinel has just been used up is read one
-    element past its allocation (Open-Cascade-SAS/OCCT#1546; fixed on master, in
-    no release). It is a real fault on every projection; whether it reaches
-    unmapped memory and takes the process down with SIGSEGV depends on where the
-    row happened to land, which makes it a coin flip on a model with enough
-    edges. A 732-part assembly crashed about half the time. It is also minutes
-    rather than seconds on such a model, and gigabytes rather than megabytes.
-
-    So this is what a caller gets when it has said that the bytes matter more
-    than that - a drawing kept in a repository, where a diff is the only thing
-    that answers whether the drawing changed - or that the curves do, which is
-    what the built-in 'dxf' is asked for ('projection: exact'). A crash here is not the
-    end of the file: PartCAD sees the sandbox die of it and draws the file
-    again the polygonal way, with a warning (see 'output.projection_fallback').
-    """
-    # Every caller in this module hands over a build123d object, and the
-    # polygonal path beside this one takes either - it reaches for '.wrapped'
-    # only if there is one. Accepting both here too keeps 'project()' one
-    # function with one contract, rather than one whose argument type depends on
-    # a flag; the alternative is an 'AttributeError' a frame down, on the branch
-    # that is taken less often.
-    if not hasattr(shape, "project_to_viewport"):
-        carrier = b3d.Solid.make_box(1, 1, 1)
-        carrier.wrapped = shape
-        shape = carrier
-    return shape.project_to_viewport(
-        viewport_origin=origin,
-        viewport_up=up,
-        look_at=look_at,
-    )[0]
-
-
-def _project_polygonal(shape, origin, up, look_at):
-    """The visible edges, through OCCT's polygonal hidden-line algorithm.
-
-    'HLRBRep_PolyAlgo' does not use the rejection table '_project_exact'
-    describes at all, so it cannot walk off the end of it. It also finishes a
-    large assembly in seconds rather than minutes, in a fraction of the memory,
-    because it works on the triangulation rather than the exact surfaces.
-
-    Two things it costs. A curved silhouette is faceted rather than exact -
-    which 'MESH_DEFLECTION' keeps below a pixel, and which is no cost at all for
-    a shape that was a mesh to begin with. And the triangulation is floating
-    point all the way down: the same shape, meshed to the same deflection by the
-    same pinned kernel, comes out with a slightly different number of facets on
-    a different architecture, so two machines draw the same picture out of
-    different bytes. That second one is why this is not what a caller asking for
-    'reproducible' gets.
-    """
-    import instances
-    from OCP.HLRBRep import HLRBRep_PolyAlgo, HLRBRep_PolyHLRToShape
-    from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
-
-    wrapped = shape.wrapped if hasattr(shape, "wrapped") else shape
-    # Each part once, however many times it is placed.
-    instances.mesh(wrapped, _deflection(wrapped), 0.5, parallel=False)
-
-    algo = HLRBRep_PolyAlgo()
-    algo.Load(wrapped)
-    algo.Projector(_projector(origin, up, look_at))
-    algo.Update()
-
-    to_shape = HLRBRep_PolyHLRToShape()
-    to_shape.Update(algo)
-
-    edges = []
-    # What is drawn: the sharp edges that face the camera, the smooth ones that
-    # are a crease rather than a corner, and the outlines of curved surfaces,
-    # which belong to no edge of the model at all and are the whole reason a
-    # cylinder reads as a cylinder.
-    for compound in (to_shape.VCompound(), to_shape.Rg1LineVCompound(), to_shape.OutLineVCompound()):
-        if compound is None or compound.IsNull():
-            continue
-        explorer = TopExp_Explorer(compound, TopAbs_ShapeEnum.TopAbs_EDGE)
-        while explorer.More():
-            edges.append(b3d.Edge(TopoDS.Edge_s(explorer.Current())))
-            explorer.Next()
-    return edges
-
-
-def _visible_of(to_shape, shape):
-    """The edges of 'shape' that 'to_shape' found visible, as OCCT edges.
-
-    The same three kinds '_project_polygonal' draws, asked for one of the shapes
-    the algorithm was given rather than for all of them. Both of OCCT's
-    extractors answer that question, and answer it after hiding every shape the
-    algorithm holds: what is returned is what is left of this one once the
-    others have stood in front of it.
-    """
-    from OCP.TopAbs import TopAbs_ShapeEnum
-    from OCP.TopExp import TopExp_Explorer
-    from OCP.TopoDS import TopoDS
-
-    edges = []
-    for compound in (
-        to_shape.VCompound(shape),
-        to_shape.Rg1LineVCompound(shape),
-        to_shape.OutLineVCompound(shape),
-    ):
-        if compound is None or compound.IsNull():
-            continue
-        explorer = TopExp_Explorer(compound, TopAbs_ShapeEnum.TopAbs_EDGE)
-        while explorer.More():
-            edges.append(TopoDS.Edge_s(explorer.Current()))
-            explorer.Next()
-    return edges
-
-
-def _project_exact_each(shapes, origin, up, look_at):
-    """'_project_exact', of several shapes at once, answered shape by shape.
-
-    One hidden-line removal over all of them, so that a part behind another is
-    hidden by it exactly as it is when the two are one compound, and the visible
-    edges then read back per shape. What is done to each edge is what
-    'project_to_viewport' does to it, curves rebuilt to the same tolerance, so a
-    shape drawn this way is drawn as it would be on its own - only with the
-    other shapes in front of it.
-    """
-    from OCP.BRepLib import BRepLib
-    from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape
-
-    algo = HLRBRep_Algo()
-    for shape in shapes:
-        algo.Add(shape)
-    algo.Projector(_projector(origin, up, look_at))
-    algo.Update()
-    algo.Hide()
-
-    to_shape = HLRBRep_HLRToShape(algo)
-    projected = []
-    for shape in shapes:
-        edges = _visible_of(to_shape, shape)
-        for edge in edges:
-            BRepLib.BuildCurves3d_s(edge, CURVE_TOLERANCE)
-        projected.append([b3d.Edge(edge) for edge in edges])
-    return projected
-
-
-def _project_polygonal_each(whole, shapes, origin, up, look_at):
-    """'_project_polygonal', of several shapes at once, answered shape by shape.
-
-    'whole' is all of 'shapes' together. It is what is triangulated, once and to
-    one deflection worked out from its size, so that every part of the picture
-    is as fine as every other; the triangulation lives on the faces, which the
-    shapes share with it.
-    """
-    import instances
-    from OCP.HLRBRep import HLRBRep_PolyAlgo, HLRBRep_PolyHLRToShape
-
-    # Each part once, however many times it is placed.
-    instances.mesh(whole, _deflection(whole), 0.5, parallel=False)
-
-    algo = HLRBRep_PolyAlgo()
-    for shape in shapes:
-        algo.Load(shape)
-    algo.Projector(_projector(origin, up, look_at))
-    algo.Update()
-
-    to_shape = HLRBRep_PolyHLRToShape()
-    to_shape.Update(algo)
-    return [[b3d.Edge(edge) for edge in _visible_of(to_shape, shape)] for shape in shapes]
-
-
 def project_by_color(whole, groups, origin, up, look_at, reproducible=False):
     """The visible edges of each colour of the shape, as '[(colour, edges), ...]'.
 
@@ -969,27 +753,31 @@ def project_by_color(whole, groups, origin, up, look_at, reproducible=False):
     return [(color, drawable(edges)) for (color, _shape), edges in zip(groups, projected)]
 
 
-# The kinds of edge build123d's SVG exporter writes from their own parameters,
-# by 'GeomType' name. Every other kind it approximates: see 'MIN_EDGE_LENGTH'.
-WRITTEN_AS_IS = frozenset({"LINE", "CIRCLE", "ELLIPSE"})
+def project_with_hidden(whole, groups, origin, up, look_at, reproducible=False):
+    """'project_by_color', and the edges of 'whole' it hid: '(layers, hidden edges)', from one hidden-line run.
 
-
-def drawable(edges):
-    """The projected edges, less the slivers the exporter would have to approximate.
-
-    What kind of curve each edge is, is asked of OCCT directly - what
-    'Edge.geom_type' asks it, without the wrapping around the answer - because
-    it is asked of every edge drawn, and a polygonal projection is tens of
-    thousands of them, every one a line.
+    What a drawing written as data draws: the visible edges of each colour and,
+    on a layer of their own, what is behind something. Both halves are what one
+    removal answers, and asking for them separately ran the removal twice - on
+    an assembly the exact algorithm takes minutes over, a drawing that took
+    twice as long as the picture of the same thing (the review of the stage-2
+    fixes, F3).
     """
-    if not edges:
-        return []
-    from OCP.BRepAdaptor import BRepAdaptor_Curve
-
-    written = {kind for kind, geom_type in b3d.Shape.geom_LUT_EDGE.items() if geom_type.name in WRITTEN_AS_IS}
-    return [
-        edge for edge in edges if BRepAdaptor_Curve(edge.wrapped).GetType() in written or edge.length >= MIN_EDGE_LENGTH
-    ]
+    if len(groups) == 1:
+        carrier = b3d.Solid.make_box(1, 1, 1)
+        carrier.wrapped = whole
+        if reproducible:
+            _begun()
+            visible, behind = carrier.project_to_viewport(viewport_origin=origin, viewport_up=up, look_at=look_at)
+            return [(groups[0][0], drawable(visible))], list(behind)
+        projected, behind = _project_polygonal_each(whole, [whole], origin, up, look_at, hidden=True)
+        return [(groups[0][0], drawable(projected[0]))], behind
+    shapes = [shape for _color, shape in groups]
+    if reproducible:
+        projected, behind = _project_exact_each(shapes, origin, up, look_at, hidden=True)
+    else:
+        projected, behind = _project_polygonal_each(whole, shapes, origin, up, look_at, hidden=True)
+    return [(color, drawable(edges)) for (color, _shape), edges in zip(groups, projected)], behind
 
 
 def bounds_of(edges):
@@ -1006,27 +794,6 @@ def bounds_of(edges):
     components' names on it took a minute longer than the picture without.
     """
     return b3d.Compound(ocp_serialize.compound_of(edge.wrapped for edge in edges)).bounding_box()
-
-
-def project(shape, origin, up, look_at, reproducible=False):
-    """The visible edges of 'shape' seen from 'origin', as build123d edges.
-
-    Which of the two algorithms above draws them is the caller's to decide, and
-    it is the only thing 'reproducible' decides here: both are hidden-line
-    projections of the same shape from the same camera, and the picture is the
-    same picture either way. What differs is whether the bytes it is drawn out
-    of came from the surfaces or from a triangulation of them - see the two
-    functions, which say what each one costs.
-
-    Before this was a parameter it was a decision made once for everybody, and
-    made the wrong way round twice: through the exact algorithm it crashed on
-    large assemblies, and through the polygonal one every checked-in drawing in
-    the repository became a drawing the machine that rendered it agreed with and
-    no other machine did.
-    """
-    if reproducible:
-        return _project_exact(shape, origin, up, look_at)
-    return _project_polygonal(shape, origin, up, look_at)
 
 
 # Every number an SVG can hold, as one is written: an optional sign, digits, an
@@ -1248,8 +1015,6 @@ def by_look_and_side(request, warnings):
 # The request key that names the hidden-line algorithm a drawing goes through,
 # and the two it names. Its twin is 'partcad.output.PROJECTION_KEY', spelled out
 # separately because a wrapper runs in a sandbox and cannot import 'partcad'.
-PROJECTION_KEY = "projection"
-PROJECTIONS = ("exact", "polygonal")
 
 
 def exact_projection(request):
@@ -1297,6 +1062,58 @@ def weighed_layer(color, weight):
     """
     layer = visible_layer(color)
     return layer if weight is None else "%s-%smm" % (layer, line_weights.label(weight))
+
+
+def flattens(request):
+    """Whether the drawing is a picture, flattened to what is seen, or data another tool reads back.
+
+    'flatten' in the request: true - what a render is, and what a request that
+    says nothing means - draws one layer, nothing that is hidden and nothing
+    that is not visual, with the credit line where the request asks for it. False,
+    which the 'svg' and 'dxf' exports declare (see 'partcad.output.FLATTEN_KEY'),
+    draws every layer the projection has, the hidden edges on a layer of their
+    own, a sketch's own layers as it was read, and what the object is.
+    """
+    value = request.get("flatten", True)
+    if isinstance(value, str):
+        return value.strip().lower() not in ("false", "no", "off", "0")
+    return value is not False
+
+
+def description(request, scale, left_out=None):
+    """What the object a drawing is of is, for a drawing written as data: '[(key, text), ...]'.
+
+    Its name, kind, type and package, the parameters it was built with, the
+    units the drawing's numbers are in and how many of them there are per
+    millimetre of the object. Each as XML can hold it ('xml_text.allowed'):
+    what is left out is added to 'left_out', for the caller to say.
+    """
+    import json
+
+    described = [
+        ("name", request.get("shape_name")),
+        ("kind", request.get("shape_kind")),
+        ("type", request.get("shape_type")),
+        ("package", request.get("package_name")),
+        ("units", "mm"),
+        ("scale", "%.10g" % float(scale)),
+    ]
+    parameters = request.get("shape_parameters")
+    if parameters:
+        described.append(("parameters", json.dumps(parameters, sort_keys=True, default=str)))
+    return [(key, xml_text.allowed(value, left_out)) for key, value in described if value is not None]
+
+
+def _layers_of(request):
+    """Which layer of the drawing a sketch was read from each edge of the shape is on, as 'layer_of(edge)'; or None.
+
+    What the sketch's reader recorded (see 'edge_layers'): a DXF's layers. Only
+    a shape drawn whole says it, as only one says its line weights.
+    """
+    tree = request.get("shape_tree")
+    if not isinstance(tree, dict):
+        return None
+    return edge_layers.of_metadata(tree.get(ocp_serialize.KEY_METADATA))
 
 
 def _weights_of(request):
@@ -1389,9 +1206,64 @@ class SvgWriter:
     def exporter(self, request, max_dimension):
         return DrawingSVG(scale=scale_of(request, max_dimension), precision=precision(request))
 
-    def finish(self, path, request):
+    def scale(self, request, max_dimension):
+        """How many of the drawing's millimetres there are per millimetre of the object."""
+        return scale_of(request, max_dimension)
+
+    def finish(self, path, request, scale=1.0, warnings=None):
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if flattens(request):
+            text = _flattened_svg(text)
+        else:
+            left_out = []
+            described = description(request, scale, left_out)
+            if left_out and warnings is not None:
+                warnings.append(xml_text.said(left_out, "the drawing's description of the object"))
+            # And where its (0, 0) is: the object's own, at the coordinates
+            # the object has - its page is laid around what is drawn, half a
+            # line beyond it, and means nothing to a reader (see
+            # 'svg_reading.stated_origin', which reads this back).
+            text = _described_svg(text, described + [(ORIGIN_ATTRIBUTE, "drawing")])
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        # "Rendered by PartCAD", in a strip of its own under the drawing: the
+        # viewBox and the height grow downward by it, and nothing drawn moves
+        # (see 'credit'). Before the numbers are rounded, so that its own are too.
+        if wrapper_common.credit_wanted(request):
+            wrapper_common.draw_credit_svg(path)
         if bool(request.get("reproducible", False)):
             _normalize(path, precision(request))
+
+
+_GROUP_TAG = re.compile(r"<g\b[^>]*>")
+_NOT_VISUAL = re.compile(r'\s(?:id|%s)="[^"]*"' % re.escape(line_weights.MARKER))
+
+
+def _flattened_svg(text):
+    """An SVG drawn with a layer per colour and per overlay, as one layer: the group they are all in, named FLAT_LAYER.
+
+    The groups inside it keep how they are drawn - the colour, the width and the
+    dashes of their lines - and lose their names, and with them what is not
+    visual: the line weight a sketch stated, which the width of the lines shows.
+    """
+    text = _GROUP_TAG.sub(lambda match: _NOT_VISUAL.sub("", match.group(0)), text)
+    return text.replace("<g ", '<g id="%s" ' % FLAT_LAYER, 1)
+
+
+def _described_svg(text, described):
+    """An SVG with what the object is in a '<metadata>' element, first in the drawing."""
+    from xml.sax.saxutils import quoteattr
+
+    attributes = " ".join("%s=%s" % (key, quoteattr(value)) for key, value in described)
+    element = '<metadata id="partcad-object"><partcad:object xmlns:partcad="%s" %s /></metadata>' % (
+        METADATA_NAMESPACE,
+        attributes,
+    )
+    opening = re.search(r"<svg\b[^>]*>", text)
+    if opening is None:
+        return text
+    return text[: opening.end()] + "\n  " + element + text[opening.end() :]
 
 
 SVG = SvgWriter()
@@ -1412,7 +1284,7 @@ def draw(path, request, writer):
         # 'LOOK_AT' for why it is the direction asked for, as a position. Worked
         # out first, because what a one-sided shape shows depends on it.
         origin = tuple(float(component) for component in viewport_origin(request))
-        up = viewport_up(request)
+        up = upright(origin, viewport_up(request))
         # The object turned in front of that camera, which is drawn by the camera
         # turned the other way about it (see 'viewpoint').
         origin, up = viewpoint.turned(origin, up, viewpoint.turn_of(request))
@@ -1435,14 +1307,27 @@ def draw(path, request, writer):
         # own at that weight. A shape that recorded none is one group per
         # colour, as it always was.
         weight_of = _weights_of(request)
+        # And, for a drawing written as data, each by the layer of the drawing
+        # the sketch was read from that its edges are on (see 'edge_layers'),
+        # each written on that layer again. A picture is one layer.
+        flattened = flattens(request)
+        layer_of = None if flattened else _layers_of(request)
         groups = [
-            ((color, weight), part)
+            ((color, weight, sketch_layer), piece)
             for color, shape in groups
             for weight, part in (
                 line_weights.split(shape, weight_of, by_edge=reproducible) if weight_of else [(None, shape)]
             )
+            for sketch_layer, piece in (
+                edge_layers.split(part, layer_of, by_edge=reproducible) if layer_of else [(None, part)]
+            )
         ]
-        layers = project_by_color(whole, groups, origin, up, look_at, reproducible)
+        # A drawing written as data draws what is hidden as well: both halves
+        # from the one removal (see 'project_with_hidden').
+        if flattened:
+            layers, behind = project_by_color(whole, groups, origin, up, look_at, reproducible), []
+        else:
+            layers, behind = project_with_hidden(whole, groups, origin, up, look_at, reproducible)
         visible = [edge for _key, edges in layers for edge in edges]
         # Measured once: it sizes the page here, and keeps the callouts off the
         # object below.
@@ -1452,13 +1337,21 @@ def draw(path, request, writer):
             max_dimension = 4
         exporter = writer.exporter(request, max_dimension)
         line_weight = request.get("line_weight", 1.0)
-        for (color, weight), edges in layers:
+        named = set()
+        for (color, weight, sketch_layer), edges in layers:
             # A part hidden behind the others altogether has nothing to draw,
             # and a layer of nothing is only noise in the file. A shape in one
             # colour always gets its layer, empty or not, as it always did.
             if not edges and len(layers) > 1:
                 continue
             layer = weighed_layer(color, weight)
+            if sketch_layer is not None:
+                # The layer the sketch's drawing had them on - under its own
+                # name, unless two colours or weights of it need two. A drawing
+                # that names none drew on '0', as any reader of it takes it.
+                sketch_layer = sketch_layer or "0"
+                layer = sketch_layer if sketch_layer not in named else "%s-%s" % (sketch_layer, layer)
+            named.add(layer)
             exporter.add_layer(
                 layer,
                 line_color=line_color(legible(color)),
@@ -1475,6 +1368,23 @@ def draw(path, request, writer):
                 exporter.add_shape(edges, layer=layer)
             except Exception as e:
                 wrapper_common.handle_exception(e)
+
+        # What a picture leaves out for not being seen, in a drawing written as
+        # data: on a layer of its own, dashed, so that the drawing read back has
+        # the whole of the object's outline in it.
+        if not flattened:
+            hidden = drawable(behind)
+            if hidden:
+                exporter.add_layer(
+                    HIDDEN_LAYER,
+                    line_color=line_color(HIDDEN_COLOR),
+                    line_weight=line_weight,
+                    line_type=b3d.LineType.ISO_DASH,
+                )
+                try:
+                    exporter.add_shape(hidden, layer=HIDDEN_LAYER)
+                except Exception as e:
+                    wrapper_common.handle_exception(e)
 
         # The annotations go through the very same projection, so that a line
         # pointing at a feature of the shape still points at it once both are
@@ -1494,19 +1404,13 @@ def draw(path, request, writer):
         # The ports and the interfaces, and the callouts on the components,
         # when they were asked for. Drawing them cannot cost the picture: an
         # overlay that fails is reported and the projection is still written.
-        if (
-            request.get("with_ports")
-            or request.get("with_interfaces")
-            or request.get(COMPONENT_NAMES_KEY)
-            or request.get(COMPONENT_PRICES_KEY)
-            or request.get(MATERIALS_KEY)
-        ):
+        if overlays_asked(request):
             try:
                 right, upward = _camera_axes(origin, up, look_at)
                 # The object, as a box in the plane of the picture, which is
                 # where the names are laid out - in the coordinates
                 # '_overlay_edges' flattens everything into.
-                shift = _picture_offset(origin, up, look_at, right, upward, reproducible)
+                shift = picture_offset(origin, up, look_at, reproducible)
                 keep_out = (
                     bounds.min.X - shift[0],
                     bounds.min.Y - shift[1],
@@ -1532,7 +1436,10 @@ def draw(path, request, writer):
                 wrapper_common.handle_exception(e)
 
         exporter.write(path)
-        writer.finish(path, request)
+        writer.finish(path, request, writer.scale(request, max_dimension), warnings=warnings)
+        # What the writer had to say of what it wrote: a layer a DXF cannot
+        # name as the drawing did ('render_dxf.DrawingDXF.layer_name').
+        warnings.extend(getattr(exporter, "warnings", None) or [])
 
         result = {"success": True, "exception": None, "files": []}
         # A colour a part states that is not one: drawn in the colour it would

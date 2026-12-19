@@ -35,7 +35,7 @@ _DEPENDENCIES = (sandbox_versions.OCP,)
 CADQUERY_LAYER = (sandbox_versions.CADQUERY, sandbox_versions.CADQUERY_OCP)
 
 
-async def _run(ctx, request, cacheable: bool = True, script: str = "measure.py", layer=()):
+async def _run(ctx, request, cacheable: bool = True, script: str = "measure.py", layer=(), quiet: bool = False):
     if ctx is None:
         raise ValueError("A context is required to run the '%s' measurement" % request.get("operation"))
 
@@ -64,7 +64,8 @@ async def _run(ctx, request, cacheable: bool = True, script: str = "measure.py",
         if exitcode != 0 and not errors:
             errors = "measure '%s' failed: %s" % (operation, describe_exit_code(exitcode))
         if errors:
-            pc_logging.error(errors)
+            if not quiet:
+                pc_logging.error(errors)
             raise Exception(errors)
 
     response = shape_envelope.deserialize(response_serialized)
@@ -211,6 +212,22 @@ async def element_anchors(ctx, shape, refs, cacheable: bool = True) -> dict:
     layer = CADQUERY_LAYER if any(selector_refs.style(ref) == selector_refs.CADQUERY for ref in asked) else ()
     request = {"operation": "anchors", "shape": _own_frame(shape), "refs": asked}
     return await _run(ctx, request, cacheable, layer=layer)
+
+
+async def inward_normals(ctx, shape, points, cacheable: bool = True) -> list:
+    """The inward normal of 'shape''s surface at each of 'points', as '[x, y, z]' or None ('element_refs.inward').
+
+    In the shape's own frame, in millimetres - where an analysis's ports are
+    (review D7): what a condition that pushes into the part, a flow's drive on
+    its inlet, is drawn along. Remembered like any measurement, by the shape and
+    the points.
+    """
+    asked = [[float(value) for value in point] for point in points or []]
+    if not asked:
+        return []
+    request = {"operation": "inward", "shape": _own_frame(shape), "points": asked}
+    # Quiet: what it is for is drawn without it - the caller says why, once.
+    return await _run(ctx, request, cacheable, quiet=True)
 
 
 async def locate_element(ctx, shape, point, tolerance: float = 0.0, style=None):

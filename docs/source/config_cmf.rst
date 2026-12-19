@@ -175,11 +175,11 @@ the textured surface see-through.
 
 Where it is drawn:
 
-* ``pc render`` of a PNG or a JPEG with ``style: shaded``, and every frame of a video, draw it.
+* ``pc design render`` of a PNG or a JPEG with ``style: shaded``, and every frame of a video, draw it.
 * The IDE's *Digital Thread*, in its *Design > 3D* view, draws it; the CMF tab shows the image beside the colour.
 * A drawing of lines -- SVG, DXF, and a PNG or a JPEG in the default ``style: lines`` -- draws the faces' edges in
   ``color``.
-* ``pc export`` writes ``color`` where a file holds a colour, and the image where a file holds one -- an OBJ, a glTF
+* ``pc design export`` writes ``color`` where a file holds a colour, and the image where a file holds one -- an OBJ, a glTF
   and a 3MF, laid as it is drawn (see :ref:`cmf-exports`).
 
 A one-sided shape -- a wall (see :ref:`walls`) -- in such a colour is laid with the image on its front, and is still
@@ -228,7 +228,7 @@ laid by others is not read, and the part says so); a material with some of them 
 theirs, and drawn in its colour. They are a glTF material's normal, occlusion, emissive and metallic-roughness
 textures, and an OBJ material's ``norm`` (or, in a library Blender wrote, its ``map_Bump``, as Blender reads it),
 ``map_Ke``, and ``map_Pr`` and ``map_Pm`` where they are the green and blue channels of one file (``-imfchan g``,
-``-imfchan b``), which is how glTF packs the two. The IDE's 3D view and a shaded ``pc render`` draw each of them as
+``-imfchan b``), which is how glTF packs the two. The IDE's 3D view and a shaded ``pc design render`` draw each of them as
 glTF says: the normal map bends the surface point by point, the occlusion image dims the light from everywhere (not
 the lamps'), the emissive one multiplies the face's ``emission``, and the metallic-roughness image's green and blue
 scale the roughness and the metalness its finish says -- a face with no finish has none for it to scale. They travel
@@ -295,18 +295,18 @@ expressions of its parameters, and an ``ior`` below 1 or a ``transmission`` outs
 
 Where it is drawn and written:
 
-* ``pc render`` of a PNG or a JPEG with ``style: shaded``, and every frame of a video, light a face by all four, and
+* ``pc design render`` of a PNG or a JPEG with ``style: shaded``, and every frame of a video, light a face by all four, and
   show what is behind a face that lets light through, tinted by it.
 * The IDE's *Digital Thread*, in its *Design > 3D* view, does the same on every renderer -- WebGL, WebGPU and the
   canvas painter. Below 100% on the *Opacity* slider a face is drawn plain, without its glow and without what it lets
   through. The CMF tab says what each set and each declaration says of it.
 * ``pc list`` and ``pc info`` say it: ``pc list materials`` shows ``pc`` as ``- (ior 1.586, transmission 0.89)``, its
   display (none) and then how it is lit.
-* ``pc export`` to glTF writes glTF's own forms -- ``emissiveFactor``, ``KHR_materials_emissive_strength``,
+* ``pc design export`` to glTF writes glTF's own forms -- ``emissiveFactor``, ``KHR_materials_emissive_strength``,
   ``KHR_materials_ior``, ``KHR_materials_specular``, ``KHR_materials_transmission`` -- and a ``gltf`` part reads them
   back (see :ref:`cmf-exports`). STEP carries them in ``partcad.cmf``, and OBJ in its Phong model. A 3MF says what
   its display properties can -- a translucent set's index, a reflectance head on -- and keeps the rest in a part of
-  the package only PartCAD reads, so a ``pc export`` to 3MF read back by PartCAD is lit as it was.
+  the package only PartCAD reads, so a ``pc design export`` to 3MF read back by PartCAD is lit as it was.
 
 A face that lets light through is drawn as a blend, not a refraction: what is behind it is seen tinted and dimmed, not
 bent.
@@ -759,7 +759,7 @@ A package declares conventions of its own, each a variation on a builtin one:
 What the exports write
 ======================
 
-``pc export`` writes a part's CMF into every file type that has somewhere to put it, face by face:
+``pc design export`` writes a part's CMF into every file type that has somewhere to put it, face by face:
 
 ``step``
   The product structure and names of what is exported -- a product per part and per assembly, a part placed twice

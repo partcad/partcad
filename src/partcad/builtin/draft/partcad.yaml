@@ -1,0 +1,133 @@
+# The drawing PartCAD ships with: a dimensioned drawing sheet of any object - a
+# part, an assembly or a sketch - which is what the Digital Thread's Draft tab
+# shows (docs/design/export-and-render.md, 6.1).
+#
+#   pc design render -t //builtin/draft:pdf :bracket
+#   pc design render -e //builtin/draft -t pdf :bracket
+#
+# A package of its own, beside '//builtin/render', and for the reason the
+# drawing packages in the index are packages of their own: in '//builtin/render'
+# 'svg', 'png' and 'dxf' are the projections, and 'pdf' is the assembly
+# instruction book. A file type is reached here only by naming this package -
+# '-t //builtin/draft:<type>' or '-e //builtin/draft' - and nothing in a
+# workspace that names neither draws differently for its being here.
+#
+# What a sheet is: the front, top and right views lined up in third angle (or
+# first), an isometric view in the corner left over, the hidden edges dashed and
+# every whole circle seen end on marked at its centre; the overall width and
+# height of the front view and the depth across the side view, and the diameter
+# of each size of hole, measured on the model; an ISO A0-A4 sheet with the ISO
+# 5457 frame and an ISO 7200 title block; and the largest ISO 5455 scale the
+# views fit at. A sketch is drawn as the one view it is, along its plane's
+# normal. Its layout is PartCAD's own, from the half of the CADCraft package's
+# 'render_sheet.py' that was PartCAD's (partcad/partcad-cadcraft, Apache License
+# 2.0); its views are projected by what '//builtin/render' projects with
+# ('projection' in the wrappers), its letters drawn in 'stroke_text'. Nothing
+# from the index and no second interpreter: it runs in the sandbox every render
+# runs in, which installs svglib and reportlab for the PDF and the PNG, as
+# '//builtin/render's PNG has them, and ezdxf for the DXF, the first time each
+# is asked for.
+#
+# The four are one sheet: written together, they are laid out once.
+#
+# What it gives up beside draftwright (//pub/feature/render/draftwright) is the
+# richer dimensioning - positions, hole callouts, a section view. That is this
+# package's to grow; draftwright, SolidCraft and CADCraft stay packages of the
+# index, and a package that names one of them draws with it.
+
+name: //builtin/draft
+desc: |
+  The drawing PartCAD ships with: a dimensioned drawing sheet of a part, an
+  assembly or a sketch - its views, its overall sizes and the diameter of each
+  size of hole, on an ISO sheet with a frame and a title block - as SVG, PDF,
+  PNG or DXF.
+
+# The CAD stack every sandbox has, as '//builtin/render' declares it: the
+# projection is the same one.
+pythonRequirements:
+  - ocpsvg==0.6.0
+  - build123d==0.11.1
+  - cadquery-ocp-novtk==7.9.3.1.1
+
+render:
+  # One entry for all four: the file type a name asks for is the file written.
+  svg: &sheet
+    desc: A dimensioned drawing sheet of the object - views, dimensions and a title block - as SVG.
+    nickname: Drawing, SVG
+    path: render_draft.py
+    # 'bracket.draft.svg' rather than 'bracket.svg': a sheet is written where
+    # the package's own projection of the object is, under no 'prefix' of the
+    # package's (that is said of the projection, not of this script), and must
+    # not land on it. The last suffix is still what the file is.
+    extension: draft.svg
+    # 'reproducible' and 'credit' are the two fields of the protocol a sheet
+    # reads; every other option of 'pc design render' is said to be unread.
+    reads: [reproducible, credit]
+    # What the title block says. The names are the ones
+    # '//pub/feature/render/draftwright', '//pub/feature/cad/solidcraft' and
+    # '//pub/feature/cad/cadcraft' take, so a package that configures its
+    # drawings once gets the same title block from any of them. Unset, a cell is
+    # left empty; the title is the object's name.
+    title: null
+    number: null # Identification number
+    revision: null
+    drawn_by: null # Created by
+    approved_by: null
+    date: null # Date of issue
+    company: null # Legal owner
+    material: null # unset, what the object's own `material:` names; an assembly has none
+    # The sheet: ISO A0 to A4; unset, A3 for a part and a sketch and A2 for an
+    # assembly. Landscape, except A4, which ISO 5457 holds upright;
+    # 'orientation' says otherwise.
+    page: null
+    orientation: null
+    # Paper over model: 2 is 2:1, 0.5 or "1:2" half size. Unset, the largest
+    # ISO 5455 scale the views fit the sheet at.
+    scale: null
+    # Third angle, or first: where the top and side views go. 'projection:
+    # first' says it too, as the three packages above spell it; otherwise
+    # 'projection' is what it is in '//builtin/render' - 'exact' or
+    # 'polygonal', the hidden-line algorithm - and is not declared here for
+    # that reason ('output.IMPLIED_PROJECTIONS' says why no built-in type
+    # declares it).
+    angle: third
+    # The isometric view, the hidden edges, and the dimensions.
+    iso: true
+    hidden_lines: true
+    dimensions: true
+    # The views projected the exact way, and every number rounded to a
+    # thousandth of a millimetre: the same bytes for the same object on any
+    # machine that projects it alike. Off, the views go through the polygonal
+    # projection, which is seconds rather than minutes on an assembly.
+    reproducible: false
+    # "Rendered by PartCAD", small, in the margin under the frame: the sheet
+    # stays the paper's size.
+    credit: true
+  pdf:
+    <<: *sheet
+    desc: A dimensioned drawing sheet of the object - views, dimensions and a title block - as PDF.
+    nickname: Drawing, PDF
+    extension: draft.pdf
+    # What converts the sheet's SVG, as '//builtin/render''s PNG converts its.
+    pythonRequirements:
+      - svglib==1.5.1
+      - reportlab==4.4.3
+  png:
+    <<: *sheet
+    desc: A dimensioned drawing sheet of the object - views, dimensions and a title block - as PNG.
+    nickname: Drawing, PNG
+    extension: draft.png
+    pythonRequirements:
+      - svglib==1.5.1
+      - reportlab==4.4.3
+      - rlpycairo==0.3.0
+    # How finely the sheet is rasterized, in dots per inch: an A3 sheet is
+    # 2480 by 1754 pixels at 150.
+    dpi: 150
+  dxf:
+    <<: *sheet
+    desc: A dimensioned drawing sheet of the object - views, dimensions and a title block - as DXF, a layer for each kind of line.
+    nickname: Drawing, DXF
+    extension: draft.dxf
+    pythonRequirements:
+      - ezdxf==1.4.4

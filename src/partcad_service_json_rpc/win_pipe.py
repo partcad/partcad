@@ -39,6 +39,7 @@ import sys
 import threading
 from typing import Callable, Optional
 
+from partcad_utils import framing
 from partcad_utils.framing import Peer, encode_message
 from partcad_utils.win_pipe import STOP_METHOD, pipe_name, read_frame
 from partcad_utils.workspace import LIVENESS_METHOD, workspace_dir
@@ -47,8 +48,11 @@ from . import config_restart
 from .core.cancellation import CANCEL_METHOD
 from .rpc.dispatcher import Dispatcher
 from .rpc.methods import build_registry
-from .transport.dispatch import Dispatch, Job, Requests
-from .transport.writer import MAX_BACKLOG, WRITE_TIMEOUT, backlog_behind, frame_size
+from .transport.dispatch import Dispatch, Job, Requests, client_level, state_level
+from .transport.writer import MAX_BACKLOG, WRITE_TIMEOUT, backlog_behind, frame_size, joinable
+
+# What a client says it logs at, alone, is all this server reads of 'log.mode'.
+LOG_MODE_METHOD = "log.mode"
 
 # How long a closing connection waits for what it still has to send, and how
 # long `daemon.stop` waits for its answer to leave before the daemon does.
@@ -329,6 +333,11 @@ def _connection_handler(
         # This client's requests that are queued or running, as the socket
         # server keeps them: what '$/cancelRequest' looks in.
         requests = Requests()
+        # What this client logs at, said with a 'log.mode' of 'level' alone, as
+        # the socket server reads it (review G4 of the D re-check), and held by
+        # the session under this connection's own key while it lasts.
+        level = [None]
+        connection = object()
 
         def dropped(why):
             print("PartCAD daemon: dropped a connection: %s" % why, file=sys.stderr, flush=True)
@@ -406,7 +415,20 @@ def _connection_handler(
                         out.put(encoded({"jsonrpc": "2.0", "id": request["id"], "result": None}))
                     continue
 
-                job = Job(request, notify, respond, finish)
+                params = request.get("params") if isinstance(request, dict) else None
+                if (
+                    isinstance(request, dict)
+                    and request.get("method") == LOG_MODE_METHOD
+                    and isinstance(params, dict)
+                    and set(params) == {"level"}
+                ):
+                    level[0] = client_level(params["level"])
+                    state_level(session, connection, level[0])
+                    if "id" in request:
+                        out.put(encoded({"jsonrpc": "2.0", "id": request["id"], "result": {"level": level[0]}}))
+                    continue
+
+                job = Job(request, notify, respond, finish, level=level[0])
                 requests.track(job)
                 connections.begin(token)
                 dispatch.submit(job, requests)
@@ -416,6 +438,8 @@ def _connection_handler(
             # the writer, and what it asked for is cancelled then.
             await loop.run_in_executor(None, requests.wait_idle)
             await out.close(_FLUSH_SECONDS)
+            # Its level goes with it (see 'socket_server').
+            state_level(session, connection, None)
             connections.remove(token)
             # Ours to close: asyncio's stream protocol keeps a connection open
             # past the client's end of it, for a handler that has more to write.
@@ -503,10 +527,12 @@ class PipeWriter:
     def _take(self) -> list:
         frame, size = self._frames.popleft()
         self._backlog -= size
-        if size >= _JOIN_BELOW:
+        if size >= _JOIN_BELOW or not joinable(frame):
             return frame
         pieces, total = list(frame), size
-        while self._frames and total < _JOIN_BELOW and self._frames[0][1] < _JOIN_BELOW:
+        while (
+            self._frames and total < _JOIN_BELOW and self._frames[0][1] < _JOIN_BELOW and joinable(self._frames[0][0])
+        ):
             more, more_size = self._frames.popleft()
             self._backlog -= more_size
             pieces.extend(more)
@@ -524,11 +550,21 @@ class PipeWriter:
             frame = self._take()
             self._writing = True
             try:
-                for chunk in frame:
-                    view = memoryview(chunk).cast("B")
-                    for start in range(0, max(len(view), 1), _PIECE):
-                        self._writer.write(view[start : start + _PIECE])
-                        await asyncio.wait_for(self._writer.drain(), self._timeout or None)
+                for piece in frame:
+                    # A file is read a chunk at a time as it is written (see
+                    # 'framing.FileAttachment'), off the loop: a read of a disk
+                    # is not the loop's to wait for.
+                    chunks = framing.piece_chunks(piece)
+                    while True:
+                        chunk = await self._loop.run_in_executor(None, next, chunks, None)
+                        if chunk is None:
+                            break
+                        view = memoryview(chunk).cast("B")
+                        for start in range(0, max(len(view), 1), _PIECE):
+                            self._writer.write(view[start : start + _PIECE])
+                            await asyncio.wait_for(self._writer.drain(), self._timeout or None)
+            except framing.AttachmentError as e:
+                self._drop("a file it was being sent could not be read whole (%s)" % e)
             except asyncio.TimeoutError:
                 self._drop("it accepted nothing it was sent for %gs" % self._timeout)
             except (ConnectionError, OSError, RuntimeError) as e:

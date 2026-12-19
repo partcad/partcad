@@ -441,6 +441,29 @@ def test_a_conversion_is_the_daemon_s_adhoc_convert(click_runner: Iterator[CliRu
     ]
 
 
+def test_a_sketch_s_declared_origin_reaches_the_conversion_of_its_svg_and_nothing_else(
+    click_runner: Iterator[CliRunner], opened, monkeypatch
+) -> None:
+    """'--origin' is how the SVG is read for the application; the edit coming back is a DXF, which has none."""
+    sent = []
+    monkeypatch.setattr(open_command, "run", lambda cli_ctx, method, params, **kw: sent.append(params))
+
+    _invoke(click_runner, "--with", "cadcraft", "--kind", "sketch", "--origin", "drawing", "/w/plate.svg")
+    transcode = opened.calls[0]["transcode"]
+    transcode("/w/plate.svg", "svg", "/state/plate.dxf", "dxf", "sketch")
+    transcode("/state/plate.dxf", "dxf", "/w/plate.svg", "svg", "sketch")
+    _invoke(click_runner, "--with", "cadcraft", "--kind", "sketch", "/w/plate.svg")
+    opened.calls[1]["transcode"]("/w/plate.svg", "svg", "/state/plate.dxf", "dxf", "sketch")
+
+    assert sent[0]["origin"] == "drawing"
+    assert "origin" not in sent[1] and "origin" not in sent[2]
+
+
+def test_an_origin_is_page_or_drawing(click_runner: Iterator[CliRunner], opened) -> None:
+    result = _invoke(click_runner, "--with", "cadcraft", "--kind", "sketch", "--origin", "corner", "/w/plate.svg")
+    assert result.exit_code == 2
+
+
 def test_a_failed_conversion_is_reported_like_any_other_reason(
     click_runner: Iterator[CliRunner], opened, monkeypatch
 ) -> None:
@@ -591,6 +614,9 @@ def test_a_solid_is_the_one_case_that_connects(click_runner, installed_blender, 
 
     def convert(_cli_ctx, method, params, **kwargs):
         sent.append((method, params, kwargs))
+        if method == "version":
+            # Which exporter the daemon is: what the copy is stamped with.
+            return {"partcad": "0", "exporter": "the daemon's exporter"}
         # The daemon's job, done here so that `external` finds the file it
         # asked for and the command carries on to the opening.
         open(params["output_filename"], "w").write("solid converted\nendsolid converted\n")
@@ -600,13 +626,17 @@ def test_a_solid_is_the_one_case_that_connects(click_runner, installed_blender, 
     result = _invoke(click_runner, "--json", "--with", "blender", str(solid))
 
     assert result.exit_code == 0, result.output
-    assert [method for method, _params, _kwargs in sent] == ["adhoc.convert"]
-    assert sent[0][1]["input_type"] == "step"
-    assert sent[0][1]["output_type"] == "stl"
-    assert sent[0][2] == {"needs_context": False}
+    assert [method for method, _params, _kwargs in sent] == ["version", "adhoc.convert"]
+    assert sent[0][1] == {"exporter": True} and sent[0][2] == {"needs_context": False}
+    assert sent[1][1]["input_type"] == "step"
+    assert sent[1][1]["output_type"] == "stl"
+    assert sent[1][2] == {"needs_context": False}
     reported = json.loads(result.stdout)
     assert reported["source"] == str(solid)
-    assert reported["path"] == sent[0][1]["output_filename"]
+    assert reported["path"] == sent[1][1]["output_filename"]
+    from partcad_client import external
+
+    assert external._stamp(reported["path"])["exporter"] == "the daemon's exporter"
 
 
 def test_the_workspace_p_selected_is_the_one_asked_about(click_runner, installed_blender, monkeypatch, tmp_path):

@@ -4,13 +4,14 @@
 # Licensed under Apache License, Version 2.0.
 #
 
+import os
 import shutil
-import tempfile
 from pathlib import Path
 from typing import Optional
 
 from ... import assembly_file
 from ... import logging as pc_logging
+from ... import records
 from ...adhoc.convert import convert_cad_file
 from ...exception import AlreadyDeclared
 from ...part_factory_file import companion_inside
@@ -22,7 +23,7 @@ from .add import add_part_action
 
 def _is_glb(source_path: Path) -> bool:
     try:
-        with open(source_path, "rb") as f:
+        with records.open_back(str(source_path)) as f:
             return f.read(len(GLB_MAGIC)) == GLB_MAGIC
     except OSError:
         return False
@@ -50,7 +51,7 @@ def _companions_to_copy(source_path: Path, target_path: Path, kind: str) -> list
             raise ValueError(f"'{relative}', which '{source_path.name}' names, would be written outside the package")
         if not target.exists():
             pairs.append((source, target))
-        elif not source.samefile(target) and source.read_bytes() != target.read_bytes():
+        elif not source.samefile(target) and records.read_back(str(source)) != target.read_bytes():
             # Not even with '--replace': what '.gltf' files name beside them is
             # theirs to share, and another part of the package may name this one.
             raise ValueError(
@@ -104,12 +105,14 @@ def file_part(project: Project, kind: str, source_path, element: Optional[str] =
     source_path = Path(source_path).resolve()
     staging_root = Path(project.ctx.user_config.internal_state_dir) / "import"
     staging_root.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="ports-", dir=staging_root) as staging:
+    # Held through its descriptor, as every directory a reader writes into is
+    # ('records.staging'): what the reader writes is read back from the one made.
+    with records.staging("ports-", directory=str(staging_root)) as staging:
         request = dict(
             impl.parameters,
             source_file=str(source_path),
             base_dir=str(source_path.parent),
-            output_folder=staging,
+            output_folder=str(staging),
             kind="part",
             object_name=source_path.stem,
             as_part=True,
@@ -196,12 +199,20 @@ def import_part_action(
     path the part would be copied to -- unless 'replace', which replaces both.
     """
     config = config or {}
-    source_path = Path(source_path).resolve()
+    if records.holder(os.path.abspath(source_path))[0] is not None:
+        # Written by code PartCAD ran into a directory it holds - an assembly's
+        # parts, read by the sandboxed reader: read through what was made, and
+        # never resolved through a link put in its place.
+        source_path = Path(os.path.abspath(source_path))
+        there = records.is_written_file(str(source_path))
+    else:
+        source_path = Path(source_path).resolve()
+        there = source_path.exists()
     original_source = source_path
 
     pc_logging.info(f"Importing '{name}' ({kind}) from '{project.rel_path(source_path)}'")
 
-    if not source_path.exists():
+    if not there:
         raise ValueError(f"Source file '{source_path}' not found.")
 
     # Of the file as it is on disk: what was declared since the package was
@@ -244,10 +255,14 @@ def import_part_action(
             config = dict(config, desc=node["part_desc"].strip())
 
     temp_dir = None
+    held_dir = None
     try:
         # If a target format is specified, perform ad-hoc conversion before adding to project
         if target_format and target_format != kind:
-            temp_dir = Path(tempfile.mkdtemp())
+            # Held through its descriptor ('records.staging'): what is copied into
+            # the package is what the converter wrote into the directory made.
+            held_dir = records.make_staging("partcad-import-")
+            temp_dir = Path(str(held_dir))
             converted_path = temp_dir / f"{name}.{target_format}"
 
             pc_logging.info(f"Performing ad-hoc conversion: {kind} -> {target_format}")
@@ -271,7 +286,7 @@ def import_part_action(
                     # from; the converted file is that element and nothing else.
                     config = without_element(config)
 
-            if not converted_path.exists():
+            if not records.is_written_file(str(converted_path)):
                 raise RuntimeError(f"Ad-hoc conversion failed: {source_path} -> {converted_path}")
 
             kind, source_path = target_format, converted_path
@@ -297,7 +312,7 @@ def import_part_action(
                 not replace
                 and target_path.exists()
                 and not source_path.samefile(target_path)
-                and source_path.read_bytes() != target_path.read_bytes()
+                and records.read_back(str(source_path)) != target_path.read_bytes()
             ):
                 raise AlreadyDeclared(
                     f"Not importing '{original_source.name}' as the part '{name}': "
@@ -308,12 +323,12 @@ def import_part_action(
                 # Checked before anything is copied, so a refusal leaves nothing behind.
                 companions = _companions_to_copy(source_path, target_path, kind)
                 try:
-                    shutil.copy2(source_path, target_path)
+                    records.copy_back(str(source_path), str(target_path), shutil.copy2)
                 except shutil.Error as e:
                     raise ValueError(f"Failed to copy '{source_path}' -> '{target_path}': {e}")
                 for companion_source, companion_target in companions:
                     companion_target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(companion_source, companion_target)
+                    records.copy_back(str(companion_source), str(companion_target), shutil.copy2)
 
             if not add_part_action(project, kind, str(target_path), config, replace=replace):
                 # Said why already; the copy stays, being the file it would declare.
@@ -323,7 +338,7 @@ def import_part_action(
         # Whether or not the import went through: the conversion is PartCAD's own.
         if temp_dir is not None:
             try:
-                shutil.rmtree(temp_dir)
+                records.remove_staging(held_dir)
                 pc_logging.info(f"Cleaned up temporary conversion directory: {temp_dir}")
             except Exception as e:
                 pc_logging.warning(f"Failed to remove temp directory '{temp_dir}': {e}")

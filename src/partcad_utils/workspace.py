@@ -142,6 +142,23 @@ def workspace_dir(root_path: str, state_dir: str) -> str:
     return os.path.join(user_workspaces_dir(state_dir), workspace_hash(root_path))
 
 
+# Where a serving process keeps the copies of models it holds for a client to
+# cut sections of ('operations._hold_cae_model'), in its workspace's daemon
+# directory: a directory of each process's own below this, held in use as a
+# record is ('partcad.records.hold') for as long as the process lives. One a
+# killed process left - SIGKILL, the OOM killer, a test worker torn down - is
+# then known to be nobody's, and is removed by whoever finds it: a daemon as it
+# starts, a process as it makes its own, and 'pc system prune' (review R5 of
+# the N re-check: in the system's temporary directory, released only at exit,
+# they outlived every unclean one).
+HELD_MODELS_DIR = "models"
+
+
+def held_models_dir(wdir: str) -> str:
+    """The directory of the model copies the processes serving the workspace of ``wdir`` hold."""
+    return os.path.join(wdir, HELD_MODELS_DIR)
+
+
 def socket_path(root_path: str, state_dir: str) -> str:
     return os.path.join(workspace_dir(root_path, state_dir), "socket")
 
@@ -156,13 +173,15 @@ def legacy_workspaces_dir() -> str:
     return os.path.join(os.path.expanduser("~"), ".partcad", "workspaces")
 
 
-def endpoint_problem(state_dir: str) -> Optional[str]:
+def endpoint_problem(state_dir: str, for_socket: bool = True) -> Optional[str]:
     """Why no daemon of this user can serve from ``state_dir``, or None if one can.
 
     Asked by the client before it connects to or starts a daemon, and by the
     launcher (through :func:`prepare_user_dir`) before it binds. Only reads:
     a directory that does not exist yet is no problem, since the launcher
-    creates it the way it has to be.
+    creates it the way it has to be. ``for_socket`` false asks only what a
+    directory of the workspace's needs, not what its socket does (its length):
+    what a process keeps there without serving on it (``HELD_MODELS_DIR``).
     """
     if not os.path.isabs(state_dir):
         return "the internal state directory %r is not an absolute path" % state_dir
@@ -170,7 +189,7 @@ def endpoint_problem(state_dir: str) -> Optional[str]:
         return None
     # Every workspace's socket is as long as every other's: the hash has a fixed length.
     length = len(os.fsencode(socket_path("/", state_dir)))
-    if length >= SUN_PATH_MAX:
+    if for_socket and length >= SUN_PATH_MAX:
         return (
             "the internal state directory %s is too long for a daemon's socket under it: a socket path can have at "
             "most %d bytes here, and this one would have %d; choose a shorter one "
@@ -250,11 +269,12 @@ def _user_dir_problem(path: str) -> Optional[str]:
     return None
 
 
-def prepare_user_dir(state_dir: str) -> str:
+def prepare_user_dir(state_dir: str, for_socket: bool = True) -> str:
     """Create this user's daemon directory in ``state_dir`` the way it has to be; return it.
 
     Raises :class:`EndpointError` when that cannot be done, and never chooses
-    another directory instead.
+    another directory instead. ``for_socket`` false is for a directory no
+    socket is bound in (see :func:`endpoint_problem`).
 
     `workspaces/` is shared by every user of a shared state directory, so it is
     created with the state directory's own group and other permissions, plus
@@ -272,7 +292,7 @@ def prepare_user_dir(state_dir: str) -> str:
     daemon opens its files the same way (`open_daemon_dir`), and a client asks
     who answered on the socket (:func:`peer_problem`).
     """
-    problem = endpoint_problem(state_dir)
+    problem = endpoint_problem(state_dir, for_socket)
     if problem is not None:
         raise EndpointError(problem)
     os.makedirs(state_dir, exist_ok=True)

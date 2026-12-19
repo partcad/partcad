@@ -28,6 +28,7 @@ from cadquery.occ_impl.importers.dxf import DXF_CONVERTERS
 sys.path.append(os.path.dirname(__file__))
 import dxf_drawing
 import dxf_metadata
+import edge_layers
 import line_weights
 import ocp_serialize
 import outlines
@@ -39,8 +40,10 @@ import wrapper_common
 # beside the geometry. 5: lines that touch or cross are one group, and a group
 # encloses what its outer boundary does (see 'outlines'). 6: an edge is told from
 # another by its quarter points too, and only an edge that ends on a weighted one
-# is a piece of it (see 'line_weights').
-CACHE_VERSION = 6
+# is a piece of it (see 'line_weights'). 7: the layer each edge was drawn on
+# is recorded beside the geometry ('edge_layers'), which the DXF export writes
+# it back on - a sketch read before would come back with every line on one.
+CACHE_VERSION = 7
 
 
 def _edges(entities):
@@ -96,6 +99,29 @@ def weighed(drawing):
     return sorted(sources.items())
 
 
+def layered(drawing):
+    """The edges each selected layer of the drawing draws, by layer: '[(name, [edge, ...]), ...]'.
+
+    For 'edge_layers.section', which records which edges of the sketch each
+    layer drew: each entity converted on its own, as 'weighed' converts it.
+    """
+    sources = []
+    for name, entities in drawing.layers.items():
+        edges = []
+        for entity in entities:
+            converter = DXF_CONVERTERS.get(entity.dxftype())
+            if converter is None:
+                continue
+            try:
+                edges.extend(edge.wrapped for edge in converter(entity))
+            except Exception:
+                # What cannot be converted is not in the sketch either.
+                continue
+        if edges:
+            sources.append((name, edges))
+    return sources
+
+
 def process(path, request):
     try:
         drawing = dxf_drawing.read(request["path"], request["include"], request["exclude"], request.get("units"))
@@ -120,6 +146,7 @@ def process(path, request):
             exclude=request["exclude"],
             origins=drawing.origins,
             millimetres_per_unit=drawing.scale,
+            stand_ins=drawing.stand_ins,
         )
         # Both halves go under the protocol's own section names - the per-element
         # records under 'annotations', what the drawing says about itself under
@@ -141,6 +168,11 @@ def process(path, request):
         weights = line_weights.section(shape, weighed(drawing))
         if weights:
             metadata[line_weights.KEY] = weights
+        # And which layer each of them is on, which is how an export of it is a
+        # drawing with the layers it was read with (see 'edge_layers').
+        layers = edge_layers.section(shape, layered(drawing))
+        if layers:
+            metadata[edge_layers.KEY] = layers
         shape = ocp_serialize.encode_shape(
             shape,
             name=request.get("name"),

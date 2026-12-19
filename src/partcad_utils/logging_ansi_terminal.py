@@ -132,7 +132,9 @@ def ansi_action_end(op: str, package: str, item: str = None):
     )
 
 
-def ansi_action_progress(op: str, package: str, item: str = None, fraction: float = 0.0):
+def ansi_action_progress(op: str, package: str, item: str = None, fraction: float = 0.0, done=None, of=None):
+    # The footer says the fraction; a count ('done' of 'of') is for a client
+    # that says it in words.
     logging.getLogger("partcad").critical(
         "action_progress: %s: %s: %s: %s" % (op, package, item, fraction),
         extra={

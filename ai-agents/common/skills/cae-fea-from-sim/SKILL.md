@@ -264,6 +264,20 @@ agree to within what their meshes differ by. The model is written
 beside the package as `<part>.fea.<scenario>.glb`. `pc qual test -f fea :<part>` runs
 every scenario of the part as a check, yours included.
 
+A picture of the result, to look at or to hand on, is
+`pc --no-ansi cae render --fea -f <scenario> -t png -O ./out :<part>`: the result
+coloured by PartCAD, drawn unlit (a pixel is the colour of the value there), with a
+legend that says whether the test failed and - from the result's own numbers -
+whether the material held or failed (`Material held: <material> - von Mises stress
+peaks at 120 MPa, under its yield strength over a safety factor of 1.5 of 167 MPa
+(28% to spare)`), and a colour bar with its numbers, its unit and the limit marked.
+It is drawn from the run's record and solves nothing again; `--view front` or
+`--size 800x600` draw another picture of the same run, `--range allowable` colours
+it up to what the part is held to, `--field displacement --deformation 50` shows how
+it moves, and `pc --no-ansi cae export --fea -f <scenario> -t vtu :<part>` hands every
+field to ParaView. A solver package from before results hands over a coloured model
+only: its picture has a bar with no numbers, and those options are said to be unused.
+
 If the daemon was already running when you edited an ASSY file, `pc daemon stop`
 first: it rereads a changed `partcad.yaml` on its own, and an ASSY file it does
 not.

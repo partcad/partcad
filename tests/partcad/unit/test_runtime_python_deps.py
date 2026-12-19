@@ -397,8 +397,10 @@ def test_a_command_run_with_an_index_is_logged_without_its_credentials(tmp_path,
         # A death of native code is logged as a warning, which leaves no error behind for the next test.
         pc_runtime.log_failure_output(["-m", "pip", "--extra-index-url", SIGNED_INDEX], "died", -signal.SIGABRT)
     assert exitcode == 0
-    assert "Running:" in caplog.text and "Output of" in caplog.text and "produced stderr" in caplog.text
-    assert "Error in" in caplog.text
+    # Each of the four said, in 'process_crash's words for the last two.
+    assert "Running:" in caplog.text and "Output of" in caplog.text
+    assert "wrote to its standard error: said so" in caplog.text
+    assert "failed: died" in caplog.text
     assert "s3cret" not in caplog.text and "t0k3n" not in caplog.text
     assert SIGNED_INDEX_SHOWN in caplog.text
 

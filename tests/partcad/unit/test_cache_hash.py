@@ -388,3 +388,51 @@ def test_a_key_and_the_string_spelling_it_are_different_keys():
 def test_keys_of_different_types_hash_in_a_fixed_order():
     """Mixed keys cannot be compared with each other, and must not need to be."""
     assert _dict_key({1: "a", "b": 2, None: 3}) == _dict_key({None: 3, "b": 2, 1: "a"})
+
+
+def test_a_key_read_from_two_threads_at_once_is_the_key_one_reader_gets(tmp_path, monkeypatch):
+    """M7: 'get()' hashes the files a key depends on, then marks it used; two threads reading one key at once
+    (the request drawing an assembly, a pool thread building a part of it) both walked the files: every file hashed
+    twice, and "Hash update after being used" as the second walk went on after the first had marked it used."""
+    import threading
+
+    files = []
+    for index in range(64):
+        path = tmp_path / ("dep%d.txt" % index)
+        path.write_text("content %d\n" % index)
+        files.append(str(path))
+    alone = CacheHash("alone", cache=True)
+    alone.add_string("config")
+    alone.set_dependencies(list(files))
+    expected = alone.get()
+
+    # Slow every file down, so that without the lock the two walks overlap every time.
+    digest = cache_hash_module.file_digest
+
+    def slow_digest(filename):
+        time.sleep(0.002)
+        return digest(filename)
+
+    monkeypatch.setattr(cache_hash_module, "file_digest", slow_digest)
+    warned = []
+    monkeypatch.setattr(cache_hash_module.pc_logging, "warning", lambda message, *args: warned.append(message))
+    for _attempt in range(3):
+        shared = CacheHash("alone", cache=True)
+        shared.add_string("config")
+        shared.set_dependencies(list(files))
+        start = threading.Barrier(2)
+        keys = []
+
+        def read():
+            start.wait()
+            keys.append(shared.get())
+
+        readers = [threading.Thread(target=read) for _ in range(2)]
+        for reader in readers:
+            reader.start()
+        for reader in readers:
+            reader.join()
+        assert keys == [expected, expected]
+        # Read again, the key is the same: the files went in once.
+        assert shared.get() == expected
+    assert warned == []

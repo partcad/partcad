@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/plugins/importers.rst:5
 msgid "Importers"
@@ -240,6 +240,24 @@ msgstr ""
 "wie es zu nennen ist."
 
 #: ../../source/plugins/importers.rst:130
+#, python-brace-format
+msgid ""
+"A format whose objects are connected through named points -- IFC's ports "
+"-- can say where they are. A part node may carry ``ports``, ``{name: [[x,"
+" y, z], [ax, ay, az], angle]}`` in the part's own frame, and the part it "
+"becomes is declared with them; the result may carry ``connections`` "
+"(``[{\"from\": {\"link\", \"port\"}, \"to\": {\"link\", \"port\"}}]``), "
+"which ``pc import assembly`` connects the parts by (``connectPorts:``) "
+"for the formats it knows to. And a reader that declares ``partPorts: "
+"true`` is also asked for a *part*: its request says ``as_part`` (and "
+"``element``, for one element of what the file holds), and it answers with"
+" a ``root`` that is one part node, whose ``ports`` are the ones a part of"
+" the part type of the same name read from that file has -- which ``pc "
+"import part`` declares the part with. ``//builtin/import``'s ``ifc`` is "
+"one (see :ref:`assembly-ifc`)."
+msgstr ""
+
+#: ../../source/plugins/importers.rst:142
 msgid ""
 "The section shares its name with what ``dependencies:`` used to be "
 "called, and that spelling is reported rather than silently migrated now: "
@@ -257,7 +275,7 @@ msgstr ""
 " gesagt, den Abschnitt umzubenennen, und diese Einträge werden verworfen,"
 " statt als Pakete geholt zu werden. Nichts wird dafür migriert."
 
-#: ../../source/plugins/importers.rst:137
+#: ../../source/plugins/importers.rst:149
 msgid ""
 "How loudly depends on whose package it is. In the package you are "
 "standing in it is an error and the package is broken -- the command exits"
@@ -280,7 +298,7 @@ msgstr ""
 "Paket stellt weiterhin alles andere bereit, was es deklariert; verloren "
 "geht genau das, was der Abschnitt benannt hat."
 
-#: ../../source/plugins/importers.rst:146
+#: ../../source/plugins/importers.rst:158
 msgid ""
 "PartCAD ships **one** of these, in ``//builtin/import``: ``urdf``, which "
 "stays there because a URDF describes a robot rather than any one engine's"
@@ -302,7 +320,7 @@ msgstr ""
 "teilen: ein Format zu lesen und es zu schreiben ist ein Wissen, und das "
 "lässt das Paar zusammen reisen und zusammen versioniert werden."
 
-#: ../../source/plugins/importers.rst:155
+#: ../../source/plugins/importers.rst:167
 msgid ""
 "Each of those packages declares the reader, the writer, the simulator and"
 " the ``open:`` entry for its format, and the wheel carries none of them. "
@@ -317,11 +335,11 @@ msgstr ""
 "das Plugin importiert; ein bloßes ``type: world`` löst sich auf nichts "
 "auf und sagt, welches Paket zu benennen ist."
 
-#: ../../source/plugins/importers.rst:162
+#: ../../source/plugins/importers.rst:174
 msgid "Examples"
 msgstr "Beispiele"
 
-#: ../../source/plugins/importers.rst:164
+#: ../../source/plugins/importers.rst:176
 msgid ""
 "Both of the formats below are read, written, opened and simulated by one "
 "package each, which is the shape to copy: the knowledge of a format "
@@ -331,11 +349,11 @@ msgstr ""
 "geöffnet und simuliert, und das ist die Form zum Übernehmen: das Wissen "
 "über ein Format gehört neben die Engine, die es verwendet."
 
-#: ../../source/plugins/importers.rst:169
+#: ../../source/plugins/importers.rst:181
 msgid "Gazebo worlds -- ``sim-gazebo:world``"
 msgstr "Gazebo-Welten -- ``sim-gazebo:world``"
 
-#: ../../source/plugins/importers.rst:171
+#: ../../source/plugins/importers.rst:183
 msgid ""
 "The ``sim-gazebo:world`` type reads an `SDFormat <http://sdformat.org/>`_"
 " ``.world`` file -- what Gazebo describes a simulation world in -- as a "
@@ -363,7 +381,7 @@ msgstr ""
 "``<scene>/<model>/<link>``. Diese Teile sind gewöhnliche Teile: sie "
 "lassen sich für sich allein inspizieren, rendern und exportieren."
 
-#: ../../source/plugins/importers.rst:184
+#: ../../source/plugins/importers.rst:196
 msgid ""
 "\"SDF\" means two unrelated things in PartCAD. The ``sdf`` *part* type is"
 " a signed distance function. This is **SDFormat**, and PartCAD calls it "
@@ -374,7 +392,7 @@ msgstr ""
 "geht es um **SDFormat**, und PartCAD nennt es durchgehend ``world``, nach"
 " den Dateien, in denen es lebt."
 
-#: ../../source/plugins/importers.rst:188
+#: ../../source/plugins/importers.rst:200
 msgid ""
 "It is a best-effort reader: SDFormat describes a running simulation and a"
 " scene describes where things are, so joints, lights, sensors, plugins, "
@@ -389,7 +407,7 @@ msgstr ""
 "übergangen zu werden. ``pc info`` listet auf, was verworfen wurde. Siehe "
 ":ref:`sim-engine-formats` für das ganze Bild."
 
-#: ../../source/plugins/importers.rst:194
+#: ../../source/plugins/importers.rst:206
 msgid ""
 "The reverse direction is the ``sim-gazebo:world`` export file type, "
 "declared by the same package:"
@@ -397,7 +415,7 @@ msgstr ""
 "Die Gegenrichtung ist der Export-Dateityp ``sim-gazebo:world``, "
 "deklariert vom selben Paket:"
 
-#: ../../source/plugins/importers.rst:201
+#: ../../source/plugins/importers.rst:213
 msgid ""
 "and ``pc convert scene`` moves a scene between the two formats, rewriting"
 " the package around it:"
@@ -405,7 +423,7 @@ msgstr ""
 "und ``pc convert scene`` bewegt eine Szene zwischen den beiden Formaten "
 "und schreibt das Paket um sie herum um:"
 
-#: ../../source/plugins/importers.rst:209
+#: ../../source/plugins/importers.rst:221
 msgid ""
 "``pc import scene -t sim-gazebo:world warehouse.world`` does the first of"
 " those in one step for a file the package does not declare yet, leaving "
@@ -418,11 +436,11 @@ msgstr ""
 " add scene sim-gazebo:world warehouse.world`` deklariert stattdessen die "
 "Datei dort, wo sie liegt."
 
-#: ../../source/plugins/importers.rst:215
+#: ../../source/plugins/importers.rst:227
 msgid "MuJoCo models -- ``sim-mujoco:mjcf``"
 msgstr "MuJoCo-Modelle -- ``sim-mujoco:mjcf``"
 
-#: ../../source/plugins/importers.rst:217
+#: ../../source/plugins/importers.rst:229
 msgid ""
 "The ``sim-mujoco:mjcf`` type reads a `MuJoCo <https://mujoco.org/>`_ "
 "model as a scene, the same way ``sim-gazebo:world`` reads a Gazebo one. "
@@ -441,7 +459,7 @@ msgstr ""
 " ihn innerhalb des ihn enthaltenden Körpers hinsetzen, und jedes Geom "
 "wird zu einem Teil des Pakets namens ``<scene>/<body>``."
 
-#: ../../source/plugins/importers.rst:224
+#: ../../source/plugins/importers.rst:236
 msgid ""
 "It is the one format that is **both** a scene type and an assembly type, "
 "and which of the two a given file is depends on the section that declares"
@@ -458,7 +476,7 @@ msgstr ""
 "einen Manipulator und den Tisch, an den er geschraubt ist -- und nichts "
 "darin sagt, welches von beidem es ist. Das Paket sagt es also:"
 
-#: ../../source/plugins/importers.rst:243
+#: ../../source/plugins/importers.rst:255
 msgid ""
 "It is a best-effort reader in the same way the world reader is: joints, "
 "actuators, tendons, sensors, lights, cameras, contacts and keyframes are "
@@ -473,7 +491,7 @@ msgstr ""
 "mujoco:mjcf``, der eine ``.xml``-Datei plus die Meshes schreibt, die sie "
 "referenziert:"
 
-#: ../../source/plugins/importers.rst:254
+#: ../../source/plugins/importers.rst:266
 msgid ""
 "It is also the format ``pc qual test --simulation`` hands a scene to "
 "MuJoCo in (see :ref:`sim-engines`), and the one ``pc ide open --with "

@@ -3,7 +3,7 @@
 //
 // Licensed under Apache License, Version 2.0.
 //
-// The Contents tab: a package as the document 'pc render' writes of it.
+// The Contents tab: a package as the document 'pc design render' writes of it.
 //
 // The daemon answers with that document's markdown ('render.readme'): the
 // package's README as its 'render:' section has it, the objects it lists and

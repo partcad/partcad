@@ -12,15 +12,15 @@
         fff: {infill: 10%}
 
 A part like this states no file: it is what the printer deposits by following
-the route `pc cam` writes for its design -- or what a router leaves of its
-stock, or what a mold gives back of its cavity. `pc cam --materialize` writes
+the route `pc design cam` writes for its design -- or what a router leaves of its
+stock, or what a mold gives back of its cavity. `pc design cam --materialize` writes
 that into the part's file, `<name>.brep` unless the part says `type: step` or
 `type: sdf` or names a `path:`; from then on the file is what the part is, read
 by that type's own factory, and the `materialize` check says whether it is
 still what the machine would make.
 
 Until then the part is made on demand (`PartFactoryManufactured`): the same
-`pc cam` implementation is asked for the route and for what it makes, in a
+`pc design cam` implementation is asked for the route and for what it makes, in a
 sandbox, and the answer is the part -- cached like any other, under a key that
 covers what it is made from and how, which the part's own key does not
 ('manufacturing:' is left out of every shape's hash). A part that says `type:
@@ -274,7 +274,7 @@ def maker_parts(ctx, config) -> list:
     built by an older route is not this route's print. Keyed without loading any
     package -- resolving the implementation's package from inside a preparation
     is what it must not do (loading it waits for what is waiting for this) -- so
-    on the implementation's name as the part's route resolves it ('pc cam -i'
+    on the implementation's name as the part's route resolves it ('pc design cam -i'
     aside, which the part is never made with), and for PartCAD's own
     '//builtin/cam' on its sources as they are on disk, with the wrappers that
     run them. Another package's code is keyed by its name, and moves with the
@@ -373,7 +373,7 @@ async def product_key_async(ctx, part) -> typing.Optional[str]:
 
 
 def _layered_options(ctx, part, declared) -> str:
-    """The options of the 'pc cam' implementation a machine declaring 'declared' routes with, every layer of them.
+    """The options of the 'pc design cam' implementation a machine declaring 'declared' routes with, every layer of them.
 
     What the part does not state is filled from the package's 'cam:' section
     and the implementing package's defaults ('Shape._output_getopts') -- a
@@ -396,7 +396,7 @@ def _layered_options(ctx, part, declared) -> str:
         return "options:%s:%s:%s:%s" % (
             options_project.name,
             format_name,
-            json.dumps(options, sort_keys=True, default=str),
+            json.dumps(output.keyed_options(output.CAM, format_name, options), sort_keys=True, default=str),
             source_key.package_key(options_project),
         )
     except Exception as e:  # pylint: disable=broad-except
@@ -442,7 +442,7 @@ class PartFactoryManufactured(PartFactoryHomogen, pf.PartFactory):
 class PartFactoryManufacturedSdf(PartFactorySdf):
     """A print kept as an SDF: the route's deposit as a distance field, meshed by the 'sdf' part type.
 
-    The script is written by the 'pc cam' implementation into the package's
+    The script is written by the 'pc design cam' implementation into the package's
     cache rather than beside the package, which is what materializing it does.
     It is written as the part is built, so the part is not keyed on it as a file
     part is keyed on its file -- the one on disk may be another setting's, or not
@@ -495,7 +495,7 @@ class PartFactoryManufacturedSdf(PartFactorySdf):
                 return None
             script = made.get("sdf_script")
             if not script:
-                part.error("the 'pc cam' implementation wrote no SDF")
+                part.error("the 'pc design cam' implementation wrote no SDF")
                 return None
             with open(self.path, "w", encoding="utf-8") as f:
                 f.write(script)

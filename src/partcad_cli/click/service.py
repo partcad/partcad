@@ -45,6 +45,8 @@ def _on_event(method, params) -> None:
 # rendered like the legacy in-process CLI did.
 _INVALID_CONFIG = -32001
 _USAGE_ERROR = -32002
+# JSON-RPC's own: the daemon serves no such method - one from before it was added.
+_METHOD_NOT_FOUND = -32601
 
 
 class Refusal(click.UsageError):
@@ -60,15 +62,44 @@ class Refusal(click.UsageError):
         self.data = data
 
 
-def run(cli_ctx, method: str, params: dict = None, span_name: str = None, needs_context: bool = False):
+def run(
+    cli_ctx,
+    method: str,
+    params: dict = None,
+    span_name: str = None,
+    needs_context: bool = False,
+    older: str = None,
+    on_event=None,
+    closing=None,
+):
     """Execute ``method`` on the daemon, wrapped in a client-side telemetry span.
 
     When ``needs_context`` is set, a context is created (or reused) on the daemon
     for this workspace's URL and its id is passed to the operation. Returns the
     operation result. Raises ``click.ClickException`` (so the CLI exits non-zero
     with a clean message) if the daemon reports an error.
+
+    ``older`` is the method a daemon from before ``method`` serves the same
+    request as - ``render.objects`` for ``design.export`` - asked instead when
+    the daemon answers that it has no ``method``: a warm daemon outlives an
+    upgrade of the client that started it.
+
+    ``on_event`` is told of every notification of the request too, after the
+    log has been: what a command that reads more of them than the log - a
+    video written as it grows - hooks in with. ``closing`` is what the client
+    waits for after a first Ctrl-C (``partcad_client.client.Client.call``).
     """
     conn = _client.connect()
+    # What this command logs at is its own choice, whoever started the daemon (review G4).
+    tell_level = getattr(conn, "tell_level", None)
+    if tell_level is not None:
+        tell_level()
+
+    def observe(event_method, event_params):
+        _on_event(event_method, event_params)
+        if on_event is not None:
+            on_event(event_method, event_params)
+
     try:
         with _telemetry.start_as_current_span(span_name or method, attributes={"action": "cli " + method}):
             call_params = dict(params or {})
@@ -104,8 +135,14 @@ def run(cli_ctx, method: str, params: dict = None, span_name: str = None, needs_
                     on_event=_on_event,
                 )
                 call_params["context"] = result.get("context")
-            return conn.call(method, call_params, on_event=_on_event)
-    except _client.DaemonStalled as e:
+            waits = {} if closing is None else {"closing": closing}
+            try:
+                return conn.call(method, call_params, on_event=observe, **waits)
+            except _client.DaemonError as e:
+                if older is None or getattr(e, "code", None) != _METHOD_NOT_FOUND:
+                    raise
+                return conn.call(older, call_params, on_event=observe, **waits)
+    except (_client.DaemonStalled, _client.DaemonGone) as e:
         # The command is over either way; this only decides how it reads. A
         # ClickException exits 1 with one line, where the traceback a bare
         # RuntimeError produces would bury the report the client has already

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,71 +17,91 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/config_making.rst:3
 msgid "Making and buying"
 msgstr "Herstellen und Kaufen"
 
-#: ../../source/config_making.rst:7
+#: ../../source/config_making.rst:9
 msgid "Manufacturing methods"
 msgstr "Fertigungsmethoden"
 
-#: ../../source/config_making.rst:9
+#: ../../source/config_making.rst:11
 msgid "The ``manufacturing.method`` field says how a part is made:"
 msgstr "Das Feld ``manufacturing.method`` sagt, wie ein Teil hergestellt wird:"
 
-#: ../../source/config_making.rst:12
+#: ../../source/config_making.rst:14
 msgid "Method"
 msgstr "Methode"
 
-#: ../../source/config_making.rst:12
+#: ../../source/config_making.rst:14
 msgid "Meaning"
 msgstr "Bedeutung"
 
-#: ../../source/config_making.rst:14
+#: ../../source/config_making.rst:16
 msgid "``additive``"
 msgstr "``additive``"
 
-#: ../../source/config_making.rst:14
+#: ../../source/config_making.rst:16
 msgid "Built up, e.g. 3D printed -- see :ref:`additive`"
 msgstr "Aufgebaut, z. B. 3D-gedruckt -- siehe :ref:`additive`"
 
-#: ../../source/config_making.rst:16
+#: ../../source/config_making.rst:18
 msgid "``subtractive``"
 msgstr "``subtractive``"
 
-#: ../../source/config_making.rst:16
+#: ../../source/config_making.rst:18
 msgid "Cut away from stock -- see :ref:`subtractive`"
 msgstr "Aus Rohmaterial herausgeschnitten -- siehe :ref:`subtractive`"
 
-#: ../../source/config_making.rst:18
+#: ../../source/config_making.rst:20
 msgid "``forming``"
 msgstr "``forming``"
 
-#: ../../source/config_making.rst:18
+#: ../../source/config_making.rst:20
 msgid "Shaped without adding or removing material -- see :ref:`forming`"
 msgstr ""
 "Geformt, ohne Material hinzuzufügen oder abzutragen -- siehe "
 ":ref:`forming`"
 
-#: ../../source/config_making.rst:21
+#: ../../source/config_making.rst:23
 msgid "``sheet_metal``"
 msgstr "``sheet_metal``"
 
-#: ../../source/config_making.rst:21
+#: ../../source/config_making.rst:23
 msgid "A flat piece bent to shape -- see :ref:`sheet-metal`"
 msgstr "Ein flaches Stück, in Form gebogen -- siehe :ref:`sheet-metal`"
 
-#: ../../source/config_making.rst:23
+#: ../../source/config_making.rst:25 ../../source/config_making.rst:771
+#, fuzzy
+msgid "``engraving``"
+msgstr "``forming``"
+
+#: ../../source/config_making.rst:25
+msgid ""
+"Lines cut into stock to a depth: ``subtractive`` on a router, said in the"
+" words of the process -- see :ref:`engraving`"
+msgstr ""
+
+#: ../../source/config_making.rst:29 ../../source/config_making.rst:773
+#, fuzzy
+msgid "``etching``"
+msgstr "``forming``"
+
+#: ../../source/config_making.rst:29
+msgid "An engraving 0.001 in deep -- see :ref:`engraving`"
+msgstr ""
+
+#: ../../source/config_making.rst:31
 msgid "``pcbBasic``"
 msgstr "``pcbBasic``"
 
-#: ../../source/config_making.rst:23
+#: ../../source/config_making.rst:31
 msgid "A printed circuit board (**not implemented yet**)"
 msgstr "Eine Leiterplatte (**noch nicht implementiert**)"
 
-#: ../../source/config_making.rst:26
+#: ../../source/config_making.rst:34
 msgid ""
 "These are ways of making a **part**, and apply to parts only. An assembly"
 " is put together rather than made, and has a single method of its own -- "
@@ -92,7 +112,7 @@ msgstr ""
 "einzige eigene Methode -- siehe :ref:`eine Baugruppe fertigen <assembly-"
 "manufacturing>` weiter unten."
 
-#: ../../source/config_making.rst:30
+#: ../../source/config_making.rst:38
 msgid ""
 "A part that is bought rather than made carries ``vendor`` and ``sku`` "
 "instead of a method."
@@ -100,11 +120,12 @@ msgstr ""
 "Ein Teil, das gekauft statt hergestellt wird, trägt ``vendor`` und "
 "``sku`` statt einer Methode."
 
-#: ../../source/config_making.rst:36
+#: ../../source/config_making.rst:44
 msgid "A part that is what its machine makes"
 msgstr "Ein Teil, das ist, was seine Maschine herstellt"
 
-#: ../../source/config_making.rst:38
+#: ../../source/config_making.rst:46
+#, fuzzy
 msgid ""
 "Three methods say what a part is made *from* and *how*, completely enough"
 " that the part itself follows: a print from the design it is a print of "
@@ -112,7 +133,7 @@ msgid ""
 "cut part from its stock and the drawing the machine goes round "
 "(:ref:`subtractive`). Such a part needs no geometry of its own. Leave "
 "``type:`` out and it **is** what the machine makes by following its "
-"instructions -- the route ``pc cam`` writes for it, followed:"
+"instructions -- the route ``pc design cam`` writes for it, followed:"
 msgstr ""
 "Drei Verfahren sagen, woraus ein Teil gemacht wird und *wie*, vollständig"
 " genug, dass das Teil selbst daraus folgt: ein Druck aus dem Design, "
@@ -123,19 +144,19 @@ msgstr ""
 "**ist**, was die Maschine herstellt, wenn sie ihren Anweisungen folgt -- "
 "die Bahn, die ``pc cam`` dafür schreibt, befolgt:"
 
-#: ../../source/config_making.rst:69 ../../source/config_making.rst:462
+#: ../../source/config_making.rst:77 ../../source/config_making.rst:567
 msgid "Machine"
 msgstr "Maschine"
 
-#: ../../source/config_making.rst:69
+#: ../../source/config_making.rst:77
 msgid "What the part is"
 msgstr "Was das Teil ist"
 
-#: ../../source/config_making.rst:71
+#: ../../source/config_making.rst:79
 msgid "``fff:``"
 msgstr "``fff:``"
 
-#: ../../source/config_making.rst:71
+#: ../../source/config_making.rst:79
 msgid ""
 "What the printer deposits along its route, bead by bead: its walls, its "
 "solid skins and its infill, empty between them. It weighs what is "
@@ -145,11 +166,11 @@ msgstr ""
 "Wände, seine massiven Häute und seine Füllung, dazwischen leer. Es wiegt,"
 " was abgelegt wird, nicht, was das Design wöge."
 
-#: ../../source/config_making.rst:76
+#: ../../source/config_making.rst:84
 msgid "``cnc:``, ``laser:``"
 msgstr "``cnc:``, ``laser:``"
 
-#: ../../source/config_making.rst:76
+#: ../../source/config_making.rst:84
 msgid ""
 "What the tool leaves of the stock: the volume it sweeps along its route "
 "taken away, and what a profile cut separates -- the offcut around the "
@@ -160,27 +181,27 @@ msgstr ""
 "der Verschnitt um das Teil, der Butzen in einem Loch -- auf dem Bett "
 "zurückgelassen."
 
-#: ../../source/config_making.rst:81 ../../source/config_making.rst:380
+#: ../../source/config_making.rst:89 ../../source/config_making.rst:485
 msgid "``drill:``"
 msgstr "``drill:``"
 
-#: ../../source/config_making.rst:81
+#: ../../source/config_making.rst:89
 msgid "The stock with every hole the drill's own cylinder."
 msgstr "Das Halbzeug mit jedem Loch als dem eigenen Zylinder des Bohrers."
 
-#: ../../source/config_making.rst:83 ../../source/config_making.rst:383
+#: ../../source/config_making.rst:91 ../../source/config_making.rst:488
 msgid "``cut:``"
 msgstr "``cut:``"
 
-#: ../../source/config_making.rst:83
+#: ../../source/config_making.rst:91
 msgid "The stock with everything beyond each of its cuts taken off."
 msgstr "Das Halbzeug, von dem alles jenseits jedes seiner Schnitte abgenommen ist."
 
-#: ../../source/config_making.rst:86
+#: ../../source/config_making.rst:94
 msgid "``mold:``"
 msgstr "``mold:``"
 
-#: ../../source/config_making.rst:86
+#: ../../source/config_making.rst:94
 msgid ""
 "The cavity, shrunk by ``shrinkage`` as the material cools (about the "
 "part's origin)."
@@ -188,11 +209,12 @@ msgstr ""
 "Die Kavität, um ``shrinkage`` geschrumpft, während das Material abkühlt "
 "(um den Ursprung des Teils)."
 
-#: ../../source/config_making.rst:90
+#: ../../source/config_making.rst:98
+#, fuzzy
 msgid ""
 "Until it is written down, PartCAD works it out on demand: the same ``pc "
-"cam`` implementation that writes the route is asked what following it "
-"makes, in a sandbox, and the answer is cached like any other part's, "
+"design cam`` implementation that writes the route is asked what following"
+" it makes, in a sandbox, and the answer is cached like any other part's, "
 "under a key that covers the design, the stock and every setting of the "
 "machine. A print or a molding is **drawn** as its design -- what the "
 "designer had in mind -- unless it names a :ref:`visual <part-visual>` of "
@@ -212,18 +234,19 @@ msgstr ""
 "Kavität ist um das größer als sie, was sie schrumpft, daher wird sie als "
 "sie selbst gezeichnet."
 
-#: ../../source/config_making.rst:99
+#: ../../source/config_making.rst:107
+#, fuzzy
 msgid ""
-"**Materializing it.** ``pc cam --materialize`` (see :ref:`cam`) writes "
-"what the machine makes into the part's own file, and from then on that "
-"file is the part: read like any other, and not worked out again."
+"**Materializing it.** ``pc design cam --materialize`` (see :ref:`cam`) "
+"writes what the machine makes into the part's own file, and from then on "
+"that file is the part: read like any other, and not worked out again."
 msgstr ""
 "**Es materialisieren.** ``pc cam --materialize`` (siehe :ref:`cam`) "
 "schreibt, was die Maschine herstellt, in die eigene Datei des Teils, und "
 "von da an ist diese Datei das Teil: gelesen wie jedes andere und nicht "
 "erneut ausgerechnet."
 
-#: ../../source/config_making.rst:103
+#: ../../source/config_making.rst:111
 msgid ""
 "The file is the part's ``path:`` where it states one, and its name with "
 "the format's extension where it does not: ``bracket-printed.brep``."
@@ -231,7 +254,7 @@ msgstr ""
 "Die Datei ist der ``path:`` des Teils, wo es einen angibt, und sein Name "
 "mit der Endung des Formats, wo nicht: ``bracket-printed.brep``."
 
-#: ../../source/config_making.rst:105
+#: ../../source/config_making.rst:113
 msgid ""
 "``brep`` is what a part that says nothing is kept as. ``type: step`` "
 "keeps it as STEP instead, and ``type: brep`` says the default out loud; "
@@ -243,7 +266,7 @@ msgstr ""
 "Standard laut; so oder so wird das Teil bei Bedarf weiter ausgerechnet, "
 "bis die Datei da ist."
 
-#: ../../source/config_making.rst:108
+#: ../../source/config_making.rst:116
 msgid ""
 "``type: sdf`` keeps a print as a **signed distance field** rather than a "
 "B-rep: a script whose field is the route's beads, each the stadium a "
@@ -262,7 +285,7 @@ msgstr ""
 "seiner Schichten. Nur ein Druck hat eines; ein Schnitt oder eine Formung "
 "ist ein Festkörper."
 
-#: ../../source/config_making.rst:116
+#: ../../source/config_making.rst:124
 msgid ""
 "A part that writes any other ``type:`` -- an as-printed model from a "
 "slicer or a scan, a part somebody drew -- has a geometry of its own and "
@@ -294,11 +317,11 @@ msgstr ""
 "tiefer sein als die Toleranz. Ein Teil ohne eigene Geometrie *ist* das "
 "Produkt und hat nichts zu vergleichen."
 
-#: ../../source/config_making.rst:132
+#: ../../source/config_making.rst:140
 msgid "Additive"
 msgstr "Additiv"
 
-#: ../../source/config_making.rst:134
+#: ../../source/config_making.rst:142
 msgid ""
 "``additive`` is the method that builds a part up, layer by layer, out of "
 "nothing but its material: a 3D printer. It is the one method whose "
@@ -322,7 +345,7 @@ msgstr ""
 " das Design getrennt von sich selbst benennen und sagen, wie es gefüllt "
 "wird:"
 
-#: ../../source/config_making.rst:171
+#: ../../source/config_making.rst:179
 msgid ""
 "``source`` -- *optional*. The design the part is a print of. It is what "
 "the print is measured against (the tolerance is the design's), what a "
@@ -342,16 +365,17 @@ msgstr ""
 "Ein Teil, das keines benennt, **ist sein eigenes Design**, was jedes "
 "``additive``-Teil bedeutete, das vor dem geschrieben wurde:"
 
-#: ../../source/config_making.rst:186
+#: ../../source/config_making.rst:194
+#, fuzzy
 msgid ""
 "**No** ``type``. A part that names a ``source`` design needs no geometry "
 "of its own -- it is what the printer makes of the design -- so it may "
 "leave ``type:`` out (see :ref:`manufactured-parts`): it is then the "
 "print, bead by bead, with the walls, the skins and the infill its "
-"``fff:`` section says, and it weighs what the printer deposits. ``pc cam "
-"--materialize`` writes it into ``bracket-printed.brep``, or into a "
-"``step`` or ``sdf`` file where ``type:`` says so. The design may be named"
-" with parameters, as any reference may (``source: "
+"``fff:`` section says, and it weighs what the printer deposits. ``pc "
+"design cam --materialize`` writes it into ``bracket-printed.brep``, or "
+"into a ``step`` or ``sdf`` file where ``type:`` says so. The design may "
+"be named with parameters, as any reference may (``source: "
 "bracket;color=:orange``). A part that does write another ``type:`` -- an "
 "as-printed model imported from a slicer or a scan -- is that geometry, is"
 " still drawn as its design unless it names a ``visual:``, and is held to "
@@ -372,7 +396,7 @@ msgstr ""
 " von der Prüfung ``materialize`` an dem gemessen, was der Drucker "
 "herstellt."
 
-#: ../../source/config_making.rst:197
+#: ../../source/config_making.rst:205
 msgid ""
 "``fff`` -- the **printer**, *optional*: a filament printer (fused "
 "filament fabrication; ISO/ASTM 52900 \"material extrusion\", what most "
@@ -395,27 +419,28 @@ msgstr ""
 "eigene, wo nichts an einem Schnitt entspricht. Jede Einstellung ist "
 "optional; eine weggelassene ist der Standard des Druckers:"
 
-#: ../../source/config_making.rst:207
+#: ../../source/config_making.rst:215
 msgid "Key"
 msgstr "Schlüssel"
 
-#: ../../source/config_making.rst:207
+#: ../../source/config_making.rst:215
 msgid "What it is"
 msgstr "Was es ist"
 
-#: ../../source/config_making.rst:207
-msgid "In ``pc cam``'s terms"
+#: ../../source/config_making.rst:215
+#, fuzzy
+msgid "In ``pc design cam``'s terms"
 msgstr "In den Begriffen von ``pc cam``"
 
-#: ../../source/config_making.rst:207
+#: ../../source/config_making.rst:215
 msgid "PrusaSlicer / Cura"
 msgstr "PrusaSlicer / Cura"
 
-#: ../../source/config_making.rst:209
+#: ../../source/config_making.rst:217
 msgid "``toolAxis`` (or ``along``)"
 msgstr "``toolAxis`` (oder ``along``)"
 
-#: ../../source/config_making.rst:209
+#: ../../source/config_making.rst:217
 msgid ""
 "The axis the nozzle comes down along, in the design's frame: ``-Z`` (the "
 "default) prints it as modelled, ``-Y`` on its back"
@@ -424,87 +449,88 @@ msgstr ""
 "Designs: ``-Z`` (der Standard) druckt es wie modelliert, ``-Y`` auf "
 "seinem Rücken"
 
-#: ../../source/config_making.rst:209
+#: ../../source/config_making.rst:217
+#, fuzzy
 msgid ""
-"the same key, the same axis: ``pc cam`` orients a print the way it "
-"orients a cut"
+"the same key, the same axis: ``pc design cam`` orients a print the way it"
+" orients a cut"
 msgstr ""
 "derselbe Schlüssel, dieselbe Achse: ``pc cam`` orientiert einen Druck so,"
 " wie es einen Schnitt orientiert"
 
-#: ../../source/config_making.rst:209
+#: ../../source/config_making.rst:217
 msgid "the orientation on the bed"
 msgstr "die Ausrichtung auf dem Bett"
 
-#: ../../source/config_making.rst:213
+#: ../../source/config_making.rst:222
 msgid "``nozzle``, ``filament``"
 msgstr "``nozzle``, ``filament``"
 
-#: ../../source/config_making.rst:213
+#: ../../source/config_making.rst:222
 msgid "The nozzle's diameter and the filament's: the machine's own"
 msgstr "Der Durchmesser der Düse und der des Filaments: die eigenen der Maschine"
 
-#: ../../source/config_making.rst:213
+#: ../../source/config_making.rst:222
 msgid "a laser's ``kerf``: the machine's own property"
 msgstr "der ``kerf`` eines Lasers: die eigene Eigenschaft der Maschine"
 
-#: ../../source/config_making.rst:213
+#: ../../source/config_making.rst:222
 msgid "``nozzle_diameter``, ``filament_diameter``"
 msgstr "``nozzle_diameter``, ``filament_diameter``"
 
-#: ../../source/config_making.rst:216
+#: ../../source/config_making.rst:225
 msgid "``layerHeight``"
 msgstr "``layerHeight``"
 
-#: ../../source/config_making.rst:216
+#: ../../source/config_making.rst:225
 msgid "How thick each layer is"
 msgstr "Wie dick jede Schicht ist"
 
-#: ../../source/config_making.rst:216
+#: ../../source/config_making.rst:225
 msgid "``depth_per_pass``, built up rather than cut down"
 msgstr "``depth_per_pass``, aufgebaut statt abgetragen"
 
-#: ../../source/config_making.rst:216
+#: ../../source/config_making.rst:225
 msgid "``layer_height``"
 msgstr "``layer_height``"
 
-#: ../../source/config_making.rst:219
+#: ../../source/config_making.rst:228
 msgid "``lineWidth``"
 msgstr "``lineWidth``"
 
-#: ../../source/config_making.rst:219
+#: ../../source/config_making.rst:228
 msgid "How wide each extruded line is"
 msgstr "Wie breit jede extrudierte Linie ist"
 
-#: ../../source/config_making.rst:219
+#: ../../source/config_making.rst:228
 msgid "the width the path leaves: a ``diameter``, a ``kerf``"
 msgstr "die Breite, die der Pfad hinterlässt: ein ``diameter``, ein ``kerf``"
 
-#: ../../source/config_making.rst:219
+#: ../../source/config_making.rst:228
 msgid "``extrusion_width`` / ``line_width``"
 msgstr "``extrusion_width`` / ``line_width``"
 
-#: ../../source/config_making.rst:222
+#: ../../source/config_making.rst:231
 msgid "``walls``"
 msgstr "``walls``"
 
-#: ../../source/config_making.rst:222
+#: ../../source/config_making.rst:231
 msgid "How many lines thick the sides are"
 msgstr "Wie viele Linien dick die Seiten sind"
 
-#: ../../source/config_making.rst:222
+#: ../../source/config_making.rst:231
 msgid "a ``profile`` around every outline and hole, repeated"
 msgstr "ein ``profile`` um jede Kontur und jedes Loch, wiederholt"
 
-#: ../../source/config_making.rst:222
+#: ../../source/config_making.rst:231
 msgid "``perimeters`` / ``wall_line_count``"
 msgstr "``perimeters`` / ``wall_line_count``"
 
-#: ../../source/config_making.rst:225
+#: ../../source/config_making.rst:234
 msgid "``infill``"
 msgstr "``infill``"
 
-#: ../../source/config_making.rst:225
+#: ../../source/config_making.rst:234
 msgid ""
 "How full the inside is: ``20%`` or ``0.2``; a bare number above 1 is "
 "refused"
@@ -512,19 +538,19 @@ msgstr ""
 "Wie voll das Innere ist: ``20%`` oder ``0.2``; eine bloße Zahl über 1 "
 "wird zurückgewiesen"
 
-#: ../../source/config_making.rst:225
+#: ../../source/config_making.rst:234
 msgid "a ``pocket`` whose ``stepover`` is one line over this"
 msgstr "eine ``pocket``, deren ``stepover`` eine Linie darüber ist"
 
-#: ../../source/config_making.rst:225
+#: ../../source/config_making.rst:234
 msgid "``fill_density`` / ``infill_sparse_density``"
 msgstr "``fill_density`` / ``infill_sparse_density``"
 
-#: ../../source/config_making.rst:229
+#: ../../source/config_making.rst:238
 msgid "``infillPattern``"
 msgstr "``infillPattern``"
 
-#: ../../source/config_making.rst:229
+#: ../../source/config_making.rst:238
 msgid ""
 "What the inside is filled with: ``concentric``, ``rectilinear``, "
 "``grid``..."
@@ -532,49 +558,49 @@ msgstr ""
 "Womit das Innere gefüllt wird: ``concentric``, ``rectilinear``, "
 "``grid``..."
 
-#: ../../source/config_making.rst:229
+#: ../../source/config_making.rst:238
 msgid "``operation``: concentric is a pocket's rings"
 msgstr "``operation``: konzentrisch sind die Ringe einer Tasche"
 
-#: ../../source/config_making.rst:229
+#: ../../source/config_making.rst:238
 msgid "``fill_pattern`` / ``infill_pattern``"
 msgstr "``fill_pattern`` / ``infill_pattern``"
 
-#: ../../source/config_making.rst:232
+#: ../../source/config_making.rst:241
 msgid "``topLayers``, ``bottomLayers``"
 msgstr "``topLayers``, ``bottomLayers``"
 
-#: ../../source/config_making.rst:232
+#: ../../source/config_making.rst:241
 msgid "How many layers under a top and over a bottom are solid"
 msgstr ""
 "Wie viele Schichten unter einer Oberseite und über einer Unterseite "
 "massiv sind"
 
-#: ../../source/config_making.rst:232
+#: ../../source/config_making.rst:241
 msgid "nothing: a cut never asks what is above it"
 msgstr "nichts: Ein Schnitt fragt nie, was über ihm ist"
 
-#: ../../source/config_making.rst:232
+#: ../../source/config_making.rst:241
 msgid "``top_solid_layers`` / ``top_layers`` (and ``bottom_``)"
 msgstr "``top_solid_layers`` / ``top_layers`` (und ``bottom_``)"
 
-#: ../../source/config_making.rst:235
+#: ../../source/config_making.rst:244
 msgid "``feed``"
 msgstr "``feed``"
 
-#: ../../source/config_making.rst:235
+#: ../../source/config_making.rst:244
 msgid "How fast the head moves while it extrudes"
 msgstr "Wie schnell sich der Kopf bewegt, während er extrudiert"
 
-#: ../../source/config_making.rst:235
+#: ../../source/config_making.rst:244
 msgid "``feed``, the same key"
 msgstr "``feed``, derselbe Schlüssel"
 
-#: ../../source/config_making.rst:235
+#: ../../source/config_making.rst:244
 msgid "the print speeds"
 msgstr "die Druckgeschwindigkeiten"
 
-#: ../../source/config_making.rst:238
+#: ../../source/config_making.rst:247
 msgid ""
 "Settings are the printer's and are written under it: an ``infill:`` or a "
 "``feed:`` directly under ``manufacturing:`` is an error that says where "
@@ -592,9 +618,10 @@ msgstr ""
 " ob ein Druck gelingt, statt welche Form er hat, und bleiben dem "
 "überlassen, der druckt."
 
-#: ../../source/config_making.rst:245
+#: ../../source/config_making.rst:254
+#, fuzzy
 msgid ""
-"``pc cam`` writes a printer's route as it writes a router's: "
+"``pc design cam`` writes a printer's route as it writes a router's: "
 "``<part>.nc``, in G-code with relative extrusion (``M83``), one layer at "
 "a time from the bottom. Each layer is the design's section half way up "
 "it, laid as its walls -- around every outline and every hole, outermost "
@@ -603,11 +630,14 @@ msgid ""
 "turn every layer. The built-in implementation draws ``rectilinear``, "
 "``grid``, ``lines`` and ``concentric`` infill and refuses any other "
 "pattern rather than drawing a different one; a slicer package named by "
-"``implementation:`` can draw the rest. ``pc cam --json`` reports the "
-"layers, the filament the route feeds, and the volume it deposits -- "
-"which, at the material's density, is what the print weighs. A part that "
-"names no printer is printed with the usual settings when it is asked for "
-"by name (``pc cam -m fff :knob``), and passed over by ``pc cam`` over a "
+"``implementation:`` can draw the rest. ``pc design cam --json`` reports "
+"the layers, the filament the route feeds, and the volume it deposits -- "
+"which, at the material's density, is what the print weighs -- and how "
+"long the route takes (``print_time``, in seconds, with the printer limits"
+" it was timed by in ``print_time_model``), which ``pc design cam`` also "
+"says (``about 1 h 09 min to print``). A part that names no printer is "
+"printed with the usual settings when it is asked for by name (``pc design"
+" cam -m fff :knob``), and passed over by ``pc design cam`` over a "
 "package, as a part only a saw cuts is."
 msgstr ""
 "``pc cam`` schreibt die Bahn eines Druckers, wie es die einer Fräse "
@@ -628,7 +658,7 @@ msgstr ""
 " verlangt wird (``pc cam -m fff :knob``), und von ``pc cam`` über ein "
 "Paket übergangen, wie ein Teil, das nur eine Säge schneidet."
 
-#: ../../source/config_making.rst:260
+#: ../../source/config_making.rst:272
 msgid ""
 "**What it is made of is its CMF, not its manufacturing section.** The "
 "filament is the part's ``material`` -- the CMF parameter every part type "
@@ -650,7 +680,7 @@ msgstr ""
 "Warenkorb eines Lieferanten -- bereits liest (siehe :ref:`Farbe, Material"
 " und Oberfläche <cmf>`)."
 
-#: ../../source/config_making.rst:269
+#: ../../source/config_making.rst:281
 msgid ""
 "**A design is not stock.** Nothing of it goes into the printer, so it is "
 "never procured: the bill of materials and ``pc supply`` count a printed "
@@ -666,7 +696,7 @@ msgstr ""
 "Druckeinstellungen, die das Teil angibt (Element ``manufacturing`` von "
 "``request[\"cart\"]``), nie die eigene Geometrie des Teils."
 
-#: ../../source/config_making.rst:275
+#: ../../source/config_making.rst:287
 msgid ""
 "``pc qual test`` checks that the declaration can be read and that the "
 "design is a closed solid (``manufacturability-additive``), and that a "
@@ -678,7 +708,94 @@ msgstr ""
 "additive``), und dass ein Teil mit eigener Geometrie das ist, was der "
 "Drucker aus dem Design macht (``materialize``)."
 
-#: ../../source/config_making.rst:279
+#: ../../source/config_making.rst:291
+msgid ""
+"**And it says how the print will go** (``pc qual test -f print``), asked "
+"of the same layers ``pc design cam`` writes the route from, in the "
+"orientation ``fff:`` names:"
+msgstr ""
+
+#: ../../source/config_making.rst:294
+msgid ""
+"``printability`` **fails** a wall thinner than the line its printer lays "
+"-- the route has nothing to put there, so the feature is missing from the"
+" print (``a wall 0.30 mm thick, thinner than the 0.45 mm line its printer"
+" lays ('fff: lineWidth'), from z 2.0 to 12.0 mm: nothing is printed "
+"there``). It **warns** of what hangs past vertical by more than its "
+"material holds up, with a free edge, which needs a support its router "
+"does not lay, and of a bridge longer than its material holds up, which "
+"sags. Each is drawn on the part in the IDE's Topology tab."
+msgstr ""
+
+#: ../../source/config_making.rst:302
+msgid ""
+"``print-time`` says how long the part's program takes at the speeds its "
+"printer states (``prints in about 1 h 09 min on PartCAD's own route, as "
+"its printer states it (...)``), and on an assembly how long all of its "
+"printed parts take, each as often as it is placed. The program is the one"
+" ``pc design cam`` writes: PartCAD's own route, or a slicer package's "
+"where the part names one (``implementation:``), supports and all (``on "
+"its router's program (...)``). It fails only where the part or the "
+"assembly says how long it may take."
+msgstr ""
+
+#: ../../source/config_making.rst:310
+msgid ""
+"**Every limit is the part's printer's or its material's; PartCAD assumes "
+"none.** How thin a wall prints is the line the printer lays; how steep an"
+" overhang and how long a bridge hold up is what the material does on a "
+"printer; how long a print takes is how fast the printer moves. A figure "
+"built into PartCAD would be right for one printer and one material and "
+"silently wrong for every other, so both checks read them from the "
+"declaration, and a part that is to be made and leaves one out fails, "
+"naming where to state it (``not checked: its printer does not say how "
+"wide a line it lays ('fff: lineWidth:')``). Neither applies to a part "
+"that is not to be made -- ``manufacturable: false``, unless an assembly "
+"that is made holds it -- nor to one that is bought (``vendor:`` and "
+"``sku:``)."
+msgstr ""
+
+#: ../../source/config_making.rst:321
+msgid ""
+"The printer states what it lays and how it moves, in its ``fff:`` "
+"subsection; the material states what it holds up, under its own ``fff:``;"
+" and the part may state better for itself, under ``qual:``:"
+msgstr ""
+
+#: ../../source/config_making.rst:358
+msgid ""
+"A bare number for a speed is millimetres per minute, as for every feed, "
+"so write the unit. The standard plastics catalogue "
+"(``//pub/std/manufacturing/material/plastic``) states ``fff:`` for PLA, "
+"ABS and PETG, with a source for each figure; for a material it states "
+"none for, state the figures on the part."
+msgstr ""
+
+#: ../../source/config_making.rst:364
+msgid ""
+"**The orientation decides overhangs and bridges.** A T printed stem down "
+"hangs its plate over air; printed plate down (``fff: along: +Z``), "
+"nothing hangs. So the first remedy for an overhang is often a different "
+"``along:``, and then a chamfer its material holds up under the hanging "
+"edge, or a round hole printed on its side made a teardrop."
+msgstr ""
+
+#: ../../source/config_making.rst:370
+#, python-format
+msgid ""
+"For a part PartCAD routes itself, what either says is about PartCAD's own"
+" route: a slicer adds supports, brims and seams PartCAD does not see, and"
+" its program for the same part takes a different time. Set the same way, "
+"PrusaSlicer's program for the examples' printed parts takes from 1% less "
+"to 9% more, laying 1% to 20% more filament; on its stock profile for the "
+"same printer, which slows each layer to at least 10 s for PLA to cool and"
+" lays outer walls slower and infill faster, from 8% more on a plate to "
+"66% more on a small, tall part. PartCAD's route does not slow a layer to "
+"cool. A feature thinner than a layer along the build direction can fall "
+"between two layers and go unseen."
+msgstr ""
+
+#: ../../source/config_making.rst:379
 #, python-format
 msgid ""
 "**An analysis of a print is an analysis of its design, at the print's "
@@ -710,7 +827,7 @@ msgstr ""
 " versagt. Ein Druck hat die Ports seines Designs, daher landen ``fix:`` "
 "und ``load:`` des Designs dort, wo sie am Design landen würden."
 
-#: ../../source/config_making.rst:291
+#: ../../source/config_making.rst:391
 msgid ""
 "**In a simulation, a print collides as its design and weighs what it "
 "deposits.** A rigid body is its outside -- MuJoCo collides with a mesh's "
@@ -733,11 +850,11 @@ msgstr ""
 "aus der Bahn berechnet wird, wie weit sein Volumen von dem entfernt ist, "
 "was ein echter Drucker legt, und was jede Art, ihn zu behalten, kostet."
 
-#: ../../source/config_making.rst:304
+#: ../../source/config_making.rst:404
 msgid "Subtractive"
 msgstr "Subtraktiv"
 
-#: ../../source/config_making.rst:306
+#: ../../source/config_making.rst:406
 msgid ""
 "``subtractive`` is the method that takes material away: a router, a "
 "laser, a saw, a drill. What it says about a part is not a property of the"
@@ -754,15 +871,15 @@ msgstr ""
 "zwischen dem Teil und der Maschine, die es herstellt. Beides kann "
 "deklariert werden, und beides wird geprüft."
 
-#: ../../source/config_making.rst:313
+#: ../../source/config_making.rst:413
 msgid "The stock it is cut from"
 msgstr "Das Rohmaterial, aus dem es geschnitten wird"
 
-#: ../../source/config_making.rst:315
+#: ../../source/config_making.rst:415
 msgid "``source`` names the piece the part is cut out of:"
 msgstr "``source`` benennt das Stück, aus dem das Teil herausgeschnitten wird:"
 
-#: ../../source/config_making.rst:331
+#: ../../source/config_making.rst:431
 msgid ""
 "Cutting can only ever remove material, so the part has to be what is left"
 " of the stock. ``pc qual test`` asks both halves of that, because each "
@@ -773,7 +890,7 @@ msgstr ""
 "davon, denn jede fängt einen anderen Fehler ab und keine folgt aus der "
 "anderen:"
 
-#: ../../source/config_making.rst:335
+#: ../../source/config_making.rst:435
 msgid ""
 "**Nothing of the part is outside the stock.** A part that pokes out of "
 "what it is cut from cannot be made from it however good the machine is --"
@@ -785,7 +902,7 @@ msgstr ""
 " werden, wie gut die Maschine auch ist -- meist ist das Rohmaterial "
 "schlicht zu klein, oder das Teil liegt daneben."
 
-#: ../../source/config_making.rst:338
+#: ../../source/config_making.rst:438
 msgid ""
 "**The stock is bigger than the part somewhere.** A part that fills its "
 "stock exactly is one whose ``source`` names itself, or a copy of itself, "
@@ -796,7 +913,7 @@ msgstr ""
 "oder auf eine Kopie seiner selbst zeigt, und das ist der Fehler, den ein "
 "Leser des YAML nicht sehen kann."
 
-#: ../../source/config_making.rst:342
+#: ../../source/config_making.rst:442
 msgid ""
 "``source`` is **required**, the way :ref:`sheet-metal`'s two fields are, "
 "and for the same reason: subtraction is defined by what it starts from. A"
@@ -812,20 +929,23 @@ msgstr ""
 "Deklaration, die kein Rohmaterial benennt, nicht gesagt hat, was die "
 "Methode bedeutet."
 
-#: ../../source/config_making.rst:348
+#: ../../source/config_making.rst:448
 msgid ""
-"A part genuinely made from no stock is a part made some other way: bought"
-" (``vendor``/``sku``), ``additive``, or ``forming``."
+"A part genuinely made from no stock is a part made some other way: "
+"``additive``, or ``forming``. And a stock is used only to *build*: a part"
+" that is bought may leave ``source`` out, whether by its "
+"``vendor``/``sku`` from a supplier that carries it, or made to order from"
+" a manufacturer that cuts it from its own stock (see :ref:`made-to-"
+"order`). The check fails a part naming none only when it is built here --"
+" marked \"build\" in Build vs Buy, an SKU no supplier carries, or nobody "
+"to buy it from at all -- and says which."
 msgstr ""
-"Ein Teil, das wirklich aus keinem Rohmaterial hergestellt wird, ist ein "
-"Teil, das anders hergestellt wird: gekauft (``vendor``/``sku``), "
-"``additive`` oder ``forming``."
 
-#: ../../source/config_making.rst:354
+#: ../../source/config_making.rst:459
 msgid "The machine it is cut on"
 msgstr "Die Maschine, auf der es geschnitten wird"
 
-#: ../../source/config_making.rst:356
+#: ../../source/config_making.rst:461
 msgid ""
 "Subtraction is one idea, but the machines that do it are not "
 "interchangeable, and what they **cannot** do is the useful thing to know."
@@ -836,19 +956,19 @@ msgstr ""
 "können. Eine Maschine wird benannt, indem ihr eigener Unterabschnitt "
 "hinzugefügt wird:"
 
-#: ../../source/config_making.rst:370
+#: ../../source/config_making.rst:475
 msgid "Subsection"
 msgstr "Unterabschnitt"
 
-#: ../../source/config_making.rst:370
+#: ../../source/config_making.rst:475
 msgid "The machine, and what it cannot do"
 msgstr "Die Maschine, und was sie nicht kann"
 
-#: ../../source/config_making.rst:372
+#: ../../source/config_making.rst:477
 msgid "*(none)*"
 msgstr "*(keiner)*"
 
-#: ../../source/config_making.rst:372
+#: ../../source/config_making.rst:477
 msgid ""
 "A CNC router or mill. It follows any 2.5D path, so there is nothing it is"
 " held to beyond fitting its stock."
@@ -856,19 +976,19 @@ msgstr ""
 "Eine CNC-Fräse. Sie folgt jedem 2,5D-Pfad, sodass sie an nichts gebunden "
 "ist außer daran, in ihr Rohmaterial zu passen."
 
-#: ../../source/config_making.rst:375
+#: ../../source/config_making.rst:480
 msgid "``cnc:``"
 msgstr "``cnc:``"
 
-#: ../../source/config_making.rst:375
+#: ../../source/config_making.rst:480
 msgid "The same machine, said out loud."
 msgstr "Dieselbe Maschine, ausdrücklich benannt."
 
-#: ../../source/config_making.rst:377
+#: ../../source/config_making.rst:482
 msgid "``laser:``"
 msgstr "``laser:``"
 
-#: ../../source/config_making.rst:377
+#: ../../source/config_making.rst:482
 msgid ""
 "A laser cutter. Its beam does not tilt, so every wall it makes is "
 "parallel to the axis it fires along."
@@ -876,7 +996,7 @@ msgstr ""
 "Ein Laserschneider. Sein Strahl neigt sich nicht, sodass jede Wand, die "
 "er erzeugt, parallel zu der Achse ist, entlang derer er schießt."
 
-#: ../../source/config_making.rst:380
+#: ../../source/config_making.rst:485
 msgid ""
 "A drilling machine. It goes in and comes out, so the only thing it makes "
 "is a **round** hole along its own axis."
@@ -884,7 +1004,7 @@ msgstr ""
 "Eine Bohrmaschine. Sie fährt hinein und wieder heraus, sodass sie nur ein"
 " **rundes** Loch entlang ihrer eigenen Achse erzeugt."
 
-#: ../../source/config_making.rst:383
+#: ../../source/config_making.rst:488
 msgid ""
 "A saw that cuts the stock across -- a board to length, a sheet to size. "
 "It makes **nothing but the stock with its ends cut off**, where its cuts "
@@ -895,7 +1015,7 @@ msgstr ""
 "abgeschnittenen Enden**, und zwar dort, wo ihre Schnitte es angeben. "
 "Siehe :ref:`subtractive-cut`."
 
-#: ../../source/config_making.rst:389
+#: ../../source/config_making.rst:494
 msgid ""
 "Naming none of them means CNC. That is the machine that can make anything"
 " the other two can, so it is the answer that is never wrong -- and it is "
@@ -907,14 +1027,15 @@ msgstr ""
 "falsch ist -- und sie ist das, was jedes ``subtractive``-Teil, das vor "
 "der Benennbarkeit von Maschinen geschrieben wurde, ohnehin schon meinte."
 
-#: ../../source/config_making.rst:393
+#: ../../source/config_making.rst:498
+#, fuzzy
 msgid ""
 "**Several may be named, and they are alternatives rather than stages.** A"
 " part that declares both ``laser:`` and ``cnc:`` is claiming it could be "
-"made either way, and ``pc qual test`` answers for both claims. ``pc cam``"
-" then has to be told which one to write for -- ``pc cam -m laser "
-":gasket`` -- because a default nobody picked is a program for the wrong "
-"machine; the file it writes is named after the machine "
+"made either way, and ``pc qual test`` answers for both claims. ``pc "
+"design cam`` then has to be told which one to write for -- ``pc design "
+"cam -m laser :gasket`` -- because a default nobody picked is a program "
+"for the wrong machine; the file it writes is named after the machine "
 "(``gasket.laser.nc``), so the alternatives land beside each other rather "
 "than one overwriting the other. A part that really is machined in "
 "*stages* is not this: it is a chain of parts, each naming the previous "
@@ -933,7 +1054,7 @@ msgstr ""
 "Kette von Teilen, von denen jedes das vorherige als seine ``source`` "
 "benennt."
 
-#: ../../source/config_making.rst:403
+#: ../../source/config_making.rst:508
 msgid ""
 "**A machine belongs to the method that makes the part with it**: "
 "``cnc:``, ``laser:``, ``drill:`` and ``cut:`` to ``subtractive``, "
@@ -962,7 +1083,7 @@ msgstr ""
 "hergestellt, sie benennt also die Maschine und den Arbeitsgang und sonst "
 "nichts."
 
-#: ../../source/config_making.rst:414
+#: ../../source/config_making.rst:519
 msgid ""
 "Every machine takes a ``toolAxis``, which is the axis the tool, the beam,"
 " the drill or the saw approaches along, written as one of ``+X``, ``-X``,"
@@ -992,11 +1113,11 @@ msgstr ""
 "Eigenschaft dieser Maschine und dieses Materials statt des Arbeitsgangs "
 "-- weshalb es eine Eigenschaft der Maschine ist und nicht des Schnitts."
 
-#: ../../source/config_making.rst:426 ../../source/config_making.rst:690
+#: ../../source/config_making.rst:531 ../../source/config_making.rst:925
 msgid "What ``pc qual test`` checks"
 msgstr "Was ``pc qual test`` prüft"
 
-#: ../../source/config_making.rst:428
+#: ../../source/config_making.rst:533
 msgid ""
 "Beyond the stock, one question per limited machine, and each applies "
 "**only to a part that named that machine**:"
@@ -1004,7 +1125,7 @@ msgstr ""
 "Über das Rohmaterial hinaus eine Frage je eingeschränkter Maschine, und "
 "jede gilt **nur für ein Teil, das diese Maschine benannt hat**:"
 
-#: ../../source/config_making.rst:431
+#: ../../source/config_making.rst:536
 msgid ""
 "``manufacturability-laser`` -- every face of the part is either a wall "
 "along the beam or a face across it. A chamfer, a taper, a dome or a "
@@ -1017,7 +1138,7 @@ msgstr ""
 "nichts davon, und es gibt keine Ausrichtung eines Strahls, die eine "
 "Fläche schräg zu sich selbst erzeugt."
 
-#: ../../source/config_making.rst:435
+#: ../../source/config_making.rst:540
 msgid ""
 "``manufacturability-drill`` -- the same, and every wall is round. This "
 "one is asked of what the machine **took away** rather than of the part, "
@@ -1032,7 +1153,7 @@ msgstr ""
 " selbst zu prüfen würde jede Platte dafür durchfallen lassen, dass sie "
 "welche hat."
 
-#: ../../source/config_making.rst:439
+#: ../../source/config_making.rst:544
 msgid ""
 "``manufacturability-cut`` -- the stock, cut where every declared cut "
 "says, **is** the part. See :ref:`subtractive-cut`."
@@ -1041,7 +1162,7 @@ msgstr ""
 "deklarierte Schnitt es angibt, **ist** das Teil. Siehe :ref:`subtractive-"
 "cut`."
 
-#: ../../source/config_making.rst:442
+#: ../../source/config_making.rst:547
 msgid ""
 "The first two are measured by sampling each face's own normal against the"
 " axis, not by reading its surface type. The type is not the question: a "
@@ -1056,7 +1177,7 @@ msgstr ""
 "eine entlang der Achse extrudierte Fläche ist eine völlig taugliche Wand,"
 " woraus auch immer sie besteht."
 
-#: ../../source/config_making.rst:447
+#: ../../source/config_making.rst:552
 msgid ""
 "What is deliberately **not** checked is thickness, material or power. A "
 "laser will cut a 20 mm plate as readily as a 1 mm sheet given enough of "
@@ -1073,11 +1194,12 @@ msgstr ""
 " Prüfung, die rät, würde Teile zurückweisen, die die Werkstatt nebenan "
 "jeden Tag schneidet."
 
-#: ../../source/config_making.rst:454
-msgid "What ``pc cam`` writes"
+#: ../../source/config_making.rst:559
+#, fuzzy
+msgid "What ``pc design cam`` writes"
 msgstr "Was ``pc cam`` schreibt"
 
-#: ../../source/config_making.rst:456
+#: ../../source/config_making.rst:561
 msgid ""
 "The same ``gcode`` file type produces a different program for each "
 "machine, and which one it writes for is the part's own statement rather "
@@ -1092,15 +1214,15 @@ msgstr ""
 "Schlüssel wäre eine Bahn, die für eine Maschine geschrieben wurde, die "
 "niemand besitzt."
 
-#: ../../source/config_making.rst:462
+#: ../../source/config_making.rst:567
 msgid "The program"
 msgstr "Das Programm"
 
-#: ../../source/config_making.rst:464
+#: ../../source/config_making.rst:569
 msgid "CNC"
 msgstr "CNC"
 
-#: ../../source/config_making.rst:464
+#: ../../source/config_making.rst:569
 msgid ""
 "Contours offset by the cutter's radius, cut at stepped depths. "
 "``M3``/``M5`` where a ``speed`` is named."
@@ -1108,11 +1230,11 @@ msgstr ""
 "Konturen, versetzt um den Werkzeugradius, geschnitten in gestuften "
 "Tiefen. ``M3``/``M5``, wo eine ``speed`` benannt ist."
 
-#: ../../source/config_making.rst:467
+#: ../../source/config_making.rst:572
 msgid "Laser"
 msgstr "Laser"
 
-#: ../../source/config_making.rst:467
+#: ../../source/config_making.rst:572
 msgid ""
 "One pass, offset by half the ``kerf``, with the beam gated ``M3 "
 "S<power>``/``M5`` around each contour and no Z motion at all. Reads no "
@@ -1122,11 +1244,11 @@ msgstr ""
 " S<power>``/``M5`` um jede Kontur herum geschaltet wird, und ganz ohne "
 "Z-Bewegung. Liest weder ``tool`` noch ``depth_per_pass``."
 
-#: ../../source/config_making.rst:471
+#: ../../source/config_making.rst:576
 msgid "Drilling"
 msgstr "Bohren"
 
-#: ../../source/config_making.rst:471
+#: ../../source/config_making.rst:576
 msgid ""
 "A rapid to each round feature's centre, a plunge and a retract, broken "
 "into steps where ``peck:`` says."
@@ -1134,11 +1256,11 @@ msgstr ""
 "Ein Eilgang zum Mittelpunkt jedes runden Merkmals, ein Eintauchen und ein"
 " Rückzug, aufgeteilt in Schritte, wo ``peck:`` es angibt."
 
-#: ../../source/config_making.rst:474
+#: ../../source/config_making.rst:579
 msgid "Printer"
 msgstr "Drucker"
 
-#: ../../source/config_making.rst:474
+#: ../../source/config_making.rst:579
 msgid ""
 "Every layer's walls, skins and infill, with the filament each move feeds "
 "(see :ref:`additive`)."
@@ -1146,18 +1268,19 @@ msgstr ""
 "Die Wände, Häute und Füllung jeder Schicht, mit dem Filament, das jede "
 "Bewegung zuführt (siehe :ref:`additive`)."
 
-#: ../../source/config_making.rst:478
+#: ../../source/config_making.rst:583
+#, fuzzy
 msgid ""
 "A ``cut:`` gets no program: a saw cutting stock to size is told where to "
 "cut and nothing else, and the part's declaration already says that. ``pc "
-"cam`` passes over a part that is only cut, and refuses ``-m cut``."
+"design cam`` passes over a part that is only cut, and refuses ``-m cut``."
 msgstr ""
 "Ein ``cut:`` bekommt kein Programm: einer Säge, die Rohmaterial auf Maß "
 "schneidet, wird gesagt, wo zu schneiden ist, und sonst nichts, und die "
 "Deklaration des Teils sagt das bereits. ``pc cam`` übergeht ein Teil, das"
 " nur gesägt wird, und lehnt ``-m cut`` ab."
 
-#: ../../source/config_making.rst:482
+#: ../../source/config_making.rst:587
 msgid ""
 "``power`` (a laser's S-word) and ``peck`` (how deep a drill goes before "
 "clearing the swarf) join the other :ref:`cam job keys <cam-section>`. A "
@@ -1172,16 +1295,17 @@ msgstr ""
 "Maschine gedreht, bevor die Bahn geschrieben wird, sodass das Programm in"
 " den Koordinaten vorliegt, in denen das Teil gespannt ist."
 
-#: ../../source/config_making.rst:487
+#: ../../source/config_making.rst:592
+#, fuzzy
 msgid ""
 "**A part that is what the machine leaves of its stock.** "
 "``instructions:`` names the drawing -- a sketch, or a part -- that the "
 "machine goes round instead of the part's own geometry, and a part that "
 "names one needs no geometry of its own: with no ``type:``, it is what the"
 " router, the laser or the drill leaves of its ``source:`` stock along the"
-" route ``pc cam`` writes from that drawing (see :ref:`manufactured-"
-"parts`). A flat drawing is cut through the stock it lies on, from its top"
-" down, unless ``depth:`` says otherwise:"
+" route ``pc design cam`` writes from that drawing (see :ref"
+":`manufactured-parts`). A flat drawing is cut through the stock it lies "
+"on, from its top down, unless ``depth:`` says otherwise:"
 msgstr ""
 "**Ein Teil, das ist, was die Maschine von seinem Halbzeug übrig lässt.** "
 "``instructions:`` benennt die Zeichnung -- eine Skizze oder ein Teil --, "
@@ -1193,7 +1317,7 @@ msgstr ""
 "Zeichnung wird durch das Halbzeug geschnitten, auf dem sie liegt, von "
 "oben nach unten, es sei denn, ``depth:`` sagt etwas anderes:"
 
-#: ../../source/config_making.rst:507
+#: ../../source/config_making.rst:612
 msgid ""
 "A cut that names no instructions is routed along its own file, and so has"
 " to have one. So does one that names a drawing and says nothing about how"
@@ -1205,7 +1329,7 @@ msgstr ""
 "Maschine und kein Werkzeug: Es gibt keine Bahn, mit der er hergestellt "
 "werden kann."
 
-#: ../../source/config_making.rst:511
+#: ../../source/config_making.rst:616
 msgid ""
 "``examples/produce_part_subtractive`` is the whole of the above in one "
 "package: two stocks, a laser-cut blank and gasket, a routed block whose "
@@ -1223,11 +1347,11 @@ msgstr ""
 "``//pub/furniture/workspace/basic`` ist in jedem Stück mit ``cut:`` "
 "geschnitten."
 
-#: ../../source/config_making.rst:520
+#: ../../source/config_making.rst:625
 msgid "Cutting stock to size"
 msgstr "Rohmaterial auf Maß schneiden"
 
-#: ../../source/config_making.rst:522
+#: ../../source/config_making.rst:627
 msgid ""
 "``cut:`` is the machine most parts that are cut at all are cut on: a saw "
 "taking a stud off an eight foot 2x4, or a shelf out of a sheet of "
@@ -1241,7 +1365,7 @@ msgstr ""
 "beschrieben, **wo** sie schneidet, und zwar in den eigenen Koordinaten "
 "des Teils, die zugleich die seines Rohmaterials sind:"
 
-#: ../../source/config_making.rst:548
+#: ../../source/config_making.rst:653
 msgid ""
 "A saw is written the way every other machine is: by its ``toolAxis``, "
 "which points at the **offcut**. Each cut starts where the stock starts "
@@ -1258,11 +1382,11 @@ msgstr ""
 "abgeschnitten, und was hinter der Säge liegt, ist das Teil. ``toolAxis: "
 "-Y`` zählt also vom anderen Ende."
 
-#: ../../source/config_making.rst:554
+#: ../../source/config_making.rst:659
 msgid "``length:`` is always there: it is the whole of *where*."
 msgstr "``length:`` ist immer vorhanden: es ist das Ganze des *Wo*."
 
-#: ../../source/config_making.rst:555
+#: ../../source/config_making.rst:660
 msgid ""
 "``toolAxis:`` on a cut, or ``along:`` -- which says the same, the way a "
 "saw cut is usually said; one or the other -- is the axis that cut travels"
@@ -1273,7 +1397,7 @@ msgstr ""
 "andere -- ist die Achse, entlang derer dieser Schnitt verläuft, als Achse"
 " (``+Y``) oder als Vektor (``[0, 1, 0]``)."
 
-#: ../../source/config_making.rst:558
+#: ../../source/config_making.rst:663
 msgid ""
 "A cut that names neither travels along the machine's ``toolAxis:`` (or "
 "``along:``), and a machine that names none has the default every machine "
@@ -1283,7 +1407,7 @@ msgstr ""
 " der ``toolAxis:`` (oder ``along:``) der Maschine, und eine Maschine, die"
 " keine benennt, hat den Standardwert, den jede Maschine hat, ``-Z``."
 
-#: ../../source/config_making.rst:562
+#: ../../source/config_making.rst:667
 msgid ""
 "Any number in a cut may be written as ``$name`` -- the value of the "
 "part's own parameter of that name, with a unit after it if it needs one "
@@ -1297,7 +1421,7 @@ msgstr ""
 "ist fast immer parametrisch, und ein als Zahl geschriebener Schnitt wäre "
 "für eine Instanz richtig und für jede andere falsch."
 
-#: ../../source/config_making.rst:567
+#: ../../source/config_making.rst:672
 msgid ""
 "``pc qual test`` runs ``manufacturability-cut`` over it, which makes each"
 " cut in the stock in turn and compares what is left with the part. "
@@ -1318,11 +1442,152 @@ msgstr ""
 "als das Brett, oder eine Achse, die in die falsche Richtung zeigt. Jeder "
 "der drei Fälle ist ein Fehlschlag, der sagt, um welche Ebene es ging."
 
-#: ../../source/config_making.rst:578
+#: ../../source/config_making.rst:683
+msgid "An instance that is its stock"
+msgstr ""
+
+#: ../../source/config_making.rst:685
+msgid ""
+"A parametric part may have an instance that nothing is done to: a desk "
+"top as long as the sheet it is cut from is the sheet, and a cut at the "
+"end of the sheet takes nothing off it. ``skip:`` says so -- ``true``, or "
+"a ``%...%`` expression over the part's own parameters that comes to it --"
+" and that instance is then **its source, as it comes**:"
+msgstr ""
+
+#: ../../source/config_making.rst:714
+msgid ""
+"A skipped instance is instantiated as an **alias** of its ``source``. Its"
+" geometry, its colour, material and finish, its cache entry, and how it "
+"is bought are all its source's. Where the part gives names or interfaces "
+"of its own -- ``map:``, ``implements:``, ``ports:``, which an alias "
+"cannot carry -- it is an **enrich** of its source instead, which is the "
+"alias with those names."
+msgstr ""
+
+#: ../../source/config_making.rst:720
+msgid ""
+"It keeps its description, those names, its analyses, its ``qual:``, its "
+"``requirements:``, its other names and whether it is private. It leaves "
+"behind everything it was to be made by: its ``manufacturing:`` (whose "
+"cuts would take nothing off), its own type and its parameters. An enrich "
+"takes its source's parameters with everything else, so an interface "
+"placed by a parameter is placed by the source's value of it -- which is "
+"the same value, since the part is its source."
+msgstr ""
+
+#: ../../source/config_making.rst:728
+msgid ""
+"``source:`` may say ``%...%`` too, worked out over the part's own "
+"parameters like ``skip:``, which is what lets a part cut in stages name "
+"the instance of the stage before it that it needs. So the top above is "
+"ripped and cut at most widths and lengths, and is the strip at 96 in. "
+"long. At 48 in. wide the strip it is cut from is the sheet. At 96 by 48 "
+"it is the sheet itself, and bought as one. For an alias or an enrich, the"
+" part's own parameters are the values its ``with`` hands on."
+msgstr ""
+
+#: ../../source/config_making.rst:739
+#, fuzzy
+msgid "Engraving and etching"
+msgstr "Herstellen und Kaufen"
+
+#: ../../source/config_making.rst:741
+msgid ""
+"``engraving`` and ``etching`` are ``subtractive``, said in the words of "
+"the process. A nameplate is engraved and a serial number is etched, and a"
+" part may say so rather than spelling out the machine and the operation "
+"that do it:"
+msgstr ""
+
+#: ../../source/config_making.rst:763
+msgid ""
+"Neither is a method of its own. Each is read as exactly the "
+"``subtractive`` section it stands for, and everything that reads a "
+"subtractive part -- ``pc qual test``, ``pc design cam``, ``pc design cam "
+"--materialize``, the bill of materials, the CAM tab -- reads it as that "
+"section:"
+msgstr ""
+
+#: ../../source/config_making.rst:769
+msgid "Written"
+msgstr ""
+
+#: ../../source/config_making.rst:769
+msgid "Read as"
+msgstr ""
+
+#: ../../source/config_making.rst:771
+#, python-brace-format
+msgid "``method: subtractive``, with ``cnc: {operation: engrave}``"
+msgstr ""
+
+#: ../../source/config_making.rst:773
+#, python-brace-format
+msgid ""
+"``method: subtractive``, with ``cnc: {operation: engrave, depth: 0.001 "
+"in}``"
+msgstr ""
+
+#: ../../source/config_making.rst:777
+msgid ""
+"So the router is named by the word: it is routed, checked and described "
+"like a ``cnc:`` the part wrote, and what the part does write under "
+"``cnc:`` -- its cutter, its feed -- goes beside what the word says. "
+"``operation: engrave`` follows the drawing's lines themselves, offset by "
+"nothing (see :ref:`cam`), so the cutter's ``diameter:`` is the width of "
+"each line rather than an offset. Like any cut part that names its stock "
+"and its ``instructions:``, such a part needs no ``type:`` of its own: it "
+"is the stock with its lines engraved into it (see :ref:`manufactured-"
+"parts`). The instruction book says it in the part's own words: \"Engraved"
+" into ``blank``, along the lines drawn in ``logo``.\""
+msgstr ""
+
+#: ../../source/config_making.rst:787
+msgid ""
+"What the word says, the part cannot say otherwise. A section that does is"
+" refused -- by ``pc qual test``, ``pc design cam`` and ``pc lint`` alike "
+"-- rather than read one way or the other:"
+msgstr ""
+
+#: ../../source/config_making.rst:791
+msgid ""
+"**An engraving says how deep it goes**, with ``depth:`` under "
+"``manufacturing:`` or under ``cnc:``. Without one it would be cut through"
+" its stock, which is a cut and not an engraving."
+msgstr ""
+
+#: ../../source/config_making.rst:794
+msgid ""
+"**An etching does not**: its depth is what the word means. One of another"
+" depth is an ``engraving``."
+msgstr ""
+
+#: ../../source/config_making.rst:796
+msgid ""
+"**A router, and nothing else.** A laser cuts through in one pass and "
+"never moves in Z, so it has no depth to engrave to, and a drill and a saw"
+" follow no line. ``laser:``, ``drill:`` and ``cut:`` are refused, and so "
+"are the keys only they read: ``kerf:``, ``power:`` and ``peck:``."
+msgstr ""
+
+#: ../../source/config_making.rst:800
+msgid ""
+"**Along the line.** An ``operation:`` other than ``engrave`` is a pocket "
+"or a profile, not an engraving."
+msgstr ""
+
+#: ../../source/config_making.rst:803
+msgid ""
+"A part cut any other way says ``method: subtractive`` and names its "
+"machine."
+msgstr ""
+
+#: ../../source/config_making.rst:808
 msgid "Forming"
 msgstr "Umformen"
 
-#: ../../source/config_making.rst:580
+#: ../../source/config_making.rst:810
 msgid ""
 "``forming`` shapes a part without adding or taking away material: it is "
 "molded, cast, pressed or forged. What it can say is the cavity it is "
@@ -1333,7 +1598,7 @@ msgstr ""
 "kann, ist die Kavität, in der es geformt wird, und die Form, die es "
 "formt:"
 
-#: ../../source/config_making.rst:599
+#: ../../source/config_making.rst:829
 msgid ""
 "``source`` -- *optional*. The cavity the part is formed in: like a "
 "print's design, what the designer had in mind and what a picture of the "
@@ -1354,10 +1619,11 @@ msgstr ""
 "``type:`` (siehe :ref:`manufactured-parts`): Es ist die Kavität, "
 "geschrumpft."
 
-#: ../../source/config_making.rst:606
+#: ../../source/config_making.rst:836
+#, fuzzy
 msgid ""
-"``mold`` -- *optional*. The mold. It runs no program, so ``pc cam`` "
-"writes nothing for it and refuses ``-m mold``; what it says is "
+"``mold`` -- *optional*. The mold. It runs no program, so ``pc design "
+"cam`` writes nothing for it and refuses ``-m mold``; what it says is "
 "``shrinkage``, the fraction the material shrinks by as it cools (``1.5%``"
 " or ``0.015``, applied about the part's origin). A mold that says nothing"
 " gives back its cavity as it is."
@@ -1369,11 +1635,11 @@ msgstr ""
 "Teils). Eine Form, die nichts sagt, gibt ihre Kavität so zurück, wie sie "
 "ist."
 
-#: ../../source/config_making.rst:615
+#: ../../source/config_making.rst:845
 msgid "Sheet metal"
 msgstr "Blech"
 
-#: ../../source/config_making.rst:617
+#: ../../source/config_making.rst:847
 msgid ""
 "``sheet_metal`` is the one method that is not described by the part "
 "alone. The others say how a shape is produced from stock; this one says "
@@ -1385,13 +1651,17 @@ msgstr ""
 "entsteht; diese sagt, dass ein vorhandenes flaches Stück durch eine "
 "Abkantpresse gelaufen ist, und benennt daher stattdessen zwei Dinge:"
 
-#: ../../source/config_making.rst:632
+#: ../../source/config_making.rst:862
+#, fuzzy
 msgid ""
-"``source`` -- **required.** The part that goes into the brake: the flat "
-"blank. It is a reference, resolved against this package like every other "
-"reference a part makes, and it points at a **part** rather than at a "
-"drawing because it is one. It has a thickness, a material, a tolerance, "
-"and a manufacturing method of its own."
+"``source`` -- **required** of a part built here. A part that is bought "
+"may leave it and ``instructions`` out: by its ``vendor``/``sku`` nothing "
+"of it is bent here, and made to order the manufacturer cuts and bends it "
+"from its own sheet (see :ref:`made-to-order`). The part that goes into "
+"the brake: the flat blank. It is a reference, resolved against this "
+"package like every other reference a part makes, and it points at a "
+"**part** rather than at a drawing because it is one. It has a thickness, "
+"a material, a tolerance, and a manufacturing method of its own."
 msgstr ""
 "``source`` -- **erforderlich.** Das Teil, das in die Abkantpresse geht: "
 "der flache Zuschnitt. Es ist eine Referenz, die wie jede andere Referenz "
@@ -1399,14 +1669,15 @@ msgstr ""
 "**Teil** statt auf eine Zeichnung, weil es eines ist. Es hat eine Dicke, "
 "ein Material, eine Toleranz und eine eigene Fertigungsmethode."
 
-#: ../../source/config_making.rst:638
+#: ../../source/config_making.rst:872
+#, fuzzy
 msgid ""
-"``instructions`` -- **required.** The sketch that says where the bends "
-"are and what each of them is. It is a reference to a :ref:`sketch "
-"<sketches>`, so it may carry parameters: a drawing that holds the outline"
-" *and* the bend lines is read as bends alone with "
-"``;include=BEND_UP,BEND_DOWN``, which is what the DXF layer parameters "
-"are for."
+"``instructions`` -- **required** of a part built here, as ``source`` is. "
+"The sketch that says where the bends are and what each of them is. It is "
+"a reference to a :ref:`sketch <sketches>`, so it may carry parameters: a "
+"drawing that holds the outline *and* the bend lines is read as bends "
+"alone with ``;include=BEND_UP,BEND_DOWN``, which is what the DXF layer "
+"parameters are for."
 msgstr ""
 "``instructions`` -- **erforderlich.** Die Skizze, die sagt, wo die "
 "Biegungen liegen und was jede von ihnen ist. Es ist eine Referenz auf "
@@ -1415,11 +1686,11 @@ msgstr ""
 "``;include=BEND_UP,BEND_DOWN`` allein als Biegungen gelesen, und dafür "
 "sind die DXF-Layer-Parameter da."
 
-#: ../../source/config_making.rst:645
+#: ../../source/config_making.rst:880
 msgid "The outline belongs to the blank"
 msgstr "Der Umriss gehört zum Zuschnitt"
 
-#: ../../source/config_making.rst:647
+#: ../../source/config_making.rst:882
 msgid ""
 "The outline of the part, its holes, its slots and its cut-outs are "
 "**not** the sheet metal process's to make, and must not be described as "
@@ -1434,7 +1705,7 @@ msgstr ""
 "Fräse -- und daher üblicherweise ein gewöhnliches ``subtractive``-Teil "
 "ist:"
 
-#: ../../source/config_making.rst:675
+#: ../../source/config_making.rst:910
 msgid ""
 "That is how it is made, and so it is how it is written down. A shop cuts "
 "the flat pattern on one machine and bends it on another, they are quoted,"
@@ -1452,7 +1723,7 @@ msgstr ""
 "kann, und das Teil ohne Deklaration des Prozesses zurücklassen, der es "
 "kann."
 
-#: ../../source/config_making.rst:682
+#: ../../source/config_making.rst:917
 msgid ""
 "``subtractive`` is the usual answer rather than a required one: what has "
 "to be true of a ``source`` is that it is flat, which is what ``pc qual "
@@ -1470,11 +1741,11 @@ msgstr ""
 "``enrich`` eines anderswo deklarierten Teils trägt das, was jenes sagt. "
 "Alle davon sind Zuschnitte, und die Prüfung nimmt sie an."
 
-#: ../../source/config_making.rst:692
+#: ../../source/config_making.rst:927
 msgid "Two questions, one about each half of the declaration:"
 msgstr "Zwei Fragen, je eine zu jeder Hälfte der Deklaration:"
 
-#: ../../source/config_making.rst:694
+#: ../../source/config_making.rst:929
 msgid ""
 "**The blank is flat, top and bottom.** What goes into a brake is a piece "
 "of sheet, so the horizontal plane through its highest point and the one "
@@ -1489,7 +1760,7 @@ msgstr ""
 "scheitert, ist kein Zuschnitt -- meist ist es das gebogene Teil selbst, "
 "versehentlich benannt."
 
-#: ../../source/config_making.rst:700
+#: ../../source/config_making.rst:935
 msgid ""
 "**Every bend line says what kind of bend it is.** Each line of the "
 "instructions sketch carries three annotations:"
@@ -1497,27 +1768,27 @@ msgstr ""
 "**Jede Biegelinie sagt, welche Art von Biegung sie ist.** Jede Linie der "
 "Anweisungsskizze trägt drei Annotationen:"
 
-#: ../../source/config_making.rst:704
+#: ../../source/config_making.rst:939
 msgid "Annotation"
 msgstr "Annotation"
 
-#: ../../source/config_making.rst:704
+#: ../../source/config_making.rst:939
 msgid "What it has to be"
 msgstr "Was sie sein muss"
 
-#: ../../source/config_making.rst:706
+#: ../../source/config_making.rst:941
 msgid "``angle``"
 msgstr "``angle``"
 
-#: ../../source/config_making.rst:706
+#: ../../source/config_making.rst:941
 msgid "How far the metal is turned, in degrees. Positive."
 msgstr "Wie weit das Blech gedreht wird, in Grad. Positiv."
 
-#: ../../source/config_making.rst:708
+#: ../../source/config_making.rst:943
 msgid "``radius``"
 msgstr "``radius``"
 
-#: ../../source/config_making.rst:708
+#: ../../source/config_making.rst:943
 msgid ""
 "The **inner** radius of the bend, in millimetres. More than zero -- zero "
 "is a fold, not a bend."
@@ -1525,15 +1796,15 @@ msgstr ""
 "Der **innere** Radius der Biegung, in Millimetern. Größer als null -- "
 "null ist ein Falz und keine Biegung."
 
-#: ../../source/config_making.rst:711
+#: ../../source/config_making.rst:946
 msgid "``direction``"
 msgstr "``direction``"
 
-#: ../../source/config_making.rst:711
+#: ../../source/config_making.rst:946
 msgid "``up`` or ``down``; letter case does not matter."
 msgstr "``up`` oder ``down``, in beliebiger Groß- und Kleinschreibung."
 
-#: ../../source/config_making.rst:714
+#: ../../source/config_making.rst:949
 msgid ""
 "Where they come from is the sketch's business, not this check's: a DXF "
 "states them as :ref:`extended data <sketch-annotations>`, and the check "
@@ -1544,7 +1815,7 @@ msgstr ""
 "Prüfung liest, was die Skizze meldet, und nicht die Datei, aus der sie "
 "gelesen wurde."
 
-#: ../../source/config_making.rst:718
+#: ../../source/config_making.rst:953
 msgid ""
 "What is *not* checked is the geometry of the part against those "
 "instructions. Whether bending the blank as described produces the shape "
@@ -1558,7 +1829,7 @@ msgstr ""
 "PartCAD den Zuschnitt selbst biegt; bis dahin ist das Teil das, was sein "
 "eigener Typ gebaut hat, und dies sind die Fertigungseingaben daneben."
 
-#: ../../source/config_making.rst:723
+#: ../../source/config_making.rst:958
 msgid ""
 "``examples/produce_part_sheet_metal`` is the whole of the above in one "
 "package: one DXF holding the flat pattern and two bend lines, a blank "
@@ -1575,11 +1846,11 @@ msgstr ""
 "welche Layer ihre ``instructions`` auswählen, und das ist der Fall, für "
 "den die Layer-Parameter da sind."
 
-#: ../../source/config_making.rst:733
+#: ../../source/config_making.rst:968
 msgid "Procurement"
 msgstr "Beschaffung"
 
-#: ../../source/config_making.rst:735
+#: ../../source/config_making.rst:970
 msgid ""
 "A part that can be bought off the shelf instead of being manufactured is "
 "declared using the following syntax:"
@@ -1587,19 +1858,19 @@ msgstr ""
 "Ein Teil, das von der Stange gekauft werden kann, statt gefertigt zu "
 "werden, wird mit folgender Syntax deklariert:"
 
-#: ../../source/config_making.rst:748
+#: ../../source/config_making.rst:983
 msgid "``vendor``"
 msgstr "``vendor``"
 
-#: ../../source/config_making.rst:750
+#: ../../source/config_making.rst:985
 msgid "Optional. The vendor that sells the part."
 msgstr "Optional. Der Hersteller beziehungsweise Händler, der das Teil verkauft."
 
-#: ../../source/config_making.rst:752
+#: ../../source/config_making.rst:987
 msgid "``sku``"
 msgstr "``sku``"
 
-#: ../../source/config_making.rst:754
+#: ../../source/config_making.rst:989
 msgid ""
 "Optional. The vendor's `stock keeping unit "
 "<https://en.wikipedia.org/wiki/Stock_keeping_unit>`_ identifying what is "
@@ -1609,7 +1880,7 @@ msgstr ""
 "<https://en.wikipedia.org/wiki/Stock_keeping_unit>`_ des Händlers, die "
 "angibt, was bei diesem Händler bestellt wird."
 
-#: ../../source/config_making.rst:758
+#: ../../source/config_making.rst:993
 msgid ""
 "Both ``vendor`` and ``sku`` must be set for the part to be considered "
 "purchasable. If either is missing, the part has to be manufactured "
@@ -1619,15 +1890,15 @@ msgstr ""
 "als käuflich gilt. Fehlt eines von beiden, muss das Teil stattdessen "
 "gefertigt werden, was auf den oben beschriebenen MCFT-Parametern beruht."
 
-#: ../../source/config_making.rst:762
+#: ../../source/config_making.rst:997
 msgid "``count_per_sku``"
 msgstr "``count_per_sku``"
 
-#: ../../source/config_making.rst:764
+#: ../../source/config_making.rst:999
 msgid "Optional. Defaults to ``1``. Must be a positive integer."
 msgstr "Optional. Standardwert ``1``. Muss eine positive ganze Zahl sein."
 
-#: ../../source/config_making.rst:766
+#: ../../source/config_making.rst:1001
 msgid ""
 "The number of parts that come in a single SKU, for the parts that are "
 "sold in packs: a bag of 25 nuts is one SKU that yields 25 parts. "
@@ -1642,11 +1913,11 @@ msgstr ""
 "Artikelnummern umzurechnen und die Anzahl der Artikelnummern, die ein "
 "Händler vorrätig hat, in die Anzahl der Teile, die er liefern kann."
 
-#: ../../source/config_making.rst:772
+#: ../../source/config_making.rst:1007
 msgid "``item_in_sku``"
 msgstr "``item_in_sku``"
 
-#: ../../source/config_making.rst:774
+#: ../../source/config_making.rst:1009
 msgid ""
 "Optional. Which item this is, where one SKU is a *set* of different "
 "things rather than a pack of one: a shaft sold with the clip that goes on"
@@ -1665,7 +1936,7 @@ msgstr ""
 "benennt ``vendor`` und ``sku`` des Satzes und sagt, welcher Artikel des "
 "Satzes es ist:"
 
-#: ../../source/config_making.rst:795
+#: ../../source/config_making.rst:1030
 msgid ""
 "``count_per_sku`` is then how many of that one kind come in a set. What "
 "is ordered is the set, as many times as the most demanding kind needs: "
@@ -1680,7 +1951,7 @@ msgstr ""
 "benennen, sind untereinander eine Sorte, und das ist es, was eine "
 "Artikelnummer einer Sorte von Dingen ist."
 
-#: ../../source/config_making.rst:801
+#: ../../source/config_making.rst:1036
 msgid ""
 "An object sold in more than one set -- the same clip comes with every "
 "length of shaft -- is declared once for the geometry, with an ``alias`` "
@@ -1692,7 +1963,7 @@ msgstr ""
 " mit je einem ``alias`` davon für jeden Satz, in dem es vorkommt, so wie "
 "bei einem Teil, das mehrere Händler verkaufen (siehe unten)."
 
-#: ../../source/config_making.rst:805
+#: ../../source/config_making.rst:1040
 msgid ""
 "These values are passed on to providers of the type ``store`` as "
 "``request[\"vendor\"]``, ``request[\"sku\"]``, "
@@ -1707,20 +1978,22 @@ msgstr ""
 " zu bestellen ist, eine Zeile je Artikelnummer, in "
 "``request[\"cart\"][\"skus\"]``."
 
-#: ../../source/config_making.rst:813
+#: ../../source/config_making.rst:1048
 msgid "Parts that are made"
 msgstr "Teile, die hergestellt werden"
 
-#: ../../source/config_making.rst:815
+#: ../../source/config_making.rst:1050
+#, fuzzy
 msgid ""
 "A part with manufacturing instructions -- a ``manufacturing:`` section "
 "naming a method -- is **made**, and whoever builds the assembly is taken "
 "at their word that they can make it: PartCAD has the instructions, and "
 "for now assumes the capabilities to follow them. So nobody is asked to "
-"supply such a part. What has to be procured is what it is made *from*: "
-"the ``source:`` of its ``manufacturing:`` section, which is procured by "
-"the same rule in turn -- a bracket bent from a blank that is cut from a "
-"sheet is procured as the sheet. A part made from nothing it names "
+"supply such a part, unless a manufacturer makes it to order (see :ref"
+":`made-to-order`). What has to be procured is what it is made *from*: the"
+" ``source:`` of its ``manufacturing:`` section, which is procured by the "
+"same rule in turn -- a bracket bent from a blank that is cut from a sheet"
+" is procured as the sheet. A part made from nothing it names "
 "(``additive``, ``forming``) needs nothing procured at all -- and a "
 "printed part's ``source:`` is its design, which is not stock (see "
 ":ref:`additive`)."
@@ -1739,7 +2012,7 @@ msgstr ""
 "Beschaffung -- und die ``source:`` eines gedruckten Teils ist sein "
 "Design, das kein Halbzeug ist (siehe :ref:`additive`)."
 
-#: ../../source/config_making.rst:826
+#: ../../source/config_making.rst:1062
 msgid ""
 "**The bills of materials** list every part that goes into the assembly, "
 "and beside them a **Stock** section: what the made parts are made from, "
@@ -1763,7 +2036,7 @@ msgstr ""
 "von der Art ``stock``, mit dem Händler und der Artikelnummer, unter der "
 "zu bestellen ist."
 
-#: ../../source/config_making.rst:835
+#: ../../source/config_making.rst:1071
 msgid ""
 "**The assembly instructions** open, after the bill of materials, with the"
 " parts to manufacture: each one, how many of it, what it is made from, "
@@ -1773,11 +2046,11 @@ msgstr ""
 "fertigenden Teilen: jedes einzelne, wie viele davon, woraus es besteht "
 "und seine vollständig ausgeschriebenen Fertigungsanweisungen."
 
-#: ../../source/config_making.rst:838
+#: ../../source/config_making.rst:1074
 msgid "**pc supply** puts the stock in the cart instead of the part."
 msgstr "**pc supply** legt statt des Teils das Rohmaterial in den Warenkorb."
 
-#: ../../source/config_making.rst:839
+#: ../../source/config_making.rst:1075
 msgid ""
 "**pc qual test** does not look for a supplier of a made part. It checks "
 "that its instructions are complete (a tolerance), and that its stock can "
@@ -1789,13 +2062,17 @@ msgstr ""
 "sein Halbzeug beschaffbar ist -- indem dieselben Tests über das Halbzeug "
 "laufen, was bei einem gekauften ein Lieferant ist, der es führt."
 
-#: ../../source/config_making.rst:844
+#: ../../source/config_making.rst:1080
+#, fuzzy
 msgid ""
 "A part that has manufacturing instructions **and** a ``vendor`` and an "
 "``sku`` can be had either way. It is tried as bought first: ``pc qual "
 "test`` asks for a supplier, and only if no supplier confirms it does it "
-"check that the part can be made instead. The bills of materials and the "
-"cart list it as bought."
+"check that the part can be made instead -- unless it is marked \"build\" "
+"in Build vs Buy (see :ref:`dt-manufacturing-bvb`), and then it is tested "
+"as made. The bills of materials and the cart follow the same choice: "
+"bought, it is listed as itself; marked \"build\", as the stock it is made"
+" from."
 msgstr ""
 "Ein Teil, das Fertigungsanweisungen **und** einen ``vendor`` und eine "
 "``sku`` hat, lässt sich auf beide Arten beschaffen. Es wird zuerst als "
@@ -1804,7 +2081,106 @@ msgstr ""
 "hergestellt werden kann. Die Stücklisten und der Warenkorb führen es als "
 "gekauft."
 
-#: ../../source/config_making.rst:849
+#: ../../source/config_making.rst:1091
+msgid "Made to order"
+msgstr ""
+
+#: ../../source/config_making.rst:1093
+msgid ""
+"A made part with nothing to order it by can still be bought: **made to "
+"order**, by a ``manufacturer`` provider that takes its CAD model (see "
+":ref:`providers`). It is routed to every manufacturer that makes parts by"
+" its manufacturing method, works its material, colour and finish, and "
+"takes a format PartCAD writes (STEP): first those its package names under"
+" ``suppliers:``, in their order, and then every other manufacturer a "
+"package the context has loaded declares. ``suppliers:`` loads a provider "
+"and gives it a priority; it does not keep the others out. A provider "
+"declared ``abstract: true`` is one others enrich, and is never routed to "
+"itself."
+msgstr ""
+
+#: ../../source/config_making.rst:1103
+msgid ""
+"Such a part can be built or bought, and is **bought** until somebody "
+"marks it \"build\" in Build vs Buy (see :ref:`dt-manufacturing-bvb`), "
+"whose choices every command below follows:"
+msgstr ""
+
+#: ../../source/config_making.rst:1107
+msgid ""
+"**The bills of materials** and **pc supply** list it as itself, bought "
+"from the manufacturer, rather than the stock it is made from; it is not "
+"among the parts to manufacture. Marked \"build\", it is listed as its "
+"stock, as a part with an ``sku`` and manufacturing instructions is."
+msgstr ""
+
+#: ../../source/config_making.rst:1111
+msgid ""
+"**pc qual test** (``-f manufacturability``) asks the manufacturers "
+"whether they would make it, by their ``test`` (see :ref:`providers`), in "
+"the order a cart asks them. The first that would is the verdict, and the "
+"rest are not asked. One that has no ``test`` has nothing against the "
+"part, which passes. One that cannot be asked -- unreachable, failing or "
+"waiting for a login -- fails it: a manufacturability test cannot succeed "
+"without the manufacturer's. When none would make it, it fails with what "
+"each found, and what they warned of besides -- how it could be made "
+"instead -- is said beside it. The part still has to say how precisely it "
+"is made (a tolerance); its stock is not procured, since the manufacturer "
+"supplies the material. ``pc qual test`` reads the Build vs Buy choices "
+"saved on the machine it runs on, as ``pc instructions`` does, and a part "
+"marked \"build\" for the object being tested is tested as made here "
+"instead."
+msgstr ""
+
+#: ../../source/config_making.rst:1124
+msgid ""
+"**It may name no stock.** A ``subtractive`` part may leave out its "
+"``source``, and a ``sheet_metal`` part its ``source`` and "
+"``instructions``: the manufacturer cuts and bends it from its own sheet, "
+"from the CAD model. The check of its method (``manufacturability-"
+"subtractive``, ``manufacturability-sheet-metal``) then *depends on* the "
+"``manufacturability`` check: it passes only if that one does -- the "
+"manufacturer would make it -- and runs it for the part even when ``-f`` "
+"did not ask for it, reporting what it found in its own name. What such a "
+"part does name is checked as before, and a subtractive part is still held"
+" to being a solid. A part made here -- marked \"build\", or with no "
+"manufacturer routed to it -- still fails for naming none: there is "
+"nothing to make it from. (A part bought by its ``vendor``/``sku`` may "
+"name none either: a stock is used only to build.)"
+msgstr ""
+
+#: ../../source/config_making.rst:1136
+msgid ""
+"A part that says ``private: true`` (see :ref:`private-objects`) is routed"
+" only to manufacturers that say ``private: true`` too, and so is a print "
+"of a design that says it, since the design is what is sent. Every other "
+"manufacturer is passed over, as if it were not there: it is not asked to "
+"test, quote or price it, and is sent nothing. With no private "
+"manufacturer, the part is made here. Mark the provider ``private: true`` "
+"if it may have it -- a shop of one's own, or one trusted as much. "
+"Anything that asks a manufacturer that is not private for its CAD model "
+"all the same is refused before the model is written."
+msgstr ""
+
+#: ../../source/config_making.rst:1146
+msgid ""
+"The `SendCutSend <https://github.com/partcad/partcad-sendcutsend>`_ "
+"package is such a manufacturer, with a ``test`` of its own: it measures "
+"each part's STEP model as a sheet -- its thickness, outline, holes and "
+"bends -- and holds it to the catalogue and specifications SendCutSend "
+"publishes."
+msgstr ""
+
+#: ../../source/config_making.rst:1151
+msgid ""
+"Which manufacturers are loaded, what the user chose and what a "
+"manufacturer answers are none of them part of the shape, so a verdict on "
+"a part bought made to order is not kept in the test cache. A "
+"manufacturer's answers are kept for as long as it is loaded, as its "
+"capabilities are."
+msgstr ""
+
+#: ../../source/config_making.rst:1156
 msgid ""
 "Note that ``count_per_sku`` is a property of how the part is packaged for"
 " sale, not of the CAD model. If the same part is sold by several vendors "
@@ -1817,7 +2193,7 @@ msgstr ""
 "wird, deklarieren Sie ein Teil je Paar aus (Händler, Artikelnummer), zum "
 "Beispiel mit ``alias``."
 
-#: ../../source/config_making.rst:872
+#: ../../source/config_making.rst:1179
 msgid ""
 "What an object is bought as is the one thing an ``alias`` or an "
 "``enrich`` may state of its own: everything else it reports -- where the "
@@ -1843,7 +2219,7 @@ msgstr ""
 "bleibt -- und ein ``count_per_sku`` für sich allein korrigiert, wie viele"
 " derselben Artikelnummer in einer stecken."
 
-#: ../../source/config_making.rst:882
+#: ../../source/config_making.rst:1189
 msgid ""
 "This travels down a chain: an alias of an alias, and an enrich of an "
 "enrich, report what the reference in the middle declared rather than only"
@@ -1853,11 +2229,11 @@ msgstr ""
 "Enrich melden das, was die Referenz in der Mitte deklariert hat, und "
 "nicht nur das, was am Ende der Kette steht."
 
-#: ../../source/config_making.rst:889
+#: ../../source/config_making.rst:1196
 msgid "Bought through an alias"
 msgstr "Über einen Alias gekauft"
 
-#: ../../source/config_making.rst:891
+#: ../../source/config_making.rst:1198
 msgid ""
 "The geometry need not say how to buy it at all. A part with no ``vendor``"
 " and ``sku`` of its own is **bought** all the same when an ``alias`` of "
@@ -1874,7 +2250,7 @@ msgstr ""
 "Packungsgrößen verkauft wird -- das Teil einmal, für das, was es ist, und"
 " ein Alias pro SKU:"
 
-#: ../../source/config_making.rst:917
+#: ../../source/config_making.rst:1224
 msgid ""
 "An assembly links ``resistor_10k_0603``, and Build vs Buy, the bills of "
 "materials, ``pc supply find`` and ``pc supply quote`` treat it as bought:"
@@ -1883,7 +2259,7 @@ msgstr ""
 "Stücklisten, ``pc supply find`` und ``pc supply quote`` behandeln es als "
 "gekauft:"
 
-#: ../../source/config_making.rst:920
+#: ../../source/config_making.rst:1227
 msgid ""
 "The cart orders it by whichever alias buys the fewest parts beyond the "
 "number needed, and of those the one with the fewest SKUs. Ten resistors "
@@ -1896,7 +2272,7 @@ msgstr ""
 "Rolle; 120 Schrauben, verkauft in Beuteln zu 25 und zu 100, sind fünf "
 "Beutel zu 25."
 
-#: ../../source/config_making.rst:924
+#: ../../source/config_making.rst:1231
 msgid ""
 "The bills of materials and the Build vs Buy table name the alias with the"
 " smallest pack, and the table lists every alias it can be bought as."
@@ -1905,7 +2281,7 @@ msgstr ""
 " kleinsten Packung, und die Tabelle listet jeden Alias auf, als der es "
 "gekauft werden kann."
 
-#: ../../source/config_making.rst:926
+#: ../../source/config_making.rst:1233
 msgid ""
 "The suppliers of the alias's package are asked as well as those of the "
 "part's: a catalogue that sells another package's part names the store "
@@ -1915,7 +2291,7 @@ msgstr ""
 "Teils: Ein Katalog, der das Teil eines anderen Pakets verkauft, nennt den"
 " Shop, der es verkauft."
 
-#: ../../source/config_making.rst:930
+#: ../../source/config_making.rst:1237
 msgid ""
 "A part that names a ``vendor`` and an ``sku`` itself is bought as it says"
 " when nothing else is asked -- in the bills of materials and in Build vs "
@@ -1925,7 +2301,7 @@ msgstr ""
 "gekauft, wie es sagt, wenn nichts anderes gefragt wird -- in den "
 "Stücklisten und in Build vs Buy."
 
-#: ../../source/config_making.rst:933
+#: ../../source/config_making.rst:1240
 msgid ""
 "**Each supplier is handed the part the way it sells it.** ``pc supply "
 "find``, ``pc supply quote`` and the manufacturability test put each way "
@@ -1944,7 +2320,7 @@ msgstr ""
 " trotzdem bei Lowe's gekauft, wenn Lowe's einen Alias davon "
 "veröffentlicht, und ``--provider`` wählt den Shop statt der SKU."
 
-#: ../../source/config_making.rst:940
+#: ../../source/config_making.rst:1247
 msgid ""
 "**Buying the pack when it is cheaper.** ``pc supply quote --cheapest`` "
 "prices every way each supplier has the part, hands each supplier its "
@@ -1961,7 +2337,7 @@ msgstr ""
 "Lieferanten nach einem Angebot pro Bestellweg, ist also langsamer und "
 "standardmäßig aus."
 
-#: ../../source/config_making.rst:946
+#: ../../source/config_making.rst:1253
 msgid ""
 "**Loaded** means declared in a package PartCAD has loaded, or served by a"
 " repository plugin and already asked for (by a search, a listing, or an "
@@ -1990,11 +2366,11 @@ msgstr ""
 "Lowe's gekauft. Ketten werden verfolgt: Ein Alias eines Alias des Teils "
 "ist auch ein Weg, es zu bestellen."
 
-#: ../../source/config_making.rst:961
+#: ../../source/config_making.rst:1268
 msgid "Materials"
 msgstr "Materialien"
 
-#: ../../source/config_making.rst:963
+#: ../../source/config_making.rst:1270
 msgid ""
 "A part is made of something, and ``materials`` is where a package says "
 "what that something is. It is the object the ``material`` parameter of a "
@@ -2009,7 +2385,7 @@ msgstr ""
 "PartCAD Fragen stellen kann, statt eine Zeichenkette zu wiederholen, die "
 "jeder Leser für sich selbst deuten muss."
 
-#: ../../source/config_making.rst:969
+#: ../../source/config_making.rst:1276
 msgid ""
 "A material is **not** a shape. PLA has no geometry: there is nothing to "
 "render, to export or to tessellate, and none of what :ref:`parts` and "
@@ -2021,7 +2397,7 @@ msgstr ""
 ":ref:`parts` und :ref:`assemblies` können, gilt dafür. Was es ist, ist "
 "eine Menge von Tatsachen über einen Stoff:"
 
-#: ../../source/config_making.rst:990
+#: ../../source/config_making.rst:1300
 msgid ""
 "A material is one of the three kinds of CMF declaration, and takes the "
 "fields they share -- ``display``, ``manufacturable``, ``ids``, "
@@ -2039,11 +2415,11 @@ msgstr ""
 "berechnet werden und wird, ausgeschrieben oder berechnet, an denselben "
 "Bereich gehalten: siehe :ref:`cmf-parametric`."
 
-#: ../../source/config_making.rst:995
+#: ../../source/config_making.rst:1305
 msgid "The short form gives the full name and nothing else:"
 msgstr "Die Kurzform gibt den vollständigen Namen an und sonst nichts:"
 
-#: ../../source/config_making.rst:1002
+#: ../../source/config_making.rst:1312
 msgid ""
 "Density is in ``kg/m^3``. It is the one unit PartCAD has for a density --"
 " a material's, a part's own ``density`` property and an export's "
@@ -2067,7 +2443,7 @@ msgstr ""
 "statt einer Masse von null -- nichts Nachgelagertes könnte eine erfundene"
 " Angabe von einer angegebenen unterscheiden."
 
-#: ../../source/config_making.rst:1012
+#: ../../source/config_making.rst:1322
 msgid ""
 "A part made of a material is weighed at its density. Its mass, its centre"
 " of mass and its inertia are worked out from its solid and that density "
@@ -2084,13 +2460,15 @@ msgstr ""
 "Simulationsformate, die ein Plugin schreibt. Siehe :ref:`properties` für "
 "die Reihenfolge und :ref:`sim-physics` dafür, was eine Simulation liest."
 
-#: ../../source/config_making.rst:1019
+#: ../../source/config_making.rst:1329
+#, fuzzy
 msgid ""
 "``mu`` is the coefficient of sliding friction, the same dimensionless "
 "number in every format a part is written into. A part made of the "
-"material has it as its ``friction`` unless it states one of its own; how "
-"an engine combines the two coefficients of a contact is in :ref:`sim-"
-"engines`."
+"material has it as its ``friction`` unless it states one of its own or is"
+" given a finish the material lists a ``friction:`` for (see :ref:`cmf-"
+"friction`); how an engine combines the two coefficients of a contact is "
+"in :ref:`sim-engines`."
 msgstr ""
 "``mu`` ist der Gleitreibungskoeffizient, dieselbe dimensionslose Zahl in "
 "jedem Format, in das ein Teil geschrieben wird. Ein Teil, das aus dem "
@@ -2098,7 +2476,7 @@ msgstr ""
 "eigene angibt; wie eine Engine die zwei Koeffizienten eines Kontakts "
 "kombiniert, steht in :ref:`sim-engines`."
 
-#: ../../source/config_making.rst:1026
+#: ../../source/config_making.rst:1337
 msgid ""
 "PartCAD used to take a material's density in ``g/mm^3``, a million times "
 "smaller than the same density in ``kg/m^3``. A catalogue written for the "
@@ -2120,7 +2498,7 @@ msgstr ""
 "zurück, statt etwas falsch zu wiegen, und ein eigener Katalog sollte "
 "dasselbe sagen."
 
-#: ../../source/config_making.rst:1035
+#: ../../source/config_making.rst:1346
 msgid ""
 "``youngsModulus``, ``poissonsRatio`` and ``yieldStrength`` are what an "
 ":ref:`analysis <cae-section>` of a part made of the material is handed: "
@@ -2144,7 +2522,7 @@ msgstr ""
 "``yield_strength`` und ``density`` --, wo die Implementierung einen nimmt"
 " und weder das Paket, das Teil, das Szenario noch der Lauf ihn angibt."
 
-#: ../../source/config_making.rst:1045
+#: ../../source/config_making.rst:1356
 msgid ""
 "``thermalConductivity`` is how readily heat crosses the substance, in "
 "``W/(m*K)`` near room temperature -- PLA is about ``0.13``, aluminium "
@@ -2158,7 +2536,22 @@ msgstr ""
 "Wärmeleitungsanalyse, wie jede thermische Implementierung im Index sie "
 "nennt, unter denselben Bedingungen."
 
-#: ../../source/config_making.rst:1050
+#: ../../source/config_making.rst:1361
+msgid ""
+"``fff:`` is what the material does on a filament printer: how steep an "
+"overhang it holds up with nothing under it (``maxOverhangAngle``, in "
+"degrees from vertical, below 90) and how long a bridge it spans without "
+"sagging (``maxBridge``, in mm). They are what ``printability`` judges a "
+"part printed in it by (see :ref:`the print checks <additive>`), and a "
+"printed part to be made whose material states neither, and which states "
+"neither itself, is not checked but failed, naming them: no figure is "
+"assumed for a material that does not state one. Both depend on the "
+"printer's cooling as much as on the substance, so give the figure a well-"
+"cooled desktop printer holds, with its source, and let a part with a "
+"printer of its own state better under ``qual:``."
+msgstr ""
+
+#: ../../source/config_making.rst:1372
 msgid ""
 "A catalogue states each of these only where it is known for the substance"
 " it names, and says where the number comes from: a value nobody stated "
@@ -2176,7 +2569,7 @@ msgstr ""
 "gespritzt oder gedruckt, die Temperatur -- in einen Kommentar neben jeden"
 " Wert."
 
-#: ../../source/config_making.rst:1057
+#: ../../source/config_making.rst:1379
 msgid ""
 "``viscosity`` is what a *fluid* states: how hard it resists being "
 "sheared, which is what a simulator drags a body moving through it with. "
@@ -2202,7 +2595,7 @@ msgstr ""
 "Spannungs-, Modal- oder Wärmeleitungsanalyse nichts, ebenso wenig ein "
 "Festkörper einer Strömungsanalyse."
 
-#: ../../source/config_making.rst:1069
+#: ../../source/config_making.rst:1391
 msgid ""
 "**Every physical quantity PartCAD states is SI, except lengths and "
 "angles.** Lengths are millimetres and angles degrees, as everywhere else "
@@ -2223,7 +2616,7 @@ msgstr ""
 "Wert so in ein Simulationsformat gelangen lässt, wie er geschrieben "
 "wurde."
 
-#: ../../source/config_making.rst:1077
+#: ../../source/config_making.rst:1399
 msgid ""
 "``tags`` is free-form on purpose. There is no controlled vocabulary of "
 "material properties that survives contact with real catalogues, and "
@@ -2234,7 +2627,7 @@ msgstr ""
 " überlebt, und eines vorzuschreiben würde nur bedeuten, dass Pakete nicht"
 " sagen könnten, was sie meinen."
 
-#: ../../source/config_making.rst:1081
+#: ../../source/config_making.rst:1403
 msgid ""
 "Materials are addressed like every other object, as ``<package>:<name>``,"
 " so a part in one package names a material catalogued in another:"
@@ -2243,7 +2636,7 @@ msgstr ""
 "``<package>:<name>``, sodass ein Teil in einem Paket ein Material "
 "benennt, das in einem anderen katalogisiert ist:"
 
-#: ../../source/config_making.rst:1094
+#: ../../source/config_making.rst:1416
 msgid ""
 "List what a package catalogues with ``pc list materials`` (and ``pc list "
 "materials //...`` to walk the packages it imports)."
@@ -2252,7 +2645,7 @@ msgstr ""
 "(und mit ``pc list materials //...``, um auch die Pakete zu durchlaufen, "
 "die es importiert)."
 
-#: ../../source/config_making.rst:1097
+#: ../../source/config_making.rst:1419
 msgid ""
 "``pc info`` on a material shows what it states, by the name a part would "
 "give it::"
@@ -2260,7 +2653,7 @@ msgstr ""
 "``pc info`` an einem Material zeigt, was es angibt, unter dem Namen, den "
 "ein Teil ihm geben würde::"
 
-#: ../../source/config_making.rst:1104
+#: ../../source/config_making.rst:1426
 msgid ""
 "It prints the declaration and then its formal and full names, its "
 "description, its density, a fluid's viscosity, its Young's modulus, "
@@ -2283,11 +2676,11 @@ msgstr ""
 "dieses Objekt, daher ist ``pc info -m <name>`` der Weg, ein Material zu "
 "erreichen, das seinen Namen mit einem Teil teilt (siehe :ref:`pc-info`)."
 
-#: ../../source/config_making.rst:1114
+#: ../../source/config_making.rst:1436
 msgid "Standard catalogues"
 msgstr "Standardkataloge"
 
-#: ../../source/config_making.rst:1116
+#: ../../source/config_making.rst:1438
 msgid ""
 "The PartCAD index publishes three families of standard materials, so that"
 " a part made of something ordinary -- or a scene filled with it -- need "
@@ -2297,7 +2690,7 @@ msgstr ""
 "sodass ein Teil, das aus etwas Gewöhnlichem besteht -- oder eine Szene, "
 "die damit gefüllt ist --, nichts von dem oben erneut angeben muss:"
 
-#: ../../source/config_making.rst:1120
+#: ../../source/config_making.rst:1442
 msgid ""
 "``//pub/std/manufacturing/material/plastic`` -- polymers: the commodity "
 "and printable thermoplastics (``pla``, ``abs``, ``asa``, ``petg``, "
@@ -2315,7 +2708,7 @@ msgstr ""
 "``gfrp``) und die Elastomere (``tpu``, ``nr``, ``nbr``, ``epdm``, "
 "``fkm``, ``silicone``)."
 
-#: ../../source/config_making.rst:1127
+#: ../../source/config_making.rst:1449
 msgid ""
 "``//pub/std/manufacturing/material/metal`` -- metals and alloys, named by"
 " their standard designation and temper: ``al-5052-h32``, ``al-6061-t6``, "
@@ -2329,7 +2722,7 @@ msgstr ""
 "4v``, ``inconel-718`` und der Rest dessen, woraus Teile für Robotik, "
 "Luftfahrt und Fahrzeugbau bestehen."
 
-#: ../../source/config_making.rst:1132
+#: ../../source/config_making.rst:1454
 msgid ""
 "``//pub/std/manufacturing/material/fluid`` -- what a scene is filled "
 "with: ``air`` (the ICAO standard atmosphere at sea level), ``water`` "
@@ -2343,7 +2736,7 @@ msgstr ""
 "15 C mit seiner Dichte und seiner Viskosität. Es gibt kein ``vacuum``: "
 "eine Szene, die kein Medium nennt, ist eines."
 
-#: ../../source/config_making.rst:1137
+#: ../../source/config_making.rst:1459
 msgid ""
 "An alloy is named ``<metal>-<designation>-<temper>`` rather than by the "
 "bare designation for two reasons: ``5052:`` in YAML is the *number* 5052 "
@@ -2356,11 +2749,11 @@ msgstr ""
 "bestellt wurde -- 6061-T6 und 6061-O sind eine Legierung und nicht ein "
 "Material, aus dem gebaut wird."
 
-#: ../../source/config_making.rst:1146
+#: ../../source/config_making.rst:1468
 msgid "Software"
 msgstr "Software"
 
-#: ../../source/config_making.rst:1148
+#: ../../source/config_making.rst:1470
 msgid ""
 "A product is rarely hardware alone: the board in it runs a firmware "
 "image, the controller boots a disk image, the tool that talks to it is a "
@@ -2373,7 +2766,7 @@ msgstr ""
 "``software`` deklariert diese als Objekte des Pakets, neben seinen Teilen"
 " und seinen Baugruppen."
 
-#: ../../source/config_making.rst:1153
+#: ../../source/config_making.rst:1475
 msgid ""
 "Software is **not** a shape. There is no geometry to render, to export or"
 " to measure, and none of what :ref:`parts` and :ref:`assemblies` can do "
@@ -2384,11 +2777,11 @@ msgstr ""
 ":ref:`assemblies` können, gilt dafür. Was sie ist, ist immer eine "
 "*Datei*:"
 
-#: ../../source/config_making.rst:1170
+#: ../../source/config_making.rst:1492
 msgid "The short form declares nothing but the path:"
 msgstr "Die Kurzform deklariert nichts als den Pfad:"
 
-#: ../../source/config_making.rst:1177
+#: ../../source/config_making.rst:1499
 msgid ""
 "``path`` behaves as it does everywhere else (see :ref:`files`): without "
 "it the file is the object's own name, and a file the package does not "
@@ -2403,7 +2796,7 @@ msgstr ""
 "Image ist genauso wahrscheinlich eine ``.img``, eine ``.uf2`` oder gar "
 "nichts wie eine ``.bin``."
 
-#: ../../source/config_making.rst:1183
+#: ../../source/config_making.rst:1505
 msgid ""
 "``raw`` is the file handed over as it is: PartCAD carries it, says which "
 "one it is, and what to do with it is the reader's business. Every type is"
@@ -2420,11 +2813,11 @@ msgstr ""
 "Flash-Verfahren (welches Werkzeug, welcher Bootloader, welche Reset-"
 "Prozedur) mit dem Image."
 
-#: ../../source/config_making.rst:1191
+#: ../../source/config_making.rst:1513
 msgid "Which software an object ships with"
 msgstr "Welche Software ein Objekt mitbringt"
 
-#: ../../source/config_making.rst:1193
+#: ../../source/config_making.rst:1515
 msgid ""
 "A part or an assembly says what it ships with in its own ``software`` "
 "list. A bare name is software of the same package; a qualified one is "
@@ -2434,7 +2827,7 @@ msgstr ""
 "was sie mitbringt. Ein bloßer Name ist Software desselben Pakets; ein "
 "qualifizierter ist Software eines anderen:"
 
-#: ../../source/config_making.rst:1213
+#: ../../source/config_making.rst:1535
 msgid ""
 "``software`` is optional, and most parts declare none. A single one may "
 "be written on its own instead of as a list (``software: controller-"
@@ -2449,7 +2842,7 @@ msgstr ""
 "und was ``pc qual test`` darauf bestehen lässt, dass die Datei "
 "beschaffbar ist (siehe `Manufacturability`_ weiter unten)."
 
-#: ../../source/config_making.rst:1219
+#: ../../source/config_making.rst:1541
 msgid ""
 "The reference is resolved against the package that *wrote* it, so an "
 "``alias`` or an ``enrich`` of that part in another package still points "
@@ -2459,11 +2852,11 @@ msgstr ""
 "sodass ein ``alias`` oder ein ``enrich`` dieses Teils in einem anderen "
 "Paket weiterhin auf dieselbe Datei zeigt."
 
-#: ../../source/config_making.rst:1223
+#: ../../source/config_making.rst:1545
 msgid "In the bill of materials"
 msgstr "In der Stückliste"
 
-#: ../../source/config_making.rst:1225
+#: ../../source/config_making.rst:1547
 msgid ""
 "Every assembly's bill of materials lists the software of the parts and "
 "sub-assemblies it is made of, and its own, under a heading of its own:"
@@ -2472,7 +2865,7 @@ msgstr ""
 "Unterbaugruppen auf, aus denen sie besteht, sowie ihre eigene, unter "
 "einer eigenen Überschrift:"
 
-#: ../../source/config_making.rst:1239
+#: ../../source/config_making.rst:1561
 msgid ""
 "Each software line names the package it came from **and the revision of "
 "that package** -- the commit its files were read at. A bracket is the "
@@ -2489,7 +2882,7 @@ msgstr ""
 " macht. Ein Paket, das nicht in einem git-Repository liegt, hat keine "
 "Revision, und die Zeile sagt das, statt eine zu erfinden."
 
-#: ../../source/config_making.rst:1246
+#: ../../source/config_making.rst:1568
 msgid ""
 "The count is how many times something in the assembly needs it: three "
 "boards running one image is a count of three, the same way three of "
@@ -2504,7 +2897,7 @@ msgstr ""
 "ein Lieferant hat sie verfügbar --, wird nicht aufgelöst, sodass ihre "
 "Firmware ebenso wenig eine Position ist wie ihre Schrauben."
 
-#: ../../source/config_making.rst:1252
+#: ../../source/config_making.rst:1574
 msgid ""
 "Software is not procured: ``pc supply`` and the manufacturability tests "
 "walk the hardware only, because nobody sells a firmware image."
@@ -2512,16 +2905,17 @@ msgstr ""
 "Software wird nicht beschafft: ``pc supply`` und die Fertigbarkeitstests "
 "durchlaufen nur die Hardware, denn ein Firmware-Image verkauft niemand."
 
-#: ../../source/config_making.rst:1256
+#: ../../source/config_making.rst:1578
 msgid "In the package's README"
 msgstr "In der README des Pakets"
 
-#: ../../source/config_making.rst:1258
+#: ../../source/config_making.rst:1580
+#, fuzzy
 msgid ""
-"``pc render -t readme`` lists the software of a package in a table of its"
-" own, saying which file each one is, the version it declares, and the "
-"hash it is pinned to. The file is linked where the package carries it; "
-"where it is fetched, the URL it comes from is shown instead."
+"``pc design render -t readme`` lists the software of a package in a table"
+" of its own, saying which file each one is, the version it declares, and "
+"the hash it is pinned to. The file is linked where the package carries "
+"it; where it is fetched, the URL it comes from is shown instead."
 msgstr ""
 "``pc render -t readme`` führt die Software eines Pakets in einer eigenen "
 "Tabelle auf und gibt an, welche Datei jede davon ist, welche Version sie "
@@ -2529,11 +2923,11 @@ msgstr ""
 "dort verlinkt, wo das Paket sie mitführt; wo sie geholt wird, wird "
 "stattdessen die URL angezeigt, aus der sie stammt."
 
-#: ../../source/config_making.rst:1264
+#: ../../source/config_making.rst:1586
 msgid "Which file is it?"
 msgstr "Welche Datei ist es?"
 
-#: ../../source/config_making.rst:1266
+#: ../../source/config_making.rst:1588
 msgid ""
 "The whole point of listing software beside the hardware is being able to "
 "say which file went into a product. There are two ways a package can be "
@@ -2545,7 +2939,7 @@ msgstr ""
 "Wege, auf denen ein Paket so genau sein kann, und ``pc lint`` verlangt "
 "einen davon (die Prüfung ``Software``):"
 
-#: ../../source/config_making.rst:1270
+#: ../../source/config_making.rst:1592
 msgid ""
 "The package **carries the file**. It is content of the repository, so the"
 " revision recorded beside every software line item identifies it exactly."
@@ -2554,7 +2948,7 @@ msgstr ""
 " die neben jeder Softwareposition festgehaltene Revision sie eindeutig "
 "identifiziert."
 
-#: ../../source/config_making.rst:1272
+#: ../../source/config_making.rst:1594
 msgid ""
 "The package **pulls it in** with ``fileFrom``, and pins it with "
 "``fileHash``. Without a hash nothing identifies it: the URL serves "
@@ -2566,7 +2960,7 @@ msgstr ""
 "im Moment des Abrufs ausliefert, und dieselbe Paketrevision ergibt morgen"
 " ein anderes Image."
 
-#: ../../source/config_making.rst:1290
+#: ../../source/config_making.rst:1612
 msgid ""
 "``fileHash`` is not a software-specific idea: it pins the bytes of any "
 "file a package fetches rather than carries, and the download is refused "
@@ -2583,7 +2977,7 @@ msgstr ""
 "fehlender auch von ``pc lint`` gemeldet wird, bevor überhaupt etwas "
 "gebaut wird."
 
-#: ../../source/config_making.rst:1296
+#: ../../source/config_making.rst:1618
 msgid ""
 "See ``examples/produce_software`` for a package that does both, and "
 "``examples/produce_part_kicad`` for a board that pulls its host-side tool"
@@ -2593,11 +2987,11 @@ msgstr ""
 "``examples/produce_part_kicad`` für eine Platine, die ihr hostseitiges "
 "Werkzeug von einer öffentlichen URL holt."
 
-#: ../../source/config_making.rst:1301
+#: ../../source/config_making.rst:1623
 msgid "Manufacturability"
 msgstr "Fertigbarkeit"
 
-#: ../../source/config_making.rst:1303
+#: ../../source/config_making.rst:1625
 msgid ""
 "A board nobody can flash is not a board anybody can make. So the "
 "manufacturing test (``pc qual test``, the ``manufacturability`` check) "
@@ -2611,19 +3005,19 @@ msgstr ""
 "daher dieselbe Frage, die er an alles andere stellt, was das Teil "
 "braucht, und das Teil fällt durch, sofern nicht alles davon gilt:"
 
-#: ../../source/config_making.rst:1308
+#: ../../source/config_making.rst:1630
 msgid "every reference resolves to a software object;"
 msgstr "jede Referenz löst sich auf ein Software-Objekt auf;"
 
-#: ../../source/config_making.rst:1309
+#: ../../source/config_making.rst:1631
 msgid "the file is there -- carried by the package, or fetched successfully;"
 msgstr "die Datei ist vorhanden -- vom Paket mitgeführt oder erfolgreich geholt;"
 
-#: ../../source/config_making.rst:1310
+#: ../../source/config_making.rst:1632
 msgid "it matches its ``fileHash``, where one is declared;"
 msgstr "sie stimmt mit ihrem ``fileHash`` überein, sofern einer deklariert ist;"
 
-#: ../../source/config_making.rst:1311
+#: ../../source/config_making.rst:1633
 msgid ""
 "and the declaration is reproducible at all, which is the same "
 "``fileFrom``-needs-a-``fileHash`` rule the part's own file is held to "
@@ -2633,7 +3027,7 @@ msgstr ""
 " nach der ein ``fileFrom`` einen ``fileHash`` braucht und an die auch die"
 " eigene Datei des Teils gebunden ist (:ref:`reproducibility`)."
 
-#: ../../source/config_making.rst:1315
+#: ../../source/config_making.rst:1637
 msgid ""
 "That applies whether the part is bought or made: buying the board does "
 "not answer the question of which image goes on it. An assembly that "
@@ -2646,7 +3040,7 @@ msgstr ""
 "gebunden; die Software ihrer Teile wird beim eigenen Lauf des Tests für "
 "diese geprüft."
 
-#: ../../source/config_making.rst:1320
+#: ../../source/config_making.rst:1642
 msgid ""
 "Software is otherwise absent from procurement -- ``pc supply`` walks the "
 "hardware only, because nobody sells a firmware image."
@@ -2654,15 +3048,24 @@ msgstr ""
 "Software kommt in der Beschaffung ansonsten nicht vor -- ``pc supply`` "
 "durchläuft nur die Hardware, denn ein Firmware-Image verkauft niemand."
 
-#: ../../source/config_making.rst:1327
+#: ../../source/config_making.rst:1649
 msgid "Providers"
 msgstr "Anbieter"
 
-#: ../../source/config_making.rst:1329
+#: ../../source/config_making.rst:1651
 msgid "Providers are declared in ``partcad.yaml`` using the following syntax:"
 msgstr "Anbieter werden in ``partcad.yaml`` mit folgender Syntax deklariert:"
 
-#: ../../source/config_making.rst:1352
+#: ../../source/config_making.rst:1676
+msgid ""
+"``private: true`` says that a ``manufacturer`` may be sent the CAD model "
+"of a part that is ``private: true`` itself, or printed after a design "
+"that is: a part like that is routed to no manufacturer that does not say "
+"so (see :ref:`made-to-order`). ``abstract: true`` says that a provider is"
+" only there to be enriched, and is never routed to itself."
+msgstr ""
+
+#: ../../source/config_making.rst:1682
 msgid ""
 "``enrich`` providers are just references to other providers with some "
 "parameters modified to specific values. ``with:`` sets any of the "
@@ -2681,7 +3084,7 @@ msgstr ""
 " die Angebote des Anbieters stehen, und muss daher ein Name wie ``USD`` "
 "sein."
 
-#: ../../source/config_making.rst:1359
+#: ../../source/config_making.rst:1689
 msgid ""
 "``store`` and ``manufacturer`` providers are implemented as Python "
 "scripts. These scripts are invoked using the ``runpy`` module which "
@@ -2693,7 +3096,7 @@ msgstr ""
 "das es erlaubt, Eingaben als Werte globaler Objekte zu übergeben. Die "
 "Ausgaben werden ebenfalls aus dem Wert globaler Objekte extrahiert."
 
-#: ../../source/config_making.rst:1364
+#: ../../source/config_making.rst:1694
 msgid ""
 "The input is passed as the dictionary ``request``. The output is "
 "extracted from the dictionary ``output``"
@@ -2701,11 +3104,11 @@ msgstr ""
 "Die Eingabe wird als Dictionary ``request`` übergeben. Die Ausgabe wird "
 "aus dem Dictionary ``output`` extrahiert"
 
-#: ../../source/config_making.rst:1368
+#: ../../source/config_making.rst:1698
 msgid "What a provider is told about the user"
 msgstr "Was einem Anbieter über den Benutzer gesagt wird"
 
-#: ../../source/config_making.rst:1370
+#: ../../source/config_making.rst:1700
 msgid ""
 "Every provider is run with ``request[\"userInfo\"]``: where the user is, "
 "as far as it takes to answer with the right country's range, in the right"
@@ -2716,7 +3119,7 @@ msgstr ""
 " Landes, in der richtigen Sprache und Währung zu antworten, und nichts "
 "Feineres."
 
-#: ../../source/config_making.rst:1383
+#: ../../source/config_making.rst:1713
 msgid ""
 "What is not known is absent. All of it is the configuration of whoever "
 "ran the command, worked out on their machine (see :ref:`user-location`), "
@@ -2733,7 +3136,7 @@ msgstr ""
 "allein einem ``manufacturer`` übergeben, der, was er herstellt, an eine "
 "Adresse versendet."
 
-#: ../../source/config_making.rst:1388
+#: ../../source/config_making.rst:1718
 msgid ""
 "A provider with several places to choose between -- a store's shops in "
 "that state or city -- asks PartCAD which one is nearest the user, with "
@@ -2744,7 +3147,7 @@ msgstr ""
 "Benutzer am nächsten ist, mit ``partcad_user``, das in den Globals jedes "
 "Anbieters steht:"
 
-#: ../../source/config_making.rst:1401
+#: ../../source/config_making.rst:1731
 msgid ""
 "The answer is the ``id`` of the place nearest the user's ``location``, as"
 " the crow flies; without one, the first place whose ``zip``, ``city`` or "
@@ -2767,7 +3170,7 @@ msgstr ""
 "``state``; alles andere wird aus dem weggelassen, was PartCAD übergeben "
 "wird, und es werden höchstens 1000 Orte berücksichtigt."
 
-#: ../../source/config_making.rst:1408
+#: ../../source/config_making.rst:1738
 msgid ""
 "The call is a replay, the way ``partcad_login.open_browser`` is (see "
 ":doc:`/plugins/login`): the first time, the script stops, PartCAD "
@@ -2782,11 +3185,11 @@ msgstr ""
 "-- was das Lesen einer Liste von Shops ist --, und darf ``BaseException``"
 " nicht darum herum abfangen."
 
-#: ../../source/config_making.rst:1414
+#: ../../source/config_making.rst:1744
 msgid "Parameters the user sets"
 msgstr "Parameter, die der Benutzer setzt"
 
-#: ../../source/config_making.rst:1416
+#: ../../source/config_making.rst:1746
 msgid ""
 "Any parameter a provider declares can be set by its user, in "
 "``~/.partcad/config.yaml``, by the provider's full name:"
@@ -2795,7 +3198,7 @@ msgstr ""
 " ``~/.partcad/config.yaml`` gesetzt werden, über den vollständigen Namen "
 "des Anbieters:"
 
-#: ../../source/config_making.rst:1426
+#: ../../source/config_making.rst:1756
 msgid ""
 "A parameter the provider declares ``shared: true`` -- an API token it has"
 " in common with a repository plugin of the same package -- is the "
@@ -2807,7 +3210,7 @@ msgstr ""
 "hat --, gehört dem Paket und wird einmal für alle gesetzt (siehe :ref"
 ":`shared-parameters`)."
 
-#: ../../source/config_making.rst:1429
+#: ../../source/config_making.rst:1759
 msgid ""
 "That is how a provider that would otherwise choose for itself -- a store,"
 " its shop -- is told what to use instead. A provider's own ``currency`` "
@@ -2818,11 +3221,11 @@ msgstr ""
 "Parameter ``currency`` eines Anbieters ist keine solche Wahl: Er sagt, in"
 " was der Anbieter anbietet."
 
-#: ../../source/config_making.rst:1433
+#: ../../source/config_making.rst:1763
 msgid "What a quote is in"
 msgstr "Worin ein Angebot ist"
 
-#: ../../source/config_making.rst:1435
+#: ../../source/config_making.rst:1765
 msgid ""
 "A price is a number, and a number is not a price without its currency. So"
 " every quote PartCAD takes says one: ``output[\"currency\"]``, an ISO "
@@ -2839,27 +3242,27 @@ msgstr ""
 " Anbieter nennt. Ein Anbieter, der in mehr als einer Währung anbietet -- "
 "ein Shop in mehreren Ländern --, sagt sie in jeder Antwort."
 
-#: ../../source/config_making.rst:1441
+#: ../../source/config_making.rst:1771
 msgid "Store"
 msgstr "Store"
 
-#: ../../source/config_making.rst:1443
+#: ../../source/config_making.rst:1773
 msgid "``store`` providers use the following input and output values:"
 msgstr "``store``-Anbieter verwenden die folgenden Eingabe- und Ausgabewerte:"
 
-#: ../../source/config_making.rst:1445 ../../source/config_making.rst:1504
+#: ../../source/config_making.rst:1775 ../../source/config_making.rst:1860
 msgid "`request[\"parameters\"]`: The configuration parameters of the provider."
 msgstr "`request[\"parameters\"]`: Die Konfigurationsparameter des Anbieters."
 
-#: ../../source/config_making.rst:1446 ../../source/config_making.rst:1505
+#: ../../source/config_making.rst:1776 ../../source/config_making.rst:1861
 msgid "`request[\"api\"]`: The API method called."
 msgstr "`request[\"api\"]`: Die aufgerufene API-Methode."
 
-#: ../../source/config_making.rst:1448 ../../source/config_making.rst:1507
+#: ../../source/config_making.rst:1778 ../../source/config_making.rst:1863
 msgid "`request[\"api\"] == \"caps\"`"
 msgstr "`request[\"api\"] == \"caps\"`"
 
-#: ../../source/config_making.rst:1450
+#: ../../source/config_making.rst:1780
 msgid ""
 "Get capabilities of this provider. Currently PartCAD does not use "
 "capabilities for ``store`` providers."
@@ -2867,35 +3270,35 @@ msgstr ""
 "Ruft die Fähigkeiten dieses Anbieters ab. Derzeit verwendet PartCAD keine"
 " Fähigkeiten für ``store``-Anbieter."
 
-#: ../../source/config_making.rst:1453
+#: ../../source/config_making.rst:1783
 msgid "`output`: no output is expected"
 msgstr "`output`: es wird keine Ausgabe erwartet"
 
-#: ../../source/config_making.rst:1455
+#: ../../source/config_making.rst:1785
 msgid "`request[\"api\"] == \"avail\"`"
 msgstr "`request[\"api\"] == \"avail\"`"
 
-#: ../../source/config_making.rst:1457
+#: ../../source/config_making.rst:1787
 msgid "Check availability of the specific part."
 msgstr "Prüft die Verfügbarkeit des betreffenden Teils."
 
-#: ../../source/config_making.rst:1459
+#: ../../source/config_making.rst:1789
 msgid "`request[\"vendor\"]`: the vendor of the part"
 msgstr "`request[\"vendor\"]`: der Hersteller des Teils"
 
-#: ../../source/config_making.rst:1460
+#: ../../source/config_making.rst:1790
 msgid "`request[\"sku\"]`: the SKU of the part"
 msgstr "`request[\"sku\"]`: die SKU des Teils"
 
-#: ../../source/config_making.rst:1461
+#: ../../source/config_making.rst:1791
 msgid "`request[\"count\"]`: the requested quantity of the parts"
 msgstr "`request[\"count\"]`: die angeforderte Stückzahl der Teile"
 
-#: ../../source/config_making.rst:1462
+#: ../../source/config_making.rst:1792
 msgid "`request[\"count_per_sku\"]`: the known number of parts per SKU"
 msgstr "`request[\"count_per_sku\"]`: die bekannte Anzahl Teile pro SKU"
 
-#: ../../source/config_making.rst:1463
+#: ../../source/config_making.rst:1793
 msgid ""
 "`request[\"item_in_sku\"]`: which item of the SKU this is, where the SKU "
 "is a set of several kinds of items, or `None`"
@@ -2904,17 +3307,17 @@ msgstr ""
 "wenn die Artikelnummer ein Satz mehrerer Arten von Artikeln ist, oder "
 "`None`"
 
-#: ../../source/config_making.rst:1465
+#: ../../source/config_making.rst:1795
 msgid "`output[\"available\"]`: boolean, whether it is available in this store"
 msgstr ""
 "`output[\"available\"]`: boolescher Wert, ob es in diesem Store verfügbar"
 " ist"
 
-#: ../../source/config_making.rst:1467 ../../source/config_making.rst:1523
+#: ../../source/config_making.rst:1797 ../../source/config_making.rst:1913
 msgid "`request[\"api\"] == \"quote\"`"
 msgstr "`request[\"api\"] == \"quote\"`"
 
-#: ../../source/config_making.rst:1469 ../../source/config_making.rst:1525
+#: ../../source/config_making.rst:1799 ../../source/config_making.rst:1915
 msgid ""
 "Get a quote for the specific cart of parts. Quote API is the core of the "
 "provider. It is expected to return the price of a cart."
@@ -2923,19 +3326,19 @@ msgstr ""
 "API ist der Kern des Anbieters. Es wird erwartet, dass sie den Preis "
 "eines Warenkorbs zurückgibt."
 
-#: ../../source/config_making.rst:1473 ../../source/config_making.rst:1529
+#: ../../source/config_making.rst:1803 ../../source/config_making.rst:1919
 msgid "`request[\"cart\"][\"parts\"]`: the dictionary of parts"
 msgstr "`request[\"cart\"][\"parts\"]`: das Dictionary der Teile"
 
-#: ../../source/config_making.rst:1474
+#: ../../source/config_making.rst:1804
 msgid "`request[\"cart\"][\"parts\"][<id>][\"vendor\"]`: the vendor of the part"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"vendor\"]`: der Hersteller des Teils"
 
-#: ../../source/config_making.rst:1475
+#: ../../source/config_making.rst:1805
 msgid "`request[\"cart\"][\"parts\"][<id>][\"sku\"]`: the SKU of the part"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"sku\"]`: die SKU des Teils"
 
-#: ../../source/config_making.rst:1476
+#: ../../source/config_making.rst:1806
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"count\"]`: the requested quantity "
 "of the parts"
@@ -2943,7 +3346,7 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"count\"]`: die angeforderte "
 "Stückzahl der Teile"
 
-#: ../../source/config_making.rst:1477
+#: ../../source/config_making.rst:1807
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"count_per_sku\"]`: the known number"
 " of parts per SKU"
@@ -2951,7 +3354,7 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"count_per_sku\"]`: die bekannte "
 "Anzahl Teile pro SKU"
 
-#: ../../source/config_making.rst:1478
+#: ../../source/config_making.rst:1808
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"item_in_sku\"]`: which item of the "
 "SKU the part is, where the SKU is a set of several kinds of items (absent"
@@ -2961,7 +3364,7 @@ msgstr ""
 "der Artikelnummer das Teil ist, wenn die Artikelnummer ein Satz mehrerer "
 "Arten von Artikeln ist (sonst nicht vorhanden)"
 
-#: ../../source/config_making.rst:1480
+#: ../../source/config_making.rst:1810
 msgid ""
 "`request[\"cart\"][\"skus\"]`: what to order, a list with one entry per "
 "SKU"
@@ -2969,13 +3372,13 @@ msgstr ""
 "`request[\"cart\"][\"skus\"]`: was zu bestellen ist, eine Liste mit einem"
 " Eintrag je Artikelnummer"
 
-#: ../../source/config_making.rst:1481
+#: ../../source/config_making.rst:1811
 msgid "`request[\"cart\"][\"skus\"][<n>][\"vendor\"]`, `[\"sku\"]`: the SKU"
 msgstr ""
 "`request[\"cart\"][\"skus\"][<n>][\"vendor\"]`, `[\"sku\"]`: die "
 "Artikelnummer"
 
-#: ../../source/config_making.rst:1482
+#: ../../source/config_making.rst:1812
 msgid ""
 "`request[\"cart\"][\"skus\"][<n>][\"count\"]`: how many of that SKU to "
 "order, which is already worked out from `count_per_sku` and "
@@ -2988,17 +3391,17 @@ msgstr ""
 "Teil: eine Artikelnummer, die ein Satz mehrerer Teile ist, würde sonst "
 "für jedes davon einmal gekauft."
 
-#: ../../source/config_making.rst:1486
+#: ../../source/config_making.rst:1816
 msgid "`request[\"cart\"][\"skus\"][<n>][\"parts\"]`: the parts that SKU is for"
 msgstr ""
 "`request[\"cart\"][\"skus\"][<n>][\"parts\"]`: die Teile, für die diese "
 "Artikelnummer ist"
 
-#: ../../source/config_making.rst:1487 ../../source/config_making.rst:1533
+#: ../../source/config_making.rst:1817 ../../source/config_making.rst:1927
 msgid "`output[\"price\"]`: the total price of the cart"
 msgstr "`output[\"price\"]`: der Gesamtpreis des Warenkorbs"
 
-#: ../../source/config_making.rst:1488 ../../source/config_making.rst:1534
+#: ../../source/config_making.rst:1818 ../../source/config_making.rst:1928
 msgid ""
 "`output[\"currency\"]`: what the price is in, an ISO 4217 code (see "
 "\"What a quote is in\" above)"
@@ -3006,53 +3409,193 @@ msgstr ""
 "`output[\"currency\"]`: worin der Preis ist, ein ISO-4217-Code (siehe "
 "„What a quote is in“ oben)"
 
-#: ../../source/config_making.rst:1489 ../../source/config_making.rst:1535
+#: ../../source/config_making.rst:1819 ../../source/config_making.rst:1929
 msgid "`output[\"cartId\"]`: the id of the cart (to be used for the order later)"
 msgstr ""
 "`output[\"cartId\"]`: die ID des Warenkorbs (später für die Bestellung zu"
 " verwenden)"
 
-#: ../../source/config_making.rst:1491 ../../source/config_making.rst:1537
+#: ../../source/config_making.rst:1820
+msgid ""
+"`output[\"message\"]`: (optional) what the price is of, printed beside it"
+" -- \"the parts alone: shipping and tax are added when it is ordered\", "
+"say"
+msgstr ""
+
+#: ../../source/config_making.rst:1823 ../../source/config_making.rst:1932
 msgid "`request[\"api\"] == \"order\"`"
 msgstr "`request[\"api\"] == \"order\"`"
 
-#: ../../source/config_making.rst:1493 ../../source/config_making.rst:1539
+#: ../../source/config_making.rst:1825
 msgid ""
-"Order the specific quote. Order API does not need to be implemented as "
-"there is no infrastructure for payments yet."
+"Order a quote: what ``pc supply order`` asks (see :ref:`supply-order`). "
+"It is always asked twice, and the first time orders nothing:"
 msgstr ""
-"Bestellt das betreffende Angebot. Die Order-API muss nicht implementiert "
-"werden, da es noch keine Infrastruktur für Zahlungen gibt."
 
-#: ../../source/config_making.rst:1497 ../../source/config_making.rst:1543
-msgid "`request[\"cartId\"]`: the id of the cart to be purchased"
+#: ../../source/config_making.rst:1828
+#, fuzzy
+msgid "`request[\"cartId\"]`: the id of the cart its `\"quote\"` answered"
 msgstr "`request[\"cartId\"]`: die ID des zu kaufenden Warenkorbs"
 
-#: ../../source/config_making.rst:1500
+#: ../../source/config_making.rst:1829
+msgid ""
+"`request[\"dryRun\"]`: `true` the first time: work out what ordering the "
+"quote would come to *now* -- delivered and taxed, everything that would "
+"be charged -- order nothing, and answer `output[\"total\"]`. ``pc supply "
+"order`` prints it and asks the person whether to order."
+msgstr ""
+
+#: ../../source/config_making.rst:1832
+msgid ""
+"`request[\"maxTotal\"]`: set the second time, once they have agreed: the "
+"total they agreed to. Order the quote for no more than that; if it would "
+"now come to more, order nothing and fail."
+msgstr ""
+
+#: ../../source/config_making.rst:1834
+msgid ""
+"`request[\"currency\"]`: set with `maxTotal`: the currency the total was "
+"agreed in, an ISO 4217 code. Order nothing and fail if the order would be"
+" charged in another."
+msgstr ""
+
+#: ../../source/config_making.rst:1836
+msgid ""
+"`output[\"total\"]`: what the order comes to (the dry run) or what it was"
+" ordered for. A number, finite and not below zero. Once ordered it is "
+"**required**: an order is held to the total agreed, and an answer that "
+"does not say what it was ordered for cannot be."
+msgstr ""
+
+#: ../../source/config_making.rst:1839
+msgid ""
+"`output[\"currency\"]`: what the total is in, an ISO 4217 code. For a dry"
+" run, without it, the provider's ``currency`` parameter; a dry run in "
+"neither is not offered to anybody to agree to. Once ordered it is "
+"**required**, with nothing to fall back on: the configuration says what a"
+" provider quotes in, not what it took an order in."
+msgstr ""
+
+#: ../../source/config_making.rst:1843
+msgid ""
+"`output[\"orderId\"]`: (once ordered, **required**) the provider's own id"
+" of the order. An answer without one is not reported as an order."
+msgstr ""
+
+#: ../../source/config_making.rst:1845
+msgid ""
+"`output[\"url\"]`, `output[\"message\"]`: (optional) where to follow the "
+"order, and a line saying what it is -- to where, paid with what -- "
+"printed beside the total"
+msgstr ""
+
+#: ../../source/config_making.rst:1848
+msgid ""
+"A provider must order nothing when it is handed neither `dryRun` nor "
+"`maxTotal`, and fail rather than answer something it cannot stand by. A "
+"dry run that fails orders nothing. An order that fails, or answers "
+"nothing, or answers without an `orderId`, a `total` or a `currency`, for "
+"more than `maxTotal` or in another currency, is reported as one that "
+"*may* have been placed, and the person is told to check with the provider"
+" before ordering again: ``pc supply order`` cannot know how far the "
+"provider got. ``examples/provider_store`` and the `SendCutSend "
+"<https://github.com/partcad/partcad-sendcutsend>`_ provider implement it."
+msgstr ""
+
+#: ../../source/config_making.rst:1856
 msgid "Manufacturer"
 msgstr "Manufacturer"
 
-#: ../../source/config_making.rst:1502
+#: ../../source/config_making.rst:1858
 msgid "``manufacturer`` providers use the following input and output values:"
 msgstr ""
 "``manufacturer``-Anbieter verwenden die folgenden Eingabe- und "
 "Ausgabewerte:"
 
-#: ../../source/config_making.rst:1509
+#: ../../source/config_making.rst:1865
 msgid "Get capabilities of this provider."
 msgstr "Ruft die Fähigkeiten dieses Anbieters ab."
 
-#: ../../source/config_making.rst:1511
+#: ../../source/config_making.rst:1867
 msgid "`output[\"materials\"]`: the dictionary of supported materials"
 msgstr "`output[\"materials\"]`: das Dictionary der unterstützten Materialien"
 
-#: ../../source/config_making.rst:1521
-msgid "`output[\"format\"]`: the list of supported formats (e.g. `[\"step\"]`)"
+#: ../../source/config_making.rst:1877
+msgid ""
+"`output[\"formats\"]`: the list of supported formats (e.g. `[\"step\"]`)."
+" A manufacturer is sent the part's CAD model in STEP, so one that does "
+"not list `\"step\"` is not routed anything. (`output[\"format\"]`, which "
+"this page used to say, is read too.)"
 msgstr ""
-"`output[\"format\"]`: die Liste der unterstützten Formate (z. B. "
-"`[\"step\"]`)"
 
-#: ../../source/config_making.rst:1530
+#: ../../source/config_making.rst:1881
+msgid ""
+"`output[\"methods\"]`: the manufacturing methods it makes parts by (e.g. "
+"`[\"additive\"]`, or `[\"subtractive\", \"sheet_metal\"]`; see :ref"
+":`manufacturing-methods`). A part that declares a method is made to order"
+" (see :ref:`made-to-order`) only by a manufacturer that lists it."
+msgstr ""
+
+#: ../../source/config_making.rst:1885
+msgid ""
+"`output[\"apis\"]`: (optional) the optional APIs it answers, of which "
+"there is one: `\"test\"`. A manufacturer that does not list it is never "
+"asked it."
+msgstr ""
+
+#: ../../source/config_making.rst:1888
+#, fuzzy
+msgid "`request[\"api\"] == \"test\"`"
+msgstr "`request[\"api\"] == \"quote\"`"
+
+#: ../../source/config_making.rst:1890
+msgid ""
+"Whether it would make the parts in the cart: what ``pc qual test -f "
+"manufacturability`` asks of every part bought from it (see :ref:`made-to-"
+"order`). Optional: only asked of a provider whose capabilities list it "
+"under `output[\"apis\"]`, and a provider that does not has nothing "
+"against any part."
+msgstr ""
+
+#: ../../source/config_making.rst:1896
+msgid ""
+"`request`: exactly what `\"quote\"` is handed, below, the CAD model of "
+"the part included -- so that what it checks is what it would be sent to "
+"make"
+msgstr ""
+
+#: ../../source/config_making.rst:1898
+msgid ""
+"`output[\"passed\"]`: whether it would make them. When absent, whether it"
+" found no `\"error\"` below."
+msgstr ""
+
+#: ../../source/config_making.rst:1900
+#, python-brace-format
+msgid ""
+"`output[\"findings\"]`: (optional) what it found, each `{\"severity\": "
+"\"error\"|\"warning\"|\"info\", \"message\": \"...\"}`. Errors are "
+"reported as why it would not make the part, and its warnings beside the "
+"failure when no manufacturer would. Of a part it would make, a warning "
+"makes the test's verdict a warning, and notes alone are reported at the "
+"`INFO` level beside a pass."
+msgstr ""
+
+#: ../../source/config_making.rst:1906
+msgid ""
+"`output[\"login\"]`: (optional) set instead, to what to do, when it needs"
+" a login before it can test anything. The test then fails, as it does "
+"when the script fails or cannot reach the manufacturer: a "
+"manufacturability test cannot succeed without the manufacturer's."
+msgstr ""
+
+#: ../../source/config_making.rst:1911
+msgid ""
+"Its answers are kept for as long as the provider is loaded, one per "
+"request."
+msgstr ""
+
+#: ../../source/config_making.rst:1920
 msgid ""
 "`request[\"cart\"][\"parts\"][<id>][\"format\"]`: the format of the "
 "binary (e.g. `\"step\"`)"
@@ -3060,14 +3603,68 @@ msgstr ""
 "`request[\"cart\"][\"parts\"][<id>][\"format\"]`: das Format der "
 "Binärdaten (z. B. `\"step\"`)"
 
-#: ../../source/config_making.rst:1531
+#: ../../source/config_making.rst:1921
 msgid "`request[\"cart\"][\"parts\"][<id>][\"binary\"]`: the geometry data"
 msgstr "`request[\"cart\"][\"parts\"][<id>][\"binary\"]`: die Geometriedaten"
 
-#: ../../source/config_making.rst:1532
+#: ../../source/config_making.rst:1922
+msgid ""
+"`request[\"cart\"][\"parts\"][<id>][\"material\"]`, `[\"color\"]`, "
+"`[\"finish\"]`: what it is made of, as the part declares them "
+"(references, e.g. "
+"`\"//pub/std/manufacturing/material/metal:al-6061-t6\"`)"
+msgstr ""
+
+#: ../../source/config_making.rst:1924
+#, python-brace-format
+msgid ""
+"`request[\"cart\"][\"parts\"][<id>][\"manufacturing\"]`: how it is made, "
+"for a part that says (see :ref:`manufacturing-methods`): `{\"method\": "
+"\"sheet_metal\"}`, and for a printed part how it is printed as well"
+msgstr ""
+
+#: ../../source/config_making.rst:1926
 msgid ""
 "`request[\"user\"]`: the ``user`` section of the user's configuration, "
 "with the addresses to ship and bill to"
 msgstr ""
 "`request[\"user\"]`: der Abschnitt ``user`` der Konfiguration des "
 "Benutzers, mit den Adressen für Versand und Rechnung"
+
+#: ../../source/config_making.rst:1930
+msgid "`output[\"message\"]`: (optional) as a store's"
+msgstr ""
+
+#: ../../source/config_making.rst:1934
+msgid ""
+"Order a quote, as a store's `\"order\"` does (above): a dry run first, "
+"then for at most the total agreed to."
+msgstr ""
+
+#~ msgid ""
+#~ "A part genuinely made from no "
+#~ "stock is a part made some other"
+#~ " way: bought (``vendor``/``sku``), ``additive``,"
+#~ " or ``forming``."
+#~ msgstr ""
+#~ "Ein Teil, das wirklich aus keinem "
+#~ "Rohmaterial hergestellt wird, ist ein "
+#~ "Teil, das anders hergestellt wird: "
+#~ "gekauft (``vendor``/``sku``), ``additive`` oder "
+#~ "``forming``."
+
+#~ msgid ""
+#~ "Order the specific quote. Order API "
+#~ "does not need to be implemented as"
+#~ " there is no infrastructure for "
+#~ "payments yet."
+#~ msgstr ""
+#~ "Bestellt das betreffende Angebot. Die "
+#~ "Order-API muss nicht implementiert werden,"
+#~ " da es noch keine Infrastruktur für"
+#~ " Zahlungen gibt."
+
+#~ msgid "`output[\"format\"]`: the list of supported formats (e.g. `[\"step\"]`)"
+#~ msgstr ""
+#~ "`output[\"format\"]`: die Liste der "
+#~ "unterstützten Formate (z. B. `[\"step\"]`)"

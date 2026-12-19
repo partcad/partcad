@@ -43,6 +43,7 @@ class S3CacheBackend(RemoteCacheBackend):
     """Cache entries as S3 objects under a configured bucket and prefix."""
 
     name = "s3"
+    max_entry_size_setting = "cacheS3MaxEntrySize"
 
     def __init__(self, user_config, data_type: str) -> None:
         super().__init__(

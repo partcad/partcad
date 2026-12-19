@@ -164,7 +164,13 @@ pc --no-ansi qual test -f sim <object> 2>&1          # the same runs, as the che
 ```
 
 `--before`/`--after` save the two states (YAML, or JSON with `--json`), and
-`--video` the run as WebM. `--plugin //pub/feature/simulate/gazebo:gazebo` runs
+`--video` the run as WebM. `pc --no-ansi qual sim export -f stands -t yaml --at after -O ./sim-out <object>`
+writes the same state without judging the run, and `-t <type>` what the plugin keeps of it (the model as
+simulated), byte for byte; a type it does not keep is refused with the ones it does.
+`pc --no-ansi qual sim render -f stands -t png -O ./sim-out <object>` draws the run on one sheet -
+its description, the picture before and after, and whether the validation held - which is the
+thing to look at before believing a verdict; `--at after` is the one picture, and
+`-t mp4 --from 1 --to 3` two seconds of the recording. Neither simulates again. `--plugin //pub/feature/simulate/gazebo:gazebo` runs
 it in another engine for comparison. Results are cached;
 `pc --no-ansi --cache-bypass qual test ...` runs again. A run that could not be made (no engine, no container
 runtime) is not evidence either way: say so.
@@ -172,6 +178,11 @@ runtime) is not evidence either way: say so.
 Before calling it done, say how far the result is from the threshold, and why
 the opposite behaviour would fail it. A validation that passes whatever happens
 proves nothing.
+
+Through PartCAD's MCP server (`pc mcp`), `pc qual sim export` and `pc qual sim render` are
+the `qual_sim_export` and `qual_sim_render` tools, and what a run can be written as is
+`output.formats` with `subject: simulation` (through `execute`) - a trajectory (`csv`) and a
+3D video (`glb`) only for a plugin that hands over its poses (`feed: poses`).
 
 ## 7. Show it in the IDE
 

@@ -1,6 +1,6 @@
 ---
 name: mfg-add
-description: Declare how a PartCAD part or sketch is made - its `manufacturing:` section with the method (additive, subtractive - or engraving and etching, which are subtractive - forming), the design or stock it is made from, and the machine with its settings (a printer's `fff:` layer height, walls, top and bottom layers, infill; a router's `cnc:` cutter and feeds; `laser:`, `drill:`, a saw's `cut:`, a mold's `mold:`), plus a package's `cam:` defaults - then write the machine's route with `pc cam` (including `--materialize`), check it with `pc qual test` and show it in Design > CAM and Manufacturing > Build. Use for /pc:mfg-add or when the user asks how a part is made, to make a part 3D printable, machinable or laser-cut, to engrave or etch a mark, to set infill, walls, layers, cutter or feeds, or to produce G-code or a toolpath. For build or buy use /pc:mfg-bvb, for bought parts and quotes /pc:mfg-buy, for the material and colour /pc:des-cmf.
+description: Declare how a PartCAD part or sketch is made - its `manufacturing:` section with the method (additive, subtractive - or engraving and etching, which are subtractive - forming), the design or stock it is made from, and the machine with its settings (a printer's `fff:` layer height, walls, top and bottom layers, infill; a router's `cnc:` cutter and feeds; `laser:`, `drill:`, a saw's `cut:`, a mold's `mold:`), plus a package's `cam:` defaults - then write the machine's route with `pc design cam` (including `--materialize`), check it with `pc qual test` and show it in Design > CAM and Manufacturing > Build. Use for /pc:mfg-add or when the user asks how a part is made, to make a part 3D printable, machinable or laser-cut, to engrave or etch a mark, to set infill, walls, layers, cutter or feeds, or to produce G-code or a toolpath. For build or buy use /pc:mfg-bvb, for bought parts and quotes /pc:mfg-buy, for the material and colour /pc:des-cmf.
 ---
 
 # pc:mfg-add
@@ -174,7 +174,7 @@ Rules that are not obvious:
   the part names, and a machine's own value outranks them.
 - **`diameter:` is never guessed.** A route cut with a cutter nobody chose is
   wrong by exactly the amount nobody noticed. Ask.
-- **Several machines are alternatives**, not stages: `pc cam -m <machine>`
+- **Several machines are alternatives**, not stages: `pc design cam -m <machine>`
   picks one. Stages are a chain of parts, each the next one's `source`.
 - **A part that is made needs a `tolerance`** parameter that is not zero. A
   print may take it from its design.
@@ -197,12 +197,16 @@ cam:
 
 ```sh
 mkdir -p <dir>                                     # -O expects it to exist
-pc --no-ansi cam -O <dir> <part> 2>&1              # writes <dir>/<part>.nc
-pc --no-ansi cam --json -O <dir> <part> 2>&1       # and says what it took
-pc --no-ansi cam -m laser -O <dir> <part> 2>&1     # one of several machines: <part>.laser.nc
-pc --no-ansi cam -s -O <dir> <sketch> 2>&1         # a sketch (the flag only skips a lookup)
-pc --no-ansi cam -O <dir> 2>&1                     # every object of the package that says how it is made
+pc --no-ansi design cam -O <dir> <part> 2>&1              # writes <dir>/<part>.nc
+pc --no-ansi design cam --json -O <dir> <part> 2>&1       # and says what it took
+pc --no-ansi design cam -m laser -O <dir> <part> 2>&1     # one of several machines: <part>.laser.nc
+pc --no-ansi design cam -s -O <dir> <sketch> 2>&1         # a sketch (the flag only skips a lookup)
+pc --no-ansi design cam -O <dir> 2>&1                     # every object of the package that says how it is made
 ```
+
+Through PartCAD's MCP server (`pc mcp`) the route is the `design_cam` tool, written into a
+`path` of the workspace, with `machine`, `implementation`, `kind: sketch` and `materialize`
+as the command has them.
 
 `-P <package>` (or `<package>...` for the subtree), `...:<name>`, `-r` and
 `-x <package>` walk packages. `-p <name>=<value>` sets a parameter, and
@@ -224,7 +228,7 @@ export the design (`/pc:des-export`, STL or 3MF) and slice it with the settings
 declared here. A router's or a laser's program is a 2.5D route: before it goes
 near a machine, the user checks the units, the zero and `safe_z`.
 
-`pc cam --materialize <part>` also writes what the machine makes into the
+`pc design cam --materialize <part>` also writes what the machine makes into the
 part's own file (its `path:`, else `<part>.brep`; `.step` for `type: step`,
 `.py` for `type: sdf`). From then on that file *is* the part, and it is not
 worked out again. It is large: a 20 mm printed cube is several MB. Without the

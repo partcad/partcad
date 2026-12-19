@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/maintenance/sandboxes.rst:3
 msgid "Sandboxes"
@@ -96,7 +96,7 @@ msgstr ""
 " **非 Python** 依赖的沙箱——参见下文的 :ref:`docker-sandbox` 。"
 
 #: ../../source/maintenance/sandboxes.rst:42
-#: ../../source/maintenance/sandboxes.rst:326
+#: ../../source/maintenance/sandboxes.rst:335
 msgid "``conda``"
 msgstr "``conda``"
 
@@ -152,7 +152,7 @@ msgstr ""
 "``remoteSandbox`` 指明服务的位置。参见下文的 :ref:`remote-sandbox` 。"
 
 #: ../../source/maintenance/sandboxes.rst:62
-#: ../../source/maintenance/sandboxes.rst:325
+#: ../../source/maintenance/sandboxes.rst:334
 msgid "``none``"
 msgstr "``none``"
 
@@ -397,12 +397,28 @@ msgid ""
 msgstr "**内部状态目录** （默认是 ``~/.partcad`` ），沙箱环境、各级缓存和抓取到的依赖都放在这里；"
 
 #: ../../source/maintenance/sandboxes.rst:194
+#, fuzzy
 msgid ""
 "**PartCAD's own installation**, because the interpreter over there is "
-"handed PartCAD's scripts by path and has to be able to open them."
+"handed PartCAD's scripts by path and has to be able to open them;"
 msgstr "**PartCAD 自身的安装目录** ，因为那边的解释器是按路径拿到 PartCAD 的脚本的，必须能够打开它们。"
 
-#: ../../source/maintenance/sandboxes.rst:197
+#: ../../source/maintenance/sandboxes.rst:196
+msgid ""
+"**every package loaded from this machine's files** -- a ``type: local`` "
+"dependency is wherever its ``path:`` says, and a package's files are "
+"handed over by path like PartCAD's own. Read again before every command, "
+"since packages are loaded as they are asked for: one outside everything "
+"above is one more mount, and so a container of its own, which replaces "
+"none that another ``pc`` is using. A package reached through a link is "
+"mounted both where the link is and where it points, since inside the "
+"container the link has to lead somewhere; and one inside a directory "
+"already mounted changes nothing - the container is the same, and is not "
+"asked for again."
+msgstr ""
+
+#: ../../source/maintenance/sandboxes.rst:206
+#, fuzzy
 msgid ""
 "Nested directories are mounted once, by the outermost of them, since two "
 "views of one directory leave it undecided which a write lands in. So when"
@@ -412,15 +428,15 @@ msgid ""
 "that is a single mount, since the temporary directory lives inside the "
 "user profile; on Linux and macOS it does not, so there are two. The rest "
 "are still named because they are not always under either: a package on "
-"another volume, a system-wide installation, a file an ad-hoc command was "
-"pointed at somewhere else."
+"another volume or beside the workspace, a system-wide installation, a "
+"file an ad-hoc command was pointed at somewhere else."
 msgstr ""
 "嵌套的目录只挂载一次，由其中最外层的那个代为挂载，因为同一个目录的两个视图会让人无从判断一次写入究竟落在哪一个上。所以当包、 "
 "``~/.partcad`` 和安装目录都在你的主目录之下时——这是通常的安排——这三项就并入了主目录，只剩下主目录和临时目录。在 Windows"
 " 上甚至连这也只是一个挂载，因为临时目录就位于用户配置文件之内；在 Linux 和 macOS "
 "上则不是，所以有两个。其余几项仍然要一一列出，因为它们并不总是在这两者之下：位于另一个卷上的包、系统级的安装、临时命令指向别处的某个文件。"
 
-#: ../../source/maintenance/sandboxes.rst:207
+#: ../../source/maintenance/sandboxes.rst:216
 msgid ""
 "That is not tidiness. A mount set that does not vary from one context to "
 "the next is a container that never has to be replaced, which is what lets"
@@ -430,7 +446,7 @@ msgstr ""
 "这并不是为了整洁。一套不随上下文变化的挂载集合，意味着容器永远不必被替换，这正是一个容器就能服务于你所处理的每一个包，并在 ``pc`` "
 "退出之后继续服务的原因。"
 
-#: ../../source/maintenance/sandboxes.rst:212
+#: ../../source/maintenance/sandboxes.rst:221
 msgid ""
 "Everything is mounted **writable**, your home directory included. "
 "Mounting the installation read-only was tried and taken back out: it "
@@ -444,7 +460,7 @@ msgstr ""
 "所有挂载都是 **可写** "
 "的，包括你的主目录。把安装目录以只读方式挂载的做法曾经试过，后来又撤掉了：它带来的好处很小——包装脚本只是被读取并执行，它写出的东西要么进入缓存，要么通过它自己的协议传回——而代价是多出了一个可能让同一镜像的两个容器产生差异的因素。这里值得拥有的隔离是容器本身；挂载的存在只是为了让交给包装脚本的路径在另一侧也有意义，这是一种权宜之计，而不是一道安全边界。"
 
-#: ../../source/maintenance/sandboxes.rst:220
+#: ../../source/maintenance/sandboxes.rst:229
 msgid ""
 "On a POSIX host all of them are mounted **at the same paths they have "
 "outside**, so a path in a log, in an error, in a cached artifact or in a "
@@ -454,7 +470,7 @@ msgstr ""
 "在 POSIX 主机上，所有这些目录都挂载 **在它们在外部原有的同一路径上** ，因此日志里、错误信息里、缓存产物里，或者求解器写出的 "
 "``.frd`` 文件里的路径，在两侧含义相同，什么都不必改写。"
 
-#: ../../source/maintenance/sandboxes.rst:225
+#: ../../source/maintenance/sandboxes.rst:234
 msgid ""
 "That is not available on Windows and never was: "
 "``C:\\Users\\you\\.partcad`` is not a path a Linux container can have, so"
@@ -472,7 +488,7 @@ msgstr ""
 "主机的属性，而不是设计本身的属性；路径转换是 PartCAD "
 "早已具备的机制，而不是一条它不肯逾越的界线——在把“路径必须一致”当作将来修改挂载选取方式的约束之前，这一点值得先弄清楚。"
 
-#: ../../source/maintenance/sandboxes.rst:234
+#: ../../source/maintenance/sandboxes.rst:243
 msgid ""
 "The container is named after its image and everything it is created with "
 "-- how files reach it, its mounts and volumes, its environment, what it "
@@ -490,7 +506,7 @@ msgstr ""
 "命令会直接找到这个已在运行的容器，而不必再付出启动一个新容器的代价；新的镜像标签（每个版本都有自己的标签）、另一组挂载或服务的改动，则是另一个容器。它带有"
 " PartCAD 的标签，所以 ``pc system prune`` 会清理掉机器已不再需要的那些。"
 
-#: ../../source/maintenance/sandboxes.rst:243
+#: ../../source/maintenance/sandboxes.rst:252
 msgid ""
 "Because the state directory is mounted rather than copied, ``pip`` "
 "installs persist across container restarts and the environment locking, "
@@ -504,11 +520,11 @@ msgstr ""
 "安装的内容能够在容器重启之间保留下来，环境锁定、安装守卫和缓存也都照常工作。沙箱环境以构建它们的镜像命名，因此针对某个镜像渲染的包绝不会复用另一个镜像装好的东西——"
 " ``pip`` 解析和编译出来的结果取决于底层的原生库，而两个镜像的原生库并不相同。"
 
-#: ../../source/maintenance/sandboxes.rst:253
+#: ../../source/maintenance/sandboxes.rst:262
 msgid "The ``remote`` sandbox"
 msgstr "``remote`` 沙箱"
 
-#: ../../source/maintenance/sandboxes.rst:255
+#: ../../source/maintenance/sandboxes.rst:264
 msgid ""
 "``remote`` makes no assumption that the container can see your disk. The "
 "directories a command needs are sent to it, and the files it wrote are "
@@ -521,7 +537,7 @@ msgstr ""
 "每个文件按每个容器各一次，因为容器会留下它被发送过的东西，而且不会被要求它已经有的任何东西 -- "
 "换来的是一个可以在任何地方的沙箱：另一台机器、另一种架构、一个构建集群。"
 
-#: ../../source/maintenance/sandboxes.rst:262
+#: ../../source/maintenance/sandboxes.rst:271
 msgid ""
 "It is served by ``partcad-service-remote-docker``, which accepts those "
 "requests, starts and reuses a container per image, multiplexes callers "
@@ -532,7 +548,7 @@ msgstr ""
 "，它接受这些请求，为每个镜像启动并复用一个容器，把多个调用方复用到同一个容器上，并在无人使用时将它退役。这个服务已经存在；用 ``--host``"
 " 和 ``--port`` 运行它来指明地址。"
 
-#: ../../source/maintenance/sandboxes.rst:267
+#: ../../source/maintenance/sandboxes.rst:276
 msgid ""
 "**It runs commands, so who may reach it matters.** A request names the "
 "image, the requirements and the command, and the sandbox interpreter runs"
@@ -553,7 +569,7 @@ msgstr ""
 "``--host 0.0.0.0`` "
 "的人，是不会去翻看一个已经起来、看上去也正常工作的服务的日志的。相比命令行标志，更推荐使用环境变量，因为进程参数在这台机器上人人可读。"
 
-#: ../../source/maintenance/sandboxes.rst:278
+#: ../../source/maintenance/sandboxes.rst:287
 msgid ""
 "The service owns the environment, and that is the arrangement worth "
 "knowing. A sandbox is a virtual environment on a disk, and for ``remote``"
@@ -567,7 +583,7 @@ msgstr ""
 "卷中构建它、往里面安装，并把它的解释器前置到所要求的内容之前。客户端永远不会知道它在哪里。诸如“numpy "
 "已安装”之类的守卫信息，理应与它们所描述的那个 numpy 位于同一块磁盘上。"
 
-#: ../../source/maintenance/sandboxes.rst:285
+#: ../../source/maintenance/sandboxes.rst:294
 msgid ""
 "Which directories a command needs are worked out from the command: any "
 "argument naming a file on this machine contributes the directory it is "
@@ -578,7 +594,7 @@ msgstr ""
 "一条命令需要哪些目录，是从命令本身推断出来的：任何指向本机某个文件的参数，都会贡献出它所在的目录，因为脚本需要它所导入的那些同级文件。而一条命令会"
 " *写出* 什么，无法这样推断，所以产出文件的调用方要自行指明，这与面向容器时的做法完全一致。"
 
-#: ../../source/maintenance/sandboxes.rst:291
+#: ../../source/maintenance/sandboxes.rst:300
 msgid ""
 "Point a client at it with ``remoteSandbox`` (or ``PC_REMOTE_SANDBOX``), "
 "as ``host:port``, and give it the service's token with "
@@ -590,7 +606,7 @@ msgstr ""
 "；如果服务启动时带了令牌，再用 ``remoteSandboxToken`` （或 ``PC_REMOTE_SANDBOX_TOKEN`` "
 "）把服务的令牌交给它。两者都没有默认值：替别人去猜一个会运行命令的服务在哪里，这种事不该做。"
 
-#: ../../source/maintenance/sandboxes.rst:297
+#: ../../source/maintenance/sandboxes.rst:306
 msgid ""
 "**Off this machine, that has to be encrypted.** Every request carries the"
 " token and the package's own source, so PartCAD refuses to send one to an"
@@ -607,7 +623,7 @@ msgstr ""
 "；或者通过隧道访问它——SSH、WireGuard，网络里已有的任何一种——并把 ``remoteSandbox`` "
 "指向近端，近端是回环地址，可以保持明文。PartCAD 在本机启动的容器同样走回环地址，而在一个进程和它自己的容器之间架设证书并不能保护什么。"
 
-#: ../../source/maintenance/sandboxes.rst:306
+#: ../../source/maintenance/sandboxes.rst:315
 msgid ""
 "A client and a service need not be the same release: the client asks the "
 "service what it speaks before its first request, and talks to one from "
@@ -620,11 +636,11 @@ msgstr ""
 " 每条命令都发送全部文件。再往后的打算是让容器挂载一个文件系统并按需一次拉取一个文件，到那时 ``remote`` 就会变得和 "
 "``docker`` 一样便宜，不再是一种折衷。"
 
-#: ../../source/maintenance/sandboxes.rst:319
+#: ../../source/maintenance/sandboxes.rst:328
 msgid "The JavaScript sandbox"
 msgstr "JavaScript 沙箱"
 
-#: ../../source/maintenance/sandboxes.rst:321
+#: ../../source/maintenance/sandboxes.rst:330
 msgid ""
 "A ``chili3d`` part is an ES module, so it runs in Node.js rather than in "
 "Python, and it gets a sandbox of its own: ``javascriptSandbox``, with its"
@@ -633,15 +649,15 @@ msgstr ""
 "``chili3d`` 零件是一个 ES 模块，所以它运行在 Node.js 而不是 Python "
 "里，而它也有一个属于自己的沙箱：``javascriptSandbox`` ，它有自己的两个取值。"
 
-#: ../../source/maintenance/sandboxes.rst:325
+#: ../../source/maintenance/sandboxes.rst:334
 msgid "The Node.js already on this machine."
 msgstr "本机上已经有的那个 Node.js。"
 
-#: ../../source/maintenance/sandboxes.rst:326
+#: ../../source/maintenance/sandboxes.rst:335
 msgid "A Node.js conda provisions, for a machine that has none."
 msgstr "由 conda 准备的一个 Node.js，用于本机没有 Node.js 的情形。"
 
-#: ../../source/maintenance/sandboxes.rst:329
+#: ../../source/maintenance/sandboxes.rst:338
 msgid ""
 "The default is ``none`` where the host has a ``node``, and ``conda`` "
 "where it does not but conda can supply one. That asymmetry with Python is"
@@ -660,7 +676,7 @@ msgstr ""
 "只要有就直接用，因为用它不花任何代价，而且需要被隔离的并不是那个解释器。**需要被隔离的是依赖树**，而不管哪种取值生效，它都会被准备出来：一个包的"
 " ``javascriptRequirements`` 会被安装到一棵属于它自己的树里，并像其他每个沙箱那样做键。"
 
-#: ../../source/maintenance/sandboxes.rst:337
+#: ../../source/maintenance/sandboxes.rst:346
 msgid ""
 "``javascriptVersion`` asks for a major version of Node.js, per package or"
 " per part, the way ``pythonVersion`` asks for a Python. Under ``conda`` "
@@ -671,7 +687,7 @@ msgstr ""
 "``pythonVersion`` 要求某个 Python 一样。在 ``conda`` 之下它会被准备出来；而在 ``none`` "
 "之下，一个版本不匹配的主机 Node.js 会被报告出来，而不是被悄悄使用。"
 
-#: ../../source/maintenance/sandboxes.rst:348
+#: ../../source/maintenance/sandboxes.rst:357
 msgid ""
 "Set it the way every other option is set -- in "
 "``~/.partcad/config.yaml``, or as ``PC_JAVASCRIPT_SANDBOX`` in the "
@@ -680,11 +696,11 @@ msgstr ""
 "它的设置方式与其他每一个选项相同 -- 写在 ``~/.partcad/config.yaml`` 里，或者作为环境中的 "
 "``PC_JAVASCRIPT_SANDBOX`` （参见 :doc:`/maintenance/automation` ）："
 
-#: ../../source/maintenance/sandboxes.rst:358
+#: ../../source/maintenance/sandboxes.rst:367
 msgid "Containers PartCAD manages"
 msgstr "PartCAD 管理的容器"
 
-#: ../../source/maintenance/sandboxes.rst:360
+#: ../../source/maintenance/sandboxes.rst:369
 msgid ""
 "Every image PartCAD builds is labelled as its own, and ``pc system "
 "prune`` removes the images and containers carrying those labels -- never "
@@ -696,7 +712,7 @@ msgstr ""
 "只删除带有这些标签的镜像和容器——绝不会动机器上的其他任何东西。 ``pc system prune --stale`` "
 "只删除已经过时的内容：来自其他 PartCAD 发布版本（而非当前这个）的镜像，以及无人使用的容器。"
 
-#: ../../source/maintenance/sandboxes.rst:366
+#: ../../source/maintenance/sandboxes.rst:375
 msgid ""
 "Third-party images are asked, by convention, to carry the same labels. An"
 " image that does not is still usable; it simply cannot be told apart from"

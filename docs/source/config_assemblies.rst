@@ -260,13 +260,13 @@ The boundary
 ------------
 
 What an assembly externalizes is what it *has*, everywhere: ``pc info`` lists
-those ports, the viewer marks them, ``pc render --with-ports`` draws them, a
+those ports, the viewer marks them, ``pc design render --with-ports`` draws them, a
 ``connect:`` in an ASSY file reaches them, and ``pc search --interface`` finds
 the assembly by them. What is inside it and not externalized is its own
 business. An assembly that declares no ``map:``, no ``ports:`` and no
 ``implements:`` therefore has no ports at all -- which is the answer to "what
 can I connect to this", not a failure. An alias or an enrich of one is the
-exception: it has the ports of what it points at (see `References`_). ``pc render --with-internals`` looks
+exception: it has the ports of what it points at (see `References`_). ``pc design render --with-internals`` looks
 inside one anyway, for finding the connection that went wrong (see :doc:`/cli`).
 
 .. _map-own:
@@ -431,7 +431,7 @@ The only nesting left is the one that means something, a link whose several
 shapes group together.
 
 Those parts are ordinary parts. ``pc ide view robot/forearm`` and
-``pc export -t step robot/wrist`` work on them like on any other. They are not
+``pc design export -t step robot/wrist`` work on them like on any other. They are not
 declared in ``partcad.yaml`` - the URDF is what declares them - so a package
 handed one of these names builds the assembly that owns it first.
 
@@ -467,7 +467,7 @@ not placed in the assembly. What cannot be represented at all (transmissions,
 sensors, calibration references) is counted and reported; ``pc info`` shows the
 tally.
 
-The reverse direction is ``pc export -t urdf``, which writes a ``.urdf`` file
+The reverse direction is ``pc design export -t urdf``, which writes a ``.urdf`` file
 plus a directory of the STL files it references, from any part or assembly, and
 ``pc convert assembly`` rewrites the package around the assembly and switches
 its declared type:
@@ -646,7 +646,7 @@ file it wrote, the parts included, and ``partcad.yaml`` as it was.
 A ``type: step`` assembly builds the same layout every time it is used, with
 nothing written: its children are the links, each a sub-assembly at the origin,
 and each carries the joint that moves it. ``pc info`` lists the joints of
-either, and ``pc export -t urdf`` (or the MJCF and SDFormat exports of the
+either, and ``pc design export -t urdf`` (or the MJCF and SDFormat exports of the
 ``sim-mujoco`` and ``sim-gazebo`` packages, which read a joint the same way)
 writes the same links and joints for both -- the frames, the axes and the
 ranges a simulator moves a mechanism by. Where a component's or the assembly's

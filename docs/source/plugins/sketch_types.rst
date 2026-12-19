@@ -135,7 +135,7 @@ back -- or compounds and shells of them, which are taken apart:
   extruded, rendered or exported to DXF, rather than becoming a polygon.
 
 Draw in the **XY plane**: that is the plane ``extrude`` extrudes from, along
-+Z, and the one ``pc render`` projects a sketch onto. Each shape handed back is
++Z, and the one ``pc design render`` projects a sketch onto. Each shape handed back is
 one of the sketch's components; all of them together are the sketch. A solid
 among them fails the sketch rather than being dropped, as does handing back
 nothing.
@@ -229,5 +229,5 @@ From that directory:
 
 .. code-block:: shell
 
-  pc render -t svg plate     # a drawing of it, like any other sketch
+  pc design render -t svg plate     # a drawing of it, like any other sketch
   pc ide view -s plate       # or in the Digital Thread

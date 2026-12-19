@@ -25,9 +25,9 @@ its root element so that whoever shows it gets the size it was drawn for.
 
 import os
 import re
-import tempfile
 
 from . import logging as pc_logging
+from . import output, records
 
 # Bumped whenever what is stored under a thumbnail key changes: a stale entry is
 # then never looked up again rather than read back as if it were current.
@@ -48,8 +48,23 @@ PROJECTION_SIZE = 512.0
 _ROOT = re.compile(r"<svg\b[^>]*>", re.DOTALL)
 
 
-def cache_key(width: int, height: int) -> str:
-    return "thumbnail-svg-%dx%d-v%d" % (width, height, THUMBNAIL_VERSION)
+def cache_key(width: int, height: int, drawn=None) -> str:
+    """The name a thumbnail is kept under, beside the shape's own key.
+
+    'drawn' is the object's own 'render:' block, which the thumbnail is drawn
+    with (its 'svg:' camera, say) and which the shape's key leaves out
+    ('shape._NON_GEOMETRIC_CONFIG_KEYS'): editing how a part is drawn draws its
+    thumbnail again, and builds nothing. An object that says none keeps the name
+    it had.
+    """
+    key = "thumbnail-svg-%dx%d-v%d" % (width, height, THUMBNAIL_VERSION)
+    if drawn:
+        import hashlib
+        import json
+
+        digest = hashlib.sha256(json.dumps(drawn, sort_keys=True, default=str).encode()).hexdigest()[:16]
+        key += "-%s" % digest
+    return key
 
 
 def sized(svg: str, width: int, height: int) -> str:
@@ -80,7 +95,7 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
         return None
 
     cache = getattr(ctx, "cache_renders", None)
-    key = cache_key(width, height)
+    key = cache_key(width, height, (getattr(shape, "config", None) or {}).get("render"))
     # Through the key rather than the hash: building it does not always leave
     # the preparation over (see 'Shape.get_wrapped()'), and a hash read before
     # then keeps what it had.
@@ -90,7 +105,9 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
         if found.get(key):
             return found[key]
 
-    with tempfile.TemporaryDirectory(prefix="partcad-thumbnail-") as directory:
+    # Held through its descriptor ('records.staging'): what is read back is what
+    # the renderer wrote into the directory made, never what its path names by then.
+    with records.staging("partcad-thumbnail-") as directory:
         path = os.path.join(directory, "thumbnail.svg")
         await shape.render_async(
             ctx,
@@ -99,12 +116,17 @@ async def svg_thumbnail_async(ctx, shape, width: int, height: int):
             # The projection is drawn PROJECTION_SIZE across and shown 'width'
             # across, so a line has to be that much wider to be LINE_PIXELS wide.
             line_weight=LINE_PIXELS * PROJECTION_SIZE / min(width, height),
+            # Part of an interface rather than an output: no credit line.
+            credit=False,
+            # A picture of the object, configured as one: a package's
+            # 'export: svg:' tunes its data, not this.
+            verb=output.RENDER,
         )
-        if not os.path.exists(path):
+        drawn = records.read_written(path)
+        if drawn is None:
             pc_logging.debug("No thumbnail was drawn for %s:%s" % (shape.project_name, shape.name))
             return None
-        with open(path, encoding="utf-8") as f:
-            data = sized(f.read(), width, height).encode("utf-8")
+        data = sized(drawn.decode("utf-8"), width, height).encode("utf-8")
 
     if cacheable:
         await cache.write_data_async(shape.hash, {key: data})

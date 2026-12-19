@@ -22,7 +22,7 @@ from partcad_utils import container_service, containers
 from partcad_utils.utils import redacted_url
 
 from . import logging as pc_logging
-from . import sandbox_lock
+from . import process_crash, sandbox_lock
 from .process_crash import describe_exit_code, describe_termination, faulted_after_answering, native_fault
 from .process_output import answer as stdout_of
 from .process_output import decode as decode_output
@@ -203,13 +203,19 @@ def log_failure_output(cmd, stderr, returncode) -> None:
     way (see 'output.projection_fallback') -- and an error logged here would
     fail the command although its file was written, as 'pc render' exits on any
     error logged. What it said is handed back with the crash, and a caller that
-    does not recover reports that as the error, as every factory does.
+    does not recover reports that as the error, as every factory does. Nor
+    from a process whose caller says its failure itself (a drawing process:
+    'process_crash.failure_said_by_caller').
     """
     cmd = loggable_command(cmd)
-    if native_fault(returncode):
-        pc_logging.warning("Error in %s: %s" % (cmd, stderr))
+    if process_crash.failure_is_callers():
+        # Handed back with the crash for the caller to say, once, its own way
+        # ('process_crash.failure_said_by_caller').
+        pc_logging.debug(process_crash.failure_said(cmd, stderr))
+    elif native_fault(returncode):
+        pc_logging.warning(process_crash.failure_said(cmd, stderr))
     else:
-        pc_logging.error("Error in %s: %s" % (cmd, stderr))
+        pc_logging.error(process_crash.failure_said(cmd, stderr))
 
 
 def stdin_bytes(stdin) -> bytes:
@@ -303,7 +309,46 @@ async def communicate(p, stdin: bytes, timeout=None):
     except BaseException:
         if p.returncode is None:
             kill_process_tree(p, owner=owner)
+            await _reaped(p)
         raise
+
+
+# How long a child killed on the way out is waited for, to be reaped ('_reaped').
+REAP_SECONDS = 5.0
+
+
+async def _reaped(p) -> None:
+    """Wait for 'p', killed, to be reaped by the loop's child watcher - for 'REAP_SECONDS' at most. Never raises.
+
+    The watcher reaps it only while the loop runs, and a request is served by
+    a loop of its own ('asyncio.run'), which a cancelled run is the end of: a
+    child that exited as the loop closed was reaped by nobody, and stayed
+    defunct under the daemon for as long as the daemon lived (review N11).
+    """
+    with contextlib.suppress(BaseException):
+        await asyncio.wait_for(asyncio.shield(p.wait()), REAP_SECONDS)
+    if p.returncode is None:
+        # Cut short - cancelled again while it waited, as a second Ctrl-C of
+        # 'pc qual sim render' or its client killed cancels the renderer's run -
+        # and the loop that would reap it closing: reaped by a thread of its own
+        # (review H8 of the G re-check: it stayed defunct under the daemon).
+        reap_later(getattr(p, "pid", None))
+
+
+def reap_later(pid) -> None:
+    """Wait for the child 'pid' in a thread of its own, so that it is reaped whoever else does not. Never raises.
+
+    For a child killed whose own wait was cut short. A child watcher that comes
+    to it after this finds it reaped already, and says so in asyncio's log.
+    """
+    if not pid or os.name == "nt":
+        return
+
+    def reap():
+        with contextlib.suppress(OSError):
+            os.waitpid(pid, 0)
+
+    threading.Thread(target=reap, name="partcad-reaper-%d" % pid, daemon=True).start()
 
 
 class OutputCapture:
@@ -918,7 +963,7 @@ class Runtime:
             if stderr_lines:
                 stderr = "\n".join(stderr_lines)
                 if returncode == 0:
-                    pc_logging.warning("%s produced stderr: %s" % (shown, stderr))
+                    pc_logging.warning(process_crash.stderr_said(shown, stderr))
                     stderr = ""
                 else:
                     log_failure_output(shown, stderr, returncode)

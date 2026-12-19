@@ -310,7 +310,7 @@ def has_one_sided(tree):
     return walk(tree, False)
 
 
-def _placed_leaves(tree, memo, looks=False, finishes=False):
+def _placed_leaves(tree, memo, looks=False, finishes=False, owner_of=None):
     """Every piece of 'tree' a drawing draws, as '(colour, one_sided, shape, texture)', placed where it is in the whole.
 
     A piece is a shape node's geometry, or - where its CMF section colours its
@@ -329,6 +329,9 @@ def _placed_leaves(tree, memo, looks=False, finishes=False):
     draws them. With 'finishes' as well, a look is also how the faces are lit
     beyond their colour ('finish_of'), and each leaf is
     '(colour, one_sided, shape, texture, finish)' (see 'split_by_look').
+
+    With 'owner_of', each leaf is '(owner, leaf)', 'owner' being what it
+    answers of the shape node the piece is of (see 'split_by_look_owned').
     """
     leaves = []
 
@@ -354,7 +357,8 @@ def _placed_leaves(tree, memo, looks=False, finishes=False):
                 shape = ocp_serialize.placed(piece, node.get(ocp_serialize.KEY_LOCATION))
                 for packed in reversed(above):
                     shape = shape.Moved(ocp_serialize.toploc_from_packed(packed))
-                leaves.append((look[0], one_sided, shape) + tuple(look[1:]))
+                leaf = (look[0], one_sided, shape) + tuple(look[1:])
+                leaves.append(leaf if owner_of is None else (owner_of(node), leaf))
         elif ocp_serialize.is_assembly_object(node):
             location = node.get(ocp_serialize.KEY_LOCATION)
             inner = above + [location] if location is not None else above
@@ -888,6 +892,30 @@ def split_by_look(tree, whole, warnings=None, finishes=False):
     return [
         (color, one_sided, ocp_serialize.compound_of(shapes)) + tuple(rest)
         for (_key, one_sided), (color, rest, shapes) in groups.items()
+    ]
+
+
+def split_by_look_owned(tree, owner_of, warnings=None, finishes=False):
+    """'[(owner, group), ...]': 'split_by_look', with no group holding the pieces of two owners.
+
+    'owner_of' answers who owns a shape node of 'tree' - the body of a run it
+    is welded into ('kinematics.bodies'), or None - and each 'group' is what
+    'split_by_look' answers, '(colour, one_sided, shape, texture[, finish])',
+    of one owner's pieces only, placed where they are in the whole. So whoever
+    draws a run can move each body's groups and nothing else's.
+    """
+    memo = {}
+    looks_of(tree, warnings, memo, finishes)
+    groups = {}
+    for owner, leaf in _placed_leaves(tree, memo, looks=True, finishes=finishes, owner_of=owner_of):
+        color, one_sided, shape, rest = leaf[0], leaf[1], leaf[2], leaf[3:]
+        key = (owner, look_key((color,) + tuple(rest)), bool(one_sided))
+        if key in groups:
+            groups[key] = (color, _with_both_layouts(groups[key][1], rest), groups[key][2])
+        groups.setdefault(key, (color, rest, []))[2].append(shape)
+    return [
+        (owner, (color, one_sided, ocp_serialize.compound_of(shapes)) + tuple(rest))
+        for (owner, _key, one_sided), (color, rest, shapes) in groups.items()
     ]
 
 

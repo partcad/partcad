@@ -69,10 +69,32 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   (`runtime_python.INSTALL_WINDOW_SECONDS`): `pip` is silent while it downloads, and without it a slow network
   ended in "the service stopped responding" before `pip` could say what was wrong.
 
+  `feed` is the fourth: what a simulation plugin hands over frame by frame so that PartCAD draws the run itself
+  -- a *poses* feed, a time and where each body PartCAD named is -- and how it crosses: a spool directory inside the
+  cache directory, each frame written under its number and atomically, taken out of while the plugin is still
+  running (`partcad.feeds`), and in a container that is sent files the service's `collect` asked the same while
+  `execute` runs. A video PartCAD draws of the run as it lands goes the other way in such a container: the frames
+  that land after its renderer started are sent in (`deliver`) and the growing file is read out by offset (`tail`,
+  `partcad.run_render`; only the file first found, by device and inode, since the closed one is renamed over it) --
+  and, once the renderer is over, every piece the muxer went back over is sent again at its
+  offset, and the end of the feed comes last, so that what the client grew is then the file, byte for byte. A
+  request cancelled stops the run (`interruption.interruptible`; the container's service `stop`s a command by its
+  id) and gives the renderer `feed.CLOSE_SECONDS` to close the video of what ran. Those three reach only what the `execute` declared `live`, under an id its caller drew,
+  held by a descriptor while it runs -- not a running command's other output directories, a record's among them,
+  and nothing of anybody else's command. The plugin's end runs in a sandbox, so `src/partcad/wrappers/feed.py` is a byte-identical copy
+  that a test holds to this one: edit the one here and copy it over. The events a client is told of each frame by
+  travel as the timeout window's markers do, so an older client passes them over. A copy of the spool's layout on
+  each side is a feed one side writes and the other never finds.
+
   `interruption` is how a request's work is stopped from outside the thread doing it: the daemon serves every
   request inside a `Scope` and interrupts it on `$/cancelRequest` or when a newer request of the same client
   supersedes it (`core.lanes`), and PartCAD registers what can be stopped -- the sandbox cutting a section, killed
-  (`partcad.section_cuts`). It is here because the daemon reloads `partcad` in place, modules and all: a context
+  (`partcad.section_cuts`), and the sandbox writing a file, an exact projection running for minutes among them
+  (`interruption.interruptible`, in `Shape._run_together_locked`). `pc` sends `$/cancelRequest` on Ctrl-C
+  (`partcad_client.client`): the daemon otherwise finds out a client has gone only at its next write, which a silent
+  sandbox does not make. What closes what was stopped -- the video of what ran -- is given time, and `pc qual sim
+  render` waits for it; a second Ctrl-C (`"now": true`) or a client gone *abandons* the request (`Scope.abandon`),
+  which stops that too. It is here because the daemon reloads `partcad` in place, modules and all: a context
   variable kept on PartCAD's side would be a new one after every reload, and nothing would ever be found in it.
 
   `stdio_encoding` is how both ends set up their standard streams as they start -- `pc` in `Loader.main`, before
@@ -255,7 +277,10 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
 
   PartCAD *packages* - plugins, not code of the wheel - kept here until they have repositories of their own
   that the public index pins. Each directory is one future repository, named as it will be, and moves out
-  whole. No package is here today: DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
+  whole. One package is here today, `partcad-render-vdmc`: `vmesh`, a render type a package supplies, which
+  takes a run's or an analysis's mesh frames (`frames: mesh`) and encodes them as MPEG V-DMC with the reference
+  software its `Dockerfile` builds at a pinned commit (BSD, (c) ISO/IEC; the licences kept beside the binaries).
+  DigiKey, Octopart, McMaster-Carr and Mouser -- each a store provider and
   a catalogue (a repository plugin) from one API -- have moved out to `partcad/partcad-svc-commerce-*`. All
   four share a toolkit (`_shared/distributor.py`, which builds on `plugin_models`): `_shared/` is the copy to
   edit, and `_shared/copy.sh` copies it into checkouts of their repositories, each held to it by a digest. The README has the evaluation of the eleven distributors considered. Google Earth,
@@ -267,7 +292,7 @@ a CAD addon, documentation, or a PartCAD package incubated here until it has a r
   `partcad-orca`, which share `_shared_slicer/slicer.py` the way the distributors share theirs. Nothing here is
   built, packaged or tested by CI (`changed-scopes` counts it as documentation); the linters read it, and the
   toolkits' tests run by hand: `cd incubator/_shared && pytest -c /dev/null --rootdir . .`, and the same in
-  `incubator/_shared_slicer`.
+  `incubator/_shared_slicer` and, with PartCAD's `src` on `PYTHONPATH`, `incubator/partcad-render-vdmc` (`tests`).
 
 * [README.md](./README.md) and [docs/source](./docs/source):
 
@@ -673,7 +698,11 @@ allowlist, user and the service's own source); a container answering to the name
 running an image its tag no longer resolves to, is replaced. Every one runs `partcad_utils.container_service`
 -- stdlib only, copied in before the container starts -- so the protocol spoken is always this release's.
 `tools/containers/_common/pc-container-json-rpc.py` is a byte-identical copy for images that bake it, and a
-test fails if the two differ: edit the one in `src/` and copy it over.
+test fails if the two differ: edit the one in `src/` and copy it over. Its `PC_CONTAINER_TOKEN` is for keeping others
+off its port, and is no secret from what the container runs: a command it starts is inside that container already, and
+the service's initial environment is in `/proc/<pid>/environ`, which taking the token out of `os.environ` does not
+clear - so the service makes itself undumpable as it starts (`not_dumpable`, `prctl(PR_SET_DUMPABLE, 0)` where Linux
+has it), which leaves that file and `mem` to root.
 
 Files reach a container two ways, and **both have to work for every caller**: `mount` (the default) binds
 directories at the paths they have here; `upload` (`useDockerRemote: true`, `PC_USE_DOCKER_REMOTE=true`)
@@ -703,7 +732,8 @@ A new wrapper whose request names a file uses this rather than a positional argu
 files deleted first.
 
 The packages under `examples/` are a third suite. The images and `README.md` files there are what
-`cd examples && pc render -r` produces, and they are checked in so that a change in how PartCAD renders is a
+`cd examples && pc design render -r` produces (CI runs `pc render -r`, the name it had before, which writes the
+`export:` types besides), and they are checked in so that a change in how PartCAD renders is a
 diff someone has to look at rather than something a reader of the README discovers. If a change affects a
 projection or a generated document, re-render and commit the result. The `example-images` `pre-commit` hook
 catches the cheap half of this instantly (a README pointing at an image that is not checked in); the

@@ -393,6 +393,17 @@ def locale_encoding() -> str:
     return locale.getpreferredencoding(False)
 
 
+def _positive_count(value):
+    """'value' as a positive whole number, or None: text that is one counts, a boolean does not."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
 def _positive_seconds(value):
     """'value' as a positive, finite number of seconds, or None.
 
@@ -558,6 +569,13 @@ OPTION_KEYS = (
     "cacheS3MinBuildTime",
     "cacheDependenciesIgnore",
     "cacheBypass",
+    "exportMaxSize",
+    "resultMaxSize",
+    "drawMaxMemory",
+    "drawMaxTriangles",
+    "drawMaxSize",
+    "drawMaxOverdraw",
+    "drawMaxWork",
     "fileFingerprintSampleSize",
     "pythonSandbox",
     "pythonSandboxZygote",
@@ -578,6 +596,7 @@ OPTION_KEYS = (
     "git.clone.retry.patience",
     "plugin.query.timeout",
     "simulation.timeout",
+    "simulation.maxFrames",
     "simulation.videoResolution",
     "useDocker",
     "useDockerPython",
@@ -691,6 +710,30 @@ THREADS_MAX_MINIMUM = 4
 FILE_FINGERPRINT_SAMPLE_SIZE = 64 * 1024
 
 
+# The default of 'exportMaxSize'.
+EXPORT_MAX_SIZE = 2 * 1024 * 1024 * 1024
+
+# The default of 'resultMaxSize': a million points with ten steps of three
+# fields, as CalculiX writes one, is some 400 MB.
+RESULT_MAX_SIZE = 1024 * 1024 * 1024
+
+# The defaults of what a process drawing a result may hold, make and write
+# ('drawMaxMemory', 'drawMaxTriangles', 'drawMaxSize'): the twins of
+# 'draw_bound.SETTINGS' in the wrappers, which a test holds to these. They
+# agree: a drawing inside the triangle bound is drawn inside the memory bound -
+# 19.96 million triangles, its model in 2.3 GB and its picture in 2.4 GB, as
+# measured and written beside 'draw_bound.SETTINGS'.
+DRAW_MAX_MEMORY = 4 * 1024 * 1024 * 1024
+DRAW_MAX_TRIANGLES = 20_000_000
+DRAW_MAX_SIZE = 1024 * 1024 * 1024
+DRAW_MAX_OVERDRAW = 64
+# What a video of a result may draw: frames times their triangles and pixels,
+# and the surfaces coloured afresh ('draw_bound.work_of_video'), or the numbers
+# planning one reads. A four-second video of an honest million-point result is
+# some 300 million; this is some eight minutes of drawing.
+DRAW_MAX_WORK = 2_000_000_000
+
+
 def positive_int_or(value, default):
     """'value' as a whole number above nought, or 'default' if it is not one.
 
@@ -707,6 +750,45 @@ def positive_int_or(value, default):
     if not math.isfinite(number) or number < 1 or number != int(number):
         return default
     return int(number)
+
+
+# The most any setting of a size or a count may be: past what a machine can
+# hold or address, a number is no bound at all (review N6: 'PC_DRAW_MAX_MEMORY=1e30'
+# reached 'setrlimit' and stopped the drawing with an OverflowError).
+MOST_SETTING = 1 << 50
+
+
+def setting_int(value, default, name, variable):
+    """'value' of the setting 'name' ('variable' in the environment) as a whole number above nought.
+
+    Nothing said is 'default', silently. What cannot be one - not a number, a
+    fraction, nought or less - is 'default' too, and what is past
+    'MOST_SETTING' is that; either is said once per process for each value,
+    naming the setting, rather than taken in silence ('positive_int_or').
+    """
+    if value is None:
+        return default
+    number = positive_int_or(value, None)
+    if number is None:
+        pc_logging.warning_once(
+            (name, repr(value)),
+            "The '%s' setting (%s) is %r, which is no whole number above nought; %s is used instead"
+            % (name, variable, value, _said_number(default)),
+        )
+        return default
+    if number > MOST_SETTING:
+        pc_logging.warning_once(
+            (name, number),
+            "The '%s' setting (%s) is %s, more than PartCAD can use; %s is used instead"
+            % (name, variable, _said_number(number), _said_number(MOST_SETTING)),
+        )
+        return MOST_SETTING
+    return number
+
+
+def _said_number(number):
+    """A number as a warning says it: in full where it is short, and as a power of ten where it is not."""
+    return "%d" % number if number < 10**15 else "%.3g" % number
 
 
 def cpu_cores() -> int:
@@ -1083,6 +1165,15 @@ class UserConfig(vyper.Vyper):
         # again from its sub-assemblies on every run.
         self.set_default("cacheFilesMaxEntrySize", 50 * 1024 * 1024)
         self.set_default("cacheFilesMinEntrySize", 100)
+        # What one 'pc cae export' or 'pc qual sim export' may hand out, in
+        # bytes: the daemon reads the files into its memory to send them.
+        self.set_default("exportMaxSize", EXPORT_MAX_SIZE)
+        self.set_default("resultMaxSize", RESULT_MAX_SIZE)
+        self.set_default("drawMaxMemory", DRAW_MAX_MEMORY)
+        self.set_default("drawMaxTriangles", DRAW_MAX_TRIANGLES)
+        self.set_default("drawMaxSize", DRAW_MAX_SIZE)
+        self.set_default("drawMaxOverdraw", DRAW_MAX_OVERDRAW)
+        self.set_default("drawMaxWork", DRAW_MAX_WORK)
         # How long a shape has to have taken to build before a tier keeps it,
         # in seconds (see 'Shape.get_wrapped', 'CacheBackend.min_build_seconds').
         # Below it, reading the entry back costs about what building it again
@@ -1267,11 +1358,101 @@ class UserConfig(vyper.Vyper):
         self.cache = self.get_bool("cacheFiles")
 
         # option: cacheFilesMaxEntrySize
-        # description: the maximum size of a single file cache entry in bytes
+        # description: the maximum size of a single file cache entry in bytes,
+        #              as it is stored: an answer whose files are larger is
+        #              packed to see whether it fits, and one whose files are
+        #              more than eight times it is not cached and not packed
+        #              (no real model or result packs that small)
         # values: >0
         # default: 50*1024*1024 (50MB)
         self.bind_env("cacheFilesMaxEntrySize", "PC_CACHE_FILES_MAX_ENTRY_SIZE")
         self.cache_max_entry_size = self.get_int("cacheFilesMaxEntrySize")
+
+        # option: exportMaxSize
+        # description: the most one request hands out, in bytes, all its files
+        #              together: an export ('pc cae export', 'pc qual sim
+        #              export', 'pc design export'), a render ('pc cae render',
+        #              'pc qual sim render', a picture the IDE shows) and the
+        #              pictures and video of 'pc qual test --simulation'. The
+        #              daemon reads them into its memory to send them, so a
+        #              request over it is refused, with its size, before any of
+        #              it is read.
+        # values: >0
+        # default: 2*1024*1024*1024 (2GB)
+        self.bind_env("exportMaxSize", "PC_EXPORT_MAX_SIZE")
+        self.export_max_size = setting_int(
+            self.get("exportMaxSize"), EXPORT_MAX_SIZE, "exportMaxSize", "PC_EXPORT_MAX_SIZE"
+        )
+
+        # option: resultMaxSize
+        # description: the largest an analysis's result ('result.glb' in its
+        #              record) may be, in bytes. A solver's run whose result is
+        #              larger is not lost: its record is kept with what else it
+        #              kept and its findings, and the result is said once with
+        #              its size and this limit; it is not read or drawn.
+        # values: >0
+        # default: 1024*1024*1024 (1GB)
+        self.bind_env("resultMaxSize", "PC_RESULT_MAX_SIZE")
+        self.result_max_size = setting_int(
+            self.get("resultMaxSize"), RESULT_MAX_SIZE, "resultMaxSize", "PC_RESULT_MAX_SIZE"
+        )
+
+        # option: drawMaxMemory
+        # description: the most a process drawing an analysis's result may hold,
+        #              in bytes, over what it held as it started (the
+        #              interpreter and NumPy) - the process that reads it, colours it, cuts it
+        #              and writes its picture, model or VTU, which is never the
+        #              daemon. Past it, the drawing stops and says so in one
+        #              sentence naming this setting.
+        # values: >0
+        # default: 4*1024*1024*1024 (4GB)
+        self.bind_env("drawMaxMemory", "PC_DRAW_MAX_MEMORY")
+        self.draw_max_memory = setting_int(
+            self.get("drawMaxMemory"), DRAW_MAX_MEMORY, "drawMaxMemory", "PC_DRAW_MAX_MEMORY"
+        )
+
+        # option: drawMaxTriangles
+        # description: the most triangles a drawing of an analysis's result may
+        #              make, its triangles cut at the colour scale's stops.
+        # values: >0
+        # default: 20000000
+        self.bind_env("drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES")
+        self.draw_max_triangles = setting_int(
+            self.get("drawMaxTriangles"), DRAW_MAX_TRIANGLES, "drawMaxTriangles", "PC_DRAW_MAX_TRIANGLES"
+        )
+
+        # option: drawMaxSize
+        # description: the most bytes a drawing of an analysis's result may
+        #              write: the coloured model, the VTU.
+        # values: >0
+        # default: 1024*1024*1024 (1GB)
+        self.bind_env("drawMaxSize", "PC_DRAW_MAX_SIZE")
+        self.draw_max_size = setting_int(self.get("drawMaxSize"), DRAW_MAX_SIZE, "drawMaxSize", "PC_DRAW_MAX_SIZE")
+
+        # option: drawMaxOverdraw
+        # description: the most layers of triangles a picture of an analysis's
+        #              result may draw over its pixels on average: the
+        #              samples drawn, counted as they are drawn, against this
+        #              many times the picture's pixels. A surface is two or three deep wherever it is
+        #              looked at; a result whose triangles pile up over the
+        #              picture is refused in one sentence rather than drawn for
+        #              minutes.
+        # values: >0
+        # default: 64
+        self.bind_env("drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW")
+        self.draw_max_overdraw = setting_int(
+            self.get("drawMaxOverdraw"), DRAW_MAX_OVERDRAW, "drawMaxOverdraw", "PC_DRAW_MAX_OVERDRAW"
+        )
+
+        # option: drawMaxWork
+        # description: the most a video of an analysis's result may draw - its
+        #              frames times their triangles and pixels, and every surface
+        #              coloured afresh - or planning one may read: said before
+        #              any frame is drawn, naming --fps, --duration and --size.
+        # values: >0
+        # default: 2000000000
+        self.bind_env("drawMaxWork", "PC_DRAW_MAX_WORK")
+        self.draw_max_work = setting_int(self.get("drawMaxWork"), DRAW_MAX_WORK, "drawMaxWork", "PC_DRAW_MAX_WORK")
 
         # option: cacheFilesMinEntrySize
         # description: the minimum size of a single file cache entry (except test results) in bytes
@@ -1637,6 +1818,20 @@ class UserConfig(vyper.Vyper):
         # default: unset
         self.bind_env("simulation.timeout", "PC_SIMULATION_TIMEOUT")
         self.simulation_timeout = _positive_seconds(self.get("simulation.timeout"))
+
+        # option: simulation.maxFrames
+        # description: how many frames of its poses one simulation run hands
+        #              over, at most - 25 a second of simulated time, so the
+        #              default is an hour of it. A plugin that writes a feed is
+        #              told the bound and stops there; frames past it are not
+        #              kept, and the run says the time it reached. Each frame
+        #              is a cache entry: this is what bounds a run's share of
+        #              the cache. Zero, a negative number or anything that is
+        #              not a whole number is no setting at all.
+        # values: <int>
+        # default: 90000
+        self.bind_env("simulation.maxFrames", "PC_SIMULATION_MAX_FRAMES")
+        self.simulation_max_frames = _positive_count(self.get("simulation.maxFrames")) or 90000
 
         # option: simulation.videoResolution
         # description: the size of the video every simulation run is asked to

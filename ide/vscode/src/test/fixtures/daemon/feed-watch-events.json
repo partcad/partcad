@@ -1,0 +1,92 @@
+[
+  {
+    "kind": "feed_start",
+    "manifest": {
+      "version": 1,
+      "kind": "poses",
+      "rate": 25.0,
+      "unit": "mm",
+      "bodies": [
+        "subject"
+      ],
+      "added": [
+        {
+          "kind": "plane",
+          "name": "ground_plane",
+          "normal": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "origin": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "kind": "light",
+          "name": "sun"
+        }
+      ],
+      "timestep": 0.002,
+      "gravity": [
+        0.0,
+        0.0,
+        -9.81
+      ],
+      "duration": 10.0
+    },
+    "simulation": "rests"
+  },
+  {
+    "kind": "feed_frame",
+    "index": 0,
+    "time": 0.0,
+    "bodies": {
+      "subject": {
+        "pos": [
+          0.0,
+          0.0,
+          10.25
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "simulation": "rests"
+  },
+  {
+    "kind": "feed_frame",
+    "index": 1,
+    "time": 0.04000000000000002,
+    "bodies": {
+      "subject": {
+        "pos": [
+          0.0,
+          0.0,
+          9.486619018700312
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "simulation": "rests"
+  },
+  {
+    "kind": "feed_end",
+    "frames": 251,
+    "error": null,
+    "video_size": 248748,
+    "name": "block.rests.webm",
+    "simulation": "rests"
+  }
+]

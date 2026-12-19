@@ -148,21 +148,89 @@ dot ran with nothing to check. Selecting one **runs** it, exactly as
 ``pc qual test --simulation -f <name>`` runs it and through the same cache, so the tab and the
 command line give the same verdict.
 
-What is shown is the run. The video the plugin recorded plays in a player with
-the usual controls -- play and pause, replay, a step back and forward, a
-position to drag, the speed, and full screen, which takes the editor into Zen
-Mode while it lasts. Until it is played, the player's still is the two pictures
-the plugin took: before anything moved on the left, when the run was over on the
-right, with an arrow between them. A run whose plugin recorded no video shows
-those two side by side instead, and a plugin that takes no pictures at all has
-not failed -- a line says so where they would be. All of it is drawn from the
-viewpoint the scene is rendered from (see :ref:`sim-snapshots` and
-:ref:`sim-video`).
+What is shown is the run, in as many ways as it has, and a switch over it says
+which: **Video**, **3D** and **Pictures**, kept from one simulation to the next.
 
-Over the player, as on the Draft tab, **Simulated by** names the plugin --
+- **Video** plays the run's video in a player with the usual controls -- play and
+  pause, replay, a step back and forward, a position to drag, the speed, and full
+  screen, which takes the editor into Zen Mode while it lasts. Until it is
+  played, its still is the run's two pictures. Every video the tab plays is asked
+  of PartCAD in VP8 WebM, the one an editor's player plays -- VS Code's plays no
+  H.264 and, in some builds, no VP9 -- so a plugin's own recording is never played
+  as it came: it is drawn again in VP8 from what the run left (``pc qual sim
+  render -t webm --codec vp8``), saying so over the still until it is. An editor
+  whose player cannot play even that says so over the still, naming the codec
+  and the ones it plays. What the tab plays is a preview at the pane's size;
+  **Save** writes a video as the command line writes it -- the type's own file,
+  its own size, rate and codec (a WebM in VP9), exactly what ``pc qual sim
+  render -t <type>`` writes for the run -- from where the tab's pictures are
+  taken, drawn once under a notification that says so many of so many frames
+  drawn and can be cancelled, and kept, so that saving it again reads it back.
+- **Pictures** are those two side by side: before anything moved on the left,
+  when the run was over on the right, with an arrow between them, each zoomed
+  with the wheel about the pointer and moved by dragging (a double-click puts it
+  back). Under them, a **time** slider over the run's length -- the time its
+  ``after`` is at -- asks, once let go, for the frame at that time (``pc qual sim
+  render -t png --at <seconds>``) and shows it between the two. A run with no
+  video shows its pictures alone, and a plugin that takes no pictures at all has
+  not failed -- a line says so where they would be.
+- **3D** plays the run on a stage of its own, turned, panned and zoomed while it
+  plays, with play and pause and a slider over its length: the animated glTF
+  PartCAD draws of it (``pc qual sim render -t glb``). It is framed on what
+  moves, wherever the run takes it, rather than on a ground plane the engine
+  added. It is offered for a run
+  whose plugin hands over its poses (``feed: poses``, see :ref:`qual-sim-render`), which
+  is what the glTF is made of -- and for one whose plugin hands over a mesh
+  (``feed: mesh``, see :ref:`sim-feeds`), whose glTF is the mesh once and a morph
+  target a frame: the plate bends as it plays, coloured by its value on PartCAD's
+  ramp where the frames carry one.
+
+A run whose plugin hands over its poses is also **watched as it happens**: while
+it runs, the page says how far it has got -- its time, of the length its plugin
+said the run lasts where it said one, and its frame -- and plays the video PartCAD draws of it as
+each frame lands (``pc qual sim render -t webm --codec vp8`` asked live), fed to
+its player piece by piece as each lands. Once it is over the
+verdict is asked for alone and is there at once, and the video is the one just
+watched, written again as a file that says how long it is, so that its player
+shows its length and moves to any moment of it; the two pictures are drawn when **Pictures** is chosen, each saying it
+is being drawn until it is. A watch shows the run as it happens: where drawing
+falls more than a second behind the run, it goes to the newest frame that has
+landed, holding the picture before it, so that the video still lasts as long as
+the run. Such a video is a **preview**, and says so: in the page, above its player, and in
+its title. A run's video is framed on where its bodies start, with as much room
+again around them, whether it is drawn as the run goes or afterwards; only a run
+that goes further than that is framed afterwards on all it went through. So a
+watch that passed over no frame of a run that stayed in its picture is the run's
+video, and asking for that same video again reads it back rather than drawing it
+again; a watch a body left the picture of is drawn whole when it is asked for,
+once. A watch is asked at the size of the pane it is shown in -- as wide as it
+is, sixteen by nine, from 320 to 1280 pixels wide -- and at no more frames a
+second than PartCAD's painter draws there (on four cores, 5 at 1280x720, 8 at
+960x540, 14 at 640x360), each the run's frame nearest it, so that it keeps up
+where it can and lasts as long as the run either way; its renderer is started
+and ready before the run is, so that the first frame waits for nothing. The
+video of a run watched is asked again at that size and rate: the same video,
+read back. A video saved is not that preview but the type's own file, drawn
+once (see **Video** above). The first run of an editor session, whose
+plugin PartCAD has not loaded yet: it is asked for as a watch, and drawn as it
+lands or, for a plugin that records its run, as it was recorded. Leaving a
+simulation that is being watched for another takes nothing back of it; a watch
+the tab takes back -- another object shown -- is stopped at once, and its row
+says so and that **Simulate** runs it again. All of it is drawn from the
+viewpoint the scene is rendered from (see :ref:`sim-snapshots` and
+:ref:`sim-video`), until the view panel says another.
+
+Over the player, as on the analysis tabs, **Simulated by** names the plugin --
 filled in with the one the simulation names, offering the ones PartCAD knows of,
 and taking any other name typed into it, which runs it with that one the way
-``pc qual test --simulation --plugin`` does -- and **Simulate** runs it afresh. Under the player,
+``pc qual test --simulation --plugin`` does -- **Simulate** runs it afresh, and
+**Save** opens **Save to ...** (see :ref:`partcad-save-to`) for the run on screen:
+its record, by the types ``pc qual sim export`` writes (the ``before`` and
+``after`` as YAML or JSON, and what the plugin keeps), and a picture or a video
+of it, by those ``pc qual sim render`` draws -- from the viewpoint it is shown
+from, and a picture at the time the slider under its pictures was let go at,
+where it was (``--at``). Before it has run there is nothing to save, and the
+dialog says so. Under the player,
 **Criteria**, **Before** and **After** open on a click: the ``validation:``
 expression, and the ``before`` and ``after`` the plugin reported, which are
 exactly what that expression is evaluated over. A validation that passed for the
@@ -174,10 +242,20 @@ wrong reason is found here.
   :alt: The Qualification group's Simulation tab: the simulation that was run, the scene before and after it, and the criteria
 
 The video's size is this machine's to say rather than the package's --
-``simulation.videoResolution``, HD unless it says otherwise -- and the
-:ref:`view panel's <dt-design-3d>` viewpoint applies here too: choosing one runs
-the simulation again with its pictures taken from there, because the viewpoint
-is part of the question a run is cached under.
+``simulation.videoResolution``, HD unless it says otherwise. The
+:ref:`view panel's <dt-design-3d>` viewpoint draws the pictures again from there
+-- both of them, and the frame at the slider's time -- as ``pc qual sim render``
+draws them, from what the run left: it **never runs the simulation again**. It is
+offered where the run's pictures read a viewpoint, which is what PartCAD says of
+each type (see :doc:`/ai_agents/mcp`, ``output.formats``): a run PartCAD draws from
+its poses is drawn from wherever it is asked, and a run whose plugin recorded it is
+from where it was recorded, so the panel says its PNG does not read
+``--viewport-origin``. Before the first run of a session that is not known -- the
+plugin is not loaded, and what PartCAD can say without it is not the whole of
+it -- and the panel says so, naming the plugin, until the run has loaded it and
+the tab has asked again. The video is not offered beside pictures drawn from
+elsewhere: it is from where the scene is rendered from, and **Reset** brings it
+back.
 
 The tab is disabled for anything that declares no simulation; Qualification itself
 never is, for its :doc:`Basic tab </digital_thread/lifecycle/qualification_tests>`.
@@ -331,7 +409,7 @@ the scene places the object. This is ``tilted.assy`` from
       location: [[{{ offset[0] }}, {{ offset[1] }}, {{ offset[2] }}], [{{ offset[3] }}, {{ offset[4] }}, {{ offset[5] }}], {{ offset[6] }}]
 
 and its declaration, which gives each parameter a default so that the scene on
-its own -- what ``pc render`` draws and ``pc ide view`` shows -- holds
+its own -- what ``pc design render`` draws and ``pc ide view`` shows -- holds
 something:
 
 .. code-block:: yaml
@@ -688,6 +766,28 @@ ending in ``.json``. ``--video`` writes the video the plugin recorded of the run
 when it declares several, the simulation with ``-f``, and they write it on the
 machine the command runs on, whichever machine ran the simulation.
 
+``pc qual sim export`` writes the same states without judging the run -- ``-t
+yaml`` or ``-t json``, ``--at before`` or ``--at after`` -- and what the plugin
+keeps of the run besides, such as the model exactly as the engine was handed it,
+byte for byte (see :ref:`pc qual sim export <qual-sim-export>`)::
+
+  pc qual sim export -f sinks -t yaml --at before block   # block.sinks.before.yaml
+
+``pc qual sim render`` draws the run from what it left, never simulating it
+again: ``-t png`` is **the whole run on one sheet** -- the simulation's ``desc``
+across the top, the picture before on the left and the one after on the right
+with an arrow between them, and under them whether the validation held, the
+criteria, the time simulated, the plugin and the scene -- and with ``--at
+before``, ``--at after`` or ``--at <seconds>`` one frame of it; a video type is
+the recording, trimmed to ``--from`` and ``--to`` and encoded again. The
+recording is from the viewpoint above, at the size it was recorded at, so
+another viewpoint is refused, saying which one it is from (see :ref:`pc qual sim
+render <qual-sim-render>`)::
+
+  pc qual sim render -f sinks -t png block                        # block.sinks.png: the sheet
+  pc qual sim render -f sinks -t png --at after block             # block.sinks.after.png
+  pc qual sim render -f sinks -t mp4 --from 1 --to 3 block        # block.sinks.mp4, two seconds
+
 .. _sim-test:
 
 ``pc qual test``'s ``sim`` check
@@ -841,7 +941,7 @@ rather than off it, is plain to see in them.
 
 They are taken from where the scene is looked at when it is rendered: the
 ``viewport_origin`` and ``viewport_up`` of its ``render: png:`` configuration,
-read exactly as ``pc render -t png`` reads them -- the scene's own, or failing
+read exactly as ``pc design render -t png`` reads them -- the scene's own, or failing
 that its package's -- and the corner a part is drawn from when neither says
 anything. So a package that has said how its world is best looked at has said
 it once, for both:
@@ -859,6 +959,36 @@ it once, for both:
          png:
            viewport_origin: [0, -100, 30]   # from the front, a little above
            viewport_up: [0, 0, 1]
+
+Unless the simulation's own ``render:`` says otherwise: its ``qual: sim:``
+entry's ``render:``, then the object's and then its package's
+``simulation: render:`` -- the ``viewport_origin`` and ``viewport_up`` of its
+``png`` or, where that says none, of its ``webm`` -- comes before the scene's,
+for the pictures, for the recording, and for the picture or video of a run
+drawn from its poses when no viewpoint is asked for:
+
+.. code-block:: yaml
+
+   assemblies:
+     rover:
+       qual:
+         sim:
+           climbs:
+             path: //pub/feature/simulate/mujoco:mujoco
+             render:
+               png:
+                 viewport_origin: [0, -100, 30]
+
+A simulation that names no ``scene:`` runs in the built-in
+``//builtin/scene:subject``, which says no viewpoint and is nobody's to edit, so
+its runs are recorded from that corner unless its own ``render:`` says one; to
+record them from somewhere else, say it there, or name a scene of the package's
+own for it, like ``workcell`` above, and run it again. The viewpoint is part of what
+a run is cached under, so a run recorded from one viewpoint is not picked for
+another: ``pc qual sim render`` refuses one no run was recorded from, and says
+this. Asked for no viewpoint, it draws the run recorded from where the simulation
+says now -- runs it, and says so, where none was recorded from there -- never a
+picture of a run recorded before from somewhere else.
 
 The plugin is handed this in the request as ``snapshot`` -- the viewpoint, the
 picture's ``width`` and ``height`` (the PNG's), and the name of the file each
@@ -912,9 +1042,11 @@ runs ``pc qual test`` and has no use for one: drawing the frames is most of what
 short run of a small scene costs.
 
 The plugin is handed this in the request as ``video`` -- the format (WebM, with
-VP9 in it: the one pairing every browser plays, including the webview the IDE
-draws in, which plays no H.264), the name of the file, the frame rate, the size
-and the viewpoint -- and says whether it recorded it in its result:
+VP9 in it, which every browser plays; the webview the IDE draws in plays no
+H.264, and in some builds no VP9, which is why the Simulation tab asks for the
+run's video drawn again in VP8 rather than playing this one), the name of the
+file, the frame rate, the size and the viewpoint -- and says whether it
+recorded it in its result:
 
 .. code-block:: python
 
@@ -1469,7 +1601,7 @@ Reading one
 
 ``add`` declares an assembly of type ``urdf``. Its links become parts named
 ``<assembly>/<link>`` -- ordinary parts, which ``pc ide view robot/forearm`` and
-``pc export -t step robot/wrist`` work on like any other -- placed with every
+``pc design export -t step robot/wrist`` work on like any other -- placed with every
 joint at zero, but for a joint whose limits leave zero out: a legged robot's
 knee that cannot straighten, a gripper that cannot close to nought. Such a joint
 starts at the bound nearest zero, where the robot can stand, rather than against
@@ -1501,7 +1633,7 @@ Writing one
 
 .. code-block:: shell
 
-  pc export -t urdf -a robot   # robot.urdf, plus a directory of the STL meshes it references
+  pc design export -t urdf -a robot   # robot.urdf, plus a directory of the STL meshes it references
 
 The export writes the mechanism the assembly is: **a link per rigid body** and
 **a joint per pair of bodies**, by the rule of :ref:`sim-bodies`. Every part
@@ -1772,11 +1904,11 @@ and names the format through it:
    * - SDFormat
      - `partcad-sim-gazebo`_
      - a scene of type ``sim-gazebo:world``
-     - ``pc export -t sim-gazebo:world``
+     - ``pc design export -t sim-gazebo:world``
    * - MJCF
      - `partcad-sim-mujoco`_
      - a scene or an assembly of type ``sim-mujoco:mjcf``
-     - ``pc export -t sim-mujoco:mjcf``
+     - ``pc design export -t sim-mujoco:mjcf``
 
 .. code-block:: yaml
 
@@ -1791,15 +1923,15 @@ and names the format through it:
       type: sim-gazebo:world
       path: warehouse.world
 
-A bare ``type: world``, or ``pc export -t mjcf``, resolves to nothing and says
+A bare ``type: world``, or ``pc design export -t mjcf``, resolves to nothing and says
 which package to name. A world is always a scene; an MJCF file can be either,
 and the section that declares it says which (see :ref:`scenes`, which also has
 each reader's options).
 
 .. code-block:: shell
 
-  pc export -t sim-gazebo:world workcell              # a scene, as a Gazebo world
-  pc export -t sim-mujoco:mjcf workcell               # or as an MJCF model
+  pc design export -t sim-gazebo:world workcell              # a scene, as a Gazebo world
+  pc design export -t sim-mujoco:mjcf workcell               # or as an MJCF model
   pc convert scene -t assy warehouse                  # a world's shapes become parts of this package
   pc import scene -t sim-gazebo:world warehouse.world # the same, for a file not declared yet
 
@@ -1872,7 +2004,7 @@ out first, and open what was written:
 
 .. code-block:: shell
 
-  pc export -t sim-mujoco:mjcf workcell
+  pc design export -t sim-mujoco:mjcf workcell
   pc ide open --with mujoco workcell.xml
 
 An ASSY scene is refused too, for a reason of its own: it is nothing but

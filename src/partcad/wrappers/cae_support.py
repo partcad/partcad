@@ -56,12 +56,14 @@ All lengths here are the part's own, millimetres, until 'mesh()' scales them to
 the metres every solver's material constants are written in.
 """
 
+import itertools
 import json
 import math
-import numbers
+import numbers as number_kinds
 import os
 import signal
 import struct
+import sys
 import tempfile
 from array import array
 
@@ -103,9 +105,485 @@ class ToolFailed(Exception):
     """The solver ran and did not produce an answer, with what it said."""
 
 
+class Misconfigured(Exception):
+    """What the analysis was asked to judge against is not something it can be held to: said before anything runs."""
+
+
 def failed(exception):
     """The answer PartCAD's meta-wrapper expects when nothing was produced."""
     return {"success": False, "exception": str(exception)}
+
+
+# The limits whose number has to be above nought whoever asks ('numbers'): a
+# strength, a factor, a distance, a speed, a pressure drop, a flow and a
+# frequency of nought or less judge nothing - "against a yield strength of
+# -5e-06 MPa" ran the solver and found a verdict in it (review K6). A
+# temperature is not among them: a ceiling in degrees Celsius may be below
+# nought.
+ABOVE_NOUGHT = (
+    "yield_strength",
+    "safety_factor",
+    "max_displacement",
+    "max_velocity",
+    "max_pressure_drop",
+    "min_flow_rate",
+    "min_frequency",
+)
+
+
+def figures(value, digits=3):
+    """'value' to 'digits' significant figures as a person writes it - '2910', '0.0012', '157'.
+
+    The one way a number is written for a person, in a legend and in a finding
+    alike (review K10: a finding said "2.91e+03 MPa" where the legend beside it
+    said 2910 MPa). '%.3g' wrote 2910 as '2.91e+03' (review of stage 6, L9): an
+    exponent is written only past what a number is written without one, under
+    0.0001 or from a thousand million on ('1.2e-06', '3.4e+11'). Trailing zeros
+    are dropped, as '%g' drops them. 'cae_result.figures' is this.
+    """
+    value = float(value)
+    if not math.isfinite(value):
+        return str(value)
+    if value == 0:
+        return "0"
+    if not 1e-4 <= abs(value) < 1e9:
+        return "%.*g" % (digits, value)
+    places = digits - 1 - math.floor(math.log10(abs(value)))
+    rounded = round(value, places)
+    if places <= 0:
+        return "%d" % rounded
+    return ("%.*f" % (places, rounded)).rstrip("0").rstrip(".")
+
+
+def numbers(request, required=(), optional=(), positive=()):
+    """'request' with the limits it names as numbers: converted once, up front, or refused naming the one that is not.
+
+    The one conversion every analysis makes of its limits before it meshes
+    anything. 'required' are '(key, default)' pairs: a number, or the default
+    where the key is absent - not null, which judged nothing at all, silently,
+    once the verdicts here were handed it (an explicit 'yield_strength: null'
+    passed every part). 'optional' are keys whose absence, or null, means no
+    such limit. Anything else that is not a number is refused, with
+    'Misconfigured', rather than after minutes of meshing and solving as a
+    traceback from the comparison - NaN among them ('.nan', "nan"), which every
+    comparison answers no to and so judges nothing, and an infinity, which is
+    no limit either. 'positive' are keys whose number has to be above nought: a
+    safety factor of 0 or less is no factor a stress can be held to - and so
+    are ABOVE_NOUGHT's, whichever package asks.
+    """
+    positive = tuple(positive) + ABOVE_NOUGHT
+    converted = dict(request)
+    for key, default in required:
+        value = request.get(key, default)
+        converted[key] = _number(
+            key, value, "give a number, or leave '%s' out for %s" % (key, default), key in positive
+        )
+    for key in optional:
+        value = request.get(key)
+        if value is not None:
+            converted[key] = _number(
+                key, value, "give a number, or leave '%s' out for no such limit" % key, key in positive
+            )
+    return converted
+
+
+def _number(key, value, remedy, positive=False):
+    if isinstance(value, bool):
+        raise Misconfigured("'%s' is %r, which is not a number: %s" % (key, value, remedy))
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise Misconfigured("'%s' is %r, which is not a number: %s" % (key, value, remedy)) from None
+    if math.isnan(number):
+        raise Misconfigured("'%s' is %r, which is not a number: %s" % (key, value, remedy))
+    if math.isinf(number):
+        raise Misconfigured("'%s' is %r, which is not a finite number: %s" % (key, value, remedy))
+    if positive and number <= 0:
+        raise Misconfigured("'%s' is %r, which is not a number above 0: %s" % (key, value, remedy))
+    return number
+
+
+# --------------------------------------------------------------------------- #
+# The record, and the verdicts                                                #
+# --------------------------------------------------------------------------- #
+
+# The one rule a peak is held to its limit by - every verdict below judges with
+# it, a result's limits are written and read with it ('record.limit_held').
+# The record writer, here so that a solver package has the half of its run that
+# is not the solver in one place: what it keeps for an export (see 'record').
+from record import Record  # noqa: E402,F401  (re-exported for implementations)
+from record import limit_held  # noqa: E402
+
+try:
+    # What a drawing of a result may make and hold, where this is the process
+    # drawing one ('draw_bound', review K1); a solver's process asks nothing.
+    import draw_bound  # noqa: E402
+except ImportError:  # pragma: no cover - a copy of this module without its neighbours
+    draw_bound = None
+
+# A finding's severity, as every solver package spells it and as PartCAD ranks
+# and prints it ('partcad.cae.findings_report', the IDE's badges).
+ERROR = "error"
+WARNING = "warning"
+INFO = "info"
+
+# The Reynolds number past which a laminar analysis's flow is likely turbulent.
+TURBULENT_REYNOLDS = 2300.0
+
+
+def _finite(value):
+    """'value' as a float when it is a finite number, else None."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _threshold(limit, name):
+    """A limit the request set, as a number - None where it is not set; a ValueError where it is no number.
+
+    Read and compared as every solver package reads and compares one:
+    'float(limit)', so that text that is no number fails the run as it did, and
+    one that is not finite is compared as it is - a NaN or an infinite ceiling
+    judges nothing, a ceiling of minus infinity finds every value past it (an
+    infinite floor, every value under it). 'name' is the parameter it is.
+    """
+    if limit is None:
+        return None
+    return float(limit)
+
+
+def verdict(severity, message, where=None, limit=None, **fields):
+    """One finding, as every solver package writes one, and with the numbers that decided it.
+
+    'severity', 'message', 'where' (a label: "peak von Mises stress") and
+    'limit' (the request's parameter that decided it: "yield_strength") are the
+    keys a package's finding has always had, in that order. 'fields' adds what
+    a legend prints and the Digital Thread pins (docs/design/export-and-render.md,
+    11.1) - 'kind', 'quantity', 'peak', 'threshold', 'unit' and 'at', a point
+    '[x, y, z]' in the part's millimetres - each only where it is known. Every
+    value is plain JSON: a number that is not finite is never written.
+    """
+    finding = {"severity": severity, "message": message}
+    if where is not None:
+        finding["where"] = where
+    if limit is not None:
+        finding["limit"] = limit
+    for key, value in fields.items():
+        if value is None:
+            continue
+        if key == "at":
+            value = [float(coordinate) for coordinate in value]
+        elif isinstance(value, float) and not math.isfinite(value):
+            continue
+        finding[key] = value
+    return finding
+
+
+def cannot_judge(quantity, value, where=None, kind=None, at=None):
+    """The finding for a measured value that is not finite: the solver's answer cannot be judged.
+
+    An ERROR of its own, whether a limit is set or not (decided in the review of
+    stage 3 part A): every check compares with '>' or '<', and a NaN compares
+    false with everything, so a solver that answered NaN passed every limit -
+    or, written the other way round, failed it with "nan" in the sentence; and
+    an answer that is not a number is wrong whatever it is compared with. The
+    value is said in words. It names no 'limit', since none decided it, and has
+    no 'peak': nothing that is not JSON is written.
+    """
+    return verdict(
+        ERROR,
+        "The solver's %s is %s, which is not a finite number: its answer cannot be judged against any limit."
+        % (quantity, value),
+        where,
+        kind=kind,
+        quantity=quantity,
+        at=at,
+    )
+
+
+def _measured(value, quantity, where, kind, at):
+    """'(number, None)' for a finite measurement, '(None, finding)' for one that is not, '(None, None)' for none."""
+    if value is None:
+        return None, None
+    number = _finite(value)
+    if number is None:
+        return None, cannot_judge(quantity, value, where, kind, at)
+    return number, None
+
+
+def yields(peak_stress, yield_strength, at=None):
+    """An ERROR when the peak von Mises stress (in Pa) passes the yield strength: the part yields. None within it."""
+    peak, refused = _measured(peak_stress, "peak von Mises stress", "peak von Mises stress", "yield", at)
+    if refused is not None or peak is None:
+        return refused
+    strength = _threshold(yield_strength, "yield_strength")
+    if strength is None or limit_held(peak, strength):
+        return None
+    return verdict(
+        ERROR,
+        "The part yields under this load: peak stress %s MPa against a yield strength of %s MPa."
+        % (figures(peak / 1e6), figures(strength / 1e6)),
+        "peak von Mises stress",
+        "yield_strength",
+        kind="yield",
+        quantity="von Mises stress",
+        peak=peak,
+        threshold=strength,
+        unit="Pa",
+        at=at,
+    )
+
+
+def allowable(yield_strength, safety_factor):
+    """The stress a part is held to, in Pa: its yield strength over the safety factor."""
+    return float(yield_strength) / max(float(safety_factor), 1e-9)
+
+
+def safety_factor(peak_stress, yield_strength, required, at=None):
+    """A WARNING when the peak von Mises stress passes the allowable one - the yield strength over 'required'.
+
+    Only where the part does not yield: 'stress' is the two as every package
+    asks them, one or the other.
+    """
+    peak, refused = _measured(peak_stress, "peak von Mises stress", "peak von Mises stress", "safety_factor", at)
+    if refused is not None or peak is None:
+        return refused
+    strength, factor = _threshold(yield_strength, "yield_strength"), _threshold(required, "safety_factor")
+    if strength is None or factor is None:
+        return None
+    held_to = allowable(strength, factor)
+    if limit_held(peak, held_to):
+        return None
+    return verdict(
+        WARNING,
+        "The part does not reach the safety factor of %s: peak stress %s MPa against an allowable %s MPa."
+        % (figures(factor), figures(peak / 1e6), figures(held_to / 1e6)),
+        "peak von Mises stress",
+        "safety_factor",
+        kind="safety_factor",
+        quantity="von Mises stress",
+        peak=peak,
+        threshold=held_to,
+        unit="Pa",
+        at=at,
+    )
+
+
+def stress(peak_stress, yield_strength, required, at=None):
+    """What a peak stress means, as every FEA package judges it: the part yields, or misses its safety factor, or neither."""
+    found = yields(peak_stress, yield_strength, at)
+    if found is None:
+        found = safety_factor(peak_stress, yield_strength, required, at)
+    return [found] if found is not None else []
+
+
+def displacement(peak_mm, limit_mm, at=None):
+    """A WARNING when the part moves (in mm) past 'max_displacement'; None within it, or with no limit set."""
+    peak, refused = _measured(peak_mm, "peak displacement", "peak displacement", "displacement", at)
+    limit = _threshold(limit_mm, "max_displacement")
+    if refused is not None or peak is None or limit is None:
+        return refused
+    if limit_held(peak, limit):
+        return None
+    return verdict(
+        WARNING,
+        "The part moves %s mm under this load, past the %s mm it is allowed." % (figures(peak), figures(limit)),
+        "peak displacement",
+        "max_displacement",
+        kind="displacement",
+        quantity="displacement",
+        peak=peak,
+        threshold=limit,
+        unit="mm",
+        at=at,
+    )
+
+
+def temperature(hottest_c, limit_c, at=None):
+    """A WARNING when the hottest point (in Celsius) passes 'max_temperature'; None within it, or with no limit set."""
+    peak, refused = _measured(hottest_c, "hottest temperature", "hottest point", "temperature", at)
+    limit = _threshold(limit_c, "max_temperature")
+    if refused is not None or peak is None or limit is None:
+        return refused
+    if limit_held(peak, limit):
+        return None
+    return verdict(
+        WARNING,
+        "The part reaches %s C, past the %s C it may." % (figures(peak, 4), figures(limit, 4)),
+        "hottest point",
+        "max_temperature",
+        kind="temperature",
+        quantity="temperature",
+        peak=peak,
+        threshold=limit,
+        unit="C",
+        at=at,
+    )
+
+
+def frequency(lowest_hz, minimum_hz):
+    """A WARNING when the first natural frequency is under 'min_frequency': the part resonates with what drives it there."""
+    lowest, refused = _measured(lowest_hz, "first natural frequency", "first natural frequency", "frequency", None)
+    minimum = _threshold(minimum_hz, "min_frequency")
+    if refused is not None or lowest is None or minimum is None:
+        return refused
+    if limit_held(lowest, minimum, "lower"):
+        return None
+    return verdict(
+        WARNING,
+        "The part's first natural frequency is %s Hz, under the %s Hz it has to stay above: it will resonate "
+        "with anything driving it near that." % (figures(lowest, 4), figures(minimum, 4)),
+        "first natural frequency",
+        "min_frequency",
+        kind="frequency",
+        quantity="natural frequency",
+        peak=lowest,
+        threshold=minimum,
+        unit="Hz",
+    )
+
+
+def velocity(peak_speed, limit, meant_to_hold=False, at=None):
+    """A WARNING when the flow's peak speed (m/s) passes 'max_velocity'.
+
+    'meant_to_hold' is CalculiX's wording - "past the ... this geometry is meant
+    to hold", of its "peak velocity" - where the others say "it is allowed" of
+    the "peak speed".
+    """
+    where = "peak velocity" if meant_to_hold else "peak speed"
+    peak, refused = _measured(peak_speed, "peak speed", where, "velocity", at)
+    allowed = _threshold(limit, "max_velocity")
+    if refused is not None or peak is None or allowed is None:
+        return refused
+    if limit_held(peak, allowed):
+        return None
+    return verdict(
+        WARNING,
+        "The flow reaches %s m/s, past the %s m/s %s."
+        % (figures(peak), figures(allowed), "this geometry is meant to hold" if meant_to_hold else "it is allowed"),
+        where,
+        "max_velocity",
+        kind="velocity",
+        quantity="speed",
+        peak=peak,
+        threshold=allowed,
+        unit="m/s",
+        at=at,
+    )
+
+
+def pressure_drop(drop_pa, limit_pa):
+    """A WARNING when the pressure drop across the part (Pa) passes 'max_pressure_drop'."""
+    drop, refused = _measured(drop_pa, "pressure drop", "pressure drop", "pressure_drop", None)
+    limit = _threshold(limit_pa, "max_pressure_drop")
+    if refused is not None or drop is None or limit is None:
+        return refused
+    if limit_held(drop, limit):
+        return None
+    return verdict(
+        WARNING,
+        "The pressure drop across the part is %s Pa, past the %s Pa allowed." % (figures(drop), figures(limit)),
+        "pressure drop",
+        "max_pressure_drop",
+        kind="pressure_drop",
+        quantity="pressure drop",
+        peak=drop,
+        threshold=limit,
+        unit="Pa",
+    )
+
+
+def flow_rate(flow, minimum):
+    """A WARNING when the part passes less flow (m^3/s) than 'min_flow_rate'."""
+    passed, refused = _measured(flow, "flow rate", "flow rate", "flow_rate", None)
+    least = _threshold(minimum, "min_flow_rate")
+    if refused is not None or passed is None or least is None:
+        return refused
+    if limit_held(passed, least, "lower"):
+        return None
+    return verdict(
+        WARNING,
+        "The part passes %s m^3/s, short of the %s m^3/s it has to." % (figures(passed, 4), figures(least, 4)),
+        "flow rate",
+        "min_flow_rate",
+        kind="flow_rate",
+        quantity="flow rate",
+        peak=passed,
+        threshold=least,
+        unit="m^3/s",
+    )
+
+
+def turbulent(reynolds, rate_reported=False):
+    """A WARNING when a laminar analysis's flow is likely turbulent: its Reynolds number past TURBULENT_REYNOLDS.
+
+    None where the number is not known. 'rate_reported' is OpenFOAM's longer
+    sentence, which says what that does to the flow rate it reports.
+    """
+    number, refused = _measured(reynolds, "Reynolds number", None, "turbulent", None)
+    if refused is not None or number is None:
+        return refused
+    if not number > TURBULENT_REYNOLDS:
+        return None
+    message = "The flow is likely turbulent (Reynolds number about %.0f, past %.0f), and this analysis is laminar" % (
+        number,
+        TURBULENT_REYNOLDS,
+    )
+    message += ": the flow rate it reports is not what a turbulent flow would carry." if rate_reported else "."
+    return verdict(
+        WARNING, message, kind="turbulent", quantity="Reynolds number", peak=number, threshold=TURBULENT_REYNOLDS
+    )
+
+
+def flow_not_settled(settled, iterations=None, advice=None):
+    """A WARNING when a steady flow did not settle: its numbers are not a steady state. None when it did.
+
+    Whether it settled is the package's to decide, from what its solver says -
+    Elmer's log, OpenFOAM's "converged in" line, Code_Saturne's residuals - and
+    is handed in as True or False; anything else is an error of the caller's,
+    since a run that cannot say is not one that settled. 'iterations' and
+    'advice' make the longer sentence ("within 2000 iterations ... Raise
+    'iterations'.").
+    """
+    if not isinstance(settled, bool):
+        raise TypeError("'settled' is whether the flow settled, True or False: %r" % (settled,))
+    if settled:
+        return None
+    if iterations is None:
+        message = "The flow did not settle: these numbers are not a steady state."
+    else:
+        message = "The flow did not settle within %d iterations, so these numbers are not a steady state." % int(
+            iterations
+        )
+    if advice:
+        message += " " + advice
+    return verdict(WARNING, message, kind="flow_not_settled")
+
+
+def nothing_covered(record, advice, reached="covers no surface of the part"):
+    """A WARNING for a condition whose port reached nothing of the part: it did nothing.
+
+    'record' is the boundary record ('port', 'interface_label'); 'reached' what
+    the port did ("covers no surface of the part", CalculiX's "is not near any
+    material") and 'advice' what to do about it, each package's own.
+    """
+    return verdict(
+        WARNING,
+        "The port %s, so the condition on it did nothing. %s" % (reached, advice),
+        record.get("port") or record.get("interface_label") or "a port",
+        kind="nothing_covered",
+    )
+
+
+def unmatched_surfaces(count):
+    """An INFO when surfaces of the mesh match no face of the part, and are walls for it; None for none."""
+    if not count:
+        return None
+    return verdict(
+        INFO, "%d surface(s) of the mesh match no face of the part and are treated as walls" % count, kind="unmatched"
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -416,8 +894,9 @@ def prepare(request):
             if index in missed and covered:
                 warnings.append(
                     "The sketch of port '%s' lies on no surface of the part, so the condition on it is applied to "
-                    "the surface within %.3g mm of the port instead (%.3g mm^2): check that the port's frame puts "
-                    "the sketch on a face, Z out of it" % (name, radius, sum(areas[k] for k in covered))
+                    "the surface within %s mm of the port instead (%s mm^2): check that the port's frame puts "
+                    "the sketch on a face, Z out of it"
+                    % (name, figures(radius), figures(sum(areas[k] for k in covered)))
                 )
             elif not covered:
                 warnings.append(
@@ -985,7 +1464,9 @@ def split_at_levels(points, triangles, values, levels):
         return kept
 
     result = []
-    for triangle in triangles:
+    for counted, triangle in enumerate(triangles):
+        if draw_bound is not None and counted % 4096 == 0:
+            draw_bound.triangles(len(result))
         polygon = [int(k) for k in triangle]
         corner = [values[k] for k in polygon]
         spanned = [level for level in levels if min(corner) < level < max(corner)]
@@ -1002,7 +1483,229 @@ def split_at_levels(points, triangles, values, levels):
             distinct = [k for n, k in enumerate(piece) if k != piece[n - 1]]
             for n in range(1, len(distinct) - 1):
                 result.append((distinct[0], distinct[n], distinct[n + 1]))
+    if draw_bound is not None:
+        draw_bound.triangles(len(result))
     return points, result, values
+
+
+def _numpy():
+    """NumPy where this process has it, else None: the drawing process has it; a solver's sandbox may not."""
+    try:
+        import numpy
+    except ImportError:  # pragma: no cover - a sandbox without NumPy
+        return None
+    return numpy
+
+
+def _rows(np, items, dtype, width):
+    """'items' - an array, a list of rows or any iterable of them - as an (n, width) array of 'dtype'."""
+    if isinstance(items, np.ndarray):
+        return items.astype(dtype, copy=False).reshape(-1, width)
+    if not isinstance(items, (list, tuple, array)):
+        items = itertools.chain.from_iterable(items)
+        return np.fromiter(items, dtype=dtype).reshape(-1, width)
+    return np.asarray(items, dtype=dtype).reshape(-1, width)
+
+
+# How many of a surface's triangles 'split_arrays' cuts at a time: what it holds
+# besides the surface it makes is a few hundred bytes for each piece of these
+# ('SPLIT_PIECE'), asked of 'draw_bound' before each chunk is cut.
+SPLIT_CHUNK = 1 << 16
+SPLIT_PIECE = 400
+
+
+def split_arrays(np, points, triangles, values, levels, writing=None):
+    """'split_at_levels' over arrays: the same pieces, as '(points (n, 3), triangles (m, 3), values (n,))'.
+
+    Each piece of a triangle is the part of it between two of the 'levels' it
+    spans (or past the first or the last), walked round its edges in their own
+    order - so its winding is the triangle's - and fanned from its first
+    corner, the triangles of each in their turn, as 'split_at_levels' makes
+    them. A point on an edge is made once for that edge and that level, from the
+    edge's own two ends, so the two triangles sharing an edge share its points
+    and the surface stays closed; the points given are kept, in order, at the
+    front, and the new ones follow edge by edge. Cut a bounded number of
+    triangles at a time ('SPLIT_CHUNK'), and told to 'draw_bound' as it goes:
+    a field crafted to cross every stop on every edge cuts a triangle into
+    eighteen, and that is said before it is held.
+
+    What it makes at least - a piece of every triangle for each band of the
+    scale it spans - is held to what a drawing may make before anything is
+    cut (review N13), and, where what is made is to be written ('writing', the
+    file it is said as), what that file is at least: its points with their
+    colours and its triangles.
+    """
+    points = _rows(np, points, np.float64, 3)
+    values = np.asarray(values, dtype=np.float64).reshape(-1)
+    triangles = _rows(np, triangles, np.int64, 3)
+    levels = np.unique(np.asarray(levels, dtype=np.float64))
+    count, last = len(points), len(levels) - 1
+    if not len(triangles) or last < 0:
+        return points, triangles, values
+    if triangles.min() < 0 or triangles.max() >= count:
+        raise ToolFailed("A triangle of this result names a point it does not have")
+    if draw_bound is not None:
+        # Every edge's two ends as one number, sorted once: what finding the edges holds.
+        draw_bound.memory(len(triangles) * 120, "drawing this result")
+    # Every edge once, by its two ends, lowest first: where its points are cut.
+    ends = np.roll(triangles, -1, axis=1)
+    keys = np.minimum(triangles, ends) * count + np.maximum(triangles, ends)
+    del ends
+    keys, edge_of = np.unique(keys.reshape(-1), return_inverse=True)
+    edge_of = edge_of.reshape(-1, 3)
+    edges = np.stack([keys // count, keys % count], axis=1)
+    del keys
+    low_end, high_end = edges[:, 0], edges[:, 1]
+    first = np.searchsorted(levels, np.minimum(values[low_end], values[high_end]), side="right")
+    crossed = np.maximum(np.searchsorted(levels, np.maximum(values[low_end], values[high_end]), side="left") - first, 0)
+    start = np.cumsum(crossed) - crossed
+    made = int(crossed.sum())
+    # How many bands of the scale each triangle spans, from its corners' values.
+    corner_values = values[triangles]
+    spanned = np.maximum(
+        np.searchsorted(levels, corner_values.max(axis=1), side="left")
+        - np.searchsorted(levels, corner_values.min(axis=1), side="right"),
+        0,
+    )
+    del corner_values
+    if draw_bound is not None:
+        least = int(spanned.sum()) + len(triangles)
+        draw_bound.triangles(least)
+        if writing:
+            draw_bound.written((count + made) * 16 + least * 12, writing)
+        draw_bound.memory(made * 32, "drawing this result")
+    along = np.repeat(np.arange(len(edges)), crossed)
+    level = np.repeat(first, crossed) + (np.arange(made) - np.repeat(start, crossed))
+    a, b = low_end[along], high_end[along]
+    t = (levels[level] - values[a]) / (values[b] - values[a])
+    new_points = points[a] + (points[b] - points[a]) * t[:, None]
+    new_values = levels[level]
+    del along, level, a, b, t
+    pieces = []
+    total = 0
+    for at in range(0, len(triangles), SPLIT_CHUNK):
+        if draw_bound is not None:
+            these = spanned[at : at + SPLIT_CHUNK]
+            draw_bound.memory(int(these.sum() + len(these)) * SPLIT_PIECE, "drawing this result")
+        chunk = _split_chunk(
+            np,
+            triangles[at : at + SPLIT_CHUNK],
+            edge_of[at : at + SPLIT_CHUNK],
+            values,
+            levels,
+            count,
+            (first, crossed, start),
+        )
+        total += len(chunk)
+        if draw_bound is not None:
+            draw_bound.triangles(total)
+        pieces.append(chunk)
+    if draw_bound is not None:
+        # The pieces made one array, and the points with the new ones.
+        draw_bound.memory(total * 24 + (count + made) * 32, "drawing this result")
+    return (
+        np.concatenate([points, new_points]),
+        np.concatenate(pieces) if pieces else np.zeros((0, 3), dtype=np.int64),
+        np.concatenate([values, new_values]),
+    )
+
+
+def _split_chunk(np, triangles, edge_of, values, levels, count, made):
+    """The pieces of some triangles, fanned: 'split_arrays', for the triangles of one chunk, in their order.
+
+    'made' is, for every edge, the first level it crosses, how many it crosses
+    and where the points made on it start among the new ones. A triangle that
+    spans no level is its own one piece; the rest are cut, and each triangle's
+    pieces take its place among the others.
+    """
+    corner_values = values[triangles]
+    low = np.searchsorted(levels, corner_values.min(axis=1), side="right")
+    spanned = np.maximum(np.searchsorted(levels, corner_values.max(axis=1), side="left") - low, 0)
+    del corner_values
+    # A triangle naming a point twice is no piece at all, as it is drawn by its distinct corners.
+    whole = (triangles[:, 0] != triangles[:, 1]) & (triangles[:, 1] != triangles[:, 2])
+    whole &= triangles[:, 0] != triangles[:, 2]
+    cut = np.nonzero(spanned > 0)[0]
+    made_by = np.where(spanned > 0, 0, whole.astype(np.int64))
+    fans = np.zeros((0, 3), dtype=np.int64)
+    if len(cut):
+        fans, per_triangle = _cut_pieces(
+            np, (triangles[cut], edge_of[cut], spanned[cut], low[cut]), values, levels, count, made
+        )
+        made_by[cut] = per_triangle
+    offsets = np.cumsum(made_by) - made_by
+    out = np.empty((int(made_by.sum()), 3), dtype=np.int64)
+    kept = np.nonzero((spanned == 0) & whole)[0]
+    out[offsets[kept]] = triangles[kept]
+    if len(fans):
+        counts = made_by[cut]
+        within = np.arange(len(fans)) - np.repeat(np.cumsum(counts) - counts, counts)
+        out[np.repeat(offsets[cut], counts) + within] = fans
+    return out
+
+
+def _cut_pieces(np, cut, values, levels, count, made):
+    """The pieces of triangles that span a level, fanned, in order: '(triangles (k, 3), how many each triangle made)'.
+
+    Each piece is the part of its triangle between two levels (or past the
+    first or the last), walked round the triangle's edges: a corner inside it,
+    then where the edge from that corner crosses the piece's two levels, in the
+    order the edge meets them. A corner repeated (a triangle naming one point
+    twice) is taken once, and a piece is fanned from its first corner. 'cut'
+    is the triangles, their edges, how many levels each spans and the first.
+    """
+    triangles, edge_of, spanned, low = cut
+    first, crossed, start = made
+    last = len(levels) - 1
+    rows = spanned + 1
+    row_of = np.repeat(np.arange(len(triangles)), rows)
+    band = np.arange(int(rows.sum())) - np.repeat(np.cumsum(rows) - rows, rows)
+    below, above = band >= 1, band < spanned[row_of]
+    lower = low[row_of] + band - 1
+    upper = low[row_of] + band
+    floor = np.where(below, levels[np.clip(lower, 0, last)], -np.inf)
+    ceiling = np.where(above, levels[np.clip(upper, 0, last)], np.inf)
+    slots = np.full((len(row_of), 9), -1, dtype=np.int64)
+    for c in range(3):
+        here = triangles[row_of, c]
+        there = triangles[row_of, (c + 1) % 3]
+        edge = edge_of[row_of, c]
+        value_here, value_there = values[here], values[there]
+        slots[:, 3 * c] = np.where((floor <= value_here) & (value_here <= ceiling), here, -1)
+        made_from, made_on, made_at = first[edge], crossed[edge], start[edge]
+        # A point is made on the edge at a level its ends lie strictly either side of.
+        on_floor = below & (lower >= made_from) & (lower - made_from < made_on)
+        on_ceiling = above & (upper >= made_from) & (upper - made_from < made_on)
+        at_floor = np.where(on_floor, count + made_at + (lower - made_from), -1)
+        at_ceiling = np.where(on_ceiling, count + made_at + (upper - made_from), -1)
+        rising = value_here < value_there
+        slots[:, 3 * c + 1] = np.where(rising, at_floor, at_ceiling)
+        slots[:, 3 * c + 2] = np.where(rising, at_ceiling, at_floor)
+    del floor, ceiling, below, above, lower, upper, band
+    # Each piece's corners, in order, one after another; a corner the same as
+    # the one before it (round the piece) taken once.
+    valid = slots >= 0
+    corners = slots[valid]
+    sizes = valid.sum(axis=1)
+    del slots, valid
+    begins = np.cumsum(sizes) - sizes
+    previous = np.roll(corners, 1)
+    has = sizes > 0
+    previous[begins[has]] = corners[(begins + sizes - 1)[has]]
+    same = corners == previous
+    if same.any():
+        piece_of = np.repeat(np.arange(len(sizes)), sizes)
+        corners = corners[~same]
+        sizes = np.bincount(piece_of[~same], minlength=len(sizes))
+        begins = np.cumsum(sizes) - sizes
+    # Fanned from each piece's first corner: (first, n, n + 1) for n in 1 .. size - 2.
+    fanned = np.maximum(sizes - 2, 0)
+    piece = np.repeat(np.arange(len(sizes)), fanned)
+    n = 1 + np.arange(int(fanned.sum())) - np.repeat(np.cumsum(fanned) - fanned, fanned)
+    at = begins[piece]
+    fans = np.stack([corners[at], corners[at + n], corners[at + n + 1]], axis=1)
+    per_triangle = np.bincount(row_of, weights=fanned, minlength=len(triangles)).astype(np.int64)
+    return fans, per_triangle
 
 
 def write_glb(path, points, triangles, values, low=None, high=None, cells=None, corners=None):
@@ -1011,7 +1714,74 @@ def write_glb(path, points, triangles, values, low=None, high=None, cells=None, 
         f.write(glb_bytes(points, triangles, values, low=low, high=high, cells=cells, corners=corners))
 
 
-def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corners=None, section=None):
+def coloured_surface(points, triangles, values, low=None, high=None, writing=None):
+    """A surface coloured by a field: '(points, triangles, values, colours, low, high)', cut at the ramp's stops.
+
+    What 'glb_bytes' writes, and what a video of a result draws frame by frame
+    without writing it ('cae_result.coloured'): the triangles cut at each stop
+    of the ramp ('split_at_levels'), so that blending the colours of a
+    triangle's corners is the colour of the value there, and a colour per point
+    as (r, g, b, a) bytes. A value that is not finite is drawn as 'low'.
+
+    Over arrays where NumPy is ('split_arrays', '_colours_array'): what comes
+    back is then '(points (n, 3), triangles (m, 3), values (n,), colours (n, 4)
+    bytes)', the same surface and colours as the lists made without it, and a
+    few tens of bytes for each triangle rather than a few hundred. 'writing'
+    is the file what is made is written as, where it is ('split_arrays').
+    """
+    np = _numpy()
+    if np is None:
+        values = [float(value) for value in values]
+        low, high = _range(values, low, high)
+        # What 'colours_for' draws a value it cannot place in: the bottom colour.
+        values = [value if math.isfinite(value) else low for value in values]
+        if high > low:
+            levels = _levels(low, high)
+            points, triangles, values = split_at_levels(points, triangles, values, levels)
+        return points, triangles, values, colours_for(values, low, high), low, high
+    values = np.asarray(values, dtype=np.float64).reshape(-1)
+    finite = np.isfinite(values)
+    if low is None:
+        low = float(values[finite].min()) if finite.any() else 0.0
+    if high is None:
+        high = float(values[finite].max()) if finite.any() else 0.0
+    low, high = float(low), float(high)
+    values = np.where(finite, values, low)
+    points = _rows(np, points, np.float64, 3)
+    triangles = _rows(np, triangles, np.int64, 3)
+    if high > low:
+        points, triangles, values = split_arrays(np, points, triangles, values, _levels(low, high), writing)
+    return points, triangles, values, _colours_array(np, values, low, high), low, high
+
+
+def _levels(low, high):
+    """The ramp's stops between 'low' and 'high': where 'split_at_levels' cuts."""
+    stops = len(_RAMP) - 1
+    return [low + (high - low) * k / stops for k in range(stops + 1)]
+
+
+def _colours_array(np, values, low, high):
+    """'colours_for' over an array: (n, 4) bytes, the same colour for each value."""
+    ramp = np.asarray(_RAMP, dtype=np.float64)
+    stops = len(_RAMP) - 1
+    span = high - low
+    finite = np.isfinite(values)
+    if span > 0:
+        fraction = np.where(finite, np.clip((np.where(finite, values, low) - low) / span, 0.0, 1.0), 0.0)
+    else:
+        fraction = np.zeros(len(values))
+    position = fraction * stops
+    lower = np.floor(position).astype(np.int64)
+    upper = np.minimum(lower + 1, stops)
+    weight = (position - lower)[:, None]
+    rgb = ramp[lower] * (1 - weight) + ramp[upper] * weight
+    colours = np.empty((len(values), 4), dtype=np.uint8)
+    colours[:, :3] = np.rint(np.clip(rgb, 0.0, 1.0) * 255)
+    colours[:, 3] = 255
+    return colours
+
+
+def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corners=None, section=None, field=None):
     """A surface coloured by a field, as the bytes of a binary glTF.
 
     'points' are in metres and Z-up, as every solver here writes them; glTF is
@@ -1034,66 +1804,131 @@ def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corner
     With it the file also keeps the value at every point and those corners
     ('VOLUME_KEY'), which is what a section is cut from; without it the file is
     the surface alone, and cannot be cut. 'section' says what a cut was cut to,
-    for the file to say as well ('cae_section.py').
+    for the file to say as well ('cae_section.py'). 'field' is what else the
+    scale says - the quantity, its unit, the limit marked on it, the step and the
+    deformation ('cae_result.coloured') - kept with 'low' and 'high'.
     """
     if cells is None and isinstance(triangles, OuterSurface):
         cells, corners = triangles.cells, triangles.corners
     count = len(points)
-    values = [float(value) for value in values]
-    low, high = _range(values, low, high)
-    # What 'colours_for' draws a value it cannot place in: the bottom colour.
-    values = [value if math.isfinite(value) else low for value in values]
-    if high > low:
-        stops = len(_RAMP) - 1
-        levels = [low + (high - low) * k / stops for k in range(stops + 1)]
-        points, triangles, values = split_at_levels(points, triangles, values, levels)
-    positions = [(float(x), float(z), -float(y)) for x, y, z in points]
-    colours = colours_for(values, low, high)
-    indices = [int(k) for triangle in triangles for k in triangle]
+    points, triangles, values, colours, low, high = coloured_surface(
+        points, triangles, values, low, high, writing="the model of this result"
+    )
+    np = _numpy()
+    if np is not None:
+        return _glb_arrays(np, points, triangles, values, colours, (low, high), (cells, corners, count), section, field)
+    # Packed as arrays, not as a list of tuples and a list of packed bytes:
+    # what a large result costs to draw is the surface, not three copies of it.
+    positions = array("f")
+    # The bounds as the numbers were before they were packed, as glTF's 'min'
+    # and 'max' have always been written here.
+    lows, highs = [math.inf] * 3, [-math.inf] * 3
+    for x, y, z in points:
+        moved = (float(x), float(z), -float(y))
+        positions.extend(moved)
+        for c in range(3):
+            if moved[c] < lows[c]:
+                lows[c] = moved[c]
+            if moved[c] > highs[c]:
+                highs[c] = moved[c]
+    del points
+    indices = array("I" if array("I").itemsize == 4 else "L")
+    for triangle in triangles:
+        indices.extend(int(k) for k in triangle)
+    del triangles
     if not positions or not indices:
         raise ToolFailed("There is no surface to draw the result on")
+    if draw_bound is not None:
+        # What the file will be, asked before it is packed: its points, colours and indices.
+        draw_bound.written(len(positions) * 4 + len(colours) * 4 + len(indices) * 4, "the model of this result")
+    colour_bytes = bytes(component for colour in colours for component in colour)
+    count_colours = len(colours)
+    del colours
+    if sys.byteorder != "little":
+        positions.byteswap()
+        indices.byteswap()
+    blobs = [(positions.tobytes(), 34962), (colour_bytes, 34962), (indices.tobytes(), 34963)]
+    point_count, index_count = len(positions) // 3, len(indices)
+    del positions, indices
+    shape = (point_count, count_colours, index_count, lows, highs)
+    packed = (lambda: struct.pack("<%df" % len(values), *values), len(values))
+    return _glb_document(blobs, shape, packed, (low, high), (cells, corners, count), section, field)
 
-    position_bytes = b"".join(struct.pack("<3f", *p) for p in positions)
-    colour_bytes = b"".join(struct.pack("<4B", *c) for c in colours)
-    index_bytes = struct.pack("<%dI" % len(indices), *indices)
-    blobs = [(position_bytes, 34962), (colour_bytes, 34962), (index_bytes, 34963)]
-    lows = [min(p[c] for p in positions) for c in range(3)]
-    highs = [max(p[c] for p in positions) for c in range(3)]
+
+def _glb_arrays(np, points, triangles, values, colours, span, volume, section, field):
+    """'glb_bytes' of a surface 'coloured_surface' made over arrays: the same file, packed by NumPy."""
+    low, high = span
+    cells, corners, count = volume
+    # glTF is Y-up: (x, y, z) -> (x, z, -y).
+    moved = np.stack([points[:, 0], points[:, 2], -points[:, 1]], axis=1)
+    del points
+    if not len(moved) or not len(triangles):
+        raise ToolFailed("There is no surface to draw the result on")
+    if draw_bound is not None:
+        draw_bound.written(len(moved) * 12 + len(colours) * 4 + triangles.size * 4, "the model of this result")
+    lows = [float(c) for c in moved.min(axis=0)]
+    highs = [float(c) for c in moved.max(axis=0)]
+    blobs = [
+        (moved.astype("<f4").tobytes(), 34962),
+        (np.ascontiguousarray(colours, dtype=np.uint8).tobytes(), 34962),
+        (triangles.astype("<u4").tobytes(), 34963),
+    ]
+    shape = (len(moved), len(colours), triangles.size, lows, highs)
+    del moved, triangles
+    packed = (lambda: values.astype("<f4").tobytes(), len(values))
+    return _glb_document(blobs, shape, packed, span, volume, section, field)
+
+
+def _glb_document(blobs, shape, values, span, volume, section, field):
+    """The '.glb' of a coloured surface: its packed arrays 'blobs', what they hold ('shape'), and the volume where kept.
+
+    'values' is '(pack, count)': every point's value, packed as 32-bit floats
+    when 'pack()' is called - kept, with the corners of every cell, where the
+    result keeps its volume ('VOLUME_KEY').
+    """
+    point_count, colour_count, index_count, lows, highs = shape
+    low, high = span
+    cells, corners, count = volume
+    pack, value_count = values
     accessors = [
         {
             "bufferView": 0,
             "componentType": 5126,
-            "count": len(positions),
+            "count": point_count,
             "type": "VEC3",
             "min": lows,
             "max": highs,
         },
-        {"bufferView": 1, "componentType": 5121, "normalized": True, "count": len(colours), "type": "VEC4"},
-        {"bufferView": 2, "componentType": 5125, "count": len(indices), "type": "SCALAR"},
+        {"bufferView": 1, "componentType": 5121, "normalized": True, "count": colour_count, "type": "VEC4"},
+        {"bufferView": 2, "componentType": 5125, "count": index_count, "type": "SCALAR"},
     ]
-    extras = {FIELD_KEY: {"low": low, "high": high}}
+    extras = {FIELD_KEY: dict(field or {}, low=low, high=high)}
     if section is not None:
         extras[SECTION_KEY] = section
     volume = _volume_corners(cells, corners, count)
     if volume is not None:
         # Last, so that 'cae_section.strip()' can take them off the end.
-        blobs.append((struct.pack("<%df" % len(values), *values), None))
-        blobs.append((struct.pack("<%dI" % len(volume), *volume), None))
-        accessors.append({"bufferView": 3, "componentType": 5126, "count": len(values), "type": "SCALAR"})
+        if sys.byteorder != "little":
+            volume.byteswap()
+        blobs.append((pack(), None))
+        blobs.append((volume.tobytes(), None))
+        accessors.append({"bufferView": 3, "componentType": 5126, "count": value_count, "type": "SCALAR"})
         accessors.append({"bufferView": 4, "componentType": 5125, "count": len(volume), "type": "SCALAR"})
         extras[VOLUME_KEY] = {"values": 3, "cells": 4, "corners": int(corners), "points": count}
-
-    def padded(blob):
-        return blob + b"\0" * (-len(blob) % 4)
-
-    binary = b""
+    pieces = []
     views = []
+    offset = 0
     for blob, target in blobs:
-        view = {"buffer": 0, "byteOffset": len(binary), "byteLength": len(blob)}
+        view = {"buffer": 0, "byteOffset": offset, "byteLength": len(blob)}
         if target is not None:
             view["target"] = target
         views.append(view)
-        binary += padded(blob)
+        pieces.append(blob)
+        pieces.append(b"\0" * (-len(blob) % 4))
+        offset += len(blob) + (-len(blob) % 4)
+    del blobs
+    binary = b"".join(pieces)
+    del pieces
     document = {
         "asset": {"version": "2.0", "generator": "PartCAD"},
         "scene": 0,
@@ -1120,7 +1955,15 @@ def glb_bytes(points, triangles, values, low=None, high=None, cells=None, corner
 
 def pack_glb(document, binary):
     """A glTF document and its binary chunk, as the bytes of a '.glb'."""
-    header = json.dumps(document, separators=(",", ":")).encode()
+    # glTF's JSON has no spelling for a number that is no number (review V5 of stage 9:
+    # a time past what a float holds was written as 'Infinity', a file no reader takes):
+    # refused where the JSON is written, never written.
+    try:
+        header = json.dumps(document, separators=(",", ":"), allow_nan=False).encode()
+    except ValueError:
+        raise ValueError(
+            "the glTF would hold a number that is no number (NaN or infinity), which glTF cannot say"
+        ) from None
     header += b" " * (-len(header) % 4)
     binary = binary + b"\0" * (-len(binary) % 4)
     total = 12 + 8 + len(header) + 8 + len(binary)
@@ -1147,7 +1990,7 @@ def _volume_corners(cells, corners, count):
         return None
     if not isinstance(cells, array):
         cells = list(cells)
-    if isinstance(cells, array) or (cells and isinstance(cells[0], numbers.Integral)):
+    if isinstance(cells, array) or (cells and isinstance(cells[0], number_kinds.Integral)):
         flat = array("I", (int(k) for k in cells))
     else:
         flat = array("I")

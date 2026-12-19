@@ -1,5 +1,5 @@
 # The render implementations PartCAD ships with: the 2D projections that
-# `pc render` writes, and the videos of an object turning (see the video file
+# `pc design render` writes, and the videos of an object turning (see the video file
 # types at the end).
 #
 # The structure is identical to `//builtin/export` -- see that package for what
@@ -13,11 +13,16 @@
 # `reproducible` is the one field here that is worth reading twice. Unlike the
 # exporters, where it is so far only declared, every projection below acts on
 # it: it picks the hidden-line algorithm the projection goes through, and for
-# DXF the metadata that goes in the header. It is `false` on all four, which is
-# the default everywhere -- a picture produced to be looked at should be the
-# fastest correct one. A package that *keeps* its drawings, so that a diff
-# answers whether they changed, sets it to `true` on the file type; every example
-# in this repository does.
+# DXF the metadata that goes in the header. It is `false` on every file type
+# here, which is the default everywhere -- a picture produced to be looked at
+# should be the fastest correct one. A package that *keeps* its drawings, so
+# that a diff answers whether they changed, sets it to `true` on the file type;
+# every example in this repository does. The two exports under `export:` leave
+# it `false` too, and are drawn the exact way all the same: an export is the
+# object's data, read back as geometry, and the fast projection draws a circle
+# as straight lines -- so its projection is implied, as the DXF's is
+# (`output.implied_projection`), and `reproducible` keeps its one meaning there:
+# the same bytes every time, the numbers rounded and the DXF's clock fixed.
 #
 # `visuals` is said by every file type here that draws a *picture* - the SVG,
 # PNG and JPEG the IDE's 2D tab shows, and the videos - and by none other: each
@@ -28,6 +33,13 @@
 # that only tunes one of these file types keeps it, and one that names a `path`
 # of its own says for itself.
 #
+# `credit` is declared `true` by every file type here: each writes "Rendered by
+# PartCAD", small - an SVG or a DXF in a strip added under the drawing, which the
+# canvas grows downward by, a raster and each frame of a video in its bottom left
+# corner, smaller in a small picture and left out of one too small for it - and
+# nothing in the drawing moves for it (see `output.CREDIT_KEY`). `credit: false`
+# on a package's file type, or `pc design render --no-credit`, leaves it off.
+#
 # `turn` is the other field every file type here takes, and none declares:
 # `[x, y, z]` degrees -- or one number, about Z -- that the object is turned by
 # in front of the camera `viewport_origin` and `viewport_up` place, about its own
@@ -37,7 +49,7 @@
 name: //builtin/render
 desc: |
   The render implementations PartCAD ships with: the 2D projections that
-  `pc render` writes, and videos of an object turning as it turns in the
+  `pc design render` writes, and videos of an object turning as it turns in the
   Digital Thread's 3D view. A package replaces any of them, or adds one of its
   own, by declaring that file type in its own `render:` section.
 
@@ -73,9 +85,14 @@ pythonRequirements:
 render:
   svg:
     desc: A 2D projection of the shape, as SVG.
+    nickname: SVG
+    reads: [camera, visuals, reproducible, credit, overlays]
     path: render_svg.py
     extension: svg
     visuals: true
+    # A picture: one layer of what is seen, no metadata (see 'export:' below
+    # for the drawing as data).
+    flatten: true
     line_weight: 1.0
     # 'viewport_origin' and 'viewport_up' have no defaults here: the wrapper
     # picks them from the kind of shape it was handed (a sketch is looked at
@@ -87,7 +104,7 @@ render:
     # instead; 1 is what a sketch converted into SVG is drawn at, so that it
     # reads back as large as it was ('partcad.actions.sketch.convert').
     #
-    # How big the overlays `pc render --with-ports`/`--with-interfaces` draw
+    # How big the overlays `pc design render --with-ports`/`--with-interfaces` draw
     # are, as a fraction of the projection's largest dimension: the length of a
     # port's +Z arrow, and the cap height of the names written beside it. A
     # package whose port names are long, or whose ports are crowded, tunes them
@@ -109,9 +126,12 @@ render:
     # in a repository needs, and what every image under 'examples/' asks for.
     # See 'render_svg.project()' for the whole trade.
     reproducible: false
+    credit: true
 
   png:
     desc: A picture of the object - the SVG projection rasterized, or shaded as the 3D view draws it.
+    nickname: PNG
+    reads: [camera, look, size, reproducible, credit, overlays]
     path: render_png.py
     extension: png
     visuals: true
@@ -126,7 +146,7 @@ render:
     # How the picture is drawn: 'lines' - the SVG projection's visible edges,
     # rasterized - or 'shaded': the object lit and in perspective, the way the
     # Digital Thread's 3D view draws it, which is also what every frame of a
-    # video is (see 'render_raster.py'). 'pc render --style' picks one for a run.
+    # video is (see 'render_raster.py'). 'pc design render --style' picks one for a run.
     style: lines
     line_weight: 1.0
     # The size of the picture: '<width>x<height>', or a name a video takes too
@@ -173,10 +193,13 @@ render:
     # Pillow, and a new release of any of the three moves the encoded bytes
     # without moving the picture.
     reproducible: false
+    credit: true
 
   jpeg:
     # The format is named 'jpeg' but the file it writes is a '.jpg'.
     desc: A picture of the object, as 'png' draws it, JPEG-compressed.
+    nickname: JPEG
+    reads: [camera, look, canvas, overlays]
     path: render_jpeg.py
     extension: jpg
     visuals: true
@@ -205,13 +228,18 @@ render:
     subsampling: "4:4:4"
     # See 'png' above.
     reproducible: false
+    credit: true
 
   dxf:
     desc: A 2D projection of the shape, as DXF - the SVG's drawing, with its curves written as curves.
+    nickname: DXF
+    reads: [camera, reproducible, credit, overlays]
     path: render_dxf.py
     extension: dxf
     pythonRequirements:
       - ezdxf==1.4.4
+    # A picture: one layer of what is seen, no metadata (see 'export:' below).
+    flatten: true
     line_weight: 1.0
     viewport_origin: [0, 0, 100]
     viewport_up: [0, 1, 0]
@@ -247,6 +275,7 @@ render:
     # old behaviour says so - 'examples/feature_render' does, and so does every
     # example that keeps its drawing in the repository.
     reproducible: false
+    credit: true
 
   # ---------------------------------------------------------------------------
   # Videos
@@ -258,8 +287,8 @@ render:
   # 'turn' plus 'speed' times the time - encoded by GStreamer into the container
   # each file type names as its 'container_format' (not 'container', which is
   # the protocol's: an implementation declaring one is run in that image). None
-  # of them is written by a bare 'pc render': a package asks for one by declaring
-  # it, or a command by naming it ('pc render -t mp4').
+  # of them is written by a bare 'pc design render': a package asks for one by declaring
+  # it, or a command by naming it ('pc design render -t mp4').
   #
   # GStreamer is not something pip can install, so each of these names the
   # image PartCAD publishes with it in ('dockerImage'), and a machine rendering
@@ -293,7 +322,7 @@ render:
   #                 The default is Animate's thirty about the vertical.
   #   turn          where the turn starts: the first frame is the picture of
   #                 the object turned by this, about X, Y and Z, as every
-  #                 render takes it ('pc render --turn').
+  #                 render takes it ('pc design render --turn').
   #   append        add to the video already at the output path rather than
   #                 writing it again. The video keeps where its turn stopped in
   #                 one of its container's tags - in an Ogg file, as Vorbis
@@ -350,12 +379,17 @@ render:
   # on several threads is not held to the same bytes twice.
   mp4:
     desc: A video of the object turning, as H.264 in MP4 - what every social network takes.
+    nickname: MP4 video
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: mp4
     container_format: mp4
     style: shaded
@@ -368,15 +402,21 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   m4v:
     desc: The MP4 video under the extension Apple's players file it under.
+    nickname: M4V video
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: m4v
     container_format: mp4
     style: shaded
@@ -389,15 +429,21 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   mov:
     desc: A video of the object turning, as H.264 in QuickTime.
+    nickname: QuickTime video
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: mov
     container_format: mov
     style: shaded
@@ -410,15 +456,21 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   qt:
     desc: The QuickTime video under its older extension.
+    nickname: QuickTime video, .qt
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: qt
     container_format: mov
     style: shaded
@@ -431,15 +483,21 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   mkv:
     desc: A video of the object turning, as H.264 in Matroska.
+    nickname: Matroska video
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: mkv
     container_format: mkv
     style: shaded
@@ -452,15 +510,21 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   webm:
     desc: A video of the object turning, as VP9 in WebM - what a web page plays without a plugin.
+    nickname: WebM video
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: webm
     container_format: webm
     style: shaded
@@ -473,15 +537,21 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   avi:
     desc: A video of the object turning, as H.264 in AVI.
+    nickname: AVI video
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: avi
     container_format: avi
     style: shaded
@@ -494,16 +564,22 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   wmv:
     # Without a soundtrack: see 'CONTAINERS' in 'video_encode.py' for why.
     desc: A video of the object turning, as Windows Media Video in ASF.
+    nickname: Windows Media video
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: wmv
     container_format: asf
     style: shaded
@@ -516,15 +592,21 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   asf:
     desc: The Windows Media video under the container's own extension.
+    nickname: ASF video
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: asf
     container_format: asf
     style: shaded
@@ -537,6 +619,7 @@ render:
     preset: medium
     quality: 65
     reproducible: false
+    credit: true
 
   ogv:
     # Ogg keeps none of GStreamer's tags for a Theora stream, so where its turn
@@ -544,12 +627,17 @@ render:
     # once the file is: PARTCAD_VIDEO, PARTCAD_ANGLES, PARTCAD_FRAMES,
     # PARTCAD_FPS and TITLE (see 'video_encode.write_comments').
     desc: A video of the object turning, as Theora in Ogg - free of patents throughout.
+    nickname: Ogg video
+    reads: [camera, look, size, quality, credit, video]
     path: render_video.py
     visuals: true
     look: true
-    # What decodes the image a colour is drawn with (see 'raster_scene.py').
+    # What decodes the image a colour is drawn with (see 'raster_scene.py'),
+    # and the FFmpeg a video is encoded with where GStreamer is missing
+    # ('video_encode.backend'), as every video type's.
     pythonRequirements:
       - pillow==12.2.0
+      - imageio-ffmpeg==0.6.0
     extension: ogv
     container_format: ogg
     style: shaded
@@ -561,4 +649,553 @@ render:
     speed: [0, 0, 30]
     preset: medium
     quality: 65
+    reproducible: false
+    credit: true
+
+# The same two drawings as data rather than as pictures: what 'pc design export
+# -t svg' and 'pc design export -t dxf' write ('output.BOTH'). Declared here,
+# beside the renders, because the scripts are these and this package's
+# declaration is what says what they need; '//builtin/export' is the 3D and CAD
+# formats' alone. Neither falls back to the render of the same name, nor the
+# render to it.
+#
+# 'flatten: false' is the difference: every layer the projection has - each
+# colour, the annotations, the overlays - the edges a picture hides on a layer
+# of their own ('Hidden'), a sketch's own layers as it was read (its DXF's,
+# see 'edge_layers'), and what the object is: in an SVG's '<metadata>', in a
+# DXF's header (PARTCAD_* custom properties, and millimetres as its units).
+# No credit line: an export carries none. And no 'reads': an export is written
+# from the object, not from where somebody stood to look at it - the viewpoint
+# is the type's own, or the one the kind of object has.
+# The file types of what a run leaves (docs/design/export-and-render.md, 8):
+# nested under the domain's own section, and layered as a design's are - this
+# package, the package whose solver or plugin ran (its 'cae: render:', then its
+# implementation's own 'render:'), a '<package>:<type>', the options package,
+# the object's package and the object (each lending the view its own 'render:'
+# entry of the type says, then its 'cae: render:'), the scenario's or the
+# simulation's 'render:', and the command line (see 'partcad.record_render').
+# Drawn from the record, never by running the solver or the simulator again.
+cae:
+  render:
+    # A picture of the result, its colours the solver's and unlit - a pixel
+    # inside a face is the colour of the value there, whatever the viewpoint -
+    # with the legend beside it: what it is of, whether the test failed and
+    # whether the material did, and the scale ('render_result.py').
+    png:
+      desc: A picture of an analysis's result, coloured by one of its fields, with its legend.
+      nickname: PNG
+      reads: [camera, size, background, credit, legend, field, range, deformation, step]
+      path: render_result.py
+      extension: png
+      pythonRequirements:
+        - pillow==12.2.0
+      output_format: png
+      size: 1280x960
+      background: "#FFFFFF"
+      antialias: 2
+      legend: true
+      credit: true
+    jpeg:
+      desc: A picture of an analysis's result, as 'png' draws it, JPEG-compressed.
+      nickname: JPEG
+      reads: [camera, size, background, quality, credit, legend, field, range, deformation, step]
+      path: render_result.py
+      extension: jpg
+      pythonRequirements:
+        - pillow==12.2.0
+      output_format: jpeg
+      size: 1280x960
+      background: "#FFFFFF"
+      antialias: 2
+      quality: 90
+      legend: true
+      credit: true
+    # The coloured geometry itself: a 3D file, which carries neither a legend
+    # nor the credit line. Of a result that holds its fields, coloured by
+    # PartCAD for the field and the range asked; of one that holds a coloured
+    # model only, that model as the solver wrote it.
+    glb:
+      desc: The coloured model of an analysis's result - the field and range asked, or as the solver wrote it.
+      nickname: glTF (binary)
+      reads: [field, range, deformation, step]
+      path: render_result.py
+      extension: glb
+      output_format: glb
+      credit: false
+    # A result that moves (4.1): a mode oscillating ('--step' names which), the
+    # steps of a transient result one after another, or a static one turned
+    # about - coloured by PartCAD frame by frame from the result's fields, with
+    # its legend. Of a result that holds a coloured model only, refused.
+    mp4:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a MP4 video.
+      nickname: MP4 video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: mp4
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mp4
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    m4v:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a M4V video.
+      nickname: M4V video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: m4v
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mp4
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    mov:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a QuickTime video.
+      nickname: QuickTime video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: mov
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mov
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    qt:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a QuickTime video, .qt.
+      nickname: QuickTime video, .qt
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: qt
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mov
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    mkv:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a Matroska video.
+      nickname: Matroska video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: mkv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mkv
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    webm:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a WebM video.
+      nickname: WebM video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: webm
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: webm
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    avi:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as an AVI video.
+      nickname: AVI video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: avi
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: avi
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    wmv:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as a Windows Media video.
+      nickname: Windows Media video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: wmv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: asf
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    asf:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as an ASF video.
+      nickname: ASF video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: asf
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: asf
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+    ogv:
+      desc: An analysis's result moving - a mode oscillating, the steps played, or turned about - as an Ogg video.
+      nickname: Ogg video
+      reads: [camera, size, background, quality, preset, credit, legend, field, range, deformation, step, fps, duration, codec]
+      path: render_result.py
+      extension: ogv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: ogg
+      size: 1280x720
+      background: "#FFFFFF"
+      antialias: 1
+      fps: 25
+      duration: 4
+      preset: medium
+      quality: 65
+      legend: true
+      credit: true
+
+simulation:
+  render:
+    # The run on one sheet (5.2), or with '--at' one frame of it: the plugin's
+    # picture before or after, or the frame of its recording at a time
+    # ('render_run.py'). A frame of a recording is picked, not drawn: it is from
+    # one viewpoint at one size, and the camera is refused for it. A run whose
+    # plugin writes its poses ('feed: poses') is drawn by PartCAD instead, from
+    # wherever the camera says and in the background asked for (4.2). One
+    # whose plugin writes a mesh with a value per point ('feed: mesh') is
+    # drawn as an analysis's result is, on white with its legend, coloured on
+    # the values of what is drawn - a frame's own at '--at', the stretch's in a
+    # video or a glTF - or on the 'range' asked; a run that hands over no
+    # values refuses a 'range' (review V8 of stage 9).
+    png:
+      desc: The run on one sheet - its description, before and after, and whether its validation held - or one frame of it.
+      nickname: PNG
+      reads: [camera, background, size, credit, legend, at, range]
+      path: render_run.py
+      extension: png
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      output_format: png
+      legend: true
+      credit: true
+    jpeg:
+      desc: The run's sheet or one frame of it, as 'png' draws it, JPEG-compressed.
+      nickname: JPEG
+      reads: [camera, background, size, quality, credit, legend, at, range]
+      path: render_run.py
+      extension: jpg
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      output_format: jpeg
+      quality: 90
+      legend: true
+      credit: true
+    # The run as an animated glTF (4.5): each body a node, its geometry once,
+    # its poses an animation - what the 3D view plays. Of a run whose plugin
+    # writes its poses; or of one that writes a mesh, the mesh once and a morph
+    # target a frame (4.4, stage 9); a recording is no 3D video, and is refused.
+    glb:
+      desc: The run as an animated glTF - each body a node and its poses an animation, or a mesh and a morph target a frame - which the 3D view plays.
+      nickname: glTF (animated)
+      reads: [from, to, range]
+      path: render_run.py
+      extension: glb
+      pythonRequirements:
+        - pillow==12.2.0
+      output_format: glb
+      credit: false
+    # The recording the plugin made, trimmed to '--from' and '--to' and encoded
+    # again: by GStreamer where there is one, and by the FFmpeg of the
+    # 'imageio-ffmpeg' wheel where there is not ('video_encode.backend'). A run
+    # whose plugin writes its poses is drawn instead (4.2). Either is at the
+    # run's own rate, or at fewer frames a second where '--fps' asks fewer -
+    # the frame of the run nearest each, so that it lasts as long as the run:
+    # what the Simulation tab asks a watch at, no faster than it is drawn
+    # (review H5 of the G re-check).
+    mp4:
+      desc: The run's recording, trimmed and encoded again, as a MP4 video.
+      nickname: MP4 video
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: mp4
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mp4
+      preset: medium
+      quality: 65
+      credit: true
+    m4v:
+      desc: The run's recording, trimmed and encoded again, as a M4V video.
+      nickname: M4V video
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: m4v
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mp4
+      preset: medium
+      quality: 65
+      credit: true
+    mov:
+      desc: The run's recording, trimmed and encoded again, as a QuickTime video.
+      nickname: QuickTime video
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: mov
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mov
+      preset: medium
+      quality: 65
+      credit: true
+    qt:
+      desc: The run's recording, trimmed and encoded again, as a QuickTime video, .qt.
+      nickname: QuickTime video, .qt
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: qt
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mov
+      preset: medium
+      quality: 65
+      credit: true
+    mkv:
+      desc: The run's recording, trimmed and encoded again, as a Matroska video.
+      nickname: Matroska video
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: mkv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: mkv
+      preset: medium
+      quality: 65
+      credit: true
+    webm:
+      desc: The run's recording, trimmed and encoded again, as a WebM video.
+      nickname: WebM video
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: webm
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: webm
+      preset: medium
+      quality: 65
+      credit: true
+    avi:
+      desc: The run's recording, trimmed and encoded again, as a AVI video.
+      nickname: AVI video
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: avi
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: avi
+      preset: medium
+      quality: 65
+      credit: true
+    wmv:
+      desc: The run's recording, trimmed and encoded again, as a Windows Media video.
+      nickname: Windows Media video
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: wmv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: asf
+      preset: medium
+      quality: 65
+      credit: true
+    asf:
+      desc: The run's recording, trimmed and encoded again, as a ASF video.
+      nickname: ASF video
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: asf
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: asf
+      preset: medium
+      quality: 65
+      credit: true
+    ogv:
+      desc: The run's recording, trimmed and encoded again, as a Ogg video.
+      nickname: Ogg video
+      reads: [camera, background, size, quality, preset, credit, from, to, fps, codec, range]
+      path: render_run.py
+      extension: ogv
+      pythonRequirements:
+        - pillow==12.2.0
+        - imageio-ffmpeg==0.6.0
+      dockerImage: "ghcr.io/partcad/partcad-container-python:{version}-py{python}-gstreamer"
+      output_format: video
+      container_format: ogg
+      preset: medium
+      quality: 65
+      credit: true
+  export:
+    # What PartCAD writes of a run from the poses its plugin handed over
+    # ('feed: poses'): the run is made, or read back from the cache with its
+    # frames, and written out - never by the plugin ('trajectory.py').
+    csv:
+      desc: The trajectory of the run - where each body is at each frame, in millimetres, and how it is turned - one row per body per frame.
+      nickname: Trajectory (CSV)
+      reads: []
+      path: trajectory.py
+      extension: csv
+      output_format: trajectory
+
+export:
+  svg:
+    desc: The 2D projection of the shape as SVG data, at its size - every layer, the hidden edges, and what the object is.
+    nickname: SVG drawing
+    reads: []
+    path: render_svg.py
+    extension: svg
+    flatten: false
+    # Millimetre for millimetre: an export is the object, and whoever reads the
+    # file back - PartCAD's SVG sketch included - takes its width in millimetres
+    # to be what it measures. The render is fitted to a size to be looked at.
+    scale: 1.0
+    line_weight: 1.0
+    port_marker_size: 0.1
+    port_label_size: 0.035
+    precision: 10
+    # 'projection' is implied here as on the 'dxf' render, and for the same
+    # reason: data is read back as geometry, so the export is drawn the exact
+    # way whatever 'reproducible' says ('output.implied_projection'), and
+    # 'reproducible' is its own question - the same bytes every time - with
+    # the default it has everywhere.
+    reproducible: false
+
+  dxf:
+    desc: The 2D projection of the shape as DXF data - every layer, a sketch's own included, the hidden edges, and what the object is.
+    nickname: DXF drawing
+    reads: []
+    path: render_dxf.py
+    extension: dxf
+    pythonRequirements:
+      - ezdxf==1.4.4
+    flatten: false
+    line_weight: 1.0
+    viewport_origin: [0, 0, 100]
+    viewport_up: [0, 1, 0]
+    port_marker_size: 0.1
+    port_label_size: 0.035
+    # Exact by implication, as 'svg' above; and the DXF's real header - when it
+    # was made, its GUIDs - unless a package asks for 'reproducible: true'.
     reproducible: false

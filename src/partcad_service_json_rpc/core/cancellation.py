@@ -20,9 +20,10 @@ What a cancellation does depends on where the request is:
   that looks at it -- :func:`check` -- by raising :class:`RequestCancelled`,
   which is answered with :data:`REQUEST_CANCELLED`. And what of it can be
   stopped where it is, is: work registered with the request's
-  ``partcad_utils.interruption.Scope`` -- a sandbox cutting a section, which is
-  killed (``partcad.section_cuts``) -- raises ``Interrupted``, answered the
-  same way. A request that reaches neither after being cancelled finishes and
+  ``partcad_utils.interruption.Scope`` -- a sandbox cutting a section, or
+  writing a file, which is killed (``partcad.section_cuts``,
+  ``partcad_utils.interruption.interruptible``) -- raises ``Interrupted``,
+  answered the same way. ``pc`` sends ``$/cancelRequest`` on Ctrl-C. A request that reaches neither after being cancelled finishes and
   is answered as usual, which the protocol allows: a cancellation is a hint.
 
 A request is cancelled by its client, and also by a newer request of the same
@@ -89,12 +90,14 @@ class CancelToken:
         # What of the request can be stopped where it is (see the module).
         self.scope = interruption.Scope()
 
-    def cancel(self, why: Optional[str] = None) -> bool:
+    def cancel(self, why: Optional[str] = None, now: bool = False) -> bool:
         """Cancel the request; True if it had not started, and now never will.
 
         A True answer makes the caller the one who answers the request. A
         request already running is flagged, and its interruptible work stopped,
-        with 'why' as what it is answered with.
+        with 'why' as what it is answered with - and, 'now', what is closing
+        what it made is stopped too (``interruption.Scope.abandon``): a second
+        Ctrl-C, or a client that has gone.
         """
         with self._lock:
             if self._state == self._QUEUED:
@@ -105,7 +108,10 @@ class CancelToken:
         # stops it in between is answered with the reason the scope keeps (a
         # superseded request is answered as one), and the scope's callbacks run
         # outside this lock.
-        self.scope.interrupt(why)
+        if now:
+            self.scope.abandon(why)
+        else:
+            self.scope.interrupt(why)
         with self._lock:
             self._cancelled = True
         return False

@@ -7,7 +7,7 @@
 
 File in, file out: the input is wrapped in a throwaway package (see `adhoc.py`)
 and written back out as another format. Nothing is added to any package - that
-is `pc convert`, which also rewrites the object's definition, and `pc export`,
+is `pc convert`, which also rewrites the object's definition, and `pc design export`,
 which writes a file for an object a package already declares.
 
 The 2D projections are the sibling module, `render.py`: a picture of a shape is
@@ -15,6 +15,7 @@ not another way of storing it, and `pc adhoc convert` deliberately does not
 write one.
 """
 
+from .. import output
 from .adhoc import (  # noqa: F401  (re-exported: the historical import path)
     PACKAGE_ONLY_TYPES,
     generate_partcad_config,
@@ -57,19 +58,35 @@ def convert_cad_file(
         reject_package_only(
             None if (input_type or "").lower() in COMPOUND_INPUT_TYPES else input_type,
             output_type,
-            advice="Use 'pc export --compound' on the assembly in its package instead.",
+            advice="Use 'pc design export --compound' on the assembly in its package instead.",
         )
         write_output_file(
-            input_filename, input_type, output_filename, output_type, kind="assembly", verb="Convert", compound=True
+            input_filename,
+            input_type,
+            output_filename,
+            output_type,
+            kind="assembly",
+            verb="Convert",
+            compound=True,
+            written_as=output.EXPORT,
         )
         return
     reject_package_only(input_type, output_type)
     write_output_file(
-        input_filename, input_type, output_filename, output_type, kind="part", verb="Convert", parameters=parameters
+        input_filename,
+        input_type,
+        output_filename,
+        output_type,
+        kind="part",
+        verb="Convert",
+        parameters=parameters,
+        written_as=output.EXPORT,
     )
 
 
-def convert_sketch_file(input_filename: str, input_type: str, output_filename: str, output_type: str) -> None:
+def convert_sketch_file(
+    input_filename: str, input_type: str, output_filename: str, output_type: str, origin: str = None
+) -> None:
     """
     Convert a sketch file from one format to another using an adhoc PartCAD context.
 
@@ -78,8 +95,27 @@ def convert_sketch_file(input_filename: str, input_type: str, output_filename: s
         input_type (str): Format of the input file (e.g., svg, dxf).
         output_filename (str): Path to save the output file.
         output_type (str): Format of the output file (e.g., svg, dxf).
+        origin (str): Where an SVG input's (0, 0) is, as the sketch it holds
+            declares it ('page' or 'drawing', see 'sketch_factory_svg.ORIGINS'),
+            so that it is converted at the coordinates the sketch has: what
+            'pc ide open' hands an application, and converts back over the
+            source. None: as the file says, and from its page where it says
+            nothing.
+
+    Always the export, whatever the formats: the sketch's data - its layers, at
+    its size, saying where its (0, 0) is, and no credit line, which read back
+    would be geometry (see 'output.BOTH').
     """
-    write_output_file(input_filename, input_type, output_filename, output_type, kind="sketch", verb="Convert")
+    write_output_file(
+        input_filename,
+        input_type,
+        output_filename,
+        output_type,
+        kind="sketch",
+        verb="Convert",
+        written_as=output.EXPORT,
+        declared={"origin": origin} if origin else None,
+    )
 
 
 def convert_scene_file(input_filename: str, input_type: str, output_filename: str, output_type: str) -> None:
@@ -105,6 +141,8 @@ def convert_scene_file(input_filename: str, input_type: str, output_filename: st
     reject_package_only(
         input_type,
         output_type,
-        advice="Use 'pc export' on the scene in its package instead.",
+        advice="Use 'pc design export' on the scene in its package instead.",
     )
-    write_output_file(input_filename, input_type, output_filename, output_type, kind="scene", verb="Convert")
+    write_output_file(
+        input_filename, input_type, output_filename, output_type, kind="scene", verb="Convert", written_as=output.EXPORT
+    )

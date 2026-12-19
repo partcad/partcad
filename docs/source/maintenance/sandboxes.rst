@@ -192,7 +192,16 @@ as short as it can be -- on an ordinary machine, two directories:
 * **the internal state directory** (``~/.partcad`` by default), which is where
   the sandbox environments, the caches and the fetched dependencies live;
 * **PartCAD's own installation**, because the interpreter over there is handed
-  PartCAD's scripts by path and has to be able to open them.
+  PartCAD's scripts by path and has to be able to open them;
+* **every package loaded from this machine's files** -- a ``type: local``
+  dependency is wherever its ``path:`` says, and a package's files are handed
+  over by path like PartCAD's own. Read again before every command, since
+  packages are loaded as they are asked for: one outside everything above is one
+  more mount, and so a container of its own, which replaces none that another
+  ``pc`` is using. A package reached through a link is mounted both where the
+  link is and where it points, since inside the container the link has to lead
+  somewhere; and one inside a directory already mounted changes nothing - the
+  container is the same, and is not asked for again.
 
 Nested directories are mounted once, by the outermost of them, since two views
 of one directory leave it undecided which a write lands in. So when the package,
@@ -201,8 +210,8 @@ is the usual arrangement -- those three collapse into it, leaving the home
 directory and the temporary one. On Windows even that is a single mount, since
 the temporary directory lives inside the user profile; on Linux and macOS it
 does not, so there are two. The rest are still named because they are not
-always under either: a package on another volume, a system-wide installation, a
-file an ad-hoc command was pointed at somewhere else.
+always under either: a package on another volume or beside the workspace, a
+system-wide installation, a file an ad-hoc command was pointed at somewhere else.
 
 That is not tidiness. A mount set that does not vary from one context to the
 next is a container that never has to be replaced, which is what lets one

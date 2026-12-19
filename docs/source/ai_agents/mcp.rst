@@ -265,22 +265,60 @@ Tools
 *****
 
 Each tool is one daemon method, with the parameters the ``pc`` command it mirrors sends. The ones that name an
-object -- ``info``, ``render``, ``export``, ``qual_test``, ``bom`` and ``instructions`` -- take ``params``, the values of
+object -- ``info``, ``render``, ``export``, the seven below that write a file, ``qual_test``, ``bom`` and
+``instructions`` -- take ``params``, the values of
 the object's own parameters by name, which is ``-p <name>=<value>`` on the command line (see
 :ref:`parameter-values`).
 
-``render`` and ``export`` also take what ``pc render`` draws besides the geometry, under the names it sends
+``render`` and ``export`` also take what ``pc design render`` draws besides the geometry, under the names it sends
 them: ``with_ports``, ``with_interfaces`` and ``with_internals`` for the ports and the interfaces;
 ``with_component_names`` and ``with_component_prices`` for a callout on every component;
 ``with_materials`` for one on every cluster of a material; and
 ``with_port_names`` and ``with_interface_names``, both true unless set false, for whether those two overlays
-write their names. Each is the ``--with-...`` option of the same name (see ``pc render`` in :doc:`/cli`). A
+write their names. Each is the ``--with-...`` option of the same name (see ``pc design render`` in :doc:`/cli`). A
 price asks the suppliers for a quote, so it is the one of them that goes out to the market. ``render`` also takes
-``visuals``, true unless set false, which is ``pc render --no-visuals`` when it is false: every part drawn as it
+``visuals``, true unless set false, which is ``pc design render --no-visuals`` when it is false: every part drawn as it
 is, rather than as the ``visual:`` it declares -- what an export, a test and a simulation see.
 
 ``export`` takes ``compound`` as well, which is ``pc export --compound``: an assembly or a scene written as one part,
-its compound, rather than as the tree of what it places (see :ref:`part-compound`).
+its compound, rather than as the tree of what it places (see :ref:`part-compound`). ``render`` takes ``credit``, which
+is ``--no-credit`` when it is false: a picture without the "Rendered by PartCAD" line, which is what anything that
+measures a picture asks for.
+
+**One tool per command that writes a file**: ``design_export``, ``design_render``, ``design_cam``, ``cae_export``,
+``cae_render``, ``qual_sim_export`` and ``qual_sim_render``, each the daemon method of ``pc design export``, ``pc design
+render``, ``pc design cam``, ``pc cae export``, ``pc cae render``, ``pc qual sim export`` and ``pc qual sim render``
+with the parameters that command sends -- the camera, the cut, the look, the canvas and ``credit``, a video's
+``fps``, ``duration``, ``speed`` and ``preset``, the links kept (``filter``), ``compound``, the overlays and
+``ports``, a result's ``field``, ``range``, ``deformation``, ``legend`` and ``step``, a run's ``at``, ``start`` and
+``end`` (``--from`` and ``--to``), where the command has them. A camera, a turn, a cut and a moment are taken as the
+command takes them, read by its own parser (``partcad_utils.option_values``), and as an agent writes them:
+``viewport_origin`` as ``[0, 0, 100]`` or ``"0,0,100"``, ``turn`` as ``30`` or ``[0, 0, 30]``, ``section`` as
+``{"z": [0, 5]}`` or ``"z=0:5"``; one that is not one is refused in the command's words before anything is asked.
+Each tool is asked to send the files back, never to write on the daemon's machine (``cam.route`` with ``inline``),
+which is why two options are not offered: ``pc design render --append`` carries on a video at an output path, and
+``pc design cam --materialize`` writes the part's own file, both on the daemon's side -- run the command for those.
+With a ``path`` -- a directory of the workspace, as ``-O`` is, created if need be -- the files are written there
+under the names ``pc`` writes them under, every name the daemon gives held to what a file may be called and every
+place to the workspace, again, before anything is written; a path that is a file, or lies under one, is refused
+before anything is asked. Without one, a PNG or a JPEG of at most 2048 pixels a side and 8 MB comes back as the
+image and an SVG as text; any other file, and a larger picture, asks for a path -- said, from what
+``output.formats`` lists of the type, before the daemon makes anything, as a type of the other verb is said to be
+the other tool's. A run that could not be made is named under ``failed``, and the result is then not ok. What file
+types a subject can be written as is the daemon's ``output.formats`` (through ``execute``): each type's name and
+what ``format`` takes for it, its nickname, the package whose script writes it, its verb, the extension written and
+the option groups it reads -- by name where the object's layers reach it, once per verb as those layers resolve
+it, as ``//builtin/draft:pdf`` for PartCAD's drawing sheet, and as ``<package>:<type>`` for another package's that
+implements it, which ``options_package`` (``-e``) reaches too. ``svg`` and ``dxf`` are two entries each: the export
+(``SVG drawing``) and the render (``SVG``). A type the object's package leaves its kind out of is listed with
+``excluded: true``, since ``pc`` refuses it. Only what can be written is listed -- a video of a result for a solver
+that hands over values, a trajectory for a plugin that hands over poses -- and nothing is fetched to say so: a
+package it would have to fetch is named under ``not_loaded``, and what depends on it is left out, so run the
+command, or load the package, to list its types.
+
+``render`` and ``export`` stay as they are for a release: ``render`` is ``design_render`` without a path, and
+``export`` is ``pc export`` -- any type of either section, as the object's data -- where ``design_export`` is held to
+the export verb.
 
 .. list-table::
    :header-rows: 1
@@ -296,11 +334,43 @@ its compound, rather than as the tree of what it places (see :ref:`part-compound
      - ``pc info``
      - An object's configuration, parameters and properties, or the package's.
    * - ``render``
-     - ``pc render``
-     - Renders one object and returns the picture: PNG (the default) or JPEG as an image, SVG as text.
+     - ``pc design render``
+     - Renders one object and returns the picture: PNG (the default) or JPEG as an image, SVG as text. Kept as it
+       is for a release; ``design_render`` is the same and writes to a ``path`` too.
    * - ``export``
      - ``pc export``
-     - Writes one object to a file in the workspace: STEP, STL, 3MF, OBJ, glTF, BREP, PNG, SVG, ...
+     - Writes one object to a file in the workspace: STEP, STL, 3MF, OBJ, glTF, BREP, SVG, DXF, PNG, ... -- any
+       file type of either section, as ``pc export`` writes it: an SVG or a DXF is the drawing as data, what ``pc
+       design export`` writes, and nothing it writes carries the credit line, a PNG included. It draws no
+       overlays and has no switch for a render; a picture with its overlays and the line is the ``render``
+       tool's. Kept as it is for a release beside ``design_export``.
+   * - ``design_export``
+     - ``pc design export``
+     - One object as data another tool goes on working with, held to the export verb, with the files its type
+       writes beside it.
+   * - ``design_render``
+     - ``pc design render``
+     - One object drawn for a person: a picture, a drawing, a document or a video, with the camera, the look, the
+       canvas, the overlays and ``credit``.
+   * - ``design_cam``
+     - ``pc design cam``
+     - The route a machine cuts or prints one object with, written into a directory of the workspace, with what
+       the implementation reports of it.
+   * - ``cae_export``
+     - ``pc cae export``
+     - What each scenario's run of an analysis kept, of one type -- its deck, its case, its log -- or the ``vtu``
+       PartCAD writes from its result.
+   * - ``cae_render``
+     - ``pc cae render``
+     - Each scenario's result drawn: a picture with its legend, the coloured ``glb`` or a video, in the field, over
+       the range, deformed and at the step asked, solving nothing again.
+   * - ``qual_sim_export``
+     - ``pc qual sim export``
+     - What each simulation's run kept, of one type, or the state it started from or ended at (``yaml``,
+       ``json``).
+   * - ``qual_sim_render``
+     - ``pc qual sim render``
+     - Each simulation's run drawn: a picture of a moment (``at``) or a video of a stretch of it.
    * - ``qual_test``
      - ``pc qual test``
      - Runs the qualification tests objects are held to and the ones they declare, all four subtypes or the
@@ -499,7 +569,8 @@ progress are told what the daemon is working on.
 Which files it may touch
 *************************
 
-A path an agent names -- where ``export`` writes, and every path parameter ``execute`` passes on -- has to be
+A path an agent names -- where ``export`` and the seven tools above write, and every path parameter ``execute``
+passes on -- has to be
 inside the workspace, and not inside a hidden directory there (``.git``, ``.env``, an editor's settings). A
 relative path is relative to the workspace, never to wherever the client started the server. Symbolic links
 are followed before the check, so a link out of the workspace is outside it.

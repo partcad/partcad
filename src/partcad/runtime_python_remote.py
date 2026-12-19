@@ -33,6 +33,8 @@ nothing.
 """
 
 import os
+import secrets
+import threading
 from typing import Optional
 
 from partcad_utils.utils import redacted_url
@@ -183,6 +185,11 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         super().__init__(ctx, self.SANDBOX_PREFIX + _short(image), version)
 
         self.image = image
+        # What each command running now declared may be asked of it while it
+        # runs, by the kind and the path it is asked with: '(id, path as the
+        # request spells it)' (see '_declare').
+        self._live = {}
+        self._live_guard = threading.Lock()
         self.endpoint = endpoint or getattr(ctx.user_config, "remote_sandbox", None)
         if not self.endpoint:
             raise runtime.SandboxUnavailable(
@@ -319,7 +326,17 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         if input_dirs is None:
             input_dirs = input_dirs_for(cmd, cwd)
         output_files, output_dirs = outputs_for(output_files, output_dirs, input_dirs)
-        return input_dirs, output_files, output_dirs or None
+        # A directory PartCAD holds open - a record ('records.opened'), or one it
+        # made for this ('records.staging') - is written back through what it
+        # holds, never by its path ('container_files.write_back').
+        from . import records
+
+        held = []
+        for directory in output_dirs or ():
+            owner, relative = records.holder(directory)
+            held.append(owner if owner is not None and relative == "" else directory)
+        output_files = [records.held_file(name) for name in output_files or ()]
+        return input_dirs, output_files, held or None
 
     def _what_is_wanted(self) -> dict:
         """What the service needs to know besides the command: which container, which environment, holding what."""
@@ -340,13 +357,63 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         found = protocol() if callable(protocol) else None
         return bool(found) and found >= container_service.FRAME_PROTOCOL
 
-    def _params(self, cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs=None) -> dict:
+    def _params(self, cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs=None, live=None) -> dict:
         """The request in the JSON dialect, for a service that does not take frames."""
         if input_dirs is None:
             input_dirs = input_dirs_for(cmd, cwd)
         params = self._rpc_params(stdin, cwd, input_files or [], output_files or [], input_dirs, output_dirs)
         params.update(self._what_is_wanted())
+        if live:
+            params["live"] = live
         return params
+
+    def _declare(self, live, output_files, output_dirs, ident=None):
+        """What a command is sent as its 'live' declaration, recorded for 'collect', 'deliver' and 'tail' to ask by.
+
+        ``live`` is '{"collect": [directories], "deliver": [directories],
+        "tail": [files]}', each the path it will be asked by, or None for
+        nothing; what is sent is each spelled as the request spells it (a file
+        of 'output_files', a directory of 'output_dirs', by the same absolute
+        path), under the id ``ident`` - drawn here unless given - which nobody
+        else knows: the service answers those three of this command, for that
+        id, and of nothing else, and 'stop' stops it by that id
+        ('partcad_utils.container_service').
+        """
+        live = live or {}
+        named = [str(name) for name in output_files or ()] + [str(name) for name in output_dirs or ()]
+
+        def spelled(path):
+            path = str(path)
+            if path in named:
+                return path
+            for name in named:
+                if os.path.abspath(name) == os.path.abspath(path):
+                    return name
+            return path
+
+        declared = {"id": ident or secrets.token_urlsafe(24)}
+        entries = []
+        for kind in ("collect", "deliver", "tail"):
+            declared[kind] = []
+            for path in live.get(kind) or ():
+                declared[kind].append(spelled(path))
+                entries.append(((kind, str(path)), (declared["id"], declared[kind][-1])))
+        with self._live_guard:
+            self._live.update(entries)
+        declared["_entries"] = entries
+        return declared
+
+    def _undeclare(self, declared) -> None:
+        """The command 'declared' was sent with is answered: nothing more is asked of it."""
+        with self._live_guard:
+            for key, value in declared["_entries"]:
+                if self._live.get(key) == value:
+                    del self._live[key]
+
+    def _declared(self, kind, path):
+        """'(id, path as the request spells it)' a command running now declared ``path`` under for ``kind``, or None."""
+        with self._live_guard:
+            return self._live.get((kind, str(path)))
 
     def _answer(self, cmd, response, output_files, output_dirs=None, frames=False):
         if not response:
@@ -381,7 +448,9 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         stdout, stderr, returncode = self._rpc_result({"result": response["result"]}, output_files or [], output_dirs)
         return self._finished(cmd, stdout, stderr, returncode)
 
-    def _send(self, cmd, stdin, cwd, timeout, input_files, output_files, input_dirs, output_dirs):
+    def _send(
+        self, cmd, stdin, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live=None, ident=None
+    ):
         """One command, from what it reads to what it wrote: blocking, and the whole of it.
 
         Blocking on purpose: everything here is I/O -- walking and hashing the
@@ -391,24 +460,152 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         which held every other coroutine for as long as a package took to tar.
         """
         input_dirs, output_files, output_dirs = self._exchanged(cmd, cwd, input_dirs, output_files, output_dirs)
+        declared = self._declare(live, output_files, output_dirs, ident)
+        sent = dict((key, value) for key, value in declared.items() if key != "_entries")
+        try:
+            client = self._client()
+            if not self._speaks_frames(client):
+                params = self._params(cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs, sent)
+                answer = client.execute(list(cmd), params, timeout=timeout)
+                return self._answer(cmd, answer, output_files, output_dirs)
+
+            from partcad_utils import container_files
+
+            request = container_files.Request(
+                stdin=runtime.stdin_bytes(stdin) or None,
+                cwd=cwd,
+                input_files=input_files or (),
+                output_files=output_files or (),
+                input_dirs=input_dirs or (),
+                output_dirs=output_dirs or (),
+            )
+            request.params.update(self._what_is_wanted())
+            request.params["live"] = sent
+            answer = client.run(list(cmd), request, timeout=timeout, route={"image": self.image})
+            return self._answer(cmd, answer, output_files, output_dirs, frames=True)
+        finally:
+            self._undeclare(declared)
+
+    def stop(self, ident) -> None:
+        """Stop the command running under ``ident`` over there: what a run nobody waits for any more asks.
+
+        Nothing is said of a service that cannot: one from before 'stop'
+        answers that it knows no such method, and the command runs on to its
+        end as it always did.
+        """
+        try:
+            self._client().call("stop", {"live": ident}, timeout=10.0)
+        except Exception as e:  # pylint: disable=broad-except
+            from . import logging as pc_logging
+
+            pc_logging.debug("The command could not be stopped in the remote sandbox: %s" % e)
+
+    def collect(self, directory) -> dict:
+        """What a command running now wrote into its output directory ``directory`` so far: '{name: bytes}', removed there.
+
+        The service's `collect`, asked beside the `execute` still running (see
+        `partcad_utils.container_service`). Nothing - an empty answer - from a
+        service too old to answer it: what the command wrote then comes back
+        with its answer, all together.
+        """
+        from partcad_utils import container_service, framing
+
         client = self._client()
-        if not self._speaks_frames(client):
-            params = self._params(cmd, stdin, cwd, input_files, output_files, input_dirs, output_dirs)
-            return self._answer(cmd, client.execute(list(cmd), params, timeout=timeout), output_files, output_dirs)
+        protocol = getattr(client, "protocol", None)
+        found = protocol() if callable(protocol) else None
+        if not found or found < container_service.COLLECT_PROTOCOL:
+            return {}
+        declared = self._declared("collect", directory)
+        if declared is None:
+            # Nothing running here said it may be asked: nothing to ask.
+            return {}
+        answer = client.call("collect", {"directory": declared[1], "live": declared[0]}, timeout=30.0)
+        if not answer or answer.get("error"):
+            return {}
+        collected = {}
+        for name, data in ((answer.get("result") or {}).get("files") or {}).items():
+            data = framing.as_bytes(data)
+            if isinstance(name, str) and data is not None:
+                collected[name] = data
+        return collected
 
-        from partcad_utils import container_files
+    async def collect_async(self, directory) -> dict:
+        """`collect`, off the event loop: it is a request to the service."""
+        import asyncio
+        import functools
 
-        request = container_files.Request(
-            stdin=runtime.stdin_bytes(stdin) or None,
-            cwd=cwd,
-            input_files=input_files or (),
-            output_files=output_files or (),
-            input_dirs=input_dirs or (),
-            output_dirs=output_dirs or (),
+        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.collect, directory))
+
+    def live_files(self) -> bool:
+        """Whether a command here can be sent files and read from while it runs (`deliver`, `tail`).
+
+        What a video drawn as a run's frames land needs of the container it is
+        drawn in (`partcad.run_render`). A service too old to answer either -
+        `partcad-service-remote-docker` is installed on its own machine, and may
+        be any release - draws it once the run is over, as it always did.
+        """
+        from partcad_utils import container_service
+
+        protocol = getattr(self._client(), "protocol", None)
+        found = protocol() if callable(protocol) else None
+        return bool(found) and found >= container_service.LIVE_PROTOCOL
+
+    def deliver(self, directory, files: dict):
+        """Write ``files`` - '{name: bytes}' - into the directory ``directory`` a command running now was sent.
+
+        The names written, or None where nothing running there was sent it yet
+        - it has not started, or it is over - which the caller asks again for,
+        or lets be.
+        """
+        declared = self._declared("deliver", directory)
+        if declared is None:
+            return None
+        answer = self._client().call(
+            "deliver", {"directory": declared[1], "files": dict(files), "live": declared[0]}, timeout=30.0
         )
-        request.params.update(self._what_is_wanted())
-        answer = client.run(list(cmd), request, timeout=timeout, route={"image": self.image})
-        return self._answer(cmd, answer, output_files, output_dirs, frames=True)
+        if not answer or answer.get("error"):
+            return None
+        return list((answer.get("result") or {}).get("written") or [])
+
+    async def deliver_async(self, directory, files: dict):
+        """`deliver`, off the event loop."""
+        import asyncio
+        import functools
+
+        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.deliver, directory, files))
+
+    def tail(self, file, offset: int):
+        """What the file ``file`` a command running now writes holds from ``offset`` on: '(bytes, size, file)', or None.
+
+        ``file`` is which file that is, as the container says it
+        ('container_service.handle_tail'), or None where it says none. None
+        where nothing running writes it - not started yet, or over: the file
+        then comes back whole with the command's answer.
+        """
+        from partcad_utils import framing
+
+        declared = self._declared("tail", file)
+        if declared is None:
+            return None
+        answer = self._client().call(
+            "tail", {"file": declared[1], "offset": int(offset), "live": declared[0]}, timeout=30.0
+        )
+        if not answer or answer.get("error"):
+            return None
+        result = answer.get("result") or {}
+        ident = result.get("file")
+        return (
+            framing.as_bytes(result.get("data")) or b"",
+            int(result.get("size") or 0),
+            ident if isinstance(ident, str) and ident else None,
+        )
+
+    async def tail_async(self, file, offset: int):
+        """`tail`, off the event loop."""
+        import asyncio
+        import functools
+
+        return await asyncio.get_running_loop().run_in_executor(None, functools.partial(self.tail, file, offset))
 
     def run(
         self,
@@ -420,12 +617,13 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         output_files=None,
         input_dirs=None,
         output_dirs=None,
+        live=None,
     ):
         # As the base class does on its way to every command: these overrides
         # skipped it, so the base stack was never asked for and every wrapper
         # died on its first import.
         self.once()
-        return self._send(cmd, stdin, cwd, None, input_files, output_files, input_dirs, output_dirs)
+        return self._send(cmd, stdin, cwd, None, input_files, output_files, input_dirs, output_dirs, live)
 
     async def run_async(
         self,
@@ -438,7 +636,9 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         output_files=None,
         input_dirs=None,
         output_dirs=None,
+        live=None,
     ):
+        """One command, as 'run' runs it; ``live`` is what may be asked of it while it runs ('_declare')."""
         import asyncio
         import functools
 
@@ -447,9 +647,21 @@ class RemotePythonRuntime(runtime_python.PythonRuntime):
         # a request may be the callable that writes it (see 'stdin_bytes'),
         # and what it serializes is not this thread's to hand to another.
         data = runtime.stdin_bytes(stdin)
+        # The id the command is sent under: what stops it over there.
+        ident = secrets.token_urlsafe(24)
         # The bound the caller was given, honoured. Dropped, it meant an
         # unresponsive service held the render open with nothing to wait for.
-        return await asyncio.get_running_loop().run_in_executor(
-            None,
-            functools.partial(self._send, cmd, data, cwd, timeout, input_files, output_files, input_dirs, output_dirs),
-        )
+        try:
+            return await asyncio.get_running_loop().run_in_executor(
+                None,
+                functools.partial(
+                    self._send, cmd, data, cwd, timeout, input_files, output_files, input_dirs, output_dirs, live, ident
+                ),
+            )
+        except asyncio.CancelledError:
+            # Cancelled where it waits - its request stopped, its client gone:
+            # the command over there is stopped too, rather than run on to its
+            # end for nobody. Beside this, which is being cancelled, and waited
+            # for by nothing.
+            threading.Thread(target=self.stop, args=(ident,), name="pc-remote-stop", daemon=True).start()
+            raise

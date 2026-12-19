@@ -24,6 +24,10 @@
 // PartCAD to draw, so the host shows it itself, and its CMF tab asks the daemon
 // by the kind, which is the only thing that finds a declaration.
 //
+// And when an Analysis tab's controls ask for a run drawn again: 'cae.render'
+// of that run - its analysis, scenario, solver and remesh - and never the run
+// itself; a newer drawing of a type takes back the older one of that type only.
+//
 // And when an Operations tab asks a question, or for a change: a question is
 // about the object, its package or the package at a state, and is cancelled
 // only by a newer one of its kind; a change is never cancelled, a new revision
@@ -37,7 +41,14 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-import { PartcadViewer } from '../../viewer/PartcadViewer';
+import {
+    caeDrawRequest,
+    outputFormatsRequest,
+    renderInlineRequest,
+    simulateDrawRequest,
+    simulateRunRequest,
+} from '../../common/backend';
+import { PartcadViewer, inFlightKey } from '../../viewer/PartcadViewer';
 import { ANALYSES } from '../../webview/messages';
 
 suite('The Digital Thread host, asked to render', () => {
@@ -109,6 +120,66 @@ suite('The Digital Thread host, asked to render', () => {
         assert.strictEqual(sent[0].withMaterials, true);
         assert.strictEqual(sent[0].withPortNames, false);
         assert.strictEqual(sent[0].withInterfaceNames, false);
+        viewer.dispose();
+    });
+
+    test("passes the 2D tab's picture options on to the daemon, as 'pc design render' spells them", async () => {
+        // Style, background, size and turn (docs/design/export-and-render.md,
+        // 10.2): what the panel says, and nothing where it says nothing.
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const host = viewer as unknown as {
+            lastShow: unknown;
+            fetchTab(message: Record<string, unknown>): Promise<void>;
+        };
+        host.lastShow = { type: 'show', name: 'logo', kind: 'part', package: '//pkg' };
+        sent.length = 0;
+        await host.fetchTab({
+            tab: '2d',
+            token: 21,
+            format: 'png',
+            style: 'shaded',
+            background: '#102030',
+            size: '1280x720',
+            turn: [0, 0, 90],
+        });
+        await host.fetchTab({ tab: '2d', token: 22, format: 'svg' });
+        assert.strictEqual(sent.length, 2);
+        const shaded = renderInlineRequest(sent[0]);
+        assert.deepStrictEqual(
+            [shaded.format, shaded.style, shaded.background, shaded.size, shaded.turn],
+            ['png', 'shaded', '#102030', '1280x720', [0, 0, 90]],
+        );
+        const lines = renderInlineRequest(sent[1]);
+        assert.deepStrictEqual(
+            [lines.format, lines.style, lines.background, lines.size, lines.turn],
+            ['svg', undefined, undefined, undefined, undefined],
+        );
+        viewer.dispose();
+    });
+
+    test('asks both tabs for the fast drawing unless the caller says otherwise (review P7)', async () => {
+        // A tab draws to be looked at: a package's 'reproducible: true' is said
+        // for the files it checks in, and would otherwise reach a tab's picture
+        // - the exact projection, minutes on an assembly. What the daemon is
+        // sent says false, as the top layer, for the Draft tab and the 2D tab.
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const host = viewer as unknown as {
+            lastShow: unknown;
+            fetchTab(message: Record<string, unknown>): Promise<void>;
+        };
+        host.lastShow = { type: 'show', name: 'logo', kind: 'assembly', package: '//pkg' };
+        sent.length = 0;
+        await host.fetchTab({ tab: 'draft', token: 11, format: 'svg', plugin: '//builtin/draft' });
+        await host.fetchTab({ tab: '2d', token: 12, format: 'svg' });
+        assert.strictEqual(sent.length, 2);
+        for (const args of sent) {
+            const asked = renderInlineRequest(args);
+            assert.strictEqual(asked.reproducible, false, JSON.stringify(asked));
+            assert.strictEqual(asked.format, 'svg');
+        }
+        assert.strictEqual(renderInlineRequest(sent[0]).options_package, '//builtin/draft');
+        // A caller that asks for the reproducible file gets it.
+        assert.strictEqual(renderInlineRequest({ ...sent[1], reproducible: true }).reproducible, true);
         viewer.dispose();
     });
 
@@ -1124,5 +1195,576 @@ suite('The Digital Thread host, asked by an Operations tab', () => {
             String(posted.find((message) => message.type === 'opsWritten')?.error).includes('nothing was changed'),
         );
         viewer.dispose();
+    });
+});
+
+suite('What the Simulation tab asks for', () => {
+    test('the simulation selected and no other: its name exactly, not as a prefix', () => {
+        // '-f' is a prefix, so 'dropped' alone ran 'dropped_in_gazebo' as well
+        // and drew what that one said over the run on screen.
+        const request = simulateRunRequest({ pkg: '//p', name: 'arm', kind: 'assembly', scenario: 'dropped' });
+        assert.strictEqual(request.filter, 'dropped');
+        assert.strictEqual(request.exact, true);
+        assert.strictEqual(request.assembly, true);
+        assert.strictEqual(request.inline, true);
+        assert.ok(!('pictures' in request));
+    });
+
+    test('after a watch, its verdict alone: no picture drawn and no second video (review D4)', () => {
+        const request = simulateRunRequest({ pkg: '//p', name: 'arm', scenario: 'dropped', pictures: false });
+        assert.strictEqual(request.pictures, false);
+        assert.strictEqual(request.inline, true);
+    });
+});
+
+suite("The Digital Thread host, asked what a tab's file types read", () => {
+    const asked: Record<string, unknown>[] = [];
+    let registrations: vscode.Disposable[] = [];
+
+    suiteSetup(() => {
+        registrations = [
+            vscode.commands.registerCommand('partcad.outputFormats', (args: Record<string, unknown>) => {
+                asked.push(args);
+                return { subject: 'design', formats: [], groups: {} };
+            }),
+        ];
+    });
+
+    suiteTeardown(() => registrations.forEach((registration) => registration.dispose()));
+
+    test("asks 'output.formats' about the object on screen, whatever the question names", async () => {
+        // What a tab enables its controls by (7.2, 10.2): the subject and the
+        // verb the tab names, about the object the panel shows - never another
+        // package or object a question could carry.
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const posted: Record<string, unknown>[] = [];
+        const host = viewer as unknown as {
+            lastShow: unknown;
+            panel: unknown;
+            fetchTab(message: Record<string, unknown>): Promise<void>;
+        };
+        host.panel = { webview: { postMessage: (message: Record<string, unknown>) => posted.push(message) } };
+        host.lastShow = { type: 'show', name: 'logo', kind: 'part', package: '//pkg' };
+        asked.length = 0;
+        await host.fetchTab({
+            tab: '2d',
+            token: 31,
+            formats: { subject: 'design', verb: 'render', pkg: '//elsewhere', name: 'other' },
+        });
+        assert.strictEqual(asked.length, 1);
+        const request = outputFormatsRequest(asked[0]);
+        assert.deepStrictEqual(request, {
+            subject: 'design',
+            verb: 'render',
+            package: '//pkg',
+            object: 'logo',
+            kind: 'part',
+        });
+        // The answer goes back under the question's token, to the tab that asked.
+        const answer = posted.find((message) => message.token === 31);
+        assert.ok(answer, JSON.stringify(posted));
+        assert.strictEqual(answer!.tab, '2d');
+        assert.deepStrictEqual((answer!.data as Record<string, unknown>).groups, {});
+        host.panel = undefined;
+        viewer.dispose();
+    });
+
+    test('a question of an analysis or a simulation names its run, and nothing else is sent', () => {
+        assert.deepStrictEqual(
+            outputFormatsRequest({
+                subject: 'cae',
+                verb: 'render',
+                pkg: '//pkg',
+                name: 'bracket',
+                analyses: ['fea'],
+                scenario: 'load',
+                implementation: undefined,
+                cancellation: {},
+            }),
+            {
+                subject: 'cae',
+                verb: 'render',
+                package: '//pkg',
+                object: 'bracket',
+                analyses: ['fea'],
+                scenario: 'load',
+            },
+        );
+        assert.deepStrictEqual(
+            outputFormatsRequest({
+                subject: 'simulation',
+                pkg: '//pkg',
+                name: 'arm',
+                kind: 'assembly',
+                filter: 'swing',
+                plugin: null,
+            }),
+            { subject: 'simulation', package: '//pkg', object: 'arm', kind: 'assembly', filter: 'swing' },
+        );
+    });
+});
+
+suite("The Digital Thread host, asked to draw an analysis's run again", () => {
+    /** Every draw asked of the backend, and how to answer each. */
+    const drew: { args: Record<string, unknown>; answer: (value: unknown) => void }[] = [];
+    const ran: Record<string, unknown>[] = [];
+    const registrations: vscode.Disposable[] = [];
+
+    suiteSetup(() => {
+        registrations.push(
+            vscode.commands.registerCommand(
+                'partcad.caeDraw',
+                (args: Record<string, unknown>) => new Promise((answer) => drew.push({ args, answer })),
+            ),
+            vscode.commands.registerCommand('partcad.cae', (args: Record<string, unknown>) => {
+                ran.push(args);
+                return { object: '//pkg:bracket', analysis: args.analysis, analyses: [], findings: [] };
+            }),
+        );
+    });
+
+    suiteTeardown(() => registrations.forEach((registration) => registration.dispose()));
+
+    function bracket(): {
+        viewer: PartcadViewer;
+        host: { fetchTab(message: Record<string, unknown>): Promise<void> };
+        posted: Record<string, unknown>[];
+    } {
+        const posted: Record<string, unknown>[] = [];
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const host = viewer as unknown as {
+            lastShow: unknown;
+            panel: unknown;
+            fetchTab(message: Record<string, unknown>): Promise<void>;
+        };
+        host.lastShow = { type: 'show', name: 'bracket', kind: 'part', package: '//pkg' };
+        host.panel = {
+            webview: {
+                postMessage: (message: Record<string, unknown>) => {
+                    posted.push(message);
+                    return Promise.resolve(true);
+                },
+            },
+            dispose: () => undefined,
+        };
+        return { viewer, host, posted };
+    }
+
+    /** Until the backend has been asked as often as 'count' says. */
+    async function asked(count: number): Promise<void> {
+        for (let i = 0; i < 200 && drew.length < count; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        assert.strictEqual(drew.length, count);
+    }
+
+    test('draws the run of the scenario, solver and remesh asked, and runs nothing', async () => {
+        drew.length = 0;
+        ran.length = 0;
+        const { viewer, host, posted } = bracket();
+        const draw = { format: 'glb', field: 'displacement', step: 2, range: '0:1', deformation: 10 };
+        const fetched = host.fetchTab({
+            tab: 'dynamic',
+            token: 4,
+            scenario: 'swing',
+            implementation: '//mine:dynamic',
+            remesh: false,
+            draw,
+        });
+        await asked(1);
+        const { args } = drew[0];
+        assert.strictEqual(args.analysis, 'dynamic');
+        assert.strictEqual(args.scenario, 'swing');
+        assert.strictEqual(args.implementation, '//mine:dynamic');
+        assert.strictEqual(args.remesh, false);
+        assert.deepStrictEqual(args.draw, draw);
+        // Bytes back, whichever way the daemon sent them.
+        drew[0].answer({
+            exports: [{ stem: 'bracket.dynamic.swing', files: [{ name: 'x.glb', content: 'iVBORw==' }] }],
+        });
+        await fetched;
+        assert.deepStrictEqual(ran, []);
+        const answer = posted.find((message) => message.type === 'tabData' && message.token === 4);
+        const content = (answer?.data as { exports: { files: { content: unknown }[] }[] }).exports[0].files[0].content;
+        assert.ok(content instanceof Uint8Array);
+        assert.deepStrictEqual([...content], [137, 80, 78, 71]);
+        viewer.dispose();
+    });
+
+    test('a newer choice about a run takes back what is in flight for it, of any type, and nothing of another run (review D8)', async () => {
+        drew.length = 0;
+        const { viewer, host } = bracket();
+        const run = host.fetchTab({ tab: 'fea', token: 1, scenario: 'loaded' });
+        const first = host.fetchTab({ tab: 'fea', token: 2, scenario: 'loaded', draw: { format: 'glb', step: 1 } });
+        await asked(1);
+        // "Play": the video takes back the colouring still in flight...
+        const video = host.fetchTab({ tab: 'fea', token: 3, scenario: 'loaded', draw: { format: 'webm' } });
+        await asked(2);
+        // ... and a glb chosen while the video is drawn takes the video back.
+        const second = host.fetchTab({ tab: 'fea', token: 4, scenario: 'loaded', draw: { format: 'glb', step: 2 } });
+        await asked(3);
+        // Another scenario's drawing, or the same with another solver, is another run's.
+        const other = host.fetchTab({ tab: 'fea', token: 5, scenario: 'sized', draw: { format: 'glb' } });
+        const solver = host.fetchTab({
+            tab: 'fea',
+            token: 6,
+            scenario: 'loaded',
+            implementation: '//mine:fea',
+            draw: { format: 'glb' },
+        });
+        await asked(5);
+        const cancelled = drew.map(
+            ({ args }) => (args.cancellation as vscode.CancellationToken).isCancellationRequested,
+        );
+        assert.deepStrictEqual(cancelled, [true, true, false, false, false]);
+        drew.forEach(({ answer }) => answer({ exports: [] }));
+        await Promise.all([run, first, video, second, other, solver]);
+        viewer.dispose();
+    });
+
+    test('a tab\'s drawings are taken back when it is left, and one run\'s when its "Stop" is pressed (review D8)', async () => {
+        drew.length = 0;
+        const { viewer, host } = bracket();
+        const pending = [
+            host.fetchTab({ tab: 'fea', token: 1, scenario: 'loaded', draw: { format: 'webm' } }),
+            host.fetchTab({ tab: 'fea', token: 2, scenario: 'sized', draw: { format: 'webm' } }),
+            host.fetchTab({ tab: 'thermal', token: 3, scenario: 'hot', draw: { format: 'glb' } }),
+        ];
+        await asked(3);
+        const inFlight = (
+            viewer as unknown as { inFlight: { cancel(key: string): void; cancelMatching(p: string): void } }
+        ).inFlight;
+        // "Stop" on 'loaded': that run's drawing alone.
+        inFlight.cancel(
+            inFlightKey({ tab: 'fea', scenario: 'loaded', draw: { format: '' } }, 'partcad.caeDraw', undefined)!,
+        );
+        const cancelled = () =>
+            drew.map(({ args }) => (args.cancellation as vscode.CancellationToken).isCancellationRequested);
+        assert.deepStrictEqual(cancelled(), [true, false, false]);
+        // The FEA tab left: every drawing it has in flight, and not the thermal tab's.
+        inFlight.cancelMatching('fea:draw:');
+        assert.deepStrictEqual(cancelled(), [true, true, false]);
+        drew.forEach(({ answer }) => answer({ exports: [] }));
+        await Promise.all(pending);
+        viewer.dispose();
+    });
+
+    test("asks 'cae.render' for that run, drawn by the type, its options only where the tab said them", () => {
+        assert.deepStrictEqual(
+            caeDrawRequest({
+                pkg: '//pkg',
+                name: 'bracket',
+                analysis: 'dynamic',
+                scenario: 'swing',
+                implementation: '//mine:dynamic',
+                remesh: false,
+                draw: { format: 'glb', field: 'displacement', step: 2, range: 'allowable', deformation: 10 },
+            }),
+            {
+                package: '//pkg',
+                object: 'bracket',
+                analyses: ['dynamic'],
+                scenario: 'swing',
+                implementation: '//mine:dynamic',
+                remesh: false,
+                format: 'glb',
+                field: 'displacement',
+                step: 2,
+                range: 'allowable',
+                deformation: 10,
+                credit: false,
+            },
+        );
+        // Nothing said, nothing sent: the type's own defaults, and the scenario's solver and remesh - but for the
+        // codec of a video, which is the one this editor plays (review E1 of the N re-check).
+        assert.deepStrictEqual(
+            caeDrawRequest({
+                pkg: '//pkg',
+                name: 'bracket',
+                analysis: 'fea',
+                scenario: 'loaded',
+                draw: { format: 'webm' },
+            }),
+            {
+                package: '//pkg',
+                object: 'bracket',
+                analyses: ['fea'],
+                scenario: 'loaded',
+                format: 'webm',
+                credit: false,
+                codec: 'vp8',
+            },
+        );
+    });
+
+    test("a choice made while the result is cut asks 'cae.render' for it cut to that section (review D9)", () => {
+        assert.deepStrictEqual(
+            caeDrawRequest({
+                pkg: '//pkg',
+                name: 'bracket',
+                analysis: 'fea',
+                scenario: 'loaded',
+                draw: { format: 'glb', field: 'displacement', deformation: 5, section: { x: [0, 5], z: [1, 2] } },
+            }),
+            {
+                package: '//pkg',
+                object: 'bracket',
+                analyses: ['fea'],
+                scenario: 'loaded',
+                format: 'glb',
+                field: 'displacement',
+                deformation: 5,
+                section: { x: [0, 5], z: [1, 2] },
+                credit: false,
+            },
+        );
+    });
+});
+
+suite('The Digital Thread host, and what a request is kept in flight under (review D2)', () => {
+    const draws: { args: Record<string, unknown>; answer: (value: unknown) => void }[] = [];
+    let registration: vscode.Disposable | undefined;
+
+    suiteSetup(() => {
+        registration = vscode.commands.registerCommand(
+            'partcad.simulateDraw',
+            (args: Record<string, unknown>) =>
+                new Promise((answer, fail) => {
+                    draws.push({ args, answer });
+                    // As the backend does: a request cancelled is answered as cancelled.
+                    (args.cancellation as vscode.CancellationToken).onCancellationRequested(() =>
+                        fail(new vscode.CancellationError()),
+                    );
+                }),
+        );
+    });
+
+    suiteTeardown(() => registration?.dispose());
+
+    function block(): {
+        viewer: PartcadViewer;
+        host: { fetchTab(message: Record<string, unknown>): Promise<void> };
+        posted: Record<string, unknown>[];
+    } {
+        draws.length = 0;
+        const posted: Record<string, unknown>[] = [];
+        const viewer = new PartcadViewer(vscode.Uri.file(__dirname));
+        const host = viewer as unknown as {
+            lastShow: unknown;
+            panel: unknown;
+            fetchTab(message: Record<string, unknown>): Promise<void>;
+        };
+        host.lastShow = { type: 'show', name: 'unstable', kind: 'assembly', package: '//pkg' };
+        host.panel = {
+            webview: {
+                postMessage: (message: Record<string, unknown>) => {
+                    posted.push(message);
+                    return Promise.resolve(true);
+                },
+            },
+            dispose: () => undefined,
+        };
+        return { viewer, host, posted };
+    }
+
+    async function drawn(count: number): Promise<void> {
+        for (let i = 0; i < 200 && draws.length < count; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+        assert.strictEqual(draws.length, count);
+    }
+
+    function cancelled(): boolean[] {
+        return draws.map(({ args }) => (args.cancellation as vscode.CancellationToken).isCancellationRequested);
+    }
+
+    test('a second simulation chosen while the first is watched takes back nothing of the first', async () => {
+        const { viewer, host } = block();
+        const watch = { format: 'webm', live: true, closeOnCancel: false };
+        const first = host.fetchTab({ tab: 'simulation', token: 1, scenario: 'falls', draw: watch });
+        await drawn(1);
+        const second = host.fetchTab({ tab: 'simulation', token: 2, scenario: 'falls_in_gazebo', draw: watch });
+        await drawn(2);
+        // And the same simulation with another plugin is another run too.
+        const third = host.fetchTab({ tab: 'simulation', token: 3, scenario: 'falls', plugin: '//x:y', draw: watch });
+        await drawn(3);
+        assert.deepStrictEqual(cancelled(), [false, false, false]);
+        draws.forEach(({ answer }) => answer({ exports: [] }));
+        await Promise.all([first, second, third]);
+        viewer.dispose();
+    });
+
+    test('a picture taken back by a newer one of its run and moment is told so, and can be asked again', async () => {
+        const { viewer, host, posted } = block();
+        const first = host.fetchTab({
+            tab: 'simulation',
+            token: 1,
+            scenario: 'falls',
+            draw: { format: 'png', at: 'before' },
+        });
+        await drawn(1);
+        const other = host.fetchTab({
+            tab: 'simulation',
+            token: 2,
+            scenario: 'falls',
+            draw: { format: 'png', at: 'after' },
+        });
+        await drawn(2);
+        const again = host.fetchTab({
+            tab: 'simulation',
+            token: 3,
+            scenario: 'falls',
+            draw: { format: 'png', at: 'before' },
+        });
+        await drawn(3);
+        assert.deepStrictEqual(cancelled(), [true, false, false]);
+        await first;
+        // Told, under its own token, that nothing of it will come.
+        assert.deepStrictEqual(
+            posted.filter((message) => message.token === 1),
+            [{ type: 'tabData', tab: 'simulation', token: 1, cancelled: true }],
+        );
+        draws.slice(1).forEach(({ answer }) => answer({ exports: [] }));
+        await Promise.all([other, again]);
+        assert.strictEqual(posted.filter((message) => message.cancelled).length, 1);
+        viewer.dispose();
+    });
+
+    test('each key names the run it is about: its tab, scenario, plugin or solver and remesh, type and moment', () => {
+        const draw = (format: string, at?: string) => ({ format, ...(at === undefined ? {} : { at }) });
+        const keys = [
+            inFlightKey(
+                { tab: 'simulation', scenario: 'a', draw: draw('png', 'before') },
+                'partcad.simulateDraw',
+                undefined,
+            ),
+            inFlightKey(
+                { tab: 'simulation', scenario: 'b', draw: draw('png', 'before') },
+                'partcad.simulateDraw',
+                undefined,
+            ),
+            inFlightKey(
+                { tab: 'simulation', scenario: 'a', plugin: 'p', draw: draw('png', 'before') },
+                'partcad.simulateDraw',
+                undefined,
+            ),
+            inFlightKey(
+                { tab: 'simulation', scenario: 'a', draw: draw('png', 'after') },
+                'partcad.simulateDraw',
+                undefined,
+            ),
+            inFlightKey({ tab: 'simulation', scenario: 'a', draw: draw('webm') }, 'partcad.simulateDraw', undefined),
+            inFlightKey({ tab: 'fea', scenario: 'a', draw: draw('glb') }, 'partcad.caeDraw', undefined),
+            inFlightKey({ tab: 'fea', scenario: 'b', draw: draw('glb') }, 'partcad.caeDraw', undefined),
+            inFlightKey(
+                { tab: 'fea', scenario: 'a', implementation: 'i', draw: draw('glb') },
+                'partcad.caeDraw',
+                undefined,
+            ),
+            inFlightKey({ tab: 'fea', scenario: 'a', remesh: false, draw: draw('glb') }, 'partcad.caeDraw', undefined),
+            inFlightKey(
+                { tab: 'simulation', formats: { subject: 'simulation', filter: 'a' } },
+                'partcad.outputFormats',
+                undefined,
+            ),
+            inFlightKey(
+                { tab: 'simulation', formats: { subject: 'simulation', filter: 'b' } },
+                'partcad.outputFormats',
+                undefined,
+            ),
+            // A watch of the run and its video asked for this editor take nothing back of each other (review E1).
+            inFlightKey(
+                { tab: 'simulation', scenario: 'a', draw: { format: 'webm', live: true } },
+                'partcad.simulateDraw',
+                undefined,
+            ),
+        ];
+        assert.strictEqual(new Set(keys).size, keys.length, keys.join('\n'));
+        // A run is kept under none: nothing takes it back but the panel moving on.
+        assert.strictEqual(
+            inFlightKey({ tab: 'simulation', scenario: 'a' }, 'partcad.simulateRun', undefined),
+            undefined,
+        );
+        assert.strictEqual(inFlightKey({ tab: 'fea', scenario: 'a' }, 'partcad.cae', undefined), undefined);
+        // And the same question twice is one key.
+        assert.strictEqual(
+            inFlightKey({ tab: 'fea', scenario: 'a', draw: draw('glb') }, 'partcad.caeDraw', undefined),
+            keys[5],
+        );
+    });
+
+    test('every video the tab plays is asked in a codec this editor plays, and nothing else asks one (review E1)', () => {
+        const run = { pkg: '//pkg', name: 'unstable', scenario: 'falls' };
+        assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'webm', live: true } }).codec, 'vp8');
+        assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'webm' } }).codec, 'vp8');
+        assert.ok(!('codec' in simulateDrawRequest({ ...run, draw: { format: 'png', at: 'after' } })));
+        assert.ok(!('codec' in simulateDrawRequest({ ...run, draw: { format: 'glb' } })));
+        const result = { pkg: '//pkg', name: 'bracket', analysis: 'fea', scenario: 'loaded' };
+        assert.strictEqual(caeDrawRequest({ ...result, draw: { format: 'webm' } }).codec, 'vp8');
+        assert.ok(!('codec' in caeDrawRequest({ ...result, draw: { format: 'glb' } })));
+    });
+
+    test('a watch keeps up with the run, and what a tab plays is a preview with no credit line (the review of H6)', () => {
+        const run = { pkg: '//pkg', name: 'unstable', scenario: 'falls' };
+        const watch = simulateDrawRequest({
+            ...run,
+            draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true },
+        });
+        assert.strictEqual(watch.keep_up, true);
+        // No file handed out, as a picture shown is not: "Save to ..." writes
+        // the type's own file, credit line and all. The watch and the video
+        // played again are asked alike, so that one is the other read back.
+        assert.strictEqual(watch.credit, false);
+        assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'webm' } }).credit, false);
+        // Only a watch keeps up; a picture shown is no file and has no credit line.
+        assert.ok(!('keep_up' in simulateDrawRequest({ ...run, draw: { format: 'webm', keepUp: true } })));
+        assert.ok(!('keep_up' in simulateDrawRequest({ ...run, draw: { format: 'webm', live: true } })));
+        assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'png', at: 'after' } }).credit, false);
+        assert.strictEqual(simulateDrawRequest({ ...run, draw: { format: 'glb' } }).credit, false);
+    });
+
+    test('a watch, and the video of a run watched, are asked at the size and the rate it was watched at (review H5)', () => {
+        const run = { pkg: '//pkg', name: 'unstable', scenario: 'falls' };
+        const watch = simulateDrawRequest({
+            ...run,
+            draw: { format: 'webm', live: true, closeOnCancel: false, keepUp: true, size: '640x360', fps: 14 },
+        });
+        assert.strictEqual(watch.size, '640x360');
+        assert.strictEqual(watch.fps, 14);
+        // Its video asked again, once the run is over: the same video.
+        const again = simulateDrawRequest({ ...run, draw: { format: 'webm', size: '640x360', fps: 14 } });
+        assert.strictEqual(again.size, '640x360');
+        assert.strictEqual(again.fps, 14);
+        // Never asked of anything but a video the tab plays, nor made up where nothing was said.
+        const glb = simulateDrawRequest({ ...run, draw: { format: 'glb', size: '640x360', fps: 14 } });
+        assert.ok(!('size' in glb) && !('fps' in glb));
+        const png = simulateDrawRequest({ ...run, draw: { format: 'png', at: 'after', size: '640x360', fps: 14 } });
+        assert.ok(!('size' in png) && !('fps' in png));
+        const unsaid = simulateDrawRequest({ ...run, draw: { format: 'webm' } });
+        assert.ok(!('size' in unsaid) && !('fps' in unsaid));
+        assert.ok(!('fps' in simulateDrawRequest({ ...run, draw: { format: 'webm', fps: '14' } })));
+    });
+
+    test('a watch says it is to be stopped at once if taken back, and nothing else does (review D2)', () => {
+        const watch = simulateDrawRequest({
+            pkg: '//pkg',
+            name: 'unstable',
+            scenario: 'falls',
+            draw: { format: 'webm', live: true, closeOnCancel: false },
+        });
+        assert.strictEqual(watch.close_on_cancel, false);
+        assert.strictEqual(watch.live, true);
+        const picture = simulateDrawRequest({
+            pkg: '//pkg',
+            name: 'unstable',
+            scenario: 'falls',
+            draw: { format: 'png', at: '2.5', closeOnCancel: false },
+        });
+        assert.ok(!('close_on_cancel' in picture) && !('live' in picture));
+        // The moment the time slider was let go at goes as it was (review D14: nothing held this).
+        assert.strictEqual(picture.at, '2.5');
+        assert.strictEqual(picture.format, 'png');
+        assert.strictEqual(picture.filter, 'falls');
+        assert.strictEqual(picture.exact, true);
     });
 });

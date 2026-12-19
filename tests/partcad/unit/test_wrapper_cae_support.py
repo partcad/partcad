@@ -441,3 +441,151 @@ def test_flow_through_integrates_the_velocity_over_a_group():
     assert cae_support.flow_through(Mesh(), "outlet0", lambda _k: None, [0, 0, 1]) == 0.0
     assert cae_support.outward_normal({"faces": [{"normal": None}, {"normal": [0, 0, 1]}]}) == [0, 0, 1]
     assert cae_support.outward_normal({"faces": []}) is None
+
+
+# --- The limits an analysis is handed, as numbers, before anything runs ---------
+
+
+@pytest.mark.parametrize(
+    "value, said",
+    [
+        (None, "is None, which is not a number: give a number, or leave 'yield_strength' out for 250000000.0"),
+        (float("nan"), "is nan, which is not a number"),
+        ("nan", "is 'nan', which is not a number"),
+        (float("inf"), "is inf, which is not a finite number"),
+        (True, "is True, which is not a number"),
+        ("strong", "is 'strong', which is not a number"),
+    ],
+)
+def test_a_required_limit_that_is_no_number_is_refused_before_anything_runs(value, said):
+    """An explicit null passed every part: no stress verdict at all, silently. Now it is refused, naming the key."""
+    import cae_support
+
+    with pytest.raises(cae_support.Misconfigured) as refused:
+        cae_support.numbers({"yield_strength": value}, required=(("yield_strength", 2.5e8),))
+    assert str(refused.value).startswith("'yield_strength' ") and said in str(refused.value)
+
+
+def test_a_required_limit_left_out_is_its_default_and_an_optional_one_is_none():
+    import cae_support
+
+    converted = cae_support.numbers(
+        {"max_displacement": "0.5", "other": "kept"},
+        required=(("yield_strength", 2.5e8), ("safety_factor", 1.5)),
+        optional=("max_displacement", "max_temperature"),
+        positive=("safety_factor",),
+    )
+    assert converted == {
+        "yield_strength": 2.5e8,
+        "safety_factor": 1.5,
+        "max_displacement": 0.5,
+        "other": "kept",
+    }
+    assert "max_temperature" not in converted
+
+
+@pytest.mark.parametrize("factor", [0, -1.5, None])
+def test_a_safety_factor_that_is_not_above_nought_is_refused(factor):
+    import cae_support
+
+    with pytest.raises(cae_support.Misconfigured, match="'safety_factor' is"):
+        cae_support.numbers({"safety_factor": factor}, required=(("safety_factor", 1.5),), positive=("safety_factor",))
+
+
+def test_an_optional_limit_that_is_null_is_no_limit_and_one_that_is_nan_is_refused():
+    import cae_support
+
+    assert cae_support.numbers({"max_displacement": None}, optional=("max_displacement",)) == {"max_displacement": None}
+    assert cae_support.numbers({"max_temperature": -10}, optional=("max_temperature",))["max_temperature"] == -10.0
+    with pytest.raises(cae_support.Misconfigured, match="leave 'max_displacement' out for no such limit"):
+        cae_support.numbers({"max_displacement": float("nan")}, optional=("max_displacement",))
+
+
+@pytest.mark.parametrize("key", cae_support.ABOVE_NOUGHT)
+@pytest.mark.parametrize("value", [-5, 0, "-1", 0.0])
+def test_a_limit_of_nought_or_less_is_refused_before_anything_is_meshed_whoever_asks(key, value):
+    """Review K6: 'yield_strength=-5' ran ccx and found "against a yield strength of -5e-06 MPa"."""
+    with pytest.raises(cae_support.Misconfigured, match="is not a number above 0"):
+        cae_support.numbers({key: value}, optional=(key,))
+    with pytest.raises(cae_support.Misconfigured, match="is not a number above 0"):
+        cae_support.numbers({key: value}, required=((key, 1.0),))
+
+
+# --- Over arrays where NumPy is: the same surface, colours and file (review N2) ---
+
+
+def _random_meshes(count, seed=1):
+    import random
+
+    rng = random.Random(seed)
+    for _ in range(count):
+        n = rng.randint(3, 12)
+        points = [(rng.random(), rng.random(), 0.0) for _ in range(n)]
+        triangles = []
+        for _ in range(rng.randint(1, 10)):
+            # Now and then a triangle naming a point twice, which is drawn as nothing.
+            t = [rng.randrange(n) for _ in range(3)] if rng.random() < 0.1 else rng.sample(range(n), 3)
+            a, b, c = (points[k] for k in t)
+            if (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) < 0:
+                t = [t[0], t[2], t[1]]
+            triangles.append(tuple(t))
+        # Corners on a level, corners alike, and anywhere.
+        values = [rng.choice([0.0, 1.0, 2.0, rng.uniform(-1, 3)]) for _ in range(n)]
+        levels = sorted({rng.choice([0.0, 0.5, 1.0, 1.5, 2.0, rng.uniform(-1, 3)]) for _ in range(rng.randint(1, 6))})
+        yield points, triangles, values, levels
+
+
+def test_the_split_over_arrays_cuts_the_same_pieces_in_the_same_order():
+    np = pytest.importorskip("numpy")
+    for points, triangles, values, levels in _random_meshes(400):
+        made_points, made_triangles, made_values = cae_support.split_at_levels(points, triangles, values, levels)
+        array_points, array_triangles, array_values = cae_support.split_arrays(np, points, triangles, values, levels)
+        assert len(array_points) == len(made_points) and array_points[: len(points)].tolist() == [
+            list(p) for p in points
+        ]
+        made = [tuple(round(c, 9) for k in t for c in made_points[k][:2]) for t in made_triangles]
+        arrays = [tuple(round(float(c), 9) for k in t for c in array_points[k][:2]) for t in array_triangles]
+        assert arrays == made
+        assert sorted(round(v, 12) for v in made_values) == sorted(round(float(v), 12) for v in array_values)
+
+
+def test_two_triangles_sharing_an_edge_share_the_points_cut_on_it_over_arrays_too():
+    np = pytest.importorskip("numpy")
+    points = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0)]
+    _, triangles, values = cae_support.split_arrays(np, points, [(0, 1, 2), (1, 3, 2)], [0.0, 2.0, 0.0, 2.0], [1.0])
+    assert len(values) == 4 + 3 and len(triangles) > 2
+
+
+def test_colours_over_arrays_are_the_colours_one_at_a_time():
+    np = pytest.importorskip("numpy")
+    values = [-1.0, 0.0, 0.1, 0.25, 1 / 3, 0.5, 0.999, 1.0, 2.0, float("nan")] + [k / 997 for k in range(997)]
+    expected = cae_support.colours_for(values, 0.0, 1.0)
+    got = cae_support._colours_array(np, np.asarray(values), 0.0, 1.0)  # pylint: disable=protected-access
+    assert [tuple(int(c) for c in row) for row in got] == expected
+    # A uniform field is one colour.
+    assert [tuple(int(c) for c in row) for row in cae_support._colours_array(np, np.ones(3), 1.0, 1.0)] == (
+        cae_support.colours_for([1.0] * 3, 1.0, 1.0)
+    )
+
+
+def test_the_file_written_over_arrays_and_one_number_at_a_time_draws_the_same(monkeypatch, tmp_path):
+    pytest.importorskip("numpy")
+    points = [(x * 0.1, y * 0.1, 0.0) for x in range(6) for y in range(6)]
+    triangles = [(a, a + 1, a + 6) for a in range(29) if a % 6 != 5] + [
+        (a + 1, a + 7, a + 6) for a in range(29) if a % 6 != 5
+    ]
+    values = [x * 3.0 - y for x in range(6) for y in range(6)]
+    with_arrays = tmp_path / "arrays.glb"
+    cae_support.write_glb(str(with_arrays), points, triangles, values)
+    monkeypatch.setattr(cae_support, "_numpy", lambda: None)
+    one_at_a_time = tmp_path / "plain.glb"
+    cae_support.write_glb(str(one_at_a_time), points, triangles, values)
+
+    def drawn(path):
+        out_points, out_triangles, colours = _glb(path)
+        return sorted(
+            tuple(tuple(round(c, 6) for c in out_points[k]) + tuple(colours[k]) for k in t) for t in out_triangles
+        )
+
+    assert drawn(with_arrays) == drawn(one_at_a_time)
+    assert len(drawn(with_arrays)) > len(triangles)

@@ -54,8 +54,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
-import tempfile
 from typing import Optional
 
 import yaml
@@ -333,7 +331,7 @@ async def subject_async(ctx, analysed, subject, remesh: Optional[Remesh]):
     The fraction a print deposits is kept: the remesh remakes the design's
     surface, and the print is still that fraction of it.
     """
-    from . import shape_envelope
+    from . import records, shape_envelope
     from .cae_material import Subject
     from .part_config import PartConfiguration
 
@@ -366,14 +364,21 @@ async def subject_async(ctx, analysed, subject, remesh: Optional[Remesh]):
         # once do not move each other's away, and what an exporter writes
         # beside the file -- an OBJ's '.mtl' and its images, named after it --
         # goes with it, or, when the export fails, goes with the directory.
-        staging = tempfile.mkdtemp(prefix="writing-", dir=directory)
+        # Held through its descriptor ('records.staging'): what is moved into
+        # place is what the exporter wrote into the directory made, never what
+        # its path names by then.
+        staging = records.make_staging("writing-", directory=directory)
         try:
             temporary = os.path.join(staging, os.path.basename(path))
             written = await source.render_async(ctx, extension, project=project, filepath=temporary)
             # An export that said it failed is not one, whatever it left
             # behind: 'render_async' logs that and does not raise.
             answer = written.get(extension) if isinstance(written, dict) else None
-            if not isinstance(answer, dict) or not answer.get("success", False) or not os.path.isfile(temporary):
+            if (
+                not isinstance(answer, dict)
+                or not answer.get("success", False)
+                or not records.is_written_file(temporary)
+            ):
                 raise Exception(
                     "Cannot remesh '%s': it could not be written as %s%s"
                     % (
@@ -384,15 +389,9 @@ async def subject_async(ctx, analysed, subject, remesh: Optional[Remesh]):
                 )
             # What it wrote beside the file first, so that the file, once it
             # is there, finds them there; the file last.
-            for entry in os.listdir(staging):
-                if entry != os.path.basename(path):
-                    target = os.path.join(directory, entry)
-                    if os.path.isdir(target) and not os.path.islink(target):
-                        shutil.rmtree(target, ignore_errors=True)
-                    os.replace(os.path.join(staging, entry), target)
-            os.replace(temporary, path)
+            records.move_out(staging, directory, last=os.path.basename(path))
         finally:
-            shutil.rmtree(staging, ignore_errors=True)
+            records.remove_staging(staging)
 
     part = project.objects("part").get(name)
     if part is None:

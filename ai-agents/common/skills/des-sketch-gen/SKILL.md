@@ -63,7 +63,7 @@ differently (§4):
 | **2D object** | a DXF or SVG file; a scan, screenshot or photo of a flat drawing or a flat part | re-rendering the file with `pc adhoc render sketch`; measuring the picture's pixels |
 | **3D description** | "a 40 mm cube with a Ø10 hole through the top, 12 mm from the back" | a temporary part, projected with `pc adhoc render part` |
 | **3D projection** | a multi-view drawing, an isometric, a photo or render of an object | measuring it, with its projection method taken into account |
-| **3D object** | a STEP / STL / BREP / … file, or a part in a package | projecting it with `pc adhoc render part` (or `pc render`) |
+| **3D object** | a STEP / STL / BREP / … file, or a part in a package | projecting it with `pc adhoc render part` (or `pc design render`) |
 
 ## 2. Make sure PartCAD is available
 
@@ -139,8 +139,8 @@ be read, and measure what it read:
 
 ```sh
 mkdir -p /tmp/pc-sketch/ref
-pc --no-ansi adhoc render sketch --no-reproducible outline.dxf /tmp/pc-sketch/ref/outline.svg
-pc --no-ansi adhoc render sketch --reproducible outline.dxf /tmp/pc-sketch/ref/outline.exact.svg
+pc --no-ansi adhoc render sketch --no-reproducible --no-credit outline.dxf /tmp/pc-sketch/ref/outline.svg
+pc --no-ansi adhoc render sketch --reproducible --no-credit outline.dxf /tmp/pc-sketch/ref/outline.exact.svg
 python3 <this skill's directory>/measure.py compare /tmp/pc-sketch/ref/outline.exact.svg /tmp/pc-sketch/ref/outline.svg
 python3 <this skill's directory>/measure.py svg /tmp/pc-sketch/ref/outline.exact.svg
 ```
@@ -183,8 +183,8 @@ show_object(study.part)
 ```sh
 cd /tmp/pc-sketch
 for view in front top right; do
-  pc --no-ansi adhoc render part --input build123d --view $view --no-reproducible study.py $view.svg
-  pc --no-ansi adhoc render part --input build123d --view $view --reproducible study.py $view.exact.svg
+  pc --no-ansi adhoc render part --input build123d --view $view --no-reproducible --no-credit study.py $view.svg
+  pc --no-ansi adhoc render part --input build123d --view $view --reproducible --no-credit study.py $view.exact.svg
 done
 python3 <this skill's directory>/measure.py compare top.exact.svg top.svg
 python3 <this skill's directory>/measure.py svg top.exact.svg
@@ -220,15 +220,24 @@ Project it into the views the sketch is of — both ways, as §5.2 asks:
 
 ```sh
 for view in front top right; do
-  pc --no-ansi adhoc render part --view $view --no-reproducible bracket.step /tmp/pc-sketch/$view.svg
-  pc --no-ansi adhoc render part --view $view --reproducible bracket.step /tmp/pc-sketch/$view.exact.svg
+  pc --no-ansi adhoc render part --view $view --no-reproducible --no-credit bracket.step /tmp/pc-sketch/$view.svg
+  pc --no-ansi adhoc render part --view $view --reproducible --no-credit bracket.step /tmp/pc-sketch/$view.exact.svg
 done
 ```
 
-An object a package already declares is rendered with `pc render` instead —
-`pc --no-ansi render -t svg --view <view> --reproducible -O <dir> <name>` and
-the same with `--no-reproducible` — so that its package's own render options
-apply.
+An object a package already declares is measured from its **export** where the
+export has the view: `pc --no-ansi design export -t svg -O <dir> <name>` is the
+drawing as data — at the object's size, drawn the exact way, and saying which
+element is what: the object on its `Visible*` layers, the hidden edges on a layer
+of their own, any overlay on its own. An export takes no `--view`: it is drawn
+from the viewpoint the kind of object has — a sketch in its own plane, as `top`
+sees it. For any other view, and for the two projections §5.2 reads against each
+other, render it: `pc --no-ansi design render -t svg --view <view> --reproducible
+-O <dir> <name>` and the same with `--no-reproducible`, so that its package's
+own render options apply. A render is one layer: `measure.py` reads all of it
+but the "Rendered by PartCAD" in the strip under the drawing, and says that it
+cannot tell an overlay from the object — so render what you measure without
+`--with-ports` or `--with-interfaces`. `--no-credit` leaves that strip off too.
 `pc --no-ansi info <name>` adds the kernel's `BoundingBox` — exact, and the
 first thing to check every measured extent against.
 
@@ -339,7 +348,7 @@ the exact projection is not to be had, measure on the polygonal one alone and
 widen every tolerance by its error.
 
 Both are had **without changing anything's declaration**: `--reproducible` and
-`--no-reproducible` choose the algorithm for one run of `pc render` or `pc adhoc
+`--no-reproducible` choose the algorithm for one run of `pc design render` or `pc adhoc
 render`, over whatever the file type says. Pass one of them on **every** render
 you measure. Left off, the file type decides, and a package can make either one
 its default — every example in PartCAD's own repository says `reproducible:
@@ -450,8 +459,8 @@ leaves.
 ```sh
 D=/tmp/pc-sketch/<name>/1                                  # one directory per iteration
 mkdir -p $D/polygonal $D/exact
-pc --no-ansi render -t svg --no-reproducible -O $D/polygonal <name>
-pc --no-ansi render -t svg --reproducible -O $D/exact <name>
+pc --no-ansi design render -t svg --no-reproducible --no-credit -O $D/polygonal <name>
+pc --no-ansi design render -t svg --reproducible --no-credit -O $D/exact <name>
 python3 <this skill's directory>/measure.py compare $D/exact/<name>.svg $D/polygonal/<name>.svg
 python3 <this skill's directory>/measure.py svg $D/exact/<name>.svg
 pc --no-ansi info <name> 2>&1                              # BoundingBox: the kernel's extent
@@ -543,7 +552,7 @@ sketches:
 ```
 
 Every object of the same package still uses it - an `extrude` of it, a wall's
-`openings:`, a port's `sketch:` - and `pc render`, `pc qual test` and `pc ide view`
+`openings:`, a port's `sketch:` - and `pc design render`, `pc qual test` and `pc ide view`
 still reach it by name. A reference from another package is refused, naming the
 package it is private to; that is the point: a sketch nobody outside depends on
 is a sketch you can change. A sketch meant to be reused - a standard profile, a

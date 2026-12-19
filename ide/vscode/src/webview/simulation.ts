@@ -16,17 +16,39 @@
 //   * the verdict of its 'validation:' expression, as a symbol before its name
 //     in the list, in green or red -- the one place it is said, so the list
 //     reads as a summary of every run and the page as the detail of one;
-//   * the video of the run the simulation plugin recorded, in a player with the
-//     usual controls -- play, pause and replay, a step back and forward, a
-//     position to drag, the speed, full screen -- whose still, until it is
-//     played, is the two pictures the plugin took of the scene: the one before
-//     anything moved on the left and the one when the run was over on the
-//     right, with an arrow between them. The player is 'videoPlayer.ts', handed
-//     in as 'SimulationCallbacks.player'. A run with no video -- a plugin that
-//     predates them, a machine set to record none -- shows the two pictures as
-//     they are, side by side with the arrow between. All of it is taken from
-//     where the scene is looked at when it is rendered (its 'render: png:'
-//     viewpoint), and framed alike, so what moved is seen to have moved;
+//   * the video of the run, in a player with the usual controls -- play, pause
+//     and replay, a step back and forward, a position to drag, the speed, full
+//     screen -- whose still, until it is played, is the run's two pictures: the
+//     one before anything moved on the left and the one when the run was over on
+//     the right, with an arrow between them. The player is 'videoPlayer.ts',
+//     handed in as 'SimulationCallbacks.player'. Or the two pictures themselves,
+//     side by side with the arrow between, each zoomed with the wheel about the
+//     pointer and moved by dragging ('ImageView', as the 2D tabs' pictures are;
+//     a double-click puts it back) -- which is all a run with no video shows. A
+//     switch over the page says which ('SimulationShow'), offered where a run
+//     has more than one, and kept from one simulation to the next. All of it is
+//     taken from where the scene is looked at when it is rendered (its 'render:
+//     png:' viewpoint), and framed alike, so what moved is seen to have moved.
+//     Where the run's pictures read a viewpoint - PartCAD draws them, from the
+//     poses its plugin handed over ('feed: poses') - the view panel's viewpoint
+//     draws the two pictures again from there, as 'pc qual sim render -t png
+//     --at before|after' draws them, and never runs the simulation again
+//     (docs/design/export-and-render.md, 10.2); where they are picked from a
+//     recording, which is from one viewpoint, the panel says so instead
+//     ('output.formats', what the types read: 'reads.ts'). Under the pictures, a
+//     time slider over the run's length (the time its 'after' says, or its
+//     feed's) asks for the frame at that time - 'pc qual sim render -t png --at
+//     <seconds>', from the panel's viewpoint where it has one - and shows it
+//     between the two, where the run's PNG reads '--at'. And, where the run's
+//     types list an animated glTF ('glb', which PartCAD draws of a run whose
+//     plugin hands over its poses), the run played in 3D on a stage of its own,
+//     turned while it plays ('simulation3d.ts', handed in as
+//     'SimulationCallbacks.player3d');
+//   * and, while a run whose plugin hands over its poses is running, the run as
+//     it happens: PartCAD draws its video as each frame lands ('pc qual sim
+//     render -t webm' with 'live'), and the page says how far it has got and
+//     plays what has been drawn so far - then asks the run for its verdict,
+//     which the cache answers (docs/design/export-and-render.md, 4.3 and 10.2);
 //   * and, folded away under them, what the verdict is made of: the criteria
 //     (the 'validation:' expression), and the 'before' and 'after' objects the
 //     plugin reported, which are what that expression is evaluated over.
@@ -38,25 +60,28 @@
 // next, so a reader comparing the 'after' of several runs can click down the
 // list without reopening it.
 //
-// Over the page is the Draft tab's toolbar, doing for a simulation what that one
-// does for a drawing: "Simulated by" names the plugin -- filled in with the one
-// the simulation names, offering the ones '//pub/feature/simulate' registers,
-// and taking any other name typed into it ('packagePicker.ts', which the Draft
-// and the Analysis tabs name their packages in too); another than its own is
-// 'pc qual test --simulation --plugin' -- and choosing one runs it, the way choosing a drawing
-// package draws again; "Simulate" runs it afresh.
+// Over the page is the toolbar the Analysis tabs have too: "Simulated by" names
+// the plugin -- filled in with the one the simulation names, offering the ones
+// '//pub/feature/simulate' registers, and taking any other name typed into it
+// ('packagePicker.ts', which the Analysis tabs name their solvers in too);
+// another than its own is 'pc qual test --simulation --plugin' -- and choosing
+// one runs it; "Simulate" runs it afresh, and "Save" after it opens "Save to ..."
+// for the run on screen ('saveTo.ts').
 //
 // A run is minutes of daemon time the first time - the simulator is installed
 // into a sandbox - and seconds after that, so each answer is kept for as long
 // as the object is on screen, per simulation and per plugin: going back to one
-// already run shows it rather than starting a simulator again. Nothing about
-// running a simulation is implemented here: it is the CLI's own operation,
-// asked for as data.
+// already run shows it rather than starting a simulator again. So are the
+// pictures drawn of it from another viewpoint, per viewpoint. Nothing about
+// running a simulation or drawing one is implemented here: each is the CLI's
+// own operation, asked for as data.
 //
 
-import { ObjectUrls } from './blobs';
+import { LiveVideo } from './videoFeed';
 import { el, empty, placeholder, Waiting, waitingLine, working } from './dom';
+import { IMAGE_TYPES, ImageView } from './image';
 import {
+    FeedEvent,
     SIMULATION_PLUGINS,
     SimulationImage,
     SimulationListData,
@@ -64,18 +89,45 @@ import {
     SimulationRunData,
     SimulationScenario,
 } from './messages';
-import { PackageChoice, PackagePicker, quickChoices, unaskedChoice } from './packagePicker';
-import { ScenarioList, Verdict, firstSelected } from './scenarioList';
+import { PackageChoice, quickChoices } from './packagePicker';
+import { Reading, TypeReads } from './reads';
+import { RunsPane } from './runsPane';
+import { ScenarioRow, Verdict, firstSelected } from './scenarioList';
 import { Viewpoint, formatVector } from './viewpoint';
 
 export interface SimulationCallbacks {
     /**
      * Run this simulation, with this plugin or -- undefined -- the one it names
-     * itself, and taking its pictures from this viewpoint or -- undefined --
-     * from where its scene is rendered from; the answer comes back through
-     * 'showRun' or 'showRunError', quoting all three back.
+     * itself, its pictures taken from where its scene is rendered from; the
+     * answer comes back through 'showRun' or 'showRunError', quoting both back.
      */
-    onRun: (scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined) => void;
+    onRun: (scenario: string, plugin: string | undefined, verdictOnly?: boolean) => void;
+    /**
+     * Draw the picture of this simulation's run at 'at' - before, after, or a
+     * time in seconds - from 'viewpoint', or from where the run took its
+     * pictures where that is undefined, as 'pc qual sim render -t png --at <at>'
+     * draws it: from what the run left, never running it again. The answer comes
+     * back through 'showDrawn', quoting all four back.
+     */
+    onDraw?: (scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined, at: Moment) => void;
+    /**
+     * Ask what this simulation's file types read ('output.formats', its renders),
+     * run with this plugin: what the viewpoint is enabled by. The answer comes
+     * back through 'setReads'.
+     */
+    onReads?: (scenario: string, plugin: string | undefined) => void;
+    /**
+     * "Save to ..." for the simulation on screen: its run, as a file type and to
+     * a place the user chooses (docs/design/export-and-render.md, 10.1). 'ran'
+     * is false while it has no run to save, which the host says.
+     */
+    onSave?: (
+        scenario: string,
+        plugin: string | undefined,
+        viewpoint: Viewpoint | undefined,
+        ran: boolean,
+        at?: number,
+    ) => void;
     /**
      * The simulation on screen changed, or its run did: where its pictures were
      * taken from, as the run said, or undefined when there is no run to say.
@@ -88,7 +140,46 @@ export interface SimulationCallbacks {
      * what a run with no video is shown as anyway.
      */
     player?: (recording: SimulationImage, still: SimulationStill) => SimulationPlayer;
+    /**
+     * Ask for the animated glTF of this simulation's run - 'pc qual sim render
+     * -t glb', drawn from what the run left - which comes back through
+     * 'showModel'.
+     */
+    onModel?: (scenario: string, plugin: string | undefined) => void;
+    /**
+     * Ask for a run's video in a codec this editor plays - 'pc qual sim render
+     * -t webm', VP8, from what the run left, never running it again (review E1
+     * of the N re-check: the editor's webview plays VP8 WebM, and a plugin's
+     * own recording is VP9). Absent, the run's recording is played as it came.
+     */
+    onVideo?: (scenario: string, plugin: string | undefined) => void;
+    /** A player for that glTF, on a stage of its own ('simulation3d.ts'). Absent, no run is played in 3D. */
+    player3d?: (glb: Uint8Array) => SimulationPlayer;
+    /**
+     * Watch this simulation's run as it happens - 'pc qual sim render -t webm'
+     * with 'live', which runs it or reads it back, and draws its video as each
+     * frame lands. What it says as it goes comes through 'feed', its answer
+     * through 'watched'; the run is then asked for its verdict alone ('onRun'
+     * with 'verdictOnly'): the video is the one watched, and its pictures are
+     * drawn when Pictures is chosen (review D4).
+     */
+    onWatch?: (scenario: string, plugin: string | undefined) => void;
 }
+
+/** A moment of a run a picture is of: before it, after it, or a time in seconds into it ('--at'). */
+export type Moment = 'before' | 'after' | number;
+
+/** The two moments a run's own pictures are of. */
+const MOMENTS: Moment[] = ['before', 'after'];
+
+/** How many steps the time slider has over a run's length. */
+const TIME_STEPS = 1000;
+
+/** A picture drawn of a run from another viewpoint: being drawn, drawn, or why it could not be. */
+type Drawn = { state: 'drawing' } | { state: 'done'; image: SimulationImage } | { state: 'failed'; error: string };
+
+/** The type whose reads the viewpoint is enabled by: the picture a run is shown as. */
+const PICTURE_TYPE = 'png';
 
 /** The pictures a run's player shows as its still: before and after, either of which the plugin may not have taken. */
 export interface SimulationStill {
@@ -136,75 +227,175 @@ const RUNNING = 'Running the simulation… The first run takes a while: PartCAD 
 /** The folded views under the pictures, in the order their titles are drawn. */
 export type SimulationDetail = 'criteria' | 'before' | 'after';
 
+/** What a run's page shows of it: its two pictures, its video, or the run played in 3D. */
+export type SimulationShow = 'pictures' | 'video' | '3d';
+
+/** The type of the run played in 3D: the animated glTF. */
+const MODEL_TYPE = 'glb';
+
+/** The type a run is watched in as it happens: a video PartCAD grows as each frame lands. */
+const WATCH_TYPE = 'webm';
+
+/** How often the video of a run being watched is shown again with what has grown since, at most, in milliseconds. */
+const WATCH_REFRESH_MS = 1000;
+
+/** The page's view of a run being watched: the line saying how far it has got, and the video so far. */
+interface WatchView {
+    key: string;
+    line: HTMLElement;
+    video: HTMLVideoElement;
+    /** What the video is fed as it grows: through Media Source Extensions, as the editor plays one (review E1). */
+    live: LiveVideo;
+}
+
+/** A run watched as it happens: how far it has got, and the video drawn of it so far. */
+interface Watch {
+    started: boolean;
+    frames: number;
+    time: number | undefined;
+    length: number | undefined;
+    video: Uint8Array;
+    size: number;
+    /** How many pieces of the video have come: one that goes back over what came changes no size. */
+    pieces: number;
+    ended: boolean;
+    error: string | null;
+    /** The video as the watch's answer had it, whole, once it is over: what is played afterwards (review D4). */
+    finished?: Uint8Array;
+    /**
+     * Whether a piece has gone back over what came: the file written again, once
+     * closed, as one that says how long it is (review D12). Until its end is told
+     * what is held is part the old file and part the new, and is not shown.
+     */
+    settling?: boolean;
+    /** How many frames it passed over to keep up with the run, as its end says: a preview where any (review G3). */
+    skipped?: number;
+}
+
+const SHOWS: { id: SimulationShow; label: string; title: string }[] = [
+    { id: 'video', label: 'Video', title: 'The run, played' },
+    { id: '3d', label: '3D', title: 'The run played in 3D: drag to turn it while it plays' },
+    {
+        id: 'pictures',
+        label: 'Pictures',
+        title: 'Before and after, side by side: the wheel zooms, a drag moves, a double-click puts them back',
+    },
+];
+
 const DETAILS: { id: SimulationDetail; label: string }[] = [
     { id: 'criteria', label: 'Criteria' },
     { id: 'before', label: 'Before' },
     { id: 'after', label: 'After' },
 ];
 
-export class SimulationView {
-    private readonly list = new ScenarioList('simulation', (name) => this.select(name));
+/**
+ * The Simulation tab: the simulations an object declares, one pane for a list
+ * of runs ('runsPane.ts') - each run with the plugin "Simulated by" names, and
+ * what its page shows of it.
+ */
+export class SimulationView extends RunsPane<RunState> {
     private readonly main = el('div', 'simulation-main');
-    /**
-     * The toolbar, made once and kept: an answer arriving redraws the page under
-     * it, and must not take the field away from somebody typing a plugin's name.
-     */
-    private readonly toolbar = el('div', 'render-header simulation-toolbar');
-    private readonly picker = new PackagePicker({
-        label: 'Simulated by',
-        title: 'The simulation plugin that runs it',
-        className: 'simulation-plugin',
-        onCommit: (plugin) => this.choose(plugin),
-    });
-    private readonly simulate = el('button', 'render-save simulation-run', 'Simulate');
     /** What the toolbar is over: the page of the simulation selected, or why there is none. */
     private readonly content = el('div', 'simulation-content');
     private scenarios: SimulationScenario[] = [];
-    private selected: string | undefined;
     /**
-     * The simulation a show asked for ('pc ide view --validation-simulation
+     * The simulation a show asked for ('pc ide view --qualification-simulation
      * --scenario <name>'), to select instead of the first once the list is
      * known; see 'request'.
      */
     private requested: string | undefined;
-    /** What is known of each run, by simulation and plugin (see 'key'). */
-    private readonly runs = new Map<string, RunState>();
-    /** The pictures of those runs, which go with them. */
-    private readonly urls = new ObjectUrls();
-    /** The plugin each simulation is to be run with, by name, as chosen or typed; absent, the one it names. */
-    private readonly plugins = new Map<string, string>();
     /** The folded view that is open, if any; kept across simulations and objects. */
     private detail: SimulationDetail | undefined;
     /**
-     * Where the pictures are taken from, as the view panel set it, for every
+     * Where the pictures are drawn from, as the view panel set it, for every
      * simulation of the object; undefined is from where the scene is rendered
-     * from. Part of what a run is (see 'key'), as the plugin is.
+     * from, which is what a run takes them from. Not part of what a run is:
+     * moving it draws, and never runs (see 'drawn').
      */
     private viewpoint: Viewpoint | undefined;
+    /** The pictures drawn of each run from another viewpoint, by run, viewpoint and moment ('drawnKey'). */
+    private readonly drawn = new Map<string, Drawn>();
+    /** What each simulation's file types read, by run ('key'): asked once, and 'asking' until answered. */
+    private readonly reads = new Map<string, TypeReads | 'asking'>();
+    /** The time each run's slider was let go at, by run ('key'): the frame shown between its two pictures. */
+    private readonly times = new Map<string, number>();
+    /** The runs being watched as they happen, by run ('key'). */
+    private readonly watches = new Map<string, Watch>();
+    /** Runs asked for before what their types read was known: run once it is, watched where they can be. */
+    private readonly deferred = new Set<string>();
+    /**
+     * The runs whose answer came with no pictures, by which run they are: the
+     * verdict after a watch. Their pictures are drawn when they are shown,
+     * from where the run was recorded ('askDrawn' with no viewpoint).
+     */
+    private readonly onDemand = new Set<string>();
+    /** The page's view of the run being watched, kept so that what it says is told in place. */
+    private watching: WatchView | undefined;
+    /** The animated glTF of each run, by run ('key'): being drawn, drawn, or why it could not be. */
+    private readonly models = new Map<
+        string,
+        { state: 'drawing' } | { state: 'done'; glb: Uint8Array } | { state: 'failed'; error: string }
+    >();
+    /**
+     * The video of each run this editor plays, by run ('key'): being drawn, drawn,
+     * or why it could not be - asked for in VP8 ('onVideo'), or the one watched.
+     */
+    private readonly videos = new Map<
+        string,
+        | { state: 'drawing' }
+        | { state: 'done'; video: SimulationImage; preview?: string }
+        | { state: 'failed'; error: string }
+    >();
+    /** The video a watch answered, kept for the answer of the run it is of ('showRun', 'answeredRun'). */
+    private watchedVideo:
+        { key: string; video: { state: 'done'; video: SimulationImage; preview?: string } } | undefined;
     /** Where the folded views are drawn on the page on screen, to redraw them alone. */
     private details: HTMLElement | undefined;
     /** The player on the page on screen, if it plays a video; stopped when the page is drawn again. */
     private player: SimulationPlayer | undefined;
+    /** The pictures on the page on screen, each zoomed and moved on its own; let go of when it is drawn again. */
+    private views: ImageView[] = [];
+    /** What the page shows of a run, as last chosen; undefined until one is, which is its video where it has one. */
+    private show: SimulationShow | undefined;
 
     constructor(
         private readonly root: HTMLElement,
         private readonly callbacks: SimulationCallbacks,
     ) {
+        super({
+            kind: 'simulation',
+            toolbarClass: 'simulation-toolbar',
+            label: 'Simulated by',
+            pickerTitle: 'The simulation plugin that runs it',
+            pickerClass: 'simulation-plugin',
+            runText: 'Simulate',
+            runTitle: 'Run this simulation afresh, with the plugin named',
+            runClass: 'simulation-run',
+            saveClass: 'simulation-save',
+        });
         root.classList.add('simulation');
-        this.toolbar.appendChild(el('span', 'render-label', 'Simulated by'));
-        this.toolbar.appendChild(this.picker.element);
-        this.simulate.type = 'button';
-        this.simulate.title = 'Run this simulation afresh, with the plugin named';
-        // Pressed without leaving the field, so that a name typed and not yet
-        // entered is the one it runs with, once.
-        this.simulate.addEventListener('mousedown', (event?: { preventDefault?: () => void }) =>
-            event?.preventDefault?.(),
-        );
-        this.simulate.addEventListener('click', () => this.afresh());
-        this.toolbar.appendChild(this.simulate);
+        this.endToolbar();
         this.toolbar.hidden = true;
         this.main.append(this.toolbar, this.content);
         root.append(this.list.element, this.main);
+    }
+
+    /** "Save": the run on screen, from its viewpoint, and at the time its slider was let go at, where it was. */
+    protected save(): void {
+        const name = this.selected;
+        if (name !== undefined) {
+            this.callbacks.onSave?.(
+                name,
+                this.override(name),
+                this.viewpoint,
+                this.runState(name)?.state === 'done',
+                this.times.get(this.runKey(name)),
+            );
+        }
+    }
+
+    protected isRun(scenario: string | undefined): scenario is string {
+        return scenario !== undefined && this.scenarios.some((entry) => entry.name === scenario);
     }
 
     /** The simulation selected, which is the one on screen. */
@@ -215,6 +406,91 @@ export class SimulationView {
     /** The folded view that is open under the pictures, if any. */
     public get openDetail(): SimulationDetail | undefined {
         return this.detail;
+    }
+
+    /** What the page of the run on screen shows of it, if it shows a run. */
+    public get shown(): SimulationShow | undefined {
+        const state = this.selected === undefined ? undefined : this.runState(this.selected);
+        return state?.state === 'done' && state.run !== undefined ? this.showOf(state.run) : undefined;
+    }
+
+    /** What a run's page shows of it: what was chosen, where the run has it, and otherwise its video, or its pictures. */
+    private showOf(run: SimulationRun): SimulationShow {
+        const offered = this.offered(run);
+        return this.show !== undefined && offered.includes(this.show) ? this.show : offered[0];
+    }
+
+    /** Whether a run's types list the animated glTF it is played in 3D from, and there is a player for it. */
+    private playable3d(scenario: string): boolean {
+        const reads = this.reads.get(this.key(scenario, this.override(scenario)));
+        return (
+            this.callbacks.player3d !== undefined &&
+            reads instanceof TypeReads &&
+            reads.known &&
+            reads.entry(MODEL_TYPE) !== undefined
+        );
+    }
+
+    /** A run's video drawn for this editor ('onVideo'), or why it could not be. */
+    public showVideo(
+        scenario: string,
+        plugin: string | undefined,
+        video: SimulationImage | undefined,
+        error?: string,
+    ): void {
+        this.videos.set(
+            this.key(scenario, plugin),
+            video !== undefined
+                ? { state: 'done', video }
+                : { state: 'failed', error: error ?? 'PartCAD drew no video of it.' },
+        );
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
+    }
+
+    /** A run's video asked and taken back before it was drawn: asked again when the video is next chosen. */
+    public forgetVideo(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.videos.get(key)?.state !== 'drawing') {
+            return;
+        }
+        this.videos.delete(key);
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
+    }
+
+    /** The animated glTF of a run ('onModel'), or why it could not be drawn. */
+    public showModel(scenario: string, plugin: string | undefined, glb: Uint8Array | undefined, error?: string): void {
+        this.models.set(
+            this.key(scenario, plugin),
+            glb !== undefined
+                ? { state: 'done', glb }
+                : { state: 'failed', error: error ?? 'PartCAD drew nothing of it.' },
+        );
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
+    }
+
+    /**
+     * What there is to show of a run, in the order the switch offers it. Not its
+     * video while the pictures are drawn from another viewpoint: the video is
+     * from where it was recorded, and offering it would put that beside them.
+     */
+    private offered(run: SimulationRun): SimulationShow[] {
+        const playable = run.recording?.content !== undefined && this.callbacks.player !== undefined && !this.redrawn();
+        const shows: SimulationShow[] = playable ? ['video', 'pictures'] : ['pictures'];
+        if (this.selected !== undefined && this.playable3d(this.selected)) {
+            shows.push('3d');
+        }
+        return shows;
+    }
+
+    /** Whether the pictures on screen are drawn from a viewpoint the panel set, rather than taken by the run. */
+    private redrawn(): boolean {
+        return this.viewpoint !== undefined && this.viewpointReading() === true;
     }
 
     /**
@@ -233,7 +509,7 @@ export class SimulationView {
                 const verdict = verdictOf(this.runState(scenario.name)).state;
                 return {
                     name: scenario.name,
-                    plugin: this.pluginOf(scenario.name),
+                    plugin: this.valueOf(scenario.name),
                     verdict: verdict === 'unrun' ? null : verdict,
                 };
             }),
@@ -242,80 +518,227 @@ export class SimulationView {
 
     /** Whether this simulation has been asked for with the plugin it is set to, and its answer is kept or awaited. */
     public has(scenario: string): boolean {
-        return this.runs.has(this.key(scenario, this.override(scenario), this.viewpoint));
+        return this.hasRun(scenario);
     }
 
     /**
-     * Take the pictures from 'viewpoint' - undefined: from where the scene is
-     * rendered from - and run the simulation on screen so, unless it has been.
-     * Choosing where to look from runs it, the way choosing a plugin does: the
-     * pictures are taken by the run.
+     * Draw the pictures from 'viewpoint' - undefined: from where the scene is
+     * rendered from, as the run took them. The run on screen is drawn again
+     * from there, once it has run, as 'pc qual sim render' draws it: moving the
+     * viewpoint never runs the simulation (10.2). What the panel offers it by
+     * is 'viewpointReading'.
      */
     public setViewpoint(viewpoint: Viewpoint | undefined): void {
         this.viewpoint = viewpoint;
         if (this.selected === undefined) {
             return;
         }
-        this.drawList();
+        this.drawFrom(this.selected);
         this.showSelected();
-        this.start();
+    }
+
+    /**
+     * Whether the view panel's viewpoint does anything for the simulation on
+     * screen: true where its pictures read one ('output.formats': PartCAD draws
+     * them from the run's poses), and otherwise the sentence saying which type
+     * does not read it - a recording's pictures are picked, from where it was
+     * recorded.
+     */
+    public viewpointReading(): Reading {
+        if (this.selected === undefined) {
+            return 'Nothing is simulated';
+        }
+        const reads = this.reads.get(this.key(this.selected, this.override(this.selected)));
+        if (reads === undefined || reads === 'asking') {
+            return "Asking PartCAD what this simulation's pictures read";
+        }
+        if (!reads.known) {
+            // A plugin not loaded yet may be one that records its run, whose
+            // pictures read no viewpoint (review D3).
+            return reads.notKnown('once the simulation has run');
+        }
+        return reads.reading(PICTURE_TYPE, 'viewport_origin');
+    }
+
+    /** What a simulation's file types read, run with 'plugin' ('onReads'). */
+    public setReads(scenario: string, plugin: string | undefined, reads: TypeReads): void {
+        const key = this.key(scenario, plugin);
+        this.reads.set(key, reads);
+        if (this.deferred.delete(key)) {
+            this.dispatch(scenario, plugin);
+        }
+        if (scenario === this.selected) {
+            this.drawFrom(scenario);
+            this.showSelected();
+        }
+    }
+
+    /** A picture drawn of a run from another viewpoint ('onDraw'), or why it could not be. */
+    public showDrawn(
+        scenario: string,
+        plugin: string | undefined,
+        viewpoint: Viewpoint | undefined,
+        at: Moment,
+        image: SimulationImage | undefined,
+        error?: string,
+    ): void {
+        this.drawn.set(
+            this.drawnKey(this.key(scenario, plugin), viewpoint, at),
+            image !== undefined
+                ? { state: 'done', image }
+                : { state: 'failed', error: error ?? 'PartCAD drew nothing of it.' },
+        );
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
+    }
+
+    /**
+     * A picture of a run asked and taken back before it was drawn (review D2):
+     * no longer said to be drawing, and asked again once it is the one on
+     * screen - a picture left "drawing" was never asked for again.
+     */
+    public forgetDrawn(
+        scenario: string,
+        plugin: string | undefined,
+        viewpoint: Viewpoint | undefined,
+        at: Moment,
+    ): void {
+        const key = this.drawnKey(this.key(scenario, plugin), viewpoint, at);
+        if (this.drawn.get(key)?.state !== 'drawing') {
+            return;
+        }
+        this.drawn.delete(key);
+        if (scenario === this.selected) {
+            this.drawFrom(scenario);
+            this.showSelected();
+        }
+    }
+
+    /** A run's animated glTF asked and taken back before it was drawn: asked again when 3D is next chosen. */
+    public forgetModel(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.models.get(key)?.state !== 'drawing') {
+            return;
+        }
+        this.models.delete(key);
+        if (scenario === this.selected) {
+            this.showSelected();
+        }
+    }
+
+    /**
+     * A run - or the watch of one - taken back before it was answered (review
+     * D2): its row no longer says it is running, and the button runs it again.
+     * Nothing of it is kept: it is a run not made.
+     */
+    public stopped(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.runs.get(key)?.state === 'running') {
+            this.watches.delete(key);
+            this.deferred.delete(key);
+            this.forgetRun(scenario, key);
+        }
+    }
+
+    /** What a run's types read, asked and taken back before it was answered: asked again where it is still wanted. */
+    public forgetReads(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.reads.get(key) !== 'asking') {
+            return;
+        }
+        this.reads.delete(key);
+        if (scenario === this.selected || this.deferred.has(key)) {
+            this.drawFrom(scenario);
+        }
+    }
+
+    /** Where a picture drawn of the run 'run' from 'viewpoint' (undefined: the run's own) at 'at' is kept. */
+    private drawnKey(run: string, viewpoint: Viewpoint | undefined, at: Moment): string {
+        const from = viewpoint === undefined ? '' : `${formatVector(viewpoint.origin)}/${formatVector(viewpoint.up)}`;
+        return `${run}\u0000${from}\u0000${at}`;
+    }
+
+    /** Ask for the picture of a run at 'at' from 'viewpoint', unless it is drawn, being drawn, or failed. */
+    private askDrawn(scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined, at: Moment): void {
+        const key = this.drawnKey(this.key(scenario, plugin), viewpoint, at);
+        if (!this.drawn.has(key) && this.callbacks.onDraw !== undefined) {
+            this.drawn.set(key, { state: 'drawing' });
+            this.callbacks.onDraw(scenario, plugin, viewpoint, at);
+        }
+    }
+
+    /**
+     * The length of a run in seconds, where it says one: the time its 'after'
+     * state is at, which every plugin reports, or its feed's duration.
+     */
+    private lengthOf(run: SimulationRun): number | undefined {
+        const after = run.result?.after as { time?: unknown } | undefined;
+        const feed = run.result?.feed as { duration?: unknown } | undefined;
+        for (const value of [after?.time, feed?.duration]) {
+            if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+                return value;
+            }
+        }
+        return undefined;
+    }
+
+    /** Whether the run on screen's pictures read a moment ('--at'): what the time slider is offered by. */
+    private readsMoment(scenario: string): boolean {
+        const reads = this.reads.get(this.key(scenario, this.override(scenario)));
+        return reads instanceof TypeReads && reads.known && reads.reads(PICTURE_TYPE, 'at');
+    }
+
+    /**
+     * Ask for what the simulation on screen has not got of what it is to show:
+     * what its types read, and - once it has run, and where its pictures read a
+     * viewpoint - its two pictures drawn from the one the panel says.
+     */
+    private drawFrom(scenario: string): void {
+        const plugin = this.override(scenario);
+        const run = this.key(scenario, plugin);
+        if (!this.reads.has(run) && this.callbacks.onReads !== undefined) {
+            this.reads.set(run, 'asking');
+            this.callbacks.onReads(scenario, plugin);
+        }
+        if (this.runs.get(run)?.state !== 'done') {
+            return;
+        }
+        const viewpoint = this.redrawn() ? this.viewpoint : undefined;
+        const state = this.runs.get(run);
+        const shownRun = state?.state === 'done' ? state.run : undefined;
+        if (viewpoint !== undefined) {
+            for (const at of MOMENTS) {
+                this.askDrawn(scenario, plugin, viewpoint, at);
+            }
+        } else if (this.onDemand.has(run) && shownRun !== undefined && this.showOf(shownRun) === 'pictures') {
+            // A watched run's pictures, from where it was recorded: drawn when
+            // shown, not with its verdict (review D4).
+            for (const at of MOMENTS) {
+                this.askDrawn(scenario, plugin, undefined, at);
+            }
+        }
+        const time = this.times.get(run);
+        if (time !== undefined) {
+            this.askDrawn(scenario, plugin, viewpoint, time);
+        }
     }
 
     /** The quick choices of a simulation's "Simulated by". */
-    private choices(scenario: string): PackageChoice[] {
+    protected choices(scenario: string): PackageChoice[] {
         return pluginChoices(this.scenarios.find((entry) => entry.name === scenario)?.simulation);
     }
 
-    /** The plugin a simulation is set to run with: the one it names, unless another was chosen or typed. */
-    private pluginOf(scenario: string): string {
-        return this.plugins.get(scenario) ?? unaskedChoice(this.choices(scenario))?.value ?? '';
-    }
-
-    /** What to ask the daemon to run a simulation with: undefined while that is the one it names. */
-    private override(scenario: string): string | undefined {
-        const unasked = unaskedChoice(this.choices(scenario));
-        const plugin = this.pluginOf(scenario);
-        return unasked?.configured && plugin === unasked.value ? undefined : plugin || undefined;
-    }
-
-    /** A plugin was chosen or typed into "Simulated by": run the simulation on screen with it, unless it has. */
-    private choose(plugin: string): void {
-        if (this.selected === undefined) {
-            return;
-        }
-        this.plugins.set(this.selected, plugin);
-        this.drawList();
-        this.showSelected();
-        this.start();
-    }
-
-    /** "Simulate": the simulation on screen, afresh, with what "Simulated by" says. */
-    private afresh(): void {
-        if (this.selected === undefined) {
-            return;
-        }
-        const typed = this.picker.value;
-        if (typed !== '') {
-            this.plugins.set(this.selected, typed);
-        }
-        this.run(this.selected);
-    }
-
-    private key(scenario: string, plugin: string | undefined, viewpoint: Viewpoint | undefined): string {
-        const from = viewpoint === undefined ? '' : `${formatVector(viewpoint.origin)}/${formatVector(viewpoint.up)}`;
-        return `${scenario}\u0000${plugin ?? ''}\u0000${from}`;
-    }
-
-    /** What is known of the run a simulation is set to, with the plugin and the viewpoint it is set to. */
-    private runState(scenario: string): RunState | undefined {
-        return this.runs.get(this.key(scenario, this.override(scenario), this.viewpoint));
+    /** Which run of a simulation this is: the simulation and the plugin it is run with ('runKey'). */
+    private key(scenario: string, plugin: string | undefined): string {
+        return `${scenario}\u0000${plugin ?? ''}`;
     }
 
     /**
      * Select this simulation rather than the first when the list next arrives,
      * or - undefined - the first, as opening the tab by hand does.
      *
-     * What a show asks for ('pc ide view --validation-simulation --scenario
+     * What a show asks for ('pc ide view --qualification-simulation --scenario
      * <name>'), said before the list is asked for and kept until it arrives:
      * every show says, so a request this object could not honour does not
      * linger for the next one. A name the object does not declare selects the
@@ -330,11 +753,17 @@ export class SimulationView {
         this.scenarios = [];
         this.selected = undefined;
         this.runs.clear();
-        this.urls.revoke();
-        this.plugins.clear();
-        this.list.draw([], undefined);
-        this.list.element.hidden = true;
-        this.toolbar.hidden = true;
+        this.drawn.clear();
+        this.times.clear();
+        this.models.clear();
+        this.videos.clear();
+        this.watches.clear();
+        this.deferred.clear();
+        this.onDemand.clear();
+        this.watching?.live.dispose();
+        this.reads.clear();
+        this.chosen.clear();
+        this.clearList();
         this.showMain(waitingLine(text));
     }
 
@@ -352,8 +781,16 @@ export class SimulationView {
     public setScenarios(data: SimulationListData): void {
         this.scenarios = data.simulations ?? [];
         this.runs.clear();
-        this.urls.revoke();
-        this.plugins.clear();
+        this.drawn.clear();
+        this.times.clear();
+        this.models.clear();
+        this.videos.clear();
+        this.watches.clear();
+        this.deferred.clear();
+        this.onDemand.clear();
+        this.watching?.live.dispose();
+        this.reads.clear();
+        this.chosen.clear();
         this.selected = firstSelected(
             this.scenarios.map((scenario) => scenario.name),
             this.requested,
@@ -370,77 +807,256 @@ export class SimulationView {
     }
 
     /**
-     * The tab came on screen, or a simulation was selected: run the selected
-     * one, unless it has run or is running already.
+     * A run's answer: 'pc qual test --simulation --json' for one simulation, run
+     * with 'plugin' (undefined: its own).
      */
-    public start(): void {
-        if (this.selected !== undefined && !this.has(this.selected)) {
-            this.run(this.selected);
+    public showRun(scenario: string, data: SimulationRunData | undefined, plugin?: string): void {
+        const run = data?.simulations?.find((entry) => entry.simulation === scenario) ?? data?.simulations?.[0];
+        const key = this.key(scenario, plugin);
+        const watch = this.watches.get(key);
+        if (run !== undefined && watch?.ended && run.images === undefined) {
+            // The verdict after a watch, which came alone (review D4): the video
+            // is the one watched - the file the watch answered, or what grew -
+            // and the pictures are drawn when they are shown.
+            const video = watch.finished ?? (watch.size > 0 ? watch.video.slice(0, watch.size) : undefined);
+            if (video !== undefined) {
+                // Watched in VP8, which this editor plays (review E1): played as it is
+                // - and said to be a preview where it passed frames over (review G3).
+                run.recording = { filename: `${scenario}.webm`, extension: 'webm', content: video };
+                // Kept past the answer, which lets go of what was drawn of the
+                // run before it ('answeredRun'): this is of the run answered.
+                // It was let go of, and drawn again (review G3).
+                this.watchedVideo = {
+                    key,
+                    video: {
+                        state: 'done',
+                        video: run.recording,
+                        ...(watch.skipped ? { preview: previewText(watch.skipped, watch.frames) } : {}),
+                    },
+                };
+            }
+            this.onDemand.add(key);
+        } else {
+            this.onDemand.delete(key);
+        }
+        this.answered(scenario, plugin, { state: 'done', run });
+    }
+
+    /** A run that PartCAD could not even start: the request failed rather than the simulation. */
+    public showRunError(scenario: string, error: string, plugin?: string): void {
+        this.answered(scenario, plugin, { state: 'failed', error });
+    }
+
+    private answered(scenario: string, plugin: string | undefined, state: RunState): void {
+        this.answer(scenario, this.key(scenario, plugin), state);
+    }
+
+    /** An answer replaces what was drawn of the run before it. */
+    protected answeredRun(_scenario: string, run: string): void {
+        // What its types read, asked before the run had loaded its plugin, is
+        // asked again now that it has (review D3).
+        const reads = this.reads.get(run);
+        if (reads instanceof TypeReads && !reads.known) {
+            this.reads.delete(run);
+        }
+        // Drawn from another viewpoint again, of this run rather than the last.
+        for (const key of [...this.drawn.keys()].filter((drawn) => drawn.startsWith(`${run}\u0000`))) {
+            this.drawn.delete(key);
+        }
+        // And played in 3D again, and as a video, of this run - but for the
+        // video just watched, which is of it.
+        this.models.delete(run);
+        this.videos.delete(run);
+        if (this.watchedVideo?.key === run) {
+            this.videos.set(run, this.watchedVideo.video);
+        }
+        this.watchedVideo = undefined;
+    }
+
+    /** The run on screen drawn from the view panel's viewpoint, once it has run (see 'drawFrom'). */
+    protected follow(scenario: string): void {
+        this.drawFrom(scenario);
+    }
+
+    /** A run afresh is watched afresh. */
+    protected beforeRun(_scenario: string, key: string): void {
+        this.watches.delete(key);
+        this.onDemand.delete(key);
+    }
+
+    protected ask(scenario: string): void {
+        const plugin = this.override(scenario);
+        const key = this.key(scenario, plugin);
+        const reads = this.reads.get(key);
+        if (!(reads instanceof TypeReads) && this.callbacks.onReads !== undefined) {
+            // Whether it can be watched is what its types say: asked first.
+            this.deferred.add(key);
+            this.drawFrom(scenario);
+            return;
+        }
+        this.dispatch(scenario, plugin);
+    }
+
+    /** Ask for a run: watched as it happens where it can be, and otherwise run and answered when it is over. */
+    private dispatch(scenario: string, plugin: string | undefined): void {
+        const key = this.key(scenario, plugin);
+        if (this.runs.get(key)?.state !== 'running') {
+            return;
+        }
+        if (this.watchable(key) && this.callbacks.onWatch !== undefined) {
+            this.watches.set(key, {
+                started: false,
+                frames: 0,
+                time: undefined,
+                length: undefined,
+                video: new Uint8Array(0),
+                size: 0,
+                pieces: 0,
+                ended: false,
+                error: null,
+            });
+            if (scenario === this.selected) {
+                this.showSelected();
+            }
+            this.callbacks.onWatch(scenario, plugin);
+            return;
+        }
+        this.callbacks.onRun(scenario, plugin);
+    }
+
+    /**
+     * Whether a run can be watched as it happens: its plugin hands over its
+     * poses - its types list the animated glTF made of them - and PartCAD draws
+     * its video as they land.
+     */
+    private watchable(key: string): boolean {
+        const reads = this.reads.get(key);
+        if (reads instanceof TypeReads && !reads.known) {
+            // Its plugin not loaded yet: asked for the watch all the same, and
+            // the daemon - which knows what the plugin is once it has loaded it
+            // - draws it as it lands where it feeds, and as it was recorded
+            // where it does not (review D3). The first run of a session is
+            // watched like any other.
+            return true;
+        }
+        return (
+            reads instanceof TypeReads && reads.entry(MODEL_TYPE) !== undefined && reads.entry(WATCH_TYPE) !== undefined
+        );
+    }
+
+    /** What a run being watched says as it goes ('onWatch'): told in place, on the page that shows it. */
+    public feed(event: FeedEvent): void {
+        const key = [...this.watches.keys()].find((watched) => watched.startsWith(`${event.simulation}\u0000`));
+        const watch = key === undefined ? undefined : this.watches.get(key);
+        if (key === undefined || watch === undefined || watch.ended) {
+            return;
+        }
+        if (event.kind === 'feed_start') {
+            watch.started = true;
+            const duration = event.manifest?.duration;
+            watch.length =
+                typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? duration : undefined;
+        } else if (event.kind === 'feed_frame') {
+            watch.started = true;
+            watch.frames = Math.max(watch.frames, event.index + 1);
+            watch.time = event.time;
+        } else if (event.kind === 'feed_video') {
+            const end = event.offset + event.data.length;
+            if (event.offset < watch.size) {
+                watch.settling = true;
+            }
+            if (end > watch.video.length) {
+                const grown = new Uint8Array(Math.max(end, watch.video.length * 2));
+                grown.set(watch.video.subarray(0, watch.size));
+                watch.video = grown;
+            }
+            watch.video.set(event.data, event.offset);
+            watch.pieces += 1;
+            watch.size = Math.max(watch.size, end);
+        } else {
+            watch.ended = true;
+            watch.error = event.error ?? null;
+            if (typeof event.frames === 'number') {
+                watch.frames = event.frames;
+            }
+            if (typeof event.video_size === 'number') {
+                watch.size = Math.min(watch.size, event.video_size);
+            }
+            if (typeof event.skipped === 'number' && event.skipped > 0) {
+                watch.skipped = event.skipped;
+            }
+        }
+        if (this.watching?.key === key) {
+            this.tellWatch(watch, event.kind === 'feed_end');
         }
     }
 
     /**
-     * A run's answer: 'pc qual test --simulation --json' for one simulation, run with 'plugin'
-     * (undefined: its own) and its pictures taken from 'viewpoint' (undefined:
-     * the scene's).
+     * The watch of a run is over ('onWatch'): its video drawn whole, or why it
+     * could not be. A run that could not be drawn is said as a run that failed;
+     * one that was is asked for its verdict, which the cache answers.
      */
-    public showRun(
-        scenario: string,
-        data: SimulationRunData | undefined,
-        plugin?: string,
-        viewpoint?: Viewpoint,
-    ): void {
-        const run = data?.simulations?.find((entry) => entry.simulation === scenario) ?? data?.simulations?.[0];
-        this.answered(scenario, plugin, viewpoint, { state: 'done', run });
+    public watched(scenario: string, plugin: string | undefined, error?: string, video?: Uint8Array): void {
+        const key = this.key(scenario, plugin);
+        const watch = this.watches.get(key);
+        if (watch === undefined || this.runs.get(key)?.state !== 'running') {
+            return;
+        }
+        watch.ended = true;
+        if (error !== undefined) {
+            this.answered(scenario, plugin, { state: 'failed', error });
+            return;
+        }
+        // The video as the watch answered it, whole: what is played from now on.
+        watch.finished = video;
+        if (this.watching?.key === key) {
+            this.tellWatch(watch, true);
+        }
+        this.callbacks.onRun(scenario, plugin, true);
     }
 
-    /** A run that PartCAD could not even start: the request failed rather than the simulation. */
-    public showRunError(scenario: string, error: string, plugin?: string, viewpoint?: Viewpoint): void {
-        this.answered(scenario, plugin, viewpoint, { state: 'failed', error });
+    /**
+     * The page's view of a run being watched: what it says of how far the run
+     * has got, and the video so far - and the handle 'feed' tells it through,
+     * once it is on the page ('showMain').
+     */
+    private watchView(key: string, watch: Watch): { element: HTMLElement; view: WatchView } {
+        const element = el('div', 'simulation-watch');
+        const line = el('p', 'simulation-watch-line', '');
+        const video = el('video', 'simulation-watch-video') as HTMLVideoElement;
+        video.muted = true;
+        video.autoplay = true;
+        video.controls = true;
+        video.hidden = true;
+        element.append(line, video);
+        const view = { key, line, video, live: new LiveVideo(video, WATCH_REFRESH_MS) };
+        this.tellWatch(watch, true, view);
+        return { element, view };
     }
 
-    private answered(
-        scenario: string,
-        plugin: string | undefined,
-        viewpoint: Viewpoint | undefined,
-        state: RunState,
-    ): void {
-        this.runs.set(this.key(scenario, plugin, viewpoint), state);
-        this.drawList();
-        if (scenario === this.selected) {
-            this.showSelected();
+    /** Say how far a run being watched has got, and show the video grown since - at most once a second, unless 'now'. */
+    private tellWatch(watch: Watch, now: boolean, view: WatchView | undefined = this.watching): void {
+        if (view === undefined) {
+            return;
+        }
+        view.line.textContent = watchText(watch);
+        if (watch.size > 0) {
+            // What has been drawn so far: a stream PartCAD's live encoder writes
+            // so that what has arrived plays (4.3), fed as it grows.
+            view.live.show(watch.video, watch.size, watch.pieces, now, watch.settling === true, watch.ended);
+            view.video.hidden = false;
         }
     }
 
-    private run(scenario: string): void {
-        const plugin = this.override(scenario);
-        this.runs.set(this.key(scenario, plugin, this.viewpoint), { state: 'running' });
-        this.drawList();
-        if (scenario === this.selected) {
-            this.showSelected();
-        }
-        this.callbacks.onRun(scenario, plugin, this.viewpoint);
+    protected rows(): ScenarioRow[] {
+        return this.scenarios.map((scenario) => ({
+            name: scenario.name,
+            desc: scenario.desc,
+            verdict: verdictOf(this.runState(scenario.name)),
+        }));
     }
 
-    private select(scenario: string): void {
-        this.selected = scenario;
-        this.drawList();
-        this.showSelected();
-        this.start();
-    }
-
-    private drawList(): void {
-        this.list.draw(
-            this.scenarios.map((scenario) => ({
-                name: scenario.name,
-                desc: scenario.desc,
-                verdict: verdictOf(this.runState(scenario.name)),
-            })),
-            this.selected,
-        );
-    }
-
-    private showSelected(): void {
+    protected showSelected(): void {
         const scenario = this.scenarios.find((entry) => entry.name === this.selected);
         if (scenario === undefined) {
             return;
@@ -452,19 +1068,31 @@ export class SimulationView {
         // what gives up room when one of them is opened.
         const body = el('div', 'simulation-body');
         let player: SimulationPlayer | undefined;
+        /** The pictures of this page, which the page drawn before it lets go of its own for. */
+        const views: ImageView[] = [];
         if (scenario.desc?.trim()) {
             body.appendChild(el('p', 'simulation-desc', scenario.desc.trim()));
         }
         const state = this.runState(scenario.name);
-        // Where the pictures were taken from, for the view panel: what the run
-        // said, or - before it has said - what it was asked for.
+        // Where the pictures are from, for the view panel: the viewpoint it set,
+        // or where the run said it took them from.
         const viewport = state?.state === 'done' ? state.run?.viewport : undefined;
         this.callbacks.onShown?.(
-            viewport
-                ? { origin: [...viewport.viewport_origin], up: [...viewport.viewport_up], target: [0, 0, 0] }
-                : this.viewpoint,
+            this.viewpoint ??
+                (viewport
+                    ? { origin: [...viewport.viewport_origin], up: [...viewport.viewport_up], target: [0, 0, 0] }
+                    : undefined),
         );
-        if (state === undefined || state.state === 'running') {
+        const runKey = this.key(scenario.name, this.override(scenario.name));
+        const watch = this.watches.get(runKey);
+        let watching: WatchView | undefined;
+        if (state?.state === 'running' && watch !== undefined) {
+            const shownWatch = this.watchView(runKey, watch);
+            watching = shownWatch.view;
+            body.appendChild(shownWatch.element);
+        } else if (state === undefined && this.wasStopped(scenario.name)) {
+            body.appendChild(placeholder(this.stoppedText));
+        } else if (state === undefined || state.state === 'running') {
             body.appendChild(working(RUNNING));
         } else if (state.state === 'failed') {
             body.appendChild(el('p', 'error', state.error));
@@ -474,12 +1102,63 @@ export class SimulationView {
             if (state.run.error) {
                 body.appendChild(el('p', 'error', state.run.error));
             }
-            const recording = state.run.recording;
-            if (recording?.content && this.callbacks.player !== undefined) {
-                player = this.callbacks.player(recording, state.run.images ?? {});
-                body.appendChild(player.element);
+            const run = state.run;
+            const show = this.showOf(run);
+            const offered = this.offered(run);
+            if (offered.length > 1) {
+                body.appendChild(this.switch(offered, show));
+            }
+            const recording = run.recording;
+            const model = this.models.get(runKey);
+            if (show === '3d') {
+                if (model === undefined || model.state === 'drawing') {
+                    if (model === undefined) {
+                        this.models.set(runKey, { state: 'drawing' });
+                        this.callbacks.onModel?.(scenario.name, this.override(scenario.name));
+                    }
+                    body.appendChild(working('Drawing the run in 3D…'));
+                } else if (model.state === 'failed') {
+                    body.appendChild(el('p', 'error', model.error));
+                } else if (this.callbacks.player3d !== undefined) {
+                    player = this.callbacks.player3d(model.glb);
+                    body.appendChild(player.element);
+                }
+            } else if (show === 'video' && recording?.content && this.callbacks.player !== undefined) {
+                // The video this editor plays (review E1): the one watched, or
+                // the run's drawn for it - never a plugin's recording as it came.
+                const video =
+                    this.callbacks.onVideo === undefined
+                        ? { state: 'done' as const, video: recording }
+                        : this.videos.get(runKey);
+                if (video === undefined || video.state === 'drawing') {
+                    if (video === undefined) {
+                        this.videos.set(runKey, { state: 'drawing' });
+                        this.callbacks.onVideo?.(scenario.name, this.override(scenario.name));
+                    }
+                    body.appendChild(working('Drawing its video in a format this editor plays…'));
+                } else if (video.state === 'failed') {
+                    body.appendChild(el('p', 'error', video.error));
+                    body.appendChild(this.pictures(scenario.name, run, views));
+                } else {
+                    if (video.preview !== undefined) {
+                        body.appendChild(el('p', 'simulation-note simulation-preview', video.preview));
+                    }
+                    player = this.callbacks.player(video.video, run.images ?? {});
+                    body.appendChild(player.element);
+                }
             } else {
-                body.appendChild(pictures(state.run, this.urls));
+                if (this.redrawn() && recording?.content) {
+                    // The video is of the run from where it was asked from.
+                    body.appendChild(
+                        el(
+                            'p',
+                            'simulation-note',
+                            'These pictures are drawn from the viewpoint chosen; the video is from where the ' +
+                                'scene is rendered from - "Reset" the view to play it.',
+                        ),
+                    );
+                }
+                body.appendChild(this.pictures(scenario.name, run, views));
             }
         }
         page.appendChild(body);
@@ -487,7 +1166,7 @@ export class SimulationView {
         this.details = el('div', 'simulation-details');
         this.drawDetails(scenario);
         page.appendChild(this.details);
-        this.showMain(page);
+        this.showMain(page, views, watching);
         this.player = player;
     }
 
@@ -561,22 +1240,150 @@ export class SimulationView {
     }
 
     /**
-     * The Draft tab's toolbar, for a simulation: which plugin runs it, and the
-     * button that runs it afresh. Choosing a plugin runs the simulation with it
-     * -- unless it already has, for this object -- the way choosing a drawing
-     * package draws again.
+     * The toolbar, for a simulation: which plugin runs it, the button that runs
+     * it afresh, and Save. Choosing a plugin runs the simulation with it --
+     * unless it already has, for this object.
      */
     private drawToolbar(scenario: SimulationScenario): void {
-        this.toolbar.hidden = false;
-        this.picker.set(this.pluginOf(scenario.name), this.choices(scenario.name));
-        const running = this.runState(scenario.name)?.state === 'running';
-        this.simulate.disabled = running;
+        this.drawActions(scenario.name, {
+            save: 'Save to ...: this run, as a file type and to a place of your choosing',
+            nothingYet: 'Nothing to save yet: simulate it first',
+        });
         this.picker.disabled = false;
     }
 
-    /** Put this on the page in place of whatever was there, a player included. */
-    private showMain(content: HTMLElement): void {
+    /** The switch between what there is to show of a run: choosing one draws the page again, showing it. */
+    private switch(offered: SimulationShow[], current: SimulationShow): HTMLElement {
+        const strip = el('div', 'simulation-shows');
+        strip.setAttribute('role', 'radiogroup');
+        strip.setAttribute('aria-label', 'Show');
+        for (const show of SHOWS.filter((entry) => offered.includes(entry.id))) {
+            const on = show.id === current;
+            const button = el('button', `simulation-show${on ? ' current' : ''}`, show.label);
+            button.type = 'button';
+            button.dataset.show = show.id;
+            button.title = show.title;
+            button.setAttribute('role', 'radio');
+            button.setAttribute('aria-checked', String(on));
+            button.addEventListener('click', () => {
+                if (!on) {
+                    this.show = show.id;
+                    if (this.selected !== undefined) {
+                        // Pictures not drawn with the verdict are drawn now (review D4).
+                        this.drawFrom(this.selected);
+                    }
+                    this.showSelected();
+                }
+            });
+            strip.appendChild(button);
+        }
+        return strip;
+    }
+
+    /**
+     * The two pictures, before on the left and after on the right, with an arrow
+     * between them; each zooms and moves on its own. A picture the run has not
+     * got is said to be missing in its place, so the two never swap sides.
+     */
+    private pictures(scenario: string, run: SimulationRun, views: ImageView[]): HTMLElement {
+        const pictures = this.picturesRow(scenario, run, views);
+        const length = this.lengthOf(run);
+        if (length === undefined || !this.readsMoment(scenario) || pictures.dataset.empty === 'true') {
+            return pictures;
+        }
+        const column = el('div', 'simulation-timed');
+        column.append(pictures, this.timeSlider(scenario, length));
+        return column;
+    }
+
+    /**
+     * The time slider under a run's pictures, over its length: let go, it asks
+     * for the frame at that time, which is shown between the two pictures.
+     * Dragging it says the time and asks nothing: a frame is a round trip.
+     */
+    private timeSlider(scenario: string, length: number): HTMLElement {
+        const run = this.key(scenario, this.override(scenario));
+        const row = el('label', 'simulation-time');
+        const slider = el('input', 'simulation-time-slider');
+        slider.type = 'range';
+        slider.min = '0';
+        slider.max = String(length);
+        slider.step = String(length / TIME_STEPS);
+        const chosen = this.times.get(run);
+        slider.value = String(chosen ?? 0);
+        slider.title = 'The frame at a time: let go to draw it';
+        const said = el('span', 'simulation-time-value', timeText(chosen, length));
+        slider.addEventListener('input', () => {
+            said.textContent = timeText(Number(slider.value), length);
+        });
+        slider.addEventListener('change', () => {
+            const time = Math.min(length, Math.max(0, Number(slider.value)));
+            this.times.set(run, time);
+            this.drawFrom(scenario);
+            this.showSelected();
+        });
+        row.append(el('span', 'simulation-time-label', 'Time'), slider, said);
+        return row;
+    }
+
+    /** The pictures, before and after - drawn from the panel's viewpoint where it set one - and the frame at the slider's time between them. */
+    private picturesRow(scenario: string, run: SimulationRun, views: ImageView[]): HTMLElement {
+        const row = el('div', 'simulation-pictures');
+        const key = this.key(scenario, this.override(scenario));
+        const viewpoint = this.redrawn() ? this.viewpoint : undefined;
+        const time = this.times.get(key);
+        /** A picture this tab asked to be drawn, as it stands. */
+        const drawnFigure = (at: Moment) => {
+            const drawn = this.drawn.get(this.drawnKey(key, viewpoint, at));
+            return drawn?.state === 'done'
+                ? figure(drawn.image, caption(at), views)
+                : figure(undefined, caption(at), views, drawn?.state === 'failed' ? drawn.error : DRAWING);
+        };
+        if (viewpoint !== undefined || (this.onDemand.has(key) && run.images === undefined)) {
+            // Drawn from the panel's viewpoint - or, for a run watched, from
+            // where it was recorded - each as it arrives.
+            row.appendChild(drawnFigure('before'));
+            if (time !== undefined) {
+                row.append(arrowBetween(), drawnFigure(time));
+            }
+            row.append(arrowBetween(), drawnFigure('after'));
+            return row;
+        }
+        const before = run.images?.before;
+        const after = run.images?.after;
+        if (before === undefined && after === undefined) {
+            row.dataset.empty = 'true';
+            row.appendChild(
+                placeholder(
+                    run.error
+                        ? 'There are no pictures: the simulation did not run.'
+                        : 'The simulation plugin took no pictures of the scene. A newer version of it may.',
+                ),
+            );
+            return row;
+        }
+        row.appendChild(figure(before, 'Before', views));
+        if (time !== undefined) {
+            row.append(arrowBetween(), drawnFigure(time));
+        }
+        row.appendChild(arrowBetween());
+        row.appendChild(figure(after, 'After', views));
+        return row;
+    }
+
+    /**
+     * Put this on the page in place of whatever was there, a player and the
+     * pictures included; 'views' are the pictures of what is put there, and
+     * 'watching' its view of a run being watched.
+     */
+    private showMain(content: HTMLElement, views: ImageView[] = [], watching?: WatchView): void {
         this.stopPlayer();
+        if (this.watching !== watching) {
+            this.watching?.live.dispose();
+        }
+        this.watching = watching;
+        this.views.forEach((view) => view.dispose());
+        this.views = views;
         empty(this.content);
         this.content.appendChild(content);
     }
@@ -586,33 +1393,6 @@ export class SimulationView {
         this.player?.dispose();
         this.player = undefined;
     }
-}
-
-/**
- * The two pictures, before on the left and after on the right, with an arrow
- * between them. A picture the plugin did not take is said to be missing in its
- * place, so the two never swap sides.
- */
-function pictures(run: SimulationRun, urls: ObjectUrls): HTMLElement {
-    const row = el('div', 'simulation-pictures');
-    const before = run.images?.before;
-    const after = run.images?.after;
-    if (before === undefined && after === undefined) {
-        row.appendChild(
-            placeholder(
-                run.error
-                    ? 'There are no pictures: the simulation did not run.'
-                    : 'The simulation plugin took no pictures of the scene. A newer version of it may.',
-            ),
-        );
-        return row;
-    }
-    row.appendChild(figure(before, 'Before', urls));
-    const arrow = el('div', 'simulation-arrow', '→');
-    arrow.setAttribute('aria-hidden', 'true');
-    row.appendChild(arrow);
-    row.appendChild(figure(after, 'After', urls));
-    return row;
 }
 
 /** How long a line an array of plain values may be put on, at most. */
@@ -635,30 +1415,154 @@ export function prettyJson(value: unknown): string {
     });
 }
 
-function figure(image: SimulationImage | undefined, caption: string, urls: ObjectUrls): HTMLElement {
+/** What the page says of a run being watched: how far it has got, or that it is starting. */
+function watchText(watch: Watch): string {
+    if (watch.ended) {
+        const preview = watch.skipped ? ` ${previewText(watch.skipped, watch.frames)}` : '';
+        return watch.error
+            ? `The run stopped: ${watch.error}. The video plays what ran.${preview}`
+            : `The run is over: ${watch.frames} frames. Judging it…${preview}`;
+    }
+    if (!watch.started || watch.time === undefined) {
+        return RUNNING;
+    }
+    const of = watch.length !== undefined ? ` of ${seconds(watch.length)}` : '';
+    return `Running: ${seconds(watch.time)}${of}, frame ${watch.frames}. The video plays what has been drawn so far.`;
+}
+
+/**
+ * What a watch that passed frames over says of its video (review G3 of the D
+ * re-check): a preview, which "Save to ..." does not save - it draws the whole
+ * video, once.
+ */
+export function previewText(skipped: number, frames: number): string {
+    const of = frames > 0 ? ` of ${frames}` : '';
+    return (
+        `Preview: drawing fell behind the run, so ${skipped}${of} frames were passed over, the picture before ` +
+        'them held. "Save to ..." draws the whole video.'
+    );
+}
+
+/** What a picture being drawn says in its place. */
+const DRAWING = 'Drawing it…';
+
+/** What a picture of a moment is captioned. */
+function caption(at: Moment): string {
+    return at === 'before' ? 'Before' : at === 'after' ? 'After' : `At ${seconds(at)}`;
+}
+
+/** A time in seconds as the tab writes one: to the millisecond, no more. */
+function seconds(time: number): string {
+    return `${Number(time.toFixed(3))} s`;
+}
+
+/** The widest a watch is drawn, and the narrowest: the video types' own HD size, and a size its words still read at. */
+export const WATCH_WIDEST = 1280;
+export const WATCH_NARROWEST = 320;
+
+/**
+ * The size a watch is asked to be drawn at, 'WxH', for a pane 'paneWidth' CSS
+ * pixels wide: as wide as the pane, sixteen by nine, even each way, and between
+ * 'WATCH_NARROWEST' and 'WATCH_WIDEST' (review H5 of the G re-check - a watch
+ * asked for 1280 by 720 whatever the pane, which the renderer draws at under
+ * seven frames a second on four cores).
+ */
+export function watchSize(paneWidth: number): string {
+    const wide = Number.isFinite(paneWidth) && paneWidth > 0 ? paneWidth : 640;
+    const width = Math.min(WATCH_WIDEST, Math.max(WATCH_NARROWEST, Math.floor(wide / 2) * 2));
+    const height = Math.round((width * 9) / 16 / 2) * 2;
+    return `${width}x${height}`;
+}
+
+/**
+ * Frames a second a watch drawn at 'width' by 'height' is asked for: no more
+ * than the renderer keeps up with there (review H5). Measured with four
+ * painting threads, a frame takes 26 ms and 131 ms a million pixels more -
+ * 6.8 a second at 1280x720, 10.3 at 960x540, 17.7 at 640x360 - and four fifths
+ * of that is asked, so that a frame that takes longer is not one behind. Never
+ * more than a feed hands over, 25.
+ */
+export function watchRate(width: number, height: number): number {
+    const megapixels = (Math.max(1, width) * Math.max(1, height)) / 1e6;
+    const seconds = 0.026 + 0.131 * megapixels;
+    return Math.max(4, Math.min(25, Math.floor(0.8 / seconds)));
+}
+
+/**
+ * Where a run of 'length' seconds is when a clock that loops it reads 'time':
+ * the run's own time, so that its end is its end - "10 s of 10 s" with the
+ * slider there, never "0 s of 10 s" (review G10) - and the start again only once
+ * the clock has gone past it.
+ */
+export function runTime(time: number, length: number): number {
+    if (!(length > 0) || !(time > 0)) {
+        return 0;
+    }
+    return time <= length ? time : time % length;
+}
+
+/**
+ * The time to pose a run of 'length' seconds at, for 'time' on its slider: an
+ * action that loops shows its first pose at its length, so the end is posed a
+ * hair before it - the last pose, not the first again (review G10).
+ */
+export function posedTime(time: number, length: number): number {
+    if (!(length > 0)) {
+        return 0;
+    }
+    const clamped = Math.min(length, Math.max(0, time));
+    return clamped < length ? clamped : length * (1 - POSED_BEFORE_THE_END);
+}
+
+/** How far before its end the end of a looped run is posed, as a share of its length ('posedTime'). */
+const POSED_BEFORE_THE_END = 1e-6;
+
+/** What the time slider says beside it: the time chosen, of the run's length. */
+function timeText(time: number | undefined, length: number): string {
+    return time === undefined ? `of ${seconds(length)}` : `${seconds(time)} of ${seconds(length)}`;
+}
+
+/** The arrow from the picture before to the one after. */
+function arrowBetween(): HTMLElement {
+    const arrow = el('div', 'simulation-arrow', '→');
+    arrow.setAttribute('aria-hidden', 'true');
+    return arrow;
+}
+
+/**
+ * One picture and what it is of, zoomed and moved as the 2D tabs' are
+ * ('ImageView'), added to 'views'; or, with no picture, 'missing': that it is
+ * being drawn, why it could not be, or that there is none.
+ */
+function figure(
+    image: SimulationImage | undefined,
+    caption: string,
+    views: ImageView[],
+    missing?: string,
+): HTMLElement {
     const figure = el('figure', 'simulation-figure');
     if (image === undefined) {
-        figure.appendChild(placeholder('No picture.'));
+        figure.appendChild(
+            missing === DRAWING
+                ? working(DRAWING)
+                : missing !== undefined
+                  ? el('p', 'error', missing)
+                  : placeholder('No picture.'),
+        );
     } else {
-        const picture = el('img', 'simulation-image');
-        picture.src = urls.of(image.content, mimeType(image.extension));
-        picture.alt = `The scene ${caption.toLowerCase()} the simulation`;
-        figure.appendChild(picture);
+        const host = el('div', 'simulation-image');
+        const view = new ImageView(host);
+        view.show(image.content, mimeType(image.extension), `The scene ${caption.toLowerCase()} the simulation`);
+        views.push(view);
+        figure.appendChild(host);
     }
     figure.appendChild(el('figcaption', undefined, caption));
     return figure;
 }
 
+/** A picture's media type, by its extension: a PNG unless it says otherwise. */
 function mimeType(extension: string): string {
-    switch ((extension || '').toLowerCase()) {
-        case 'jpg':
-        case 'jpeg':
-            return 'image/jpeg';
-        case 'svg':
-            return 'image/svg+xml';
-        default:
-            return 'image/png';
-    }
+    return IMAGE_TYPES[(extension || '').toLowerCase()] ?? 'image/png';
 }
 
 /** How a run is marked in the list: the symbol, and what it means. */

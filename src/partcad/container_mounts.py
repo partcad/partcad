@@ -15,8 +15,9 @@ to disagree about whether a dev container can mount anything at all.
 The mount set is deliberately broad and deliberately the same for every
 context: the home directory (which holds `~/.partcad` and, usually, the package
 being worked on), the temporary directory, the state directory, the
-installation, the context's root, and whatever the context asked for on top. A
-set that does not vary is a container that never has to be replaced -- see
+installation, the context's root, every package the context loaded from this
+machine's files, and whatever the context asked for on top. A set that does not
+vary is a container that never has to be replaced -- see
 `runtime_python_docker.DockerPythonRuntime._mounted` for the long version.
 
 Where the daemon cannot see this machine's files -- a dev container holding the
@@ -50,8 +51,46 @@ def standard_paths(ctx) -> list:
     root = getattr(ctx, "root_path", None)
     if root:
         paths.append(root)
+    paths += package_paths(ctx)
     paths += [p for p in getattr(ctx, "sandbox_paths", ()) or () if p]
     return paths
+
+
+def package_paths(ctx) -> list:
+    """The directories of the packages ``ctx`` has loaded from this machine's files, sorted.
+
+    A `type: local` dependency is wherever its `path:` says, which need not be
+    under anything else in the set: a package beside the workspace rather than
+    in it, a checkout on another volume, a home directory that is not the one
+    the package lives in. A wrapper is handed its files by path all the same,
+    and in `mount` mode a directory nobody bound is one the container does not
+    have -- the run failed on `FileNotFoundError` naming the package, where
+    `upload` mode, which sends the files, worked. A package under a directory
+    already in the set costs nothing: `docker_mount.mounts` drops it as nested,
+    which is what happens to every package fetched into the state directory.
+
+    Read whenever a container is about to be used rather than once, because a
+    context loads packages as it is asked for them (see
+    `DockerPythonRuntime._start`).
+
+    Each as it is written and as it really is, where the two differ: a package
+    reached through a link under a directory already mounted is dropped as
+    nested, and inside the container the link points at a directory nobody
+    bound - the `FileNotFoundError` again. A wrapper is handed the path as
+    written, and the container has to resolve it.
+    """
+    paths = set()
+    for project in list((getattr(ctx, "projects", None) or {}).values()):
+        if not getattr(project, "is_local", False):
+            continue
+        directory = getattr(project, "config_dir", None)
+        if not directory or not os.path.isdir(directory):
+            continue
+        for spelling in (os.path.abspath(directory), os.path.realpath(directory)):
+            # Never the filesystem's root, which is not a thing to bind-mount.
+            if os.path.dirname(spelling) != spelling:
+                paths.add(spelling)
+    return sorted(paths)
 
 
 def host_user() -> Optional[str]:

@@ -394,6 +394,21 @@ def test_a_window_without_webgl_draws_with_webgpu_even_where_it_cannot_present(b
     assert alpha == 255 and red > 150 and green < 40 and blue < 40, "the box is not where it was drawn: %s" % answer
 
 
+def test_a_pane_without_webgl_keeps_its_picture_when_its_size_is_set_to_the_size_it_has(browser):
+    """Review D6: off the screen, the pane's picture is a 2D canvas a frame is read back into, and setting a canvas's
+    size clears it - to the size it had, too. Every resize cleared the picture until the next frame was read back:
+    the Analysis tab's result was blank whenever its size was set again and nothing asked for a frame in time, and
+    the browser suite's analysis case failed after the glass case left the page without WebGL. A size that changes
+    nothing leaves the picture as it is."""
+    answer = _evaluate(browser, "resizedToItsSize()")
+    print("resized to its size: %s" % json.dumps(answer))
+    if not answer["readsBack"]:
+        pytest.skip("this browser presents its WebGPU canvas, or has none: no frame is read back")
+    red, green, blue, alpha = answer["before"]
+    assert alpha == 255 and red > 150, "the box was never drawn: %s" % answer
+    assert answer["after"] == answer["before"], "the picture went with a size that changed nothing: %s" % answer
+
+
 def test_clear_glass_with_nothing_behind_it_is_painted_over_the_pane_s_background(browser):
     """The painter, with nothing behind a clear face: what it lets through is the pane's background.
 
@@ -453,3 +468,233 @@ def test_a_colour_setting_is_read_whatever_css_it_is_written_in(browser, css, rg
         assert answer is None
     else:
         assert answer is not None and all(abs(got - want) <= 2 for got, want in zip(answer, rgb)), answer
+
+
+def test_a_run_s_animated_gltf_plays_in_the_simulation_tab_s_3d_view(browser):
+    """The Simulation tab's 3D player ('simulation3d.ts'), in a real browser with the real three: a run's animated
+    glTF is read, its length is the slider's, its time moves while it plays, and the slider moves it to a time."""
+    answer = _evaluate(browser, "playRun()")
+    print("playRun: %s" % json.dumps(answer))
+    assert answer["error"] is None, answer
+    assert answer["drew"], answer
+    assert answer["max"] == "2", answer
+    assert answer["first"].endswith("of 2 s"), answer
+    assert answer["played"] != answer["first"], "the run did not play: %s" % answer
+    assert answer["sought"] == "1 s of 2 s", answer
+    # At its end the slider says the end and the run is posed there, not at its start again (review G10).
+    assert answer["ended"] == "2 s of 2 s", answer
+    assert answer["endX"] is not None and answer["endX"] > 0.99, answer
+    # A run drawn from its poses is in its own colours: no scale is drawn beside it.
+    assert answer["legend"] is False, answer
+
+
+def test_a_run_played_in_3d_is_framed_on_what_moves_not_on_the_ground(browser):
+    """Review D11: the stage framed the ground plane, and two 20 mm blocks were about 12 pixels in a 560 pixel stage.
+    It frames what moves over the whole run - the nodes the run's animation names, at each of its times - and the
+    ground only sets how far the camera sees."""
+    answer = _evaluate(browser, "playRunFramed()")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture and answer.get("picture"):
+        import base64
+
+        with open(os.path.join(picture, "run-framed.png"), "wb") as f:
+            f.write(base64.b64decode(answer["picture"].split(",", 1)[1]))
+    summary = {key: value for key, value in answer.items() if key != "picture"}
+    print("playRunFramed: %s" % json.dumps(summary))
+    assert answer["error"] is None, summary
+    # Read as it plays, which is how the tab shows a run (review G1 of the D re-check: it was paused, and read blank).
+    assert answer["playing"] == "Pause", summary
+    # The blocks and the 30 mm one slides over are some 70 mm across: a third of the stage at least, not a dozen pixels.
+    assert answer["columns"] >= answer["width"] / 3, summary
+    assert answer["columns"] < answer["width"], summary
+
+
+def test_a_run_painted_without_a_gpu_paints_its_ground_under_what_stands_on_it(browser):
+    """Review G1 of the D re-check: the framing case, run with the rest of this file under load, came to a window with
+    neither WebGL nor WebGPU, and the painter drew a ground two metres across over the 20 mm blocks on it - its
+    triangles' middles, cut at the near plane, nearer than theirs - leaving slivers of gold. The stage has the painter
+    paint what stands still and is flat first ('paintStillFirst')."""
+    answer = _evaluate(browser, "paintedRunGround()")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture:
+        import base64
+
+        for name in ("before", "after"):
+            with open(os.path.join(picture, "run-painted-%s.png" % name), "wb") as f:
+                f.write(base64.b64decode(answer[name]["picture"].split(",", 1)[1]))
+    summary = {
+        key: ({k: v for k, v in value.items() if k != "picture"} if isinstance(value, dict) else value)
+        for key, value in answer.items()
+    }
+    print("paintedRunGround: %s" % json.dumps(summary))
+    assert answer["first"] == 1 and answer["groundOrder"] == -1, summary
+    # Both blocks: a quarter of the picture across at least (169 of 560 columns here), where before the ground hid one
+    # (93) - half as wide again, and no shorter.
+    assert answer["after"]["columns"] >= answer["width"] / 4, summary
+    assert answer["after"]["columns"] >= 1.5 * answer["before"]["columns"], summary
+    assert answer["after"]["rows"] >= answer["before"]["rows"], summary
+
+
+def _mesh_run_glb(tmp_path) -> str:
+    """The glTF 'render_run.py' writes of the bending plate's 50 frames ('test_run_mesh'), as base64."""
+    import base64
+
+    sys.path.insert(0, os.path.join(REPO, "tests", "partcad", "unit"))
+    try:
+        import test_run_mesh
+    finally:
+        sys.path.pop(0)
+    frames = test_run_mesh._write(tmp_path / "frames")  # pylint: disable=protected-access
+    path = tmp_path / "plate.glb"
+    result = test_run_mesh._render(  # pylint: disable=protected-access
+        path, test_run_mesh._request(frames, output_format="glb", feed_frames=50, feed_rate=25.0)
+    )
+    assert result["success"], result
+    assert result["glb"]["kind"] == "morph", result
+    return base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def _keep_pictures(answer, names, prefix):
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture:
+        import base64
+
+        for name in names:
+            with open(os.path.join(picture, "%s-%s.png" % (prefix, name)), "wb") as f:
+                f.write(base64.b64decode(answer[name]["picture"].split(",", 1)[1]))
+    return {
+        key: ({k: v for k, v in value.items() if k != "picture"} if isinstance(value, dict) else value)
+        for key, value in answer.items()
+    }
+
+
+def test_a_mesh_run_plays_in_the_simulation_tab_s_3d_view_its_colours_moving_with_it(browser, tmp_path):
+    """Stage 9: a run whose plugin hands over a mesh is played by the tab's 3D player as a poses run is - the glTF of
+    morph targets 'render_run.py' writes, its points and its colours on PartCAD's ramp a target a frame. Near its
+    start the plate is flat and all of it the ramp's low blue; at its end its far edge has come down 20 mm and is the
+    ramp's high red."""
+    answer = _evaluate(browser, "playMeshRun(%s)" % json.dumps(_mesh_run_glb(tmp_path)))
+    summary = _keep_pictures(answer, ("early", "late"), "mesh-run")
+    print("playMeshRun: %s" % json.dumps(summary))
+    assert answer["error"] is None, summary
+    # 49 frames at 25 a second, as float32 key times have it.
+    assert float(answer["max"]) == pytest.approx(1.96, abs=1e-4), summary
+    early, late = answer["early"], answer["late"]
+    assert early["columns"] >= answer["width"] / 4, summary
+    assert early["blue"] > 1000 and early["red"] < early["blue"] / 50, summary
+    assert late["red"] > 1000 and late["red"] > 10 * max(early["red"], 1), summary
+    # The plate came down: what it takes is taller at its end than near its start.
+    assert late["rows"] > early["rows"], summary
+    # Beside it, the scale its colours are on, as the Analysis tab draws a result's beside it (review V8 of stage
+    # 9): the words the glTF says it in - a picture's ('scale_said') - and PartCAD's ramp from its low end.
+    legend = answer["legend"]
+    assert legend["shown"], summary
+    assert legend["ends"] == ["0 mm", "20 mm"], summary
+    assert legend["rows"] == ["Colour: deflection (mm)"], summary
+    assert legend["ramp"].startswith("linear-gradient(to right, rgb(59, 77, 191) 0%"), summary
+
+
+def test_a_mesh_run_painted_without_a_gpu_is_painted_its_colours_frame_by_frame(browser, tmp_path):
+    """Stage 9: the painter projects with three's 'Projector', which moves a morphed mesh's points and not its colours:
+    the stage blends them itself before each picture ('blendMorphColours'). Without that, the bent plate is the blue
+    of its first frame; with it, its far edge is red."""
+    answer = _evaluate(browser, "paintedMeshRun(%s)" % json.dumps(_mesh_run_glb(tmp_path)))
+    summary = _keep_pictures(answer, ("early", "late", "unblended"), "mesh-run-painted")
+    print("paintedMeshRun: %s" % json.dumps(summary))
+    early, late, unblended = answer["early"], answer["late"], answer["unblended"]
+    assert early["blue"] > 1000 and early["red"] == 0, summary
+    assert late["red"] > 1000, summary
+    assert unblended["red"] == 0 and unblended["blue"] > 1000, summary
+    # The same geometry either way: the points moved by the targets with or without the colours.
+    assert abs(unblended["rows"] - late["rows"]) <= 2 and abs(unblended["columns"] - late["columns"]) <= 2, summary
+
+
+def test_an_analysis_draws_its_conditions_and_pins_its_findings_on_the_result(browser):
+    """The Analysis tab's result ('cae.ts', 'caeMarks.ts'), in a real browser with the real three: the cantilever's
+    fixture is drawn in the fixture's blue, its 100 N load in the load's red and its pinned warning in amber - and a
+    result with no conditions and no findings has none of the three. The conditions are listed beside the model, and
+    the warning in the findings band carries its pin's number."""
+    marked = _evaluate(browser, "analysisMarks(true)")
+    plain = _evaluate(browser, "analysisMarks(false)")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture:
+        # Where whoever runs this by hand looks at what was drawn.
+        import base64
+
+        for name, answer in (("marked", marked), ("plain", plain)):
+            if answer.get("picture"):
+                with open(os.path.join(picture, "analysis-%s.png" % name), "wb") as f:
+                    f.write(base64.b64decode(answer["picture"].split(",", 1)[1]))
+    summary = {key: value for key, value in marked.items() if key != "picture"}
+    print("analysisMarks: %s" % json.dumps(summary))
+    assert marked["error"] is None, summary
+    assert marked["beam"] > 0 and plain["beam"] > 0, "the result was not drawn: %s" % summary
+    assert marked["fix"] > 20 and marked["load"] > 20 and marked["pin"] > 20, summary
+    assert plain["error"] is None, plain.get("error")
+    assert plain["fix"] == 0 and plain["load"] == 0 and plain["pin"] == 0, {
+        key: value for key, value in plain.items() if key != "picture"
+    }
+    assert "beam-root: fixed" in marked["side"] and "beam-tip: 100 N" in marked["side"], summary
+    assert marked["sideHidden"] is False and plain["sideHidden"] is True, summary
+    assert marked["pinBadge"] == "1", summary
+
+
+def test_an_analysis_result_coloured_again_is_drawn_in_place_and_played(browser):
+    """The Analysis tab's controls ('caeControls.ts', B2 10.2 item 4), in a real browser with the real three: another
+    field chosen asks 'cae.render' for the model coloured by it - only what the glb reads, and nothing the reader
+    left as it was - and what comes back is drawn in place of the run's own model, from where it was looked at
+    rather than framed afresh (the beam that comes back twice as long is drawn longer), with its legend beside it;
+    "Play" draws the video over the model and "Stop" takes it away, as does another choice made while it plays."""
+    answer = _evaluate(browser, "analysisRedrawn()")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture and answer.get("picture"):
+        import base64
+
+        with open(os.path.join(picture, "analysis-redrawn.png"), "wb") as f:
+            f.write(base64.b64decode(answer["picture"].split(",", 1)[1]))
+    summary = {key: value for key, value in answer.items() if key != "picture"}
+    print("analysisRedrawn: %s" % json.dumps(summary))
+    assert answer["error"] is None, summary
+    assert answer["fieldDisabled"] is False, summary
+    assert answer["asks"][0] == {"format": "glb", "field": "displacement"}, summary
+    assert answer["redrawn"] is True and answer["greyAfter"] == 0, summary
+    assert answer["redWidth"] > 1.2 * answer["greyWidth"], summary
+    assert "Coloured again: displacement" in answer["side"], summary
+    assert "Coloured by the run" not in answer["side"], summary
+    assert answer["asks"][1] == {"format": "webm", "field": "displacement"}, summary
+    assert answer["video"] is True and answer["playSays"] == "Stop", summary
+    assert answer["stopped"] is True and answer["playSaysAfter"] == "Play", summary
+    # Another choice while it plays: the video was of the choice before.
+    assert answer["videoAfterChoice"] is False and answer["playSaysAfterChoice"] == "Play", summary
+    # Review D8: "Stop" from the moment it is pressed; a choice made while the video is drawn takes it back, and the
+    # video that comes anyway is not played over the newer model; "Stop" before it came asks for it to be taken back,
+    # and it is not played when it comes.
+    assert answer["heldFormats"] == ["webm", "glb", "webm"], summary
+    assert answer["playSaysWhileDrawn"] == "Stop" and answer["playSaysAfterNewerChoice"] == "Play", summary
+    assert answer["supersededVideoPlayed"] is False, summary
+    assert answer["stopsAsked"] == 1 and answer["playSaysAfterStop"] == "Play", summary
+    assert answer["stoppedVideoPlayed"] is False, summary
+
+
+def test_an_analysis_result_cut_to_a_section_is_coloured_again_cut(browser):
+    """Review D9: a section and the controls are not either-or. While the tab's result is cut its controls stay
+    enabled; a choice asks 'cae.render' with the section and is drawn as the cut, keeping the analysis's own cut
+    in the run's colours off it; another section asks the choice again cut to that one; and the section cleared
+    asks the choice whole, drawn in place of the cut - a cut asked of the section before not drawn."""
+    answer = _evaluate(browser, "analysisCut()")
+    picture = os.environ.get("PC_TEST_IDE_RENDER_PICTURES")
+    if picture and answer.get("picture"):
+        import base64
+
+        with open(os.path.join(picture, "analysis-cut.png"), "wb") as f:
+            f.write(base64.b64decode(answer["picture"].split(",", 1)[1]))
+    summary = {key: value for key, value in answer.items() if key != "picture"}
+    print("analysisCut: %s" % json.dumps(summary))
+    assert answer["error"] is None, summary
+    assert answer["ownCutDrawn"] is True, summary
+    assert (answer["fieldDisabled"], answer["deformationDisabled"], answer["playDisabled"]) == (False, False, False)
+    assert answer["cutAsk"] == {"format": "glb", "field": "displacement", "section": {"x": [0, 5]}}, summary
+    assert answer["choiceCutDrawn"] is True and answer["ownCutKeptOff"] is True, summary
+    assert answer["recutAsk"] == {"format": "glb", "field": "displacement", "section": {"x": [0, 3]}}, summary
+    assert answer["wholeAsk"] == {"format": "glb", "field": "displacement"}, summary
+    assert answer["wholeDrawn"] is True and answer["asks"] == 3, summary

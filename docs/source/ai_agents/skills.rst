@@ -452,7 +452,7 @@ Making and buying
 ``/pc:mfg-add``
   Declares how a part is made, in its ``manufacturing:`` section -- printed,
   cut, molded; from its design, its stock or its cavity; with the machine's
-  settings -- and produces the route with ``pc cam``. It chooses the settings for
+  settings -- and produces the route with ``pc design cam``. It chooses the settings for
   what the part has to do, and looks at what the machine makes in section, where
   the walls, the skins and the infill show.
 

@@ -57,12 +57,63 @@ client is that `pc cae fea` exits non-zero when one of the part's scenarios prod
 run, so it can be used as a gate in a script. Every scenario of the analysis is run, or the one `-f` names --
 the daemon's `cae.analyze` loops over them, as `qual.simulate` does over simulations, and reports each. All
 four subcommands are the same operation with the analysis as an argument -- `click/analysis.py` holds the
-options and the body, the way `click/viewport.py` holds the three that `pc render` and `pc adhoc render`
+options and the body, the way `click/viewport.py` holds the four that `pc design render` and `pc adhoc render`
 share, so the commands are a name and a docstring each and cannot drift apart.
 
-**`pc cam` is a daemon command too, and it is the one that is package-level.** A route reads the package graph
+**`pc design export` and `pc design render` are one daemon operation with a verb, and `click/design.py` is the
+command.** They send `design.export` and `design.render` -- `render.objects` with its `verb` set, under the names
+of the vocabulary (`docs/design/export-and-render.md`, section 9) -- and fall back to `render.objects` on a daemon
+from before those names, which answers `-32601` (`service.run(..., older=...)`: a warm daemon outlives an upgrade
+of the client that started it). The daemon holds a run to its verb
+(`docs/design/export-and-render.md`): a file type of the other verb is written for no object and a run nothing
+of was the verb's is refused naming the command that writes it, no `-t` writes the types the object declares for
+that verb (and, for `render`, the documents), and an option a file type's `reads:` does not list is said, as it
+was typed, rather than handed over to be ignored. All three are the daemon's to decide, object by object, because
+a package -- or one object -- may declare a type of its own in either section, and a client does not load packages.
+The options are **groups**, one module each under `click/` -- `what.py`, `where_to.py`, `subset.py`, the camera
+(`viewport.py`), `cut.py`, `look.py`, `canvas.py`, `overlays.py`, `video.py`, `documents.py` -- each a decorator
+that adds the group (under a `--help` panel of its name) and a `*_params(kwargs)` that takes the group's options
+out of a command's keyword arguments and returns what goes over the wire. A command gains a group by a
+decorator and cannot spell any of it differently; `design_command` refuses an option no group took, which is a
+command offering an option it never sends. A later command of the vocabulary -- `pc cae render`, `pc qual sim
+render` -- is the groups that apply to it, not a copy of them.
+
+**`pc cae export` and `pc qual sim export` hand out what a run kept, and write it here.** A run of an analysis or
+a simulation leaves a *record* -- its model and what the implementation keeps of the solver's or the simulator's
+own files, by type -- cached whole with the run (`partcad/records.py`). The commands send `cae.export` and
+`qual.sim.export`, and the daemon runs what is not cached, refuses a type the implementation's `keeps:` does not
+declare before running anything, and answers with every file of the type as bytes and a name, never a path of its
+own (specification 20: it may be on another machine). `click/exported.py` writes them under `-O` or the current
+directory and refuses a name that leads out of it. An export judges nothing: a finding is no failure of these
+commands, unlike `pc cae fea`. A run that could not be made is, since what was asked for is missing: the daemon
+names it under `failed`, and `write_files` writes what the other runs kept and then exits 1. A state (`pc qual sim export -t yaml|json --at before|after`) is written by
+`partcad_utils.simulation_state`, the code `pc qual test --simulation --before|--after` writes it with, so the two
+cannot write different bytes. `pc qual sim` is a group under `pc qual` with `export` and `render`.
+
+**`pc cae render` and `pc qual sim render` draw what a run left, and write it here.** They send `cae.render` and
+`qual.sim.render`, whose answer is an export's (one entry per run, its stem and its file's bytes), and
+`exported.write_renders` writes each as `<stem>.<extension>` through `write_files`. They are made of option
+groups and nothing else: `camera`, `cut`, the look's `--background` (and `--style`, which a recording refuses),
+the canvas's `--size`, `--quality` and `--no-credit`, `data.py` (`--no-legend`) and, for a run, `moment.py`
+(`--at`, `--from`, `--to`) and the video group's `--preset`. The field, range, colour map and deformation of the
+`data` group come with the results that hand over their fields (stage 6 of the design record) and are not
+offered before.
+
+`pc render`, `pc export` and `pc cam` are what the three were called before, and are kept **hidden and silent**
+(`click/shims.py`): not in `--help`, and saying nothing about being old -- unlike `pc open`, whose
+`ide.deprecated_alias` prints a notice, because these are in CI logs, in every `launch.json` `pc init` wrote and in
+the index's READMEs. `pc cam` is an alias of `pc design cam`. `pc render` and `pc export` are modules of their
+own, made of the same groups, with exactly the options they had and the request they always sent -- no `verb`,
+so they write any type of either section; `tests/partcad_cli/unit/test_design_commands.py` pins both requests,
+written out. `pc export` sends one thing more, `as_export` (decided by the owner on 2026-12-15: "'pc export' (for
+DXF and SVG included) must not add any 'rendered by'"): every type is written as the object's data -- an `svg` or a
+`dxf` as `pc design export` writes it, hidden edges and all -- and none with the credit line, while where each file
+goes stays what the package said under either section. `pc render` is unchanged. `src/partcad/launch_config.py` writes `pc design render` into a new `launch.json` and recognises
+both spellings as the package's "Render", so re-running `pc init` adds no second one.
+
+**`pc design cam` is a daemon command too, and it is the one that is package-level.** A route reads the package graph
 and drives a CAD wrapper, like an analysis. What differs is what "no argument" means: `pc cae fea` is asked of
-one part, while `pc cam` with nothing named produces a route for every sketch and part of the package that
+one part, while `pc design cam` with nothing named produces a route for every sketch and part of the package that
 declares a `cam:` section -- so the enumeration lives on the daemon (`Project.routable_shapes_async()`), and
 what stays in the client is the exit code and `--json`. It exits non-zero if any object it was *asked about*
 produced no route, and reports every one of them rather than stopping at the first: a route is a file, and an
@@ -75,7 +126,8 @@ a client doing it itself would leave the warm context serving the package as it 
 the command on: a daemon can be remote, where the path names nothing, or names something else. So
 `click/link_filter.py` resolves it here and sends the mask (a small mapping of link names), never the path --
 and a mistyped filename costs a message rather than a round trip. The same module adds `--filter` to
-`pc render` and `pc export`, so the three commands cannot come to read the argument differently; what a filter
+`pc design render` and `pc design export` (through `click/subset.py`), so the commands cannot come to read the
+argument differently; what a filter
 *means* is `partcad_utils.assy_filter`, read by both ends.
 
 **`pc copy` is a daemon command, and what it writes is the context's, not the file's.** It writes a
@@ -226,7 +278,7 @@ declaration that shares its name with an object (`operations._info_kind`, `_cmf_
 ## `...`: the package name that means "and everything below it"
 
 `//pub/examples...` is that package and every package below it — the same request `-r` makes, written where
-the package is named. It works on an object name too, in front of the `:`: `pc render ...:bolt` is every bolt
+the package is named. It works on an object name too, in front of the `:`: `pc design render ...:bolt` is every bolt
 from here down, and `//pub/examples...:bolt` is every bolt of that subtree whatever `-P` said. `-r` is kept
 and still means what it meant; the documentation is written with `...`.
 
@@ -322,9 +374,12 @@ when they are missing — a prompt inside a background daemon or a CI job is a h
 travels in the configuration copy for the same reason as everything else, and the git helpers take the
 context's configuration rather than the process-wide singleton so the copy is what actually authenticates.
 
-Both halves of this split are enforced by `tests/unit/test_command_boundary.py`, which also checks that every
-method name a command sends exists in the daemon's registry. The in-process and unmigrated lists live at the
-top of that file; update them there when a command intentionally moves.
+Both halves of this split are enforced by `tests/partcad_cli/unit/test_command_boundary.py`, which also checks
+that every method name a command sends exists in the daemon's registry. It reads the modules beside the commands
+under `click/` too, where the body several commands share lives (`design.py`, `analysis.py`), and credits a
+command with what the shared function it calls sends -- a literal of its own, or the one the command hands it
+(`engine.answer`, `operations_args.run_subject`). The in-process and unmigrated lists live at the top of that
+file; update them there when a command intentionally moves.
 
 ## What a command writes, and in what encoding
 
@@ -377,6 +432,10 @@ are not sufficient because CI also gates on the example run:
    pc qual test -r --fast-only --package //pub/examples/partcad
    pc render -r --fast-only --package //pub/examples/partcad
    ```
+
+   CI runs `pc render`, the name `pc design render` had before: it writes every file type of both sections, so
+   it covers `pc design render` and `pc design export` at once. A change to either verb is checked by running
+   both, which between them write the same files.
 
    `--fast-only` is what CI passes on every recursive run over `//pub`: it leaves out each assembly and scene
    that declares a `timeout:`, the ones its package says are slow. Drop it when the change is about those.

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/change_management.rst:2
 msgid "Change Management"
@@ -366,21 +366,21 @@ msgstr ""
 
 #: ../../source/digital_thread/change_management.rst:131
 msgid ""
-"The public index states this exactly: a branch it tracks keeps supporting"
-" every PartCAD release since the one the package's own ``partcad:`` "
-"required when the index started tracking that branch. Hold the packages "
-"of a library of your own to the same."
+"The public index makes one exception to the first point: it supports the "
+"newest PartCAD release only, so a branch it tracks may raise ``partcad:``"
+" to a release that is on PyPI, and somebody on an older PartCAD is asked "
+"to upgrade (its `CONTRIBUTING.md <https://github.com/partcad/partcad-"
+"index/blob/devel/CONTRIBUTING.md#which-partcad-the-index-supports>`_ says"
+" why). A library of your own can do the same, or hold its branches to "
+"every PartCAD release they supported, which is what lets a product stay "
+"on an older PartCAD for a while."
 msgstr ""
-"Der öffentliche Index gibt genau das an: ein Branch, den er verfolgt, "
-"unterstützt weiterhin jedes PartCAD-Release seit dem, das das eigene "
-"``partcad:`` des Pakets verlangte, als der Index anfing, diesen Branch zu"
-" verfolgen. Halten Sie die Pakete einer eigenen Bibliothek an dasselbe."
 
-#: ../../source/digital_thread/change_management.rst:137
+#: ../../source/digital_thread/change_management.rst:140
 msgid "Making a breaking change"
 msgstr "Eine brechende Änderung vornehmen"
 
-#: ../../source/digital_thread/change_management.rst:139
+#: ../../source/digital_thread/change_management.rst:142
 msgid ""
 "A breaking change is one after which something that used the package "
 "stops working or comes out different: removing or renaming an object, a "
@@ -395,13 +395,13 @@ msgstr ""
 "verschieben, sodass sich mitverschiebt, was daran gepaart ist; ein "
 "neueres PartCAD verlangen."
 
-#: ../../source/digital_thread/change_management.rst:143
+#: ../../source/digital_thread/change_management.rst:146
 msgid "**Avoid it if you can.** Add the new beside the old, and nothing breaks."
 msgstr ""
 "**Vermeiden Sie sie, wenn Sie können.** Fügen Sie das Neue neben das "
 "Alte, und nichts bricht."
 
-#: ../../source/digital_thread/change_management.rst:144
+#: ../../source/digital_thread/change_management.rst:147
 msgid ""
 "**Make it on a new branch** -- ``v2``, or ``partcad-0.8.210`` after the "
 "PartCAD it needs -- and declare that PartCAD in ``partcad:``."
@@ -410,7 +410,7 @@ msgstr ""
 "``partcad-0.8.210`` nach dem PartCAD, das sie braucht -- und deklarieren "
 "Sie dieses PartCAD in ``partcad:``."
 
-#: ../../source/digital_thread/change_management.rst:146
+#: ../../source/digital_thread/change_management.rst:149
 msgid ""
 "**Leave the old branch as it is.** Never force-push, rebase or delete a "
 "branch that is or was tracked: the commits other packages pinned have to "
@@ -423,7 +423,7 @@ msgstr ""
 "müssen abrufbar bleiben, so lange, wie irgendjemand einen Commit "
 "auschecken könnte, der sie nennt."
 
-#: ../../source/digital_thread/change_management.rst:149
+#: ../../source/digital_thread/change_management.rst:152
 msgid ""
 "**Move each consumer deliberately**, in a change of its own: switch its "
 "``track:`` to the new branch, run ``pc ops deps update --all``, and fix "
@@ -434,7 +434,7 @@ msgstr ""
 "deps update --all`` aus und beheben Sie, was der neue Branch gebrochen "
 "hat, im selben Commit. "
 
-#: ../../source/digital_thread/change_management.rst:151
+#: ../../source/digital_thread/change_management.rst:154
 msgid ""
 "**Release in order.** A package may require a PartCAD only once that "
 "PartCAD is released, and a consumer may move to a package only once the "
@@ -449,7 +449,7 @@ msgstr ""
 " veröffentlichen Sie zuerst das, von dem abhängig ist, dann die, die "
 "davon abhängen."
 
-#: ../../source/digital_thread/change_management.rst:155
+#: ../../source/digital_thread/change_management.rst:158
 msgid ""
 "When the same change has to reach many consumers, make it in three "
 "releases rather than one -- the way PartCAD changes what a package may "
@@ -466,11 +466,11 @@ msgstr ""
 "entfernen Sie dann die alte Form, auf einem neuen Branch, sobald nichts "
 "Festgeschriebenes sie mehr verwendet."
 
-#: ../../source/digital_thread/change_management.rst:162
+#: ../../source/digital_thread/change_management.rst:165
 msgid "An internal index for a package library"
 msgstr "Ein interner Index für eine Paketbibliothek"
 
-#: ../../source/digital_thread/change_management.rst:164
+#: ../../source/digital_thread/change_management.rst:167
 msgid ""
 "A library of more than a few packages is easiest to consume the way the "
 "public index is consumed: one repository whose ``partcad.yaml`` files are"
@@ -483,7 +483,7 @@ msgstr ""
 "auf die Pakete der Bibliothek sind, jede einzelne festgeschrieben. Ein "
 "Produkt hängt dann einmal von der Bibliothek ab:"
 
-#: ../../source/digital_thread/change_management.rst:177
+#: ../../source/digital_thread/change_management.rst:180
 msgid ""
 "and refers to everything in it by path, ``//lib/fasteners/m3:screw``, "
 "however the library's repositories are split up or moved."
@@ -492,13 +492,13 @@ msgstr ""
 " wie auch die Repositories der Bibliothek aufgeteilt oder verschoben "
 "werden."
 
-#: ../../source/digital_thread/change_management.rst:180
+#: ../../source/digital_thread/change_management.rst:183
 msgid "Run that repository as the public index is run:"
 msgstr ""
 "Betreiben Sie dieses Repository so, wie der öffentliche Index betrieben "
 "wird:"
 
-#: ../../source/digital_thread/change_management.rst:182
+#: ../../source/digital_thread/change_management.rst:185
 msgid ""
 "**Every** ``git`` **dependency in it pins an exact commit**, under the "
 "``track:`` of the branch it follows. What a product gets from the library"
@@ -509,11 +509,11 @@ msgstr ""
 " aus der Bibliothek bekommt, ändert sich nur, wenn eine Änderung am Index"
 " eine ``revision:`` ändert."
 
-#: ../../source/digital_thread/change_management.rst:184
+#: ../../source/digital_thread/change_management.rst:187
 msgid "**Every package in it declares** ``partcad:``."
 msgstr "**Jedes Paket darin deklariert** ``partcad:``."
 
-#: ../../source/digital_thread/change_management.rst:185
+#: ../../source/digital_thread/change_management.rst:188
 msgid ""
 "**Changes merge to its** ``devel``, **and its** ``main`` **moves only by "
 "fast-forward** from ``devel``, once ``devel`` has been tested with the "
@@ -523,7 +523,7 @@ msgstr ""
 "``main`` **bewegt sich nur durch Fast-Forward** von ``devel``, sobald "
 "``devel`` mit den Produkten getestet wurde, die es verwenden."
 
-#: ../../source/digital_thread/change_management.rst:187
+#: ../../source/digital_thread/change_management.rst:190
 msgid ""
 "**Pins move in reviewed changes.** ``pc ops deps update --all`` in a "
 "checkout of the index moves every tracked dependency to the tip of its "
@@ -535,7 +535,7 @@ msgstr ""
 "auf einmal an die Spitze ihres Branches; der Diff ist die Liste der "
 "Pakete, die sich geändert haben, zum Prüfen, bevor er gemergt wird. "
 
-#: ../../source/digital_thread/change_management.rst:189
+#: ../../source/digital_thread/change_management.rst:192
 msgid ""
 "**A package's breaking change switches its** ``track:`` **to a new "
 "branch**, in a change to the index that also fixes every package of the "
@@ -545,10 +545,28 @@ msgstr ""
 "einen neuen Branch um**, in einer Änderung am Index, die auch jedes Paket"
 " der Bibliothek behebt, das das Gebrochene verwendete."
 
-#: ../../source/digital_thread/change_management.rst:192
+#: ../../source/digital_thread/change_management.rst:195
 msgid ""
 "Products ``pc ops deps update --all`` to take a release of the library, "
 "and every product can be on a different one."
 msgstr ""
 "Produkte führen ``pc ops deps update --all`` aus, um ein Release der "
 "Bibliothek zu übernehmen, und jedes Produkt kann auf einem anderen sein. "
+
+#~ msgid ""
+#~ "The public index states this exactly:"
+#~ " a branch it tracks keeps supporting"
+#~ " every PartCAD release since the one"
+#~ " the package's own ``partcad:`` required"
+#~ " when the index started tracking that"
+#~ " branch. Hold the packages of a "
+#~ "library of your own to the same."
+#~ msgstr ""
+#~ "Der öffentliche Index gibt genau das "
+#~ "an: ein Branch, den er verfolgt, "
+#~ "unterstützt weiterhin jedes PartCAD-Release"
+#~ " seit dem, das das eigene "
+#~ "``partcad:`` des Pakets verlangte, als "
+#~ "der Index anfing, diesen Branch zu "
+#~ "verfolgen. Halten Sie die Pakete einer"
+#~ " eigenen Bibliothek an dasselbe."

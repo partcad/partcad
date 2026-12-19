@@ -8,11 +8,22 @@
 // go when what showed them goes (see 'webview/blobs.ts').
 //
 
+// The daemon's keys are its own spelling ('video_size'), not this file's.
+/* eslint-disable @typescript-eslint/naming-convention */
+
 import * as assert from 'assert';
 import { resolveObjectURL } from 'buffer';
+import * as fs from 'fs';
+import * as path from 'path';
 
-import { detailsBytes, filesAsBytes } from '../../viewer/payloads';
+import { detailsBytes, feedForPanel, filesAsBytes, isFeedEvent } from '../../viewer/payloads';
 import { ObjectUrls } from '../../webview/blobs';
+
+/** What a watched MuJoCo run told the client, as the daemon told it ('src/test/fixtures/daemon/README.md'). */
+function recordedFeed(): Record<string, unknown>[] {
+    const file = path.join(__dirname, '..', '..', '..', 'src', 'test', 'fixtures', 'daemon', 'feed-watch-events.json');
+    return JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>[];
+}
 
 const PNG = new Uint8Array([137, 80, 78, 71]);
 const PNG_BASE64 = 'iVBORw==';
@@ -41,6 +52,13 @@ suite('The files a tab is filled with', () => {
         assert.ok(isBytes(data.analyses[0].content, PNG));
         assert.strictEqual(data.analyses[1].content, null);
         assert.ok(!('content' in data.analyses[2]));
+    });
+
+    test("an analysis's run drawn again by its controls is bytes", () => {
+        const data = filesAsBytes('dynamic', {
+            exports: [{ stem: 'bracket.dynamic.swing', files: [{ name: 'x.glb', content: PNG_BASE64 }] }],
+        }) as { exports: { files: Record<string, unknown>[] }[] };
+        assert.ok(isBytes(data.exports[0].files[0].content, PNG));
     });
 
     test("a run's pictures and its video are bytes", () => {
@@ -123,5 +141,66 @@ suite('The Blob URLs a pane shows its pictures through', () => {
         assert.notStrictEqual(again, first);
         assert.ok(resolveObjectURL(again));
         urls.revoke();
+    });
+
+    test("a run's feed is handed to the panel without its poses, its video as bytes", () => {
+        assert.ok(isFeedEvent({ kind: 'feed_frame' }));
+        assert.ok(!isFeedEvent({ kind: 'log', message: 'feed_frame' }));
+        assert.ok(!isFeedEvent({ kind: 'timeout_open' }));
+        // The start of a watched MuJoCo run as the daemon told it (review D5: the length is its 'duration').
+        const [start] = recordedFeed();
+        assert.deepStrictEqual(feedForPanel(start), {
+            kind: 'feed_start',
+            simulation: 'rests',
+            manifest: { duration: 10 },
+        });
+        assert.deepStrictEqual(
+            feedForPanel({
+                kind: 'feed_frame',
+                simulation: 'falls',
+                index: 3,
+                time: 0.12,
+                bodies: { top: { pos: [0, 0, 1], quat: [1, 0, 0, 0] } },
+            }),
+            { kind: 'feed_frame', simulation: 'falls', index: 3, time: 0.12 },
+        );
+        // A frame of a run whose plugin hands over a mesh ('feed: mesh') is told by its header: counts, no bodies.
+        assert.deepStrictEqual(
+            feedForPanel({
+                kind: 'feed_frame',
+                simulation: 'bends',
+                index: 7,
+                time: 0.28,
+                points: 441,
+                triangles: 0,
+            }),
+            { kind: 'feed_frame', simulation: 'bends', index: 7, time: 0.28 },
+        );
+        const piece = feedForPanel({
+            kind: 'feed_video',
+            simulation: 'falls',
+            name: 'unstable.falls.webm',
+            offset: 4,
+            data: Buffer.from('WEBM').toString('base64'),
+        });
+        assert.ok(piece?.data instanceof Uint8Array);
+        assert.strictEqual(new TextDecoder().decode(piece.data as Uint8Array), 'WEBM');
+        assert.strictEqual(piece.offset, 4);
+        // A piece with nothing in it, or nowhere to go, is nothing to hand on.
+        assert.strictEqual(feedForPanel({ kind: 'feed_video', simulation: 'falls', data: 'V0VCTQ==' }), undefined);
+        assert.strictEqual(feedForPanel({ kind: 'feed_frame', index: 1 }), undefined);
+        assert.deepStrictEqual(
+            feedForPanel({ kind: 'feed_end', simulation: 'falls', frames: 250, video_size: 12, name: 'x.webm' }),
+            { kind: 'feed_end', simulation: 'falls', frames: 250, error: null, name: 'x.webm', video_size: 12 },
+        );
+        // A preview says how many frames its watch passed over (review G3); nothing else is a count of them.
+        assert.strictEqual(
+            feedForPanel({ kind: 'feed_end', simulation: 'falls', frames: 250, skipped: 40 })?.skipped,
+            40,
+        );
+        for (const skipped of [0, -1, 2.5, '40', null]) {
+            const end = feedForPanel({ kind: 'feed_end', simulation: 'falls', frames: 250, skipped });
+            assert.ok(end !== undefined && !('skipped' in end), String(skipped));
+        }
     });
 });

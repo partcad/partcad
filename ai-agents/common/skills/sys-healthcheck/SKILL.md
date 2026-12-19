@@ -57,7 +57,7 @@ things working.
 | `CondaAvailable` | conda, sandbox | conda, which provisions any Python version | nothing |
 | `CpuCores` | cpu, cores, performance | at least 4 cores | nothing |
 | `DockerAvailable` | docker, container, sandbox | a container runtime that answers | nothing |
-| `GStreamer` | gstreamer, video, render | the encoder `pc render`'s video types need | nothing |
+| `GStreamer` | gstreamer, video, render | the encoder `pc design render`'s video types need | nothing |
 | `OpenSCAD` | openscad | an `openscad` to build `.scad` parts | installs one: `sudo apt-get install -y openscad` on Linux, `brew install --cask openscad@snapshot` on macOS, a download added to the user's `PATH` on Windows |
 | `PythonVersion` | python | this Python is one PartCAD supports | nothing |
 | `SandboxAvailable` | sandbox, conda, docker, container | somewhere to run CAD scripts; **the one error** | nothing |

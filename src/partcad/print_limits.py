@@ -19,7 +19,7 @@ part's declaration:
 * its material, the part's `properties: material:`, under the material's own
   `fff:`: the steepest overhang it holds up (`maxOverhangAngle`) and the
   longest bridge (`maxBridge`);
-* its router, the package whose script writes the part's route (`pc cam`'s
+* its router, the package whose script writes the part's route (`pc design cam`'s
   implementation, '//builtin/cam:gcode' unless the part or its package names
   another): how much overhang it supports (`maxOverhangArea`, in its own
   declaration of the file type; `.inf` for a slicer that lays support wherever

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/howto/requirements.rst:3
 msgid "Requirements"
@@ -40,21 +40,25 @@ msgid "Write down what it must be"
 msgstr "写下它必须是什么样"
 
 #: ../../source/howto/requirements.rst:15
+#, fuzzy
 msgid ""
 "A requirement is a feature in words (\"takes an M3 screw from either "
 "side\"), a port or an interface the object must have, a physical property"
-" within limits (a mass, a centre of mass), a match against another "
-"object, or something it must or must not have (a material, a private "
-"dependency)."
+" within limits (a mass, a centre of mass, its overall dimensions), a "
+"match against another object, what buying one may cost (in a currency), "
+"or something it must or must not have (a material, a private dependency)."
+" Any value may be a constraint on the object's parameters, worked out "
+"with ``%...%`` for every instance that is checked: ``mass: \"<=%width * "
+"0.0005%\"``."
 msgstr ""
 "需求可以是用文字写的特性（“两侧都能拧入 M3 "
 "螺钉”）、对象必须具备的端口或接口、在限值之内的物理属性（质量、质心）、与另一个对象的匹配，或者它必须具备或不得具备的东西（某种材料、某个私有依赖）。"
 
-#: ../../source/howto/requirements.rst:19
+#: ../../source/howto/requirements.rst:21
 msgid "In the IDE"
 msgstr "在 IDE 中"
 
-#: ../../source/howto/requirements.rst:20
+#: ../../source/howto/requirements.rst:22
 msgid ""
 "Display the object and open **Requirements**. The strip over the lists "
 "adds a requirement of each kind, in a form that writes it into the "
@@ -70,11 +74,11 @@ msgstr ""
 "``partcad.yaml``；每一行上的按钮用于编辑或移除它。每个端口、接口和物理属性都有一个绿色或红色的标记，表示对象是否满足它；每个特性则说明由什么来校验它：仿真、分析场景，或"
 " **LLM**——一个用 ``/pc:qual-test`` 阅读证据的智能体。尚未声明任何需求的对象，就是添加第一项需求的地方。"
 
-#: ../../source/howto/requirements.rst:26
+#: ../../source/howto/requirements.rst:28
 msgid "On the command line"
 msgstr "在命令行中"
 
-#: ../../source/howto/requirements.rst:37
+#: ../../source/howto/requirements.rst:41
 msgid ""
 "``--replace`` rewrites a requirement that is there already, and ``pc req "
 "remove <kind>`` takes one out. See :ref:`pc-req` for every kind and its "
@@ -83,11 +87,11 @@ msgstr ""
 "``--replace`` 重写已有的需求，``pc req remove <kind>`` 则把一项需求去掉。每一种类型及其选项，参见 :ref"
 ":`pc-req` 。"
 
-#: ../../source/howto/requirements.rst:40
+#: ../../source/howto/requirements.rst:44
 msgid "With an agent"
 msgstr "借助智能体"
 
-#: ../../source/howto/requirements.rst:41
+#: ../../source/howto/requirements.rst:45
 msgid ""
 "``/pc:req-add`` writes the requirements of an existing object in terms of"
 " what it is for rather than how it is modelled now, and checks which of "

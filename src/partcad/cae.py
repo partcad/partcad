@@ -191,22 +191,24 @@ Nothing here imports a CAD library or touches a shape. It reads the
 configuration, converts the units, and hands the result to an implementation that
 runs in a sandbox like every other one. The one piece of geometry is the
 answer's: a result drawn from a volume mesh keeps the volume, and is cut to a
-section from it for the IDE's section sliders ('client_model_async') - in the
-sandbox, by 'wrappers/wrapper_cae_section.py', without the solver.
+section from it for the IDE's section sliders ('client_model_async') - by a
+drawing process ('//builtin/render''s 'result_prepare.py'), without the solver,
+and never in the daemon.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import keyword
+import math
 import os
 import platform
 import re
 import sys
+import weakref
 from typing import Callable, Optional
 
-from . import cae_remesh
+from . import cae_remesh, process_crash
 from . import validation as pc_validation
 
 # The analyses. Each is a file type of the `cae:` section (so an implementation
@@ -652,9 +654,13 @@ DESC = "desc"
 FEATURE = "feature"
 IMPLEMENTATION = "implementation"
 PARAMS = "params"
+# And how its result is drawn, for that scenario alone: '{<file type>: {...}}',
+# a layer of 'pc cae render' (see 'partcad.record_render'). Read by nothing that
+# runs the analysis, and in no key of it.
+RENDER = "render"
 REMESH = cae_remesh.REMESH
 VALIDATION = "validation"
-SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, REMESH, VALIDATION)
+SCENARIO_KEYS = (DESC, FEATURE, IMPLEMENTATION, PARAMS, RENDER, REMESH, VALIDATION)
 
 # What an implementation answers with beside 'findings': the numbers it worked
 # out, by name.
@@ -1128,6 +1134,7 @@ class Scenario:
             implementation.strip() if isinstance(implementation, str) and implementation.strip() else None
         )
         self.params = dict(raw.get(PARAMS)) if isinstance(raw.get(PARAMS), dict) else {}
+        self.render = dict(raw.get(RENDER)) if isinstance(raw.get(RENDER), dict) else {}
         validation = raw.get(VALIDATION)
         self.validation = validation.strip() if isinstance(validation, str) and validation.strip() else None
         # None where it asks for none and where it cannot be read: the second
@@ -1352,6 +1359,10 @@ def _matches(record_interface: Optional[str], declared_name: str) -> bool:
     return record_interface.rsplit(":", 1)[-1] == declared_name
 
 
+# Why a condition's interface matched no port: the object has none of it.
+NOT_IMPLEMENTED = "this object does not implement it"
+
+
 def assign_ports(config: AnalysisConfig, records: list) -> tuple[list, list[str]]:
     """Attach the boundary conditions to the ports they name.
 
@@ -1468,7 +1479,7 @@ def assign_ports(config: AnalysisConfig, records: list) -> tuple[list, list[str]
             if not missing:
                 continue
             if name not in interfaces_seen:
-                unmatched.append((name, "this object does not implement it"))
+                unmatched.append((name, NOT_IMPLEMENTED))
                 continue
             named = ", ".join(sorted(str(one) for one in missing if one != EVERY_INSTANCE))
             unmatched.append((name, "no instance or port named %s" % named if named else "it names no instance of it"))
@@ -1721,6 +1732,93 @@ def judge(result: dict) -> bool:
     return not findings
 
 
+# What a finding is about, by its kind, in the words a result's limit is
+# categorised in ('limit_category'): a finding of the yield says what a limit
+# on the stress says.
+FINDING_CATEGORIES = {
+    "yield": "stress",
+    "safety_factor": "stress",
+    "displacement": "displacement",
+    "temperature": "temperature",
+    "frequency": "frequency",
+    "velocity": "velocity",
+    "pressure_drop": "pressure",
+    "flow_rate": "flow",
+}
+
+
+def limit_category(limit) -> Optional[str]:
+    """What a result's limit is about, in the words of FINDING_CATEGORIES, from its field and its quantity; None if nothing."""
+    if not isinstance(limit, dict):
+        return None
+    text = ("%s %s" % (limit.get("field") or "", limit.get("quantity") or "")).lower()
+    if "stress" in text or "mises" in text:
+        return "stress"
+    for category in ("displacement", "temperature", "frequency", "velocity", "speed", "pressure", "flow"):
+        if category in text:
+            return "velocity" if category == "speed" else category
+    return None
+
+
+def findings_of_limit(limit, findings) -> list:
+    """The findings that say what 'limit' says: those of its category ('limit_category'); none for a limit of no category."""
+    category = limit_category(limit)
+    if category is None:
+        return []
+    return [f for f in findings or () if isinstance(f, dict) and FINDING_CATEGORIES.get(f.get("kind")) == category]
+
+
+def unreported_limits(limits, findings) -> list:
+    """The limits a run's record says are not held and no finding of it says so (review D14).
+
+    A run's verdict is its findings ('judge'), so such a limit is in none: the
+    command passes a run with no finding whatever its record says. What the
+    record says is not hidden - a legend says it as a warning of its own, never
+    under a headline that says nothing was found - and PartCAD says, when a run
+    writes a record that way, that its implementation reported nothing of it.
+    """
+    return [
+        limit
+        for limit in limits or ()
+        if isinstance(limit, dict) and limit.get("held") is False and not findings_of_limit(limit, findings)
+    ]
+
+
+def quantity_text(value, unit) -> str:
+    """A number of a finding or a limit as a reader reads it: a stress in MPa, anything else in its own unit.
+
+    To three figures, with no exponent a person would not write - 2910 MPa, not
+    2.91e+03 MPa - as the colour bar's labels are ('cae_result.figures').
+    """
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    figures = result_module().figures
+    if unit == "Pa":
+        return "%s MPa" % figures(value / 1e6)
+    return "%s %s" % (figures(value), unit) if unit else figures(value)
+
+
+def unreported_sentence(prefix: str, limit: dict) -> str:
+    """What PartCAD says of a limit 'unreported_limits' found: '<prefix> says <quantity> peaks at ..., past its ...'."""
+    unit = limit.get("unit") or ""
+    floor = limit.get("bound") == "lower"
+    return (
+        "%s says %s %s %s, %s its %s of %s, and the run reported no finding of it: it passes on its findings, and a "
+        "picture of it says this as a warning"
+        % (
+            prefix,
+            limit.get("quantity") or limit.get("field") or "a value",
+            "is" if floor else "peaks at",
+            quantity_text(limit.get("peak"), unit),
+            "under" if floor else "past",
+            limit.get("name") or "limit",
+            quantity_text(limit.get("threshold"), unit),
+        )
+    )
+
+
 def deciding(findings: list, validated: bool) -> list:
     """The findings a scenario is failed by: every one, or -- `validated` -- all but those of a threshold.
 
@@ -1822,56 +1920,410 @@ def _cae_section():
     return cae_section
 
 
-async def cut_async(ctx, content: bytes, extension: Optional[str], section: dict, part: Optional[str] = None):
-    """A result cut to 'section', in the sandbox ('wrappers/wrapper_cae_section.py'): (bytes, solid, error).
+def result_module():
+    """'wrappers/cae_result.py', which reads a result record and colours it: put on the path as '_cae_section' is."""
+    _cae_section()
+    import cae_result
 
-    'error' is the sentence that says why there is no cut - nothing of the
-    result lies inside the section, a model 'cae_section' does not read - and
-    the bytes are None with it. Run as every cut is ('section_cuts'), as a cut
-    of 'part': one of a part at a time, remembered in memory - keyed on the
-    digest of the result, so a result solved again is cut afresh - and stopped
-    when the request that asked for it is.
+    return cae_result
 
-    Raises if the sandbox could not be run, or answered a failure, and
-    ``partcad_utils.interruption.Interrupted`` if the request was cancelled.
+
+# Where a result is read (review K1): only in a process that draws, never in
+# the daemon. 'prepare_result_async' runs '//builtin/render's
+# 'result_prepare.py' in the sandbox a result's picture is drawn in, under the
+# bounds of whoever asked ('draw_limits'), and hands back what it answered -
+# the scale a legend is composed from and what of the result was left out, a
+# few short sentences - having written the model, the plan or the VTU at
+# 'path'. Nothing of the result's arrays reaches this process.
+PREPARED_KEYS = (
+    "scale",
+    "limits",
+    "bar",
+    "choices",
+    "problems",
+    "unread",
+    "error",
+    "written",
+    "sectionable",
+    "solid",
+    "section",
+    "section_error",
+)
+
+# The most fields, and steps of each, the choices of a result may list ('held_choices').
+_MAX_CHOSEN_FIELDS = 64
+_MAX_CHOSEN_STEPS = 500
+
+# The most the answer may say: sentences, and how many.
+_MAX_SENTENCE = 400
+_MAX_SENTENCES = 40
+
+# A result larger than this is drawn inside a window the client is told of, as
+# a sandbox install is: drawing one is honestly long, and says nothing while it
+# lasts ('pc_logging.Timeout').
+DRAW_WINDOW_FROM = 8 << 20
+DRAW_WINDOW_SECONDS_PER_MB = 10.0
+DRAW_WINDOW_MIN_SECONDS = 600.0
+
+# A cut of at least this many triangles and cells together says what it cuts
+# and waits for it in a window of its own (review R3 of the N re-check): seven
+# million took 46 s in silence. A second for every 'CUT_ITEMS_PER_SECOND' of
+# them, twice over and never under a minute - measured at 2.5 microseconds a
+# triangle hollow and about one a cell solid, and 6.5 on the reviewer's machine.
+CUT_SAID_FROM = 1_000_000
+CUT_ITEMS_PER_SECOND = 100_000.0
+CUT_WINDOW_MIN_SECONDS = 60.0
+# What the file a drawing process says how far it has got in ends in, beside what it writes.
+PROGRESS_SUFFIX = ".progress"
+
+
+def draw_limits(ctx) -> dict:
+    """What a process drawing a result may hold, make and write, as whoever asked set them ('draw_bound')."""
+    from partcad_utils import user_config as pc_user_config
+
+    config = getattr(ctx, "user_config", None)
+    return {
+        "memory": int(getattr(config, "draw_max_memory", 0) or pc_user_config.DRAW_MAX_MEMORY),
+        "triangles": int(getattr(config, "draw_max_triangles", 0) or pc_user_config.DRAW_MAX_TRIANGLES),
+        "bytes": int(getattr(config, "draw_max_size", 0) or pc_user_config.DRAW_MAX_SIZE),
+        "overdraw": int(getattr(config, "draw_max_overdraw", 0) or pc_user_config.DRAW_MAX_OVERDRAW),
+        "work": int(getattr(config, "draw_max_work", 0) or pc_user_config.DRAW_MAX_WORK),
+    }
+
+
+def result_max_size(ctx) -> int:
+    """The largest a result may be, in bytes: 'resultMaxSize' (PC_RESULT_MAX_SIZE)."""
+    from partcad_utils import user_config as pc_user_config
+
+    config = getattr(ctx, "user_config", None)
+    return int(getattr(config, "result_max_size", 0) or pc_user_config.RESULT_MAX_SIZE)
+
+
+def _sentence(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = " ".join(value.split())
+    return text if len(text) <= _MAX_SENTENCE else text[: _MAX_SENTENCE - 3] + "..."
+
+
+def _records():
+    """'partcad.records', imported where it is used: it imports this module."""
+    from . import records
+
+    return records
+
+
+def said_unbounded(sentence) -> None:
+    """Say, once per process, why a drawing of a result could not bound its address space on this machine (N12)."""
+    sentence = _sentence(sentence)
+    if sentence:
+        from partcad_utils import logging as pc_logging
+
+        pc_logging.info_once(("unbounded", sentence), sentence)
+
+
+def held_choices(value):
+    """What a result offers to draw ('cae_result.choices'), held to what it may say; None for anything else.
+
+    '{"fields": [{"field", "quantity", "unit", "kind", "steps": [{"number",
+    "said"}], "more"}], "deformable"}': strings that are sentences, numbers that
+    are whole, and so many of each - what a client lists, from a process that
+    read somebody else's file.
     """
-    from . import sandbox_versions, section_cuts
+    if not isinstance(value, dict) or not isinstance(value.get("fields"), list):
+        return None
+    fields = []
+    for found in value["fields"][:_MAX_CHOSEN_FIELDS]:
+        if not isinstance(found, dict) or _sentence(found.get("field")) is None:
+            continue
+        steps = []
+        for step in found.get("steps") if isinstance(found.get("steps"), list) else ():
+            number = step.get("number") if isinstance(step, dict) else None
+            if isinstance(number, int) and not isinstance(number, bool):
+                steps.append({"number": number, "said": _sentence(step.get("said"))})
+            if len(steps) == _MAX_CHOSEN_STEPS:
+                break
+        more = found.get("more")
+        fields.append(
+            {
+                "field": _sentence(found["field"]),
+                "quantity": _sentence(found.get("quantity")) or _sentence(found["field"]),
+                "unit": _sentence(found.get("unit")) or "",
+                "kind": _sentence(found.get("kind")) or "scalar",
+                "steps": steps,
+                "more": more if isinstance(more, int) and not isinstance(more, bool) and more > 0 else 0,
+            }
+        )
+    return {"fields": fields, "deformable": value.get("deformable") is True}
 
-    key = (hashlib.sha256(content).hexdigest(), (extension or "").lower(), json.dumps(section, sort_keys=True))
-    cut = await section_cuts.run_async(
-        ctx,
-        part or "analysis",
-        "cae_section.py",
-        {"section": section, "content": content, "extension": extension},
-        key=key,
-        # What the cut scans its cells with; every sandbox holds it already.
-        dependencies=(sandbox_versions.NUMPY,),
-        failed="The result could not be cut",
-        check=_cut_made,
+
+# The roles a legend's row may have ('legend.ROLES' draws them).
+_ROW_ROLES = ("title", "subtitle", "passed", "failed", "line", "note")
+
+
+def held_bar(value):
+    """What a legend says beside a colour bar ('scale_said.said'), held to what it may say; None for anything else.
+
+    '{"ends": [low, high] or None, "mark": nought to one or None, "rows": [{"text", "role"}]}'.
+    """
+    if not isinstance(value, dict):
+        return None
+    ends = value.get("ends")
+    ends = [_sentence(end) for end in ends] if isinstance(ends, list) and len(ends) == 2 else None
+    if ends is not None and None in ends:
+        ends = None
+    mark = value.get("mark")
+    mark = (
+        float(mark)
+        if isinstance(mark, (int, float)) and not isinstance(mark, bool) and math.isfinite(mark) and 0 <= mark <= 1
+        else None
     )
-    if cut.cut is None:
-        return None, False, cut.errors[0]
-    return cut.cut["content"], bool(cut.cut.get("solid")), None
+    rows = []
+    for row in value.get("rows") if isinstance(value.get("rows"), list) else ():
+        text = _sentence(row.get("text")) if isinstance(row, dict) else None
+        if text is not None:
+            rows.append({"text": text, "role": row.get("role") if row.get("role") in _ROW_ROLES else "line"})
+        if len(rows) == _MAX_SENTENCES:
+            break
+    return {"ends": ends, "mark": mark, "rows": rows}
 
 
-def _cut_made(cut) -> None:
-    """Raise unless 'cut' is a cut, or the sentence that says why there is none."""
-    made = cut.cut
-    if isinstance(made, dict) and made.get("content") is not None:
-        return
-    if made is None and cut.errors:
-        return
-    raise Exception("Cutting the result produced nothing")
+def held_prepared(answer) -> dict:
+    """What a result's drawing process answered, held to what it may say: '{key: ...}' for PREPARED_KEYS.
+
+    Anything else in it, or anything that is not what it should be, is not
+    taken; an answer that is no answer is an 'error' that says so.
+    """
+    held = {key: None for key in PREPARED_KEYS}
+    held["problems"] = []
+    if not isinstance(answer, dict):
+        held["error"] = "the process drawing the result ended without an answer"
+        return held
+    if not answer.get("success", False):
+        held["error"] = _sentence(answer.get("exception")) or "the process drawing the result failed"
+        return held
+    answer = answer.get("prepared")
+    if not isinstance(answer, dict):
+        held["error"] = "the process drawing the result answered nothing of it"
+        return held
+    said_unbounded(answer.get("unbounded"))
+    held["unread"] = _sentence(answer.get("unread"))
+    held["error"] = _sentence(answer.get("error"))
+    problems = answer.get("problems")
+    if isinstance(problems, list):
+        held["problems"] = [s for s in (_sentence(p) for p in problems[:_MAX_SENTENCES]) if s]
+    if isinstance(answer.get("scale"), dict):
+        held["scale"] = answer["scale"]
+    limits = answer.get("limits")
+    if isinstance(limits, list):
+        held["limits"] = [limit for limit in limits[:_MAX_SENTENCES] if isinstance(limit, dict)]
+    held["choices"] = held_choices(answer.get("choices"))
+    held["bar"] = held_bar(answer.get("bar"))
+    written = answer.get("written")
+    if isinstance(written, int) and not isinstance(written, bool) and written >= 0:
+        held["written"] = written
+    for key in ("sectionable", "solid", "section"):
+        held[key] = answer.get(key) is True
+    held["section_error"] = _sentence(answer.get("section_error"))
+    return held
+
+
+def _load_of(record) -> Optional[float]:
+    """A boundary record's load as a magnitude, in newtons: None where it has none, or has a direction ('force')."""
+    if not isinstance(record, dict) or isinstance(record.get("force"), (list, tuple)):
+        return None
+    load = record.get("load")
+    if isinstance(load, bool) or not isinstance(load, (int, float)) or not math.isfinite(load) or load == 0:
+        return None
+    return float(load)
+
+
+def pushes_inward(record, analysis) -> bool:
+    """Whether a boundary record's condition pushes into the part: a flow's drive, given as a magnitude, on its inlet."""
+    return analysis == "cfd" and _load_of(record) is not None
+
+
+def with_direction(record: dict, analysis, inward=None) -> dict:
+    """'record', with the way its load is drawn ('direction', a unit vector in the part's frame) where that is known.
+
+    A load with a direction ('force') along it; a magnitude as every
+    implementation applies one ('READS': "every load pulled straight down"),
+    up for a negative one; and a flow's drive on its inlet - a magnitude
+    pushing the fluid in - along 'inward', the inward normal of the part's
+    surface at the port, worked out from the geometry (review D7), and out
+    along it for a negative drive. None known for a flow's drive whose port is
+    on no face, or on the edge between faces that face apart ('element_refs.inward'):
+    no direction is said, and none is guessed.
+    """
+    force = record.get("force")
+    direction = None
+    if isinstance(force, (list, tuple)) and len(force) == 3:
+        try:
+            values = [float(value) for value in force]
+        except (TypeError, ValueError):
+            values = []
+        length = math.sqrt(sum(value * value for value in values)) if values else 0.0
+        if length > 0 and math.isfinite(length):
+            direction = [value / length + 0.0 for value in values]
+    elif pushes_inward(record, analysis):
+        if isinstance(inward, (list, tuple)) and len(inward) == 3:
+            # A negative drive draws the fluid out through the port, as a
+            # negative static load is drawn up (review G7 of the D re-check).
+            sign = 1.0 if _load_of(record) > 0 else -1.0
+            direction = [sign * float(value) + 0.0 for value in inward]
+    elif _load_of(record) is not None:
+        direction = [0.0, 0.0, -1.0 if _load_of(record) > 0 else 1.0]
+    return dict(record, direction=direction) if direction is not None else dict(record)
+
+
+def drawing_key(ctx) -> Optional[str]:
+    """What draws a model PartCAD colours from a result, and what it says beside it: '//builtin/render's sources.
+
+    As a key ('source_key.package_key'), or None where it cannot be worked out
+    - which is then the key, and a model drawn under it is drawn again only
+    when it can be. A stat of each file, and a read only of what moved.
+    """
+    from . import logging as pc_logging
+    from . import record_render, source_key
+
+    try:
+        return source_key.package_key(record_render.builtin(ctx))
+    except Exception as e:  # pylint: disable=broad-except
+        pc_logging.debug("What draws a result could not be keyed: %s" % e)
+        return None
+
+
+async def prepare_result_async(ctx, shape, operation: str, result_path: str, path: str, **asked) -> dict:
+    """Have a drawing process read the result at 'result_path' and do 'operation' with it: what it answered.
+
+    'operation' is one of 'result_prepare.OPERATIONS' - 'model', 'default',
+    'plan', 'vtu', 'check', and 'client', for which 'result_path' is a model
+    rather than a result - and what it writes is written at 'path'. 'asked' is
+    the field, step, range and deformation, or 'allowable', or a 'section' (and
+    a model's 'extension'). The answer is 'held_prepared''s. Raises where the
+    process could not be run, as any render does: a scenario whose drawing
+    failed, which its caller says.
+    """
+    from . import logging as pc_logging_
+    from . import output as pc_output
+    from . import record_render
+
+    impl = record_render.prepare_implementation(ctx)
+    script = await pc_output.materialize_script(ctx, impl)
+    request = {key: value for key, value in asked.items() if value is not None}
+    request["prepare"] = operation
+    source = "model" if operation == "client" else "result"
+    request[source] = os.path.abspath(result_path)
+    request[pc_output.INPUT_FILES_KEY] = [source]
+    request["draw_limits"] = draw_limits(ctx)
+    request["max_bytes"] = result_max_size(ctx)
+    try:
+        size = os.path.getsize(result_path)
+    except OSError:
+        size = 0
+    seconds = None
+    if size > DRAW_WINDOW_FROM:
+        seconds = max(DRAW_WINDOW_MIN_SECONDS, DRAW_WINDOW_SECONDS_PER_MB * size / (1 << 20))
+    window = pc_logging_.Timeout(
+        seconds,
+        shape.project_name,
+        shape.name,
+        reason="drawing a result of %s" % _records().size_said(size) if seconds else None,
+    )
+    progress = None
+    if request.get("section") is not None:
+        # A cut says what it cuts before it starts, beside what it writes,
+        # for its line and its window (review R3 of the N re-check).
+        progress = os.path.join(os.path.dirname(os.path.abspath(path)), "." + os.path.basename(path) + PROGRESS_SUFFIX)
+        request["progress"] = progress
+    # A draw that fails is said by whoever asked for it, each its own way - an
+    # analysis as a run with no model to hand back, 'pc cae render' as its
+    # error - and not here as well (review R1 and R8 of the N re-check).
+    with window, process_crash.failure_said_by_caller():
+        run = shape._run_implementation_async(  # pylint: disable=protected-access
+            ctx, impl, script, request, os.path.abspath(path)
+        )
+        answer = await (_cut_watched(run, progress, shape) if progress else run)
+    return held_prepared(answer)
+
+
+async def _cut_watched(run, progress: str, shape):
+    """Await 'run', a drawing process that cuts, reading what it says it cuts: a long cut's line and window.
+
+    The process writes '{"cutting": {...}}' at 'progress' before it cuts
+    ('result_prepare._cut_told'). A cut of 'CUT_SAID_FROM' triangles and cells
+    or more is then said - so many triangles, and cells of its volume - and
+    waited for in a window sized by them ('pc_logging.Timeout'), so that a
+    client waits for it rather than its five minutes. A sandbox that shares no
+    files with this machine says nothing until it is done, and the cut is made
+    all the same.
+    """
+    import asyncio
+
+    from . import logging as pc_logging
+    from . import records
+
+    where = "%s:%s" % (shape.project_name, shape.name)
+    state = {"window": None, "said": False}
+
+    def read():
+        data = records.read_back(progress)
+        try:
+            said = json.loads(data) if data else None
+        except ValueError:
+            return None
+        cutting = said.get("cutting") if isinstance(said, dict) else None
+        return cutting if isinstance(cutting, dict) else None
+
+    async def watch():
+        while not state["said"]:
+            await asyncio.sleep(0.5)
+            cutting = read()
+            if cutting is None:
+                continue
+            state["said"] = True
+            triangles, cells = cutting.get("triangles"), cutting.get("cells")
+            triangles = triangles if isinstance(triangles, int) and triangles > 0 else 0
+            cells = cells if isinstance(cells, int) and cells > 0 else 0
+            if triangles + cells < CUT_SAID_FROM:
+                continue
+            pc_logging.info(
+                "%s: cutting a section of its result's %d triangles%s"
+                % (where, triangles, " and %d cells" % cells if cells else "")
+            )
+            seconds = max(CUT_WINDOW_MIN_SECONDS, 2.0 * (triangles + cells) / CUT_ITEMS_PER_SECOND)
+            state["window"] = pc_logging.Timeout(
+                seconds, shape.project_name, shape.name, reason="cutting a section of %d triangles" % triangles
+            )
+            state["window"].__enter__()
+
+    watcher = asyncio.ensure_future(watch())
+    try:
+        return await run
+    finally:
+        watcher.cancel()
+        try:
+            await watcher
+        except (asyncio.CancelledError, Exception):  # pylint: disable=broad-except
+            pass
+        if state["window"] is not None:
+            state["window"].__exit__(None, None, None)
+        for leftover in (progress, progress + ".partial"):
+            try:
+                os.remove(leftover)
+            except OSError:
+                pass
 
 
 async def client_model_async(
     ctx,
-    content: bytes,
+    shape,
+    model_path: str,
     extension: Optional[str],
+    path: str,
     section: Optional[dict] = None,
-    part: Optional[str] = None,
 ) -> dict:
-    """The model a client that draws it is sent, cut to 'section' or whole, and whether it can be cut at all.
+    """The model a client that draws it is sent, cut to 'section' or whole, written at 'path': and what it is.
 
     A result 'cae_support' drew from a volume mesh keeps the volume beside its
     surface, so that a section can be cut of it solid ('wrappers/cae_section.py'):
@@ -1883,54 +2335,57 @@ async def client_model_async(
     holding all it draws ('cae_section.as_glb'): the Digital Thread's webview
     may fetch nothing, not even a 'data:' URI.
 
+    All of it is done by a drawing process ('prepare_result_async', operation
+    'client'), under the bounds every draw is held to: nothing of the model is
+    read in this process (review N1). 'model_path' is the whole model, a copy
+    held for as long as its sections may be asked for; 'path', in a directory
+    held, is where what a client is sent is written - to be handed out from
+    its file, never read here.
+
     'section' is a normalized section ('partcad.shape_section.normalize'), in
     millimetres in the part's frame, which is the result's: what the Digital
     Thread's section sliders ask for. The cut is drawn from the result as the
-    solver left it, so moving a slider never runs the solver again. It is made
-    in the sandbox ('cut_async'), and remembered for 'part'; whether the result
-    can be cut, and the whole of it, are read here.
+    solver left it, so moving a slider never runs the solver again.
 
-    Returns 'content'; 'sectionable', whether it can be cut at all; 'solid',
-    whether a cut of it shows the inside of the part; when a section was asked
-    for, 'section' - what 'content' was cut to; and 'section_error', the
-    sentence that says why the whole result was sent instead, whether or not a
-    section was asked for.
+    Returns 'path' (None where nothing was written), 'sectionable', whether it
+    can be cut at all; 'solid', whether a cut of it shows the inside of the
+    part; when a section was asked for and cut, 'section' - what 'path' was cut
+    to; and 'section_error', the sentence that says why the model written is
+    whole, whether or not a section was asked for.
     """
-    cae_section = _cae_section()
-    sectionable, solid, reason = cae_section.inspect(content, extension)
-    whole = cae_section.strip(content) if solid else content
-    if (extension or "").lower() in ("glb", "gltf"):
-        # Drawn by a viewer that may not fetch a 'data:' URI: sent as a '.glb'
-        # holding all it draws, which a glTF loader tells apart by its first
-        # bytes - whether or not it can be cut. The file on disk is as it was.
-        try:
-            whole = cae_section.as_glb(whole, "glb" if solid else extension)
-        except Exception:  # pylint: disable=broad-except
-            # A document 'inspect' could not read either, however it fails -
-            # a JSON chunk that is not JSON, a buffer that is not there: sent
-            # as it is, and the viewer says what it could not read. The
-            # findings beside it are the answer still.
-            pass
-    answer = {"content": whole, "sectionable": sectionable, "solid": solid}
-    if not sectionable:
-        answer["section_error"] = reason
-        return answer
-    if section is None:
-        return answer
+    from . import records
+
     try:
-        cut, cut_solid, error = await cut_async(ctx, content, extension, section, part)
+        prepared = await prepare_result_async(
+            ctx, shape, "client", model_path, path, section=section, extension=(extension or "glb").lower()
+        )
     except Exception as e:
-        # A cut is a view of a result that is there either way: the whole one is
-        # still sent, with what went wrong, rather than the run failing over it.
+        # A cut, or the whole model made a '.glb', is a view of a result that is
+        # there either way: what went wrong is said, and the findings stand.
         from . import logging as pc_logging
 
-        pc_logging.error("Failed to cut the %s result to %s: %s" % (part or "analysis", section, e))
-        answer["section_error"] = "The result could not be cut: %s" % _last_line(str(e))
-        return answer
-    if error:
-        answer["section_error"] = error
-    else:
-        answer["content"], answer["solid"], answer["section"] = cut, cut_solid, section
+        if section is not None:
+            pc_logging.error("Failed to cut the %s result to %s: %s" % (getattr(shape, "name", "analysis"), section, e))
+        else:
+            pc_logging.warning(
+                "The %s result's model could not be made for the Digital Thread: %s"
+                % (getattr(shape, "name", "analysis"), _last_line(str(e)))
+            )
+        return {"path": None, "sectionable": False, "solid": False, "section_error": _last_line(str(e))}
+    handle = records.open_written(path) if prepared["error"] is None else None
+    if handle is not None:
+        handle.close()
+    answer = {
+        "path": path if handle is not None else None,
+        "sectionable": prepared["sectionable"],
+        "solid": prepared["solid"],
+    }
+    if prepared["error"] is not None:
+        answer["section_error"] = prepared["error"]
+    elif prepared["section_error"] is not None:
+        answer["section_error"] = prepared["section_error"]
+    if section is not None and prepared["section"]:
+        answer["section"] = section
     return answer
 
 
@@ -1992,14 +2447,29 @@ def titled(analysis: str, scenario: Optional[str]) -> str:
 
 
 def findings_report(
-    name: str, analysis: str, findings: list, scenario: Optional[str] = None, validated: bool = False
+    name: str,
+    analysis: str,
+    findings: list,
+    scenario: Optional[str] = None,
+    validated: bool = False,
+    unreported: int = 0,
 ) -> str:
     """The findings as `pc cae` prints them: one line each, worst first, under the scenario they are of.
 
     A finding of one of the implementation's thresholds says which (`LIMIT_KEY`),
     and -- `validated`, when the scenario states a 'validation:' -- that the
-    validation decides in its place.
+    validation decides in its place. 'unreported' is how many limits the run's
+    record says are not held with no finding saying so ('unreported_limits'),
+    each said as a warning already: a run with none of its own findings is then
+    not said to have found nothing, as its legend does not say it (review G8).
     """
+    if not findings and unreported:
+        return "%s: %s reported no finding - %d warning%s from its record" % (
+            name,
+            titled(analysis, scenario),
+            unreported,
+            "" if unreported == 1 else "s",
+        )
     if not findings:
         return "%s: %s found nothing to report" % (name, titled(analysis, scenario))
 
@@ -2018,3 +2488,79 @@ def findings_report(
         lines.append(line)
     lines.append("Total: %d finding(s)" % len(findings))
     return "\n".join(lines)
+
+
+# What a solver's colour scale was once set by, and is no parameter of one any
+# more: the range a result is drawn over is the picture's ('--range allowable').
+SCALE_TO_ALLOWABLE = "scale_to_allowable"
+
+# The packages already told that they still pass it: once in each request a
+# daemon serves (review N10: a daemon told only its first request, ever), and
+# once in a process serving none ('_TOLD_SCALE').
+_TOLD_SCALE = set()
+_TOLD_SCALE_BY_REQUEST = weakref.WeakKeyDictionary()
+
+# Where a run's answer says the range the model PartCAD coloured from its result
+# is drawn over: "allowable" where the run asked for it, None otherwise.
+MODEL_RANGE_KEY = "model_range"
+
+
+def writes_result(impl) -> bool:
+    """Whether an analysis's implementation says it hands back its result as values ('result: values').
+
+    Its package's own word ('output.RESULT_DECLARED_KEY'): such an
+    implementation writes the record PartCAD colours, and the range a picture of
+    it is drawn over is the picture's, so 'scale_to_allowable' is taken out of
+    its request ('take_scale_to_allowable'). One that does not say it draws its
+    own model and is asked as it always was, the parameter and all - which is
+    every package published before records held values.
+    """
+    from . import output
+
+    return impl._declared(output.RESULT_DECLARED_KEY) == output.RESULT_VALUES  # pylint: disable=protected-access
+
+
+def asks_scale_to_allowable(request: dict) -> bool:
+    """Whether 'request' asks for its model up to the allowable: 'scale_to_allowable' true, as a flag or as text."""
+    value = request.get(SCALE_TO_ALLOWABLE)
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return bool(value)
+
+
+def take_scale_to_allowable(request: dict, package: str, implementation: str) -> bool:
+    """Take 'scale_to_allowable' out of a solver's request, saying so once per package: whether it asked for it.
+
+    Asked only for an implementation that hands back its result as values
+    ('writes_result'): there it made the range of a picture part of a run's
+    key - the same run asked again with the other scale ran again - and it is
+    the picture's to say: 'pc cae render --range allowable', or 'range:
+    allowable' on a render type. A package that still passes it is told once,
+    and its default model is drawn up to the allowable, as it asked - by 'pc
+    cae fea' and by 'pc cae render' alike ('model_range' in the run's answer),
+    and in no key of the run: the same solve asked with the other scale is
+    not solved again, its model drawn again from its result (review N10).
+    """
+    if SCALE_TO_ALLOWABLE not in request:
+        return False
+    asked = asks_scale_to_allowable(request)
+    request.pop(SCALE_TO_ALLOWABLE)
+    from partcad_utils import interruption
+
+    scope = interruption.current()
+    told = _TOLD_SCALE if scope is None else _TOLD_SCALE_BY_REQUEST.setdefault(scope, set())
+    if package not in told:
+        from . import logging as pc_logging
+
+        told.add(package)
+        pc_logging.warning(
+            "%s:%s: 'scale_to_allowable' is no parameter of a solver any more - the range a result is drawn over "
+            "is the picture's: 'pc cae render --range allowable', or 'range: allowable' on a 'cae: render:' type. "
+            "It is not passed to the solver%s"
+            % (
+                package,
+                implementation,
+                ", and the model it hands back is drawn up to the allowable, as asked" if asked else "",
+            )
+        )
+    return asked

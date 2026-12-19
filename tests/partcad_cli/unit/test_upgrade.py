@@ -74,6 +74,20 @@ def recorder(monkeypatch):
     rec = Recorder()
     monkeypatch.setattr(selfupdate, "update", rec.fake_update)
     monkeypatch.setattr(selfupdate, "check", rec.fake_check)
+    # The hook 'pc upgrade' runs once something is installed stops every daemon
+    # in every state directory of this user's - the real ones, beside every
+    # other test and every export in flight, which died with "the PartCAD
+    # service closed the connection". A test may not stop daemons it did not
+    # start: here there are none to find, and a test about stopping them puts
+    # its own in their place.
+    from partcad_client import daemon
+
+    def started_by_nobody_here(*args, **kwargs):
+        raise AssertionError("a test of 'pc upgrade' reached the daemons of this machine")
+
+    monkeypatch.setattr(daemon, "daemon_state_dirs", lambda: [])
+    monkeypatch.setattr(daemon, "live_daemon_dirs", lambda *args, **kwargs: [])
+    monkeypatch.setattr(daemon, "stop_all_daemons", started_by_nobody_here)
     return rec
 
 

@@ -578,6 +578,16 @@ class CacheHash:
         self.name = name
         self.is_empty = True
         self.is_used = False
+        # Held by whatever adds to the hash and by 'get()', which adds the files
+        # it depends on and then marks it used: one key is read from more than
+        # one thread at once - a request drawing an assembly's files, and a
+        # pool thread building a part made of it, both asking for the key of
+        # a part the assembly holds - and two readers walking the files at once
+        # hashed every one of them twice, the second walk landing after the
+        # first had marked the hash used: a key that was no longer the
+        # shape's ("Hash update after being used", review M7). Re-entrant, as
+        # 'get()' adds through 'add_filename'.
+        self._lock = threading.RLock()
         # Set before the early return below: get() walks this list, and it is
         # reached with caching disabled too (a disabled hash still answers
         # None, it just never hashes anything).
@@ -623,6 +633,10 @@ class CacheHash:
     # Instead, add the data to a list and then add it to the hash when needed.
 
     def add_dict(self, data: dict):
+        with self._lock:
+            self._add_dict_locked(data)
+
+    def _add_dict_locked(self, data: dict):
         if not self.hasher:
             # Caching is disabled
             return
@@ -655,6 +669,10 @@ class CacheHash:
         self.touch()
 
     def add_string(self, string: str):
+        with self._lock:
+            self._add_string_locked(string)
+
+    def _add_string_locked(self, string: str):
         if not self.hasher:
             # Caching is disabled
             return
@@ -666,6 +684,10 @@ class CacheHash:
         self.touch()
 
     def add_bytes(self, bytes: bytes):
+        with self._lock:
+            self._add_bytes_locked(bytes)
+
+    def _add_bytes_locked(self, bytes: bytes):
         if not self.hasher:
             # Caching is disabled
             return
@@ -677,6 +699,10 @@ class CacheHash:
         self.touch()
 
     def add_filename(self, filename: str):
+        with self._lock:
+            self._add_filename_locked(filename)
+
+    def _add_filename_locked(self, filename: str):
         if filename is None:
             # Do not consider it not being empty
             return
@@ -746,21 +772,25 @@ class CacheHash:
         read, and can be continued (see 'partcad.discovered_dependencies'),
         while this one can still be added to.
         """
-        if self.hasher is None:
-            return CacheHash(self.name, files=self.files)
-        copy = CacheHash(self.name, hasher=self.hasher, cache=True, files=self.files)
-        copy.is_empty = self.is_empty
-        copy.set_dependencies(list(self.dependencies))
-        return copy
+        with self._lock:
+            if self.hasher is None:
+                return CacheHash(self.name, files=self.files)
+            copy = CacheHash(self.name, hasher=self.hasher, cache=True, files=self.files)
+            copy.is_empty = self.is_empty
+            copy.set_dependencies(list(self.dependencies))
+            return copy
 
     def get(self) -> str | None:
-        if not self.is_used:
-            # TODO(clairbee): make I/O asynchronous and parallel, but maintain the order of hashing
-            for filename in self.dependencies:
-                self.add_filename(filename)
+        # One reader adds the files and marks the hash used; any other waits for
+        # that and reads the same key (see '_lock').
+        with self._lock:
+            if not self.is_used:
+                # TODO(clairbee): make I/O asynchronous and parallel, but maintain the order of hashing
+                for filename in self.dependencies:
+                    self.add_filename(filename)
 
-        self.is_used = True
-        if self.is_empty:
-            return None
+            self.is_used = True
+            if self.is_empty:
+                return None
 
-        return self.hasher.hexdigest()
+            return self.hasher.hexdigest()

@@ -16,6 +16,12 @@ docs:
     its own. `cylinder` below does exactly that: the package looks at a part from
     a corner, and the cylinder asks to be looked at head-on instead.
 
+    `drawing` is the sheet the Digital Thread's Draft tab shows - its views,
+    their overall sizes and the diameter of each size of hole, an ISO frame and
+    title block - drawn by PartCAD's own `//builtin/draft` and kept under
+    `drawings/`: `pc design render -t //builtin/draft:pdf :cube` writes the same
+    sheet as a PDF.
+
     `readme` is the one entry no implementation writes. PartCAD assembles this
     document itself out of what the package declares and the images the other
     file types leave behind, which is why the tables below show the SVGs.
@@ -102,6 +108,24 @@ render:
     exclude:
       - sketches
 
+  # A dimensioned drawing sheet of each object, by the drawing PartCAD ships
+  # with: what the Digital Thread's Draft tab shows. Its file types are
+  # '//builtin/draft''s, and a package that wants one of them written with the
+  # rest says so as it would of any other package's implementation - here under
+  # a name of its own, because 'svg' above is the projection. The file type is
+  # the extension's: 'drawing.svg' is the sheet as SVG.
+  drawing:
+    desc: A dimensioned drawing sheet - views, overall sizes, hole diameters and a title block.
+    package: //builtin/draft
+    path: render_draft.py
+    extension: drawing.svg
+    prefix: drawings/
+    # This drawing is checked in, so it has to be the same file every time it
+    # is rendered: the views projected the exact way, every number rounded to
+    # a thousandth of a millimetre of paper.
+    reproducible: true
+    company: PartCAD examples
+
   # JPEG has no alpha channel, so the transparent background of the projection
   # has to be flattened onto some color.
   jpeg:
@@ -118,8 +142,10 @@ render:
     exclude:
       - sketches
 
-  # A DXF is a drawing another CAD tool opens, which is what a sketch is for;
-  # the parts stay out of it.
+  # A rendered DXF is a picture of the drawing, one layer of what is seen with
+  # the credit line under it, shown here for the sketch; the parts stay out of
+  # it. The DXF another CAD tool opens - every layer the sketch has, at its size,
+  # saying what it is - is its export: 'pc design export -t dxf -s :outline'.
   #
   # A DXF is also stamped on every save with the time it was written and a
   # fresh pair of GUIDs, on top of being a projection like the rest.

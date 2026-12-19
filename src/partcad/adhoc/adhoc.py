@@ -17,6 +17,7 @@ built cannot mean one thing for a conversion and another for a projection.
 
 import asyncio
 import json
+import os
 import re
 import shutil
 import stat
@@ -199,6 +200,7 @@ def generate_partcad_config(
     kind: str = "part",
     parameters: dict = None,
     dependencies: dict = None,
+    declared: dict = None,
 ) -> None:
     """
     Generate a temporary partcad.yaml configuration for processing.
@@ -212,6 +214,9 @@ def generate_partcad_config(
             declared with the type it is written in (see 'declare_parameter').
         dependencies (dict): Packages to import, by name: what '-e' reads its
             file type from.
+        declared (dict): Keys the input is declared with besides its type and
+            path, as its own package declares them: a sketch's 'origin', which
+            says where an SVG's (0, 0) is.
     """
     section, name = KINDS[kind]
 
@@ -228,6 +233,8 @@ def generate_partcad_config(
         lines.append("dependencies:")
         lines.extend("  %s: %s" % (key, json.dumps(value)) for key, value in dependencies.items())
     lines.extend(["%s:" % section, "  %s:" % name, "    type: %s" % input_type, "    path: '%s'" % quoted_path])
+    # JSON, as the dependencies are: a value is written as it is, whatever it has in it.
+    lines.extend("    %s: %s" % (json.dumps(key), json.dumps(value)) for key, value in (declared or {}).items())
     if parameters:
         lines.append("    parameters:")
         lines.extend(
@@ -304,6 +311,17 @@ def deliver(staging: Path, destination: Path, object_name: str, input_path, para
     return str(target)
 
 
+def _state_of(path):
+    """What is at 'path' now, to tell a file written from one left as it was: None where nothing is."""
+    if path is None:
+        return None
+    try:
+        status = os.stat(path)
+    except OSError:
+        return None
+    return (status.st_ino, status.st_size, status.st_mtime_ns)
+
+
 def write_output_file(
     input_filename: str,
     input_type: str,
@@ -315,6 +333,9 @@ def write_output_file(
     options_package: str = None,
     output_dir: str = None,
     compound: bool = False,
+    *,
+    written_as: str,
+    declared: dict = None,
     **options,
 ) -> str:
     """Produce one output file from a CAD file that belongs to no package.
@@ -329,6 +350,15 @@ def write_output_file(
         kind: "part", "sketch" or "scene", which decides how the input is
             declared and which section of the throwaway package declares it.
         verb: What is being done, for the progress label and the error message.
+            Only that: which of the two a drawing is written as is 'written_as'.
+        written_as: 'output.EXPORT' or 'output.RENDER' - whether the file is
+            the object's data or a picture of it (see 'output.BOTH'). Said by
+            every caller, because an SVG or a DXF is either: a conversion asks
+            for the export, whose layers and size read back as the object, and
+            a render for the picture, whose credit line read back would be
+            geometry.
+        declared: Keys the input is declared with besides its type and path
+            (see 'generate_partcad_config'): a sketch's 'origin'.
         parameters: Parameter values of the input, by name (see
             'generate_partcad_config').
         options_package: A package to read the file type from: one in the
@@ -373,6 +403,7 @@ def write_output_file(
             kind=kind,
             parameters=parameters,
             dependencies=dict([dependency]) if dependency else None,
+            declared=declared,
         )
 
         ctx = Context(root_path=temp_dir, search_root=False)
@@ -460,6 +491,10 @@ def write_output_file(
             staging = temp_dir / "output" if output_filename is None else None
             if staging is not None:
                 staging.mkdir()
+            # What is at the file asked for before it is written: a conversion
+            # written back over its source finds the source there, and a render
+            # that failed leaves it as it was - which is no conversion at all.
+            before = _state_of(output_filename)
             obj.render(
                 ctx=ctx,
                 format_name=output_type,
@@ -468,9 +503,16 @@ def write_output_file(
                 output_dir=str(staging) if staging is not None else None,
                 options_package=options_name,
                 options_project=options_project,
+                # What the caller said the file is: the object's data or a
+                # picture of it (see 'written_as').
+                verb=written_as,
                 **options,
             )
             if staging is None:
+                if _state_of(output_filename) in (None, before):
+                    raise RuntimeError(
+                        "no %s file was written to %s; the log says why" % (output_type, output_filename)
+                    )
                 return str(Path(output_filename))
             delivered = deliver(staging, destination, object_name, input_path, parameters)
             if delivered is None:

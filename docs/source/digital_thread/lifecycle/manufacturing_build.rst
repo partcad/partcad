@@ -37,15 +37,15 @@ On the command line
 
   pc ide view --manufacturing-build :robot      # the tab itself
   pc instructions -b robot                      # the same steps, with how to make each built part
-  pc cam :panel                                 # the program a machine cuts a part with
+  pc design cam :panel                                 # the program a machine cuts a part with
   pc info :panel                                # the stock, the method and the tolerances it resolved to
 
 .. _cam-routes:
 
-Machine routes: ``pc cam``
-==========================
+Machine routes: ``pc design cam``
+=================================
 
-An object can say what is cut out of it and how, and ``pc cam`` writes the
+An object can say what is cut out of it and how, and ``pc design cam`` writes the
 program a machine does it with. The job lives on the object, in its
 ``manufacturing:`` section, because it is a property of the object rather than
 of whoever cuts it -- a panel is 18 mm thick and has to be cut through
@@ -70,7 +70,7 @@ whichever router is asked:
           speed: 18000 rpm
 
 Saying something about being cut is the object's **opt-in**, and the whole of
-it. ``pc cam`` with nothing named produces a route for every sketch and part of
+it. ``pc design cam`` with nothing named produces a route for every sketch and part of
 the package that declares one and passes over every object that does not,
 silently -- most objects are never cut, and a package where three parts of forty
 are is the ordinary case rather than thirty-seven warnings. Naming an object
@@ -108,7 +108,7 @@ looks like a success all the way to the machine.
 and passes the object only if one came back -- and applies it to an object that
 declares the section and to nothing else, so a package of bolts pays nothing for
 it. Unlike the analyses it does not keep what it produced: a route a check wrote
-would be indistinguishable from the one ``pc cam`` writes, so it routes into a
+would be indistinguishable from the one ``pc design cam`` writes, so it routes into a
 temporary directory and deletes it.
 
 The check that used to be called ``cam`` is ``manufacturability``. It asks
@@ -116,13 +116,13 @@ whether an object can be made or bought *at all* -- whether its geometry suits
 the method it declares, whether what it is made from is reproducible, whether a
 supplier could be found -- which is a different question from whether a
 post-processor can produce a program for it. One word answered both until
-``pc cam`` existed. ``-f`` filters by name prefix, so ``-f manufacturability``
+``pc design cam`` existed. ``-f`` filters by name prefix, so ``-f manufacturability``
 selects that check and its seven method-specific siblings and ``-f cam``
 selects the route check alone.
 
 `examples/feature_cam <https://github.com/partcad/partcad/tree/main/examples/feature_cam>`_
 is the three operations on three objects, and a fourth that declares no section
-and is passed over. See :ref:`pc cam <cam>` for the command and the units it
+and is passed over. See :ref:`pc design cam <cam>` for the command and the units it
 accepts.
 
 Agent skills

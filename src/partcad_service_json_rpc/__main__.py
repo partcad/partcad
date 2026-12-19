@@ -201,6 +201,14 @@ def _build_session(args: argparse.Namespace, log_dir=None) -> Session:
     # (stdio/HTTP) stream to the client without a file.
     log_file = log_dir.file("partcad.log") if log_dir else None
     session.start_remote_log(log_file=log_file)
+    if log_dir is not None:
+        # The daemon of its workspace, one at a time (its lock): what a daemon
+        # before it left in its directory and nobody holds now is a dead
+        # process's, and goes before anything is served (review R5 of the N
+        # re-check).
+        from .core import operations
+
+        operations.adopt_daemon_directory(session, log_dir.path)
     return session
 
 
