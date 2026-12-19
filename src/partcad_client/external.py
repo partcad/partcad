@@ -66,6 +66,7 @@ import glob
 import hashlib
 import os
 import platform
+import posixpath
 import re
 import shlex
 import shutil
@@ -97,10 +98,12 @@ __all__ = [
     "describe_tools",
     "merge_tools",
     "file_or_object",
+    "object_copy_dir",
     "object_copy_path",
     "open_file",
     "opens_in_place",
     "own_file",
+    "write_object_copy",
     "tool_from_declaration",
     "tool_names",
     "tools_from_section",
@@ -1117,31 +1120,98 @@ def _keep_edited(path: str, say: Callable[[str], None]) -> str:
     return kept
 
 
-def object_copy_path(root: str, object_name: str, extension: str) -> str:
-    """Where the copy of an object made for `pc ide open <object>` goes.
+def _object_stem(object_name: str) -> str:
+    """The part of an object's name after its package and before its values, as a file name may hold it."""
+    stem = object_name.rsplit(":", 1)[-1].split(";", 1)[0]
+    return "".join(c if c.isalnum() or c in " ._-" else "_" for c in stem).strip(" .") or "object"
+
+
+def object_copy_dir(root: str, object_name: str) -> str:
+    """The directory the copy of an object made for `pc ide open <object>` is written into.
 
     Beside the converted copies of files (`transcode_path`), under the
     workspace's own state directory, for the same reasons: nothing PartCAD
     writes turns up in `git status`, and it is inside what a container is given.
-    Named after the object -- the part of its name after the package, with
-    every character a file name may not hold replaced -- and a digest of its
-    whole name, values and all, so that two packages' `cube` do not share one.
+    Named after the object and a digest of its whole name, values and all, so
+    that two packages' `cube` do not share one -- and a directory per object,
+    so that what an application saves beside one copy, or is handed with it (a
+    model's meshes), is never taken for a change to another.
     """
     digest = hashlib.sha256(object_name.encode("utf-8")).hexdigest()[:16]
-    stem = object_name.rsplit(":", 1)[-1].split(";", 1)[0]
-    stem = "".join(c if c.isalnum() or c in " ._-" else "_" for c in stem).strip(" .") or "object"
-    return os.path.join(_state_dir(root), "open", "%s-%s.%s" % (stem, digest, extension.lstrip(".")))
+    return os.path.join(_state_dir(root), "open", "%s-%s" % (_object_stem(object_name), digest))
+
+
+def object_copy_path(root: str, object_name: str, extension: str) -> str:
+    """The file in `object_copy_dir` a copy of the object in one file is written to: ``<object>.<extension>``."""
+    return os.path.join(
+        object_copy_dir(root, object_name), "%s.%s" % (_object_stem(object_name), extension.lstrip("."))
+    )
+
+
+def _relative_name(name) -> Optional[str]:
+    """``name`` as a path below a directory, '/'-separated; None for one that would leave it."""
+    if not isinstance(name, str) or not name.strip():
+        return None
+    normal = posixpath.normpath(name.replace("\\", "/"))
+    if normal in (".", "..") or normal.startswith(("../", "/")) or _DRIVE.match(normal) or ":" in normal:
+        return None
+    return normal
+
+
+def write_object_copy(root: str, object_name: str, produced: dict, extension: str) -> str:
+    """Write what `render.inline` sent for an object into its directory, and return the file to open.
+
+    One file, as ``<object>.<extension>`` (`object_copy_path`). Several --
+    ``files``, from a file type whose file refers to others beside it, an MJCF
+    model and the meshes it names -- each at the name it was written under, so
+    that the file opened finds the rest where it says they are; the one opened
+    is the one in the format asked for, by its extension, or else the one
+    `render.inline` names. Nothing is removed first: what an earlier open kept
+    beside it (`_keep_edited`) stays.
+    """
+    from partcad_utils import framing
+
+    directory = object_copy_dir(root, object_name)
+    os.makedirs(directory, exist_ok=True)
+    files = produced.get("files")
+    if not files:
+        path = object_copy_path(root, object_name, produced.get("extension") or extension)
+        with open(path, "wb") as f:
+            f.write(framing.as_bytes(produced.get("content")) or b"")
+        return path
+
+    written = []
+    for entry in files:
+        name = _relative_name((entry or {}).get("name"))
+        content = framing.as_bytes((entry or {}).get("content"))
+        if name is None or content is None:
+            continue
+        path = os.path.join(directory, *name.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(content)
+        written.append((name, path))
+    if not written:
+        raise ExternalToolError("None of the files written for %s could be kept here." % object_name)
+    wanted = "." + extension.lstrip(".").lower()
+    matching = [path for name, path in written if _extension_of(name) == wanted]
+    if len(matching) == 1:
+        return matching[0]
+    named = [path for name, path in written if posixpath.basename(name) == produced.get("filename")]
+    return named[0] if named else written[0][1]
 
 
 def opens_in_place(spec: Tool, path: str, object_type: Optional[str], kind: str) -> bool:
     """Whether ``open_file`` can take an object's own file and bring an edit back into it.
 
-    The application opens it as it is, or it is a file PartCAD converts into
-    something the application opens and back again -- a STEP part for Blender,
-    an SVG sketch for an application that opens drawings. Not a script, an
-    alias, an assembly or a scene: those have no file a converted copy could be
-    written back into, and are better made by the package they belong to (see
-    `copy_format`).
+    The application opens it as it is -- which a scene declared from a file
+    already in its engine's format is, so an MJCF scene of the workspace is
+    MuJoCo's to edit where it lives, as a STEP part is FreeCAD's -- or it is a
+    file PartCAD converts into something the application opens and back again:
+    a STEP part for Blender, an SVG sketch for an application that opens
+    drawings. Nothing else: a script, an alias, an assembly, or a scene in any
+    other format has no file a converted copy could be written back into, and is
+    better made by the package it belongs to (see `copy_format`).
     """
     if spec.opens(path, object_type):
         return True

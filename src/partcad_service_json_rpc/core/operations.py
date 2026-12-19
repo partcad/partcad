@@ -7943,6 +7943,12 @@ def render_inline(session, params):
 
     An implementation that writes nothing has said why in the log, which the
     client is streaming; the error here says only that there is no file.
+
+    An implementation that writes more than one file -- a model and the meshes
+    it refers to, side by side -- is answered with all of them too, as
+    ``files``: ``name``, relative to where they were written, and ``content``
+    each. ``content`` is still the newest, for a client that reads one file.
+    `pc ide open` writes them all out, so the file it opens finds the others.
     """
     import asyncio
     import shutil
@@ -8036,6 +8042,16 @@ def render_inline(session, params):
         filepath = max(written, key=os.path.getmtime)
         with open(filepath, "rb") as f:
             content = f.read()
+        # Every file, when there is more than one: a file type whose file
+        # refers to others beside it -- an MJCF model and the meshes it names
+        # -- is no use without them, and they are about to be removed.
+        files = None
+        if len(written) > 1:
+            files = []
+            for path in sorted(written):
+                with open(path, "rb") as f:
+                    data = content if path == filepath else f.read()
+                files.append({"name": os.path.relpath(path, directory).replace(os.sep, "/"), "content": data})
     finally:
         shutil.rmtree(directory, ignore_errors=True)
 
@@ -8044,7 +8060,7 @@ def render_inline(session, params):
     # it was asked for by.
     answered = next((result for result in (results or {}).values() if isinstance(result, dict)), None) or {}
     viewport = answered.get("viewport")
-    return {
+    answer = {
         "object": path,
         "format": fmt,
         "filename": filename,
@@ -8053,6 +8069,9 @@ def render_inline(session, params):
         "viewport": viewport if isinstance(viewport, dict) else None,
         "section": section,
     }
+    if files is not None:
+        answer["files"] = files
+    return answer
 
 
 def _compound(pc, params) -> bool:

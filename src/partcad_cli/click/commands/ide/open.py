@@ -52,8 +52,6 @@ there is no such file either. Outside a workspace there is nothing to look it
 up in, and it is the missing file it always was.
 """
 
-import os
-
 import rich_click as click
 
 from ... import object_kind
@@ -241,13 +239,12 @@ def cli(
             {"object": name, "kind": kind, "format": fmt},
             needs_context=True,
         )
-        content = framing.as_bytes((produced or {}).get("content"))
-        if not content:
+        produced = produced or {}
+        if not framing.as_bytes(produced.get("content")) and not produced.get("files"):
             raise external.ExternalToolError("No %s file was written for %s; the log says why." % (fmt, name))
-        copy = external.object_copy_path(root, name, (produced or {}).get("extension") or extension)
-        os.makedirs(os.path.dirname(copy), exist_ok=True)
-        with open(copy, "wb") as f:
-            f.write(content)
+        # Every file the package wrote, when it wrote several -- an MJCF model
+        # and its meshes -- into a directory of this object's own.
+        copy = external.write_object_copy(root, name, produced, extension)
         return external.open_file(
             copy,
             object_type=fmt,

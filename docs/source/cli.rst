@@ -2193,19 +2193,24 @@ be ``pc inspect``, and ``pc adhoc ide open`` used to be ``pc open``; those names
     when it is a file of this workspace's own packages, on this machine, with no values given, and the
     application opens it or it is a file PartCAD converts into one it opens and back again (a STEP part for
     Blender).
-  * **A copy, written by the package**, is opened otherwise: a script, an alias, an assembly, a scene, an object
+  * **A copy, written by the package**, is opened otherwise: a script, an alias, an assembly, a scene not already
+    in the format its application reads (one that is -- an MJCF scene for MuJoCo -- is its own file), an object
     of an imported package (whose files are a copy PartCAD keeps, which the next update writes over), or one
     with values. The daemon writes it in the first format on the application's list PartCAD can write such an
     object into -- STEP for FreeCAD, STL for Blender, and a scene in the format its application reads, by the
-    package that declares the application (``<package>:mjcf``) -- and sends the file itself, so a daemon on
-    another machine works too. The copy is kept under this workspace's own directory. An edit to it is kept
+    package that declares the application (``<package>:mjcf``) -- and sends the file itself, and every file
+    beside it that it refers to (a model's meshes), so a daemon on another machine works too. The copy is kept
+    in a directory of its own, one per object, under this workspace's own directory. An edit to it is kept
     beside it, under the copy's name with ``-edited-<time>`` added, so that the next open of the object, which
     writes a fresh copy, writes over nothing; its path is printed, since the object has no file it could be
     written back into.
 
-  A file is still opened as a file by ``pc ide open`` -- one that is there, or one spelled as a file (a path,
-  or an extension an application opens) -- for an editor older than ``pc adhoc ide open``, with a note on
-  standard error saying what to run instead.
+  A file that is there is still opened as a file by ``pc ide open``, for an editor older than
+  ``pc adhoc ide open``, with a note on standard error saying what to run instead. A name spelled like a file
+  that is not there -- a path, or an extension an application opens -- may be an object all the same (an
+  object's name can hold a ``/``), so in a workspace, or with ``-P``, ``-s``, ``-a``, ``-S`` or ``-p``, it is
+  looked up as one, and a miss says it is neither; outside a workspace, or with ``--type`` or ``--kind``, it is
+  a missing file.
 
   ``--list-supported`` lists the applications that can be named here, PartCAD's own and those the workspace's
   packages declare: what each opens, which package declares it, and whether it is installed on this machine or
