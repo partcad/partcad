@@ -26,6 +26,7 @@ from partcad import feeds
 from partcad_utils import feed
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "partcad", "unit"))
+import fifo_watchdog  # noqa: E402
 import test_sim_check as sim_fixtures  # noqa: E402
 
 sys.path.pop(0)
@@ -149,13 +150,15 @@ def test_the_spool_is_attacked_as_a_record_was_and_nothing_is_followed(tmp_path)
     with feeds.Spool(_Ctx(tmp_path / "state")) as spool:
         os.symlink(secret, os.path.join(spool.path, feed.frame_name(0)))
         _write(spool, feed.frame_name(1), b" " * (feed.MAX_FRAME_BYTES + 1))
-        os.mkfifo(os.path.join(spool.path, feed.frame_name(2)))
+        fifo = os.path.join(spool.path, feed.frame_name(2))
+        os.mkfifo(fifo)
         _write(spool, feed.frame_name(3), _frame(4))
         _write(spool, feed.frame_name(4), _frame(4))
         _write(spool, "stray.bin", b"anything")
         os.mkdir(os.path.join(spool.path, feed.frame_name(5)))
         _write(spool, feed.frame_name(6), _frame(6))
-        taken = spool.drain()
+        # A reader that follows the FIFO fails here in seconds, rather than hanging the suite (review V10 of stage 9).
+        taken = fifo_watchdog.within(spool.drain, [fifo])
         # Each number taken in its turn, whatever was in its place: only the frames that are frames are kept.
         assert [index for index, _f, _d in taken] == [4, 6]
         said = " | ".join(spool.problems)

@@ -313,7 +313,13 @@ what it says before anything else of it is looked at: a frame of more than
 length is not what its counts say, a time that is no number or further from nought
 than a billion seconds, a link, a FIFO or anything else in the spool is refused,
 removed and said, and the run goes on with the frames after it. Each kind of
-refusal is said once: the first, and how many more there were like it.
+refusal is said once: the first, and how many more there were like it. When the
+run ends it says how many of the frames it handed over were refused, and that a
+video or a glTF of a stretch holding one cannot be drawn -- a picture of any
+other frame can. A spool the plugin replaced while it ran -- moved away, a link
+put in its place -- is said too: nothing is read through what is there, and what
+the run left in PartCAD's directory of spools, the spool moved away among it,
+is removed when it ends.
 **The daemon reads each frame's header and nothing else of it**: a frame is kept
 in the cache as the file the plugin wrote, and put back into a drawing's spool a
 piece at a time. **A drawing of the run is held to ``drawMaxTriangles``,
@@ -343,7 +349,14 @@ or nothing; a video of every frame of the stretch, drawn once the run is over
 morph targets -- the mesh once, a target a frame, its points and its colours,
 and a weights channel moving from each target to the next between their frames
 -- which the Simulation tab's **3D** plays as it plays a run of poses, with the
-scale its colours are on beside it, as the Analysis tab draws a result's. A trajectory (``-t csv``) is a
+scale its colours are on beside it, as the Analysis tab draws a result's. That
+glTF holds every frame's points, and their colours, in full: **frames x points x
+24 bytes** where it is coloured (12 where it is not), and its triangles once --
+a mesh of 160,000 points over 40 frames is a file of 157 MB, and writing it
+holds some ten times that (1.58 GB was measured). A video of the run is the
+small form of what it shows, and ``vmesh`` (a type a package supplies, see
+:ref:`a type that takes frames <output-frames>`) the small form of the mesh
+itself; ``--from``, ``--to`` and ``--fps`` make any of them shorter. A trajectory (``-t csv``) is a
 table of bodies, which a mesh has none of, and is refused saying so. A type a
 package supplies can be handed the frames themselves (``frames: mesh``, see
 :ref:`a type that takes frames <output-frames>`).

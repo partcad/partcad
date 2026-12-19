@@ -33,6 +33,7 @@ FRAMES = 50
 RATE = simulation.FEED_RATE
 
 MESH_SIMULATOR = """
+import json
 import os
 import time
 
@@ -76,6 +77,25 @@ def process(path, request):
     for k in range(frames):
         t = k / RATE
         if not producer.due(t):
+            continue
+        if request.get("swap") is not None and k == int(request["swap"]):
+            # What a plugin, or what it left running, can do to its spool: move
+            # it away and put a link to somewhere else in its place.
+            os.rename(producer.spool, producer.spool + ".away")
+            os.symlink(request["victim"], producer.spool)
+        if request.get("spoil") is not None and k == int(request["spoil"]):
+            # A frame whose header says what no frame can - a time no drawing
+            # holds - written whole under its number, as a frame is.
+            name = feed.mesh_frame_name(producer.count)
+            said = {"index": producer.count, "time": 1e300, "points": SIDE * SIDE, "triangles": 0}
+            said.update({"values": True, "colours": False})
+            header = json.dumps(said).encode()
+            header += b" " * (-len(header) & 3)
+            partial = os.path.join(producer.spool, "." + name + ".partial")
+            with open(partial, "wb") as f:
+                f.write(feed.MESH_MAGIC + len(header).to_bytes(4, "little") + header)
+            os.replace(partial, os.path.join(producer.spool, name))
+            producer.count += 1
             continue
         points, values = plate(t)
         producer.mesh_frame(t, points, triangles() if k == 0 else None, values=values)

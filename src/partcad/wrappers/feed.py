@@ -428,6 +428,22 @@ def _count(value, what, most):
     return value
 
 
+def read_mesh_header(stream, index=None, size=None) -> dict:
+    """A mesh frame's header read out of 'stream' and nothing past it, held to what one is ('decode_mesh_header').
+
+    Its magic and its length first, then that many bytes and no more (review
+    V9 of stage 9: what was read was as much as the longest header could be,
+    which of a frame with a short header is the first kilobytes of its arrays).
+    """
+    lead = len(MESH_MAGIC) + 4
+    data = stream.read(lead)
+    if len(data) == lead and data.startswith(MESH_MAGIC):
+        length = int.from_bytes(data[len(MESH_MAGIC) :], "little")
+        if 0 < length <= MAX_MESH_HEADER:
+            data += stream.read(length)
+    return decode_mesh_header(data, index, size)
+
+
 def decode_mesh_header(data: bytes, index=None, size=None) -> dict:
     """A mesh frame's header, from the frame's first bytes - at least its magic, its length and itself - held to what one is.
 

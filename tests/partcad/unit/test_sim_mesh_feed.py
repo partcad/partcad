@@ -109,3 +109,45 @@ def test_a_sandbox_sent_files_hands_a_mesh_feed_over_while_the_plugin_runs(ctx, 
     with feeds.Spool(types.SimpleNamespace(user_config=ctx.user_config), "draw", kind=pc_feed.MESH) as drawing:
         assert [h["index"] for h in asyncio.run(frames.restore_async(range(50), drawing))] == list(range(50))
     assert not service.module._LIVE  # pylint: disable=protected-access
+
+
+def test_frames_refused_by_their_headers_are_said_refused_when_the_run_ends(ctx, caplog):
+    """Review V9 of stage 9: they were counted as frames the cache could not store, and what could not be drawn of
+    the run was found at its first render."""
+    import logging
+
+    with caplog.at_level(logging.WARNING):
+        result = mesh_plate.run(ctx, params={"spoil": 5})
+    assert result.error is None, result.error
+    said = caplog.text
+    assert "frame 5 is not one" in said and "1e+300" in said, said
+    assert "could not be stored in the cache" not in said, said
+    assert (
+        "1 of the 50 frames it handed over was refused, as said above, so a video or a glTF of a stretch holding it "
+        "cannot be drawn - a picture of any other frame can" in said
+    ), said
+    # The frames after it were taken.
+    assert result.result["feed"]["frames"] == mesh_plate.FRAMES
+
+
+def test_a_spool_swapped_for_a_link_is_said_and_what_the_run_left_beside_it_is_removed(ctx, tmp_path, caplog):
+    """Review V9 of stage 9: nothing was read from what the link named, and nothing was said; and the plugin's renamed
+    spool stayed in the feeds directory for good."""
+    import logging
+
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "precious.txt").write_text("mine")
+    with caplog.at_level(logging.WARNING):
+        result = mesh_plate.run(ctx, params={"swap": 10, "victim": str(victim)})
+    said = caplog.text
+    assert "its spool was replaced by a link while the run went on: nothing was read through what is there now" in (
+        said
+    ), said
+    # What the link named is as it was, but for what the plugin itself wrote through it.
+    assert (victim / "precious.txt").read_text() == "mine"
+    # Nothing of the run is left in the feeds directory: not the spool renamed, not the link in its place.
+    feeds_dir = os.path.join(ctx.user_config.internal_state_dir, feeds.SPOOLS)
+    assert [name for name in os.listdir(feeds_dir) if not name.endswith(".lock")] == [], os.listdir(feeds_dir)
+    # The frames taken are those written before the swap.
+    assert result.result["feed"]["frames"] == 10, result.result["feed"]

@@ -1240,6 +1240,12 @@ async def run_async(
                         pc_logging.warning(
                             "%s: the simulation '%s': its feed: %s" % (object_name, declaration.name, problem)
                         )
+                    for said in (feed_run.missing(), feed_run.spool.swapped()):
+                        # Said as the run ends, not at its first render (review V9 of stage 9).
+                        if said:
+                            pc_logging.warning(
+                                "%s: the simulation '%s': its feed: %s" % (object_name, declaration.name, said)
+                            )
                     if feed_run.reached is not None:
                         pc_logging.warning(
                             "%s: the simulation '%s': its feed reached the %d frames a run keeps "

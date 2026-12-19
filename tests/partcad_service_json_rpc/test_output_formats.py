@@ -150,6 +150,16 @@ def test_a_type_another_loaded_package_declares_is_typed_with_its_package(design
     assert listed[("export", "//other:deck")]["reads"] == []
 
 
+def test_a_declared_dependency_on_this_machine_is_loaded_and_listed_before_anything_used_it(designed, monkeypatch):
+    """Review V9 of stage 9: '//vdmc', declared and used by nothing yet, was in neither 'formats' nor 'not_loaded'."""
+    _built_nothing(monkeypatch)
+    assert "//other" not in designed.partcad_ctx.projects
+    answer = _formats(designed, object="cube")
+    listed = _by_type(answer)
+    assert ("render", "//other:poster") in listed and ("export", "//other:deck") in listed
+    assert answer["not_loaded"] == []
+
+
 def test_an_object_s_own_types_are_listed_by_name_for_it_and_for_nothing_else(designed, monkeypatch):
     """M1: the object's own section is one of its layers, so '-t label' reaches it - and only it."""
     _built_nothing(monkeypatch)
@@ -461,8 +471,9 @@ def test_q2_a_package_it_would_have_to_fetch_is_named_rather_than_fetched(tmp_pa
     listed = {(entry["verb"], entry["type"]) for entry in answer["formats"]}
     assert listed == {("render", "png"), ("render", "jpeg"), ("render", "glb")}, listed
 
-    # What the design of a local object lists needs nothing fetched, and says so.
-    assert _formats(session, object="bracket")["not_loaded"] == []
+    # What the design of a local object lists needs nothing fetched; but the package declares '//remote', which
+    # could declare a type for it, and is not loaded - and says so (review V9 of stage 9: it said nothing).
+    assert _formats(session, object="bracket")["not_loaded"] == ["//remote"]
 
 
 VIDEOS = ("mp4", "webm", "ogv", "avi")

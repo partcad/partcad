@@ -67,10 +67,6 @@ MANIFEST_ENTRY = "manifest"
 # What a mesh frame is stored as, under a key of its own ('Frames.mesh_hash').
 MESH_ENTRY = "mesh"
 
-# How much of a mesh frame is read to know what it is: its magic, its header's
-# length, its header - no array.
-MESH_HEAD = len(pc_feed.MESH_MAGIC) + 4 + pc_feed.MAX_MESH_HEADER
-
 # The piece a mesh frame is copied in, in bytes: never held whole.
 COPY_PIECE = 1 << 20
 
@@ -133,24 +129,95 @@ class Spool:
     def __exit__(self, *args):
         self.close()
 
+    def swapped(self) -> typing.Optional[str]:
+        """What is in the spool's place, as a sentence, where its path no longer names the directory PartCAD made; else None.
+
+        A plugin, or what it left running, can rename the spool and put a link
+        in its place: nothing is read through the path, only through what is
+        held ('records.Opened'), so nothing of what the link names is read -
+        and the run says so (review V9 of stage 9: it said nothing).
+        """
+        if self.record.closed or self.record.still_there():
+            return None
+        try:
+            status = os.lstat(self.path)
+        except OSError:
+            what = "nothing - it was moved away"
+        else:
+            if no_follow.is_link(status):
+                what = "a link"
+            elif stat.S_ISDIR(status.st_mode):
+                what = "another directory"
+            else:
+                what = "a file"
+        return (
+            "its spool was replaced by %s while the run went on: nothing was read through what is there now, only "
+            "the frames written into the spool PartCAD made" % what
+        )
+
     def close(self) -> None:
         """Remove the spool and whatever is left in it, through what is held and following no link, and let go of it.
 
         Emptied through its descriptor, and removed while its path still names
-        it ('records.remove_staging'): a directory swapped into its place is
-        somebody else's, and left as it is.
+        it ('records.remove_staging'). Where it does not, what the run left in
+        the feeds directory is removed too ('_left_behind'): the spool wherever
+        it was renamed to, and anything else named after it - a link in its
+        place among them - none of which is any other run's.
         """
+        swapped = not self.record.closed and not self.record.still_there()
+        identity = getattr(self.record, "identity", None)
         try:
             records.remove_staging(self.record)
         except OSError as e:
             pc_logging.debug("The feed's spool %s could not be removed: %s" % (self.path, e))
         finally:
             try:
+                self._left_behind(identity if swapped else None)
+            except OSError as e:
+                pc_logging.debug("What the run left beside its spool %s could not be removed: %s" % (self.path, e))
+            try:
                 records._release(self.path)  # pylint: disable=protected-access
                 # Its lock file goes with it, as a record's does.
                 records.removed_unless_in_use(self.path)
             except OSError:
                 pass
+
+    def _left_behind(self, identity) -> None:
+        """Remove from the feeds directory what this run left there that is no spool of it, following no link.
+
+        Every name there that begins with the spool's own - drawn at random
+        for this run, so no other run's - other than the spool itself: a link
+        a plugin put in its place, the spool renamed ('identity', what it was
+        opened as, found by what it is rather than by its name), a file
+        beside it. Nothing outside the feeds directory is touched, nor what a
+        link names.
+        """
+        if not no_follow.BY_DIRECTORY:
+            return
+        root, own = os.path.split(self.path)
+        at = os.open(root, os.O_RDONLY | no_follow.DIRECTORY | no_follow.NOFOLLOW)
+        try:
+            for name in os.listdir(at):
+                if name.endswith(records.LOCK_SUFFIX) or (name == own and identity is None):
+                    # Its lock, which goes as it is let go of; the spool
+                    # itself, removed already.
+                    continue
+                if not name.startswith(own):
+                    # The spool renamed to anything at all is still found, by what it is.
+                    try:
+                        status = os.stat(name, dir_fd=at, follow_symlinks=False)
+                    except OSError:
+                        continue
+                    if identity is None or not stat.S_ISDIR(status.st_mode):
+                        continue
+                    if (status.st_dev, status.st_ino) != tuple(identity):
+                        continue
+                try:
+                    no_follow.remove_tree_at(at, name)
+                except OSError as e:
+                    pc_logging.debug("%s, left beside the feed's spool, could not be removed: %s" % (name, e))
+        finally:
+            os.close(at)
 
     def _names(self) -> list:
         try:
@@ -305,8 +372,9 @@ class Spool:
         the file system before anything is read, and refused above what a mesh
         frame may be; then only its first bytes are read: the header, which
         bounds its counts by name and says how long the file has to be
-        ('partcad_utils.feed.decode_mesh_header'). The arrays are left in it,
-        for the drawing process. The handle is the caller's to close.
+        ('partcad_utils.feed.read_mesh_header': its magic and length, then
+        that many bytes, nothing past them). The arrays are left in it, for the
+        drawing process. The handle is the caller's to close.
         """
         handle = records.open_file(self.record, name)
         if handle is None:
@@ -326,7 +394,7 @@ class Spool:
                 )
                 handle.close()
                 return None
-            header = pc_feed.decode_mesh_header(handle.read(min(size, MESH_HEAD)), index, size)
+            header = pc_feed.read_mesh_header(handle, index, size)
         except pc_feed.FeedError as e:
             self._said("frame %d is not one: %s" % (index, e))
             handle.close()
@@ -713,7 +781,7 @@ class Frames:
                 return None
             with source:
                 try:
-                    found[index] = pc_feed.decode_mesh_header(source.read(MESH_HEAD), index)
+                    found[index] = pc_feed.read_mesh_header(source, index)
                 except (pc_feed.FeedError, OSError, ValueError):
                     return None
         return found
@@ -735,7 +803,7 @@ class Frames:
                 return None
             with source:
                 try:
-                    header = pc_feed.decode_mesh_header(source.read(MESH_HEAD), index)
+                    header = pc_feed.read_mesh_header(source, index)
                     source.seek(0)
                     size = spool.put_file(pc_feed.mesh_frame_name(index), source)
                 except (pc_feed.FeedError, OSError, ValueError):
@@ -833,6 +901,9 @@ class Run:
         self.reached = None
         self.listener = listener or Listener()
         self.count = 0
+        # The frames taken - stored or not; the rest of 'count' was refused
+        # by its header, or never came (review V9 of stage 9).
+        self.taken = 0
         self.stored = 0
         self.manifest = None
         self.last_time = None
@@ -905,6 +976,7 @@ class Run:
             except Exception as e:  # pylint: disable=broad-except
                 pc_logging.debug("A listener of the feed could not keep its frames: %s" % e)
         self.stored += await self.frames.store_async(taken)
+        self.taken += len(taken)
         self.count = max(self.count, taken[-1][0] + 1)
         self.last_time = taken[-1][1]["time"]
         try:
@@ -945,13 +1017,33 @@ class Run:
             pc_logging.debug("A listener of the feed failed at its end: %s" % e)
 
     def unstored(self) -> typing.Optional[str]:
-        """What failed of storing the frames, as a sentence - or None where every frame is in the cache (or none was asked)."""
-        if not self.frames.enabled or self.stored >= self.count:
+        """What failed of storing the frames taken, as a sentence - or None where every one is in the cache (or none was asked).
+
+        Of the frames taken: one refused by its header was never to be stored,
+        and is said by 'missing' (review V9 of stage 9: it was counted here).
+        """
+        if not self.frames.enabled or self.stored >= self.taken:
             return None
-        said = "%d of its %d frames could not be stored in the cache" % (self.count - self.stored, self.count)
+        said = "%d of its %d frames could not be stored in the cache" % (self.taken - self.stored, self.taken)
         if self.frames.problems:
             said += " (%s)" % self.frames.problems[0]
         return said
+
+    def missing(self) -> typing.Optional[str]:
+        """What of the run cannot be drawn whole, as a sentence, where frames up to its last were refused; else None.
+
+        Said when the run ends (review V9 of stage 9: it was found at the
+        first render): a video or a glTF of a stretch holding a frame that is
+        not there cannot be drawn, and a picture of any other frame can.
+        """
+        refused = self.count - self.taken
+        if refused <= 0:
+            return None
+        return (
+            "%d of the %d frames it handed over %s refused, as said above, so a video or a glTF of a stretch "
+            "holding %s cannot be drawn - a picture of any other frame can"
+            % (refused, self.count, "was" if refused == 1 else "were", "it" if refused == 1 else "one of them")
+        )
 
     def summary(self) -> dict:
         """What the run's answer says of its feed, kept with it in the cache: enough to read its frames back.

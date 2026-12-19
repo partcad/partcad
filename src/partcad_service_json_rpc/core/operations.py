@@ -11183,10 +11183,14 @@ def output_formats(session, params):
         else:
             _design_formats(ctx, pc, params, subject, listed, not_loaded)
     formats = [entry for entry in listed.finished() if verb is None or entry["verb"] == verb]
+    named = list(dict.fromkeys(not_loaded))
     return {
         "subject": subject,
         "formats": formats,
-        "not_loaded": list(dict.fromkeys(not_loaded)),
+        # A package that is named because something below it is waited for is
+        # not named too: the one the declaration waits for is (review T15 of
+        # stage 8 B1), and fetching it fetches what is above it.
+        "not_loaded": [name for name in named if not any(other.startswith(name.rstrip("/") + "/") for other in named)],
         "groups": {group: list(fields) for group, fields in pc.output.OPTION_GROUPS.items()},
     }
 
@@ -11319,7 +11323,38 @@ def _formats_package(ctx, pc, path, not_loaded):
             "The package %s could not be loaded: its 'partcad.yaml' could not be read, as the log above says. "
             "Fix it, and its file types are listed" % project.name,
         )
+    _declared_dependencies(ctx, pc, project)
     return project
+
+
+def _declared_dependencies(ctx, pc, project) -> None:
+    """Have what 'project' and every package above it declare as dependencies, where nothing has to be fetched for it.
+
+    A dependency that is a folder on this machine is loaded, so that the types
+    it declares are listed; one that would have to be cloned, downloaded or
+    asked of a repository is not, and is named in 'not_loaded' by the
+    listing's 'without_fetching' (review V9 of stage 9: '//vdmc', declared and
+    not yet used, was neither listed nor named until something had loaded it).
+    Only the direct dependencies of these packages: what the listing is about
+    can name a type of any of them.
+    """
+    from partcad.context import _dependency_package_name  # pylint: disable=import-outside-toplevel
+
+    names = [project.name]
+    while names[-1] not in ("//", ""):
+        names.append(names[-1].rsplit("/", 1)[0] if names[-1].count("/") > 2 else "//")
+    for name in names:
+        above = ctx.projects.get(name)
+        if above is None or getattr(above, "broken", False):
+            continue
+        for dependency, config in list(above.dependencies().items()):
+            child = _dependency_package_name(above.name, dependency, config)
+            if child in ctx.projects:
+                continue
+            try:
+                ctx.get_project(child)
+            except Exception as e:  # pylint: disable=broad-except
+                pc.logging.debug("The dependency %s of %s could not be had: %s" % (child, above.name, e))
 
 
 def _load_problem(error) -> str:

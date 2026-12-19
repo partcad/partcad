@@ -538,7 +538,12 @@ glTF's 32-bit times hold, a frame is no frame PartCAD can draw, and is refused w
 file whose length is not what its counts say. A frame valid by its header can still draw nothing - every point at
 one place - and the drawing refuses it, naming it ("frame N of the run has no extent: nothing of it can be drawn",
 review V7). What a run's frames may take in the cache is said in 4.3. Each kind of refusal is said once, the first
-of them and how many more there were like it (review V6). The real producer that would feed one is not in the index: MuJoCo and
+of them and how many more there were like it (review V6). Review V9: a frame refused by its header is said refused -
+never counted among those the cache could not store - and the run says, when it ends, that a video or a glTF of a
+stretch holding one cannot be drawn; a refusal of triangles names the frame that said them; a spool swapped for a
+link mid-run is said, and what the run left beside it in the spools' directory is removed when it ends; a header
+is read as its magic, its length, then that many bytes (`feed.read_mesh_header`); and `output.formats` loads a
+declared dependency that is a folder on this machine, and names in `not_loaded` one it would have to fetch. The real producer that would feed one is not in the index: MuJoCo and
 Gazebo move rigid bodies. MuJoCo's deformable bodies (`flexcomp`, their points in `mjData.flexvert_xpos` each
 step) are the nearest, for its plugin to hand over where a model has one; a soft-body engine (SOFA) would be a
 plugin of its own. Nothing was changed in either plugin's repository; the feed is tested with a stub plugin of the
@@ -815,7 +820,11 @@ renderer, and one piece of code draws it for every plugin.
 three.js plays glTF animations, and the 3D view already loads glTF. A rigid-body run is tiny in it - poses, not
 geometry. Built in stage 5: `pc qual sim render -t glb`, the geometry once, a node per body, a translation and a
 rotation channel per body from its poses, with no credit line and no legend - a minute's run of two blocks is
-95 KB, 1,502 keys a channel.
+95 KB, 1,502 keys a channel. **A mesh run is not tiny in it**: its morph targets hold each frame's points and colours
+in full, frames x points x 24 bytes coloured (12 uncoloured) and the triangles once - 157,442,936 bytes for 160,000
+points over 40 frames, written by a process that peaked at 1.58 GB, since it holds the frames and the file. The
+video is the small form of what a run shows, and `vmesh` below the small form of the mesh; the docs say so where
+the glTF of a mesh run is offered (review V9 of stage 9).
 
 **MPEG V-DMC** (ISO/IEC 23090-29, video-based dynamic mesh coding) is the general case - a mesh whose points, and even
 whose connectivity, change every frame - and the interchange format for volumetric video. What was established:

@@ -144,9 +144,7 @@ class MeshFrames:
         with opened:
             size = os.fstat(opened.fileno()).st_size
             try:
-                return feed.decode_mesh_header(
-                    opened.read(len(feed.MESH_MAGIC) + 4 + feed.MAX_MESH_HEADER), index, size
-                )
+                return feed.read_mesh_header(opened, index, size)
             except feed.FeedError as e:
                 raise FrameError("frame %d of the run is not one: %s" % (index, e)) from None
 
@@ -254,9 +252,18 @@ class MeshFrames:
         triangles = self._triangles_for(index, header)
         bound.triangles(len(triangles), "drawing frame %d of the run" % index)
         if len(triangles) and int(triangles.max()) >= len(points):
+            # Named by the frame that said them (review V9 of stage 9): a frame
+            # that says none is drawn with the last ones said, and has as many
+            # points as that frame did ('_triangles_for').
+            owner = self._triangles[0] if self._triangles is not None else index
             raise FrameError(
-                "frame %d of the run has a triangle on point %d, and it has %d points"
-                % (index, int(triangles.max()), len(points))
+                "frame %d of the run has a triangle on point %d, and it has %d points%s"
+                % (
+                    owner,
+                    int(triangles.max()),
+                    len(points),
+                    "" if owner == index else " (frame %d, drawn with its triangles, cannot be drawn either)" % index,
+                )
             )
         values = arrays.get("values")
         if values is not None:

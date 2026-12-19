@@ -20,6 +20,7 @@ import os
 import struct
 import types
 
+import fifo_watchdog  # noqa: E402  (beside this file, as 'test_sim_check' is)
 import pytest
 from test_sim_check import _cache  # noqa: E402  (the stub's cache of its own)
 
@@ -74,7 +75,10 @@ def _taken(spool, final=False):
 def test_a_mesh_frame_is_written_and_read_back_by_its_header_alone():
     points, triangles, values = _plate(2.0)
     data = pc_feed.encode_mesh_frame(7, 0.28, points, triangles, values=values, colours=[(255, 0, 0)] * 16)
-    header = pc_feed.decode_mesh_header(data[: feeds.MESH_HEAD], 7, len(data))
+    stream = io.BytesIO(data)
+    header = pc_feed.read_mesh_header(stream, 7, len(data))
+    # Its header read and nothing past it (review V9 of stage 9: as much as the longest header could be was read).
+    assert stream.tell() == len(pc_feed.MESH_MAGIC) + 4 + header["header_bytes"] < pc_feed.mesh_sizes(header)["end"]
     assert {k: header[k] for k in ("index", "time", "points", "triangles", "values", "colours")} == {
         "index": 7,
         "time": 0.28,
@@ -110,7 +114,7 @@ def test_a_file_that_is_no_mesh_frame_is_refused_by_what_its_first_bytes_and_its
     points, triangles, values = _plate(1.0)
     data = spoil(pc_feed.encode_mesh_frame(0, 0.0, points, triangles, values=values))
     with pytest.raises(pc_feed.FeedError) as raised:
-        pc_feed.decode_mesh_header(data[: feeds.MESH_HEAD], 0, len(data))
+        pc_feed.read_mesh_header(io.BytesIO(data), 0, len(data))
     assert said in str(raised.value) or "bytes" in str(raised.value), raised.value
 
 
@@ -158,7 +162,7 @@ def test_frames_are_taken_by_their_headers_in_order_and_the_arrays_stay_unread(s
     _manifest(spool)
     # Frames of 1,600 points: many times what a header is.
     sizes = [len(_write(spool, index, index / 25.0, triangles=index == 0, n=40)) for index in range(3)]
-    assert min(sizes) > 4 * feeds.MESH_HEAD
+    assert min(sizes) > 4 * (len(pc_feed.MESH_MAGIC) + 4 + pc_feed.MAX_MESH_HEADER)
     read = []
     opened = feeds.records.open_file
 
@@ -180,9 +184,10 @@ def test_frames_are_taken_by_their_headers_in_order_and_the_arrays_stay_unread(s
     found = spool.drain()
     assert [index for index, _header, _frame in found] == [0, 1, 2]
     assert spool.manifest["kind"] == pc_feed.MESH and spool.manifest["value"] == {"name": "bend", "unit": "mm"}
-    # Each frame's first bytes and nothing more: no frame read whole.
-    assert read and all(n <= feeds.MESH_HEAD for n in read), read
-    assert all(n < size for n, size in zip(read, sizes))
+    # Each frame's magic, its header's length and its header, and not a byte more (review V9 of stage 9: as much
+    # as the longest header could be was read, the first kilobytes of the arrays with it).
+    lead = len(pc_feed.MESH_MAGIC) + 4
+    assert read == [n for _i, header, _f in found for n in (lead, header["header_bytes"])], read
     # A frame that said no triangles has those of frame 0.
     assert [header["triangles_at"] for _index, header, _frame in found] == [0, 0, 0]
     for _index, _header, frame in found:
@@ -267,10 +272,12 @@ def test_a_link_a_fifo_and_a_stray_in_a_mesh_spool_are_removed_unread(spool, tmp
     outside.write_bytes(_write(spool, 1, 0.04))
     os.remove(os.path.join(spool.path, pc_feed.mesh_frame_name(1)))
     os.symlink(str(outside), os.path.join(spool.path, pc_feed.mesh_frame_name(1)))
-    os.mkfifo(os.path.join(spool.path, pc_feed.mesh_frame_name(2)))
+    fifo = os.path.join(spool.path, pc_feed.mesh_frame_name(2))
+    os.mkfifo(fifo)
     with open(os.path.join(spool.path, "frame-00000003.json"), "w") as f:
         f.write("a poses frame, in a mesh spool")
-    assert [index for index, _header in _taken(spool, final=True)] == [0]
+    # A reader that follows the FIFO fails here in seconds, rather than hanging the suite (review V10 of stage 9).
+    assert [index for index, _header in fifo_watchdog.within(lambda: _taken(spool, final=True), [fifo])] == [0]
     said = "\n".join(spool.problems)
     assert "reached through no link: removed unread" in said, said
     assert "is no frame of the feed: removed unread" in said, said

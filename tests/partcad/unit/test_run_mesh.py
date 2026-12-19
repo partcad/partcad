@@ -213,6 +213,29 @@ def test_a_mesh_run_as_a_glb_is_one_mesh_and_a_morph_target_a_frame(tmp_path):
     # Values are the answer: unlit, on PartCAD's ramp, and the scale said.
     assert document["materials"][0]["extensions"] == {"KHR_materials_unlit": {}}
     assert document["extras"]["field"]["high"] == pytest.approx(DROP)
+    # Which target is at one at which time (review V10 of stage 9: the counts alone passed a channel a frame off):
+    # at frame k's time, target k - 1 - the frame's own - and every other at nought; at frame 0's, none.
+    data = _data_of(tmp_path / "run.glb")
+
+    def floats(accessor_index, width):
+        accessor = document["accessors"][accessor_index]
+        view = document["bufferViews"][accessor["bufferView"]]
+        offset = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+        return np.frombuffer(data, np.float32, accessor["count"] * width, offset).reshape(-1, width)
+
+    times = floats(sampler["input"], 1)[:, 0]
+    assert times.tolist() == pytest.approx([k / 25.0 for k in range(10)])
+    # One SCALAR a target a key time, as glTF lays a weights channel out.
+    weights = floats(sampler["output"], 1).reshape(10, 9)
+    expected = np.zeros((10, 9), dtype=np.float32)
+    for k in range(1, 10):
+        expected[k, k - 1] = 1.0
+    assert weights.tolist() == expected.tolist(), weights
+    # And each target is its frame's: target 8 moves the far corner to where frame 9 has it.
+    position = floats(primitive["targets"][8]["POSITION"], 3)
+    base = floats(primitive["attributes"]["POSITION"], 3)
+    corner = SIDE - 1  # the point at x = SIZE, y = 0
+    assert (base[corner] + position[corner]).tolist() == pytest.approx([SIZE, 0.0, -DROP], abs=1e-4)
 
 
 def test_a_mesh_whose_triangles_change_is_a_node_a_stretch(tmp_path):
@@ -241,6 +264,26 @@ def test_a_mesh_whose_triangles_change_is_a_node_a_stretch(tmp_path):
         values = np.frombuffer(_data_of(tmp_path / "run.glb"), np.float32, accessor["count"] * 3, view["byteOffset"])
         scale_of[channel["target"]["node"]] = values.reshape(-1, 3)[:, 0].tolist()
     assert sorted(scale_of.values()) == [[0, 0, 0, 0, 0, 1, 1, 1], [1, 1, 1, 1, 1, 0, 0, 0]]
+
+
+def test_a_change_of_triangles_with_the_same_points_is_a_stretch_of_its_own(tmp_path):
+    """Review V10 of stage 9: a change of connectivity that kept the point count collapsed into one stretch, and no
+    test caught it - the fixture's change always changed the count."""
+    frames = _write(tmp_path / "frames", frames=6)
+    # Frame 3 says triangles of its own over the same 441 points: every quad cut along its other diagonal.
+    points, _triangles, values = _plate(3, 6)
+    flipped = []
+    for j in range(SIDE - 1):
+        for i in range(SIDE - 1):
+            a = j * SIDE + i
+            flipped += [(a, a + 1, a + SIDE + 1), (a, a + SIDE + 1, a + SIDE)]
+    with open(os.path.join(frames, feed.mesh_frame_name(3)), "wb") as f:
+        f.write(feed.encode_mesh_frame(3, 3 / 25.0, points, flipped, values=values))
+    result = _render(tmp_path / "run.glb", _request(frames, output_format="glb", feed_frames=6, feed_rate=25.0))
+    assert result["success"], result.get("exception")
+    assert result["glb"]["kind"] == "nodes", result["glb"]
+    document, _data = _glb(tmp_path / "run.glb")
+    assert [len(mesh["primitives"][0]["targets"]) for mesh in document["meshes"]] == [2, 2]
 
 
 def test_a_mesh_with_no_values_is_lit(tmp_path):
@@ -310,6 +353,14 @@ def test_a_triangle_past_its_points_is_refused(tmp_path):
         f.write(feed.encode_mesh_frame(0, 0.0, points, triangles, values=values))
     result = _render(tmp_path / "at.png", _request(frames, output_format="png", at=0.0, feed_frames=2))
     assert not result["success"] and "a triangle on point 10000" in result["exception"], result["exception"]
+    # Drawn at a frame that says no triangles of its own, the refusal names the frame that said them (review V9 of
+    # stage 9: it named the frame drawn).
+    result = _render(tmp_path / "later.png", _request(frames, output_format="png", at=0.04, feed_frames=2))
+    assert not result["success"], result
+    assert (
+        "frame 0 of the run has a triangle on point 10000, and it has 441 points (frame 1, drawn with its "
+        "triangles, cannot be drawn either)" in result["exception"]
+    ), result["exception"]
 
 
 def test_the_work_of_a_stretch_is_its_frames_times_its_points_said_before_one_is_read(tmp_path):
