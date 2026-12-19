@@ -48,7 +48,7 @@ import threading
 
 from . import joint as pc_joint
 from . import logging as pc_logging
-from . import output, request_paths, shape_envelope, telemetry, wrapper
+from . import output, request_paths, shape_envelope, source_key, telemetry, wrapper
 from .assembly import AssemblyChild
 from .assembly_factory_file import AssemblyFactoryFile
 from .cache_hash import file_digest
@@ -393,6 +393,9 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
                 },
                 "parameters": self._declared_parameters(),
                 "kind": self.OBJECT_KIND,
+                # PartCAD's own wrappers by source, as a wrapper run is keyed:
+                # the reader runs under 'wrapper_import', which imports them.
+                "wrappers": source_key.wrappers_key(),
             },
         }
 

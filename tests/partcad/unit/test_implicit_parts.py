@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 
 import partcad as pc
-from partcad import implicit_parts
+from partcad import assembly_factory_step, implicit_parts
 from partcad.assembly_factory_imported import AssemblyFactoryImported
 from partcad.assembly_factory_step import AssemblyFactoryStep
 from partcad.cache import Cache
@@ -53,6 +53,11 @@ def no_shared_cache(monkeypatch):
 
 def _registered(project) -> set:
     return {name for name in project.objects("part") if name.startswith("AeroAssembly/")}
+
+
+def _another_process():
+    """What a new process starts with: nothing read in this one (see 'assembly_factory_step._shared_read')."""
+    assembly_factory_step._shared_reads.clear()
 
 
 def _cached(ctx, tmp_path, monkeypatch):
@@ -170,7 +175,8 @@ def test_a_listing_is_cached_until_the_file_changes(tmp_path, monkeypatch, count
     assert set(ctx.get_project("").implicit_parts()) == AERO_PARTS
     assert counted_reads == ["AeroAssembly"]
 
-    # A second context: nothing in memory, the same cache.
+    # A second process: nothing in memory, the same cache.
+    _another_process()
     again = _cached(pc.Context(str(pkg)), tmp_path, monkeypatch)
     assert set(again.get_project("").implicit_parts()) == AERO_PARTS
     assert counted_reads == ["AeroAssembly"]
@@ -185,6 +191,7 @@ def test_cache_false_is_listed_but_not_cached(tmp_path, monkeypatch, counted_rea
     pkg, ctx = package(tmp_path, monkeypatch, extra="    cache: false\n")
     _cached(ctx, tmp_path, monkeypatch)
     ctx.get_project("").implicit_parts()
+    _another_process()
     again = _cached(pc.Context(str(pkg)), tmp_path, monkeypatch)
     assert set(again.get_project("").implicit_parts()) == AERO_PARTS
     assert counted_reads == ["AeroAssembly", "AeroAssembly"]

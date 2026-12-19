@@ -414,3 +414,36 @@ def test_two_part_numbers_of_one_geometry_are_two_parts():
         assert wrapper_import_assy._part_number_of({"occurrence": 10}) == ()
     finally:
         wrapper_import_assy._products = None
+
+
+def test_an_assembly_and_its_pose_read_the_file_once_between_them(tmp_path, monkeypatch, stub_posed_mechanism):
+    """They write their parts into one directory, so they share one read, and one memo of it."""
+    reads = []
+    stubbed = AssemblyFactoryStep._read_async
+
+    async def counted(self):
+        reads.append(self.name)
+        return await stubbed(self)
+
+    monkeypatch.setattr(AssemblyFactoryStep, "_read_async", counted)
+    _, ctx = package(tmp_path, monkeypatch)
+    built(ctx)
+    built(ctx, ":AeroAssembly;pose=up")
+    assert reads == ["AeroAssembly"]
+
+
+def test_a_read_whose_files_are_gone_is_read_again(tmp_path, monkeypatch, stub_posed_mechanism):
+    reads = []
+    stubbed = AssemblyFactoryStep._read_async
+
+    async def counted(self):
+        reads.append(self.name)
+        return await stubbed(self)
+
+    monkeypatch.setattr(AssemblyFactoryStep, "_read_async", counted)
+    _, ctx = package(tmp_path, monkeypatch)
+    built(ctx)
+    for path in (tmp_path / "state" / "step").rglob("*.step"):
+        path.unlink()
+    built(ctx, ":AeroAssembly;pose=up")
+    assert reads == ["AeroAssembly", "AeroAssembly;pose=up"]

@@ -290,16 +290,20 @@ class _Reader:
                     one[key] = stated[key]
             facts[definition] = one
 
-        # What each record a fact may be stated against stands for.
-        owner = {definition: definition for definition in definitions}
-        for formation_id, formation in formations.items():
-            for definition, of in definitions.items():
-                if of == formation_id:
-                    owner.setdefault(formation_id, definition)
-                    owner.setdefault(formation["product"], definition)
+        # What each record a fact may be stated against stands for: the
+        # definitions it reaches. A product, or a version of it, may have more
+        # than one definition - a design view and a manufacturing one - and what
+        # is said of the product is said of each of them. A definition, and its
+        # shape, are only themselves.
+        owner = {definition: [definition] for definition in definitions}
+        for definition, formation_id in definitions.items():
+            for record in (formation_id, formations[formation_id]["product"]):
+                reached = owner.setdefault(record, [])
+                if definition not in reached:
+                    reached.append(definition)
         for shape, of in shapes.items():
             if of in definitions:
-                owner[shape] = of
+                owner[shape] = [of]
 
         self._categories(facts, owner)
         self._organizations(facts, owner)
@@ -328,11 +332,11 @@ class _Reader:
             if not name or len(arguments) < 3:
                 continue
             for product in _refs(arguments[2]):
-                definition = owner.get(product)
-                if definition in facts:
-                    categories = facts[definition].setdefault("categories", [])
-                    if name not in categories:
-                        categories.append(name)
+                for definition in owner.get(product, ()):
+                    if definition in facts:
+                        categories = facts[definition].setdefault("categories", [])
+                        if name not in categories:
+                            categories.append(name)
 
     def _organizations(self, facts, owner):
         names = {}
@@ -352,11 +356,11 @@ class _Reader:
                 if not organization or not role:
                     continue
                 for item in _refs(arguments[2]):
-                    definition = owner.get(item)
-                    if definition in facts:
-                        who = facts[definition].setdefault("organizations", {}).setdefault(role, [])
-                        if organization not in who:
-                            who.append(organization)
+                    for definition in owner.get(item, ()):
+                        if definition in facts:
+                            who = facts[definition].setdefault("organizations", {}).setdefault(role, [])
+                            if organization not in who:
+                                who.append(organization)
 
     def _properties(self, facts, owner):
         definitions = {}
@@ -374,25 +378,25 @@ class _Reader:
                 representations.setdefault(_ref(arguments[0]), []).append(_ref(arguments[1]))
 
         for id, (name, description, target, spelled) in definitions.items():
-            definition = owner.get(target)
-            if definition not in facts:
-                continue
-            for representation in representations.get(id, ()):
-                arguments = self.file.arguments(representation)
-                if not arguments or len(arguments) < 2:
+            for definition in owner.get(target, ()):
+                if definition not in facts:
                     continue
-                items = _refs(arguments[1])
-                context = _ref(arguments[2]) if len(arguments) > 2 else None
-                if name == "geometric validation property":
-                    self._validation(facts[definition], items, context)
-                elif name == "material property" and (description or "").lower() == "density":
-                    self._density(facts[definition], items)
-                elif name in _RESERVED or not spelled:
-                    continue
-                else:
-                    pairs = self._pairs(items)
-                    if pairs:
-                        facts[definition].setdefault("attributes", {}).setdefault(spelled, {}).update(pairs)
+                for representation in representations.get(id, ()):
+                    arguments = self.file.arguments(representation)
+                    if not arguments or len(arguments) < 2:
+                        continue
+                    items = _refs(arguments[1])
+                    context = _ref(arguments[2]) if len(arguments) > 2 else None
+                    if name == "geometric validation property":
+                        self._validation(facts[definition], items, context)
+                    elif name == "material property" and (description or "").lower() == "density":
+                        self._density(facts[definition], items)
+                    elif name in _RESERVED or not spelled:
+                        continue
+                    else:
+                        pairs = self._pairs(items)
+                        if pairs:
+                            facts[definition].setdefault("attributes", {}).setdefault(spelled, {}).update(pairs)
 
     def _pairs(self, items) -> dict:
         pairs = {}

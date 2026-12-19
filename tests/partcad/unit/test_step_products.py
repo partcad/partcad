@@ -150,8 +150,27 @@ def test_a_volume_in_a_volume_unit_as_part_41_states_one():
     assert validation["volumeUnitStated"] is True
 
 
-def test_loading_the_reader_leaves_no_module_behind():
-    assert "step_products" not in sys.modules
+def test_loading_the_reader_leaves_the_import_state_as_it_was():
+    """Whatever this worker loaded before, loading the reader adds no module and no path to it."""
+    modules, path = set(sys.modules), list(sys.path)
+    assert _load_reader().read is not None
+    assert set(sys.modules) == modules
+    assert sys.path == path
+
+
+def test_what_is_said_of_a_product_is_said_of_each_of_its_definitions():
+    """A product with a design and a manufacturing definition: its category and supplier are each's."""
+    found = read("""#14=PRODUCT_DEFINITION('manufacturing',$,#11,#9);
+#31=NEXT_ASSEMBLY_USAGE_OCCURRENCE('2','bolt:2','',#22,#14,$);
+#40=PRODUCT_RELATED_PRODUCT_CATEGORY('standard',$,(#10));
+#50=ORGANIZATION('ACME','Acme Fasteners','');
+#51=ORGANIZATION_ROLE('supplier');
+#52=APPLIED_ORGANIZATION_ASSIGNMENT(#50,#51,(#11));
+""")
+    for occurrence in (30, 31):
+        facts = step_products.of_occurrence(found, occurrence)
+        assert facts["categories"] == ["standard"]
+        assert facts["organizations"] == {"supplier": ["Acme Fasteners"]}
 
 
 def test_a_volume_with_no_unit_is_read_in_its_contexts_and_says_so():

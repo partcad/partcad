@@ -54,7 +54,7 @@ import threading
 from . import assembly_step_reader
 from . import joint as pc_joint
 from . import logging as pc_logging
-from . import step_mechanism, telemetry, wrapper
+from . import source_key, step_mechanism, telemetry, wrapper
 from .assembly import Assembly, AssemblyChild
 from .assembly_factory_file import AssemblyFactoryFile
 from .cache_hash import file_digest
@@ -96,6 +96,36 @@ def _mated_by(root) -> dict:
         if mating.get("related") is not None and mating.get("relating") is not None:
             mated.setdefault(mating["related"], mating)
     return mated
+
+
+class _SharedRead:
+    """What reading a STEP file into one directory is doing and has found, for every factory that reads it there."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        # The event of the read under way, set when it is over, or None.
+        self.reading = None
+        # (file digest, precision) -> (root, mechanism)
+        self.found = {}
+
+
+_shared_reads = {}
+_shared_reads_lock = threading.Lock()
+
+
+def _shared_read(folder: str) -> _SharedRead:
+    """The one '_SharedRead' of the directory 'folder', in this process."""
+    with _shared_reads_lock:
+        return _shared_reads.setdefault(os.path.abspath(folder), _SharedRead())
+
+
+def _files_exist(tree) -> bool:
+    """Whether every part file 'tree' names is still on disk."""
+    if tree is None:
+        return True
+    if tree.get("part_file") and not os.path.exists(tree["part_file"]):
+        return False
+    return all(_files_exist(node) for node in tree.get("links") or [])
 
 
 def _part_nodes(tree):
@@ -156,8 +186,6 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
             # the assembly read an unchanged file once between them (see
             # '_read_once_async'). The event is set by whoever is reading it.
             self._read = None
-            self._read_lock = threading.Lock()
-            self._reading = None
             # What a caller holds is the object, so it is what points back here,
             # as an 'import:' type's does ('import_factory').
             self.assembly.step_factory = self
@@ -275,22 +303,32 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         however recently it was read.
 
         Two callers at once - the IDE's explorer listing the package while its
-        3D view builds the assembly - share one read rather than each running
-        the reader: it writes the part files into one directory, and a second
-        run would be rewriting them while the first one's are being read.
+        3D view builds the assembly, or an assembly and an instance of it in
+        another pose - share one read rather than each running the reader: it
+        writes the part files into one directory, and a second run would be
+        rewriting them while the first one's are being read. So what is shared
+        is per *directory*, across every factory of the process
+        ('_shared_read'), and not per factory. What it found is used again only
+        while the files it names are still there: a state directory can be
+        cleared under a process that lives on.
         Waited for by polling, as a derived part's build is
         ('Project._materialize_derived_part_async'): the two are on different
         loops, and the wait is for a sandbox run.
         """
         await self.download_file_async(self.assembly)
+        shared = _shared_read(self._generated_dir())
+        precision = self.config.get("precision", 5)
         while True:
             digest = file_digest(self.path)
-            with self._read_lock:
-                if self._read is not None and self._read[0] == digest:
-                    return self._read[1]
-                reading = self._reading
+            key = (digest, precision)
+            with shared.lock:
+                found = shared.found.get(key)
+                if found is not None and _files_exist(found[0]):
+                    self._read = (digest, found)
+                    return found
+                reading = shared.reading
                 if reading is None:
-                    self._reading = done = threading.Event()
+                    shared.reading = done = threading.Event()
             if reading is not None:
                 while not reading.is_set():
                     await asyncio.sleep(0.01)
@@ -301,15 +339,19 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
                 continue
             try:
                 found = await self._read_async()
-                with self._read_lock:
-                    self._read = (digest, found)
+                with shared.lock:
+                    # What a read of another content of the file found is of a
+                    # file nobody has any more.
+                    shared.found = {k: v for k, v in shared.found.items() if k[0] == digest}
+                    shared.found[key] = found
+                self._read = (digest, found)
                 return found
             except Exception as e:
                 done.error = e
                 raise
             finally:
-                with self._read_lock:
-                    self._reading = None
+                with shared.lock:
+                    shared.reading = None
                 done.set()
 
     async def _read_async(self):
@@ -439,7 +481,10 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         return {
             "files": [self.path],
             "scripts": [wrapper.get("import_assy.py"), __file__, step_mechanism.__file__],
-            "question": {"reader": "import_assy"},
+            # Every wrapper's source, as a wrapper run is keyed: the reader
+            # imports its helpers ('step_products', 'step_metadata', ...) by
+            # name, and what they say is in the listing.
+            "question": {"reader": "import_assy", "wrappers": source_key.wrappers_key()},
         }
 
     def info(self, shape):
