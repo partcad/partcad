@@ -99,6 +99,14 @@ def _part_nodes(nodes):
             yield node
 
 
+def _files_exist(root) -> bool:
+    """Whether every file the reader's tree names - what it places and what it does not - is still on disk."""
+    if not isinstance(root, dict):
+        return True
+    nodes = list(_part_nodes(root.get("links"))) + list(root.get("parts") or [])
+    return all(not node.get("part_file") or os.path.exists(node["part_file"]) for node in nodes)
+
+
 class ImportedTypeError(Exception):
     """Nothing declares an 'import:' type by this name.
 
@@ -309,13 +317,15 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         """What a read of the file is a read of: the file as the reader is handed it, and what the object adds.
 
         The rendered source by content, the declared dependencies by content,
-        and the parameters the object gives the reader.
+        the parameters the object gives the reader, and PartCAD's own wrappers
+        by source: a process lives on while a checkout's wrappers are edited,
+        and what they would read now is not what they read then.
         """
         files = [self.rendered_source()] + [
             os.path.join(self.project.config_dir, dep) for dep in self.config.get("dependencies") or []
         ]
         digests = tuple(file_digest(path) if os.path.exists(path) else None for path in files)
-        return digests + (repr(sorted(self._declared_parameters().items())),)
+        return digests + (repr(sorted(self._declared_parameters().items())), source_key.wrappers_key())
 
     async def _read_once_async(self):
         """'_read_async', once for as long as what it reads is unchanged.
@@ -329,7 +339,9 @@ class AssemblyFactoryImported(AssemblyFactoryFile):
         while True:
             key = self._read_key()
             with self._read_lock:
-                if self._read is not None and self._read[0] == key:
+                # Reused only while the files it names are there: a state
+                # directory can be cleared under a process that lives on.
+                if self._read is not None and self._read[0] == key and _files_exist(self._read[1].get("root")):
                     return self._read[1]
                 reading = self._reading
                 if reading is None:

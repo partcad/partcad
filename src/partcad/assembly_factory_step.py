@@ -105,7 +105,7 @@ class _SharedRead:
         self.lock = threading.Lock()
         # The event of the read under way, set when it is over, or None.
         self.reading = None
-        # (file digest, precision) -> (root, mechanism)
+        # (file digest, precision, wrappers' source) -> (root, mechanism)
         self.found = {}
 
 
@@ -320,7 +320,9 @@ class AssemblyFactoryStep(AssemblyFactoryFile):
         precision = self.config.get("precision", 5)
         while True:
             digest = file_digest(self.path)
-            key = (digest, precision)
+            # And the reader by source: a process lives on while a checkout's
+            # wrappers are edited, and what they read now is not what they read.
+            key = (digest, precision, source_key.wrappers_key())
             with shared.lock:
                 found = shared.found.get(key)
                 if found is not None and _files_exist(found[0]):

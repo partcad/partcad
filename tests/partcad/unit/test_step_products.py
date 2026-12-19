@@ -152,9 +152,11 @@ def test_a_volume_in_a_volume_unit_as_part_41_states_one():
 
 def test_loading_the_reader_leaves_the_import_state_as_it_was():
     """Whatever this worker loaded before, loading the reader adds no module and no path to it."""
-    modules, path = set(sys.modules), list(sys.path)
+    modules, path = dict(sys.modules), list(sys.path)
     assert _load_reader().read is not None
-    assert set(sys.modules) == modules
+    # The bindings, not only the names: a module replaced under its name is a
+    # module another test then imports.
+    assert dict(sys.modules) == modules
     assert sys.path == path
 
 

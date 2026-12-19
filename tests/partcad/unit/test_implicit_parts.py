@@ -327,3 +327,37 @@ def test_an_assy_file_makes_no_parts_of_its_own(tmp_path, monkeypatch):
     assert implicit_parts.owners(project) == []
     assert project.implicit_parts() == {}
     assert asyncio.run(ctx._get_assembly(":thing").implicit_parts_async()) == {}
+
+
+def _urdf_package(tmp_path, monkeypatch):
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    (pkg / "partcad.yaml").write_text("assemblies:\n  robot:\n    type: urdf\n")
+    (pkg / "robot.urdf").write_text(URDF)
+    ctx = pc.Context(str(pkg))
+    monkeypatch.setattr(ctx.user_config, "internal_state_dir", str(tmp_path / "state"))
+    return ctx
+
+
+def test_an_import_read_whose_files_are_gone_is_read_again(tmp_path, monkeypatch, stub_import_reader):
+    ctx = _urdf_package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+    project.implicit_parts()
+    for path in (tmp_path / "state").rglob("*.stl"):
+        path.unlink()
+    asyncio.run(ctx._get_assembly(":robot").do_instantiate())
+    assert stub_import_reader == ["robot", "robot"]
+
+
+def test_a_read_is_of_the_wrappers_as_they_are(tmp_path, monkeypatch, counted_reads):
+    """A wrapper edited under a process that lives on is a read of something else."""
+    from partcad import source_key
+
+    _, ctx = package(tmp_path, monkeypatch)
+    project = ctx.get_project("")
+    monkeypatch.setattr(source_key, "wrappers_key", lambda: "before")
+    project.implicit_parts()
+    project.implicit_parts()
+    monkeypatch.setattr(source_key, "wrappers_key", lambda: "after")
+    asyncio.run(ctx._get_assembly(":AeroAssembly").do_instantiate())
+    assert counted_reads == ["AeroAssembly", "AeroAssembly"]
