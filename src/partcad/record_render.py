@@ -84,8 +84,9 @@ VIEW_FIELDS = output.OPTION_GROUPS["camera"] + (
 INPUT_KEYS = ("model", "result", "plan", "before", "after", "video", "poses")
 
 # What a render of a run drawn from its poses is handed besides its inputs, and
-# no part of its key: the scene's geometry, which the run's key stands for.
-UNKEYED_KEYS = ("wrapped", "progress", "poses_ready")
+# no part of its key: the scene's geometry, which the run's key stands for; and
+# the bounds a drawing of a mesh run is held to, which are no part of what it draws.
+UNKEYED_KEYS = ("wrapped", "progress", "poses_ready", "draw_limits")
 
 # Where a video of a result says how far it has got, beside the file it writes
 # (review N4), and how much drawing work a second the window it is waited for

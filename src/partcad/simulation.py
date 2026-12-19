@@ -1357,6 +1357,22 @@ def _resolve_plugin_of(ctx, shape, declaration: SimulationDeclaration):
     return resolve_plugin(ctx, shape.project_name, declaration.simulation)
 
 
+def feed_kind_of(ctx, shape, declaration: SimulationDeclaration, plugin: typing.Optional[str] = None):
+    """The kind of feed the plugin of a run writes - the one its declaration names, or 'plugin' - or None.
+
+    Asked before the run, by what draws it: a mesh is drawn once its run is
+    over, a poses run as it goes too. None where the plugin cannot be resolved
+    yet: the run says why.
+    """
+    if plugin:
+        declaration = copy.copy(declaration)
+        declaration.simulation = plugin
+    try:
+        return feed_of(_resolve_plugin_of(ctx, shape, declaration))
+    except Exception:  # pylint: disable=broad-except
+        return None
+
+
 def scene_of(ctx, shape, kind: str, declaration: SimulationDeclaration):
     """The scene a declaration places the object in, with the object in it, unbuilt: what its run is drawn in."""
     return _resolve_scene_of(ctx, shape, kind, declaration)

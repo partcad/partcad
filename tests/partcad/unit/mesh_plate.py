@@ -66,6 +66,9 @@ def triangles():
 
 def process(path, request):
     global RATE
+    if os.environ.get("PC_TEST_RUNS"):
+        with open(os.environ["PC_TEST_RUNS"], "a") as f:
+            f.write("run\\n")
     producer = feed.Producer(request)
     RATE = producer.rate
     frames = int(request.get("frames", FRAMES))

@@ -90,10 +90,24 @@ def video_codec(container, request):
 
 
 def process(path, request):
+    import run_mesh
+
     try:
         return _process(path, request)
     except (OptionError, render_raster.OptionError) as e:
         return {"success": False, "exception": "The run cannot be rendered as asked: %s" % e}
+    except run_mesh.FrameError as e:
+        return {"success": False, "exception": "The run cannot be drawn: %s" % e}
+    except MemoryError:
+        import draw_bound
+
+        return {"success": False, "exception": str(draw_bound.from_memory_error("drawing this run"))}
+    except Exception as e:  # pylint: disable=broad-except
+        import draw_bound
+
+        if isinstance(e, draw_bound.Over):
+            return {"success": False, "exception": str(e)}
+        raise
     except video_encode.GStreamerError as e:
         return {"success": False, "exception": str(e)}
     except Exception as e:
@@ -104,17 +118,25 @@ def _process(path, request):
     fmt = str(request.get("output_format") or "png").lower()
     if fmt not in FORMATS:
         raise OptionError("'output_format' is one of %s, not %r" % (", ".join(FORMATS), fmt))
+    if from_mesh(request):
+        # Its frames are its geometry, read here under the bounds a drawing
+        # is held to (review N1: the daemon read no array of them).
+        import draw_bound
+
+        draw_bound.configure(request.get("draw_limits"), address_limit=True)
     if fmt == "video":
+        if from_mesh(request):
+            return _mesh_video(path, request)
         return _drawn_video(path, request) if from_poses(request) else _video(path, request)
     if fmt == "glb":
-        return _drawn_glb(path, request)
+        return _mesh_glb(path, request) if from_mesh(request) else _drawn_glb(path, request)
     at = request.get("at")
     notes = []
     if at is None:
         image, drawn, notes = sheet(request)
     else:
         image = frame_at(request, at)
-        drawn = None
+        drawn = request.pop(_DRAWN, None)
         size = request.get("size")
         if size:
             width, height = render_raster.size_of(request)
@@ -158,6 +180,11 @@ def moment_picture(request, moment):
     Of a run drawn from its poses, the scene in the state the record holds for
     that moment, framed with the other one ('_drawn_moments').
     """
+    if from_mesh(request):
+        cached = request.get("_moments")
+        if cached is None:
+            cached = request["_moments"] = _mesh_moments(request)
+        return cached[moment]
     if from_poses(request):
         return _drawn_moments(request)[moment]
     path = request.get(moment)
@@ -245,6 +272,8 @@ def frame_at(request, at):
         seconds = float(at)
     except (TypeError, ValueError):
         raise OptionError("'at' is 'before', 'after' or a time in seconds, not %r" % (at,)) from None
+    if from_mesh(request):
+        return _mesh_at(request, seconds)
     if from_poses(request):
         return _drawn_at(request, seconds)
     found = recording(request)
@@ -286,6 +315,9 @@ def sheet(request):
         rows_top.append({"text": said["subtitle"], "role": "subtitle"})
     # The legend, unless the file type or the command line says not ('--no-legend').
     rows_bottom = [row for row in said.get("legend_rows") or [] if isinstance(row, dict) and row.get("text")]
+    if request.get(_SCALE_ROW):
+        # What a mesh run's colours are: its values on PartCAD's ramp, low to high.
+        rows_bottom.append(request[_SCALE_ROW])
     if not _flag(request.get("legend"), True):
         rows_bottom = []
     captions = said.get("captions") or {}
@@ -625,6 +657,200 @@ FRAME_SIZE = (1280, 720)
 def from_poses(request):
     """Whether this run is drawn from its poses: it names its frames and carries its scene."""
     return bool(request.get(POSES_KEY)) and request.get("wrapped") is not None
+
+
+def from_mesh(request):
+    """Whether this run is drawn from a mesh feed: the frames it names are a mesh's ('run_mesh').
+
+    Its frames are its geometry: the scene it ran in is not drawn.
+    """
+    if not request.get(POSES_KEY):
+        return False
+    cached = request.get("_from_mesh")
+    if cached is None:
+        import run_mesh
+
+        cached = request["_from_mesh"] = run_mesh.is_mesh(request, POSES_KEY)
+    return cached
+
+
+def _mesh(request):
+    import run_mesh
+
+    return run_mesh.MeshFrames(request[POSES_KEY], _warnings(request))
+
+
+def _mesh_length(request, frames):
+    """'(count, rate, seconds)' of a mesh run over, as '_run_length' says a poses run's."""
+    manifest = frames.manifest() or {}
+    rate = float(request.get(RATE_KEY) or manifest.get("rate") or DEFAULT_RECORDING_FPS)
+    count = request.get(FRAMES_KEY)
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        count = frames.count()
+    return count, rate, count / rate
+
+
+def _mesh_moments(request):
+    """'{"before", "after"}' of a mesh run: its first and last frames drawn, framed on both, on one scale.
+
+    And the row the sheet says that scale in ('_SCALE_ROW'), where the frames
+    hold a value per point.
+    """
+    import run_mesh
+
+    frames = _mesh(request)
+    count, _rate, _length = _mesh_length(request, frames)
+    if not count:
+        raise OptionError("the run handed over no frame to take its states from")
+    ends = [0, count - 1] if count > 1 else [0]
+    surveyed = run_mesh.survey(frames.frames(ends), request.get("range"))
+    width, height = PICTURE_SIZE
+    drawn = run_mesh.Drawn(request, width, height, surveyed, frames.manifest(), legend=False)
+    pictures = [drawn.picture(frame) for frame in frames.frames(ends)]
+    row = drawn.scale_row()
+    if row is not None:
+        request[_SCALE_ROW] = row
+    return {"before": pictures[0], "after": pictures[-1]}
+
+
+# The row a sheet of a mesh run says its colours in, set as its pictures are drawn.
+_SCALE_ROW = "_mesh_scale_row"
+
+
+def _mesh_at(request, seconds):
+    """A mesh run drawn as it was at 'seconds': the frame shown then, at the size asked or HD, with its legend."""
+    import run_mesh
+
+    frames = _mesh(request)
+    count, rate, length = _mesh_length(request, frames)
+    if not count or not math.isfinite(seconds) or seconds < 0 or seconds > length + _EDGE:
+        raise OptionError(
+            "the run is %s s long%s, so there is no frame at %g s"
+            % (seconds_text(length, rate), cut_said(request), seconds)
+        )
+    index = frame_index(seconds, rate, count)
+    width, height = _frame_size(request)
+    surveyed = run_mesh.survey(frames.frames([index]), request.get("range"))
+    drawn = run_mesh.Drawn(request, width, height, surveyed, frames.manifest())
+    (frame,) = list(frames.frames([index]))
+    if frame is None:
+        raise OptionError("the frame of the run at %g s is not there" % seconds)
+    # What it says, and where - its legend - as a result's picture says it.
+    said = legend.Drawn()
+    request[_DRAWN] = said
+    return drawn.picture(frame, drawn=said)
+
+
+# What a picture of a mesh run at a time said, and where, set as it is drawn.
+_DRAWN = "_drawn"
+
+
+def _mesh_video(path, request):
+    """Every frame of a mesh run from 'from' to 'to', drawn and encoded: on one scale, the camera still."""
+    import numpy as np
+    import run_mesh
+
+    if request.get("at") is not None:
+        raise OptionError("a video is a stretch of the run, not one moment: say '--from' and '--to', not '--at'")
+    container = request.get("container_format")
+    if container not in video_encode.CONTAINERS:
+        raise OptionError(
+            "'container_format' is one of %s, not %r" % (", ".join(sorted(video_encode.CONTAINERS)), container)
+        )
+    frames = _mesh(request)
+    count, feed_rate, length = _mesh_length(request, frames)
+    start = _seconds(request, "from", 0.0)
+    end = _seconds(request, "to", length)
+    if start > length + _EDGE or end > length + _EDGE:
+        raise OptionError(
+            "the run is %s s long, so it has nothing from %g s to %g s" % (seconds_text(length, feed_rate), start, end)
+        )
+    if end <= start and count > 1:
+        raise OptionError("'to' (%g s) is not after 'from' (%g s)" % (end, start))
+    first, last = frame_range(start, end, feed_rate, count)
+    last = max(last, first + 1) if count else last
+    rate = _drawn_rate(request, feed_rate)
+    indices = list(_sampled(range(first, min(last, count)), feed_rate, rate))
+    if not indices:
+        raise OptionError("there is no frame of the run from %g s to %g s" % (start, end))
+    width, height = _frame_size(request)
+    width, height = width - width % 2, height - height % 2
+    surveyed = run_mesh.survey(frames.frames(indices), request.get("range"))
+    drawn = run_mesh.Drawn(request, width, height, surveyed, frames.manifest())
+    credit = wrapper_common.credit_frame_drawer(width, height, None) if wrapper_common.credit_wanted(request) else None
+    told = _Told(request.get(PROGRESS_KEY), len(indices), width=width, height=height)
+
+    def pictures():
+        for frame in frames.frames(indices):
+            # A writable copy: the credit line is drawn into it.
+            image = np.array(drawn.picture(frame), dtype=np.uint8)
+            yield credit(image) if credit is not None else image
+
+    directory = os.path.dirname(os.path.abspath(path))
+    target = os.path.join(directory, ".%s.partial" % os.path.basename(path))
+    pipeline = video_encode.pipeline(
+        target,
+        container,
+        width,
+        height,
+        rate,
+        preset=request.get("preset") or video_encode.DEFAULT_PRESET,
+        quality=video_encode.quality_of(request.get("quality")),
+        video_codec=video_codec(container, request),
+    )
+    try:
+        _before, written = pipeline.run(told.counting(pictures(), [len(indices)]))
+        os.replace(target, path)
+    finally:
+        if os.path.exists(target):
+            os.remove(target)
+    result = {"success": True, "exception": None, "files": []}
+    result["video"] = {
+        "width": width,
+        "height": height,
+        "fps": rate,
+        "frames": written,
+        "seconds": written / float(rate),
+        "from": first / float(feed_rate),
+        "encoder": pipeline.backend,
+        "drawn": True,
+        "mesh": True,
+    }
+    notes = list(drawn.composer.notes)
+    left_out = wrapper_common.credit_left_out(width, height) if wrapper_common.credit_wanted(request) else None
+    if left_out:
+        notes.insert(0, left_out)
+    if notes:
+        result["notes"] = list(dict.fromkeys(notes))
+    warnings = request.get(_WARNINGS)
+    if warnings:
+        result["warnings"] = list(dict.fromkeys(warnings))
+    return result
+
+
+def _mesh_glb(path, request):
+    """A mesh run as an animated glTF (4.5): morph targets of its points and colours, or a node per set of triangles."""
+    import run_mesh
+
+    if request.get("at") is not None:
+        raise OptionError("a 3D video is a stretch of the run, not one moment: say '--from' and '--to', not '--at'")
+    frames = _mesh(request)
+    count, rate, length = _mesh_length(request, frames)
+    start = _seconds(request, "from", 0.0)
+    end = _seconds(request, "to", length)
+    if start > length + _EDGE or end > length + _EDGE:
+        raise OptionError(
+            "the run is %s s long, so it has nothing from %g s to %g s" % (seconds_text(length, rate), start, end)
+        )
+    first, last = frame_range(start, end, rate, count)
+    last = min(max(last, first + 1), count)
+    indices = list(_sampled(range(first, last), rate, _drawn_rate(request, rate)))
+    held = run_mesh.write_glb(path, list(frames.frames(indices)), frames.manifest(), request)
+    result = {"success": True, "exception": None, "files": [], "glb": held}
+    warnings = request.get(_WARNINGS)
+    if warnings:
+        result["warnings"] = list(dict.fromkeys(warnings))
+    return result
 
 
 def _warnings(request):

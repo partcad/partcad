@@ -144,9 +144,15 @@ class Fuser(pc_feeds.Listener):
         self._put(pc_feed.MANIFEST, pc_feed.encode(manifest))
 
     def put_frames(self, frames) -> None:
-        """'[(index, frame)]', each written into the spool under its number."""
+        """'[(index, frame)]', each written into the spool under its number.
+
+        Of a mesh feed, nothing: what lands is a frame's header, and the
+        frames are put into the spool from the cache once the run is over
+        ('Frames.restore_async'); counted all the same.
+        """
         for index, frame in frames:
-            self._put(pc_feed.frame_name(index), pc_feed.encode(frame))
+            if self.spool.kind != pc_feed.MESH:
+                self._put(pc_feed.frame_name(index), pc_feed.encode(frame))
             self.count = max(self.count, index + 1)
 
     def frames(self, manifest, frames) -> None:
@@ -155,6 +161,13 @@ class Fuser(pc_feeds.Listener):
             self._tell(pc_feed.START_EVENT, manifest=manifest)
         self.put_frames(frames)
         for index, frame in frames:
+            if self.spool.kind == pc_feed.MESH:
+                # Told of by its header: its time, its counts - no array.
+                said = {"index": index, "time": frame.get("time"), "points": frame.get("points")}
+                if frame.get("triangles"):
+                    said["triangles"] = frame["triangles"]
+                self._tell(pc_feed.FRAME_EVENT, **said)
+                continue
             said = {"index": index, "time": frame.get("time"), "bodies": frame.get("bodies")}
             if frame.get("joints"):
                 said["joints"] = frame["joints"]
@@ -239,6 +252,25 @@ def wanted(request, count: int, rate: float):
     first = max(0, int(math.floor(start * rate + _EDGE)))
     last = min(int(math.ceil(end * rate - _EDGE)), count)
     return range(first, max(first, last))
+
+
+def mesh_wanted(request, count: int, rate: float, triangles_at, frames_read: bool) -> list:
+    """The frames a look at a mesh run reads: those it draws, and for each the frame whose triangles it has.
+
+    The sheet and the pictures before and after are of its first and last
+    frames (a mesh run's states are its frames: the record holds none of its
+    geometry); anything else is what 'wanted' says.
+    """
+    drawn = list(wanted(request, count, rate)) if frames_read else [0, max(0, count - 1)]
+    said = sorted(int(i) for i in triangles_at if isinstance(i, int) and not isinstance(i, bool))
+    import bisect
+
+    needed = set(drawn)
+    for index in drawn:
+        at = bisect.bisect_right(said, index) - 1
+        if at >= 0:
+            needed.add(said[at])
+    return sorted(i for i in needed if 0 <= i < count)
 
 
 def is_video(impl) -> bool:
@@ -476,14 +508,18 @@ async def render_async(
     """
     scene = pc_simulation.scene_of(ctx, shape, kind, declaration)
     wrapped = await scene.get_wrapped(ctx)
-    live = is_video(impl) and record_render.fuses_live(ctx, impl)
+    # A mesh run is drawn once it is over (its frames are files in the cache,
+    # which a drawing reads; nothing of them is handed on as it lands), a poses
+    # run as it goes too.
+    feed_kind = pc_simulation.feed_kind_of(ctx, shape, declaration, plugin)
+    live = is_video(impl) and record_render.fuses_live(ctx, impl) and feed_kind != pc_feed.MESH
     # The sandbox the renderer is sent its files in, where it is: what lands
     # after it started is sent there, and the video read out of there.
     remote = record_render.exchanging(ctx, impl) if live else None
     holder = {}
 
     async def make(fresh):
-        spool = pc_feeds.Spool(ctx, "draw-%s" % declaration.name)
+        spool = pc_feeds.Spool(ctx, "draw-%s" % declaration.name, kind=feed_kind or pc_feed.POSES)
         holder.setdefault("spools", []).append(spool)
 
         def start():
@@ -640,7 +676,20 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
     as any other, which the caller answers by running it again, or not.
     """
     summary = (result.result or {}).get("feed") or {}
-    if _needs_frames(impl, request) and not fuser.count:
+    if summary.get("kind") == pc_feed.MESH:
+        # Its frames are files in the cache: those this look draws - its first
+        # and last for the sheet - and the frames whose triangles they have,
+        # copied into the spool a drawing reads, none read here.
+        count = int(summary.get("frames") or 0)
+        rate = float(summary.get("rate") or pc_simulation.FEED_RATE)
+        indices = mesh_wanted(request, count, rate, summary.get("triangles_at") or [], _needs_frames(impl, request))
+        restored = await pc_feeds.Frames(
+            getattr(ctx, "cache_artifacts", None), result.artifact_key, kind=pc_feed.MESH
+        ).restore_async(indices, fuser.spool)
+        if restored is None:
+            return _MISSED
+        fuser.count = max(fuser.count, count)
+    elif _needs_frames(impl, request) and not fuser.count:
         # Read back from the cache: so are its frames, by number - only those
         # this look draws ('wanted'), so that one the cache no longer holds is
         # a miss only where it is drawn.
@@ -653,12 +702,19 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
             return _MISSED
         fuser.put_frames([(frame["index"], frame) for frame in frames])
     fuser.put_manifest(summary.get("manifest"))
+    asked = _afterwards(request, result, fuser, after_run)
+    if summary.get("kind") == pc_feed.MESH:
+        # What reads a mesh run's arrays is the drawing: under the bounds
+        # whoever asked set ('drawMaxMemory', 'drawMaxTriangles', 'drawMaxWork').
+        from . import cae as pc_cae
+
+        asked["draw_limits"] = pc_cae.draw_limits(ctx)
     return await record_render.render_async(
         ctx,
         scene,
         impl,
         {"poses": fuser.spool.path},
-        _afterwards(request, result, fuser, after_run),
+        asked,
         path,
         wrapped=wrapped,
         keyed={"run": result.artifact_key},
@@ -744,8 +800,8 @@ def say_cut(where, result) -> None:
 
 
 def fed(result) -> bool:
-    """Whether a run was made by a plugin that writes its poses: its answer says what its feed handed over."""
-    return bool(((getattr(result, "result", None) or {}).get("feed") or {}).get("kind") == pc_feed.POSES)
+    """Whether a run was made by a plugin that writes its poses, or a mesh: its answer says what its feed handed over."""
+    return bool(((getattr(result, "result", None) or {}).get("feed") or {}).get("kind") in pc_feed.KINDS)
 
 
 async def pictures_async(ctx, result, directory: str, video: bool = True) -> dict:
@@ -769,7 +825,8 @@ async def pictures_async(ctx, result, directory: str, video: bool = True) -> dic
     wrapped = await scene.get_wrapped(ctx)
     view = {key: snapshot[key] for key in ("viewport_origin", "viewport_up") if snapshot.get(key)}
     found = {}
-    with pc_feeds.Spool(ctx, "show-%s" % declaration.name) as spool:
+    fed_kind = (((result.result or {}).get("feed") or {}).get("kind")) or pc_feed.POSES
+    with pc_feeds.Spool(ctx, "show-%s" % declaration.name, kind=fed_kind) as spool:
         fuser = Fuser(spool)
         asks = [("before", "png", {"at": "before"}), ("after", "png", {"at": "after"})]
         recording = pc_simulation.video_request(ctx, snapshot) if video and snapshot else None

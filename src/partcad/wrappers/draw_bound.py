@@ -311,6 +311,22 @@ def work_of_plan(steps, points):
     return work
 
 
+def work_of_mesh(frames, points):
+    """Raise Over if reading 'frames' frames of a mesh feed of 'points' points each is more than a drawing does.
+
+    A mesh run's frames are its geometry, read here and nowhere before: its
+    work is its frames times its points, said before the first is read.
+    """
+    work = frames * points
+    if work > limits["work"]:
+        raise Over(
+            "a drawing of this run would read %d frames of %d points each - %s points, more than the %s a drawing "
+            "reads - %s says how many: ask for a shorter stretch (--from, --to) or fewer frames (--fps)"
+            % (frames, points, _many(work), _many(limits["work"]), said("work"))
+        )
+    return work
+
+
 def _many(number):
     """A large count as a sentence says it: '410 million', '12 billion'."""
     for size, word in ((10**9, "billion"), (10**6, "million")):
