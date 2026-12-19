@@ -979,6 +979,73 @@ def video_plan(loaded, field=None, step=None, span=None, deformation=None):
     return {"field": field, "step": step, "span": span, "motion": motion, "scale": scale}
 
 
+# How large a mode's swing is drawn when no deformation is asked: its largest
+# displacement this share of the part's size ('mode_factor').
+MODE_SHARE = 0.1
+# How many times a second a mode swings in a video or a sequence of frames of it.
+SWINGS_PER_SECOND = 1.0
+
+
+def mode_factor(loaded, step):
+    """The factor a mode's displacement is drawn at for its largest to be 'MODE_SHARE' of the part's size; None without one."""
+    np = cae_support._numpy()  # pylint: disable=protected-access
+    moved = displacement_of(loaded, step)
+    if moved is None or np is None:
+        return None
+    vectors, metres = moved
+    shift = np.asarray(vectors["steps"][step], dtype=np.float64).reshape(-1, 3) * metres
+    largest = float(np.max(np.linalg.norm(shift, axis=1))) if len(shift) else 0.0
+    points = np.asarray(loaded.points, dtype=np.float64).reshape(-1, 3)
+    size = float(np.linalg.norm(points.max(axis=0) - points.min(axis=0))) if len(points) else 0.0
+    if not (largest > 0 and size > 0 and math.isfinite(largest)):
+        return None
+    factor = MODE_SHARE * size / largest
+    # Said in the legend: two figures are what a reader takes in.
+    figures = 10 ** (math.floor(math.log10(factor)) - 1)
+    return round(factor / figures) * figures
+
+
+def mesh_frames(loaded, field=None, step=None, span=None, deformation=None, fps=25.0, duration=4.0):
+    """A result as a sequence of mesh frames (4.1, 4.2): '(plan, frames)', each frame '(time, points, triangles, values)'.
+
+    What a render type that takes mesh frames is handed of an analysis
+    ('partcad_utils.feed.MESH'), read the way a picture and a video of it are -
+    the plan of the video ('video_plan'), and each frame's surface and values
+    as 'coloured' works them out ('_scaled', '_surface_arrays') - and nothing
+    read twice: a transient's steps one frame each, in order, 'fps' a second; a
+    mode swinging for 'duration' seconds at 'fps', its shape moved by the
+    deformation (or 'mode_factor') times a sine, its values that sine's size;
+    one step, one frame. Points in millimetres, in the part's frame, Z up; the
+    triangles with the first frame only (a result's surface is one surface);
+    the values one a point. 'deformation', asked, moves every frame by the
+    displacement times it. Needs NumPy, which every drawing process has.
+    """
+    np = cae_support._numpy()  # pylint: disable=protected-access
+    if np is None:
+        raise ResultError("a result is made mesh frames of with NumPy, which this process does not have")
+    plan = video_plan(loaded, field, step, span, deformation)
+    field, step, span, motion = plan["field"], plan["step"], plan["span"], plan["motion"]
+    fps = float(fps)
+    if motion == "oscillate":
+        if deformation is None:
+            deformation = mode_factor(loaded, step)
+        count = max(1, int(round(fps * float(duration))))
+        moments = [(step, 2.0 * math.pi * SWINGS_PER_SECOND * k / fps) for k in range(count)]
+    elif motion == "steps":
+        moments = [(each, None) for each in loaded.step_numbers(field)]
+    else:
+        moments = [(step, None)]
+    draw_bound.work_of_mesh(len(moments), loaded.count)
+
+    def frames():
+        for k, (each, phase) in enumerate(moments):
+            _scale, drawn = _scaled(loaded, field, each, span, deformation, phase)
+            part, triangles, values = _surface_arrays(np, loaded, drawn, deformation, drawn["found"], drawn["values"])
+            yield k / fps, part * 1000.0, (triangles if k == 0 else None), values
+
+    return dict(plan, frames=len(moments), deformation=deformation), frames()
+
+
 def coloured(loaded, field=None, step=None, span=None, deformation=None, phase=None, section=None, surface=False):
     """One field of one step coloured over 'span' ('--range'), as the bytes of a binary glTF: '(bytes, scale)'.
 

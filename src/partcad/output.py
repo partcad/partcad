@@ -454,10 +454,27 @@ NICKNAME_KEY = "nickname"
 # code decides.
 KEEPS_KEY = "keeps"
 
+# What a 'render:' type of a run or a result takes, where it is no picture
+# PartCAD draws: 'frames: mesh' - the frames of a mesh, a directory of them as
+# 'partcad_utils.feed' says them, handed over as 'mesh_frames': a simulation's
+# mesh feed, or an analysis's steps or modes made into frames by the reader of
+# results ('wrappers/mesh_frames.py'). What MPEG V-DMC's encoder is handed
+# ('vmesh', a type a package supplies). How it is handed its input, not a
+# parameter of the script.
+FRAMES_KEY = "frames"
+FRAME_KINDS = ("mesh",)
+
 # What a reader is told about the declaration, and not the implementation:
 # what it is, what it is called in a list, what it keeps, and where to read
 # about it.
-RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NICKNAME_KEY, KEEPS_KEY})
+RESERVED_KEYS = IMPLEMENTATION_KEYS | OUTPUT_KEYS | frozenset({"desc", "url", NICKNAME_KEY, KEEPS_KEY, FRAMES_KEY})
+
+
+def takes_frames(impl) -> str:
+    """The kind of frames a render type says it takes ('frames: mesh'), or None: it is drawn by PartCAD's own way."""
+    said = (getattr(impl, "config", None) or {}).get(FRAMES_KEY)
+    return said if isinstance(said, str) and said in FRAME_KINDS else None
+
 
 # The same, for the 'simulation:' section. Both say how the scene reaches the
 # plugin rather than what the plugin is handed once it has it: 'format' is the

@@ -1475,3 +1475,98 @@ def test_the_notice_that_scale_to_allowable_is_no_solver_s_is_said_once_in_each_
             _render(session, format="png", scenario="loaded", credit=False, impl_params=["scale_to_allowable=true"])
         said.append(caplog.text.count("'scale_to_allowable' is no parameter of a solver any more"))
     assert said == [1, 1]
+
+
+# A render type a package supplies that takes mesh frames (stage 9): it writes
+# what it was handed - each frame's number, time and counts, its points' height
+# and its values - for the test to read.
+MESH_SEQUENCE_TYPE = """
+import json
+import os
+
+import feed
+
+
+def process(path, request):
+    directory = request["mesh_frames"]
+    manifest = feed.decode_manifest(open(os.path.join(directory, feed.MANIFEST), "rb").read())
+    frames = []
+    index = 0
+    while os.path.exists(os.path.join(directory, feed.mesh_frame_name(index))):
+        data = open(os.path.join(directory, feed.mesh_frame_name(index)), "rb").read()
+        header = feed.decode_mesh_header(data, index, len(data))
+        sizes = feed.mesh_sizes(header)
+        import struct
+
+        at, size = sizes["points"]
+        points = struct.unpack("<%df" % (size // 4), data[at : at + size])
+        at, size = sizes["values"]
+        values = struct.unpack("<%df" % (size // 4), data[at : at + size]) if header["values"] else ()
+        frames.append(
+            {
+                "time": header["time"],
+                "points": header["points"],
+                "triangles": header["triangles"],
+                "top": max(points[2::3]),
+                "values": [min(values), max(values)] if values else None,
+            }
+        )
+        index += 1
+    with open(path, "w") as f:
+        json.dump({"manifest": manifest, "frames": frames, "kept": os.path.isdir(directory)}, f)
+    return {"success": True, "exception": None}
+"""
+
+
+def _with_mesh_type(session, monkeypatch):
+    with open(os.path.join(os.getcwd(), "mesh_sequence.py"), "w", encoding="utf-8") as f:
+        f.write(MESH_SEQUENCE_TYPE)
+    _reread(
+        session,
+        monkeypatch,
+        lambda d: d.replace(
+            "cae:\n  fea:\n",
+            "cae:\n  render:\n    meshseq:\n      path: mesh_sequence.py\n      extension: json\n"
+            "      frames: mesh\n  fea:\n",
+        ),
+    )
+
+
+def test_a_type_that_takes_mesh_frames_is_handed_a_mode_swinging_as_frames(valued, monkeypatch):
+    """Stage 9: an analysis's modes are a mesh sequence already - made frames of by the reader of results."""
+    import json
+
+    session, fake, _renders = valued
+    fake.result_options = {"modes": True}
+    _with_mesh_type(session, monkeypatch)
+    answer = _render(session, format="//:meshseq", scenario="loaded", step=2, field="von_mises", fps=10, duration=1)
+    assert answer["failed"] == [], answer
+    said = json.loads(answer["exports"][0]["files"][0]["content"])
+    assert said["manifest"]["kind"] == "mesh"
+    assert said["manifest"]["value"] == {"name": "von_mises", "unit": "MPa"}
+    frames = said["frames"]
+    # A second of a mode at ten frames a second: ten frames, the triangles with the first.
+    assert len(frames) == 10
+    assert [frame["time"] for frame in frames] == pytest.approx([k / 10 for k in range(10)])
+    assert frames[0]["triangles"] == 12 and all(frame["triangles"] == 0 for frame in frames[1:])
+    assert all(frame["points"] == frames[0]["points"] for frame in frames)
+    # Swinging: at rest at nought, up at a quarter swing, at rest again at a half.
+    assert frames[0]["top"] == pytest.approx(10.0)
+    assert frames[2]["top"] > frames[0]["top"] + 1.0
+    assert frames[5]["top"] == pytest.approx(10.0, abs=1e-3)
+    # Its values that sine's size: nought at rest.
+    assert frames[0]["values"][1] == pytest.approx(0.0, abs=1e-9)
+    assert frames[2]["values"][1] > 50.0
+    assert fake.runs == 1
+
+
+def test_a_static_result_is_one_mesh_frame(valued, monkeypatch):
+    import json
+
+    session, fake, _renders = valued
+    _with_mesh_type(session, monkeypatch)
+    answer = _render(session, format="//:meshseq", scenario="loaded")
+    assert answer["failed"] == [], answer
+    said = json.loads(answer["exports"][0]["files"][0]["content"])
+    (frame,) = said["frames"]
+    assert frame["triangles"] == 12 and frame["values"] == pytest.approx([0.0, 100.0])

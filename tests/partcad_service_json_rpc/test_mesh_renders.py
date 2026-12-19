@@ -143,3 +143,50 @@ def test_a_trajectory_of_a_mesh_run_is_refused_saying_why(meshed):
     with pytest.raises(JsonRpcError) as refused:
         operations.qual_sim_export(session, {"object": "block", "format": "csv"})
     assert "hands over a mesh ('feed: mesh'), which has no bodies to write" in str(refused.value), refused.value
+
+
+FRAMES_TYPE = """
+import json
+import os
+
+import feed
+
+
+def process(path, request):
+    directory = request["mesh_frames"]
+    names = sorted(n for n in os.listdir(directory) if feed.frame_index(n, feed.MESH) is not None)
+    manifest = feed.decode_manifest(open(os.path.join(directory, feed.MANIFEST), "rb").read())
+    with open(path, "w") as f:
+        json.dump({"frames": [feed.frame_index(n, feed.MESH) for n in names], "kind": manifest["kind"]}, f)
+    return {"success": True, "exception": None}
+"""
+
+
+def _with_frames_type(session, monkeypatch, tmp_path):
+    root = tmp_path / "workspace"
+    (root / "frames_type.py").write_text(FRAMES_TYPE, encoding="utf-8")
+    text = (root / "partcad.yaml").read_text(encoding="utf-8")
+    text = text.replace(
+        "simulation:\n",
+        "simulation:\n  render:\n    meshseq:\n      path: frames_type.py\n      extension: json\n      frames: mesh\n",
+        1,
+    )
+    (root / "partcad.yaml").write_text(text, encoding="utf-8")
+    before = session.partcad_ctx
+    session.partcad_ctx = partcad.Context(str(root))
+    sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)  # pylint: disable=protected-access
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", before.user_config.internal_state_dir)
+
+
+def test_a_type_that_takes_mesh_frames_is_handed_every_frame_of_the_stretch(meshed, monkeypatch, tmp_path):
+    session, runs = meshed
+    _with_frames_type(session, monkeypatch, tmp_path)
+    answer = _render(session, format="//sim:meshseq", **{"from": 0.4, "to": 0.8})
+    assert answer["failed"] == [], answer
+    said = json.loads(answer["exports"][0]["files"][0]["content"])
+    assert said["kind"] == "mesh"
+    # Frames 10 to 19 - '--from 0.4 --to 0.8' at 25 a second - and frame 0, whose triangles they have.
+    assert said["frames"] == [0] + list(range(10, 20))
+    whole = json.loads(_render(session, format="//sim:meshseq")["exports"][0]["files"][0]["content"])
+    assert whole["frames"] == list(range(mesh_plate.FRAMES))
+    assert _runs(runs) == 1

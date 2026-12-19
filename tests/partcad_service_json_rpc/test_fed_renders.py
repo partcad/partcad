@@ -1527,3 +1527,29 @@ def test_a_section_of_a_run_drawn_from_its_poses_is_refused_rather_than_dropped(
     with pytest.raises(JsonRpcError) as refused:
         operations.qual_sim_render(session, {"object": "block", "format": "png", "section": "q"})
     assert "section" in str(refused.value).lower()
+
+
+def test_a_type_that_takes_mesh_frames_is_refused_of_a_run_that_hands_over_poses(fed, tmp_path, monkeypatch, caplog):
+    """Stage 9: 'frames: mesh' is a type's word on what it takes, and a poses run has no mesh to hand it."""
+    session, runs = fed
+    root = tmp_path / "workspace"
+    (root / "frames_type.py").write_text("def process(path, request):\n    return {'success': True}\n")
+    text = (
+        (root / "partcad.yaml")
+        .read_text(encoding="utf-8")
+        .replace(
+            "simulation:\n",
+            "simulation:\n  render:\n    meshseq:\n      path: frames_type.py\n      extension: json\n      frames: mesh\n",
+            1,
+        )
+    )
+    (root / "partcad.yaml").write_text(text, encoding="utf-8")
+    before = session.partcad_ctx
+    session.partcad_ctx = partcad.Context(str(root))
+    sim_fixtures._equip(session.partcad_ctx, tmp_path, monkeypatch)  # pylint: disable=protected-access
+    monkeypatch.setattr(session.partcad_ctx.user_config, "internal_state_dir", before.user_config.internal_state_dir)
+    with caplog.at_level(logging.ERROR):
+        answer = _render(session, format="//sim:meshseq")
+    assert answer["exports"] == [] and len(answer["failed"]) == 1
+    said = "\n".join(r.getMessage() for r in caplog.records)
+    assert "'meshseq' takes the frames of a mesh ('frames: mesh'), and this run's plugin hands over its poses" in said

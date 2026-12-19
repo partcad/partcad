@@ -98,12 +98,13 @@ FORMATS = ("png", "jpeg", "glb", "video")
 VIDEO_SIZE = (1280, 720)
 VIDEO_FPS = 25.0
 VIDEO_SECONDS = 4.0
-SWINGS_PER_SECOND = 1.0
+SWINGS_PER_SECOND = cae_result.SWINGS_PER_SECOND
 # How far a mode's shape is drawn moved when '--deformation' does not say: its
 # largest displacement this share of the size of the part. A mode's amplitude is
 # arbitrary - the solver scales it as it likes - so the factor is chosen to show
-# the shape, and the legend says which it was.
-MODE_SHARE = 0.1
+# the shape, and the legend says which it was. The reader's, which a sequence
+# of mesh frames of a mode is made with too.
+MODE_SHARE = cae_result.MODE_SHARE
 # The frame rate and length a video may be asked for.
 MAX_VIDEO_FPS = 120.0
 MAX_VIDEO_SECONDS = 600.0
@@ -678,22 +679,9 @@ def video_frames(motion, step, steps, fps, count):
     return [(step, None)] * count
 
 
-def mode_factor(loaded, step):
-    """The factor a mode's displacement is drawn at for its largest to be 'MODE_SHARE' of the part's size; None without one."""
-    moved = cae_result.displacement_of(loaded, step)
-    if moved is None:
-        return None
-    vectors, metres = moved
-    shift = np.asarray(vectors["steps"][step], dtype=np.float64).reshape(-1, 3) * metres
-    largest = float(np.max(np.linalg.norm(shift, axis=1))) if len(shift) else 0.0
-    points = np.asarray(loaded.points, dtype=np.float64).reshape(-1, 3)
-    size = float(np.linalg.norm(points.max(axis=0) - points.min(axis=0))) if len(points) else 0.0
-    if not (largest > 0 and size > 0 and math.isfinite(largest)):
-        return None
-    factor = MODE_SHARE * size / largest
-    # Said in the legend: two figures are what a reader takes in.
-    figures = 10 ** (math.floor(math.log10(factor)) - 1)
-    return round(factor / figures) * figures
+# The factor a mode's swing is drawn at: the reader's, which a sequence of mesh
+# frames of it is made with too ('cae_result.mesh_frames').
+mode_factor = cae_result.mode_factor
 
 
 def extent(loaded, frames, deformation):

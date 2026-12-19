@@ -8088,6 +8088,11 @@ def cae_render(session, params):
                     if result_path is None:
                         request.pop(key, None)
                 inputs = {"model": model_path} if result_path is None else {"result": result_path}
+                if result_path is not None and pc.output.takes_frames(impl) == "mesh":
+                    # An analysis's steps or modes are a mesh sequence already:
+                    # made into frames where the type runs, by the reader of
+                    # results, from the result it is handed (4.2, stage 9).
+                    request["mesh_frames_from"] = "result"
                 plan = os.path.join(str(directory), "plan.json")
                 if result_path is not None and pc.records.is_written_file(plan):
                     # The plan the legend was composed from, handed to the
@@ -8169,7 +8174,12 @@ def _result_drawn(ctx, pc, shape, record, used, impl, directory, where, section=
         # One named and not read is drawn as one that cannot be read is
         # ('_Unread'): from the model beside it, the run having said why.
         return None if unread is None else _Unread(unread)
-    video = str(impl.parameters.get("output_format") or "").lower() == "video"
+    # A type that takes mesh frames ('frames: mesh') is handed the result, as
+    # a video is, and has its frames made of it where it runs
+    # ('wrappers/mesh_frames.py'): planned here as a video is, for its scale.
+    video = (
+        str(impl.parameters.get("output_format") or "").lower() == "video" or pc.output.takes_frames(impl) is not None
+    )
     target = os.path.join(directory, "plan.json" if video else "model.glb")
     try:
         prepared = asyncio.run(

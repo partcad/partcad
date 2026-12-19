@@ -1566,6 +1566,7 @@
             "nickname": { "$ref": "#/definitions/nickname" },
             "keeps": { "$ref": "#/definitions/keeps" },
             "url": { "$ref": "#/definitions/url", "description": "Where to read about this: its product page, its datasheet, its documentation." },
+            "frames": { "enum": ["mesh"], "description": "What a render type of a run or a result takes, where it draws nothing PartCAD draws: 'mesh' - the frames of a mesh, handed over as 'mesh_frames', a directory holding a mesh feed's manifest and frames: a simulation's mesh feed, or an analysis's steps or modes made into frames. What MPEG V-DMC's encoder takes" },
             "path": { "type": "string", "minLength": 1 },
             "package": { "type": "string", "minLength": 1 },
             "pythonRequirements": { "type": "array", "items": { "type": "string" } },

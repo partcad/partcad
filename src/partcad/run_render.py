@@ -676,13 +676,24 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
     as any other, which the caller answers by running it again, or not.
     """
     summary = (result.result or {}).get("feed") or {}
+    from . import output as pc_output
+
+    takes = pc_output.takes_frames(impl)
+    if takes is not None and summary.get("kind") != takes:
+        raise record_render.RenderError(
+            "'%s' takes the frames of a %s ('frames: %s'), and this run's plugin hands over %s"
+            % (impl.format_name, takes, takes, ("its %s" % summary["kind"]) if summary.get("kind") else "none")
+        )
     if summary.get("kind") == pc_feed.MESH:
         # Its frames are files in the cache: those this look draws - its first
         # and last for the sheet - and the frames whose triangles they have,
-        # copied into the spool a drawing reads, none read here.
+        # copied into the spool a drawing reads, none read here. A type that
+        # takes mesh frames is handed every frame of the stretch.
         count = int(summary.get("frames") or 0)
         rate = float(summary.get("rate") or pc_simulation.FEED_RATE)
-        indices = mesh_wanted(request, count, rate, summary.get("triangles_at") or [], _needs_frames(impl, request))
+        indices = mesh_wanted(
+            request, count, rate, summary.get("triangles_at") or [], _needs_frames(impl, request) or takes is not None
+        )
         restored = await pc_feeds.Frames(
             getattr(ctx, "cache_artifacts", None), result.artifact_key, kind=pc_feed.MESH
         ).restore_async(indices, fuser.spool)
@@ -703,6 +714,11 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         fuser.put_frames([(frame["index"], frame) for frame in frames])
     fuser.put_manifest(summary.get("manifest"))
     asked = _afterwards(request, result, fuser, after_run)
+    inputs = {"poses": fuser.spool.path}
+    if takes is not None:
+        # What such a type reads: the directory of the frames, as
+        # 'partcad_utils.feed' says them ('output.FRAMES_KEY').
+        inputs = {"mesh_frames": fuser.spool.path}
     if summary.get("kind") == pc_feed.MESH:
         # What reads a mesh run's arrays is the drawing: under the bounds
         # whoever asked set ('drawMaxMemory', 'drawMaxTriangles', 'drawMaxWork').
@@ -713,13 +729,13 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
         ctx,
         scene,
         impl,
-        {"poses": fuser.spool.path},
+        inputs,
         asked,
         path,
         wrapped=wrapped,
         keyed={"run": result.artifact_key},
         # The run's key stands for its frames: they are read back from it.
-        unkeyed=("poses",),
+        unkeyed=("poses", "mesh_frames"),
     )
 
 

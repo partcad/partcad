@@ -168,6 +168,7 @@ import sys
 sys.path.append(os.path.dirname(__file__))
 import kinematics
 import ocp_serialize
+import mesh_frames
 import wrapper_common
 
 # What this wrapper reports for what it produces (see 'partcad.code_version'):
@@ -455,7 +456,10 @@ def process(script, path, request):
                 Exception("%s: neither set 'output' nor defined 'process(path, request)'" % os.path.basename(script))
             )
         try:
-            output = entry_point(path, request)
+            # A type that takes mesh frames, asked of an analysis's result: its
+            # frames made here first, by the reader of results ('mesh_frames').
+            with mesh_frames.prepared(request):
+                output = entry_point(path, request)
         except Exception as e:
             return _failed(e, script)
 
