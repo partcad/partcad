@@ -10,6 +10,7 @@ import asyncio
 import base64
 import contextlib
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -195,6 +196,41 @@ def loggable_command(cmd) -> list:
     return shown
 
 
+# A URL in what a process wrote, up to the space, quote or bracket that ends it;
+# and what may follow one as punctuation rather than as part of it.
+_URL_IN_TEXT = re.compile(r"""[A-Za-z][A-Za-z0-9+.-]*://[^\s'"<>]+""")
+_URL_TRAILER = ",.;:)]"
+
+
+def _names_an_index(cmd) -> bool:
+    return any(isinstance(argument, str) and argument.partition("=")[0] in INDEX_URL_OPTIONS for argument in cmd or ())
+
+
+def loggable_output(cmd, text):
+    """What a command wrote, as it is logged and reported: every URL in it redacted, if the command names an index.
+
+    pip names the indexes it searches ('Looking in indexes: ...') and the ones it
+    could not reach, masking a password but keeping the query string, where a
+    signed index keeps its token -- and what a failed install wrote becomes the
+    message of the error raised for it. So for a command that names an index
+    (see 'loggable_command'), every URL in its output is redacted, pip's own
+    rendering of the index included. Any other command's output is left as it
+    was, and so is anything that is not text: a framed answer is only ever
+    logged by its size.
+    """
+    if not isinstance(text, str) or not text or not _names_an_index(cmd):
+        return text
+
+    def redacted(match):
+        url = match.group(0)
+        trailer = ""
+        while url and url[-1] in _URL_TRAILER:
+            url, trailer = url[:-1], url[-1] + trailer
+        return redacted_url(url) + trailer
+
+    return _URL_IN_TEXT.sub(redacted, text)
+
+
 def log_failure_output(cmd, stderr, returncode) -> None:
     """Log what a sandbox command that failed wrote to standard error.
 
@@ -205,6 +241,7 @@ def log_failure_output(cmd, stderr, returncode) -> None:
     error logged. What it said is handed back with the crash, and a caller that
     does not recover reports that as the error, as every factory does.
     """
+    stderr = loggable_output(cmd, stderr)
     cmd = loggable_command(cmd)
     if native_fault(returncode):
         pc_logging.warning("Error in %s: %s" % (cmd, stderr))
@@ -901,8 +938,9 @@ class Runtime:
         (see process_crash).
         """
         shown = loggable_command(cmd)
+        stderr = loggable_output(cmd, stderr)
         if stdout:
-            pc_logging.debug("Output of %s: %s", shown, loggable(stdout))
+            pc_logging.debug("Output of %s: %s", shown, loggable_output(cmd, loggable(stdout)))
         if stderr:
             # TODO(azhar): remove this when the issue is fixed
             keywords = [

@@ -385,22 +385,58 @@ def test_a_logged_command_carries_no_credentials_of_an_index():
     assert pc_runtime.loggable_command(["python", "-c", "pass", SIGNED_INDEX]) == ["python", "-c", "pass", SIGNED_INDEX]
 
 
+# How pip names the index it searches: the password masked, the query kept.
+PIP_SAYS = "Looking in indexes: https://pypi.org/simple, https://reader:****@index.example/simple?token=t0k3n"
+
+
+def test_what_a_command_naming_an_index_wrote_carries_no_credentials_of_it():
+    command = ["-m", "pip", "install", "--extra-index-url", SIGNED_INDEX, "x"]
+    assert pc_runtime.loggable_output(command, PIP_SAYS) == (
+        "Looking in indexes: https://pypi.org/simple, " + SIGNED_INDEX_SHOWN
+    )
+    assert pc_runtime.loggable_output(command, "(from %s)." % SIGNED_INDEX) == "(from %s)." % SIGNED_INDEX_SHOWN
+    # Another command's output is its own, and a framed answer is never read.
+    assert pc_runtime.loggable_output(["-m", "pip", "install", "x"], PIP_SAYS) == PIP_SAYS
+    assert pc_runtime.loggable_output(command, b"\x00frame") == b"\x00frame"
+
+
 def test_a_command_run_with_an_index_is_logged_without_its_credentials(tmp_path, monkeypatch, caplog):
     """As it starts, as it answers, as it writes to stderr, and as it dies."""
     runtime = _bare_runtime(tmp_path)
     runtime.endpoint = None
     runtime.python_flags = []
     monkeypatch.setattr(PythonRuntime, "get_venv_python_path", lambda self, session=None, path=None: sys.executable)
-    script = "import sys; print('answered'); sys.stderr.write('said so')"
+    # It writes the index it was handed, as pip does when it cannot reach one.
+    script = (
+        "import sys; index = sys.argv[sys.argv.index('--extra-index-url') + 1];"
+        " print('Looking in indexes: ' + index); sys.stderr.write('could not fetch ' + index)"
+    )
     with caplog.at_level("DEBUG", logger="partcad"):
-        exitcode, _, _ = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
+        exitcode, _, stderr = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
         # A death of native code is logged as a warning, which leaves no error behind for the next test.
-        pc_runtime.log_failure_output(["-m", "pip", "--extra-index-url", SIGNED_INDEX], "died", -signal.SIGABRT)
-    assert exitcode == 0
+        pc_runtime.log_failure_output(["-m", "pip", "--extra-index-url", SIGNED_INDEX], SIGNED_INDEX, -signal.SIGABRT)
+    assert exitcode == 0 and stderr == ""
     assert "Running:" in caplog.text and "Output of" in caplog.text and "produced stderr" in caplog.text
+    assert "Looking in indexes" in caplog.text and "could not fetch" in caplog.text
     assert "Error in" in caplog.text
     assert "s3cret" not in caplog.text and "t0k3n" not in caplog.text
     assert SIGNED_INDEX_SHOWN in caplog.text
+
+
+def test_what_a_failed_install_from_an_index_said_is_handed_back_without_its_credentials(tmp_path, monkeypatch):
+    """It becomes the message of the error raised for the install (see 'record_install_unless_killed')."""
+    runtime = _bare_runtime(tmp_path)
+    runtime.endpoint = None
+    runtime.python_flags = []
+    monkeypatch.setattr(PythonRuntime, "get_venv_python_path", lambda self, session=None, path=None: sys.executable)
+    # Not logged as the error it is: an error logged is a failure of whatever this worker runs next.
+    monkeypatch.setattr(pc_runtime, "log_failure_output", lambda *_args: None)
+    script = (
+        "import sys; index = sys.argv[sys.argv.index('--extra-index-url') + 1];"
+        " sys.stderr.write('could not fetch ' + index); sys.exit(1)"
+    )
+    exitcode, _, stderr = PythonRuntime.run_onced_locked(runtime, ["-c", script, "--extra-index-url", SIGNED_INDEX])
+    assert exitcode == 1 and stderr == "could not fetch " + SIGNED_INDEX_SHOWN
 
 
 def test_the_remote_sandbox_says_which_indexes_it_cannot_search_without_their_credentials(caplog):
