@@ -803,3 +803,62 @@ def test_a_watch_whose_drawing_is_slow_stays_within_its_bound_and_skips_frames(t
     # lags 3.96 to 3.98 s here on an idle one, so the second still tells the two apart.
     lags = [handed[k] - landed[k] for k in range(1, count)]
     assert max(lags) <= bound + 1.0, max(lags)
+
+
+def _watched(draw_seconds, seconds, fps=14.0, threads=4, bound=1.0):
+    """A watch's hand-over ('render_run._drawn_as_they_land') of frames landing at 'fps' drawn in 'draw_seconds' each.
+
+    The drawing sleeps rather than works, so that what is measured is the
+    hand-over and nothing a loaded machine does to drawing: 'threads' painters
+    draw 'threads / draw_seconds' frames a second, against the run's 'fps'.
+    Answers '(passed over, frames, ages)': each age is how long before its
+    hand-over the frame whose picture was handed on landed.
+    """
+    import render_run
+    import run_poses
+
+    count = int(seconds * fps)
+    start = time.time() + 0.05
+
+    def frames():
+        for k in range(count):
+            while time.time() < start + k / fps:
+                time.sleep(0.002)
+            # Landed when its time came, as a frame file's time says, whenever it is taken.
+            yield {"time": k / fps, "bodies": {}, run_poses.LANDED_KEY: start + k / fps, "k": k}
+
+    def draw(frame):
+        time.sleep(draw_seconds)
+        return frame["k"]
+
+    held = []
+    handed = []
+    for picture in render_run._drawn_as_they_land(  # pylint: disable=protected-access
+        frames(), draw, threads, 2 * threads, bound=bound, held=lambda: held.append(1)
+    ):
+        handed.append((time.time(), picture))
+    ages = [at - (start + picture / fps) for at, picture in handed]
+    return len(held), len(handed), ages
+
+
+def test_a_watch_that_keeps_up_is_drawn_whole_whatever_its_bound():
+    """Review W3 of stage 9: a watch that kept up must not be made later or thinner by its bound. Four painters of a
+    quarter of a second each draw 16 frames a second, against 14: every frame is its own picture, handed on as it is
+    drawn."""
+    passed_over, count, ages = _watched(0.25, 4.0)
+    assert passed_over == 0 and count == 56
+    assert max(ages) < 0.25 + 0.5, max(ages)
+
+
+def test_a_watch_that_falls_behind_drops_what_waits_and_draws_the_rest_in_time():
+    """Review W3 of stage 9: a watch whose drawing fell short of its run's rate stayed at its bound, every drawing
+    done a moment past its deadline and passed over and its picture shown a frame late - 88 of 112 frames passed
+    over here, the pictures handed on 1.43 s old in the middle, past the bound they were held to. Four painters
+    of 0.4 s each draw 10 frames a second against 14: at least 2 in 7 cannot be drawn, and the frames waiting for
+    a painter are dropped as soon as one is passed over, so that the rest are drawn in time (47 passed over, the
+    pictures 0.91 s old in the middle, where it was measured)."""
+    passed_over, count, ages = _watched(0.4, 8.0)
+    assert count == 112
+    assert passed_over < 70, passed_over
+    ages.sort()
+    assert ages[len(ages) // 2] < 1.15, ages[len(ages) // 2]
