@@ -41,6 +41,7 @@ the drawing process, under its own bounds ('drawMaxMemory', 'drawMaxTriangles',
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import secrets
@@ -57,6 +58,69 @@ from .cache_hash import CacheHash
 
 # What tells one refusal of a kind from the next: a name it quotes, a frame's number, a time, a length.
 _NUMBERS = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?")
+
+
+def _said_triangles(handle) -> typing.Optional[bool]:
+    """Whether the mesh frame open as 'handle', refused for something else - its time, its length - said triangles; None where its header cannot be read to say.
+
+    Read leniently, its header and nothing past it: whether the frames after it
+    that say none would have been drawn with its triangles.
+    """
+    try:
+        handle.seek(0)
+        lead = handle.read(len(pc_feed.MESH_MAGIC) + 4)
+        if len(lead) != len(pc_feed.MESH_MAGIC) + 4 or not lead.startswith(pc_feed.MESH_MAGIC):
+            return None
+        length = int.from_bytes(lead[len(pc_feed.MESH_MAGIC) :], "little")
+        if not 0 < length <= pc_feed.MAX_MESH_HEADER:
+            return None
+        found = json.loads(handle.read(length).decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    said = found.get("triangles", 0) if isinstance(found, dict) else None
+    if isinstance(said, bool) or not isinstance(said, int):
+        return None
+    return said > 0
+
+
+def ranges_of(numbers) -> list:
+    """'[[first, last], ...]' of the sorted whole numbers 'numbers', each unbroken run of them as one pair."""
+    found = []
+    for number in numbers:
+        if found and number == found[-1][1] + 1:
+            found[-1][1] = number
+        else:
+            found.append([number, number])
+    return found
+
+
+def numbers_of(ranges, below=None) -> list:
+    """The whole numbers '[[first, last], ...]' ('ranges_of') stands for - none of it below nought, or from 'below' on - and nothing of what is no such list."""
+    found = []
+    if not isinstance(ranges, list):
+        return found
+    for pair in ranges:
+        if not isinstance(pair, list) or len(pair) != 2:
+            continue
+        first, last = pair
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in (first, last)) or first < 0 or last < first:
+            continue
+        stop = last + 1 if below is None else min(last + 1, below)
+        found.extend(range(first, stop))
+    return sorted(set(found))
+
+
+def numbers_said(numbers) -> str:
+    """'frame 5', 'frames 5 and 9', 'frames 3 to 7', 'frames 3, 5 to 9 and 12 more': which frames, in a few words."""
+    ranges = ranges_of(sorted(numbers))
+    parts = ["%d to %d" % (first, last) if last > first else "%d" % first for first, last in ranges[:3]]
+    rest = sum(last - first + 1 for first, last in ranges[3:])
+    if rest:
+        parts.append("%d more" % rest)
+    if len(numbers) == 1:
+        return "frame %s" % parts[0]
+    return "frames %s" % (parts[0] if len(parts) == 1 else "%s and %s" % (", ".join(parts[:-1]), parts[-1]))
+
 
 # Where the spools are, under the internal state directory's cache directory:
 # beside the tiers of the file cache, and swept with them.
@@ -104,6 +168,15 @@ class Spool:
         self.cut = None
         # What was refused, by kind: '{kind: [the first said, how many more]}', in the order first said.
         self._refused = {}
+        # The numbers of the frames refused for what they are, in order (review
+        # W1 of stage 9): what a drawing leaves out, the picture before each
+        # held in its place - not what a gap or a divergence ended the run at.
+        self.refused = []
+        # Of a mesh feed: '(number, said)' of a frame refused since the last
+        # one that said its triangles, which said triangles (True) or could not
+        # be read to say (None) - so that a frame after it that says none is
+        # not drawn with triangles that were somebody else's.
+        self._lost = None
         self.taken = 0
         self._strays = set()
         # The frame taken last - its number and its time - and where each body
@@ -393,17 +466,25 @@ class Spool:
                     % (pc_feed.quote(name), size, pc_feed.MAX_MESH_FRAME_BYTES)
                 )
                 handle.close()
+                self._lose(index, None)
                 return None
             header = pc_feed.read_mesh_header(handle, index, size)
         except pc_feed.FeedError as e:
             self._said("frame %d is not one: %s" % (index, e))
+            self._lose(index, _said_triangles(handle))
             handle.close()
             return None
         except OSError:
             handle.close()
+            self._lose(index, None)
             return None
         header["bytes"] = size
         return header, handle
+
+    def _lose(self, index, said) -> None:
+        """Frame 'index' of a mesh feed was refused: where it said triangles, or could not be read to say, the frames after it that say none are not drawn with older ones."""
+        if said is not False:
+            self._lost = (index, said)
 
     def remove_taken(self, name) -> None:
         """Remove the frame 'name' from the spool, once what was taken of it is where it goes."""
@@ -499,6 +580,17 @@ class Spool:
                 return None
         if header["triangles"]:
             self._triangles = (index, header["points"])
+            self._lost = None
+        elif self._lost is not None:
+            lost, said = self._lost
+            self._once(
+                "lost",
+                "frame %d says no triangles, and frame %d before it, which %s, was refused: the triangles it would "
+                "be drawn with are not there, so it is left out, as is every frame after it that says none until "
+                "one says its triangles"
+                % (index, lost, "said triangles" if said else "could not be read to say whether it said triangles"),
+            )
+            return None
         elif getattr(self, "_triangles", None) is None:
             self._once(
                 "triangles",
@@ -622,11 +714,15 @@ class Spool:
                 # is the caller's to store from and remove ('Run._take_async').
                 found = self._take_mesh(name, index)
                 if found is None:
+                    self.refused.append(index)
                     self._remove(name)
                     continue
                 header, handle = found
                 kept = self._accepted(index, header)
                 if kept is None:
+                    self.refused.append(index)
+                    if header.get("triangles"):
+                        self._lose(index, True)
                     handle.close()
                     self._remove(name)
                     continue
@@ -635,14 +731,21 @@ class Spool:
             data = self._read(name, pc_feed.MAX_FRAME_BYTES)
             self._remove(name)
             if data is None:
+                self.refused.append(index)
                 continue
             try:
                 decoded = pc_feed.decode_frame(data, index)
             except pc_feed.FeedError as e:
                 self._said("frame %d is not one: %s" % (index, e))
+                self.refused.append(index)
+                continue
+            if self.diverged is not None:
+                # Past where the run diverged: it is drawn up to there, and this is left out with the rest.
                 continue
             kept = self._accepted(index, decoded)
             if kept is None:
+                if self.diverged is None:
+                    self.refused.append(index)
                 continue
             if kept != decoded:
                 data = pc_feed.encode(kept)
@@ -859,6 +962,14 @@ class Listener:
         """
         pass
 
+    def refused(self, numbers) -> None:
+        """The numbers of frames the run handed over and PartCAD refused, as they are refused ('Spool.refused').
+
+        A listener that draws the run as it goes holds the picture before each
+        in its place; the default does nothing.
+        """
+        pass
+
     def end(self, error=None) -> None:
         pass
 
@@ -914,6 +1025,8 @@ class Run:
         self.triangles_at = []
         self.points = 0
         self.triangles = 0
+        # How many of the spool's refused numbers the listener was told of.
+        self._refused_told = 0
 
     @property
     def kind(self) -> str:
@@ -943,6 +1056,13 @@ class Run:
             except Exception as e:  # pylint: disable=broad-except
                 pc_logging.debug("The feed could not be collected from the sandbox: %s" % e)
         taken = self.spool.drain(final=final)
+        refused = self.spool.refused[self._refused_told :]
+        self._refused_told = len(self.spool.refused)
+        if refused:
+            try:
+                self.listener.refused([index for index in refused if index < self.limit])
+            except Exception as e:  # pylint: disable=broad-except
+                pc_logging.debug("A listener of the feed could not be told of a frame refused: %s" % e)
         try:
             await self._keep_async(taken)
         finally:
@@ -1030,19 +1150,37 @@ class Run:
         return said
 
     def missing(self) -> typing.Optional[str]:
-        """What of the run cannot be drawn whole, as a sentence, where frames up to its last were refused; else None.
+        """Which frames the run handed over were refused, and what is drawn of it, as a sentence; None where none was.
 
-        Said when the run ends (review V9 of stage 9: it was found at the
-        first render): a video or a glTF of a stretch holding a frame that is
-        not there cannot be drawn, and a picture of any other frame can.
+        Said when the run ends (review V9 of stage 9: it was found at the first
+        render). A refused frame is left out: a video or a glTF of the run is
+        drawn from the frames kept, the picture before each refused one held in
+        its place (review W1 of stage 9: a mesh run with one refused frame could
+        not be drawn whole, and ran its plugin again) - and a picture of the
+        refused frame itself is what cannot be drawn.
         """
-        refused = self.count - self.taken
-        if refused <= 0:
+        refused = self.spool.refused
+        if not refused:
             return None
-        return (
-            "%d of the %d frames it handed over %s refused, as said above, so a video or a glTF of a stretch "
-            "holding %s cannot be drawn - a picture of any other frame can"
-            % (refused, self.count, "was" if refused == 1 else "were", "it" if refused == 1 else "one of them")
+        one = len(refused) == 1
+        said = "%d frame%s it handed over %s refused, as said above (%s)" % (
+            len(refused),
+            "" if one else "s",
+            "was" if one else "were",
+            numbers_said(refused),
+        )
+        if not self.taken:
+            return said + ": it kept none, so nothing of it can be drawn"
+        return said + (
+            ": %s left out - a video or a glTF of the run is drawn from the %d frame%s it kept, the picture before "
+            "%s held in its place, and a picture of %s cannot be drawn"
+            % (
+                "it is" if one else "they are",
+                self.taken,
+                "" if self.taken == 1 else "s",
+                "it" if one else "each",
+                "it" if one else "one of them",
+            )
         )
 
     def summary(self) -> dict:
@@ -1060,6 +1198,11 @@ class Run:
             found["triangles_at"] = list(self.triangles_at)
             found["points"] = self.points
             found["triangles"] = self.triangles
+        refused = [index for index in self.spool.refused if index < self.count]
+        if refused:
+            # The frames of the run refused, as ranges: left out of a drawing,
+            # never asked of the cache (review W1 of stage 9).
+            found["refused"] = ranges_of(refused)
         if self.manifest is not None:
             found["manifest"] = self.manifest
         if self.last_time is not None:

@@ -627,6 +627,13 @@ LIVE_KEY = "poses_live"
 # How far, in seconds of the run, a video drawn live for a watch may fall behind
 # the newest frame landed before it goes to that frame ('run_poses.Poses.frames').
 KEEP_UP_KEY = "poses_keep_up"
+
+# Why a picture of a frame the run handed over and PartCAD refused cannot be
+# drawn (review W1 of stage 9) - as the daemon says it ('partcad.run_render.refused_said').
+REFUSED_SAID = (
+    "frame %d of the run, at %g s, was refused when the run handed it over, as was said then: there is no "
+    "picture of it - a picture of any frame the run kept can be drawn"
+)
 # How many frames the run has and at what rate, where it is over: what the feed's
 # summary says ('partcad.feeds.Run.summary').
 FRAMES_KEY = "feed_frames"
@@ -711,9 +718,11 @@ def _mesh_moments(request):
 
     frames = _mesh(request)
     count, _rate, _length = _mesh_length(request, frames)
-    if not count:
+    kept = [index for index in range(count) if not frames.refused(index)]
+    if not kept:
         raise OptionError("the run handed over no frame to take its states from")
-    ends = [0, count - 1] if count > 1 else [0]
+    # Its first and last frames kept: a refused one has no picture.
+    ends = [kept[0], kept[-1]] if len(kept) > 1 else kept
     surveyed = run_mesh.survey(frames.frames(ends), request.get("range"))
     width, height = PICTURE_SIZE
     drawn = run_mesh.Drawn(request, width, height, surveyed, frames.manifest(), legend=False)
@@ -740,6 +749,8 @@ def _mesh_at(request, seconds):
             % (seconds_text(length, rate), cut_said(request), seconds)
         )
     index = frame_index(seconds, rate, count)
+    if frames.refused(index):
+        raise OptionError(REFUSED_SAID % (index, seconds))
     width, height = _frame_size(request)
     surveyed = run_mesh.survey(frames.frames([index]), request.get("range"))
     drawn = run_mesh.Drawn(request, width, height, surveyed, frames.manifest())
@@ -786,16 +797,29 @@ def _mesh_video(path, request):
         raise OptionError("there is no frame of the run from %g s to %g s" % (start, end))
     width, height = _frame_size(request)
     width, height = width - width % 2, height - height % 2
-    surveyed = run_mesh.survey(frames.frames(indices), request.get("range"))
+    # A refused frame is the picture before it, held in its place, so that the
+    # video lasts as long as the run (review W1 of stage 9); none before the
+    # first frame kept, which the video starts at.
+    kept = [index for index in indices if not frames.refused(index)]
+    if not kept:
+        raise OptionError("every frame of the run from %g s to %g s was refused as it was handed over" % (start, end))
+    indices = indices[indices.index(kept[0]) :]
+    surveyed = run_mesh.survey(frames.frames(kept), request.get("range"))
     drawn = run_mesh.Drawn(request, width, height, surveyed, frames.manifest())
     credit = wrapper_common.credit_frame_drawer(width, height, None) if wrapper_common.credit_wanted(request) else None
     told = _Told(request.get(PROGRESS_KEY), len(indices), width=width, height=height)
 
     def pictures():
-        for frame in frames.frames(indices):
+        read = frames.frames(kept)
+        last = None
+        for index in indices:
+            if frames.refused(index):
+                yield last
+                continue
             # A writable copy: the credit line is drawn into it.
-            image = np.array(drawn.picture(frame), dtype=np.uint8)
-            yield credit(image) if credit is not None else image
+            image = np.array(drawn.picture(next(read)), dtype=np.uint8)
+            last = credit(image) if credit is not None else image
+            yield last
 
     directory = os.path.dirname(os.path.abspath(path))
     target = os.path.join(directory, ".%s.partial" % os.path.basename(path))
@@ -856,7 +880,11 @@ def _mesh_glb(path, request):
     first, last = frame_range(start, end, rate, count)
     last = min(max(last, first + 1), count)
     indices = list(_sampled(range(first, last), rate, _drawn_rate(request, rate)))
-    held = run_mesh.write_glb(path, list(frames.frames(indices)), frames.manifest(), request)
+    # A refused frame is left out: each frame's target is keyed at its own time.
+    kept = [index for index in indices if not frames.refused(index)]
+    if not kept:
+        raise OptionError("every frame of the run from %g s to %g s was refused as it was handed over" % (start, end))
+    held = run_mesh.write_glb(path, list(frames.frames(kept)), frames.manifest(), request)
     result = {"success": True, "exception": None, "files": [], "glb": held}
     warnings = request.get(_WARNINGS)
     if warnings:
@@ -915,7 +943,9 @@ def _states(request):
         if isinstance(bodies, dict) and bodies:
             found[moment] = bodies
     if len(found) < 2:
-        frames = list(_poses(request).frames())
+        import run_poses
+
+        frames = list(run_poses.frames_of(_poses(request).frames()))
         if not frames:
             raise OptionError("the run left no state of its bodies and no frame to take one from")
         found.setdefault("before", frames[0]["bodies"])
@@ -963,7 +993,12 @@ def _drawn_at(request, seconds):
             "the run is %s s long%s, so there is no frame at %g s"
             % (seconds_text(length, rate), cut_said(request), seconds)
         )
-    found = poses.frame(frame_index(seconds, rate, count))
+    import run_poses
+
+    index = frame_index(seconds, rate, count)
+    found = poses.frame(index)
+    if found is run_poses.REFUSED:
+        raise OptionError(REFUSED_SAID % (index, seconds))
     if not found:
         raise OptionError("the frame of the run at %g s is not there" % seconds)
     width, height = _frame_size(request)
@@ -1023,6 +1058,7 @@ def _drawn_video(path, request):
                 if (
                     not left
                     and each is not run_poses.HELD
+                    and each is not run_poses.REFUSED
                     and not run_poses.within(run.box([each["bodies"]]), frame_box)
                 ):
                     left.append(True)
@@ -1054,8 +1090,9 @@ def _drawn_video(path, request):
         # where it does not (review H4 of the G re-check: a watch stored as the
         # run's video was framed otherwise than the same video drawn afterwards,
         # the stack half the size, so one request had two answers).
-        frame_box = run.box([each["bodies"] for each in frames])
-        at_rest = run.roomier(run.box([frames[0]["bodies"]]), run_poses.LIVE_ROOM)
+        kept = list(run_poses.frames_of(frames))
+        frame_box = run.box([each["bodies"] for each in kept])
+        at_rest = run.roomier(run.box([kept[0]["bodies"]]), run_poses.LIVE_ROOM)
         if run_poses.within(frame_box, at_rest):
             frame_box = at_rest
         told = _Told(request.get(PROGRESS_KEY), len(frames), width=width, height=height)
@@ -1287,7 +1324,10 @@ def _drawn_glb(path, request):
         raise OptionError("a 3D video is a stretch of the run, not one moment: say '--from' and '--to', not '--at'")
     poses = _poses(request)
     first, last, _rate = _stretch(request, poses)
-    frames = list(poses.frames(first, last))
+    import run_poses
+
+    # A refused frame is left out: each frame is placed at its own time.
+    frames = list(run_poses.frames_of(poses.frames(first, last)))
     if not frames:
         raise OptionError("there is no frame of the run to animate")
     run = _posed(request, 64, 64)
@@ -1336,8 +1376,8 @@ def _drawn_frames(run, frames, painters, credit, live=False, bound=None, held=No
     import run_poses
 
     def draw(frame):
-        if frame is run_poses.HELD:
-            # Passed over to keep up with the run: the picture before it, in its place.
+        if frame is run_poses.HELD or frame is run_poses.REFUSED:
+            # Passed over to keep up with the run, or refused as it landed: the picture before it, in its place.
             return frame
         painter = pool.get()
         try:
@@ -1354,7 +1394,7 @@ def _drawn_frames(run, frames, painters, credit, live=False, bound=None, held=No
     if len(painters) == 1:
         for frame in frames:
             image = draw(frame)
-            last = last if image is run_poses.HELD else image
+            last = last if image is run_poses.HELD or image is run_poses.REFUSED else image
             yield last
         return
     window = 2 * len(painters)
@@ -1373,7 +1413,7 @@ def _drawn_frames(run, frames, painters, credit, live=False, bound=None, held=No
             following = next(source, None)
             if following is not None:
                 pending.append(executor.submit(draw, following))
-            last = last if image is run_poses.HELD else image
+            last = last if image is run_poses.HELD or image is run_poses.REFUSED else image
             yield last
 
 
@@ -1444,7 +1484,7 @@ def _drawn_as_they_land(frames, draw, threads, window, bound=None, held=None):
                     finished = late.pop(0)
                     if not finished.cancelled() and finished.exception() is None:
                         image = finished.result()
-                        last = last if image is run_poses.HELD else image
+                        last = last if image is run_poses.HELD or image is run_poses.REFUSED else image
                 landed = frame.get(run_poses.LANDED_KEY) if isinstance(frame, dict) else None
                 if landed is not None and isinstance(frame.get("time"), (int, float)) and opened is None:
                     # The first frame's hand-over starts the watch's clock.
@@ -1473,6 +1513,11 @@ def _drawn_as_they_land(frames, draw, threads, window, bound=None, held=None):
                         continue
                 else:
                     image = future.result()
+                if image is run_poses.REFUSED:
+                    # Refused as it landed: the picture before it, and not a
+                    # frame passed over - a watch that held it is still whole.
+                    yield last
+                    continue
                 if image is run_poses.HELD:
                     # Passed over by the run's lead: the picture before it.
                     if held is not None and last is not None:

@@ -314,9 +314,15 @@ length is not what its counts say, a time that is no number or further from noug
 than a billion seconds, a link, a FIFO or anything else in the spool is refused,
 removed and said, and the run goes on with the frames after it. Each kind of
 refusal is said once: the first, and how many more there were like it. When the
-run ends it says how many of the frames it handed over were refused, and that a
-video or a glTF of a stretch holding one cannot be drawn -- a picture of any
-other frame can. A spool the plugin replaced while it ran -- moved away, a link
+run ends it says how many of the frames it handed over were refused, and which. A
+refused frame is left out, for either kind of feed: a video or a glTF of the run
+is drawn from the frames it kept, a video showing the picture before a refused
+frame in its place, so that it lasts as long as the run -- and the run is not
+made again to look for it. A picture of the refused frame itself is what cannot
+be drawn, and says so. A frame whose triangles were said by a refused frame has
+none of its own, and is refused too, until a frame says its triangles again.
+What was said of a run's feed is in the answer of every render of it, a run read
+back from the cache included, as the Save dialog shows it. A spool the plugin replaced while it ran -- moved away, a link
 put in its place -- is said too: nothing is read through what is there, and what
 the run left in PartCAD's directory of spools, the spool moved away among it,
 is removed when it ends.

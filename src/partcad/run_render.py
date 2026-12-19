@@ -93,6 +93,22 @@ READY_SECONDS = 900.0
 READY_POLL_SECONDS = 0.05
 
 
+# What marks a frame PartCAD refused as it landed, in the spool a drawing
+# reads: an empty file under the frame's name ('Fuser.mark_refused'). No frame
+# of either kind is empty, and nothing but PartCAD writes into that spool,
+# atomically; the drawing holds the picture before it there
+# ('builtin/render/run_poses.REFUSED', 'run_mesh.MeshFrames.refused').
+REFUSED_BYTES = b""
+
+
+def refused_said(index: int, rate: float) -> str:
+    """Why a picture of frame 'index' of a run cannot be drawn: it was refused as the run handed it over."""
+    return (
+        "frame %d of the run, at %g s, was refused when the run handed it over, as was said then: there is no "
+        "picture of it - a picture of any frame the run kept can be drawn" % (index, index / rate if rate else 0.0)
+    )
+
+
 class Fuser(pc_feeds.Listener):
     """Where a run's frames are put for whatever draws them, as they land: a spool written here and read by the renderer.
 
@@ -127,6 +143,29 @@ class Fuser(pc_feeds.Listener):
         self.kept = set()
         self.unkept = None
         self.headers = {}
+        # The numbers of frames refused as they landed, not yet marked in the
+        # spool: each is marked - an empty file under its name, which nothing
+        # but PartCAD writes there - once a later frame lands, so that a
+        # drawing holds the picture before it in its place (review W1 of stage
+        # 9) and one refused at the end adds nothing to the run.
+        self._refused = []
+
+    def refused(self, numbers) -> None:
+        self._refused.extend(numbers)
+
+    def _mark_refused(self, below) -> None:
+        """Mark in the spool each frame refused before frame 'below' lands ('REFUSED_BYTES')."""
+        if not self._refused or min(self._refused) >= below:
+            return
+        marked = sorted(index for index in self._refused if index < below)
+        self._refused = [index for index in self._refused if index >= below]
+        self.mark_refused(marked)
+
+    def mark_refused(self, numbers) -> None:
+        """Write the mark of a refused frame - nothing, under its name - for each of 'numbers'."""
+        for index in numbers:
+            name = pc_feed.mesh_frame_name(index) if self.spool.kind == pc_feed.MESH else pc_feed.frame_name(index)
+            self._put(name, REFUSED_BYTES)
 
     def _tell(self, kind, **payload) -> None:
         if self.events is None:
@@ -157,6 +196,7 @@ class Fuser(pc_feeds.Listener):
         """
         for index, frame in frames:
             if self.spool.kind != pc_feed.MESH:
+                self._mark_refused(index)
                 self._put(pc_feed.frame_name(index), pc_feed.encode(frame))
             else:
                 self.headers[index] = frame
@@ -175,6 +215,7 @@ class Fuser(pc_feeds.Listener):
             return
         for index, _header, data in frames:
             try:
+                self._mark_refused(index)
                 self.spool.keep_file(pc_feed.mesh_frame_name(index), data.handle)
                 self.kept.add(index)
             except (OSError, ValueError) as e:
@@ -245,14 +286,20 @@ def _needs_frames(impl, request) -> bool:
 _EDGE = 1e-6
 
 
-def wanted(request, count: int, rate: float):
+def wanted(request, count: int, rate: float, refused=frozenset()):
     """The numbers of the frames a look at a run draws, out of its 'count' at 'rate' - what is read and staged for it.
 
     The one frame shown at '--at'; the frames a stretch from '--from' to '--to'
     touches; every one where neither is said. Worked out as the renderer works
     them out ('render_run.frame_index', 'frame_range'); a time it would refuse
-    leaves every frame to it, which refuses it with its own words.
+    leaves every frame to it, which refuses it with its own words. Of those, the
+    'refused' - frames the run handed over and PartCAD refused - are not read:
+    they are not there (review W1 of stage 9).
     """
+    return [index for index in _wanted(request, count, rate) if index not in refused]
+
+
+def _wanted(request, count: int, rate: float):
 
     def seconds(key, default):
         value = request.get(key)
@@ -280,14 +327,19 @@ def wanted(request, count: int, rate: float):
     return range(first, max(first, last))
 
 
-def mesh_wanted(request, count: int, rate: float, triangles_at, frames_read: bool) -> list:
+def mesh_wanted(request, count: int, rate: float, triangles_at, frames_read: bool, refused=frozenset()) -> list:
     """The frames a look at a mesh run reads: those it draws, and for each the frame whose triangles it has.
 
     The sheet and the pictures before and after are of its first and last
-    frames (a mesh run's states are its frames: the record holds none of its
-    geometry); anything else is what 'wanted' says.
+    frames kept (a mesh run's states are its frames: the record holds none of
+    its geometry); anything else is what 'wanted' says. A refused frame is none
+    of them ('wanted').
     """
-    drawn = list(wanted(request, count, rate)) if frames_read else [0, max(0, count - 1)]
+    if frames_read:
+        drawn = wanted(request, count, rate, refused)
+    else:
+        kept = [index for index in range(count) if index not in refused]
+        drawn = [kept[0], kept[-1]] if kept else []
     said = sorted(int(i) for i in triangles_at if isinstance(i, int) and not isinstance(i, bool))
     import bisect
 
@@ -625,6 +677,12 @@ async def render_async(
         drawn = await _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fuser, after_run, who)
         if from_cache and drawn is not _MISSED:
             say_cut("%s:%s: the simulation '%s'" % (shape.project_name, shape.name, declaration.name), result)
+            # What was said of its feed as it ended, said again for the same
+            # run read back - and with this answer (review W4 of stage 9).
+            for said in ((result.result or {}).get("feed") or {}).get("warnings") or []:
+                if isinstance(said, str):
+                    pc_logging.warning("%s: %s" % (who, said))
+                    pc_logging.said("%s: %s" % (who, said))
         if drawn is _MISSED:
             pc_logging.info(
                 "%s:%s: the simulation '%s': the cache no longer holds the frames of its run; running it again"
@@ -719,16 +777,35 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
             "'%s' takes the frames of a %s ('frames: %s'), and this run's plugin hands over %s"
             % (impl.format_name, takes, takes, ("its %s" % summary["kind"]) if summary.get("kind") else "none")
         )
+    count = int(summary.get("frames") or 0)
+    rate = float(summary.get("rate") or pc_simulation.FEED_RATE)
+    # The frames the run handed over and PartCAD refused: left out - never
+    # asked of the cache, which never had them - the picture before each held
+    # in its place (review W1 of stage 9: their absence was taken for an
+    # eviction, the plugin ran again, and the run still could not be drawn).
+    refused = set(pc_feeds.numbers_of(summary.get("refused"), below=count))
+    at = request.get("at")
+    if refused and _needs_frames(impl, request) and at is not None and at not in ("before", "after"):
+        shown = list(_wanted(request, count, rate))
+        if len(shown) == 1 and shown[0] in refused:
+            raise record_render.RenderError(refused_said(shown[0], rate))
     if summary.get("kind") == pc_feed.MESH:
         # Its frames are files in the cache: those this look draws - its first
         # and last for the sheet - and the frames whose triangles they have,
         # copied into the spool a drawing reads, none read here. A type that
         # takes mesh frames is handed every frame of the stretch.
-        count = int(summary.get("frames") or 0)
-        rate = float(summary.get("rate") or pc_simulation.FEED_RATE)
         indices = mesh_wanted(
-            request, count, rate, summary.get("triangles_at") or [], _needs_frames(impl, request) or takes is not None
+            request,
+            count,
+            rate,
+            summary.get("triangles_at") or [],
+            _needs_frames(impl, request) or takes is not None,
+            refused,
         )
+        if not indices:
+            raise record_render.RenderError(
+                "every frame of the run was refused as it was handed over: nothing of it can be drawn"
+            )
         # Those the run just made kept as they landed are drawn from there;
         # only what it did not keep is asked of the cache - all of them, for a
         # run read back from it.
@@ -766,18 +843,17 @@ async def _draw_afterwards(ctx, scene, wrapped, impl, request, path, result, fus
                     raise record_render.RenderError(unkept_said(fuser, store))
                 return _MISSED
         fuser.count = max(fuser.count, count)
+        _refused_marked(fuser, refused, indices, takes)
     elif _needs_frames(impl, request) and not fuser.count:
         # Read back from the cache: so are its frames, by number - only those
         # this look draws ('wanted'), so that one the cache no longer holds is
         # a miss only where it is drawn.
-        count = int(summary.get("frames") or 0)
-        rate = float(summary.get("rate") or pc_simulation.FEED_RATE)
-        frames = await pc_feeds.Frames(getattr(ctx, "cache_artifacts", None), result.artifact_key).read_async(
-            wanted(request, count, rate)
-        )
+        indices = wanted(request, count, rate, refused)
+        frames = await pc_feeds.Frames(getattr(ctx, "cache_artifacts", None), result.artifact_key).read_async(indices)
         if frames is None:
             return _MISSED
         fuser.put_frames([(frame["index"], frame) for frame in frames])
+        _refused_marked(fuser, refused, indices, takes)
     fuser.put_manifest(summary.get("manifest"))
     asked = _afterwards(request, result, fuser, after_run)
     inputs = {"poses": fuser.spool.path}
@@ -875,6 +951,23 @@ def mesh_bounds_said(limits: dict, headers: dict, holds_all: bool = False):
             (largest[0],) + records.sizes_said(2 * largest[1], limits["memory"]) + (_bound("memory"),)
         )
     return None
+
+
+def _refused_marked(fuser, refused, indices, takes) -> None:
+    """The refused frames between the first and the last of 'indices' marked in the spool a drawing reads - for PartCAD's own drawing.
+
+    A type a package supplies that takes frames ('takes') is handed the frames
+    as 'partcad_utils.feed' says them, which has no such mark: any written as
+    they landed is taken back, and it is handed the frames kept.
+    """
+    if takes is not None:
+        for index in refused:
+            fuser.spool.drop_file(pc_feed.mesh_frame_name(index))
+        return
+    if not refused or not indices:
+        return
+    low, high = min(indices), max(indices)
+    fuser.mark_refused(sorted(index for index in refused if low < index < high))
 
 
 def unkept_said(fuser, store) -> str:

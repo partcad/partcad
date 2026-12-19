@@ -136,17 +136,32 @@ class MeshFrames:
         return self._manifest or None
 
     def header(self, index):
-        """Frame 'index''s header, read and held to its file's length - or None where it is not there."""
+        """Frame 'index''s header, read and held to its file's length - or None where it is not there, or was refused ('refused')."""
         feed, _bound = _wrappers()
         opened = _open(os.path.join(self.directory, feed.mesh_frame_name(index)))
         if opened is None:
             return None
         with opened:
             size = os.fstat(opened.fileno()).st_size
+            if size == 0:
+                return None
             try:
                 return feed.read_mesh_header(opened, index, size)
             except feed.FeedError as e:
                 raise FrameError("frame %d of the run is not one: %s" % (index, e)) from None
+
+    def refused(self, index) -> bool:
+        """Whether frame 'index' is one the run handed over and PartCAD refused as it landed: an empty file under its name.
+
+        Only PartCAD writes into the spool a drawing reads, and no frame is
+        empty ('partcad.run_render.REFUSED_BYTES'): the drawing holds the
+        picture before it in its place (review W1 of stage 9).
+        """
+        feed, _bound = _wrappers()
+        try:
+            return os.lstat(os.path.join(self.directory, feed.mesh_frame_name(index))).st_size == 0
+        except OSError:
+            return False
 
     def there(self, index) -> bool:
         feed, _bound = _wrappers()

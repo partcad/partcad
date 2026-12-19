@@ -102,6 +102,30 @@ class _Held:
 
 HELD = _Held()
 
+
+class _Refused:
+    """A frame the run handed over and PartCAD refused as it landed: left out, the picture before it shown in its place.
+
+    Marked in the spool by an empty file under its name, which only PartCAD
+    writes there ('partcad.run_render.REFUSED_BYTES'): no frame is empty. Not
+    a frame passed over to keep up - a watch that held one is still the run's
+    video (review W1 of stage 9).
+    """
+
+    def __repr__(self):
+        return "REFUSED"
+
+
+REFUSED = _Refused()
+
+
+def frames_of(sequence):
+    """The frames of 'sequence' that are frames, one at a time: neither passed over ('HELD') nor refused ('REFUSED')."""
+    for frame in sequence:
+        if frame is not HELD and frame is not REFUSED:
+            yield frame
+
+
 # What the engine added that is drawn otherwise, and need not be said: a light
 # (PartCAD lights the scene as its 3D view does), and a height field (made of a
 # shape PartCAD has, which is drawn as that shape).
@@ -217,6 +241,8 @@ class Poses:
         data = self._read(feed.frame_name(index), feed.MAX_FRAME_BYTES, landed)
         if data is None:
             return None
+        if not data:
+            return REFUSED
         try:
             found = feed.decode_frame(data, index)
         except feed.FeedError as e:
@@ -270,6 +296,9 @@ class Poses:
             lead = max(1, int(math.ceil(float(keep_up) * float(rate))))
         index = first
         quiet_since = time.monotonic()
+        # A refused frame before the first one drawn has no picture before it
+        # to hold: the video starts at the first frame kept.
+        drawn = False
         while last is None or index < last:
             if lead is not None and index > first:
                 newest = self._newest(index + lead, last)
@@ -297,7 +326,12 @@ class Poses:
                     continue
             quiet_since = time.monotonic()
             index += 1
+            if found is REFUSED:
+                if drawn:
+                    yield REFUSED
+                continue
             if found:
+                drawn = True
                 yield found
 
 

@@ -114,7 +114,7 @@ def _process(path, request):
         with open(partial, "w", encoding="utf-8", newline="") as f:
             writer = csv.writer(f, lineterminator="\n")
             writer.writerow(COLUMNS)
-            for row in rows(poses.frames(0, last), named, refused):
+            for row in rows(run_poses.frames_of(poses.frames(0, last)), named, refused):
                 writer.writerow(row)
                 written += 1
         if refused:

@@ -550,3 +550,40 @@ def test_a_mesh_run_s_video_is_on_white_unless_a_background_is_asked(meshed, tmp
         (frame,) = list(video_encode.decode_frames(str(_file(video, tmp_path, name)), 320, 240, 25, limit=1))
         # A corner, which nothing is drawn over; within what VP9's colour conversion moves a channel.
         assert all(abs(int(c) - e) <= 6 for c, e in zip(frame[2, 2], expected)), (name, frame[2, 2])
+
+
+def test_a_mesh_run_with_a_refused_frame_is_drawn_whole_from_the_frames_it_kept_and_run_once(meshed, tmp_path, caplog):
+    """Review W1 of stage 9: frame 5 at a time no drawing holds was taken for a frame the cache had lost - "the cache
+    no longer holds the frames of its run; running it again" - the plugin ran again, and the glb and the webm of the
+    whole run were refused, saying the file cache did not hold them. It is left out: both are drawn from the frames
+    the run kept, the picture before it held in its place; a picture of it is what cannot be drawn."""
+    session, runs = meshed
+    block = session.partcad_ctx.get_part("//sim:block")
+    (scenario,) = block.config["qual"]["sim"]
+    block.config["qual"]["sim"][scenario]["params"] = {"spoil": 5}
+    rate = mesh_plate.RATE
+    with caplog.at_level(logging.INFO):
+        glb = _render(session, format="glb")
+        webm = _render(session, format="webm", size="320x240")
+    assert glb["failed"] == [] and webm["failed"] == [], caplog.text
+    assert _runs(runs) == 1
+    assert "running it again" not in caplog.text and "does not hold them" not in caplog.text, caplog.text
+    # The frames kept, each a target at its own time: 50 frames, one refused, the first the mesh itself.
+    data = _file(glb, tmp_path, "run.glb").read_bytes()
+    (length,) = struct.unpack("<I", data[12:16])
+    document = json.loads(data[20 : 20 + length])
+    (mesh,) = document["meshes"]
+    assert len(mesh["primitives"][0]["targets"]) == mesh_plate.FRAMES - 2
+    # The video as long as the run: frame 5 shown as frame 4 was.
+    found = video_encode.discover(str(_file(webm, tmp_path, "run.webm")))
+    assert abs(found["duration"] - mesh_plate.FRAMES / rate) < 0.1, found
+    for answer in (glb, webm):
+        warnings = answer.get("warnings") or []
+        assert any("1 frame it handed over was refused, as said above (frame 5)" in line for line in warnings), warnings
+    # A picture of it: one sentence, and nothing run again; of any other frame: drawn.
+    with caplog.at_level(logging.ERROR):
+        still = _render(session, format="png", at=5 / rate, credit=False)
+    assert still["failed"] and _runs(runs) == 1
+    assert "frame 5 of the run, at 0.2 s, was refused when the run handed it over" in caplog.text, caplog.text
+    assert _render(session, format="png", at=6 / rate, credit=False)["failed"] == []
+    assert _render(session, format="png", credit=False)["failed"] == [] and _runs(runs) == 1

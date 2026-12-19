@@ -539,8 +539,15 @@ file whose length is not what its counts say. A frame valid by its header can st
 one place - and the drawing refuses it, naming it ("frame N of the run has no extent: nothing of it can be drawn",
 review V7). What a run's frames may take in the cache is said in 4.3. Each kind of refusal is said once, the first
 of them and how many more there were like it (review V6). Review V9: a frame refused by its header is said refused -
-never counted among those the cache could not store - and the run says, when it ends, that a video or a glTF of a
-stretch holding one cannot be drawn; a refusal of triangles names the frame that said them; a spool swapped for a
+never counted among those the cache could not store - and the run says, when it ends, which frames were refused;
+review W1 took the rest back: a refused frame is left out, for both kinds, and a video or a glTF of the run is drawn
+from the frames it kept - the run's summary keeps their numbers (`"refused"`, as ranges), so that the cache is never
+asked for one it never had (it was, and the plugin ran again and the run was still refused, "the file cache does
+not hold them"), and the spool a drawing reads marks each with an empty file under its name, which only PartCAD
+writes there, where a drawing holds the picture before it (`run_poses.REFUSED`, `MeshFrames.refused`); a picture of
+the refused frame itself is refused in one sentence, and a frame whose triangles a refused frame said is refused
+too, until a frame says its triangles again; what was said of the feed travels with every render's answer;
+a refusal of triangles names the frame that said them; a spool swapped for a
 link mid-run is said, and what the run left beside it in the spools' directory is removed when it ends; a header
 is read as its magic, its length, then that many bytes (`feed.read_mesh_header`); and `output.formats` loads a
 declared dependency that is a folder on this machine, and names in `not_loaded` one it would have to fetch. The real producer that would feed one is not in the index: MuJoCo and

@@ -23,9 +23,11 @@ forwarding to a hook, as it forwards to a connection.
 
 import base64
 import glob
+import json
 import logging
 import os
 import shutil
+import struct
 import sys
 
 import pytest
@@ -110,6 +112,16 @@ def process(path, request):
         raise RuntimeError("the stub simulator diverged before its first frame")
     steps = int(request.get("steps", 25))
     for k in range(steps + 1):
+        if request.get("spoil") is not None and k == int(request["spoil"]):
+            # A frame at a time no drawing holds, written whole under its
+            # number as a frame is: PartCAD refuses it as it lands.
+            name = feed.frame_name(producer.count)
+            partial = os.path.join(producer.spool, "." + name + ".partial")
+            with open(partial, "wb") as f:
+                f.write(feed.encode(dict(feed.frame(producer.count, 0.0, pose(k)), time=1e30)))
+            os.replace(partial, os.path.join(producer.spool, name))
+            producer.count += 1
+            continue
         producer.frame(k / producer.rate, pose(k))
         if request.get("fail_after") is not None and k == int(request["fail_after"]):
             raise RuntimeError("the stub simulator diverged at frame %d" % k)
@@ -1586,3 +1598,42 @@ def test_a_type_that_takes_mesh_frames_is_refused_of_a_run_that_hands_over_poses
     assert answer["exports"] == [] and len(answer["failed"]) == 1
     said = "\n".join(r.getMessage() for r in caplog.records)
     assert "'meshseq' takes the frames of a mesh ('frames: mesh'), and this run's plugin hands over its poses" in said
+
+
+def test_a_refused_frame_is_left_out_and_the_run_is_drawn_whole_from_the_frames_it_kept(fed, client, tmp_path, caplog):
+    """Review W1 of stage 9: a run with one frame PartCAD refused - here at a time no drawing holds - is drawn from
+    the frames it kept, the picture before the refused one held in its place, and its plugin runs once; a picture of
+    the refused frame is what cannot be drawn, in one sentence; and what was said of the feed is in every answer."""
+    session, runs = fed
+    block = session.partcad_ctx.get_part("//sim:block")
+    block.config["qual"]["sim"]["falls"]["params"] = {"spoil": 5}
+    # Watched as the run goes: whole, as long as the run, and nothing passed over.
+    watched = _render(session, format="webm", size="160x120", codec="vp8", live=True)
+    assert watched["failed"] == [] and _runs(runs) == 1 and "skipped" not in watched["exports"][0]
+    warnings = watched.get("warnings") or []
+    assert any("frame 5 is not one" in line and "1e+30" in line for line in warnings), warnings
+    said = [line for line in warnings if "was refused" in line]
+    assert said and "1 frame it handed over was refused, as said above (frame 5)" in said[0], warnings
+    assert "drawn from the 25 frames it kept, the picture before it held in its place" in said[0], said
+    assert len(_frames(_content(watched), tmp_path, "watched.webm")) == 26
+    # Drawn afterwards, read back from the cache: no second run, the same length, and said again with the answer.
+    whole = _render(session, format="webm", size="120x90", codec="vp8")
+    glb = _render(session, format="glb")
+    assert whole["failed"] == [] and glb["failed"] == [] and _runs(runs) == 1
+    assert any("frame 5" in line for line in whole.get("warnings") or []), whole.get("warnings")
+    found = video_encode.discover(str(_file(whole, tmp_path, "whole.webm")))
+    assert abs(found["duration"] - 26 / 25.0) < 0.05, found
+    data = _file(glb, tmp_path, "run.glb").read_bytes()
+    (length,) = struct.unpack("<I", data[12:16])
+    document = json.loads(data[20 : 20 + length])
+    times = document["accessors"][document["animations"][0]["samplers"][0]["input"]]
+    # Every frame kept, each at its own time: 26 frames, one refused.
+    assert times["count"] == 25 and abs(times["max"][0] - 1.0) < 1e-6, times
+    # A picture of the refused frame: refused, in one sentence, and the plugin not run again.
+    with caplog.at_level(logging.ERROR):
+        still = _render(session, format="png", at=0.2, credit=False)
+    assert still["failed"] and _runs(runs) == 1
+    assert "frame 5 of the run, at 0.2 s, was refused when the run handed it over" in caplog.text, caplog.text
+    assert "running it again" not in caplog.text and "does not hold them" not in caplog.text
+    # Any other frame's picture is drawn.
+    assert _render(session, format="png", at=0.24, credit=False)["failed"] == []

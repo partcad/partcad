@@ -1236,16 +1236,21 @@ async def run_async(
                     # Kept with the answer: how many frames there are, and what
                     # the producer added to the scene - enough to read them back.
                     result.result["feed"] = feed_run.summary()
-                    for problem in feed_run.spool.problems:
-                        pc_logging.warning(
-                            "%s: the simulation '%s': its feed: %s" % (object_name, declaration.name, problem)
-                        )
-                    for said in (feed_run.missing(), feed_run.spool.swapped()):
-                        # Said as the run ends, not at its first render (review V9 of stage 9).
-                        if said:
-                            pc_logging.warning(
-                                "%s: the simulation '%s': its feed: %s" % (object_name, declaration.name, said)
-                            )
+                    # Said as the run ends, not at its first render (review V9
+                    # of stage 9) - and kept with its feed, so that every render
+                    # of the run answers with them, read back or not (review W1
+                    # and W4 of stage 9: "Save to ..." showed nothing of them).
+                    said_of_feed = list(feed_run.spool.problems) + [
+                        said for said in (feed_run.missing(), feed_run.spool.swapped()) if said
+                    ]
+                    for said in said_of_feed:
+                        sentence = "%s: the simulation '%s': its feed: %s" % (object_name, declaration.name, said)
+                        pc_logging.warning(sentence)
+                        # With the answer of whatever asked for the run - a
+                        # render's, an export's ('pc_logging.collecting_said').
+                        pc_logging.said(sentence)
+                    if said_of_feed:
+                        result.result["feed"]["warnings"] = ["its feed: %s" % said for said in said_of_feed]
                     if feed_run.reached is not None:
                         pc_logging.warning(
                             "%s: the simulation '%s': its feed reached the %d frames a run keeps "

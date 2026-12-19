@@ -230,7 +230,8 @@ def test_a_mesh_frame_at_a_time_past_what_partcad_draws_is_refused_and_the_frame
     _manifest(spool)
     _write(spool, 0, 0.0)
     _write(spool, 1, 0.04)
-    good = _write(spool, 2, 0.08)
+    # Saying no triangles of its own: those after it are drawn with frame 1's, as they would have been.
+    good = _write(spool, 2, 0.08, triangles=False)
     # The same frame, its header saying 1e300 s.
     header = pc_feed.decode_mesh_header(good, 2, len(good))
     arrays = good[pc_feed.mesh_sizes(header)["points"][0] :]
@@ -242,6 +243,34 @@ def test_a_mesh_frame_at_a_time_past_what_partcad_draws_is_refused_and_the_frame
     said = [problem for problem in spool.problems if "1e+300" in problem]
     assert len(said) == 1 and "frame 2" in said[0], spool.problems
     assert not any("time goes forward" in problem for problem in spool.problems), spool.problems
+    # Its number is kept, for a drawing to leave it out (review W1 of stage 9).
+    assert spool.refused == [2]
+
+
+@pytest.mark.parametrize("cut", [False, True])
+def test_frames_drawn_with_the_triangles_of_a_refused_frame_are_left_out_until_triangles_are_said(spool, cut):
+    """Review W1 of stage 9: a refused frame that said triangles - at a time PartCAD does not draw, or cut short -
+    leaves the frames after it that say none with no triangles of their own: they are left out, in one sentence,
+    and the next frame that says its triangles is taken again."""
+    _manifest(spool)
+    _write(spool, 0, 0.0)
+    good = _write(spool, 1, 0.04)
+    if cut:
+        spool.put(pc_feed.mesh_frame_name(1), good[:-12], atomic=True)
+    else:
+        header = pc_feed.decode_mesh_header(good, 1, len(good))
+        arrays = good[pc_feed.mesh_sizes(header)["points"][0] :]
+        said = {key: header[key] for key in ("index", "points", "triangles", "values", "colours")}
+        spool.put(pc_feed.mesh_frame_name(1), _with_header(dict(said, time=1e300), arrays), atomic=True)
+    _write(spool, 2, 0.08, triangles=False)
+    _write(spool, 3, 0.12, triangles=False)
+    _write(spool, 4, 0.16, triangles=True)
+    _write(spool, 5, 0.20, triangles=False)
+    assert [index for index, _header in _taken(spool)] == [0, 4, 5]
+    assert spool.refused == [1, 2, 3]
+    lost = [problem for problem in spool.problems if "were not there" in problem or "are not there" in problem]
+    assert len(lost) == 1, spool.problems
+    assert lost[0].startswith("frame 2 says no triangles, and frame 1 before it, which said triangles, was refused")
 
 
 def test_a_thousand_mesh_frames_refused_for_one_reason_are_one_sentence(spool):

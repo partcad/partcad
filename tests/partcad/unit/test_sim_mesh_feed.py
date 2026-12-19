@@ -122,12 +122,17 @@ def test_frames_refused_by_their_headers_are_said_refused_when_the_run_ends(ctx,
     said = caplog.text
     assert "frame 5 is not one" in said and "1e+300" in said, said
     assert "could not be stored in the cache" not in said, said
+    # Which, and what is drawn of the run without it (review W1 of stage 9: "a video or a glTF of a stretch holding
+    # it cannot be drawn" - and then neither could be drawn of the whole run, for want of a frame it never had).
     assert (
-        "1 of the 50 frames it handed over was refused, as said above, so a video or a glTF of a stretch holding it "
-        "cannot be drawn - a picture of any other frame can" in said
+        "1 frame it handed over was refused, as said above (frame 5): it is left out - a video or a glTF of the run "
+        "is drawn from the 49 frames it kept, the picture before it held in its place, and a picture of it cannot "
+        "be drawn" in said
     ), said
-    # The frames after it were taken.
+    # The frames after it were taken; its number is kept with the run, and what was said of the feed.
     assert result.result["feed"]["frames"] == mesh_plate.FRAMES
+    assert result.result["feed"]["refused"] == [[5, 5]]
+    assert any("(frame 5)" in line for line in result.result["feed"]["warnings"])
 
 
 def test_a_spool_swapped_for_a_link_is_said_and_what_the_run_left_beside_it_is_removed(ctx, tmp_path, caplog):
