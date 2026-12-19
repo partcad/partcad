@@ -1781,7 +1781,12 @@ at all).
   `parameters:` is what is asked of the type that produces the shape; `properties:` is what the shape turned
   out to be, and is filled in by whatever built it. For a type that accepts a `material` parameter — the
   homogeneous ones, `PartFactoryHomogen` — what it turned out to be made of is exactly what was asked for, and
-  `PartFactory.record_object_type_properties()` is the instantiation code that writes it down. A `step` part
+  `PartFactory.record_object_type_properties()` is the instantiation code that writes it down -- with its
+  package, whenever the declaration wrote it relative to its own: `:H59 Brass` or `steel` in goBILDA's package
+  is recorded as `//pub/robotics/parts/gobilda:H59 Brass`, a child's `metal:al` or a sibling's `../metals:al`
+  under the package it names; only a reference from the root is kept as written. An alias or an enrich in
+  another package reports the properties of what it points at, and would otherwise look the material up
+  relative to its own package and weigh nothing (`part_factory.qualified_reference`). A `step` part
   accepts no such parameter (its file states a material per solid, and says it better), so nothing is promoted
   and the reader that read the file is what fills the property in.
 

@@ -44,9 +44,11 @@ world (`fixed: true`), and `dropped` places it upside down, with the upper arm
 level from the knee. Let go, the upper arm drops onto the worm's give, swings,
 and comes to rest.
 
-Both arms' parts name no material, so MuJoCo is handed PartCAD's default
-density, 2700 kg/m³: the lower arm's body is 1.480 kg and the upper arm 0.8644
-kg, with its centre of mass 305.5 mm out from the knee's axis. The meshes are
+goBILDA's parts name what they are made of -- aluminium, steel, brass -- and
+MuJoCo is handed each at its material's density; the few that name nothing
+(the motors, their mounts and the hook) at PartCAD's default, 2700 kg/m³. The
+lower arm's body is 1.589 kg and the upper arm 0.9017 kg, with its centre of
+mass 300.1 mm out from the knee's axis. The meshes are
 handed over coarser than the exporter's own (`export: mjcf:` in
 `partcad.yaml`): at the default the worm's thread is more triangles than
 MuJoCo reads from one file.
@@ -58,19 +60,30 @@ and gives as far as that moment turns the spring:
 
 | | formula | here |
 | --- | --- | --- |
-| the moment the worm holds | m g d | 0.8644 kg × 9.81 m/s² × 0.3055 m = 2.591 N·m |
-| how far the knee gives | m g d / k | 2.591 / 2000 = 1.295 mrad = 0.0742° |
+| the moment the worm holds | m g d | 0.9017 kg × 9.81 m/s² × 0.3001 m = 2.654 N·m |
+| how far the knee gives | m g d / k | 2.654 / 2000 = 1.327 mrad = 0.0760° |
 | how far it swings past that, let go at once | 1 + e^(−πζ/√(1−ζ²)), ζ ≈ 0.1 | about 1.73 times as far |
 
-MuJoCo ends the second at 89.9258° -- 0.0742° short of 90 -- and swings to
-89.872° on the way, 1.72 times as far, at t = 0.020 s. `dropped`'s
+MuJoCo ends the second at 89.9240° -- 0.0760° short of 90 -- and swings to
+89.869° on the way, 1.72 times as far, at t = 0.020 s. `dropped`'s
 `validation:` checks both, the first to a percent. They are about joints, so
 any simulation plugin answers them, and `dropped_in_gazebo` holds Gazebo to the
-very same text: it ends at 89.9258° too, and is seen at 1.67 times as far at
-t = 0.0215 s (Gazebo's readings are the first pose message past each instant,
+very same text: it ends at 89.9240° too, and is seen at 1.68 times as far at
+t = 0.0225 s (Gazebo's readings are the first pose message past each instant,
 so it sees the swing's bottom a little late).
 
+m and d are worked out by hand rather than read off the run, on purpose: a part
+of the arm that comes to weigh something else -- as goBILDA's did, when they
+came to name their materials -- fails this check, and is looked at.
+
 ## 3. What acts on the gear's body
+
+The scenario below, and every number from here to the end, was worked out
+from the run as it was before goBILDA's parts named their materials: the upper
+arm weighed 0.8644 kg, and the knee passed 2.590 N·m at rest. The run passes
+2.654 N·m now, 2.5% more, and the scenario has not been written again from it:
+`/pc:cae-fea-from-sim` on the new reading would scale every load below by
+about that much, and the stresses with them.
 
 A plugin that reports loads (the MuJoCo plugin, and Gazebo for what Gazebo
 measures) says, at the end of the run, what acts on the lower arm's body --

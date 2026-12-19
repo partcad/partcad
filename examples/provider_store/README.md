@@ -82,6 +82,12 @@ INFO:  //pub/examples/partcad/provider_store:myGarage: ordered as garage-2026120
 <table><tr>
 <td valign=top><img src="././nut.svg" alt="nut" style="width: auto; height: auto; max-width: 200px; max-height: 200px;"></td>
 <td valign=top>2811 Series Zinc-Plated Steel Hex Nut (M4 x 0.7mm, 7mm Hex) - 25 Pack</td>
+<td valign=top>Parameters:<br/><ul>
+<li>material: :1018 Steel</li>
+<li>color: :Zinc-Plated</li>
+<li>finish: :Zinc-Plated</li>
+</ul>
+</td>
 </tr></table>
 
 ### screw_m3_6mm (alias to socket-head-m3-screw-6mm)
