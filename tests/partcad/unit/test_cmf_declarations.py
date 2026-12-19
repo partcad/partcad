@@ -417,6 +417,95 @@ def test_an_alias_in_another_package_is_made_of_the_material_its_source_names(ct
     assert material.project_name == "//vendor"
 
 
+# A source part may name its material in any package relative to its own: a
+# child ('alloys:steel'), a sibling ('../metals:steel'), from deeper down
+# ('../../metals:steel'). Each 'steel' here weighs something else, and the root
+# that aliases them has one of its own, so a lookup in the wrong package is
+# a wrong density rather than nothing.
+RELATIVE_ROOT = """
+dependencies:
+  shop: {type: local, path: shop}
+  metals: {type: local, path: metals}
+materials:
+  steel: {density: 1}
+parts:
+  own-nut: {type: alias, source: "//shop:own-nut"}
+  child-nut: {type: alias, source: "//shop:child-nut"}
+  sibling-nut: {type: alias, source: "//shop:sibling-nut"}
+  rod: {type: alias, source: "//shop/alloys:rod"}
+"""
+
+RELATIVE_SHOP = """
+dependencies:
+  alloys: {type: local, path: alloys}
+materials:
+  steel: {density: 7850}
+parts:
+  own-nut:
+    type: step
+    path: nut.step
+    parameters: {material: {type: string, default: ":steel"}}
+  child-nut:
+    type: step
+    path: nut.step
+    parameters: {material: {type: string, default: "alloys:steel"}}
+  sibling-nut:
+    type: step
+    path: nut.step
+    parameters: {material: {type: string, default: "../metals:steel"}}
+"""
+
+RELATIVE_ALLOYS = """
+materials:
+  steel: {density: 7900}
+parts:
+  rod:
+    type: step
+    path: rod.step
+    parameters: {material: {type: string, default: "../../metals:steel"}}
+"""
+
+RELATIVE_METALS = """
+materials:
+  steel: {density: 7700}
+"""
+
+
+@pytest.fixture
+def relative_ctx(tmp_path):
+    step = "ISO-10303-21;\nEND-ISO-10303-21;\n"
+    for directory, text in (
+        (tmp_path, RELATIVE_ROOT),
+        (tmp_path / "shop", RELATIVE_SHOP),
+        (tmp_path / "shop" / "alloys", RELATIVE_ALLOYS),
+        (tmp_path / "metals", RELATIVE_METALS),
+    ):
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "partcad.yaml").write_text(textwrap.dedent(text))
+    (tmp_path / "shop" / "nut.step").write_text(step)
+    (tmp_path / "shop" / "alloys" / "rod.step").write_text(step)
+    return pc.Context(str(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "name, recorded, density",
+    [
+        ("own-nut", "//shop:steel", 7850),
+        ("child-nut", "//shop/alloys:steel", 7900),
+        ("sibling-nut", "//metals:steel", 7700),
+        ("rod", "//metals:steel", 7700),
+    ],
+)
+def test_a_material_in_a_package_relative_to_the_source_s_is_found_from_its_alias(
+    relative_ctx, name, recorded, density
+):
+    alias = relative_ctx.get_part(":" + name)
+    assert alias._shape_properties()["material"] == recorded
+    material = alias.get_material(relative_ctx)
+    assert material is not None
+    assert material.density == density
+
+
 def test_a_part_named_with_a_material_is_drawn_in_its_claim(ctx):
     assert ctx.get_part(":box;material=:alu").config["properties"]["color"] == "#A8A9AD"
     assert ctx.get_part(":box").config.get("properties", {}).get("color") is None
