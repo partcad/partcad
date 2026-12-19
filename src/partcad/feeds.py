@@ -55,6 +55,9 @@ from . import logging as pc_logging
 from . import records
 from .cache_hash import CacheHash
 
+# What tells one refusal of a kind from the next: a name it quotes, a frame's number, a time, a length.
+_NUMBERS = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?")
+
 # Where the spools are, under the internal state directory's cache directory:
 # beside the tiers of the file cache, and swept with them.
 SPOOLS = os.path.join("cache", "feeds")
@@ -103,7 +106,8 @@ class Spool:
         self.manifest = None
         # What the producer said of where its bound stopped it ('feed.CUT'), once it did.
         self.cut = None
-        self.problems = []
+        # What was refused, by kind: '{kind: [the first said, how many more]}', in the order first said.
+        self._refused = {}
         self.taken = 0
         self._strays = set()
         # The frame taken last - its number and its time - and where each body
@@ -446,8 +450,26 @@ class Spool:
         return dict(header, triangles_at=self._triangles[0])
 
     def _said(self, problem) -> None:
-        if problem not in self.problems:
-            self.problems.append(problem)
+        """Say 'problem' - once for each kind of refusal: the first, and how many more like it ('problems').
+
+        A kind is the sentence with its numbers and the names it quotes taken
+        out - which frame, at what time, how long, which stray - so that a run of a hundred thousand frames each
+        refused for one reason is one sentence, not a hundred thousand (review
+        V6 of stage 9: as many warnings, and 57 s spent saying them).
+        """
+        kind = _NUMBERS.sub("#", problem)
+        seen = self._refused.get(kind)
+        if seen is None:
+            self._refused[kind] = [problem, 0]
+        elif problem != seen[0]:
+            seen[1] += 1
+
+    @property
+    def problems(self) -> list:
+        """Each kind of refusal said once: the first of them, and how many more there were like it."""
+        return [
+            first if more == 0 else "%s - and %d more like it" % (first, more) for first, more in self._refused.values()
+        ]
 
     def drain(self, final=False) -> list:
         """What the producer has written since the last time, taken out of the spool: '[(index, frame, bytes)]', in order.

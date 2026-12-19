@@ -245,6 +245,11 @@ class MeshFrames:
                 "frame %d of the run puts a point more than %g km from the scene's origin: the run diverged there"
                 % (index, MAX_POSITION / 1e6)
             )
+        if len(points) and not bool(np.any(points.max(axis=0) > points.min(axis=0))):
+            # Every point at one place: no surface to light, no box to frame
+            # (review V7 of stage 9: a frame of 16,777,215 points at nought was
+            # drawn as a blank picture, and the command exited 0).
+            raise FrameError("frame %d of the run has no extent: nothing of it can be drawn" % index)
         triangles = self._triangles_for(index, header)
         bound.triangles(len(triangles), "drawing frame %d of the run" % index)
         if len(triangles) and int(triangles.max()) >= len(points):

@@ -139,6 +139,14 @@ MESH_FRAME_PATTERN = re.compile(r"frame-([0-9]{8})\.mesh\Z")
 MESH_MAGIC = b"PCMESH\x00\x01"
 MAX_MESH_HEADER = 4096
 MAX_POINTS = 1 << 24
+# The furthest from nought a frame's time may be, in seconds, either kind of
+# feed: a billion seconds, some thirty-two years - far past any run, and well
+# inside what a glTF's 32-bit times and a video's clock hold. A frame at a time
+# past it is no frame PartCAD can draw: refused, with its header, and the
+# frames after it are held to the one before it (review V5 of stage 9: 1e300
+# was taken, every frame after it dropped as going backwards, and a glTF
+# written with 'Infinity' in it).
+MAX_TIME = 1e9
 MAX_TRIANGLES = 1 << 25
 MAX_MESH_FRAME_BYTES = 1 << 30
 # What a point holds, in bytes: three float32; a value, one; a colour, RGBA.
@@ -229,6 +237,14 @@ def encode(value) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
+def _time(value, what):
+    """A frame's time, in seconds: a finite number no further from nought than MAX_TIME - else refused, the frame with it."""
+    time = _finite(value, what)
+    if abs(time) > MAX_TIME:
+        raise FeedError("%s is a number of seconds from -%g to %g, not %s" % (what, MAX_TIME, MAX_TIME, quote(value)))
+    return time
+
+
 def _finite(value, what, count=None):
     if count is not None:
         if not isinstance(value, (list, tuple)) or len(value) != count:
@@ -272,7 +288,7 @@ def decode_frame(data: bytes, index=None) -> dict:
         raise FeedError("a frame says its number, from 0 to %d" % (MAX_FRAMES - 1))
     if index is not None and number != index:
         raise FeedError("the frame named %d says it is frame %d" % (index, number))
-    time = _finite(found.get("time"), "a frame's time")
+    time = _time(found.get("time"), "a frame's time")
     if time < 0:
         raise FeedError("a frame's time is nought or more, not %g" % time)
     bodies = found.get("bodies")
@@ -442,7 +458,7 @@ def decode_mesh_header(data: bytes, index=None, size=None) -> dict:
         raise FeedError("a frame says its number, from 0 to %d" % (MAX_FRAMES - 1))
     if index is not None and number != index:
         raise FeedError("the frame named %d says it is frame %d" % (index, number))
-    time = _finite(found.get("time"), "a frame's time")
+    time = _time(found.get("time"), "a frame's time")
     if time < 0:
         raise FeedError("a frame's time is nought or more, not %g" % time)
     header = {

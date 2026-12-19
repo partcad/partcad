@@ -128,6 +128,7 @@ def _with_header(header: dict, tail=b"") -> bytes:
         ({"index": 0, "time": float("nan"), "points": 3}, "finite number"),
         ({"index": 0, "time": float("inf"), "points": 3}, "finite number"),
         ({"index": 0, "time": -1.0, "points": 3}, "nought or more"),
+        ({"index": 0, "time": 1e300, "points": 3}, "a number of seconds from -1e+09 to 1e+09, not 1e+300"),
         ({"index": 0, "time": 0.0, "points": pc_feed.MAX_POINTS + 1}, "points is a whole number from 0 to"),
         ({"index": 0, "time": 0.0, "points": 3, "triangles": pc_feed.MAX_TRIANGLES + 1}, "triangles is a whole"),
         ({"index": 0, "time": 0.0, "points": -3}, "points is a whole number"),
@@ -218,6 +219,34 @@ def test_order_and_time_hold_as_they_do_for_poses(spool):
     _write(spool, 2, 0.08)
     assert [index for index, _header in _taken(spool)] == [0, 2]
     assert any("time goes forward" in problem for problem in spool.problems), spool.problems
+
+
+def test_a_mesh_frame_at_a_time_past_what_partcad_draws_is_refused_and_the_frames_after_it_kept(spool):
+    _manifest(spool)
+    _write(spool, 0, 0.0)
+    _write(spool, 1, 0.04)
+    good = _write(spool, 2, 0.08)
+    # The same frame, its header saying 1e300 s.
+    header = pc_feed.decode_mesh_header(good, 2, len(good))
+    arrays = good[pc_feed.mesh_sizes(header)["points"][0] :]
+    said = {key: header[key] for key in ("index", "points", "triangles", "values", "colours")}
+    spool.put(pc_feed.mesh_frame_name(2), _with_header(dict(said, time=1e300), arrays), atomic=True)
+    _write(spool, 3, 0.12, triangles=False)
+    _write(spool, 4, 0.16, triangles=False)
+    assert [index for index, _header in _taken(spool)] == [0, 1, 3, 4]
+    said = [problem for problem in spool.problems if "1e+300" in problem]
+    assert len(said) == 1 and "frame 2" in said[0], spool.problems
+    assert not any("time goes forward" in problem for problem in spool.problems), spool.problems
+
+
+def test_a_thousand_mesh_frames_refused_for_one_reason_are_one_sentence(spool):
+    _manifest(spool)
+    _write(spool, 0, 0.0)
+    for index in range(1, 1001):
+        spool.put(pc_feed.mesh_frame_name(index), _with_header({"index": index, "time": index * 0.04, "points": 0}))
+    assert [index for index, _header in _taken(spool)] == [0]
+    (said,) = spool.problems
+    assert said.startswith("frame 1 is not one") and said.endswith(" - and 999 more like it"), said
 
 
 def test_a_frame_whose_length_is_not_what_its_counts_say_is_left_out_unread(spool):

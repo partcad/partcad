@@ -273,6 +273,10 @@ is:
               producer.frame(t, {"block": {"pos": [x, y, z], "quat": [w, qx, qy, qz]}})
       ...
 
+A frame's time, in seconds, is a number no further from nought than a billion
+(``feed.MAX_TIME``), each later than the one before; a frame at any other is
+refused and said, and the frames after it are held to the last one taken.
+
 ``feed: mesh`` is the case of what deforms -- a soft body, a free surface, a part
 bending: a time and the points of a mesh, in millimetres, with, optionally, a
 value or a colour per point, and its triangles said with the first frame and
@@ -306,8 +310,10 @@ with any frame whose connectivity changes:
 a fixed header that says its counts and the arrays after it, and it is held to
 what it says before anything else of it is looked at: a frame of more than
 16,777,216 points or 33,554,432 triangles, or longer than a gibibyte, a file whose
-length is not what its counts say, a time that is no number, a link, a FIFO or
-anything else in the spool is refused, removed and said, and the run goes on.
+length is not what its counts say, a time that is no number or further from nought
+than a billion seconds, a link, a FIFO or anything else in the spool is refused,
+removed and said, and the run goes on with the frames after it. Each kind of
+refusal is said once: the first, and how many more there were like it.
 **The daemon reads each frame's header and nothing else of it**: a frame is kept
 in the cache as the file the plugin wrote, and put back into a drawing's spool a
 piece at a time. **A drawing of the run is held to ``drawMaxTriangles``,
@@ -319,8 +325,9 @@ points; and what is held of them -- every frame it is handed, for a type that
 takes frames (``frames: mesh``) and for ``-t glb``, whose targets hold them all,
 else the largest, read twice over as a frame is. What reads its points is the
 process that draws them: PartCAD's own drawing checks each frame again as it
-reads it, and refuses a point or a value that is no number and a triangle on a
-point the frame does not have, naming the frame. Every drawing PartCAD starts --
+reads it, and refuses a point or a value that is no number, a triangle on a
+point the frame does not have, and a frame with no extent -- every point at one
+place, nothing of it to draw -- naming the frame. Every drawing PartCAD starts --
 its own and a type a package supplies, and every program that one starts, which
 inherits it -- runs under a limit on its address space a little above
 ``drawMaxMemory``, set by PartCAD's wrapper in the process it starts, in a

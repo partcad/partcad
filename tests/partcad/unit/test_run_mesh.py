@@ -288,6 +288,20 @@ def test_a_value_that_is_no_number_is_refused_naming_its_frame(tmp_path):
     assert "frame 1 of the run has a value that is no number" in result["exception"], result["exception"]
 
 
+def test_a_frame_with_no_extent_is_refused_naming_it(tmp_path):
+    # Review V7 of stage 9: valid by its header, every point at nought - a
+    # blank picture, and the command exited 0.
+    frames = _write(tmp_path / "frames", frames=3)
+    points, triangles, _values = _plate(0, 3)
+    data = feed.encode_mesh_frame(1, 1 / 25.0, [(0.0, 0.0, 0.0)] * len(points), None)
+    with open(os.path.join(frames, feed.mesh_frame_name(1)), "wb") as f:
+        f.write(data)
+    result = _render(tmp_path / "at.png", _request(frames, output_format="png", at=0.04, feed_frames=3))
+    assert not result["success"]
+    assert "frame 1 of the run has no extent: nothing of it can be drawn" in result["exception"], result["exception"]
+    assert not os.path.exists(tmp_path / "at.png")
+
+
 def test_a_triangle_past_its_points_is_refused(tmp_path):
     frames = _write(tmp_path / "frames", frames=2)
     points, triangles, values = _plate(0, 2)
@@ -330,3 +344,23 @@ def test_a_frame_held_to_more_triangles_than_a_drawing_may_make_is_refused(tmp_p
     # Refused by the header's count, before any of the frame's arrays is read
     # (review V4 of stage 9: its points and triangles were read first).
     assert read == [], read
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+def test_no_gltf_writer_writes_a_number_that_is_no_number(value):
+    # Review V5 of stage 9: a glTF of a run was written with '"max":[Infinity]', which no reader takes.
+    import cae_support
+    import gltf_document
+    import run_glb
+    import wrapper_gltf
+
+    document = {"asset": {"version": "2.0"}, "accessors": [{"max": [value]}]}
+    for write in (
+        lambda: run_glb._glb(document, b""),  # pylint: disable=protected-access
+        lambda: cae_support.pack_glb(document, b""),
+        lambda: gltf_document.write_glb(document, b""),
+        lambda: wrapper_gltf._write_glb(document, b""),  # pylint: disable=protected-access
+    ):
+        with pytest.raises(Exception) as refused:
+            write()
+        assert "a number that is no number (NaN or infinity)" in str(refused.value), refused.value

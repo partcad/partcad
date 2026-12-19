@@ -1955,7 +1955,15 @@ def _glb_document(blobs, shape, values, span, volume, section, field):
 
 def pack_glb(document, binary):
     """A glTF document and its binary chunk, as the bytes of a '.glb'."""
-    header = json.dumps(document, separators=(",", ":")).encode()
+    # glTF's JSON has no spelling for a number that is no number (review V5 of stage 9:
+    # a time past what a float holds was written as 'Infinity', a file no reader takes):
+    # refused where the JSON is written, never written.
+    try:
+        header = json.dumps(document, separators=(",", ":"), allow_nan=False).encode()
+    except ValueError:
+        raise ValueError(
+            "the glTF would hold a number that is no number (NaN or infinity), which glTF cannot say"
+        ) from None
     header += b" " * (-len(header) % 4)
     binary = binary + b"\0" * (-len(binary) % 4)
     total = 12 + 8 + len(header) + 8 + len(binary)

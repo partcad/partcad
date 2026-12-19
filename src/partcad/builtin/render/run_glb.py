@@ -211,7 +211,15 @@ def write(path, run, frames, added_groups=()) -> dict:
 
 
 def _glb(document, binary) -> bytes:
-    text = json.dumps(document, separators=(",", ":")).encode("utf-8")
+    # glTF's JSON has no spelling for a number that is no number (review V5 of stage 9:
+    # a time past what a float holds was written as 'Infinity', a file no reader takes):
+    # refused where the JSON is written, never written.
+    try:
+        text = json.dumps(document, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    except ValueError:
+        raise ValueError(
+            "the glTF would hold a number that is no number (NaN or infinity), which glTF cannot say"
+        ) from None
     text += b" " * (-len(text) % 4)
     binary = binary + b"\0" * (-len(binary) % 4)
     chunks = struct.pack("<I", len(text)) + b"JSON" + text

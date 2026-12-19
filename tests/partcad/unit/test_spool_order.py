@@ -136,6 +136,35 @@ def test_a_time_that_does_not_go_forward_is_left_out_and_said_once(spool):
     assert len(said) == 1 and "frame 2 is at 0.02 s" in said[0]
 
 
+def test_a_time_past_what_partcad_draws_is_a_bad_frame_and_the_frames_after_it_are_kept(spool):
+    # Review V5 of stage 9: 1e300 was taken, every frame after it dropped as
+    # going backwards, and the glTF of the run written with 'Infinity' in it.
+    _manifest(spool, ["a"])
+    _write(spool, 0, 0.0, {"a": _pose(0)})
+    _write(spool, 1, 0.04, {"a": _pose(1)})
+    _write(spool, 2, 1e300, {"a": _pose(2)})
+    _write(spool, 3, 0.12, {"a": _pose(3)})
+    _write(spool, 4, 0.16, {"a": _pose(4)})
+    taken = spool.drain()
+    assert [index for index, _frame, _data in taken] == [0, 1, 3, 4]
+    said = [problem for problem in spool.problems if "1e+300" in problem]
+    assert len(said) == 1 and "a number of seconds from -1e+09 to 1e+09" in said[0], spool.problems
+    assert not any("time goes forward" in problem for problem in spool.problems), spool.problems
+
+
+def test_a_thousand_frames_refused_for_one_reason_are_one_sentence(spool):
+    # Review V6 of stage 9: 100,000 refused frames were 100,000 warnings, each
+    # naming its frame, and 57 s spent saying them.
+    _manifest(spool, ["a"])
+    _write(spool, 0, 0.0, {"a": _pose(0)})
+    for index in range(1, 1001):
+        spool.put(pc_feed.frame_name(index), b'{"index": %d, "time": "soon"}' % index, atomic=True)
+    _write(spool, 1001, 0.04, {"a": _pose(1001)})
+    assert [index for index, _frame, _data in spool.drain()] == [0, 1001]
+    (said,) = spool.problems
+    assert said.startswith("frame 1 is not one") and said.endswith(" - and 999 more like it"), said
+
+
 def test_a_body_the_manifest_does_not_name_is_dropped_and_said_once(spool):
     _manifest(spool, ["a"])
     _write(spool, 0, 0.0, {"a": _pose(0), "ghost": _pose(9)})

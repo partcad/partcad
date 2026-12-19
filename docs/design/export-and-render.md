@@ -532,8 +532,13 @@ triangles it holds and whether it carries values or colours - and then its array
 and with any frame whose connectivity changes (a frame that says none has the last ones said). The manifest names
 the value (`{"name", "unit"}`). `Producer.mesh_frame` writes it whole under its number, as `Producer.frame` writes a
 pose. Bounds, said by name and held before anything past the header is looked at: 16,777,216 points
-(`MAX_POINTS`), 33,554,432 triangles (`MAX_TRIANGLES`), a gibibyte a frame (`MAX_MESH_FRAME_BYTES`), and a file
-whose length is not what its counts say. The real producer that would feed one is not in the index: MuJoCo and
+(`MAX_POINTS`), 33,554,432 triangles (`MAX_TRIANGLES`), a gibibyte a frame (`MAX_MESH_FRAME_BYTES`), a time no
+further from nought than a billion seconds (`MAX_TIME`, either kind of feed - review V5 of stage 9: past what a
+glTF's 32-bit times hold, a frame is no frame PartCAD can draw, and is refused with the frames after it kept), and a
+file whose length is not what its counts say. A frame valid by its header can still draw nothing - every point at
+one place - and the drawing refuses it, naming it ("frame N of the run has no extent: nothing of it can be drawn",
+review V7). What a run's frames may take in the cache is said in 4.3. Each kind of refusal is said once, the first
+of them and how many more there were like it (review V6). The real producer that would feed one is not in the index: MuJoCo and
 Gazebo move rigid bodies. MuJoCo's deformable bodies (`flexcomp`, their points in `mjData.flexvert_xpos` each
 step) are the nearest, for its plugin to hand over where a model has one; a soft-body engine (SOFA) would be a
 plugin of its own. Nothing was changed in either plugin's repository; the feed is tested with a stub plugin of the
@@ -562,6 +567,11 @@ file in an output directory, in a package or in a record.
   and lets go of older ones as it runs out of room. **That eviction is not built and is not part of this project.**
   What this project owes it is that frames are separate, ordered entries nothing else refers to, so that a cache which
   drops them breaks nothing.
+- **So the frames of one run are bounded only by frames x a frame's bound:** `simulation.maxFrames` frames (90,000
+  by default) of at most a gibibyte each for a mesh feed (`MAX_MESH_FRAME_BYTES`, 4.2) - some 88 TiB for one run,
+  which no machine holds; what is kept is what the cache's own limits keep (`cacheFilesMaxEntrySize`, the files tier's
+  room). That is the owner's call, and evicting a run's frames is the project above, not this one (review V7 of
+  stage 9).
 - A render that needs a frame the cache no longer holds is a cache miss like any other.
 - **Except what somebody asked for.** The pictures the Simulation tab opens on, and any picture a person or a tab
   asks for by its time, are outputs: rendered, written where they were asked for, and cached as renders. The first
