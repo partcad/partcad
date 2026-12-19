@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:5
 msgid "Heat Transfer"
@@ -93,37 +93,39 @@ msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/analysis_thermal.rst:54
+#, fuzzy
 msgid ""
-"The scenarios are listed down the left with the first selected, each "
+"The scenarios are listed on the **FEA** tab, under **Thermal**, each "
 "marked with how its last run went, and selecting one runs it. What is "
 "shown is the temperature field over the model the implementation "
-"produced, with the findings under it; **Analysed by** chooses the solver "
-"and **Analyse** runs it again."
+"produced, with the findings under it; **Analysed by** chooses the solver,"
+" **Analyse** runs it again, and **Save** saves what it kept or a picture "
+"of it (see the :doc:`FEA tab </digital_thread/lifecycle/analysis_fea>`)."
 msgstr ""
 "各个场景列在左侧，默认选中第一个，每一个都带着它上一次运行结果的标记，而选中某一个就会运行它。显示出来的是实现方所产出模型上的温度场，各项发现列在它下面；**Analysed"
 " by** 用来选择求解器，而 **Analyse** 会再运行一次。"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:59
-msgid ""
-"The Analysis group's Heat Transfer tab: the scenario list and the "
-"temperature field"
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:61
+#, fuzzy
+msgid "The FEA tab's Thermal group: the scenario list and the temperature field"
 msgstr "Analysis 组的 Heat Transfer 标签页：场景列表和温度场"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:64
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:66
 msgid ""
-"The tab is enabled for a part that declares ``thermal:`` and disabled for"
-" everything else."
-msgstr "这个标签页对声明了 ``thermal:`` 的零件启用，而对其他一切都禁用。"
+"The group is there for a part that declares ``thermal:``; a part that "
+"declares none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab "
+"disabled. ``pc ide view --analysis-thermal`` opens the tab on this group."
+msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:68
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:71
 msgid "On the command line"
 msgstr "在命令行中"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:78
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:81
 msgid "Who runs it"
 msgstr "由谁来运行它"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:80
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:83
 msgid ""
 "The default is `partcad-cae-elmer <https://github.com/partcad/partcad-"
 "cae-elmer>`_, which runs `Elmer <https://www.elmerfem.org/>`_; "
@@ -136,11 +138,11 @@ msgstr ""
 "可以指名另一个。`Code_Aster <https://www.code-aster.org/>`_ 和 `MOOSE "
 "<https://mooseframework.inl.gov/>`_ 也能做这项分析。"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:87
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:90
 msgid "An example"
 msgstr "一个例子"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:89
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:92
 msgid ""
 "`examples/feature_cae "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cae>`_ "
@@ -154,25 +156,25 @@ msgstr ""
 " ``cantilever`` 的 ``tip-heated`` 场景：根部被维持在 20 °C，而端部输入 1 W。端部所达到的温度为 "
 "``P·L/(k·A)`` ，而该包的 ``README.md`` 会把求解器所测得的结果与它并列打印出来。"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:95
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:98
 msgid "Agent skills"
 msgstr "智能体技能"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:97
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:100
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:98
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:101
 msgid ""
 "Runs every scenario as part of giving each requirement a verdict, and "
 "reports one that names a ``feature:`` as evidence for that feature."
 msgstr "在给每一项需求下结论的过程中运行每一个场景，并把指名了某个 ``feature:`` 的场景作为该特性的证据来报告。"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:101
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:104
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:102
+#: ../../source/digital_thread/lifecycle/analysis_thermal.rst:105
 msgid ""
 "Writes a ``thermal:`` scenario from the conditions you state -- where "
 "heat goes in and comes out, and the temperatures allowed -- runs it, and "
@@ -181,3 +183,10 @@ msgid ""
 msgstr ""
 "根据你所陈述的条件 -- 热量从哪里进、从哪里出，以及允许的温度 -- 写出 ``thermal:`` "
 "场景，运行它，并对照它的限值解读结果。对于没有给出的每个条件，它都会询问，而不是猜测一个。"
+
+#~ msgid ""
+#~ "The tab is enabled for a part "
+#~ "that declares ``thermal:`` and disabled "
+#~ "for everything else."
+#~ msgstr "这个标签页对声明了 ``thermal:`` 的零件启用，而对其他一切都禁用。"
+

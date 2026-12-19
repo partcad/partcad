@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/design_cmf.rst:2
 msgid "CMF"
@@ -92,15 +92,25 @@ msgstr ""
 " natürlichen Oberfläche beanspruchen, sodass ein unlackiertes "
 "Aluminiumteil durch sein Material spezifiziert ist."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:26
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:25
+msgid ""
+"Each says how a surface is lit as well (see :ref:`cmf-light`): a finish "
+"how strong its specular reflection is, a material its refractive index "
+"and how much light it lets through, and a colour the light it gives off "
+"and whether it is a clear, tinted one. A colour a part states is a "
+"pigment -- red polycarbonate is opaque red -- and a part that states none"
+" is drawn as its material comes: polycarbonate on its own is clear."
+msgstr ""
+
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:31
 msgid "Where an item's CMF comes from"
 msgstr "Woher die CMF eines Elements kommt"
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:28
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:33
 msgid "From its definition, and nothing else:"
 msgstr "Aus seiner Definition und sonst nirgends:"
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:30
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:35
 msgid ""
 "what its **source** states -- a STEP file's colours and materials, a "
 "script's, an OpenSCAD model's -- read through the converter for the tool "
@@ -111,7 +121,7 @@ msgstr ""
 "Konverter für das Werkzeug, aus dem sie stammt (``cmfConvention``; siehe "
 ":ref:`cmf-sources`);"
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:32
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:37
 msgid ""
 "its **CMF parameters** -- ``color``, ``material`` and ``finish`` -- which"
 " fill what the source leaves unset, or, with ``sourceCmf``, replace it;"
@@ -120,11 +130,11 @@ msgstr ""
 " ausfüllen, was die Quelle ungesetzt lässt, oder sie mit ``sourceCmf`` "
 "ersetzen;"
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:34
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:39
 msgid "for its colour, its **material's** claim."
 msgstr "für seine Farbe der Anspruch seines **Materials**."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:36
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:41
 msgid ""
 "Inside a part, the more specific wins: a face's own colour over its "
 "solid's, a solid's over the part's. A face nothing colours is drawn in "
@@ -135,7 +145,7 @@ msgstr ""
 " Teils. Eine Fläche, die nichts färbt, wird in Goldrute gezeichnet, der "
 "Farbe, in der OCCT zeichnet, was niemand gefärbt hat."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:39
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:44
 msgid ""
 "A part in another colour is **another item**: ``bracket;color=:signal-"
 "red``, or an ``enrich`` that fixes ``color``, has its own line in the "
@@ -146,11 +156,11 @@ msgstr ""
 "festlegt, hat seine eigene Zeile in der Stückliste und seine eigene Frage"
 " an einen Lieferanten."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:45
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:50
 msgid "What manufacturing asks of it"
 msgstr "Was die Fertigung davon verlangt"
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:47
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:52
 msgid ""
 "A part that is to be made has to have every solid in a material and every"
 " face in a colour, each a declaration that claims it can be had. A "
@@ -161,7 +171,7 @@ msgstr ""
 "die beansprucht, dass sie zu haben ist. Eine Farbe nur zur Anzeige "
 "erfüllt das nicht; eine Fläche, die nichts gefärbt hat, ebenso wenig."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:50
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:55
 msgid ""
 "An assembly may set CMF for what it holds -- its own CMF parameters are "
 "passed on to the links whose items state none, and a link's ``params:`` "
@@ -185,7 +195,7 @@ msgstr ""
 "beurteilt: Wie ihr Anbieter sie zusammengesetzt hat und woraus die Teile "
 "darin bestehen, ist Sache ihres Anbieters."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:57
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:62
 msgid ""
 "``pc qual test`` asks all of this of everything to be made, in its "
 "``cmf`` check (see :ref:`cmf-check`). It warns for now, and fails an "
@@ -197,11 +207,11 @@ msgstr ""
 "und lässt ein Objekt durchfallen, das ``qual: basic: cmf: require: true``"
 " sagt oder dessen Paket ``cmf: require: true`` sagt."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:62
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:67
 msgid "Seeing it"
 msgstr "Es ansehen"
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:64
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:69
 msgid ""
 "``pc list colors``, ``pc list materials`` and ``pc list finishes`` list a"
 " package's declarations alike: name, display, whether it is only a "
@@ -213,7 +223,8 @@ msgstr ""
 "nur ein Bild ist, und was sie ist. ``pc info`` eines Teils sagt, worauf "
 "seine CMF hinausläuft."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:67
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:72
+#, fuzzy
 msgid ""
 "A part's CMF travels with its geometry, inside its BREP, so whatever "
 "draws the part draws it in its colours: the SVG, PNG and JPEG drawings "
@@ -222,7 +233,9 @@ msgid ""
 "each face in. A colour drawn with an image travels the same way, image "
 "and all: a shaded picture, a video and the 3D view draw the image on each"
 " face it colours, and a drawing of lines draws those faces' edges in the "
-"colour the image stands for."
+"colour the image stands for. An image the part's own file brought -- an "
+"OBJ's or a glTF's, with the place on it of each corner of each face -- is"
+" laid where that file puts it (see :ref:`cmf-texture-coordinates`)."
 msgstr ""
 "Die CMF eines Teils reist mit seiner Geometrie, in seinem BREP, sodass "
 "alles, was das Teil zeichnet, es in seinen Farben zeichnet: Die "
@@ -234,13 +247,16 @@ msgstr ""
 "das Bild auf jede Fläche, die es färbt, und eine Liniendarstellung "
 "zeichnet die Kanten dieser Flächen in der Farbe, für die das Bild steht."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:73
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:80
+#, fuzzy
 msgid ""
 "And so does what it is exported into: a STEP file has its colours, its "
 "materials and PartCAD's references on every face and solid, and reads "
 "back as the part it was; a glTF has a material per set, a 3MF a base "
-"material per set, a URDF a visual per set. A format with no room for CMF,"
-" such as STL, says that it dropped it. See :ref:`cmf-exports`."
+"material per set, an OBJ a material per set in a library beside it, each "
+"with the image a set is drawn with, laid as it is drawn; a URDF a visual "
+"per set. A format with no room for CMF, such as STL, says that it dropped"
+" it. See :ref:`cmf-exports`."
 msgstr ""
 "Und ebenso, wohin es exportiert wird: Eine STEP-Datei hat ihre Farben, "
 "ihre Materialien und die Referenzen von PartCAD an jeder Fläche und jedem"
@@ -249,21 +265,22 @@ msgstr ""
 " URDF ein Visual pro Satz. Ein Format ohne Platz für CMF, wie STL, sagt, "
 "dass es sie verworfen hat. Siehe :ref:`cmf-exports`."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:78
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:86
 msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:80
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:88
+#, fuzzy
 msgid ""
 "**The PartCAD Explorer** lists a package's colours, materials and "
 "finishes after its objects, each with the colour it is drawn in and a "
 "mark on one that is display-only. Opening one shows it in the Digital "
 "Thread on its own -- there is nothing of it to turn or render -- as a "
 "page saying what it is: its name and a swatch of its display (a "
-"material's colour claim; a finish's roughness and metallic), its "
-"description, whether it is a claim that it can be had or only a picture, "
-"the reference an item names it by, what other systems call it (``ids``), "
-"and its aliases."
+"material's colour claim; a finish's roughness and metallic), how it is "
+"lit beyond that, its description, whether it is a claim that it can be "
+"had or only a picture, the reference an item names it by, what other "
+"systems call it (``ids``), and its aliases."
 msgstr ""
 "**Der PartCAD Explorer** listet die Farben, Materialien und Oberflächen "
 "eines Pakets nach seinen Objekten auf, jede mit der Farbe, in der sie "
@@ -276,17 +293,18 @@ msgstr ""
 "Referenz, mit der ein Element sie benennt, wie andere Systeme sie nennen "
 "(``ids``) und ihre Aliase."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:86
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:94
+#, fuzzy
 msgid ""
 "**The CMF tab**, under Design beside 3D, 2D and Draft, says what an "
 "object is in. A part is one item; an assembly or a scene is every part it"
 " holds and every sub-assembly in it that is bought whole, each once, with"
 " how many there are. Each item lists its sets -- colour, material and "
-"finish, each by name with a swatch, marked when display-only, and how "
-"many faces and solids are in it, and where it came from -- what is left "
-"unspecified, and what keeps it from being made, in the words of ``pc qual"
-" test``'s ``cmf`` check. The items the check finds incomplete come first."
-" ``pc ide view --design-cmf`` opens on it."
+"finish, each by name with a swatch, marked when display-only, how it is "
+"lit, how many faces and solids are in it, and where it came from -- what "
+"is left unspecified, and what keeps it from being made, in the words of "
+"``pc qual test``'s ``cmf`` check. The items the check finds incomplete "
+"come first. ``pc ide view --design-cmf`` opens on it."
 msgstr ""
 "**Der Tab CMF**, unter Design neben 3D, 2D und Draft, sagt, worin ein "
 "Objekt vorliegt. Ein Teil ist ein Element; eine Baugruppe oder eine Szene"
@@ -299,7 +317,7 @@ msgstr ""
 " ``pc qual test``. Die Elemente, die die Prüfung unvollständig findet, "
 "stehen zuerst. ``pc ide view --design-cmf`` öffnet sich darauf."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:93
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:101
 msgid ""
 "**Show in 3D**, beside an item and beside each of its sets, opens the 3D "
 "tab on the same object with that singled out: an item is every one of it "
@@ -319,15 +337,19 @@ msgstr ""
 "sind. Ein Chip oben in der Ansicht sagt, was gezeigt wird; sein **×** "
 "zeigt wieder alles, ebenso das Zeigen eines anderen Objekts."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:99
-#, python-format
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:107
+#, fuzzy, python-format
 msgid ""
 "**The 3D tab** draws each face in its colour and, where its finish says "
-"how rough or how metallic it is, as a shaded ``pc render`` draws it: a "
-"smooth finish has a sharp highlight, a metal one takes its colour from "
-"what it reflects, and both reflect the room. Below 100% on the "
-"**Opacity** slider every face is drawn plain, finish or no finish: a see-"
-"through model is for seeing what is inside it."
+"how rough or how metallic it is, as a shaded ``pc design render`` draws "
+"it: a smooth finish has a sharp highlight, a metal one takes its colour "
+"from what it reflects, and both reflect the room. A denser material -- a "
+"higher index -- reflects more of it, a finish of lower specular strength "
+"less; a face that lets light through shows what is behind it, tinted by "
+"its colour; and a glowing colour adds its own light. Below 100% on the "
+"**Opacity** slider every face is drawn plain, finish or no finish, with "
+"no glow and nothing let through: a see-through model is for seeing what "
+"is inside it."
 msgstr ""
 "**Der Tab 3D** zeichnet jede Fläche in ihrer Farbe und, wo ihre "
 "Oberfläche sagt, wie rau oder wie metallisch sie ist, so, wie ein "
@@ -338,7 +360,7 @@ msgstr ""
 "Oberfläche: Ein durchsichtiges Modell dient dazu, zu sehen, was darin "
 "ist."
 
-#: ../../source/digital_thread/lifecycle/design_cmf.rst:104
+#: ../../source/digital_thread/lifecycle/design_cmf.rst:114
 msgid ""
 "**The Bill of Materials and Build vs Buy** tables have Color, Material "
 "and Finish columns, so a line is ordered in what it is in. A line says "
@@ -350,3 +372,4 @@ msgstr ""
 " sie vorliegt. Eine Zeile sagt, was ihre Geometrie trägt, sobald das "
 "Element gebaut wurde -- es in 3D zu zeigen, baut es --, und bis dahin, "
 "was sie deklariert, was ihr Tooltip sagt."
+

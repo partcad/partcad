@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/index.rst:5
 msgid "Product Lifecycle"
@@ -156,20 +156,23 @@ msgid ""
 msgstr "每一个阶段都可以用三种方式来开展工作，而下面每一章都会说明这三种方式在那个阶段分别是什么："
 
 #: ../../source/digital_thread/lifecycle/index.rst:70
+#, fuzzy
 msgid ""
 "**The Digital Thread panel.** The panel of the :ref:`PartCAD IDE "
 "<partcad-ide>` and of the :ref:`Visual Studio Code extension <vscode-"
 "extension>` is this list of phases, as a strip of tabs over whichever "
 "object is selected. Five of them are always there -- **Design**, "
 "**Analysis**, **Manufacturing**, **Qualification** and **Operations** -- "
-"and **Requirements** appears in front of them for an object that declares"
-" any. Most of the five open a **second strip** of their own underneath, "
-"and every tab of it has a chapter here, under the phase it belongs to: "
-"the object three ways under Design, the four analyses under Analysis, the"
-" five steps from a decision to an instruction book under Manufacturing, a"
-" tab per subtype of qualification test under Qualification, and the "
-"object's revisions and what uses it under Operations. Fewer of them apply"
-" to an interface, a sketch and a package, which the :doc:`Operations "
+"and **Requirements** appears in front of them for every object that can "
+"declare requirements, whether it declares any yet or not: one that "
+"declares none is where the first is added. Most of the five open a "
+"**second strip** of their own underneath, and every tab of it has a "
+"chapter here, under the phase it belongs to: the object three ways under "
+"Design, the four analyses under Analysis, the five steps from a decision "
+"to an instruction book under Manufacturing, a tab per subtype of "
+"qualification test under Qualification, and the object's revisions and "
+"what uses it under Operations. Fewer of them apply to an interface, a "
+"sketch and a package, which the :doc:`Operations "
 "</digital_thread/lifecycle/operations>` chapter lists."
 msgstr ""
 "**Digital Thread 面板。** :ref:`PartCAD IDE <partcad-ide>` 和 :ref:`Visual "
@@ -183,7 +186,7 @@ msgstr ""
 "之下是对象的各个修订版本以及谁在使用它。其中适用于接口、草图和包的更少，在 :doc:`Operations "
 "</digital_thread/lifecycle/operations>` 一章中列出。"
 
-#: ../../source/digital_thread/lifecycle/index.rst:84
+#: ../../source/digital_thread/lifecycle/index.rst:85
 msgid ""
 "Each of those chapters is written the same way -- what the tab shows "
 "(**In the UI**), what the same answer is called from a terminal (**On the"
@@ -194,7 +197,7 @@ msgstr ""
 "那些章节的写法都一样 -- 该标签页显示什么（**在界面中**）、同一个答案从终端怎么叫出来（**在命令行中**），以及有哪些 **智能体技能**"
 " 在其中工作 -- 因为那就是三条进路，而它们是通往同一个答案的三条路，而不是三项功能。"
 
-#: ../../source/digital_thread/lifecycle/index.rst:89
+#: ../../source/digital_thread/lifecycle/index.rst:90
 msgid ""
 "**The command line.** Every tab is a ``pc`` command with a window around "
 "it, and the command is the one to reach for in a script, in CI, or when "
@@ -204,7 +207,7 @@ msgstr ""
 "**命令行。** 每一个标签页都是一条 ``pc`` 命令外面套了一个窗口，而在脚本里、在 CI "
 "里，或者在答案比图片更要紧的时候，该伸手去取的就是那条命令。:doc:`/cli` 是完整的参考资料。"
 
-#: ../../source/digital_thread/lifecycle/index.rst:93
+#: ../../source/digital_thread/lifecycle/index.rst:94
 msgid ""
 "**Agent skills.** A :doc:`skill </ai_agents/skills>` is a procedure an AI"
 " coding agent follows, and the skills PartCAD ships are grouped by the "
@@ -219,3 +222,4 @@ msgstr ""
 
 #~ msgid "nothing yet; the phase is reserved"
 #~ msgstr "目前还没有内容；这个阶段是预留的"
+

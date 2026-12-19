@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/config_bom.rst:3
 msgid "Interchangeable BOM"
@@ -176,7 +176,27 @@ msgstr ""
 "concretas para cuando se pida una respuesta a ``pc supply`` o a ``pc "
 "bom``."
 
-#: ../../source/config_bom.rst:92
+#: ../../source/config_bom.rst:94
+msgid "Concrete is not the same as bought"
+msgstr ""
+
+#: ../../source/config_bom.rst:96
+msgid ""
+"A concrete part can be bought; whether *you* buy it is your choice, made "
+"in the IDE's :doc:`Build vs Buy "
+"</digital_thread/lifecycle/manufacturing_bvb>` tab and kept on your "
+"machine. A part that names an SKU *and* says how it is made is bought "
+"until you choose to build it, and from then on ``pc bom``, ``pc supply "
+"find`` and ``pc supply quote`` list it as the stock it is made from "
+"instead -- the same position in the bill of materials, filled from the "
+"sheet rather than from the shelf. A sub-assembly sold assembled works the"
+" same way: chosen to be built, it is listed as what it is made of. The "
+"bill of materials in ``pc instructions`` is a list of what the assembly "
+"*contains* as well as what to buy, so there the part stays under Parts "
+"and its stock is added under Stock."
+msgstr ""
+
+#: ../../source/config_bom.rst:105
 msgid ""
 "See :doc:`/config_making` for how a concrete part is bought or made, and "
 ":doc:`/cli` for ``pc bom``, which prints the list the assembly resolves "
@@ -185,3 +205,4 @@ msgstr ""
 "Véase :doc:`/config_making` para saber cómo se compra o se fabrica una "
 "pieza concreta, y :doc:`/cli` para ``pc bom``, que imprime la lista a la "
 "que se resuelve el ensamblaje."
+

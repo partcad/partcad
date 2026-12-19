@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/plugins/part_types.rst:3
 msgid "Part types"
@@ -164,6 +164,7 @@ msgid "``CACHE_VERSION``"
 msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/part_types.rst:97
+#, fuzzy
 msgid ""
 "A part built by a part type is cached like any other, keyed on the "
 "version the script reports as well as on the part's own configuration -- "
@@ -171,7 +172,11 @@ msgid ""
 "script**. Raise it whenever a change to the script changes the parts it "
 "builds; an edit that does not -- a comment, a refactoring -- then costs "
 "nobody a rebuild. Forgetting to raise it is the one failure mode here, "
-"and it shows up as a stale shape."
+"and it shows up as a stale shape. The part is keyed on a number of "
+"PartCAD's beside it, too: what PartCAD hands the script and the modules "
+"of its own the script may import can change what the script builds "
+"without the script changing, and PartCAD raises that number when they do,"
+" so such a change is not left to every part type's author to notice."
 msgstr ""
 "Una pieza construida por un tipo de pieza se guarda en caché como "
 "cualquier otra, con clave en la versión que informa el script además de "
@@ -182,11 +187,11 @@ msgstr ""
 "nadie una reconstrucción. Olvidarse de subirlo es el único modo de fallo "
 "que hay aquí, y se manifiesta como una forma obsoleta."
 
-#: ../../source/plugins/part_types.rst:104
+#: ../../source/plugins/part_types.rst:108
 msgid "``pythonRequirements`` belongs to the plugin"
 msgstr "``pythonRequirements`` pertenece al plugin"
 
-#: ../../source/plugins/part_types.rst:105
+#: ../../source/plugins/part_types.rst:109
 msgid ""
 "It is read from the package that ships the script and from nowhere else, "
 "so a part type's dependencies never reach the package using it."
@@ -194,11 +199,11 @@ msgstr ""
 "Se lee del paquete que trae el script y de ningún otro sitio, así que las"
 " dependencias de un tipo de pieza nunca llegan al paquete que lo usa."
 
-#: ../../source/plugins/part_types.rst:111
+#: ../../source/plugins/part_types.rst:115
 msgid "Running in a container"
 msgstr "Ejecución en un contenedor"
 
-#: ../../source/plugins/part_types.rst:113
+#: ../../source/plugins/part_types.rst:117
 msgid ""
 "A part type -- or a sketch type, which declares it the same way (see "
 ":doc:`/plugins/sketch_types`) -- whose script drives a **native program**"
@@ -215,7 +220,7 @@ msgstr ""
 " la primera vez que se usa, o puede declarar la imagen que lo lleva, y "
 "hacer que su script se ejecute allí:"
 
-#: ../../source/plugins/part_types.rst:135
+#: ../../source/plugins/part_types.rst:139
 msgid ""
 "The script runs in that image **as it is**: no sandbox environment is "
 "built in it, nothing from ``pythonRequirements`` is installed into it, "
@@ -236,11 +241,11 @@ msgstr ""
 "entorno de ejecución de contenedores no puede construir una pieza así, y "
 "lo dice, nombrando la imagen; no hay recurso a un sandbox."
 
-#: ../../source/plugins/part_types.rst:144
+#: ../../source/plugins/part_types.rst:148
 msgid "What the image needs"
 msgstr "Lo que necesita la imagen"
 
-#: ../../source/plugins/part_types.rst:146
+#: ../../source/plugins/part_types.rst:150
 msgid ""
 "**A ``python3``**, which PartCAD runs its own service on, and the "
 "allowlist entry the type runs with (``python`` unless ``command:`` names "
@@ -250,7 +255,7 @@ msgstr ""
 "entrada de la lista de permitidos con que se ejecuta el tipo (``python`` "
 "salvo que ``command:`` nombre otra) -- ``PC_CONTAINER_ALLOWED_COMMANDS``."
 
-#: ../../source/plugins/part_types.rst:149
+#: ../../source/plugins/part_types.rst:153
 msgid ""
 "**OCP**, importable by that interpreter. What runs in the container is "
 "PartCAD's own wrapper, sent with every command rather than baked into the"
@@ -265,7 +270,7 @@ msgstr ""
 " construye. Una imagen sin él hace fallar cada pieza con un mensaje que "
 "lo dice, antes de que se ejecute el script."
 
-#: ../../source/plugins/part_types.rst:154
+#: ../../source/plugins/part_types.rst:158
 msgid ""
 "**The program**, anywhere the script can run it from: the script runs as "
 "an ordinary process in the container, and the allowlist only says what "
@@ -276,7 +281,7 @@ msgstr ""
 "contenedor, y la lista de permitidos solo dice lo que PartCAD puede "
 "iniciar, no lo que eso puede iniciar a su vez."
 
-#: ../../source/plugins/part_types.rst:158
+#: ../../source/plugins/part_types.rst:162
 msgid ""
 "The way to get the first two is to build ``FROM`` PartCAD's own base "
 "image and install build123d at the version PartCAD pins "
@@ -288,11 +293,11 @@ msgstr ""
 "fija (``sandbox_versions.BUILD123D``), que trae la versión de OCP que "
 "usan los wrappers de PartCAD:"
 
-#: ../../source/plugins/part_types.rst:174
+#: ../../source/plugins/part_types.rst:178
 msgid "and the script, which writes nothing PartCAD has to know about:"
 msgstr "y el script, que no escribe nada que PartCAD tenga que conocer:"
 
-#: ../../source/plugins/part_types.rst:193
+#: ../../source/plugins/part_types.rst:197
 msgid ""
 "A closed shell, which is what a mesh comes back as, is stated as the "
 "solid it bounds before it is handed over, so the script need not do that "
@@ -302,11 +307,11 @@ msgstr ""
 " sólido que delimita antes de entregarse, de modo que el script no "
 "necesita hacerlo por sí mismo."
 
-#: ../../source/plugins/part_types.rst:197
+#: ../../source/plugins/part_types.rst:201
 msgid "Files"
 msgstr "Archivos"
 
-#: ../../source/plugins/part_types.rst:199
+#: ../../source/plugins/part_types.rst:203
 msgid ""
 "What the script reads reaches it whichever way files reach the container "
 "(``useDockerRemote``, ``PC_USE_DOCKER_REMOTE``):"
@@ -314,7 +319,7 @@ msgstr ""
 "Lo que lee el script le llega de cualquier modo en que los archivos "
 "lleguen al contenedor (``useDockerRemote``, ``PC_USE_DOCKER_REMOTE``):"
 
-#: ../../source/plugins/part_types.rst:202
+#: ../../source/plugins/part_types.rst:206
 msgid ""
 "in **mount** mode, the default, the home and temporary directories, the "
 "context root and PartCAD's installation are mounted at the paths they "
@@ -326,7 +331,7 @@ msgstr ""
 "las rutas que tienen aquí, de modo que ``request[\"path\"]`` y "
 "``request[\"cache_dir\"]`` son las rutas que serían en un sandbox;"
 
-#: ../../source/plugins/part_types.rst:206
+#: ../../source/plugins/part_types.rst:210
 msgid ""
 "in **upload** mode nothing is mounted: the type's package, the part's "
 "file and the cache directory are sent (by content, so once per "
@@ -345,11 +350,11 @@ msgstr ""
 "guarda lo que tiene que guardar en el directorio de caché, el único en el"
 " que escribe que vuelve."
 
-#: ../../source/plugins/part_types.rst:214
+#: ../../source/plugins/part_types.rst:218
 msgid "Caching"
 msgstr "Caché"
 
-#: ../../source/plugins/part_types.rst:216
+#: ../../source/plugins/part_types.rst:220
 msgid ""
 "A part built in a container is keyed on the image as it was declared and "
 "on the name it runs with -- in place of the interpreter and requirements "
@@ -366,11 +371,11 @@ msgstr ""
 "etiqueta es la misma clave, y lo que se sirve son las formas que "
 "construyó la antigua. Fíjela."
 
-#: ../../source/plugins/part_types.rst:223
+#: ../../source/plugins/part_types.rst:227
 msgid "An example"
 msgstr "Un ejemplo"
 
-#: ../../source/plugins/part_types.rst:225
+#: ../../source/plugins/part_types.rst:229
 msgid ""
 "``examples/produce_part_wrapper`` is the whole thing in two files. The "
 "package declares one part type and one part built with it:"
@@ -378,15 +383,15 @@ msgstr ""
 "``examples/produce_part_wrapper`` es todo el asunto en dos archivos. El "
 "paquete declara un tipo de pieza y una pieza construida con él:"
 
-#: ../../source/plugins/part_types.rst:244
+#: ../../source/plugins/part_types.rst:248
 msgid "``box_wrapper.py`` is the script above. From that directory:"
 msgstr "``box_wrapper.py`` es el script de más arriba. Desde ese directorio:"
 
-#: ../../source/plugins/part_types.rst:254
+#: ../../source/plugins/part_types.rst:258
 msgid "The part built by the box partType, shown in the Digital Thread"
 msgstr "La pieza construida por el partType box, mostrada en el Digital Thread"
 
-#: ../../source/plugins/part_types.rst:259
+#: ../../source/plugins/part_types.rst:263
 msgid ""
 "``box`` is absent from ``pc list parts``, because it is a ``partType`` "
 "and not a part -- PartCAD counts the two as different kinds of object "
@@ -398,7 +403,7 @@ msgstr ""
 "(``partType`` es uno de los de ``Project.OBJECT_KINDS``), y solo uno de "
 "ellos es una forma."
 
-#: ../../source/plugins/part_types.rst:263
+#: ../../source/plugins/part_types.rst:267
 msgid ""
 "A sketch is built by a package-defined type the same way, through a "
 "``sketchTypes:`` section: see :doc:`/plugins/sketch_types`."
@@ -406,3 +411,4 @@ msgstr ""
 "Un boceto se construye con un tipo definido por el paquete de la misma "
 "manera, mediante una sección ``sketchTypes:``: véase "
 ":doc:`/plugins/sketch_types`."
+

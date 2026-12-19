@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/contributing.rst:2
 msgid "Contributing"
@@ -1647,14 +1647,15 @@ msgid "Examples"
 msgstr "Beispiele"
 
 #: ../../source/contributing.rst:728
+#, fuzzy
 msgid ""
 "The packages under ``./examples`` are documentation, and they are also a "
 "regression test. Each one declares a ``render:`` section, and the images "
-"and ``README.md`` files that ``pc render`` produces from it are **checked"
-" in**. That is deliberate: a change in how PartCAD renders then shows up "
-"as a diff in those files, and whoever made the change gets to decide "
-"whether it is an improvement or a regression before it reaches a reader "
-"of the README."
+"and ``README.md`` files that ``pc design render`` produces from it are "
+"**checked in**. That is deliberate: a change in how PartCAD renders then "
+"shows up as a diff in those files, and whoever made the change gets to "
+"decide whether it is an improvement or a regression before it reaches a "
+"reader of the README."
 msgstr ""
 "Die Pakete unter ``./examples`` sind Dokumentation, und sie sind zugleich"
 " ein Regressionstest. Jedes deklariert einen ``render:``-Abschnitt, und "
@@ -2179,7 +2180,7 @@ msgstr ""
 "Die CI fächert über Betriebssysteme auf, und ein Pull Request zahlt nicht"
 " für alle davon."
 
-#: ../../source/contributing.rst:952 ../../source/contributing.rst:1082
+#: ../../source/contributing.rst:952 ../../source/contributing.rst:1084
 msgid "``pr``"
 msgstr "``pr``"
 
@@ -2204,17 +2205,20 @@ msgstr ""
 "geschrieben wurde, sodass es die Plattform ist, die ein Pull Request am "
 "nötigsten braucht."
 
-#: ../../source/contributing.rst:959 ../../source/contributing.rst:1083
+#: ../../source/contributing.rst:959 ../../source/contributing.rst:1085
 msgid "``queue``"
 msgstr "``queue``"
 
 #: ../../source/contributing.rst:960
+#, fuzzy
 msgid ""
 "What the merge queue runs, which is what a pull request used to: every "
-"current image, macOS included, and the full Python range. Nothing reaches"
-" ``devel`` without having passed this, so the coverage a pull request "
-"drops is coverage the commit still has to earn -- one run per merge "
-"instead of one per push."
+"current image, macOS included, and every Python CI tests (``PYTHONS`` in "
+"``.github/workflows/test.yml``: 3.10, 3.12, 3.14 and 3.15 -- the ends of "
+"the supported range and every other release between them; 3.11 and 3.13 "
+"are supported and not run). Nothing reaches ``devel`` without having "
+"passed this, so the coverage a pull request drops is coverage the commit "
+"still has to earn -- one run per merge instead of one per push."
 msgstr ""
 "Was die Merge-Queue ausführt, und zwar das, was früher ein Pull Request "
 "ausgeführt hat: jedes aktuelle Image, macOS eingeschlossen, und den "
@@ -2223,11 +2227,11 @@ msgstr ""
 "Abdeckung ist, die der Commit sich dennoch verdienen muss -- ein Lauf je "
 "Merge statt eines je Push."
 
-#: ../../source/contributing.rst:964 ../../source/contributing.rst:1084
+#: ../../source/contributing.rst:966 ../../source/contributing.rst:1086
 msgid "``deep``"
 msgstr "``deep``"
 
-#: ../../source/contributing.rst:965
+#: ../../source/contributing.rst:967
 msgid ""
 "Everything, the older OS versions included: the nightly schedule, a "
 "manual workflow run, and any push, which includes the release. On a pull "
@@ -2247,7 +2251,7 @@ msgstr ""
 "Es führt genau das aus, was es immer ausgeführt hat -- von allem auf "
 "dieser Seite bleibt es unberührt."
 
-#: ../../source/contributing.rst:973
+#: ../../source/contributing.rst:975
 msgid ""
 "The marker is matched as a plain substring, so a pull request that merely"
 " *mentions* it -- one editing this page, say -- opts itself in and runs "
@@ -2267,11 +2271,11 @@ msgstr ""
 "ohne danach zu verlangen, schreiben Sie sie über zwei Code-Spans "
 "verteilt."
 
-#: ../../source/contributing.rst:982
+#: ../../source/contributing.rst:984
 msgid "Running CI in your own fork"
 msgstr "Die CI im eigenen Fork ausführen"
 
-#: ../../source/contributing.rst:984
+#: ../../source/contributing.rst:986
 msgid ""
 "A pull request **against this repository whose branch lives in your "
 "fork** runs with a read-only token and no repository secrets. That is "
@@ -2299,7 +2303,7 @@ msgstr ""
 " ließ früher den Pull Request jedes Forks scheitern, auch den eines "
 "Mitarbeiters.) "
 
-#: ../../source/contributing.rst:992
+#: ../../source/contributing.rst:994
 msgid ""
 "A pull request **inside your fork** -- branch to branch, both in your "
 "copy -- is a different thing and gets the full run: a writable token, "
@@ -2323,7 +2327,7 @@ msgstr ""
 "genau in diesem Fall, und das falsche zu lesen ließ einen Fork früher "
 "unfähig, seine eigene Arbeit zu testen."
 
-#: ../../source/contributing.rst:999
+#: ../../source/contributing.rst:1001
 msgid ""
 "One thing does. A change under ``tools/containers/`` (or a ``#images`` "
 "marker) means the run has to *build* PartCAD's container images and push "
@@ -2341,7 +2345,7 @@ msgstr ""
 " ungetestet bleibt -- was früher eine ``::warning::`` irgendwo innerhalb "
 "eines grünen Laufs war."
 
-#: ../../source/contributing.rst:1004
+#: ../../source/contributing.rst:1006
 msgid ""
 "The ``Prerequisites`` job now says so before the run instead, and says "
 "where to go:"
@@ -2349,7 +2353,7 @@ msgstr ""
 "Der Job ``Prerequisites`` sagt das jetzt stattdessen vor dem Lauf und "
 "sagt, wohin man sich wenden soll:"
 
-#: ../../source/contributing.rst:1014
+#: ../../source/contributing.rst:1016
 msgid ""
 "That job asks the registry what it grants the token, and it treats the "
 "answer as confirmation only. A granted ``push`` proves the write works; a"
@@ -2369,7 +2373,7 @@ msgstr ""
 "permissions** schreibgeschützt sind, wird nicht vor seinem Push erwischt,"
 " sondern erst dabei."
 
-#: ../../source/contributing.rst:1020
+#: ../../source/contributing.rst:1022
 msgid ""
 "**Run CI in your fork to get that coverage.** Push the branch to your "
 "fork and start *CI* from its **Actions** tab with \"Run workflow\". There"
@@ -2388,7 +2392,7 @@ msgstr ""
 "``PC_CONTAINER_IMAGE_TAG``, das das Tag umleitet. Verlinken Sie den Lauf "
 "an Ihrem Pull Request, und ein Reviewer kann sehen, dass er grün war."
 
-#: ../../source/contributing.rst:1026
+#: ../../source/contributing.rst:1028
 msgid ""
 "Two things a fork needs once, and ``Prerequisites`` fails with both if "
 "they are missing:"
@@ -2396,7 +2400,7 @@ msgstr ""
 "Zwei Dinge braucht ein Fork einmalig, und ``Prerequisites`` schlägt bei "
 "beiden fehl, wenn sie fehlen:"
 
-#: ../../source/contributing.rst:1028
+#: ../../source/contributing.rst:1030
 msgid ""
 "**Actions enabled.** A fork's **Actions** tab starts with \"I understand "
 "my workflows, go ahead and enable them\"."
@@ -2404,7 +2408,7 @@ msgstr ""
 "**Actions aktiviert.** Der Tab **Actions** eines Forks beginnt mit „I "
 "understand my workflows, go ahead and enable them“."
 
-#: ../../source/contributing.rst:1029
+#: ../../source/contributing.rst:1031
 msgid ""
 "**Read and write workflow permissions**, under **Settings -> Actions -> "
 "General**. Nothing else: the ``ghcr.io/<you>/partcad-container-*`` "
@@ -2415,7 +2419,7 @@ msgstr ""
 "General**. Sonst nichts: das Paket ``ghcr.io/<you>/partcad-container-*`` "
 "wird beim ersten Push angelegt, und es ist kein eigenes Secret nötig."
 
-#: ../../source/contributing.rst:1032
+#: ../../source/contributing.rst:1034
 msgid ""
 "Note that a fork's default branch is called ``devel`` too, and a push to "
 "it used to run a matrix in which every single job was skipped -- the "
@@ -2430,7 +2434,7 @@ msgstr ""
 "Minuten auf jeden Merge folgt, und ein Fork hat keinen Sprung zu "
 "erwarten. Für einen Fork gilt sie nicht mehr."
 
-#: ../../source/contributing.rst:1036
+#: ../../source/contributing.rst:1038
 msgid ""
 "``SSH_PRIVATE_KEY_RO`` is the other secret this repository holds, and "
 "what it is for is a dependency that is not public. These suites drive "
@@ -2449,7 +2453,7 @@ msgstr ""
 " die ihm das erlaubt. Der öffentliche Upstream braucht keine: seine "
 "eigenen Abhängigkeiten sind öffentlich und werden über https geklont."
 
-#: ../../source/contributing.rst:1041
+#: ../../source/contributing.rst:1043
 msgid ""
 "So ``Prerequisites`` asks for it where the repository is private and "
 "reports it as *not needed* where it is public, and the behave jobs start "
@@ -2472,7 +2476,7 @@ msgstr ""
 "Sie in Ihrer Kopie von ``test.yml`` und ``test-dev.yml`` am Job "
 "``Prerequisites`` ``needs-ssh: \"false\"``."
 
-#: ../../source/contributing.rst:1047
+#: ../../source/contributing.rst:1049
 msgid ""
 "The behave suite has one scenario of its own that clones over SSH on "
 "purpose, ``Install packages with ssh``, and GitHub refuses an SSH clone "
@@ -2504,7 +2508,7 @@ msgstr ""
 "Harness liest, bevor er sie einreiht, da der eingereihte Lauf sie "
 "ausführt. "
 
-#: ../../source/contributing.rst:1056
+#: ../../source/contributing.rst:1058
 msgid ""
 "A push to ``devel`` **in this repository** is the exception to all three:"
 " it runs no matrix at all unless its head commit message starts with "
@@ -2546,7 +2550,7 @@ msgstr ""
 "tools/bumpversion.toml`` eine solche Datei nicht mehr benennt, würde auf "
 "``devel`` wieder nichts gebaut, ohne dass irgendetwas das sagt."
 
-#: ../../source/contributing.rst:1068
+#: ../../source/contributing.rst:1070
 msgid ""
 "That exception applies to pushes and to nothing else -- the nightly run "
 "has no head commit to read a message from, so the guard leads with the "
@@ -2573,75 +2577,75 @@ msgstr ""
 " der des Aufrufers, und es gibt keine andere Möglichkeit, einen solchen "
 "zu erkennen."
 
-#: ../../source/contributing.rst:1075
+#: ../../source/contributing.rst:1077
 msgid "The ``Standalone`` workflow reads the same tiers, job by job:"
 msgstr "Der Workflow ``Standalone`` liest dieselben Stufen, Job für Job:"
 
-#: ../../source/contributing.rst:1081
+#: ../../source/contributing.rst:1083
 msgid "Job"
 msgstr "Job"
 
-#: ../../source/contributing.rst:1085
+#: ../../source/contributing.rst:1087
 msgid "``Build``"
 msgstr "``Build``"
 
-#: ../../source/contributing.rst:1086
+#: ../../source/contributing.rst:1088
 msgid "3 bundles (no macOS)"
 msgstr "3 Bundles (kein macOS)"
 
-#: ../../source/contributing.rst:1087
+#: ../../source/contributing.rst:1089
 msgid "4 bundles"
 msgstr "4 Bundles"
 
-#: ../../source/contributing.rst:1088
+#: ../../source/contributing.rst:1090
 msgid "all 7"
 msgstr "alle 7"
 
-#: ../../source/contributing.rst:1089
+#: ../../source/contributing.rst:1091
 msgid "``Install``"
 msgstr "``Install``"
 
-#: ../../source/contributing.rst:1090
+#: ../../source/contributing.rst:1092
 msgid "2 (every bundle ``install.sh`` can install)"
 msgstr "2 (jedes Bundle, das ``install.sh`` installieren kann)"
 
-#: ../../source/contributing.rst:1091
+#: ../../source/contributing.rst:1093
 msgid "4 (adds the macOS bundle on the *next* macOS)"
 msgstr "4 (ergänzt das macOS-Bundle auf dem *nächsten* macOS)"
 
-#: ../../source/contributing.rst:1092
+#: ../../source/contributing.rst:1094
 msgid "8"
 msgstr "8"
 
-#: ../../source/contributing.rst:1093
+#: ../../source/contributing.rst:1095
 msgid "``Snap``"
 msgstr "``Snap``"
 
-#: ../../source/contributing.rst:1094
+#: ../../source/contributing.rst:1096
 msgid "1 (amd64)"
 msgstr "1 (amd64)"
 
-#: ../../source/contributing.rst:1095 ../../source/contributing.rst:1099
+#: ../../source/contributing.rst:1097 ../../source/contributing.rst:1101
 msgid "not run"
 msgstr "wird nicht ausgeführt"
 
-#: ../../source/contributing.rst:1096
+#: ../../source/contributing.rst:1098
 msgid "2, on a ``devel`` push or a dispatch"
 msgstr "2, bei einem ``devel``-Push oder einem Dispatch"
 
-#: ../../source/contributing.rst:1097
+#: ../../source/contributing.rst:1099
 msgid "``Examples via bundle``"
 msgstr "``Examples via bundle``"
 
-#: ../../source/contributing.rst:1098
+#: ../../source/contributing.rst:1100
 msgid "2 (the ``PartCAD`` suite only)"
 msgstr "2 (nur die ``PartCAD``-Suite)"
 
-#: ../../source/contributing.rst:1100
+#: ../../source/contributing.rst:1102
 msgid "6"
 msgstr "6"
 
-#: ../../source/contributing.rst:1102
+#: ../../source/contributing.rst:1104
 msgid ""
 "``Snap`` and ``Examples`` have always been skipped in the merge queue and"
 " on the release path -- nothing downstream consumes a snap, and the "
@@ -2664,7 +2668,7 @@ msgstr ""
 "enthält, die dieses Repository nicht reparieren kann -- tiefen Läufen "
 "überlassen bleibt."
 
-#: ../../source/contributing.rst:1109
+#: ../../source/contributing.rst:1111
 msgid ""
 "The ``IDE`` workflow follows the same tiers, because each IDE carries a "
 "bundle: no macOS IDE on a pull request, the Intel macOS one on a deep run"
@@ -2676,11 +2680,11 @@ msgstr ""
 "bei einem tiefen Lauf. Ein Release baut immer alle sieben Bundles und "
 "alle vier IDEs und weigert sich zu veröffentlichen, wenn eines fehlt."
 
-#: ../../source/contributing.rst:1113
+#: ../../source/contributing.rst:1115
 msgid "Scope: what the change touches"
 msgstr "Geltungsbereich: was die Änderung berührt"
 
-#: ../../source/contributing.rst:1116
+#: ../../source/contributing.rst:1118
 msgid ""
 "Depth decides how wide a job fans out. Scope decides whether it runs at "
 "all, and it applies to the merge queue exactly as it does to a pull "
@@ -2693,15 +2697,15 @@ msgstr ""
 "sortiert die geänderten Dateien in Kategorien und schaltet jedes Thema "
 "ein oder aus:"
 
-#: ../../source/contributing.rst:1124
+#: ../../source/contributing.rst:1126
 msgid "A change touching only..."
 msgstr "Eine Änderung, die nur ... berührt"
 
-#: ../../source/contributing.rst:1125
+#: ../../source/contributing.rst:1127
 msgid "runs"
 msgstr "führt aus"
 
-#: ../../source/contributing.rst:1126
+#: ../../source/contributing.rst:1128
 msgid ""
 "``docs/``, ``.claude/``, ``openspec/``, and any ``*.md`` or ``*.rst`` no "
 "row below claims"
@@ -2709,23 +2713,23 @@ msgstr ""
 "``docs/``, ``.claude/``, ``openspec/`` und jede ``*.md`` oder ``*.rst``, "
 "die keine Zeile weiter unten für sich beansprucht"
 
-#: ../../source/contributing.rst:1127
+#: ../../source/contributing.rst:1129
 msgid "``Documentation``"
 msgstr "``Documentation``"
 
-#: ../../source/contributing.rst:1128
+#: ../../source/contributing.rst:1130
 msgid "``ai-agents/``, ``.claude-plugin/``"
 msgstr "``ai-agents/``, ``.claude-plugin/``"
 
-#: ../../source/contributing.rst:1129
+#: ../../source/contributing.rst:1131
 msgid "``Claude Code plugin``"
 msgstr "``Claude Code plugin``"
 
-#: ../../source/contributing.rst:1130
+#: ../../source/contributing.rst:1132
 msgid "``ai-agents/common/``, ``ai-agents/claude/.claude-plugin/``"
 msgstr "``ai-agents/common/``, ``ai-agents/claude/.claude-plugin/``"
 
-#: ../../source/contributing.rst:1131
+#: ../../source/contributing.rst:1133
 msgid ""
 "``Claude Code plugin``, **and** the tests and the wheel -- the wheel "
 "ships the skills too"
@@ -2733,11 +2737,11 @@ msgstr ""
 "``Claude Code plugin``, **und** die Tests und das Wheel -- das Wheel "
 "liefert die Skills ebenfalls mit"
 
-#: ../../source/contributing.rst:1132
+#: ../../source/contributing.rst:1134
 msgid "``.devcontainer/``"
 msgstr "``.devcontainer/``"
 
-#: ../../source/contributing.rst:1133
+#: ../../source/contributing.rst:1135
 msgid ""
 "the ``CI-Dev`` container, ``Run: behave`` and ``Run: pc`` -- but not "
 "``Run: pytest``"
@@ -2745,19 +2749,19 @@ msgstr ""
 "den ``CI-Dev``-Container, ``Run: behave`` und ``Run: pc`` -- aber nicht "
 "``Run: pytest``"
 
-#: ../../source/contributing.rst:1134
+#: ../../source/contributing.rst:1136
 msgid "``ide/vscode/``, ``ide/vscode-shim/``"
 msgstr "``ide/vscode/``, ``ide/vscode-shim/``"
 
-#: ../../source/contributing.rst:1135
+#: ../../source/contributing.rst:1137
 msgid "``npm test``, ``VS Code extension``, ``IDE``"
 msgstr "``npm test``, ``VS Code extension``, ``IDE``"
 
-#: ../../source/contributing.rst:1136
+#: ../../source/contributing.rst:1138
 msgid "``src/partcad_utils/schema/``"
 msgstr "``src/partcad_utils/schema/``"
 
-#: ../../source/contributing.rst:1137
+#: ../../source/contributing.rst:1139
 msgid ""
 "the tests and the wheel, **and** ``npm test`` and ``VS Code extension`` "
 "-- the extension's spelling dictionary is generated from the schemas, and"
@@ -2767,15 +2771,15 @@ msgstr ""
 " das Rechtschreibwörterbuch der Erweiterung wird aus den Schemas erzeugt,"
 " und ein Test prüft, dass es aktuell ist"
 
-#: ../../source/contributing.rst:1139
+#: ../../source/contributing.rst:1141
 msgid "``ide/standalone/``, ``.vscode/``"
 msgstr "``ide/standalone/``, ``.vscode/``"
 
-#: ../../source/contributing.rst:1140
+#: ../../source/contributing.rst:1142
 msgid "``IDE``"
 msgstr "``IDE``"
 
-#: ../../source/contributing.rst:1141
+#: ../../source/contributing.rst:1143
 msgid ""
 "``dev-tools/pyinstaller/``, ``dev-tools/snap/``, ``.snapcraft.yaml``, "
 "``install.sh``"
@@ -2783,25 +2787,25 @@ msgstr ""
 "``dev-tools/pyinstaller/``, ``dev-tools/snap/``, ``.snapcraft.yaml``, "
 "``install.sh``"
 
-#: ../../source/contributing.rst:1142
+#: ../../source/contributing.rst:1144
 msgid "``Standalone``, ``IDE``"
 msgstr "``Standalone``, ``IDE``"
 
-#: ../../source/contributing.rst:1143
+#: ../../source/contributing.rst:1145
 msgid "``pyproject.toml``, ``poetry.lock``, root ``requirements*``"
 msgstr ""
 "``pyproject.toml``, ``poetry.lock``, ``requirements*`` im "
 "Wurzelverzeichnis"
 
-#: ../../source/contributing.rst:1144
+#: ../../source/contributing.rst:1146
 msgid "the tests, the wheel **and** ``Standalone``"
 msgstr "die Tests, das Wheel **und** ``Standalone``"
 
-#: ../../source/contributing.rst:1145
+#: ../../source/contributing.rst:1147
 msgid "``tools/containers/``"
 msgstr "``tools/containers/``"
 
-#: ../../source/contributing.rst:1146
+#: ../../source/contributing.rst:1148
 msgid ""
 "the tests and the wheel, **and** a rebuild of PartCAD's own container "
 "images -- see below"
@@ -2809,7 +2813,7 @@ msgstr ""
 "die Tests und das Wheel **und** einen Neubau von PartCADs eigenen "
 "Container-Images -- siehe unten"
 
-#: ../../source/contributing.rst:1147
+#: ../../source/contributing.rst:1149
 msgid ""
 "``src/``, ``tests/``, ``features/``, ``examples/``, ``cad/``, ``tools/``,"
 " ``dev-tools/``"
@@ -2817,27 +2821,27 @@ msgstr ""
 "``src/``, ``tests/``, ``features/``, ``examples/``, ``cad/``, ``tools/``,"
 " ``dev-tools/``"
 
-#: ../../source/contributing.rst:1148
+#: ../../source/contributing.rst:1150
 msgid "the tests and the wheel, but **not** ``Standalone``"
 msgstr "die Tests und das Wheel, aber **nicht** ``Standalone``"
 
-#: ../../source/contributing.rst:1149
+#: ../../source/contributing.rst:1151
 msgid "anything else"
 msgstr "alles andere"
 
-#: ../../source/contributing.rst:1150
+#: ../../source/contributing.rst:1152
 msgid "all of the above, ``Standalone`` included"
 msgstr "alles Obige, ``Standalone`` eingeschlossen"
 
-#: ../../source/contributing.rst:1151
+#: ../../source/contributing.rst:1153
 msgid "``.github/``"
 msgstr "``.github/``"
 
-#: ../../source/contributing.rst:1152
+#: ../../source/contributing.rst:1154
 msgid "everything, this being the thing that decides what runs"
 msgstr "alles, denn dies ist das, was entscheidet, was läuft"
 
-#: ../../source/contributing.rst:1154
+#: ../../source/contributing.rst:1156
 msgid ""
 "**The table above is grouped by subject, for reading. The classifier is "
 "an ordered list of rules and the first one that matches a path wins**, "
@@ -2854,14 +2858,15 @@ msgstr ""
 "ein *Verzeichnis* benennt, kommt vor jeder Regel, die über die "
 "*Dateiendung* passt."
 
-#: ../../source/contributing.rst:1159
+#: ../../source/contributing.rst:1161
+#, fuzzy
 msgid ""
 "So a Markdown file belongs to whatever directory claims it first. ``ai-"
 "agents/common/skills/des-render/SKILL.md`` is the plugin -- and, since "
 "``src/partcad/ai_agents`` symlinks it into the wheel, the wheel -- rather"
 " than prose about either, and ``examples/feature_render/README.md`` is "
-"what ``pc render -r`` wrote and what the ``Examples (PartCAD)`` job "
-"compares against a fresh render; neither is documentation."
+"what ``pc design render -r`` wrote and what the ``Examples (PartCAD)`` "
+"job compares against a fresh render; neither is documentation."
 msgstr ""
 "Eine Markdown-Datei gehört also dem Verzeichnis, das sie zuerst "
 "beansprucht. ``ai-agents/common/skills/des-render/SKILL.md`` ist das "
@@ -2871,7 +2876,7 @@ msgstr ""
 "geschrieben hat und was der Job ``Examples (PartCAD)`` mit einem frischen"
 " Rendering vergleicht; beides ist keine Dokumentation. "
 
-#: ../../source/contributing.rst:1164
+#: ../../source/contributing.rst:1166
 msgid ""
 "``AGENTS.md`` and ``CLAUDE.md`` are matched ahead of the *source* "
 "directories, which is why ``src/partcad/AGENTS.md`` is documentation -- "
@@ -2894,7 +2899,7 @@ msgstr ""
 "scopes`` führt die Liste in Reihenfolge, und "
 "``tests/dev_tools/test_changed_scopes.py`` legt diese Fälle fest."
 
-#: ../../source/contributing.rst:1171
+#: ../../source/contributing.rst:1173
 msgid ""
 "Two of those rows are the same distinction from either side, and it is "
 "the only place a source change and a dependency change are treated "
@@ -2916,7 +2921,7 @@ msgstr ""
 "Plattform. Eine Abhängigkeitsänderung friert also ein, und eine Änderung "
 "allein an ``src/`` nicht."
 
-#: ../../source/contributing.rst:1177
+#: ../../source/contributing.rst:1179
 msgid ""
 "That is a trade rather than a fact. A source change *can* break the "
 "freeze -- a lazily imported module, a file read relative to ``__file__``;"
@@ -2944,7 +2949,7 @@ msgstr ""
 "zählt als **beides**, Quelle und Abhängigkeit, sodass ein Bundle nur für "
 "ein Verzeichnis übersprungen wird, das jemand als Quelle benannt hat."
 
-#: ../../source/contributing.rst:1185
+#: ../../source/contributing.rst:1187
 msgid ""
 "Two properties are worth knowing before you edit that list. It is **fail-"
 "safe**: a path it has not been taught counts as both source and a "
@@ -2977,7 +2982,7 @@ msgstr ""
 " eine Bedingung übersprungener Job ``skipped`` meldet, was als bestanden "
 "zählt."
 
-#: ../../source/contributing.rst:1195
+#: ../../source/contributing.rst:1197
 msgid ""
 "``.devcontainer`` is the one entry that is a judgement rather than a "
 "mechanism. ``Run: pytest`` in ``CI-Dev`` is the ``Pytest`` matrix over "
@@ -2997,7 +3002,7 @@ msgstr ""
 "Befehlszeile im Container von Anfang bis Ende steuern -- sind die Jobs, "
 "die das fragen."
 
-#: ../../source/contributing.rst:1201
+#: ../../source/contributing.rst:1203
 msgid ""
 "Both workflows install each macOS artifact on macOS 15 *and* on macOS 26,"
 " because there is one macOS build per architecture and it is frozen on "
@@ -3012,7 +3017,7 @@ msgstr ""
 "Annahme mehr ist, sondern etwas, das ein Job prüft. Nur die Intel-Hälfte "
 "davon gibt es ausschließlich bei tiefen Läufen."
 
-#: ../../source/contributing.rst:1206
+#: ../../source/contributing.rst:1208
 msgid ""
 "The Python axis is not the same for every job, because not every job is "
 "testing the same thing. ``Pytest`` and ``Examples (All)`` run the whole "
@@ -3037,11 +3042,11 @@ msgstr ""
 "``MAX_PYTHON_VERSION_CAD``). ``Behave`` steuert die Befehlszeile und "
 "bleibt daher beim ältesten und neuesten unterstützten Python."
 
-#: ../../source/contributing.rst:1215
+#: ../../source/contributing.rst:1217
 msgid "Testing a change to a container image"
 msgstr "Eine Änderung an einem Container-Image testen"
 
-#: ../../source/contributing.rst:1217
+#: ../../source/contributing.rst:1219
 msgid ""
 "PartCAD ships container images of its own: the Python sandbox base images"
 " the ``docker`` sandbox renders in, and the KiCad sandbox ``pc ide open "
@@ -3057,7 +3062,7 @@ msgstr ""
 "``<name>:<release>``, plus das Architektur-Suffix, wo es eines gibt --, "
 "und dieses Tag schreibt genau ein Lauf: der Versionssprung auf ``devel``."
 
-#: ../../source/contributing.rst:1222
+#: ../../source/contributing.rst:1224
 msgid ""
 "That leaves a gap on a pull request, and it is not a small one. A run "
 "that *changes* ``tools/containers`` builds those images as a test, but "
@@ -3080,7 +3085,7 @@ msgstr ""
 " weiterhin fehlschlug: die Korrektur lag im Repository und nicht im Tag, "
 "und kein Lauf konnte das erkennen."
 
-#: ../../source/contributing.rst:1229
+#: ../../source/contributing.rst:1231
 msgid ""
 "So a run that changes an image builds and publishes "
 "``<release>-<branch>-<digest>-<commit>`` instead, and points its own "
@@ -3106,11 +3111,11 @@ msgstr ""
 "``partcad_utils.container_image.image_tag`` liest es: ungesetzt, was bei "
 "jedem installierten PartCAD der Fall ist, ist es das Release."
 
-#: ../../source/contributing.rst:1236
+#: ../../source/contributing.rst:1238
 msgid "Two things turn it on:"
 msgstr "Zwei Dinge schalten es ein:"
 
-#: ../../source/contributing.rst:1238
+#: ../../source/contributing.rst:1240
 msgid ""
 "A change under ``tools/containers/`` does, by itself. That is the row in "
 "the table above."
@@ -3118,7 +3123,7 @@ msgstr ""
 "Eine Änderung unter ``tools/containers/`` tut es von allein. Das ist die "
 "Zeile in der obigen Tabelle."
 
-#: ../../source/contributing.rst:1239
+#: ../../source/contributing.rst:1241
 msgid ""
 "``#images`` anywhere in the pull request's title or description does, for"
 " a change the paths cannot see -- a workflow edit, a base image that "
@@ -3135,7 +3140,7 @@ msgstr ""
 "abgeglichen, genau wie ``#deepTest``, und mit derselben Folge: ein Pull "
 "Request, der es bloß erwähnt, meldet sich selbst an."
 
-#: ../../source/contributing.rst:1244
+#: ../../source/contributing.rst:1246
 msgid ""
 "What the switch turns on is not the build. ``Build Docker Containers`` is"
 " gated on the union of the ``pytest``, ``behave`` and ``examples`` gates "
@@ -3171,7 +3176,7 @@ msgstr ""
 "zu zahlen, wo ein Image sich geändert hat, und ist nichts wert, wo keines"
 " sich geändert hat, und das ist der ganze Grund für einen Schalter."
 
-#: ../../source/contributing.rst:1255
+#: ../../source/contributing.rst:1257
 msgid ""
 "From a **fork** the trigger fires and cannot finish, and the run says so "
 "in a ``::warning::``. A fork's ``GITHUB_TOKEN`` is read-only however the "
@@ -3197,7 +3202,7 @@ msgstr ""
 "ein Maintainer die Änderung aus einem Branch dieses Repositorys erneut "
 "ausführt, bevor sie landet."
 
-#: ../../source/contributing.rst:1263
+#: ../../source/contributing.rst:1265
 msgid ""
 "These tags are cleaned up, in two places. ``CI`` deletes the Python "
 "sandbox tags it published once its own test jobs have finished -- it is "
@@ -3232,7 +3237,7 @@ msgstr ""
 "Führen Sie ihn von Hand mit ``dry-run`` aus, um zu sehen, was er nehmen "
 "würde."
 
-#: ../../source/contributing.rst:1273
+#: ../../source/contributing.rst:1275
 msgid ""
 "One detail is worth knowing if you are reading the workflows: the tag "
 "goes *on* the image and the release goes *into* it. A "
@@ -3253,7 +3258,7 @@ msgstr ""
 "man nicht zwei verschiedene Tags nennen könnte, unter denen er ein Image "
 "bauen soll."
 
-#: ../../source/contributing.rst:1279
+#: ../../source/contributing.rst:1281
 msgid ""
 "A test job does not build these images. It pulls what ``Build Docker "
 "Containers`` built, which is why every job that can reach a container "
@@ -3291,11 +3296,11 @@ msgstr ""
 "veröffentlichte. Dieses Skript zu ändern zählt als Container-Änderung, "
 "genau wie das Ändern eines Dockerfiles."
 
-#: ../../source/contributing.rst:1293
+#: ../../source/contributing.rst:1295
 msgid "Branches, releases and breaking changes"
 msgstr "Branches, Releases und brechende Änderungen"
 
-#: ../../source/contributing.rst:1295
+#: ../../source/contributing.rst:1297
 msgid ""
 "PartCAD and the public index, `partcad-index`_, are released the same "
 "way, and a change to one is often a change to the other. Both follow "
@@ -3305,7 +3310,7 @@ msgstr ""
 "Weise veröffentlicht, und eine Änderung an dem einen ist oft eine "
 "Änderung an dem anderen. Beide folgen diesen Regeln:"
 
-#: ../../source/contributing.rst:1298
+#: ../../source/contributing.rst:1300
 msgid ""
 "**Every pull request merges to** ``devel``. Nothing merges to ``main``, "
 "in either repository."
@@ -3313,7 +3318,7 @@ msgstr ""
 "**Jeder Pull Request wird in** ``devel`` zusammengeführt. Nichts wird in "
 "``main`` zusammengeführt, in keinem der beiden Repositories."
 
-#: ../../source/contributing.rst:1299
+#: ../../source/contributing.rst:1301
 msgid ""
 "``main`` **only moves by fast-forward from** ``devel``, and that fast-"
 "forward is the release. Every merge to PartCAD's ``devel`` is followed by"
@@ -3338,7 +3343,7 @@ msgstr ""
 "jedes mit ``pc init`` erstellte Paket verfolgt, daher ist es das, was "
 "``pc ops deps update --all`` an sie ausliefert, wenn es bewegt wird. "
 
-#: ../../source/contributing.rst:1306
+#: ../../source/contributing.rst:1308
 msgid ""
 "**The two** ``main`` **branches move in order, and the index's waits for "
 "PartCAD's release to finish.** PartCAD's ``main`` first; then, once its "
@@ -3355,7 +3360,7 @@ msgstr ""
 "der ihm zuvor veröffentlicht wird, verweist installierte PartCADs auf "
 "Pakete, die sie nicht verwenden können. "
 
-#: ../../source/contributing.rst:1310
+#: ../../source/contributing.rst:1312
 msgid ""
 "**The index always pins an exact revision**: a commit id, under the "
 "``track:`` of the branch it follows (see :ref:`pinning-dependencies`). A "
@@ -3367,23 +3372,26 @@ msgstr ""
 "dependencies`). Eine Abhängigkeit des Index ändert sich nur, wenn ein "
 "Pull Request an das ``devel`` des Index ihre ``revision:`` ändert."
 
-#: ../../source/contributing.rst:1313
+#: ../../source/contributing.rst:1315
 msgid ""
 "**A branch the index tracks is a promise.** Once a dependency is added to"
 " the index's ``devel`` or ``main`` tracking a branch, that branch is "
-"expected to keep working with every PartCAD release since the one the "
-"dependency's own ``partcad:`` required at that moment. Moving the pin to "
-"the tip of that branch must never be what breaks somebody."
+"expected to keep working for everything that uses it: moving the pin to "
+"the tip of that branch must never be what breaks somebody's package. The "
+"one exception is the PartCAD it needs. The index supports the newest "
+"PartCAD release, so a tracked branch may raise its ``partcad:`` floor to "
+"``\">=N\"`` once N, or a release after it, is on PyPI (see :ref:`partcad-"
+"requirement`), and an older PartCAD then refuses the package with "
+"``Incompatible PartCAD version!`` until it is upgraded. A change that "
+"needs a release not on PyPI yet waits on a branch of its own until one "
+"is, so that nobody tracking the branch is handed a floor ``pc upgrade`` "
+"cannot meet. The index's `CONTRIBUTING.md <https://github.com/partcad"
+"/partcad-index/blob/devel/CONTRIBUTING.md#which-partcad-the-index-"
+"supports>`_ says why, and what may replace it later: a branch of the "
+"index per major PartCAD release."
 msgstr ""
-"**Ein Branch, den der Index verfolgt, ist ein Versprechen.** Sobald eine "
-"Abhängigkeit dem ``devel`` oder ``main`` des Index hinzugefügt wird und "
-"dabei einen Branch verfolgt, wird von diesem Branch erwartet, dass er mit"
-" jedem PartCAD-Release weiter funktioniert, seit dem, das das eigene "
-"``partcad:`` der Abhängigkeit in diesem Augenblick verlangte. Den Pin auf"
-" die Spitze dieses Branches zu bewegen darf nie das sein, was jemandem "
-"etwas bricht."
 
-#: ../../source/contributing.rst:1317
+#: ../../source/contributing.rst:1326
 msgid ""
 "**Every dependency of the index declares the oldest PartCAD it works "
 "with**, as ``partcad:`` in its own ``partcad.yaml``, and every other "
@@ -3396,7 +3404,7 @@ msgstr ""
 "dann mit ``Incompatible PartCAD version!`` zurück, statt es falsch zu "
 "lesen."
 
-#: ../../source/contributing.rst:1320
+#: ../../source/contributing.rst:1329
 msgid ""
 "**Every dependency is pinned to a particular revision**, with ``track:`` "
 "or without it."
@@ -3404,7 +3412,7 @@ msgstr ""
 "**Jede Abhängigkeit ist auf eine bestimmte Revision festgeschrieben**, "
 "mit ``track:`` oder ohne es."
 
-#: ../../source/contributing.rst:1322
+#: ../../source/contributing.rst:1331
 msgid ""
 "Which number a merge to PartCAD's ``devel`` moves is decided by the "
 "message of the commit that lands there -- for a squash merge, the pull "
@@ -3416,7 +3424,7 @@ msgstr ""
 "Titel des Pull Requests. Es ist die Patch-Nummer, sofern die Nachricht "
 "nicht mit einer von drei Markierungen *beginnt*: "
 
-#: ../../source/contributing.rst:1325
+#: ../../source/contributing.rst:1334
 msgid ""
 "``[FEATURE]`` moves the minor number and resets the patch number, so "
 "``0.8.286`` becomes ``0.9.0``. It is for a feature significant enough "
@@ -3429,11 +3437,11 @@ msgstr ""
 " sein soll, so wie :ref:`CMF <cmf>` (Farbe, Material und Oberfläche) 0.9 "
 "eröffnete. "
 
-#: ../../source/contributing.rst:1328
+#: ../../source/contributing.rst:1337
 msgid "``[MAJOR]`` moves the major number."
 msgstr "``[MAJOR]`` bewegt die Major-Nummer. "
 
-#: ../../source/contributing.rst:1329
+#: ../../source/contributing.rst:1338
 msgid ""
 "``[SKIP]`` makes no release at all: no ``Version updated`` commit, no "
 "tag, and so none of the jobs that run on ``devel`` only for such a "
@@ -3443,7 +3451,7 @@ msgstr ""
 "kein Tag und damit keinen der Jobs, die nur für einen solchen Commit auf "
 "``devel`` laufen. "
 
-#: ../../source/contributing.rst:1332
+#: ../../source/contributing.rst:1341
 msgid ""
 "That is why a pull request never edits a version itself, not even to ask "
 "for a minor release. The files that state it are the ones ``dev-"
@@ -3468,7 +3476,7 @@ msgstr ""
 " Squash-Nachricht eines Pull Requests mit einem einzigen Commit in "
 "manchen Konfigurationen aus diesem Commit statt aus dem Titel nimmt. "
 
-#: ../../source/contributing.rst:1340
+#: ../../source/contributing.rst:1349
 msgid ""
 "The same rules from a package maintainer's side, and how the index is "
 "released, are in the index's own `CONTRIBUTING.md "
@@ -3482,7 +3490,7 @@ msgstr ""
 "des Index. Für Pakete, die nicht im Index sind, gibt "
 ":doc:`/digital_thread/change_management` denselben Rat."
 
-#: ../../source/contributing.rst:1344
+#: ../../source/contributing.rst:1353
 msgid ""
 "``examples/partcad.yaml`` is the one deliberate exception to the last "
 "rule: it tracks the index and is not pinned, so that what it is built "
@@ -3501,11 +3509,11 @@ msgstr ""
 " Pakete des Index. Welcher Branch das ist, hängt davon ab, wie PartCAD "
 "installiert ist; siehe den nächsten Abschnitt."
 
-#: ../../source/contributing.rst:1353
+#: ../../source/contributing.rst:1362
 msgid "Releasing the two repositories, in order"
 msgstr "Die beiden Repositories der Reihe nach veröffentlichen"
 
-#: ../../source/contributing.rst:1355
+#: ../../source/contributing.rst:1364
 msgid ""
 "**Fast-forwarding PartCAD's** ``main`` **starts the release; it does not "
 "finish it.** The push only triggers the ``Deployment`` workflow "
@@ -3539,7 +3547,7 @@ msgstr ""
 "veröffentlicht. Die MCP Registry wartet auch auf das Image, weil ihr "
 "Eintrag das Tag des Images nennt. "
 
-#: ../../source/contributing.rst:1367
+#: ../../source/contributing.rst:1376
 msgid ""
 "The first release to publish the image creates its package on GHCR, and "
 "GHCR creates a package private. ``Publish the PartCAD image`` then fails "
@@ -3554,7 +3562,7 @@ msgstr ""
 " zurückgehalten. Machen Sie das Paket dort -- einmalig -- öffentlich und "
 "führen Sie die fehlgeschlagenen Jobs erneut aus. "
 
-#: ../../source/contributing.rst:1372
+#: ../../source/contributing.rst:1381
 msgid ""
 "So the version is released when that run has **finished**, not when "
 "``main`` moved. Until then PyPI still has the previous one, and the run "
@@ -3565,7 +3573,7 @@ msgstr ""
 "und der Lauf kann auch ganz fehlschlagen oder unbegrenzt unfreigegeben "
 "liegen. "
 
-#: ../../source/contributing.rst:1375
+#: ../../source/contributing.rst:1384
 msgid ""
 "**That is why the index's** ``main`` **is fast-forwarded only after "
 "PartCAD's** ``Deployment`` **run has completed and the version is on "
@@ -3592,11 +3600,11 @@ msgstr ""
 "das die Pins wieder senkt. Die Reihenfolge kostet eine Wartezeit; sie "
 "falsch zu machen, bricht jeden Konsumenten des Index auf einmal. "
 
-#: ../../source/contributing.rst:1383
+#: ../../source/contributing.rst:1392
 msgid "In order, then:"
 msgstr "Der Reihe nach also: "
 
-#: ../../source/contributing.rst:1385
+#: ../../source/contributing.rst:1394
 msgid ""
 "**Fast-forward PartCAD's** ``main`` to the tested ``Version updated`` "
 "commit of its ``devel``."
@@ -3604,7 +3612,7 @@ msgstr ""
 "**Machen Sie einen Fast-Forward von PartCADs** ``main`` auf den "
 "getesteten ``Version updated``-Commit seines ``devel``. "
 
-#: ../../source/contributing.rst:1386
+#: ../../source/contributing.rst:1395
 msgid ""
 "**Watch the** ``Deployment`` **run for that commit** to completion, "
 "approving the ``pypi`` environment when it asks. It is red, or still "
@@ -3614,7 +3622,7 @@ msgstr ""
 "Ende und geben Sie die Umgebung ``pypi`` frei, wenn sie danach fragt. Er "
 "ist rot oder wartet noch, bis jeder Publish-Job bestanden hat. "
 
-#: ../../source/contributing.rst:1388
+#: ../../source/contributing.rst:1397
 msgid ""
 "**Confirm the version is installable** -- ``pip index versions partcad``,"
 " or the project page on PyPI. This is the check that matters, because it "
@@ -3625,7 +3633,7 @@ msgstr ""
 "auf die es ankommt, denn das ist, was ein installiertes PartCAD und die "
 "Konsumenten des Index sehen. "
 
-#: ../../source/contributing.rst:1390
+#: ../../source/contributing.rst:1399
 msgid ""
 "**Only then fast-forward the index's** ``main``, by the process in its "
 "own `CONTRIBUTING.md <https://github.com/partcad/partcad-"
@@ -3635,7 +3643,7 @@ msgstr ""
 "nach dem Verfahren in dessen eigener `CONTRIBUTING.md "
 "<https://github.com/partcad/partcad-index/blob/devel/CONTRIBUTING.md>`_. "
 
-#: ../../source/contributing.rst:1393
+#: ../../source/contributing.rst:1402
 msgid ""
 "Nothing enforces this ordering mechanically: both pushes are fast-"
 "forwards that git will accept at any time, and the index's CI cannot see "
@@ -3646,7 +3654,7 @@ msgstr ""
 "Release-Lauf von PartCAD nicht sehen. Es ist eine Regel, die die "
 "Maintainer einhalten. "
 
-#: ../../source/contributing.rst:1396
+#: ../../source/contributing.rst:1405
 msgid ""
 "If the index's ``main`` has already moved too early, do not try to move "
 "it back -- consumers may have fetched it. Finish PartCAD's release "
@@ -3658,11 +3666,11 @@ msgstr ""
 "geholt. Schließen Sie stattdessen PartCADs Release ab: Das macht die Pins"
 " gültig, und das Zeitfenster schließt sich, sobald der Upload landet. "
 
-#: ../../source/contributing.rst:1403
+#: ../../source/contributing.rst:1412
 msgid "The index from a source checkout"
 msgstr "Der Index aus einem Quell-Checkout"
 
-#: ../../source/contributing.rst:1405
+#: ../../source/contributing.rst:1414
 msgid ""
 "PartCAD running from its sources -- an editable install, which is what "
 "``poetry install``, ``pip install -e`` and the dev container all make -- "
@@ -3687,7 +3695,7 @@ msgstr ""
 "``devel`` liest das ``devel`` des Index, und die zwei bewegen sich "
 "gemeinsam vorwärts."
 
-#: ../../source/contributing.rst:1412
+#: ../../source/contributing.rst:1421
 msgid ""
 "An installed PartCAD -- from PyPI, a standalone bundle, the IDE -- keeps "
 "it off and reads the index's ``main``, which is what users get. So does "
@@ -3706,7 +3714,7 @@ msgstr ""
 "``poetry install``, seine Jobs lesen daher ``devel``; und ebenso "
 "``pytest`` überall, was ``src`` auf den Pfad legt."
 
-#: ../../source/contributing.rst:1418
+#: ../../source/contributing.rst:1427
 msgid ""
 "Say otherwise either way when you need to. ``PC_DEVEL_INDEX=false``, or "
 "``develIndex: false`` in ``~/.partcad/config.yaml``, shows a source "
@@ -3721,7 +3729,7 @@ msgstr ""
 " installiertes auf ``devel``. ``pc config`` gibt aus, welches in Kraft "
 "ist (``devel_index``)."
 
-#: ../../source/contributing.rst:1423
+#: ../../source/contributing.rst:1432
 msgid ""
 "The VS Code extension's ``partcad.develIndex`` setting follows the same "
 "rule. Set in a settings file, either way, it is what the extension passes"
@@ -3747,11 +3755,11 @@ msgstr ""
 " die Einstellung in beiden Fällen als aus, denn ``package.json`` kann "
 "keinen Standardwert deklarieren, der von irgendetwas abhängt."
 
-#: ../../source/contributing.rst:1432
+#: ../../source/contributing.rst:1441
 msgid "What breaks a package"
 msgstr "Was ein Paket bricht"
 
-#: ../../source/contributing.rst:1434
+#: ../../source/contributing.rst:1443
 msgid ""
 "A change to PartCAD is a breaking change when a package that worked "
 "before stops working, or works differently, without anything in the "
@@ -3769,7 +3777,7 @@ msgstr ""
 "andere Geometrie gebaut wird, wo andere Pakete davon abhängen, etwa wo "
 "ein Port liegt."
 
-#: ../../source/contributing.rst:1439
+#: ../../source/contributing.rst:1448
 msgid ""
 "The index is what packages in the wild look like, so that is where to "
 "look for what a change breaks. Search it for the feature being changed, "
@@ -3786,11 +3794,11 @@ msgstr ""
 "``PC_DEVEL_INDEX=false`` aus, um zu sehen, was Nutzern des ``main`` des "
 "Index begegnen wird."
 
-#: ../../source/contributing.rst:1445
+#: ../../source/contributing.rst:1454
 msgid "Making a breaking change"
 msgstr "Eine brechende Änderung vornehmen"
 
-#: ../../source/contributing.rst:1447
+#: ../../source/contributing.rst:1456
 msgid ""
 "An installed PartCAD reads the index's ``main``, so ``main`` may only pin"
 " packages that a released PartCAD can read -- and PartCAD's CI renders "
@@ -3812,7 +3820,7 @@ msgstr ""
 " PartCADs zuerst, dann das des Index -- und die alte Form bleibt bis zum "
 "Ende funktionsfähig:"
 
-#: ../../source/contributing.rst:1454
+#: ../../source/contributing.rst:1463
 msgid ""
 "**Add, don't replace.** Teach PartCAD the new form while it still accepts"
 " the old one, and warn when it reads the old one, naming the package and "
@@ -3838,7 +3846,7 @@ msgstr ""
 " sind in kg/m³, und es verlangt das PartCAD, das sie so liest, denn ein "
 "älteres würde dieselbe Zahl in g/mm³ lesen."
 
-#: ../../source/contributing.rst:1461
+#: ../../source/contributing.rst:1470
 msgid ""
 "**Merge it to** ``devel``. The version bump that follows names the first "
 "release with the change -- call it N."
@@ -3846,21 +3854,25 @@ msgstr ""
 "**Führen Sie sie in** ``devel`` zusammen. Der Versionssprung, der folgt, "
 "benennt das erste Release mit der Änderung -- nennen wir es N."
 
-#: ../../source/contributing.rst:1462
+#: ../../source/contributing.rst:1471
+#, fuzzy
 msgid ""
 "**Migrate the packages, on the index's** ``devel``. Each one is changed "
-"by its maintainers through the index's process for a breaking change: a "
-"package that can serve both N and the older releases its tracked branch "
-"promised to support does so on that branch, choosing between the two "
-"forms with ``partcad_version_at_least()`` (see :ref:`serving-two-"
-"partcads`); one that must require N moves to a new branch that says "
-"``partcad: \">=N\"``, and a pull request to the index's ``devel`` "
-"switches its ``track:`` and ``revision:``. That work can start alongside "
-"step 1 -- your source checkout already reads the index's ``devel``, so "
-"the packages can be tried against your branch before either is merged -- "
-"and the index's pull requests can merge as soon as N exists on PartCAD's "
-"``devel``. Open them yourself, or an issue with each package that needs "
-"one, and link them from your PartCAD pull request."
+"by its maintainers: a package that needs N says ``partcad: \">=N\"`` on a"
+" branch of its own, and a pull request to the index's ``devel`` tracks "
+"that branch until N is released. A package that wants to keep serving "
+"older releases as well chooses between the two forms with "
+"``partcad_version_at_least()`` instead, on the branch the index tracks "
+"(see :ref:`serving-two-partcads`). That work can start alongside step 1 "
+"-- your source checkout already reads the index's ``devel``, and a "
+"checkout with changes in it checks ``partcad:`` as the next patch release"
+" (see :ref:`partcad-requirement`), so a package that says ``partcad: "
+"\">=N\"`` can be tried against your branch before either is merged. Under"
+" ``[FEATURE]`` or ``[MAJOR]`` N is a minor or major release, which a "
+"checkout does not guess: try such a package with its requirement relaxed "
+"locally. The index's pull requests can merge as soon as N exists on "
+"PartCAD's ``devel``. Open them yourself, or an issue with each package "
+"that needs one, and link them from your PartCAD pull request."
 msgstr ""
 "**Migrieren Sie die Pakete, auf dem** ``devel`` des Index. Jedes wird von"
 " seinen Betreuern über den Prozess des Index für eine brechende Änderung "
@@ -3879,14 +3891,17 @@ msgstr ""
 "Paket, das eines braucht, und verlinken Sie sie aus Ihrem PartCAD-Pull-"
 "Request."
 
-#: ../../source/contributing.rst:1471
+#: ../../source/contributing.rst:1482
+#, fuzzy
 msgid ""
 "**Release PartCAD.** A maintainer fast-forwards PartCAD's ``main`` to the"
 " bump that named N, or a later one, and sees the ``Deployment`` run for "
 "it through to completion -- the fast-forward starts that run rather than "
 "finishing it, and ``Publish to PyPI`` waits for a maintainer to approve "
-"the ``pypi`` environment. N is released when that run has passed and N is"
-" on PyPI, not when ``main`` moved. See :ref:`release-order`."
+"the ``pypi`` environment. N is released when that run has passed and N --"
+" or the later release ``main`` was moved to, since not every bump reaches"
+" PyPI -- is on PyPI, not when ``main`` moved. ``partcad: \">=N\"`` is met"
+" by N or any release after it. See :ref:`release-order`."
 msgstr ""
 "**PartCAD veröffentlichen.** Ein Maintainer macht einen Fast-Forward von "
 "PartCADs ``main`` auf den Bump, der N nannte, oder einen späteren, und "
@@ -3896,26 +3911,42 @@ msgstr ""
 " N ist veröffentlicht, wenn dieser Lauf bestanden hat und N auf PyPI "
 "liegt, nicht wenn ``main`` bewegt wurde. Siehe :ref:`release-order`. "
 
-#: ../../source/contributing.rst:1475
+#: ../../source/contributing.rst:1488
+msgid ""
+"**Merge the packages' branches.** Once N or a later release is on PyPI, "
+"each package that needed it merges its branch into the one the index "
+"tracks -- the index supports the newest PartCAD, so raising the floor "
+"there is allowed now -- and a pull request to the index's ``devel`` "
+"switches its ``track:`` back and moves its ``revision:``."
+msgstr ""
+
+#: ../../source/contributing.rst:1492
 msgid ""
 "**Release the index**, only then: an index maintainer fast-forwards its "
-"``main`` once N is **on PyPI** -- not merely once PartCAD's ``main`` "
-"points at it -- and once its ``devel`` works with N, which a source "
-"checkout of PartCAD at N, or ``pc --devel-index`` with N installed, "
-"shows. Released any earlier, the index pins packages requiring an N that "
-"nobody can install, and every package tracking the index's ``main`` fails"
-" on its next ``pc ops deps update --all``."
+"``main`` once N, or a later release, is **on PyPI** -- not merely once "
+"PartCAD's ``main`` points at it -- and once its ``devel`` works with the "
+"newest release on PyPI: that is what users will run it with, whether it "
+"is N or a later one. With that release installed, note the commit being "
+"released (``git ls-remote https://github.com/partcad/partcad-index "
+"refs/heads/devel``), run the examples against it (``cd examples && pc "
+"--force-update --devel-index render -r``), and check that the run used "
+"that commit: PartCAD's copy of the index's ``devel`` is the directory "
+"under ``~/.partcad/git/`` (the internal state directory) whose ``origin``"
+" is the index and whose name ends in ``-devel`` -- or in the commit "
+"itself, when another PartCAD process still held that copy at an older one"
+" -- and ``git rev-parse HEAD`` in it has to print the commit noted. ``pc "
+"daemon stop`` before the run leaves no other process holding it. "
+"``--force-update`` is what fetches it -- without it PartCAD reuses "
+"whatever copy it downloaded before, however far the branch has moved "
+"since -- and the check is what catches a fetch that failed, after which "
+"PartCAD goes on with the copy it had. Merge nothing into ``devel`` "
+"between that run and the fast-forward. Released any earlier, the index "
+"pins packages requiring an N that nobody can install, and every package "
+"tracking the index's ``main`` fails on its next ``pc ops deps update "
+"--all``."
 msgstr ""
-"**Den Index veröffentlichen**, erst dann: Ein Index-Maintainer macht "
-"einen Fast-Forward seines ``main``, sobald N **auf PyPI liegt** -- nicht "
-"nur, sobald PartCADs ``main`` darauf zeigt -- und sobald sein ``devel`` "
-"mit N funktioniert, was ein Quell-Checkout von PartCAD bei N oder ``pc "
-"--devel-index`` mit installiertem N zeigt. Früher veröffentlicht, "
-"schreibt der Index Pakete fest, die ein N verlangen, das niemand "
-"installieren kann, und jedes Paket, das das ``main`` des Index verfolgt, "
-"scheitert bei seinem nächsten ``pc ops deps update --all``. "
 
-#: ../../source/contributing.rst:1480
+#: ../../source/contributing.rst:1507
 msgid ""
 "**Retire the old form, if at all, last** -- as a PartCAD change of its "
 "own, and only once no commit the index's ``main`` pins uses it any more. "
@@ -3930,10 +3961,11 @@ msgstr ""
 "Sie der Warnung aus Schritt 1 also zuerst Zeit, gesehen zu werden, und "
 "sagen Sie im Pull Request, was aufhört zu funktionieren."
 
-#: ../../source/contributing.rst:1485
+#: ../../source/contributing.rst:1512
+#, fuzzy
 msgid ""
 "A change that only takes something away -- a form nothing should use any "
-"more, a retired type -- is step 6 on its own: the packages in the index "
+"more, a retired type -- is step 7 on its own: the packages in the index "
 "move off it first, through the index's ``devel`` and a release of it, and"
 " PartCAD stops accepting it after that. Its pull request says which "
 "packages it breaks and links the changes that fixed them."
@@ -3945,19 +3977,19 @@ msgstr ""
 "akzeptieren. Ihr Pull Request sagt, welche Pakete sie bricht, und "
 "verlinkt die Änderungen, die sie behoben haben."
 
-#: ../../source/contributing.rst:1491
+#: ../../source/contributing.rst:1518
 msgid "Implementation Details"
 msgstr "Implementierungsdetails"
 
-#: ../../source/contributing.rst:1493
+#: ../../source/contributing.rst:1520
 msgid "The following information is useful for PartCAD contributors."
 msgstr "Die folgenden Informationen sind für PartCAD-Mitwirkende nützlich."
 
-#: ../../source/contributing.rst:1498
+#: ../../source/contributing.rst:1525
 msgid "Coordinates / Location"
 msgstr "Koordinaten / Lage"
 
-#: ../../source/contributing.rst:1500
+#: ../../source/contributing.rst:1527
 msgid ""
 "PartCAD uses OpenCASCADE Location objects (TopLoc_Location) to represent "
 "locations of objects in 3D space."
@@ -3965,11 +3997,11 @@ msgstr ""
 "PartCAD verwendet OpenCASCADE-Location-Objekte (TopLoc_Location), um die "
 "Lage von Objekten im 3D-Raum darzustellen."
 
-#: ../../source/contributing.rst:1506
+#: ../../source/contributing.rst:1533
 msgid "The above list represents a location with the following components:"
 msgstr "Die obige Liste stellt eine Lage mit den folgenden Komponenten dar:"
 
-#: ../../source/contributing.rst:1508
+#: ../../source/contributing.rst:1535
 msgid ""
 "``[1, 2, 3]``: Translation or offset (in millimeters) along the X, Y, and"
 " Z axes"
@@ -3977,21 +4009,21 @@ msgstr ""
 "``[1, 2, 3]``: Verschiebung bzw. Versatz (in Millimetern) entlang der X-,"
 " Y- und Z-Achse"
 
-#: ../../source/contributing.rst:1509
+#: ../../source/contributing.rst:1536
 msgid "``[4, 5, 6]``: The X, Y and Z sizes of the vector to rotate around"
 msgstr ""
 "``[4, 5, 6]``: Die X-, Y- und Z-Komponenten des Vektors, um den rotiert "
 "wird"
 
-#: ../../source/contributing.rst:1510
+#: ../../source/contributing.rst:1537
 msgid "``70``: The angle of rotation around the above vector"
 msgstr "``70``: Der Rotationswinkel um den obigen Vektor"
 
-#: ../../source/contributing.rst:1514
+#: ../../source/contributing.rst:1541
 msgid "Internal geometry representation"
 msgstr "Interne Geometriedarstellung"
 
-#: ../../source/contributing.rst:1516
+#: ../../source/contributing.rst:1543
 msgid ""
 "PartCAD maintains parts as OpenCASCADE objects. Similar to ``wrapped`` "
 "objects found in ``CadQuery`` and ``build123d``."
@@ -3999,15 +4031,15 @@ msgstr ""
 "PartCAD verwaltet Teile als OpenCASCADE-Objekte. Ähnlich den "
 "``wrapped``-Objekten aus ``CadQuery`` und ``build123d``."
 
-#: ../../source/contributing.rst:1520
+#: ../../source/contributing.rst:1547
 msgid "Parallelism"
 msgstr "Parallelität"
 
-#: ../../source/contributing.rst:1522
+#: ../../source/contributing.rst:1549
 msgid "Asynchronous at heart"
 msgstr "Im Kern asynchron"
 
-#: ../../source/contributing.rst:1524
+#: ../../source/contributing.rst:1551
 msgid ""
 "PartCAD is designed to run most of its logic as coroutines in the "
 "asyncio's event loop."
@@ -4015,11 +4047,11 @@ msgstr ""
 "PartCAD ist so konzipiert, dass der Großteil seiner Logik als Koroutinen "
 "in der Event-Loop von asyncio läuft."
 
-#: ../../source/contributing.rst:1526
+#: ../../source/contributing.rst:1553
 msgid "Threads for the muscle"
 msgstr "Threads für die Muskelkraft"
 
-#: ../../source/contributing.rst:1528
+#: ../../source/contributing.rst:1555
 msgid ""
 "There is a separate thread pool created for long-running procedures that "
 "are CPU intensive. The number of threads matches the number of CPU cores "
@@ -4029,7 +4061,7 @@ msgstr ""
 "Vorgänge. Die Anzahl der Threads entspricht der Anzahl der CPU-Kerne "
 "minus 1 (falls mehr als 1 vorhanden ist)."
 
-#: ../../source/contributing.rst:1531
+#: ../../source/contributing.rst:1558
 msgid ""
 "Coroutines can spawn tasks on the thread pool. Tasks on the thread pool "
 "can't call coroutines that use asyncio.Lock()."
@@ -4037,7 +4069,7 @@ msgstr ""
 "Koroutinen können Tasks im Thread-Pool erzeugen. Tasks im Thread-Pool "
 "können keine Koroutinen aufrufen, die asyncio.Lock() verwenden."
 
-#: ../../source/contributing.rst:1533
+#: ../../source/contributing.rst:1560
 msgid ""
 "What a task on the thread pool asks the pool for -- an object built out "
 "of another one asks for that one -- runs on the thread the task already "
@@ -4050,11 +4082,11 @@ msgstr ""
 "dem Pool also nicht die Threads ausgehen lassen, wie klein er auch ist. "
 "Siehe ``partcad.sync_threads``."
 
-#: ../../source/contributing.rst:1537
+#: ../../source/contributing.rst:1564
 msgid "Digest external code properly"
 msgstr "Externen Code ordnungsgemäß verarbeiten"
 
-#: ../../source/contributing.rst:1539
+#: ../../source/contributing.rst:1566
 msgid ""
 "Separate processes are spawned (optionally, in a sandboxed environment) "
 "to process third-party CAD-as-code parts and assemblies. One thread is "
@@ -4067,11 +4099,11 @@ msgstr ""
 "belegt, um auf dessen Abschluss zu warten (um die Anzahl der belegten "
 "CPU-Kerne zu begrenzen)."
 
-#: ../../source/contributing.rst:1542
+#: ../../source/contributing.rst:1569
 msgid "Friendly face"
 msgstr "Freundliches Gesicht"
 
-#: ../../source/contributing.rst:1544
+#: ../../source/contributing.rst:1571
 msgid ""
 "To make it apparent to external users, all externally visible coroutines "
 "have names that end with \"_async\". Each such coroutine is accompanied "
@@ -4093,3 +4125,61 @@ msgstr ""
 #~ "Versionssprung vor, der N benannt hat,"
 #~ " oder auf einen späteren, was es "
 #~ "veröffentlicht."
+
+#~ msgid ""
+#~ "**A branch the index tracks is a"
+#~ " promise.** Once a dependency is "
+#~ "added to the index's ``devel`` or "
+#~ "``main`` tracking a branch, that branch"
+#~ " is expected to keep working with "
+#~ "every PartCAD release since the one "
+#~ "the dependency's own ``partcad:`` required "
+#~ "at that moment. Moving the pin to"
+#~ " the tip of that branch must "
+#~ "never be what breaks somebody."
+#~ msgstr ""
+#~ "**Ein Branch, den der Index verfolgt,"
+#~ " ist ein Versprechen.** Sobald eine "
+#~ "Abhängigkeit dem ``devel`` oder ``main`` "
+#~ "des Index hinzugefügt wird und dabei "
+#~ "einen Branch verfolgt, wird von diesem"
+#~ " Branch erwartet, dass er mit jedem"
+#~ " PartCAD-Release weiter funktioniert, seit"
+#~ " dem, das das eigene ``partcad:`` der"
+#~ " Abhängigkeit in diesem Augenblick "
+#~ "verlangte. Den Pin auf die Spitze "
+#~ "dieses Branches zu bewegen darf nie "
+#~ "das sein, was jemandem etwas bricht."
+
+#~ msgid ""
+#~ "**Release the index**, only then: an "
+#~ "index maintainer fast-forwards its "
+#~ "``main`` once N is **on PyPI** --"
+#~ " not merely once PartCAD's ``main`` "
+#~ "points at it -- and once its "
+#~ "``devel`` works with N, which a "
+#~ "source checkout of PartCAD at N, "
+#~ "or ``pc --devel-index`` with N "
+#~ "installed, shows. Released any earlier, "
+#~ "the index pins packages requiring an "
+#~ "N that nobody can install, and "
+#~ "every package tracking the index's "
+#~ "``main`` fails on its next ``pc "
+#~ "ops deps update --all``."
+#~ msgstr ""
+#~ "**Den Index veröffentlichen**, erst dann: "
+#~ "Ein Index-Maintainer macht einen "
+#~ "Fast-Forward seines ``main``, sobald N "
+#~ "**auf PyPI liegt** -- nicht nur, "
+#~ "sobald PartCADs ``main`` darauf zeigt --"
+#~ " und sobald sein ``devel`` mit N "
+#~ "funktioniert, was ein Quell-Checkout von"
+#~ " PartCAD bei N oder ``pc --devel-"
+#~ "index`` mit installiertem N zeigt. "
+#~ "Früher veröffentlicht, schreibt der Index "
+#~ "Pakete fest, die ein N verlangen, "
+#~ "das niemand installieren kann, und jedes"
+#~ " Paket, das das ``main`` des Index"
+#~ " verfolgt, scheitert bei seinem nächsten"
+#~ " ``pc ops deps update --all``. "
+

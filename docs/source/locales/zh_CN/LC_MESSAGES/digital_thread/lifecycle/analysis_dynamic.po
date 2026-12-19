@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:5
 msgid "Dynamic FEA"
@@ -80,8 +80,9 @@ msgid "In the UI"
 msgstr "在界面中"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:47
+#, fuzzy
 msgid ""
-"The scenarios are listed down the left with the first selected, each "
+"The scenarios are listed on the **FEA** tab, under **Dynamic**, each "
 "marked with how its last run went, and selecting one runs it. What is "
 "shown is the model the implementation produced -- the mode shapes, drawn "
 "as geometry to turn and zoom -- with the frequencies and any findings "
@@ -91,33 +92,38 @@ msgstr ""
 "也就是那些模态形状，作为几何绘制出来，可以转动和缩放 -- 各个频率以及任何发现列在它下面。"
 
 #: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:52
+#, fuzzy
 msgid ""
 "**Analysed by** names the solver and takes another; **Analyse** runs the "
-"scenario again. Both work exactly as they do on the :doc:`FEA tab "
+"scenario again; **Save** saves what it kept or a picture of it. All three"
+" work exactly as they do on the :doc:`FEA tab "
 "</digital_thread/lifecycle/analysis_fea>`."
 msgstr ""
 "**Analysed by** 指出所用的求解器，也可以换一个；**Analyse** 会把该场景再运行一次。两者的工作方式与它们在 "
 ":doc:`FEA 标签页 </digital_thread/lifecycle/analysis_fea>` 上完全相同。"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:56
-msgid "The Analysis group's Dynamic FEA tab: the scenario list and the mode shape"
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:57
+#, fuzzy
+msgid "The FEA tab's Dynamic group: the scenario list and the mode shape"
 msgstr "Analysis 组的 Dynamic FEA 标签页：场景列表和模态形状"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:61
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:62
 msgid ""
-"The tab is enabled for a part that declares ``dynamic:``, and disabled --"
-" with the reason on hover -- for everything else."
-msgstr "这个标签页对声明了 ``dynamic:`` 的零件启用，而对其他一切都禁用 -- 鼠标悬停时会显示原因。"
+"The group is there for a part that declares ``dynamic:``; a part that "
+"declares none of ``fea:``, ``dynamic:`` and ``thermal:`` has the tab "
+"disabled, with the reason on hover. ``pc ide view --analysis-dynamic`` "
+"opens the tab on this group."
+msgstr ""
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:65
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:68
 msgid "On the command line"
 msgstr "在命令行中"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:75
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:78
 msgid "Who runs it"
 msgstr "由谁来运行它"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:77
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:80
 msgid ""
 "The default is `partcad-cae-elmer <https://github.com/partcad/partcad-"
 "cae-elmer>`_, which runs `Elmer <https://www.elmerfem.org/>`_; "
@@ -130,11 +136,11 @@ msgstr ""
 "可以指名另一个。`Code_Aster <https://www.code-aster.org/>`_ 和 `MOOSE "
 "<https://mooseframework.inl.gov/>`_ 也能做这项分析。"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:84
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:87
 msgid "An example"
 msgstr "一个例子"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:86
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:89
 msgid ""
 "`examples/feature_cae "
 "<https://github.com/partcad/partcad/tree/main/examples/feature_cae>`_ "
@@ -150,25 +156,25 @@ msgstr ""
 " ``cantilever`` 的 ``clamped`` 场景：同一根钢条，在根部被夹住，然后任它自由振动。它的第一阶固有频率有解析解，而该包的"
 " ``README.md`` 会把求解器所报告的结果与它作比较。该场景要求六个模态，这足以看到第一对弯曲模态、第一个扭转模态和第二对弯曲模态。"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:94
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:97
 msgid "Agent skills"
 msgstr "智能体技能"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:96
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:99
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:97
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:100
 msgid ""
 "Runs every scenario as part of giving each requirement a verdict, and "
 "reports one that names a ``feature:`` as evidence for that feature."
 msgstr "在给每一项需求下结论的过程中运行每一个场景，并把指名了某个 ``feature:`` 的场景作为该特性的证据来报告。"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:100
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:103
 msgid "``/pc:cae-add``"
 msgstr "``/pc:cae-add``"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:101
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:104
 msgid ""
 "Writes a ``dynamic:`` scenario from the conditions you state -- what "
 "holds the part, and the frequencies it must stay clear of -- runs it, and"
@@ -178,7 +184,7 @@ msgstr ""
 "根据你所陈述的条件 -- 什么固定住零件，以及它必须避开的频率 -- 写出 ``dynamic:`` "
 "场景，运行它，并对照它的限值解读结果。对于没有给出的每个条件，它都会询问，而不是猜测一个。"
 
-#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:106
+#: ../../source/digital_thread/lifecycle/analysis_dynamic.rst:109
 msgid ""
 "What holds the part is a judgement about the real assembly, which is why "
 "it is yours to state."
@@ -190,3 +196,11 @@ msgstr "什么固定住零件，是对实际装配体的一项判断，所以这
 #~ "what holds the part is a judgement"
 #~ " about the real assembly."
 #~ msgstr "与 FEA 一样，没有任何东西会根据一段描述写出 ``dynamic:`` 小节：什么固定住这个零件，是一项关于真实装配体的判断。"
+
+#~ msgid ""
+#~ "The tab is enabled for a part "
+#~ "that declares ``dynamic:``, and disabled "
+#~ "-- with the reason on hover -- "
+#~ "for everything else."
+#~ msgstr "这个标签页对声明了 ``dynamic:`` 的零件启用，而对其他一切都禁用 -- 鼠标悬停时会显示原因。"
+

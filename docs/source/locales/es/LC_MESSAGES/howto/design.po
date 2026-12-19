@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/howto/design.rst:3
 msgid "Design"
@@ -270,10 +270,11 @@ msgstr ""
 "el contorno de un puerto, una planta (véase :ref:`sketches`)."
 
 #: ../../source/howto/design.rst:122
+#, fuzzy
 msgid ""
 "**Add** > **Add a sketch**, or **Import** > **Import a sketch** for an "
 "SVG or DXF that already exists. A sketch is displayed flat, and its 2D "
-"tab renders it as ``pc render`` does."
+"tab renders it as ``pc design render`` does."
 msgstr ""
 "**Add** > **Add a sketch**, o **Import** > **Import a sketch** para un "
 "SVG o DXF que ya existe. Un boceto se muestra plano, y su pestaña 2D lo "
@@ -492,9 +493,10 @@ msgid "Render a picture"
 msgstr "Renderizar una imagen"
 
 #: ../../source/howto/design.rst:283
+#, fuzzy
 msgid ""
-"**Design** > **2D** renders the object as ``pc render`` does, as PNG, "
-"JPEG or SVG, from the view panel's viewpoint; **Draft** makes a "
+"**Design** > **2D** renders the object as ``pc design render`` does, as "
+"PNG, JPEG or SVG, from the view panel's viewpoint; **Draft** makes a "
 "dimensioned technical drawing. Each has **Save…** (see "
 ":doc:`/digital_thread/lifecycle/design_2d`)."
 msgstr ""
@@ -577,3 +579,4 @@ msgstr ""
 "``/pc:des-convert`` convierte un objeto, o un archivo suelto cuando no "
 "hay paquete, y avisa cuando lo que realmente se quería era una "
 "exportación."
+

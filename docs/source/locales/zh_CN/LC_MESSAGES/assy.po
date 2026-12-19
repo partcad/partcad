@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/assy.rst:2
 msgid "Assembly YAML"
@@ -157,7 +157,7 @@ msgid ""
 "assembly:"
 msgstr "以下语法用于创建一个将零件放入装配体的节点："
 
-#: ../../source/assy.rst:133
+#: ../../source/assy.rst:134
 msgid ""
 "The `name` a node is given is how everything else in and around this "
 "assembly refers to it: the `name` of a `connect`/`connectPorts` names a "
@@ -172,20 +172,31 @@ msgstr ""
 ":`assembly-ports` ）。没有自己 `name` "
 "的节点，以它所放置的零件或装配体的名称为名，这在同一个对象被放置两次之前都是够用的。"
 
-#: ../../source/assy.rst:140
+#: ../../source/assy.rst:141
 msgid ""
 "One and only one method for placing the object is acceptable. Therefore "
 "the sections `location`, `connectPorts` and `connect` are mutually "
-"exclusive. Both `connectPorts` and `connect` are used to connect parts to"
-" each other by matching their ports. `connect` is universal, while "
-"`connectPorts` is specific to connecting with ports and without interface"
-" mating."
+"exclusive."
 msgstr ""
-"放置对象的方法有且仅有一种。因此 `location` 、 `connectPorts` 和 `connect` 这几个部分是互斥的。 "
-"`connectPorts` 和 `connect` 都用于通过匹配零件的端口来将它们彼此连接。 `connect` 是通用的，而 "
-"`connectPorts` 则专用于通过端口进行连接、且不涉及接口配合的场景。"
 
-#: ../../source/assy.rst:145
+#: ../../source/assy.rst:144
+msgid ""
+"Whichever places it, an object is moved *from where it already is*. A "
+"part whose own geometry is somewhere else than its origin - a build123d "
+"script that returns ``Pos(10, 0, 0) * Box(2, 2, 2)``, a glTF file whose "
+"node is moved and whose Y up is turned to PartCAD's Z up - keeps that, "
+"and the placement is applied on top of it: `location: [[0,0,0], [0,0,1], "
+"0]` leaves such a part exactly where it is drawn on its own, and "
+"`[[0,100,0], [0,0,1], 0]` moves it 100 mm along Y from there. That holds "
+"everywhere the assembly is used - drawn, exported, measured, weighed, "
+"cut, and in the IDE - and for the ports the part declares, which are "
+"where its geometry is. Both `connectPorts` and `connect` are used to "
+"connect parts to each other by matching their ports. `connect` is "
+"universal, while `connectPorts` is specific to connecting with ports and "
+"without interface mating."
+msgstr ""
+
+#: ../../source/assy.rst:155
 msgid ""
 "The `with` and `to` fields are used to specify the names of interfaces. "
 "Where `with` is the interface of the part that is getting added to the "
@@ -198,20 +209,21 @@ msgstr ""
 "是已经存在于装配体中的那个零件的接口。 `withInstance` 和 `toInstance` 字段用于指定接口实例的名称。 "
 "`withPort` 和 `toPort` 字段用于指定端口的名称。"
 
-#: ../../source/assy.rst:151
+#: ../../source/assy.rst:161
+#, fuzzy
 msgid ""
 "The `exploded` field does not affect the assembly itself: it is how far "
 "apart the two parts are drawn in the exploded view of this step in the "
-"assembly instruction book (`pc render -t pdf` and `pc render -t html`), "
-"and in the assembly drawn whole with its `exploded` parameter set (see "
-":doc:`config_objects`). Without it, the two are spaced by half of the "
-"largest dimension of the two."
+"assembly instruction book (`pc design render -t pdf` and `pc design "
+"render -t html`), and in the assembly drawn whole with its `exploded` "
+"parameter set (see :doc:`config_objects`). Without it, the two are spaced"
+" by half of the largest dimension of the two."
 msgstr ""
 "`exploded` 字段不影响装配体本身：它决定在装配说明书（`pc render -t pdf` 和 `pc render -t "
 "html`）中此步骤的爆炸视图里两个零件相距多远，以及在设置了 `exploded` 参数而整体绘制的装配体中相距多远（参见 "
 ":doc:`config_objects`）。没有它时，两者之间的间隔为两者最大尺寸的一半。"
 
-#: ../../source/assy.rst:158
+#: ../../source/assy.rst:168
 msgid ""
 "An interface built from parameters is implemented under the name it was "
 "built with - a post of one length implements `//pub/std/imperial"
@@ -226,26 +238,48 @@ msgstr ""
 "而一个要连到任意长度立柱上的连接写不出这个名称。所以 `with` 和 `to` "
 "可以不带参数地指名这样的接口，用它来代表该零件所实现的那一种参数化形式。如果某个零件实现了其中两种，就必须按名称告诉它是哪一种。"
 
-#: ../../source/assy.rst:166
+#: ../../source/assy.rst:176
+#, fuzzy
 msgid ""
 "`toParams` and `withParams` give values to the freedom-of-movement "
-"parameters of the two interfaces (see :ref:`interface-parameters`), and "
-"both are read in the **contact frame** - the frame where the two ports "
-"meet, which is the port of the part being added (`with`), and the port of"
-" the part it is added to (`to`) turned round to face it. So a `turnZ` in "
-"`toParams` turns the part about the target port's Z axis *reversed*: "
-"`turnZ: 30` turns it -30 degrees about the target port's own Z."
+"parameters of the two interfaces (see :ref:`interface-parameters`) - or, "
+"in `connectPorts`, which joins two ports and no interfaces, to the six "
+"predefined ones (`moveX`, `moveY`, `moveZ`, `turnX`, `turnY`, `turnZ`) - "
+"and both are read in the **contact frame** - the frame where the two "
+"ports meet, which is the port of the part being added (`with`), and the "
+"port of the part it is added to (`to`) turned round to face it. So a "
+"`turnZ` in `toParams` turns the part about the target port's Z axis "
+"*reversed*: `turnZ: 30` turns it -30 degrees about the target port's own "
+"Z."
 msgstr ""
 "`toParams` 和 `withParams` 给这两个接口的运动自由度参数赋值（参见 :ref:`interface-parameters`"
 " ），而两者都是在 **接触坐标系** 中读取的 - 也就是两个端口相遇的那个坐标系，它由被添加零件的端口（ `with` "
 "）以及它所添加到的那个零件的端口（ `to` ，转过来与之相对）构成。所以 `toParams` 中的 `turnZ` 会让该零件绕目标端口的 Z"
 " 轴 *反向* 转动：`turnZ: 30` 会让它绕目标端口自身的 Z 轴转 -30 度。"
 
-#: ../../source/assy.rst:177
+#: ../../source/assy.rst:186
+msgid ""
+"In `connectPorts` they say where two ports do not quite meet as they are."
+" Two ports that face each other along one axis can still be turned "
+"differently about it - nothing about a round pipe's end says which way is"
+" up - and `turnZ` turns the part about that axis; and they can be apart "
+"along it - a gasket, a weld gap - and `moveZ` moves the part along it: "
+"negative away from the port it is connected to, positive into it. This is"
+" how `pc import assembly` connects the parts of an IFC model where the "
+"file places them (see :ref:`assembly-ifc`):"
+msgstr ""
+
+#: ../../source/assy.rst:199
+msgid ""
+"They place the part and keep no freedom: a connection by ports is not a "
+"joint."
+msgstr ""
+
+#: ../../source/assy.rst:204
 msgid "Joints"
 msgstr "关节"
 
-#: ../../source/assy.rst:179
+#: ../../source/assy.rst:206
 msgid ""
 "A connection is a **joint** when it keeps a degree of freedom once it is "
 "made - a hinge, a slide, a bearing. Which of the two interfaces' "
@@ -256,7 +290,7 @@ msgstr ""
 "当一个连接建立之后仍保留某个自由度时，它就是一个 **关节** - 铰链、滑动、轴承。两个接口的哪些参数保持自由，是在 `motion:` "
 "中声明的（全部内容参见 :ref:`joints` ），可以声明在接口上、在它们之间的配合上，以及在连接本身上，其中最具体的那一个胜出："
 
-#: ../../source/assy.rst:198
+#: ../../source/assy.rst:225
 msgid ""
 "`motion` takes everything an interface's `motion` takes. Its `axis` is in"
 " the contact frame, where `toParams` are read too; `motion: fixed` locks "
@@ -266,14 +300,14 @@ msgstr ""
 "`motion` 接受接口的 `motion` 所接受的一切。它的 `axis` 位于接触坐标系中，`toParams` "
 "也是在那里读取的；`motion: fixed` 会把接口本来允许活动的关节锁死，用于某一次测试或某个产品变体。"
 
-#: ../../source/assy.rst:201
+#: ../../source/assy.rst:228
 msgid ""
 "`physics` is what moving the joint costs (damping, friction, effort and "
 "velocity limits, a spring), and outranks the mating's and the "
 "interfaces'."
 msgstr "`physics` 说的是让关节运动要付出什么代价（阻尼、摩擦、力与速度上限、一个弹簧），它优先于配合的和接口的。"
 
-#: ../../source/assy.rst:203
+#: ../../source/assy.rst:230
 msgid ""
 "`joint` names the joint: what a simulation reports it under, and what "
 "another joint's `mimic` points at. It is not `name`, which is the link "
@@ -287,7 +321,7 @@ msgstr ""
 "`upper_arm-base` - 而由于链接名称不必唯一，同一名称的第二个关节叫 `<name>-2` ，第三个叫 `<name>-3` "
 "，按链接顺序排，而 `pc qual test` 会要求每一个都写上 `joint:` 。"
 
-#: ../../source/assy.rst:210
+#: ../../source/assy.rst:237
 msgid ""
 "`toParams` and `withParams` place the joint where it **starts**, and a "
 "parameter at zero is the joint's zero. The assembly as drawn - rendered, "
@@ -299,7 +333,7 @@ msgstr ""
 "渲染出来的、查看到的、作为几何导出的 - "
 "就是处于那些取值下的那个机构，与一向的做法完全相同；而不是自由度的参数也和一向一样，是一次被固定在其取值上的调整。"
 
-#: ../../source/assy.rst:216
+#: ../../source/assy.rst:243
 msgid ""
 "A connection that keeps no degree of freedom attaches the part rigidly: "
 "there are no fixed joints. A scene's connections make no joints at all - "
@@ -311,7 +345,7 @@ msgstr ""
 "场景陈述的是各物体的位置，而它的每一个元素都自行运动。哪些零件属于同一个刚体、哪些相对哪些运动，都由此而来：参见 :ref:`sim-"
 "bodies` 。"
 
-#: ../../source/assy.rst:222
+#: ../../source/assy.rst:249
 msgid ""
 "`pc info <assembly>` lists the joints under ``Joints``: the two links "
 "each one joins, every degree of freedom it keeps - its kind, axis, range,"
@@ -321,7 +355,7 @@ msgstr ""
 "`pc info <assembly>` 会在 ``Joints`` 下列出各个关节：每一个所接合的那两条链接、它所保留的每一个自由度 - "
 "它的种类、轴线、取值范围、起始值，以及它来自哪个参数和哪一处声明 - 以及它的物理属性。"
 
-#: ../../source/assy.rst:226
+#: ../../source/assy.rst:253
 msgid ""
 "A link is placed once, against a link already placed, so a closed chain -"
 " a four-bar linkage - cannot be *placed* by its connections: closing it "
@@ -334,11 +368,11 @@ msgstr ""
 "出来：要闭合它，就需要一个目标在它之后才被放置的连接，或者对一条已经放置好的链接再做一次放置。两者都会被拒绝，而 `pc qual test` "
 "会如实说明。闭合这条链的东西要改用别的方式陈述，也就是作为一个额外的关节（见下文“Further joints”）。"
 
-#: ../../source/assy.rst:235
+#: ../../source/assy.rst:262
 msgid "Further joints"
 msgstr "额外的关节"
 
-#: ../../source/assy.rst:237
+#: ../../source/assy.rst:264
 msgid ""
 "A link is placed by one connection, and many make more joints than that "
 "once they are where it puts them. A rail placed against the left leg of a"
@@ -349,7 +383,7 @@ msgstr ""
 "链接是由一个连接放置的，而许多链接一旦到了它所放到的位置，就会形成比那更多的关节。一根横梁靠在机架的左腿上，它同时也碰到了右腿；一块台面放在一条腿上，其实搁在四条腿上；任何闭合了回路的东西，都有一个不是由连接放置出来的关节。`alsoConnectPorts`"
 " 就是用来陈述它们的，写法与 `connectPorts` 相同："
 
-#: ../../source/assy.rst:254
+#: ../../source/assy.rst:281
 msgid ""
 "It places nothing. Once every link of the list is placed, the two ports "
 "have to be in one place, facing each other - which is what makes a joint "
@@ -362,7 +396,7 @@ msgstr ""
 "qual test` "
 "会让它们并非如此的装配体失败：比如一个尺寸无法闭合回路的机架，或者一个指名在错误面上的端口。它陈述在两条链接中较晚的那一条上，也就是两者都已到位之后，而装配说明书会在放置它的那一步把这件事说明出来。"
 
-#: ../../source/assy.rst:261
+#: ../../source/assy.rst:288
 msgid ""
 "A rigid assembly is all a further joint is checked for so far. A "
 "mechanism with a closed chain - a four-bar linkage - states it the same "
@@ -373,11 +407,11 @@ msgstr ""
 "用同样的方式陈述它，并在它的起始状态被检查；而仿真目前还不会在它运动过程中保持它闭合（参见 docs/design/simulation.md 第"
 " 8.9 节）。"
 
-#: ../../source/assy.rst:267
+#: ../../source/assy.rst:294
 msgid "Expected overlaps"
 msgstr "预期的重叠"
 
-#: ../../source/assy.rst:269
+#: ../../source/assy.rst:296
 msgid ""
 "`pc qual test` checks that the parts of an assembly do not share space - "
 "except where a joint says they must. A pin snapped into its hole, a screw"
@@ -388,7 +422,7 @@ msgstr ""
 "`pc qual test` 会检查装配体中的各零件不占用同一空间 - "
 "除非某个关节要求它们必须如此。卡入孔中的销钉、自行切出螺纹的螺钉：接合正是通过占据材料来实现的，而不含弹簧的模型只能以重叠的方式来保持它。有两样东西可以声明这一点，并且这两样都是从关节本身读取的，绝不是针对某一对零件来声明的："
 
-#: ../../source/assy.rst:275
+#: ../../source/assy.rst:302
 msgid ""
 "the mating or the `how` of the connection says `snapIn` or `selfScrew`, "
 "or an interface or a port it joins cuts its own way in (`selfScrew`). The"
@@ -400,7 +434,7 @@ msgstr ""
 "`selfScrew` ）。预期的重叠出现在提供所接合端口的那两个零件之间 - 并会沿着子装配体的任何 `map:` "
 "一直追溯到其内部提供该端口的那个零件；"
 
-#: ../../source/assy.rst:280
+#: ../../source/assy.rst:307
 msgid ""
 "`interferes` lists the further nodes the same act of joining drives into:"
 " a screw connected to the part its head bears on cuts its thread in the "
@@ -410,7 +444,7 @@ msgstr ""
 "`interferes` "
 "列出同一次接合动作还会挤入的其他节点：一颗螺钉连接到它的头部所抵靠的零件上时，也会在下方的那些零件中切出螺纹；而通过自身某一根销钉装配到位的子装配体，也会把它的其他销钉挤入同一个相邻件中。"
 
-#: ../../source/assy.rst:285
+#: ../../source/assy.rst:312
 msgid ""
 "`interferes` names nodes of the same `links:` list as the connection, by "
 "the :ref:`name of the link <assy-link-names>`, which every link has: a "
@@ -427,7 +461,7 @@ msgstr ""
 "，而未给自己命名的容器也和其他层级一样，是该路径中的一级（ `link#2/bracket` "
 "）。节点可以是零件，也可以是装配体。指名一个装配体，会豁免两者之间的所有重叠，其精确程度就取决于这条声明本身：对于带有映射端口的子装配体，应当指名该子装配体，而不是其内部提供该端口的那个零件，因为被装配到位的是这个子装配体。"
 
-#: ../../source/assy.rst:294
+#: ../../source/assy.rst:321
 msgid ""
 "An assembly answers only for what it puts together. A sub-assembly "
 "declared in `partcad.yaml` and placed in it has a verdict of its own, "
@@ -440,17 +474,17 @@ msgstr ""
 "中声明、并被放入其中的子装配体有自己的判定结果，装配体直接采纳该结果而不会重复判定：在那里只考察它所放置的各对象之间的重叠，并且每个装配体——无论是声明出来的还是一个"
 " `links:` 容器——都先按包围其全部内容的盒体来比较。"
 
-#: ../../source/assy.rst:301
+#: ../../source/assy.rst:328
 msgid "Assemblies"
 msgstr "装配体"
 
-#: ../../source/assy.rst:303
+#: ../../source/assy.rst:330
 msgid ""
 "The following syntax is used to create a node that places an assembly in "
 "the assembly:"
 msgstr "以下语法用于创建一个将装配体放入装配体的节点："
 
-#: ../../source/assy.rst:310
+#: ../../source/assy.rst:337
 msgid ""
 "A scene places a scene the same way, with ``scene:``, and may mark what "
 "any of its links places ``fixed:``; an assembly may do neither (see :ref"
@@ -459,33 +493,34 @@ msgstr ""
 "场景用 ``scene:`` 以同样的方式放置另一个场景，并且可以把它任何一条链接所放置的东西标记为 ``fixed:`` "
 "；而装配体两者都不可以（参见 :ref:`assy-scenes` ）。"
 
-#: ../../source/assy.rst:314
+#: ../../source/assy.rst:341
 msgid "Description"
 msgstr "描述"
 
-#: ../../source/assy.rst:316
+#: ../../source/assy.rst:343
 msgid ""
 "The `description` field of any node is free form text about that node: "
 "the part or the assembly it places, or - on a container node - the sub-"
 "assembly it declares."
 msgstr "任何节点的 `description` 字段都是关于该节点的自由格式文本：它所放置的零件或装配体，或者——在容器节点上——它所声明的子装配体。"
 
-#: ../../source/assy.rst:328
+#: ../../source/assy.rst:355
+#, fuzzy
 msgid ""
-"It is used when the assembly is documented (`pc render -t pdf` and `pc "
-"render -t html`): the description of the file's own root node is what the"
-" assembly instruction book says about the assembly as a whole, unless the"
-" package that declares the assembly gives it a `desc` of its own; the "
-"description of a container node is what the book says about that sub-"
-"assembly; and the description of a part or assembly node is shown with "
-"the step that adds it, as the instruction for that step - the book "
-"composes a sentence out of the connection only for a node that has no "
-"description, and sets it apart, smaller, for one that does. The "
+"It is used when the assembly is documented (`pc design render -t pdf` and"
+" `pc design render -t html`): the description of the file's own root node"
+" is what the assembly instruction book says about the assembly as a "
+"whole, unless the package that declares the assembly gives it a `desc` of"
+" its own; the description of a container node is what the book says about"
+" that sub-assembly; and the description of a part or assembly node is "
+"shown with the step that adds it, as the instruction for that step - the "
+"book composes a sentence out of the connection only for a node that has "
+"no description, and sets it apart, smaller, for one that does. The "
 "description of a fastener that goes in at the step of the item it holds "
-"(see `pc render` in :doc:`/cli`) is shown at that step, once however many"
-" fasteners say the same thing. Write it for whoever builds the thing: "
-"which faces meet, what is flush, how far in, which way up. Nothing else "
-"in PartCAD parses it or acts upon it."
+"(see `pc design render` in :doc:`/cli`) is shown at that step, once "
+"however many fasteners say the same thing. Write it for whoever builds "
+"the thing: which faces meet, what is flush, how far in, which way up. "
+"Nothing else in PartCAD parses it or acts upon it."
 msgstr ""
 "它会在为装配体生成文档时使用（ `pc render -t pdf` 和 `pc render -t html` "
 "）：文件自身根节点的描述，就是装配说明书中对整个装配体的说明，除非声明该装配体的包为它给出了自己的 `desc` "
@@ -495,17 +530,17 @@ msgstr ""
 "）的描述，会在那一步显示，不论有多少个紧固件说的是同一件事，都只显示一次。写它的时候要面向实际动手装配的人：哪些面相接、什么要齐平、装进去多深、哪一面朝上。PartCAD"
 " 中没有任何其他地方会解析它或据其行事。"
 
-#: ../../source/assy.rst:343
+#: ../../source/assy.rst:370
 msgid "Comment"
 msgstr "注释"
 
-#: ../../source/assy.rst:345
+#: ../../source/assy.rst:372
 msgid ""
 "The `comment` field of a `connect` or `connectPorts` section is free form"
 " text."
 msgstr "`connect` 或 `connectPorts` 一节的 `comment` 字段是自由格式文本。"
 
-#: ../../source/assy.rst:354
+#: ../../source/assy.rst:381
 msgid ""
 "It is supplementary context for a human, or for an LLM, that is reading "
 "the assembly. PartCAD never parses it and never acts upon it; it is shown"
@@ -515,7 +550,7 @@ msgstr ""
 "它是为阅读该装配体的人、或为 LLM 提供的补充背景信息。PartCAD "
 "从不解析它，也从不据其行事；它会作为备注显示在装配说明书中该连接所对应的步骤旁边，并由 `pc info` 报告。"
 
-#: ../../source/assy.rst:361
+#: ../../source/assy.rst:388
 msgid ""
 "`comment` is **not** a place for assembly instructions. Everything that "
 "is required to perform the assembly must be codified in the other ASSY "
@@ -526,11 +561,11 @@ msgstr ""
 "`comment` **不是** 用来写装配说明的地方。执行装配所需的一切，都必须在其他 ASSY "
 "字段中明确编码，这样一来，消费该装配体的工具——而不只是阅读它的人——才能掌握完整的信息。只写在 `comment` 中的内容，对它们是不可见的。"
 
-#: ../../source/assy.rst:368
+#: ../../source/assy.rst:395
 msgid "How"
 msgstr "How（装配方式）"
 
-#: ../../source/assy.rst:370
+#: ../../source/assy.rst:397
 msgid ""
 "The `how` field of a `connect` or `connectPorts` section describes how "
 "the object is expected to be brought into place. All of its fields are "
@@ -540,69 +575,69 @@ msgstr ""
 "`connect` 或 `connectPorts` 一节的 `how` "
 "字段描述该对象预期以何种方式被安放到位。它的所有字段都是可选的，这一节本身也是可选的：省略某个字段即表示采用下面给出的默认值。"
 
-#: ../../source/assy.rst:396
+#: ../../source/assy.rst:423
 msgid ""
 "The units are SI, with the exception of lengths, which are in millimetres"
 " like everywhere else in PartCAD:"
 msgstr "单位采用国际单位制，长度除外——长度与 PartCAD 中其他各处一样，以毫米为单位："
 
-#: ../../source/assy.rst:400
+#: ../../source/assy.rst:427
 msgid "Field"
 msgstr "字段"
 
-#: ../../source/assy.rst:400
+#: ../../source/assy.rst:427
 msgid "Quantity"
 msgstr "物理量"
 
-#: ../../source/assy.rst:400
+#: ../../source/assy.rst:427
 msgid "Unit"
 msgstr "单位"
 
-#: ../../source/assy.rst:402
+#: ../../source/assy.rst:429
 msgid "``pushForceMax``"
 msgstr "``pushForceMax``"
 
-#: ../../source/assy.rst:402 ../../source/assy.rst:410
+#: ../../source/assy.rst:429 ../../source/assy.rst:437
 msgid "force"
 msgstr "力"
 
-#: ../../source/assy.rst:402 ../../source/assy.rst:410
+#: ../../source/assy.rst:429 ../../source/assy.rst:437
 msgid "``N`` (newton)"
 msgstr "``N`` （牛顿）"
 
-#: ../../source/assy.rst:404
+#: ../../source/assy.rst:431
 msgid "``pushDistance``"
 msgstr "``pushDistance``"
 
-#: ../../source/assy.rst:404 ../../source/assy.rst:408
+#: ../../source/assy.rst:431 ../../source/assy.rst:435
 msgid "length"
 msgstr "长度"
 
-#: ../../source/assy.rst:404 ../../source/assy.rst:408
+#: ../../source/assy.rst:431 ../../source/assy.rst:435
 msgid "``mm`` (millimetre)"
 msgstr "``mm`` （毫米）"
 
-#: ../../source/assy.rst:406
+#: ../../source/assy.rst:433
 msgid "``turnTorqueMax``"
 msgstr "``turnTorqueMax``"
 
-#: ../../source/assy.rst:406
+#: ../../source/assy.rst:433
 msgid "torque"
 msgstr "力矩"
 
-#: ../../source/assy.rst:406
+#: ../../source/assy.rst:433
 msgid "``N*m`` (newton-metre)"
 msgstr "``N*m`` （牛顿·米）"
 
-#: ../../source/assy.rst:408
+#: ../../source/assy.rst:435
 msgid "``threadStep``"
 msgstr "``threadStep``"
 
-#: ../../source/assy.rst:410
+#: ../../source/assy.rst:437
 msgid "``hold*Force`` ``hold*ForceMin`` ``hold*ForceMax``"
 msgstr "``hold*Force`` ``hold*ForceMin`` ``hold*ForceMax``"
 
-#: ../../source/assy.rst:415
+#: ../../source/assy.rst:442
 msgid ""
 "Pushing an object into place is a linear motion, so ``pushForceMax`` "
 "bounds a **force** in newtons. Turning it is a rotation, so "
@@ -611,7 +646,7 @@ msgstr ""
 "把对象推入到位是一种直线运动，因此 ``pushForceMax`` 限定的是以牛顿为单位的 **力** 。转动它则是一种旋转，因此 "
 "``turnTorqueMax`` 限定的是以牛顿·米为单位的 **力矩** 。"
 
-#: ../../source/assy.rst:421
+#: ../../source/assy.rst:448
 msgid ""
 "``pushForceMax`` was called ``pushTorqueMax`` in the first draft of this "
 "section. The old spelling is still accepted, with a warning, and means "
@@ -620,7 +655,7 @@ msgstr ""
 "在本节的初稿中， ``pushForceMax`` 曾被称作 ``pushTorqueMax`` "
 "。旧写法目前仍被接受（并伴随一条警告），含义完全相同。"
 
-#: ../../source/assy.rst:425
+#: ../../source/assy.rst:452
 msgid ""
 "`threadStep` is the **lead**: the axial distance the object advances per "
 "full turn. For a multi-start thread that is the pitch multiplied by the "
@@ -635,7 +670,7 @@ msgstr ""
 "：对象每转一整圈所前进的轴向距离。对于多头螺纹，它等于螺距乘以头数，而不是螺距本身。当它非零时，装配器会把推力和转动力矩放在一起管理，使最终的运动复现所给定的螺纹（更一般地说，是旋转）规律，并始终保持在"
 " `pushForceMax` 和 `turnTorqueMax` 的范围之内。默认值 `0.00` 表示只做直线推入、不做转动。"
 
-#: ../../source/assy.rst:433
+#: ../../source/assy.rst:460
 msgid ""
 "A thread belongs to the interfaces rather than to any one connection, so "
 "it is normally declared there and left out here - see :ref:`interface-"
@@ -645,7 +680,7 @@ msgstr ""
 "螺纹属于接口，而不属于某一个单独的连接，因此它通常在接口那里声明、在这里省略——参见下文的 :ref:`interface-thread` "
 "。若在某个连接上给出了它，它会在那一个步骤中覆盖接口的说法。"
 
-#: ../../source/assy.rst:437
+#: ../../source/assy.rst:464
 msgid ""
 "`pushDirection` is not a field: it is deduced from the connection itself "
 "and reported alongside the rest. It is the direction, in the assembly's "
@@ -656,7 +691,7 @@ msgstr ""
 "不是一个字段：它由连接本身推导得出，并与其余内容一同报告。它是在装配体坐标系中，对象被推入到位时所行进的方向——因此对象的起点就在沿该方向回退 "
 "`pushDistance` 处。"
 
-#: ../../source/assy.rst:442
+#: ../../source/assy.rst:469
 msgid ""
 "The interfaces are what it is deduced from. The positive Z axis of an "
 "interface points **into** the object the interface belongs to, which is "
@@ -675,7 +710,7 @@ msgstr ""
 "且被翻转过来，于是两条轴穿过材料彼此相对。该示例中的四颗 M3 "
 "螺钉各自连接到其中一个面上，其推导出的方向从螺钉穿过支架指向电机——而当电机被放到另一侧时，这个方向也必然随之反向。"
 
-#: ../../source/assy.rst:452
+#: ../../source/assy.rst:479
 msgid ""
 "`pushDistance` is how far away from its final place the object starts: "
 "the distance, along `pushDirection`, between the staging pose and the "
@@ -693,7 +728,7 @@ msgstr ""
 "倍** "
 "——这足以让对象在插入动作开始之前与目标完全错开。这项测量需要对象的几何体，因此只有在有需求时才会进行，绝不会仅因为装配体被实例化就去做。如果几何体根本无法构建，该距离会报告为未设置，而不是去猜测。"
 
-#: ../../source/assy.rst:463
+#: ../../source/assy.rst:490
 msgid ""
 "`stage` names a group of steps that are expected to be connected **at the"
 " same time** rather than one after another: consecutive nodes carrying "
@@ -706,7 +741,7 @@ msgstr ""
 "的连续节点构成这样的一组。它是自由格式的标签，因此可以说明这一组是做什么用的。如果某个 `stage` "
 "被另一个打断之后又恢复，系统会报告这一情况，因为它所指的那些步骤此时并不连续，也就不会被同时执行。"
 
-#: ../../source/assy.rst:491
+#: ../../source/assy.rst:518
 msgid ""
 "`holdWith` names the interface of the object that is getting added to the"
 " assembly, to be used to hold that object while it is connected. `holdTo`"
@@ -724,7 +759,7 @@ msgstr ""
 "`m-thru;size=4,depth=3` 和 `m-thru;depth=3,size=4` 指的是同一个开口。下面的 `hold` "
 "字段同样如此。"
 
-#: ../../source/assy.rst:516
+#: ../../source/assy.rst:543
 msgid ""
 "When `holdWith` is omitted, it defaults to the `hold` field of the "
 "`connect` section of the part or the assembly being added (see "
@@ -735,7 +770,7 @@ msgstr ""
 "省略 `holdWith` 时，它默认取被添加的零件或装配体的 `connect` 一节中的 `hold` 字段（参见 :ref:`hold` "
 "）。省略 `holdTo` 时，它默认取被连接到的那个对象的 `hold` 字段。两者都未设置时，装配器可以按它认为合适的任何方式握持该对象。"
 
-#: ../../source/assy.rst:521
+#: ../../source/assy.rst:548
 msgid ""
 "`holdWithInstance` and `holdToInstance` select which instance of the "
 "interface to hold by, for the cases where the object implements more than"
@@ -748,7 +783,7 @@ msgstr ""
 "用于选择按接口的哪一个实例来握持，适用于对象实现了该接口的多个实例的情形。它们按位置与 `holdWith` 和 `holdTo` "
 "相对应。省略时，实例默认取同一节中的 `holdInstance` 字段；若仍没有，则取该接口的第一个实例。"
 
-#: ../../source/assy.rst:527
+#: ../../source/assy.rst:554
 msgid ""
 "`holdWithForceMin` and `holdWithForceMax` bound the force each end is "
 "held with, in newtons - enough to keep the object from moving, not so "
@@ -760,15 +795,15 @@ msgstr ""
 "限定握持每一端所用的力，单位为牛顿——足以让对象不发生移动，又不至于损坏它。 `holdWithForce` 一次性设置两者，而 "
 "`holdToForce*` 对被连接到的那个对象起同样的作用。每个边界值各自独立解析，取下列来源中第一个给出它的："
 
-#: ../../source/assy.rst:533
+#: ../../source/assy.rst:560
 msgid "the bound itself, `holdWithForceMin` or `holdWithForceMax`;"
 msgstr "边界值本身，即 `holdWithForceMin` 或 `holdWithForceMax` ；"
 
-#: ../../source/assy.rst:534
+#: ../../source/assy.rst:561
 msgid "`holdWithForce`, which sets both;"
 msgstr "`holdWithForce` ，它同时设置两者；"
 
-#: ../../source/assy.rst:535
+#: ../../source/assy.rst:562
 msgid ""
 "the `holdForceMin`/`holdForceMax` field of the `connect` section of the "
 "part or the assembly (see :ref:`hold`);"
@@ -776,31 +811,31 @@ msgstr ""
 "零件或装配体的 `connect` 一节中的 `holdForceMin` / `holdForceMax` 字段（参见 :ref:`hold` "
 "）；"
 
-#: ../../source/assy.rst:537
+#: ../../source/assy.rst:564
 msgid "the `holdForce` field of that same section, which sets both;"
 msgstr "同一节中的 `holdForce` 字段，它同时设置两者；"
 
-#: ../../source/assy.rst:538
+#: ../../source/assy.rst:565
 msgid "the defaults, **3 N** for the minimum and **7 N** for the maximum."
 msgstr "默认值，最小值为 **3 N** ，最大值为 **7 N** 。"
 
-#: ../../source/assy.rst:540
+#: ../../source/assy.rst:567
 msgid ""
 "A minimum that ends up above its maximum is a contradiction rather than a"
 " range: it is reported, and both bounds fall back to the defaults."
 msgstr "最终高于其最大值的最小值是一个矛盾，而不是一个区间：这会被报告，并且两个边界值都回退到默认值。"
 
-#: ../../source/assy.rst:546
+#: ../../source/assy.rst:573
 msgid "The thread of an interface"
 msgstr "接口的螺纹"
 
-#: ../../source/assy.rst:548
+#: ../../source/assy.rst:575
 msgid ""
 "An interface may declare the thread that connections made through it "
 "advance along, and whether it cuts its own:"
 msgstr "接口可以声明：通过它建立的连接沿着怎样的螺纹前进，以及它是否自行切出螺纹："
 
-#: ../../source/assy.rst:559
+#: ../../source/assy.rst:586
 msgid ""
 "Both are inherited by the interfaces that inherit this one, so a thread "
 "is spelled out once, on the interface that introduces it. In "
@@ -813,7 +848,7 @@ msgstr ""
 "中，抽象接口 `m3` 带有 `0.5` ，抽象接口 `m4` 带有 `0.7` "
 "——即这些螺钉的真实螺距——而由它们派生出的每一个开口、螺钉和孔位阵列，都无需重复声明就能以正确的螺纹进行连接。"
 
-#: ../../source/assy.rst:566
+#: ../../source/assy.rst:593
 msgid ""
 "A connection inherits `threadStep` from the two interfaces it mates. They"
 " have to agree on it: two different threads cannot be screwed together, "
@@ -827,11 +862,11 @@ msgstr ""
 "``pc qual test`` 失败。除非其中一端声明了 `selfScrew` - "
 "比如自攻螺钉，或者它所拧入的普通光孔。这时，确实必须与之匹配的那一端的螺纹，就是被切出来的那个螺纹；若没有这样的一端，则采用自攻的那一端自身带来的螺纹。"
 
-#: ../../source/assy.rst:574
+#: ../../source/assy.rst:601
 msgid "A port may say `selfScrew` of itself:"
 msgstr "端口可以就它自己声明 `selfScrew` ："
 
-#: ../../source/assy.rst:584
+#: ../../source/assy.rst:611
 msgid ""
 "It says what the interface's says, for every joint made through that port"
 " - and it is what a connection naming the port alone (`withPort:`, "
@@ -845,11 +880,11 @@ msgstr ""
 "），它也正是所依据的东西，因为这样的连接既不去查接口、也不去查它们之间的配合。该端口的每一个副本都保留它：每一个实现了 `nail-point` "
 "的零件的 `tip` ，以及某个装配体的 `map:` 由它做出来的那个端口。"
 
-#: ../../source/assy.rst:591
+#: ../../source/assy.rst:618
 msgid "How a mating goes together"
 msgstr "配合是如何装到一起的"
 
-#: ../../source/assy.rst:593
+#: ../../source/assy.rst:620
 msgid ""
 "A pair of interfaces that always goes together the same way - an M3 screw"
 " into an M3 tapped hole, a clip onto its rail - says so once, in a "
@@ -858,7 +893,7 @@ msgstr ""
 "总是以同一种方式装到一起的一对接口——M3 螺钉拧入 M3 攻丝孔、卡扣扣上它的导轨——只需在其配合的 ``how`` "
 "一节中声明一次，而不必在每个连接上都写一遍："
 
-#: ../../source/assy.rst:614
+#: ../../source/assy.rst:641
 msgid ""
 "It takes the fields of a connection's ``how`` that say how the object "
 "goes in: ``pushForceMax``, ``pushDistance``, ``turnDirection``, "
@@ -872,7 +907,7 @@ msgstr ""
 "``snapIn`` 。 ``stage`` 不在其中——哪些步骤一起完成由装配体来决定—— ``hold*`` "
 "这些字段也不在其中，它们属于对象（参见 :ref:`hold` ）。"
 
-#: ../../source/assy.rst:620
+#: ../../source/assy.rst:647
 msgid ""
 "Every connection made through the pair gets them, and an ASSY file "
 "overrides them **field by field**: a step whose own ``how`` gives only "
@@ -887,17 +922,17 @@ msgstr ""
 "``how`` 、配合自身的 ``selfScrew`` 和 ``snapIn`` 、接口的 ``threadStep`` 和 "
 "``selfScrew`` 以及端口的 ``selfScrew`` ，最后是默认值。"
 
-#: ../../source/assy.rst:628
+#: ../../source/assy.rst:655
 msgid "Reading the instructions back"
 msgstr "回读装配说明"
 
-#: ../../source/assy.rst:630
+#: ../../source/assy.rst:657
 msgid ""
 "Everything resolved from the sections above - the inherited threads, the "
 "deduced push direction, the forces each end is held with - is reported by"
 msgstr "由上述各节解析得出的一切——继承而来的螺纹、推导出的推入方向、握持每一端所用的力——都会由以下命令报告"
 
-#: ../../source/assy.rst:637
+#: ../../source/assy.rst:664
 msgid ""
 "under ``Connections``, one entry per connected object. That is the "
 "assembly's own account of how it is built, for a person or for whatever "
@@ -906,11 +941,11 @@ msgstr ""
 "报告位于 ``Connections`` "
 "之下，每个被连接的对象对应一条记录。这就是装配体对自己如何被装配出来的说明，既供人阅读，也供执行装配的任何一方使用。"
 
-#: ../../source/assy.rst:641
+#: ../../source/assy.rst:668
 msgid "Testing the instructions"
 msgstr "测试装配说明"
 
-#: ../../source/assy.rst:643
+#: ../../source/assy.rst:670
 msgid ""
 "Everything above is resolved leniently: a field that is missing takes its"
 " default, and one that contradicts itself is reported and replaced with a"
@@ -924,11 +959,11 @@ msgstr ""
 "正是越过这种宽松去审视的那一环。它的 ``connect`` 测试会让那些必须经过修复才可用的装配说明不通过，而让本身就健全的装配说明通过 - "
 "**包括什么都没说、全部采用默认值的那种** 。"
 
-#: ../../source/assy.rst:650
+#: ../../source/assy.rst:677
 msgid "What it rejects today:"
 msgstr "它目前会拒绝的情况："
 
-#: ../../source/assy.rst:652
+#: ../../source/assy.rst:679
 msgid ""
 "a ``*Min`` above its corresponding ``*Max`` - ``holdWithForceMin`` above "
 "``holdWithForceMax``, or ``holdToForceMin`` above ``holdToForceMax``. A "
@@ -938,13 +973,13 @@ msgstr ""
 "``holdWithForceMax`` ，或者 ``holdToForceMin`` 高于 ``holdToForceMax`` "
 "。高于最大值的最小值是一个矛盾，而不是一个区间。"
 
-#: ../../source/assy.rst:655
+#: ../../source/assy.rst:682
 msgid ""
 "two interfaces that disagree about their `threadStep` with neither "
 "declaring `selfScrew`."
 msgstr "两个接口的 `threadStep` 不一致，而且两者都没有声明 `selfScrew` 。"
 
-#: ../../source/assy.rst:657
+#: ../../source/assy.rst:684
 msgid ""
 "a `motion:` that contradicts itself - a `type` and a `dof` that describe "
 "different degrees of freedom (the `type` is the short form of the `dof`, "
@@ -957,11 +992,11 @@ msgstr ""
 "的简写形式，所以与后者并列时它就是关于后者的一个断言）、一个 `fixed` 运动却带着 `dof` 、`limits` "
 "限定了一个以不同取值范围声明的参数、给 `ball` 的某一个转动加了取值范围（球关节由一个角度统一限定）- 无论它写在接口、配合还是连接上。"
 
-#: ../../source/assy.rst:663
+#: ../../source/assy.rst:690
 msgid "a `dof` naming no freedom-of-movement parameter."
 msgstr "`dof` 指名了一个并非运动自由度参数的东西。"
 
-#: ../../source/assy.rst:664
+#: ../../source/assy.rst:691
 #, python-brace-format
 msgid ""
 "a joint that starts outside its own bounds - a `toParams` beyond the "
@@ -976,27 +1011,27 @@ msgstr ""
 "-10, upper: 30}` 配上 `toParams: {turnZ: 20}` 就会让它从界外开始，在 -30 到 10 的范围里取了 "
 "20。"
 
-#: ../../source/assy.rst:669
+#: ../../source/assy.rst:696
 msgid ""
 "two interfaces stating different `physics` for the joint they make "
 "together, when the mating states none (see :ref:`joints`)."
 msgstr "两个接口对它们共同构成的那个关节陈述了不同的 `physics` ，而配合又什么都没陈述（参见 :ref:`joints` ）。"
 
-#: ../../source/assy.rst:671
+#: ../../source/assy.rst:698
 msgid "two joints of one name (see \"Joints\" above)."
 msgstr "两个关节同名（见上文“Joints”）。"
 
-#: ../../source/assy.rst:672
+#: ../../source/assy.rst:699
 msgid "a screw motion with no `threadStep` to advance by."
 msgstr "一个螺纹运动却没有可供推进的 `threadStep` 。"
 
-#: ../../source/assy.rst:673
+#: ../../source/assy.rst:700
 msgid ""
 "a connection that would close a loop, or that places a link already "
 "placed."
 msgstr "一个会闭合回路的连接，或者一个去放置已经放置过的链接的连接。"
 
-#: ../../source/assy.rst:675
+#: ../../source/assy.rst:702
 msgid ""
 "It is `pc qual test` rather than `pc lint` because each of these is a "
 "finding about what a connection *resolved* to: which interfaces and which"
@@ -1012,11 +1047,11 @@ msgstr ""
 "检查的是文件写下来的样子，并把它的结论按那个文件来缓存 - 而一个关于另一个包中所声明接口的结论，在那个包一变就会在那里过期。`pc qual "
 "test` 则把它的结论按装配体来做键，而装配体的键涵盖了它所连接的那些接口。"
 
-#: ../../source/assy.rst:688
+#: ../../source/assy.rst:715
 msgid "Steps that can be followed"
 msgstr "可以照着做的步骤"
 
-#: ../../source/assy.rst:690
+#: ../../source/assy.rst:717
 msgid ""
 "Defaults are enough for an assembly to build, and they are not enough for"
 " a person to put it together. So an assembly that is meant to be made "
@@ -1030,7 +1065,7 @@ msgstr ""
 "``connectPorts`` ），并且必须有某处说明它 **以何种方式** 被安放到位 - "
 "是推入、卡入还是拧入。下列任何一处都可以说明这一点："
 
-#: ../../source/assy.rst:697
+#: ../../source/assy.rst:724
 msgid ""
 "the connection's own ``how``, with at least one of ``pushForceMax``, "
 "``pushDistance``, ``turnDirection``, ``turnTorqueMax``, ``threadStep``, "
@@ -1041,7 +1076,7 @@ msgstr ""
 "``turnDirection`` 、 ``turnTorqueMax`` 、 ``threadStep`` 、 ``selfScrew`` 或 "
 "``snapIn`` 之一（ ``stage`` 和 ``hold*`` 这些字段说明的是何时以及用什么来做，而不是以何种方式）；"
 
-#: ../../source/assy.rst:701
+#: ../../source/assy.rst:728
 msgid ""
 "the mating of the two interfaces it connects through: any field of its "
 "``how`` (see \"How a mating goes together\" above), or its own ``snapIn``"
@@ -1051,7 +1086,7 @@ msgstr ""
 "它所通过的那两个接口之间的配合：该配合的 ``how`` 的任意字段（参见上文“配合是如何装到一起的”），或者配合自身的 ``snapIn`` 或"
 " ``selfScrew`` ——这样一来，凡是把这两个接口配成一对的连接都得到了说明；"
 
-#: ../../source/assy.rst:704
+#: ../../source/assy.rst:731
 msgid ""
 "the interfaces themselves, with a ``threadStep`` or ``selfScrew``, or the"
 " ports that meet, with a ``selfScrew``: a thread is screwed in, and a way"
@@ -1060,7 +1095,7 @@ msgstr ""
 "接口本身，带有 ``threadStep`` 或 ``selfScrew`` ；或者相遇的那两个端口，带有 ``selfScrew`` "
 "：有螺纹就要拧入，而有自行开出的通路就要压入。"
 
-#: ../../source/assy.rst:708
+#: ../../source/assy.rst:735
 msgid ""
 "The ``manufacturability`` test reports each step that says none of these;"
 " an item placed by ``location:`` is the ``connectivity`` test's to "
@@ -1071,28 +1106,28 @@ msgstr ""
 "``connectivity`` 测试来报告。在这些步骤被修正之前，IDE 的 Build vs Buy 表格会把含有此类步骤的装配体显示为 "
 "**Incomplete** ，并把它们逐一列出。"
 
-#: ../../source/assy.rst:716
+#: ../../source/assy.rst:743
 msgid "Holding an object"
 msgstr "握持对象"
 
-#: ../../source/assy.rst:718
+#: ../../source/assy.rst:745
 msgid ""
 "The defaults for the `how` fields above are declared once, next to the "
 "part or the assembly itself, in `partcad.yaml`:"
 msgstr "上述 `how` 字段的默认值，只需在 `partcad.yaml` 中、紧挨着零件或装配体本身声明一次："
 
-#: ../../source/assy.rst:739
+#: ../../source/assy.rst:766
 msgid ""
 "Everything an object contributes to every connection it takes part in "
 "lives in that one `connect` section, rather than among the fields that "
 "describe the object itself."
 msgstr "一个对象为它所参与的每一个连接所贡献的全部内容，都放在那一个 `connect` 一节里，而不是混在描述该对象本身的那些字段之中。"
 
-#: ../../source/assy.rst:747
+#: ../../source/assy.rst:774
 msgid "Scenes"
 msgstr "场景"
 
-#: ../../source/assy.rst:749
+#: ../../source/assy.rst:776
 msgid ""
 "The same file format defines a **scene**: a placed arrangement of "
 "objects, such as a workcell, a table with parts laid out on it, or a "
@@ -1105,7 +1140,7 @@ msgstr ""
 "``scenes:`` 一节、而不是 ``assemblies:`` 一节指向该文件来声明一个场景（参见 :ref:`scenes` "
 "）；中间不存在装配体对象，并且文件本身没有任何地方说明它究竟是哪一种。"
 
-#: ../../source/assy.rst:761
+#: ../../source/assy.rst:788
 msgid ""
 "Everything above applies, but for one thing it may not say: **a scene may"
 " not use** ``how``. An assembly is a product and says how it is put "
@@ -1118,7 +1153,7 @@ msgstr ""
 "。装配体是一件产品，它说明自己是如何装配起来的，装配说明书正是据此生成的。而场景只陈述一个最终状态，其中没有任何东西是被装配出来的，因此也就无从谈起装配过程。在场景中声明"
 " ``how`` 是一个错误，构建场景时和在编辑器中都是如此。"
 
-#: ../../source/assy.rst:768
+#: ../../source/assy.rst:795
 msgid ""
 "The ``connect`` and ``connectPorts`` sections themselves stay. Placing a "
 "gripper against the fixture it holds is a statement about where things "
@@ -1130,7 +1165,7 @@ msgstr ""
 "``connect`` 和 ``connectPorts`` "
 "这两节本身仍然保留。把夹爪放到它所夹持的夹具上，陈述的是各物体所处的位置，而用这两个对象所声明的端口来表述它，要好过用某个人手工算出来的坐标。它们只放置；它们不固连，而在场景中，保留了自由度的连接也不形成任何关节。"
 
-#: ../../source/assy.rst:774
+#: ../../source/assy.rst:801
 msgid ""
 "Two things a scene may say that an assembly may not, and both follow from"
 " the same difference -- everything in an assembly is attached to it, and "
@@ -1140,7 +1175,7 @@ msgstr ""
 "有两件事是场景可以说而装配体不可以说的，两者都源自同一个差别 -- 装配体中的一切都固连在它身上，而场景的每一个元素都各自是一个刚体（参见 "
 ":ref:`sim-bodies` ）："
 
-#: ../../source/assy.rst:784
+#: ../../source/assy.rst:811
 msgid ""
 "``scene:`` places another scene. Every element of it is a body of its own"
 " in turn, as every element of this one is. An assembly cannot hold one: a"
@@ -1151,7 +1186,7 @@ msgstr ""
 "``scene:`` "
 "放置另一个场景。它的每一个元素又各自是一个刚体，就像本场景的每一个元素一样。装配体装不下场景：产品不是由摆放构成的，而一个试图这样做的装配体会同时既是固连的又是松散的。构建该装配体时它会被拒绝，在编辑器中也会。"
 
-#: ../../source/assy.rst:788
+#: ../../source/assy.rst:815
 msgid ""
 "``fixed: true`` welds what the link places to the world -- a table, a "
 "tank's walls, a robot bolted to the floor -- where otherwise it would "
@@ -1168,11 +1203,11 @@ msgstr ""
 " ``links:`` 列表上时，它会固定其中的每一个元素。在装配体中它会被报告并忽略：那里的一切本来就已经固连在该装配体上了。只有 "
 "``true`` 或 ``false`` 会被读取，而它不会取自文件的顶层节点（那就是场景本身）：一个场景是否被固定，由放置它的那一方来说明。"
 
-#: ../../source/assy.rst:819
+#: ../../source/assy.rst:846
 msgid "Part of an assembly"
 msgstr "装配体的一部分"
 
-#: ../../source/assy.rst:821
+#: ../../source/assy.rst:848
 msgid ""
 "A sub-assembly worth looking at on its own is often not an object of its "
 "own: the head of the logo, one bay of a rack, the parts that arrive in "
@@ -1181,31 +1216,31 @@ msgstr ""
 "值得单独查看的子装配体，往往并不是一个独立的对象：标志的头部、机架的某一格、装在同一个箱子里送来的那些零件。 **过滤器** "
 "指名要保留哪些链接，并把其余的排除在外。"
 
-#: ../../source/assy.rst:825
+#: ../../source/assy.rst:852
 msgid ""
 "A filter is a tree of link names mirroring the tree the ASSY file already"
 " is:"
 msgstr "过滤器是一棵由链接名称构成的树，它与 ASSY 文件本身的那棵树相对应："
 
-#: ../../source/assy.rst:833
+#: ../../source/assy.rst:860
 msgid "Three rules, and nothing else:"
 msgstr "只有三条规则，再无其他："
 
-#: ../../source/assy.rst:835
+#: ../../source/assy.rst:862
 msgid "a link the filter names is kept, and a link it does not name is dropped;"
 msgstr "过滤器指名的链接予以保留，它未指名的链接则被丢弃；"
 
-#: ../../source/assy.rst:836
+#: ../../source/assy.rst:863
 msgid "a link named with nothing under it keeps everything under it;"
 msgstr "被指名、但其下没有写任何内容的链接，保留它下面的全部内容；"
 
-#: ../../source/assy.rst:837
+#: ../../source/assy.rst:864
 msgid ""
 "a link named with at least one child under it keeps those children and "
 "drops its other ones."
 msgstr "被指名、且其下至少写了一个子节点的链接，保留这些子节点，并丢弃它的其他子节点。"
 
-#: ../../source/assy.rst:840
+#: ../../source/assy.rst:867
 msgid ""
 "A link is named the way :ref:`everything else names it <assy-link-"
 "names>`: its ``name:``, the part or the assembly it places, or its "
@@ -1215,30 +1250,31 @@ msgstr ""
 "链接的指名方式与 :ref:`其他各处指名它的方式 <assy-link-names>` 相同：它的 ``name:`` "
 "、它所放置的零件或装配体，或者它在所属 ``links:`` 列表中的位置。因此，不存在过滤器无法指名的链接。"
 
-#: ../../source/assy.rst:844
+#: ../../source/assy.rst:871
 msgid ""
 "A filter may equally be written as a list, which is the convenient form "
 "when nothing below the names matters:"
 msgstr "过滤器同样可以写成一个列表；当名称之下的内容都无关紧要时，这是更方便的写法："
 
-#: ../../source/assy.rst:852
+#: ../../source/assy.rst:879
 msgid "There are three ways to use one, and they do different things."
 msgstr "过滤器有三种用法，它们所做的事情各不相同。"
 
-#: ../../source/assy.rst:855
+#: ../../source/assy.rst:882
 msgid "Filtering for one picture"
 msgstr "为某一张图进行过滤"
 
-#: ../../source/assy.rst:857
+#: ../../source/assy.rst:884
+#, fuzzy
 msgid ""
-"``pc render`` and ``pc export`` take ``--filter``, and write nothing into"
-" the package: the assembly is built as it always is and the filter is "
-"applied to the result, for this one file."
+"``pc design render`` and ``pc design export`` take ``--filter``, and "
+"write nothing into the package: the assembly is built as it always is and"
+" the filter is applied to the result, for this one file."
 msgstr ""
 "``pc render`` 和 ``pc export`` 接受 ``--filter`` "
 "，并且不会向包中写入任何内容：装配体照常构建，过滤器只作用于构建结果，且仅针对这一个文件。"
 
-#: ../../source/assy.rst:867
+#: ../../source/assy.rst:894
 msgid ""
 "The argument is a **filename first**: a file somebody keeps beside the "
 "package and edits. Only when there is no such file is the text read as "
@@ -1251,7 +1287,7 @@ msgstr ""
 " YAML "
 "来读取——对于只有一个链接的情形，以及脚本临时拼出来的内容，这是更方便的写法。两者都不是的名称会被拒绝，并同时指出两方面的问题，这样拼错的文件名就不会被悄悄当成链接名称。"
 
-#: ../../source/assy.rst:874
+#: ../../source/assy.rst:901
 msgid ""
 "Everything kept stays where the whole assembly put it. A filter never re-"
 "resolves a ``connect:``, which is the only reading of \"part of this "
@@ -1263,7 +1299,7 @@ msgstr ""
 "——对于工作台上的实物而言，这是“这个装配体的一部分”唯一成立的理解方式。由于这里的结果是构建出来的、而不是写出来的，因此这里的过滤器也可以在放置了另一个包的装配体的那个链接"
 " *内部* 进行选择。"
 
-#: ../../source/assy.rst:880
+#: ../../source/assy.rst:907
 msgid ""
 "The same options are available in the `PartCAD extension for VS Code "
 "<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
@@ -1284,11 +1320,11 @@ msgstr ""
 "interfaces`` 和 ``--port`` 所要求的是同一件事。三个 Design 标签页共享同一份选择，因此在 3D "
 "视图上勾选的内容，就是 2D 和 Draft 标签页所绘制的内容，在其中一个上取消勾选，另外两个上也随之取消。"
 
-#: ../../source/assy.rst:891
+#: ../../source/assy.rst:918
 msgid "Filtering every time the file is written"
 msgstr "每次写出文件时都进行过滤"
 
-#: ../../source/assy.rst:893
+#: ../../source/assy.rst:920
 msgid ""
 "A ``filter:`` on a ``render:`` or ``export:`` file type says the same "
 "thing permanently, so a package can keep a picture of one sub-assembly "
@@ -1299,21 +1335,22 @@ msgstr ""
 "在 ``render:`` 或 ``export:`` 文件类型上写一个 ``filter:`` "
 "，就把同样的意思永久地固定下来，于是一个包可以在整体图形旁边同时签入某个子装配体的图片。它按文件类型声明，可以写在配置文件类型的任一处——包自己的那一节，以及对象的那一节："
 
-#: ../../source/assy.rst:916
+#: ../../source/assy.rst:943
+#, fuzzy
 msgid ""
-"``pc render --filter`` and ``pc export --filter`` override it for one "
-"run, the way ``--view`` overrides a configured viewport. A part and a "
-"sketch have no links, so a filter over one of them is reported rather "
-"than ignored."
+"``pc design render --filter`` and ``pc design export --filter`` override "
+"it for one run, the way ``--view`` overrides a configured viewport. A "
+"part and a sketch have no links, so a filter over one of them is reported"
+" rather than ignored."
 msgstr ""
 "``pc render --filter`` 和 ``pc export --filter`` 会在单次运行中覆盖它，就像 ``--view`` "
 "覆盖已配置的视口那样。零件和草图没有链接，因此对它们使用过滤器会被报告出来，而不是被忽略。"
 
-#: ../../source/assy.rst:921
+#: ../../source/assy.rst:948
 msgid "Filtering into a new object"
 msgstr "过滤成一个新对象"
 
-#: ../../source/assy.rst:923
+#: ../../source/assy.rst:950
 msgid ""
 "``pc filter`` writes a declaration instead: the ASSY file of ``SRC`` with"
 " everything the filter drops taken out of it, as ``DST.assy``, declared "
@@ -1322,7 +1359,7 @@ msgstr ""
 "``pc filter`` 则是写出一份声明：把 ``SRC`` 的 ASSY 文件中被过滤器丢弃的内容全部去掉，写成 ``DST.assy`` "
 "，并声明在 ``SRC`` 旁边。"
 
-#: ../../source/assy.rst:932
+#: ../../source/assy.rst:959
 msgid ""
 "``DST`` is then an object like any other: it renders, it exports, it has "
 "a bill of materials, suppliers quote for it, and it is a file somebody "
@@ -1337,7 +1374,7 @@ msgstr ""
 "``SRC`` 是装配体，那么 ``DST`` 也是装配体；如果 ``SRC`` 是场景，那么 ``DST`` 也是场景——类别随源而定。已存在的"
 " ``DST`` 会被覆盖；当它的声明已经指向同一个文件时，该声明保持不变，因此为它配置过的文件类型在重新运行后依然存在。"
 
-#: ../../source/assy.rst:939
+#: ../../source/assy.rst:966
 msgid ""
 "The **file** is filtered rather than the built assembly, which is what "
 "makes the result an assembly somebody can build: every link kept keeps "
@@ -1354,7 +1391,7 @@ msgstr ""
 "assy`` "
 "正是把这样的装配体转换成带链接的文件的办法。）它唯一做不到的，是在放置了零件、或放置了另一个包的装配体的链接内部进行选择；它会说明这一点，并把该链接整体保留。"
 
-#: ../../source/assy.rst:947
+#: ../../source/assy.rst:974
 msgid ""
 "A link whose name was its position has that position **written into** the"
 " copy as a ``name:``. Filtering moves links -- the second of five is the "
@@ -1364,7 +1401,7 @@ msgstr ""
 "名称原本就是其位置的链接，该位置会作为 ``name:`` **写入** "
 "副本之中。过滤会使链接发生移动——五个之中的第二个，在它上面那个被去掉之后就成了两个之中的第一个——否则位置就会改变它的名称，而任何指名它的地方都将指向不存在的东西。"
 
-#: ../../source/assy.rst:952
+#: ../../source/assy.rst:979
 msgid ""
 "What filtering can break is exactly one thing, and it is checked: **a "
 "link that is kept may be connected to a link that was dropped**. ``pc "
@@ -1374,17 +1411,17 @@ msgstr ""
 "过滤可能破坏的恰恰只有一件事，而且这件事是会被检查的： **保留下来的链接可能连接到了被丢弃的链接上** 。 ``pc filter`` "
 "会逐一报告这类情况并指出所在行，事后对该文件运行 :ref:`pc lint <assy-lint>` 也会如此。"
 
-#: ../../source/assy.rst:961
+#: ../../source/assy.rst:988
 msgid ""
 "Name those links in the filter too, or place the kept ones with "
 "``location:``."
 msgstr "要么在过滤器中把那些链接也一并指名，要么用 ``location:`` 来放置保留下来的链接。"
 
-#: ../../source/assy.rst:967
+#: ../../source/assy.rst:994
 msgid "Validation"
 msgstr "校验"
 
-#: ../../source/assy.rst:969
+#: ../../source/assy.rst:996
 msgid ""
 "ASSY files are checked against a JSON schema "
 "(``src/partcad_utils/schema/assy.json``) that describes the document "
@@ -1398,7 +1435,7 @@ msgstr ""
 "``connectPorts`` 和 ``connect`` -- 或者 ``part`` 、 ``assembly`` 、 ``scene`` "
 "和 ``links`` -- 彼此互斥这一事实。"
 
-#: ../../source/assy.rst:975
+#: ../../source/assy.rst:1002
 msgid ""
 "One thing is checked beside the schema, because no schema can describe "
 "it: a ``connect:``/``connectPorts:`` names a link of the **same** "
@@ -1414,7 +1451,7 @@ msgstr ""
 "中的每一个名称也同样如此，只不过它们可以位于文件中的任何地方。否则，一个写错的名称要等到很久以后，才会以“Target part not "
 "found”和一个位于原点的零件作为回应。"
 
-#: ../../source/assy.rst:982
+#: ../../source/assy.rst:1009
 msgid ""
 "A file read as a **scene** is checked against that schema with ``how`` "
 "forbidden, and one read as an **assembly** with ``scene`` and ``fixed`` "
@@ -1424,7 +1461,7 @@ msgstr ""
 "被当作 **场景** 读取的文件，会依据那份模式进行检查，只是其中禁用了 ``how`` ；而被当作 **装配体** 读取的文件，则禁用 "
 "``scene`` 和 ``fixed`` 。两者都是由那一份模式派生出来的，而不是与它并列单独维护，因此两者不会逐渐走样；差别只有这些规则。"
 
-#: ../../source/assy.rst:987
+#: ../../source/assy.rst:1014
 #, python-brace-format, python-format
 msgid ""
 "Because the file on disk is a template rather than the YAML it renders "
@@ -1446,7 +1483,7 @@ msgstr ""
 "处，循环的每一轮都报告在循环体上。如果模板用那些取值渲染失败（比如出现未定义的名称，或者有意调用一个未定义的函数来带着消息中止），就报告在它失败的那一行上，因为"
 " PartCAD 也会在那里中止。"
 
-#: ../../source/assy.rst:999
+#: ../../source/assy.rst:1026
 #, python-brace-format, python-format
 msgid ""
 "A file no package declares has no known parameters, so it is checked "
@@ -1463,11 +1500,11 @@ msgstr ""
 " %}`` 、 ``{% call %}`` 以及块形式 ``{% set %}`` 的主体同样如此。凡是遮蔽之后无从得知的东西 -- "
 "表达式求值的结果、``{% if %}`` 走的是哪一个分支 -- 都不予报告，而不是去猜测。"
 
-#: ../../source/assy.rst:1008
+#: ../../source/assy.rst:1035
 msgid "What is to be made"
 msgstr "什么是要被制造出来的"
 
-#: ../../source/assy.rst:1010
+#: ../../source/assy.rst:1037
 msgid ""
 "An assembly marked ``manufacturable: true`` -- on its declaration, or on "
 "its package or a package above it -- is held to more. Somebody has to "
@@ -1494,7 +1531,7 @@ msgstr ""
 "测试），它会在被写下的位置报告出来；而且与那项测试一样，如果某个装配体的声明在 ``connectivity:`` 中写了 "
 "``requireAnchored: false`` 或 ``skip: true`` ，它就不再生效。"
 
-#: ../../source/assy.rst:1024
+#: ../../source/assy.rst:1051
 msgid ""
 "The same goes for a ``partcad.yaml``: a part marked manufacturable (on "
 "the part, on the package, or on a package above it) that is not an "
@@ -1506,7 +1543,7 @@ msgstr ""
 "或 ``enrich`` 的零件，必须说明它是怎么得到的 -- 要么有一个 ``manufacturing:`` 小节用来制造它，要么同时有 "
 "``vendor:`` 和 ``sku:`` 用来采购它。"
 
-#: ../../source/assy.rst:1029
+#: ../../source/assy.rst:1056
 msgid ""
 "Both are errors, and both apply only to what is *marked*. PartCAD takes "
 "an object as manufacturable unless something says otherwise, but a "
@@ -1518,15 +1555,15 @@ msgstr ""
 "会把对象当作可制造的；但一个谁都没就此说过话的包，是一个还在打草稿的包，而把它整个都画上下划线，等于给进行中的工作画下划线。``pc init``"
 " 会询问这一点。"
 
-#: ../../source/assy.rst:1034
+#: ../../source/assy.rst:1061
 msgid "Run the checks over a package from the command line with:"
 msgstr "在命令行中对整个包运行这些检查："
 
-#: ../../source/assy.rst:1040
+#: ../../source/assy.rst:1067
 msgid "or narrow it to ASSY files only:"
 msgstr "或者把范围收窄到只检查 ASSY 文件："
 
-#: ../../source/assy.rst:1046
+#: ../../source/assy.rst:1073
 msgid ""
 "To check individual files instead, name them. This runs in the ``pc`` "
 "process itself -- no daemon, no package to load -- so it answers even "
@@ -1535,7 +1572,7 @@ msgstr ""
 "若要改为检查单个文件，把它们的名字写出来即可。这会在 ``pc`` "
 "进程自身中运行——不需要守护进程，也不需要加载包——因此即便包本身给不出答案，它也依然能够作答："
 
-#: ../../source/assy.rst:1054
+#: ../../source/assy.rst:1081
 msgid ""
 "Add ``--json`` for machine-readable findings (zero-based line and column "
 "numbers), and ``--stdin`` to check content that has not been saved, which"
@@ -1544,7 +1581,7 @@ msgstr ""
 "加上 ``--json`` 可得到机器可读的检查结果（行号和列号从 0 开始计数），加上 ``--stdin`` "
 "可检查尚未保存的内容——编辑器正是以这种方式检查屏幕上的缓冲区："
 
-#: ../../source/assy.rst:1062
+#: ../../source/assy.rst:1089
 msgid ""
 "Whether a single file is checked as an assembly or as a scene is not "
 "something the file says, so ``pc lint --file`` works it out from the "
@@ -1560,7 +1597,7 @@ msgstr ""
 "于是一个还没人声明过的场景会被告知它的 ``scene:`` 和 ``fixed:`` 是装配体里的错误，并附上建议：把它声明到 "
 "``scenes:`` 下面。用 ``--schema`` 可以直接把话说明白："
 
-#: ../../source/assy.rst:1074
+#: ../../source/assy.rst:1101
 msgid ""
 "The same ``partcad.yaml`` files say what the file is rendered with: the "
 "defaults of the parameters its declaration gives it, overridden -- "
@@ -1579,7 +1616,7 @@ msgstr ""
 "对象的名称里本身可以带点，而取值按该参数所声明的类型来读取。在手头没有包名称时，覆盖项可以带包名指名该对象，也可以不带。``--include-"
 "path`` 会增加一个用于包含的目录，以应对从别处导入本包的那个包所声明的 ``includePaths`` ："
 
-#: ../../source/assy.rst:1088
+#: ../../source/assy.rst:1115
 msgid ""
 "The `PartCAD extension for VS Code "
 "<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
@@ -1596,7 +1633,7 @@ msgstr ""
 "视图中。它根据自己已经加载的包内容来回答同一个问题，那就是声明本身、而不是对声明的猜测；对于没有任何已加载的包提及的文件，它会回退到该命令自己给出的答案。把"
 " ``partcad.lint.enabled`` 设为 ``false`` 即可关闭这项功能。"
 
-#: ../../source/assy.rst:1095
+#: ../../source/assy.rst:1122
 msgid ""
 "``partcad.yaml`` is checked the same way, by the same checker, against "
 "the configuration schema (``src/partcad_utils/schema/partcad.json``) -- "
@@ -1616,3 +1653,21 @@ msgstr ""
 #~ "container nodes have the following "
 #~ "syntax:"
 #~ msgstr "ASSY 文件的顶层节点是一个容器节点。容器节点具有以下语法："
+
+#~ msgid ""
+#~ "One and only one method for "
+#~ "placing the object is acceptable. "
+#~ "Therefore the sections `location`, "
+#~ "`connectPorts` and `connect` are mutually "
+#~ "exclusive. Both `connectPorts` and `connect`"
+#~ " are used to connect parts to "
+#~ "each other by matching their ports. "
+#~ "`connect` is universal, while `connectPorts`"
+#~ " is specific to connecting with ports"
+#~ " and without interface mating."
+#~ msgstr ""
+#~ "放置对象的方法有且仅有一种。因此 `location` 、 `connectPorts` 和"
+#~ " `connect` 这几个部分是互斥的。 `connectPorts` 和 "
+#~ "`connect` 都用于通过匹配零件的端口来将它们彼此连接。 `connect` 是通用的，而 "
+#~ "`connectPorts` 则专用于通过端口进行连接、且不涉及接口配合的场景。"
+

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 03:22+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/troubleshooting.rst:2
 msgid "Troubleshooting"
@@ -58,6 +58,7 @@ msgid ""
 msgstr "同一个命令还提供另外两份报告，针对的正是最常成为答案的两件事——配置最终解析成了什么，以及环境实际上说了什么："
 
 #: ../../source/troubleshooting.rst:33
+#, fuzzy
 msgid ""
 "They are worth reading together. The first says what an option resolved "
 "to once the configuration file, the ``PC_*`` environment and the command "
@@ -65,20 +66,21 @@ msgid ""
 "for. They disagree whenever a command-line option won, a variable was "
 "misspelled, or a value was rejected -- which covers most of the cases "
 "where somebody runs either of them. Variables whose names say they carry "
-"a credential are listed but printed as ``<scrubbed>``, so the output is "
-"something you can attach to a bug report."
+"a credential are listed but printed as ``<scrubbed>``, and so are the "
+"credentials ``pc login`` saved among the ``parameters``, so the output is"
+" something you can attach to a bug report."
 msgstr ""
 "这两份报告值得对照着看。第一份说明在配置文件、 ``PC_*`` "
 "环境变量和命令行都生效之后，某个选项最终解析成了什么；第二份说明环境本身要求的是什么。只要命令行选项胜出、变量名拼错，或者某个取值被拒绝，两者就会不一致——而这几乎涵盖了人们运行这两份报告的大多数场景。名称表明携带凭据的变量仍会被列出，但其取值会打印为"
 " ``<scrubbed>``，因此这份输出可以直接附在缺陷报告里。"
 
-#: ../../source/troubleshooting.rst:41
+#: ../../source/troubleshooting.rst:42
 msgid ""
 "If the work is being done by a daemon -- which it is for most commands --"
 " ask the daemon the same two questions:"
 msgstr "如果实际工作是由守护进程完成的——对大多数命令来说都是如此——那就向守护进程问同样的两个问题："
 
-#: ../../source/troubleshooting.rst:50
+#: ../../source/troubleshooting.rst:51
 msgid ""
 "A daemon is warm and shared per workspace, so the configuration and "
 "environment it reports are whatever its own environment held when "
@@ -92,33 +94,33 @@ msgstr ""
 "Code "
 "窗口。你的命令并不在那套环境下运行——每个命令都会把自己解析好的配置交给守护进程——但守护进程自己的那份副本正是它的回退值，而它所继承的环境，在客户端这一侧没有别的办法可以重建出来。"
 
-#: ../../source/troubleshooting.rst:58
+#: ../../source/troubleshooting.rst:59
 msgid "Health Check"
 msgstr "健康检查"
 
-#: ../../source/troubleshooting.rst:60
+#: ../../source/troubleshooting.rst:61
 msgid ""
 "The ``healthcheck`` command can also be used to verify if the PartCAD "
 "environment on your workstation is setup correctly."
 msgstr "``healthcheck`` 命令还可用于验证你工作站上的 PartCAD 环境是否配置正确。"
 
-#: ../../source/troubleshooting.rst:67
+#: ../../source/troubleshooting.rst:68
 msgid ""
 "Please, follow the instructions provided by the ``healthcheck`` command "
 "to fix any issues it detects."
 msgstr "请按照 ``healthcheck`` 命令提供的说明来修复它检测到的任何问题。"
 
-#: ../../source/troubleshooting.rst:70
+#: ../../source/troubleshooting.rst:71
 msgid "Use ``--dry-run`` option to see what healthcheck tests can be executed."
 msgstr "使用 ``--dry-run`` 选项可以查看有哪些健康检查测试可以执行。"
 
-#: ../../source/troubleshooting.rst:76
+#: ../../source/troubleshooting.rst:77
 msgid ""
 "The ``healthcheck`` command also can take a ``--fix`` option to "
 "automatically fix the issues it detects if possible."
 msgstr "``healthcheck`` 命令还可以接受一个 ``--fix`` 选项，在可能的情况下自动修复它检测到的问题。"
 
-#: ../../source/troubleshooting.rst:83
+#: ../../source/troubleshooting.rst:84
 msgid ""
 "In order to selectively execute only a subset of the healthchecks tests, "
 "the ``healthcheck`` command can be used with the ``--filters`` option "
@@ -127,7 +129,7 @@ msgstr ""
 "如果只想有选择地执行部分健康检查测试，可以为 ``healthcheck`` 命令加上 ``--filters`` "
 "选项，该选项接受一个以逗号分隔的测试标签列表。"
 
-#: ../../source/troubleshooting.rst:89
+#: ../../source/troubleshooting.rst:90
 msgid ""
 "Most of what ``healthcheck`` finds is reported as a warning and the "
 "command still succeeds, because most of it is a machine missing something"
@@ -136,11 +138,11 @@ msgstr ""
 "``healthcheck`` "
 "发现的大多数问题都会以警告的形式报告，命令本身仍然成功，因为它们大多只是机器上缺了某些并非必需的东西。只有一个例外，它与沙箱有关。"
 
-#: ../../source/troubleshooting.rst:94
+#: ../../source/troubleshooting.rst:95
 msgid "Can this machine render anything?"
 msgstr "这台机器能渲染出东西吗？"
 
-#: ../../source/troubleshooting.rst:96
+#: ../../source/troubleshooting.rst:97
 msgid ""
 "PartCAD imports no CAD kernel of its own. Every part is produced by a "
 "script run in a sandbox, and there are two mechanisms that can provide "
@@ -153,7 +155,7 @@ msgstr ""
 "内核。每个零件都由运行在沙箱中的脚本生成；在一台一无所有的机器上，有两种机制可以提供这样的沙箱：conda，它会装上一个解释器以及随附的 CAD "
 "技术栈；以及容器运行时，它本身就已经带着这两样东西。有三项检查会报告这方面的情况，它们共用 ``sandbox`` 标签："
 
-#: ../../source/troubleshooting.rst:106
+#: ../../source/troubleshooting.rst:107
 msgid ""
 "``CondaAvailable`` -- a warning when conda or mamba cannot be found. "
 "PartCAD builds a virtual environment instead, which works wherever the "
@@ -162,7 +164,7 @@ msgstr ""
 "``CondaAvailable`` ——在找不到 conda 或 mamba 时给出警告。PartCAD "
 "会改为构建一个虚拟环境，只要宿主机上有可用的 Python，这种方式就能工作。"
 
-#: ../../source/troubleshooting.rst:109
+#: ../../source/troubleshooting.rst:110
 msgid ""
 "``DockerAvailable`` -- a warning when no container runtime answers. Note "
 "that a Docker daemon running *Windows* containers counts as none here: "
@@ -174,13 +176,13 @@ msgstr ""
 "守护进程在这里等同于没有：PartCAD 使用的每个镜像都是 Linux 镜像。如果某台机器上有守护进程但不应该使用它，就设置 "
 "``useDocker: false`` （或 ``PC_USE_DOCKER=false``），该检查便不再查找。"
 
-#: ../../source/troubleshooting.rst:114
+#: ../../source/troubleshooting.rst:115
 msgid ""
 "``SandboxAvailable`` -- an **error**, and the only check that makes ``pc "
 "healthcheck`` exit non-zero."
 msgstr "``SandboxAvailable`` ——一个 **错误**，也是唯一会让 ``pc healthcheck`` 以非零状态退出的检查。"
 
-#: ../../source/troubleshooting.rst:117
+#: ../../source/troubleshooting.rst:118
 msgid ""
 "A stated ``pythonSandbox`` is obeyed, and that is most of what "
 "``SandboxAvailable`` does. \"Is there conda or a container\" is the right"
@@ -196,7 +198,7 @@ msgstr ""
 "在两者之间做选择。如果你写的是 ``pythonSandbox: venv``——比如一个用现成解释器构建虚拟环境的 CI "
 "任务、一台离网的机器，或者一个不含 conda 的容器镜像——那就谈不上配置错误，该检查会通过："
 
-#: ../../source/troubleshooting.rst:130
+#: ../../source/troubleshooting.rst:131
 msgid ""
 "A declared sandbox is then checked against what *it* needs and nothing "
 "else: ``conda`` needs a conda, ``docker`` needs a container runtime, and "
@@ -212,16 +214,17 @@ msgstr ""
 "docker``，那是一个网络地址，本检查不会去探测它。）在一台没有 conda 的机器上要求 ``conda`` "
 "就是失败——做不到被要求的事，并不构成悄悄改做别的事的理由。"
 
-#: ../../source/troubleshooting.rst:138
+#: ../../source/troubleshooting.rst:139
+#, fuzzy
 msgid ""
 "Three things need a container specifically, and say so when they are "
 "reached rather than in advance: an implementation whose package declares "
 "``container:``, importing a KiCad PCB (``useDockerKicad``), and the "
-"``docker`` Python sandbox when it was asked for by name. If ``pc "
-"render``, ``pc export`` or ``pc ide view`` reports that no container "
-"runtime is available, start Docker or take the other route the message "
-"names -- for KiCad that is installing KiCad on this machine and setting "
-"``useDockerKicad: false``."
+"``docker`` Python sandbox when it was asked for by name. If ``pc design "
+"render``, ``pc design export`` or ``pc ide view`` reports that no "
+"container runtime is available, start Docker or take the other route the "
+"message names -- for KiCad that is installing KiCad on this machine and "
+"setting ``useDockerKicad: false``."
 msgstr ""
 "有三样东西明确需要容器，而且它们只在真正被用到时才会说明，不会提前告知：包中声明了 ``container:`` 的实现、导入 KiCad "
 "PCB（ ``useDockerKicad``），以及按名称指定使用的 ``docker`` Python 沙箱。如果 ``pc "
@@ -229,7 +232,7 @@ msgstr ""
 "Docker，或者采用消息中指出的另一条路径——对于 KiCad 来说，那就是在本机安装 KiCad 并设置 ``useDockerKicad: "
 "false``。"
 
-#: ../../source/troubleshooting.rst:146
+#: ../../source/troubleshooting.rst:147
 msgid ""
 "If one of them says instead that the Docker daemon **cannot see this "
 "machine's files** -- ``DOCKER_HOST`` names another machine, or the daemon"
@@ -244,7 +247,7 @@ msgstr ""
 "``useDockerRemote: true`` （``PC_USE_DOCKER_REMOTE=true``）。参见 "
 ":ref:`useDockerRemote <use-docker-remote>`，其中也说明了它目前还不能防护什么。"
 
-#: ../../source/troubleshooting.rst:153
+#: ../../source/troubleshooting.rst:154
 msgid ""
 "If it says that an image **does not run here** -- most often \"it has no "
 "build for linux/arm64 (it is linux/amd64 only)\" -- the image is the "
@@ -263,7 +266,7 @@ msgstr ""
 "``dockerImage`` 只是说明它的零件在哪里跑得最好，所以 PartCAD 会改用它自己的镜像去构建那些零件，并如实说明；而 "
 "``container:`` 、KiCad 以及 ``pc ide open`` 则要么在它们的镜像中运行，要么根本不运行，并会连同原因一起失败。"
 
-#: ../../source/troubleshooting.rst:162
+#: ../../source/troubleshooting.rst:163
 msgid ""
 "Containers earlier releases made carry no PartCAD label, so ``pc system "
 "prune`` cannot see them: remove them by hand -- ``integration-kicad`` "
@@ -280,24 +283,24 @@ msgstr ""
 "沙箱、KiCad 导入、插件的 ``container:``，以及 ``pc ide open`` 运行的应用程序——都命名为 "
 "``partcad-<role>-<tag>-<identity>`` 并带有标签，prune 会删除它们。"
 
-#: ../../source/troubleshooting.rst:171 ../../source/troubleshooting.rst:212
-#: ../../source/troubleshooting.rst:275
+#: ../../source/troubleshooting.rst:172 ../../source/troubleshooting.rst:213
+#: ../../source/troubleshooting.rst:276
 msgid "Typical problems"
 msgstr "常见问题"
 
-#: ../../source/troubleshooting.rst:173
+#: ../../source/troubleshooting.rst:174
 msgid ""
 "When running `pc ...` commands, getting: \"pc is not a recognized "
 "command...\""
 msgstr "运行 `pc ...` 命令时，出现：“pc is not a recognized command...”"
 
-#: ../../source/troubleshooting.rst:175
+#: ../../source/troubleshooting.rst:176
 msgid ""
 "Make sure that Conda environment is activated in the current terminal, "
 "for example by running `conda info`"
 msgstr "请确保当前终端中已激活 Conda 环境，例如可以运行 `conda info` 来确认。"
 
-#: ../../source/troubleshooting.rst:176
+#: ../../source/troubleshooting.rst:177
 msgid ""
 "With the :ref:`standalone build <standalone-cli>`, there is no "
 "environment to activate: the commands are linked into ``~/.local/bin``, "
@@ -308,11 +311,11 @@ msgstr ""
 "目录，该目录必须位于 ``PATH`` 中。运行 ``~/.local/bin/pc version`` "
 "以确认安装本身没有问题，然后将该目录添加到 ``PATH`` 中。"
 
-#: ../../source/troubleshooting.rst:180
+#: ../../source/troubleshooting.rst:181
 msgid "Which one is running, the standalone build or a wheel?"
 msgstr "当前运行的是哪一个：独立构建版本还是 wheel 包？"
 
-#: ../../source/troubleshooting.rst:182
+#: ../../source/troubleshooting.rst:183
 msgid ""
 "``command -v pc`` says. A path under ``~/.local/share/partcad`` (or "
 "wherever ``--install-dir`` pointed) is the standalone build; a path "
@@ -323,11 +326,11 @@ msgstr ""
 "dir`` 所指向的任意位置）的路径是独立构建版本；位于某个 Python 环境内的路径则是 wheel 包。同时安装两者是受支持的，但只有 "
 "``PATH`` 中排在最前面的那个会被运行。"
 
-#: ../../source/troubleshooting.rst:186
+#: ../../source/troubleshooting.rst:187
 msgid "Imports hang, or time out reaching a repository the browser can open:"
 msgstr "导入卡住，或者在访问浏览器明明能打开的仓库时超时："
 
-#: ../../source/troubleshooting.rst:188
+#: ../../source/troubleshooting.rst:189
 msgid ""
 "The network is very likely one where a proxy is the only route out. "
 "PartCAD reads ``HTTPS_PROXY``, ``HTTP_PROXY`` and ``NO_PROXY`` for "
@@ -339,7 +342,7 @@ msgstr ""
 "``NO_PROXY``——git 仓库、tarball 以及 ``fileFrom: url`` "
 "文件都一样——所以导出这几个变量通常就是全部的解决办法。参见 :ref:`proxy-configuration`。"
 
-#: ../../source/troubleshooting.rst:192
+#: ../../source/troubleshooting.rst:193
 msgid ""
 "If a fetch fails to verify a certificate rather than hanging, the proxy "
 "is re-terminating TLS and its CA is not trusted here. Point "
@@ -348,11 +351,11 @@ msgstr ""
 "如果抓取不是卡住，而是证书校验失败，那就说明代理重新终结了 TLS，而它的 CA 在这里不被信任。请把 ``SSL_CERT_FILE`` 和 "
 "``REQUESTS_CA_BUNDLE`` 指向该代理的 CA 证书包。"
 
-#: ../../source/troubleshooting.rst:197
+#: ../../source/troubleshooting.rst:198
 msgid "PartCAD VSCode Extension"
 msgstr "PartCAD VSCode 扩展"
 
-#: ../../source/troubleshooting.rst:199
+#: ../../source/troubleshooting.rst:200
 msgid ""
 "The recommended way to use PartCAD is by using the Visual Studio "
 "Extension called ``PartCAD``. Follow the extension documentation for "
@@ -361,7 +364,7 @@ msgstr ""
 "推荐的 PartCAD 使用方式是使用名为 ``PartCAD`` 的 Visual Studio "
 "扩展。请按照该扩展的文档说明来了解如何使用此扩展。"
 
-#: ../../source/troubleshooting.rst:203
+#: ../../source/troubleshooting.rst:204
 msgid ""
 "For troubleshooting purposes, the ``PartCAD`` terminal view output may "
 "not suffice due to the ephemeral nature of some output in that view (many"
@@ -372,7 +375,7 @@ msgstr ""
 "终端视图的输出可能并不够用，因为该视图中的部分输出是临时性的（许多输出行会被覆盖）。要获取完整而详细的错误日志，请查看 ``Output`` "
 "视图中的 ``PartCAD`` 输出。"
 
-#: ../../source/troubleshooting.rst:208
+#: ../../source/troubleshooting.rst:209
 msgid ""
 "A ``PartCAD`` terminal you closed stays closed: **PartCAD: Show "
 "Terminal** opens it again, with everything it missed (see :ref:`partcad-"
@@ -381,11 +384,11 @@ msgstr ""
 "你关闭的 ``PartCAD`` 终端会一直保持关闭： **PartCAD: Show Terminal** "
 "会重新打开它，并带上它错过的全部内容（参见 :ref:`partcad-terminal` ）。"
 
-#: ../../source/troubleshooting.rst:214
+#: ../../source/troubleshooting.rst:215
 msgid "Message in \"Explorer\" left panel: \"PartCAD ... is not found\""
 msgstr "“Explorer”左侧面板中出现消息：“PartCAD ... is not found”"
 
-#: ../../source/troubleshooting.rst:216
+#: ../../source/troubleshooting.rst:217
 msgid ""
 "Press \"Install or update PartCAD\" in the \"Explorer\" left panel and "
 "the extension downloads a standalone PartCAD for you. No Python is "
@@ -394,7 +397,7 @@ msgstr ""
 "在“Explorer”左侧面板中按下“Install or update PartCAD”，扩展就会为你下载一份独立版 PartCAD。完全不需要"
 " Python。"
 
-#: ../../source/troubleshooting.rst:218
+#: ../../source/troubleshooting.rst:219
 msgid ""
 "Or, if you would rather use your own Python environment, run ``pip "
 "install partcad`` in it. The extension looks for ``partcad-json-rpc`` on "
@@ -411,13 +414,13 @@ msgstr ""
 "也不包含虚拟环境。因此，要么从已激活的环境中启动编辑器，要么运行 **Find installed PartCAD** ，要么手动把 "
 "``partcad.servicePath`` 设为该可执行文件。"
 
-#: ../../source/troubleshooting.rst:225
+#: ../../source/troubleshooting.rst:226
 msgid ""
 "Reload PartCAD extension (by pressing \"Reload\" button in \"Context\" "
 "left panel)"
 msgstr "重新加载 PartCAD 扩展（点击“Context”左侧面板中的“Reload”按钮）"
 
-#: ../../source/troubleshooting.rst:227
+#: ../../source/troubleshooting.rst:228
 msgid ""
 "\"The PartCAD extension is being initialized...\" in \"Explorer\" gets "
 "into infinite loop (and nothing happens in the corresponding terminal "
@@ -426,25 +429,25 @@ msgstr ""
 "“Explorer”中的“The PartCAD extension is being "
 "initialized...”陷入无限循环（并且对应的终端窗口中没有任何反应）"
 
-#: ../../source/troubleshooting.rst:229
+#: ../../source/troubleshooting.rst:230
 msgid "Close and reopen VSCode"
 msgstr "关闭并重新打开 VSCode"
 
-#: ../../source/troubleshooting.rst:231
+#: ../../source/troubleshooting.rst:232
 msgid "Error while loading part or assembly view: \"Module ... not found\""
 msgstr "加载零件或装配体视图时出错：“Module ... not found”"
 
-#: ../../source/troubleshooting.rst:233
+#: ../../source/troubleshooting.rst:234
 msgid ""
 "Make sure that the extension version matches the PartCAD version in ``pc "
 "version`` command output"
 msgstr "请确保扩展的版本与 ``pc version`` 命令输出中的 PartCAD 版本一致"
 
-#: ../../source/troubleshooting.rst:237
+#: ../../source/troubleshooting.rst:238
 msgid "Digital Thread"
 msgstr "Digital Thread"
 
-#: ../../source/troubleshooting.rst:239
+#: ../../source/troubleshooting.rst:240
 msgid ""
 "The ``Digital Thread`` is a tab the extension opens when a part, "
 "assembly, scene, sketch or interface is inspected. PartCAD tessellates "
@@ -460,18 +463,18 @@ msgstr ""
 "而且只发送那个窗口此前没有收到过的那些形状。这条连接的 Python 一侧是 ``partcad_ide_client`` 包，它随 "
 "``partcad`` 本身一起发布 -- 因此只需要 ``pip install partcad`` ，没有任何需要单独安装的东西。"
 
-#: ../../source/troubleshooting.rst:248
+#: ../../source/troubleshooting.rst:249
+#, fuzzy
 msgid ""
 "Beside the 3D view the panel carries tabs for the questions that are "
-"about the object rather than its shape -- **FEA**, **Dynamic FEA**, "
-"**Heat Transfer** and **CFD** under **Analysis**, and **Build vs Buy**, "
-"**Build**, **Buy**, **Bill of Materials** and **Assembly** under "
-"**Manufacturing**, each enabled where it applies -- and, beside the 3D "
-"view on the **Design** tab, **2D** and **Draft**, which render the object"
-" to a file. Those do not come over the socket above: they are answered by"
-" the PartCAD daemon and fetched the first time the tab is opened, so a "
-"failure in one of them is a daemon problem and says so in the tab, while "
-"the 3D view keeps working."
+"about the object rather than its shape -- **FEA** and **CFD** under "
+"**Analysis**, and **Build vs Buy**, **Build**, **Buy**, **Bill of "
+"Materials** and **Assembly** under **Manufacturing**, each enabled where "
+"it applies -- and, beside the 3D view on the **Design** tab, **2D** and "
+"**Draft**, which render the object to a file. Those do not come over the "
+"socket above: they are answered by the PartCAD daemon and fetched the "
+"first time the tab is opened, so a failure in one of them is a daemon "
+"problem and says so in the tab, while the 3D view keeps working."
 msgstr ""
 "除 3D 视图之外，该面板还带有一些标签页，用于回答那些关于对象本身而非其形状的问题 -- **Analysis** 下的 "
 "**FEA**、**Dynamic FEA**、**Heat Transfer** 和 **CFD**，以及 **Manufacturing** "
@@ -480,7 +483,7 @@ msgstr ""
 "**Draft**，它们会把对象渲染成文件。这些内容并不走上面那个套接字：它们由 PartCAD "
 "守护进程作答，并在首次打开相应标签页时获取，因此其中某一项失败属于守护进程的问题，并会在该标签页中说明，而 3D 视图仍可继续工作。"
 
-#: ../../source/troubleshooting.rst:257
+#: ../../source/troubleshooting.rst:258
 msgid ""
 "Anything with a ``partcad`` that can reach that port can display into the"
 " same viewer -- including a ``pc`` run in a plain terminal, as long as a "
@@ -494,11 +497,11 @@ msgstr ""
 "``PATH``，因此无需任何额外设置就能使用 ``pc`` （ ``partcad.addToolsToTerminalPath`` "
 "可以关闭这一行为）："
 
-#: ../../source/troubleshooting.rst:277
+#: ../../source/troubleshooting.rst:278
 msgid "``Failed to load \"partcad_ide_client\"`` in the PartCAD terminal view"
 msgstr "PartCAD 终端视图中出现 ``Failed to load \"partcad_ide_client\"``"
 
-#: ../../source/troubleshooting.rst:279
+#: ../../source/troubleshooting.rst:280
 msgid ""
 "The package ships inside ``partcad``, so this means the installation is "
 "damaged rather than incomplete. Reinstall with ``pip install --force-"
@@ -508,7 +511,7 @@ msgstr ""
 "该包随 ``partcad`` 一起发布，所以这说明安装被损坏了，而不是不完整。请用 ``pip install --force-"
 "reinstall partcad`` 重新安装，或者在“Context”左侧面板中按下“Update PartCAD”。"
 
-#: ../../source/troubleshooting.rst:283
+#: ../../source/troubleshooting.rst:284
 msgid ""
 "On a PartCAD older than 0.8.0 it was a separate ``partcad-ide-client`` "
 "distribution that was never published; upgrading is the fix."
@@ -516,17 +519,17 @@ msgstr ""
 "在早于 0.8.0 的 PartCAD 上，它曾是一个独立的 ``partcad-ide-client`` "
 "分发包，而那个分发包从未发布过；升级即可解决。"
 
-#: ../../source/troubleshooting.rst:286
+#: ../../source/troubleshooting.rst:287
 msgid "``No PartCAD IDE with an open Digital Thread detected``"
 msgstr "``No PartCAD IDE with an open Digital Thread detected``"
 
-#: ../../source/troubleshooting.rst:288
+#: ../../source/troubleshooting.rst:289
 msgid ""
 "Nothing is listening on the viewer port. Open a window with the PartCAD "
 "extension active; the extension starts listening when it activates."
 msgstr "没有任何程序在监听查看器端口。请打开一个启用了 PartCAD 扩展的窗口；扩展在激活时就会开始监听。"
 
-#: ../../source/troubleshooting.rst:290
+#: ../../source/troubleshooting.rst:291
 msgid ""
 "If two windows are open, only one of them may own the port on platforms "
 "without ``SO_REUSEPORT``. The \"Digital Thread port ... is already in "
@@ -535,7 +538,7 @@ msgstr ""
 "如果打开了两个窗口，在不支持 ``SO_REUSEPORT`` 的平台上只有其中一个能占有该端口。 ``PartCAD`` "
 "输出视图中的“Digital Thread port ... is already in use”消息会说明属于哪种情况。"
 
-#: ../../source/troubleshooting.rst:293
+#: ../../source/troubleshooting.rst:294
 msgid ""
 "Set ``PARTCAD_IDE_PORT`` to move a ``partcad`` process to a different "
 "port if 9137 is taken by something else on the machine."
@@ -543,13 +546,13 @@ msgstr ""
 "如果 9137 端口已被机器上的其他程序占用，可以设置 ``PARTCAD_IDE_PORT``，把某个 ``partcad`` "
 "进程挪到别的端口上。"
 
-#: ../../source/troubleshooting.rst:296
+#: ../../source/troubleshooting.rst:297
 msgid ""
 "\"Drawn without a graphics card\" in the corner of the 3D view or an "
 "analysis"
 msgstr "3D 视图或分析结果的角落里出现“Drawn without a graphics card”"
 
-#: ../../source/troubleshooting.rst:298
+#: ../../source/troubleshooting.rst:299
 msgid ""
 "VS Code could not use the graphics card, so the window has no WebGL, and "
 "the 3D view and the analysis tabs draw the model on the processor "
@@ -564,35 +567,39 @@ msgstr ""
 " VS Code 才能重新获得 WebGL（由 Chromium "
 "自身以软件方式绘制，外观与平常的视图一致），以及如何让它的图标每次都这样启动。PartCAD IDE 已经默认这样做了。"
 
-#: ../../source/troubleshooting.rst:305
+#: ../../source/troubleshooting.rst:306
 msgid "The **Draft** tab says a package is not found"
 msgstr "**Draft** 标签页提示找不到某个包"
 
-#: ../../source/troubleshooting.rst:307
+#: ../../source/troubleshooting.rst:308
+#, fuzzy
 msgid ""
 "The drawing packages, ``//pub/feature/render/draftwright``, "
 "``//pub/feature/cad/solidcraft`` and ``//pub/feature/cad/cadcraft``, come"
 " from the public PartCAD index. A workspace that does not import ``pub`` "
 "has no such package; ``pc init`` adds that import, and "
-"``examples/feature_render_custom`` shows it written out."
+"``examples/feature_render_custom`` shows it written out. "
+"``//builtin/draft``, which the tab starts on, is in every installation "
+"and needs no import."
 msgstr ""
 "绘图所用的包 ``//pub/feature/render/draftwright`` 、 "
 "``//pub/feature/cad/solidcraft`` 和 ``//pub/feature/cad/cadcraft`` 来自公共 "
 "PartCAD 索引。没有导入 ``pub`` 的工作区里不存在这些包； ``pc init`` 会添加该导入，而 "
 "``examples/feature_render_custom`` 则给出了把它完整写出来的示例。"
 
-#: ../../source/troubleshooting.rst:313
+#: ../../source/troubleshooting.rst:315
 msgid "The **Draft** tab says a package does not draw anything"
 msgstr "**Draft** 标签页提示某个包什么也不画"
 
-#: ../../source/troubleshooting.rst:315
+#: ../../source/troubleshooting.rst:317
+#, fuzzy
 msgid ""
 "The workspace reads the package from an index older than the one that "
 "pins its drawing version. With such an index "
 "``//pub/feature/cad/solidcraft`` draws nothing, and "
 "``//pub/feature/cad/cadcraft`` offers only its single-view DWG and DXF, "
 "not its sheets. ``pc update`` moves ``pub`` to the index's newest; until "
-"then, draftwright still draws."
+"then, ``//builtin/draft`` and draftwright still draw."
 msgstr ""
 "工作区所读取的索引比为该包固定了可绘图版本的索引要旧。使用这样的索引时， ``//pub/feature/cad/solidcraft`` "
 "什么也不画，而 ``//pub/feature/cad/cadcraft`` 只提供单视图的 DWG 和 DXF，没有整张图纸。 ``pc "
@@ -668,3 +675,4 @@ msgstr ""
 #~ "或者，如果你更愿意使用自己的 Python 环境，就在其中运行 ``pip install"
 #~ " partcad``：扩展会找到由 ``pip`` 放到你 ``PATH`` 上的"
 #~ " ``partcad-json-rpc`` 并加以使用，而不再去下载任何东西。"
+

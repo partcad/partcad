@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/tutorials/printed_stand.rst:3
 msgid "A printed stand under load"
@@ -198,14 +198,15 @@ msgstr ""
 "``parts:`` 之下："
 
 #: ../../source/tutorials/printed_stand.rst:191
+#, fuzzy
 msgid ""
 "``stand`` has no ``type:`` and no file: it **is what the printer makes** "
 "of its design (see :ref:`manufactured-parts`). PartCAD writes the route a"
-" printer would follow -- the same G-code ``pc cam :stand`` writes -- and "
-"follows it, bead by bead, so the part is the print, empty inside but for "
-"its infill, and it weighs what the printer deposits: 39 grams, where the "
-"solid design would weigh 103. It is made of the design's PLA and has the "
-"design's ports."
+" printer would follow -- the same G-code ``pc design cam :stand`` writes "
+"-- and follows it, bead by bead, so the part is the print, empty inside "
+"but for its infill, and it weighs what the printer deposits: 39 grams, "
+"where the solid design would weigh 103. It is made of the design's PLA "
+"and has the design's ports."
 msgstr ""
 "``stand`` 没有 ``type:`` 也没有文件：它 **就是打印机依其设计所制造出来的东西** （参见 :ref"
 ":`manufactured-parts` ）。PartCAD 写出打印机会遵循的路径——即 ``pc cam :stand`` 所写的同一份 "
@@ -238,11 +239,13 @@ msgstr ""
 ":doc:`/digital_thread/lifecycle/design_cam` ）。"
 
 #: ../../source/tutorials/printed_stand.rst:210
+#, fuzzy
 msgid ""
-"``pc cam --materialize :stand`` writes the print into ``stand.brep`` (and"
-" its route into ``stand.nc``). From then on the file is the part, read "
-"rather than worked out, and ``pc qual test`` checks that it is still what"
-" the printer makes. Nothing in this tutorial needs it."
+"``pc design cam --materialize :stand`` writes the print into "
+"``stand.brep`` (and its route into ``stand.nc``). From then on the file "
+"is the part, read rather than worked out, and ``pc qual test`` checks "
+"that it is still what the printer makes. Nothing in this tutorial needs "
+"it."
 msgstr ""
 "``pc cam --materialize :stand`` 把打印件写入 ``stand.brep`` （并把它的路径写入 "
 "``stand.nc``）。从那时起，文件就是零件，被读取而不是被推算出来，而 ``pc qual test`` "
@@ -706,9 +709,10 @@ msgid "Where to go next"
 msgstr "接下来去哪里"
 
 #: ../../source/tutorials/printed_stand.rst:603
+#, fuzzy
 msgid ""
 ":ref:`manufactured-parts` -- parts that are what their machine makes: "
-"prints, cut parts, moldings, and ``pc cam --materialize``."
+"prints, cut parts, moldings, and ``pc design cam --materialize``."
 msgstr ""
 ":ref:`manufactured-parts` —— 就是其机床所制造出来的东西的零件：打印件、切削零件、模塑件，以及 ``pc cam "
 "--materialize``。"
@@ -745,3 +749,4 @@ msgstr "教程结束时的 ``partcad.yaml``——顶面 6 mm 厚，以 50% 填�
 #: ../../source/tutorials/printed_stand.rst:620
 msgid "and ``stand-with-block.assy``:"
 msgstr "以及 ``stand-with-block.assy``："
+

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 06:41+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/tools_vscode.rst:3
 msgid "VS Code / IDE"
@@ -212,6 +212,7 @@ msgid "Objects"
 msgstr "Объекты"
 
 #: ../../source/tools_vscode.rst:78
+#, fuzzy
 msgid ""
 "**Add** a part, assembly, scene, sketch, or interface. **Add part** asks "
 "for the part's type and then its file: a script (OpenSCAD, CadQuery, "
@@ -225,7 +226,13 @@ msgid ""
 "``.usdz``). The file dialog offers every extension of the type, in either"
 " case. It adds the part the way ``pc add part`` does (see :doc:`/cli`): "
 "nothing is read until the part is built, and one of the native formats "
-"that does not read into a whole solid fails then."
+"that does not read into a whole solid fails then. A name the package "
+"declares already -- a part, or an object of another kind -- is not "
+"replaced without asking: the extension says what has the name and "
+"replaces it only if you choose **Replace**, as ``pc add --replace`` would"
+" (see :ref:`replacing a declaration <pc-add-replace>`). A file started "
+"from a template for an object that is not added is left where it is, and "
+"the extension says so."
 msgstr ""
 "**Add** -- деталь, сборка, сцена, эскиз или интерфейс. **Add part** "
 "спрашивает тип детали, а затем её файл: скрипт (OpenSCAD, CadQuery, "
@@ -241,13 +248,13 @@ msgstr ""
 "ничего не читается, пока деталь не собрана, и один из нативных форматов, "
 "который не читается в целое тело, тогда завершается сбоем."
 
-#: ../../source/tools_vscode.rst:86
+#: ../../source/tools_vscode.rst:90
 msgid "**Import** a part, assembly, scene, or sketch from an existing file."
 msgstr ""
 "**Import** — импортировать деталь, сборку, сцену или эскиз из "
 "существующего файла."
 
-#: ../../source/tools_vscode.rst:87
+#: ../../source/tools_vscode.rst:91
 msgid ""
 "**Display** (inspect) a part, assembly, scene, sketch, or interface in "
 "the ``Digital Thread``; parts can also be opened for display and editing "
@@ -257,11 +264,11 @@ msgstr ""
 "``Digital Thread``; детали также можно открыть для одновременного "
 "отображения и редактирования или редактировать их исходный код напрямую."
 
-#: ../../source/tools_vscode.rst:89
+#: ../../source/tools_vscode.rst:93
 msgid "**Test** a part, assembly, or scene."
 msgstr "**Test** — протестировать деталь, сборку или сцену."
 
-#: ../../source/tools_vscode.rst:90
+#: ../../source/tools_vscode.rst:94
 msgid ""
 "**Open in >** — Open the object's own source file in the application that"
 " made it: **FreeCAD** or **Blender** for a part or an assembly, **KiCad**"
@@ -294,7 +301,38 @@ msgstr ""
 "приложение не закроют; то, что в нём сохранено, возвращается в "
 "собственный файл объекта, преобразуясь обратно, если преобразовывалось."
 
-#: ../../source/tools_vscode.rst:101
+#: ../../source/tools_vscode.rst:105
+msgid ""
+"A part's, a sketch's or an assembly's **Type** in the Inspector is a list"
+" of the types it can be converted into, besides its own: STEP, BREP, "
+"IGES, STL, 3MF, OBJ, glTF and three.js JSON for a part, SVG and DXF for a"
+" sketch, and ASSY for an assembly read from a URDF file. The Explorer's "
+"per-item **Convert to** menu lists the same types. Choosing one asks "
+"first, listing what can go wrong for that pair of types -- a script stops"
+" being run, a solid turned into a mesh loses its curved surfaces and its "
+"faces, a sketch read from a file keeps only its outline, the links of a "
+"URDF become STL parts, and so on -- and on **Convert** does what ``pc "
+"convert part|sketch|assembly <name> -t <type>`` does (see :doc:`/cli`): "
+"the object is written out as a file of the new type, beside its current "
+"one, and its declaration in ``partcad.yaml`` is rewritten to name it, "
+"keeping the comments around it and whether it is manufacturable. Nothing "
+"is deleted."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:115
+msgid ""
+"The list is offered for an object with a file of its own in the "
+"workspace, and for one without (an alias, an enrich, a sketch drawn from "
+"its declaration) in the workspace's own package. It is not offered -- the"
+" type is shown as text, saying why when you point at it -- for an object "
+"of a package the workspace imports, a part with no file to convert "
+"(``basic``, ``extrude``), a script or anything else whose parameters make"
+" it what it is while it declares any, since converting it would fix them "
+"at their default values, and an ASSY assembly, which is PartCAD's own way"
+" of stating one: ``pc convert`` still converts the last two."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:122
 msgid ""
 "The Explorer also lists the ``software`` a package ships. Selecting one "
 "shows its path and its ``fileHash`` in the Inspector and leaves the "
@@ -306,7 +344,7 @@ msgstr ""
 "``fileHash``, а ``Digital Thread`` остаётся как есть: программное "
 "обеспечение — это файл, а не геометрия, поэтому отрисовывать нечего."
 
-#: ../../source/tools_vscode.rst:105
+#: ../../source/tools_vscode.rst:126
 msgid ""
 "And it lists the colours, materials and finishes a package declares (see "
 ":doc:`/digital_thread/lifecycle/design_cmf`), after its objects, each "
@@ -322,11 +360,11 @@ msgstr ""
 "себе: поворачивать в нём нечего, так что панель -- это только его вкладка"
 " **CMF**, говорящая, что это такое."
 
-#: ../../source/tools_vscode.rst:111
+#: ../../source/tools_vscode.rst:132
 msgid "Digital Thread"
 msgstr "Digital Thread"
 
-#: ../../source/tools_vscode.rst:113
+#: ../../source/tools_vscode.rst:134
 msgid ""
 "Displaying an object opens the ``Digital Thread``, which is a strip of "
 "tabs over that one object rather than a bare canvas: groups of tabs, each"
@@ -342,7 +380,7 @@ msgstr ""
 ":doc:`/digital_thread/introduction`). Digital Thread открывается на "
 "Design:"
 
-#: ../../source/tools_vscode.rst:118
+#: ../../source/tools_vscode.rst:139
 msgid ""
 "**Requirements** — what the object was asked to be, which is read before "
 "what it is, so it is in front of Design: each port, interface and "
@@ -362,7 +400,7 @@ msgstr ""
 "одного, -- это место, где добавляется первое (см. "
 ":doc:`/digital_thread/lifecycle/requirements`)."
 
-#: ../../source/tools_vscode.rst:123
+#: ../../source/tools_vscode.rst:144
 msgid ""
 "**Design** — the object itself, three ways, and what it is in, in tabs of"
 " its own:"
@@ -370,7 +408,7 @@ msgstr ""
 "**Design** — сам объект, тремя способами, и то, из чего он состоит, на "
 "собственных вкладках:"
 
-#: ../../source/tools_vscode.rst:125
+#: ../../source/tools_vscode.rst:146
 msgid ""
 "**3D** — the shape, tessellated by PartCAD and drawn here, to turn and "
 "zoom. Always present."
@@ -378,37 +416,34 @@ msgstr ""
 "**3D** — форма, триангулированная PartCAD и нарисованная здесь, которую "
 "можно вращать и приближать. Присутствует всегда."
 
-#: ../../source/tools_vscode.rst:126
+#: ../../source/tools_vscode.rst:147
 msgid ""
-"**2D** — the object rendered to a picture, as ``pc render`` renders it: "
-"PNG, JPEG or SVG, chosen from a list. For a part, an assembly, a scene or"
-" a sketch."
+"**2D** — the object rendered to a picture, as ``pc design render -t png``"
+" renders it. For a part, an assembly, a scene or a sketch. Any other "
+"picture of it - a JPEG, an SVG, a DXF, a video - is one choice away in "
+"**Save to ...** (below)."
 msgstr ""
-"**2D** — объект, отрисованный в картинку, так же как его отрисовывает "
-"``pc render``: PNG, JPEG или SVG, выбираемые из списка. Для детали, "
-"сборки, сцены или эскиза."
 
-#: ../../source/tools_vscode.rst:128
+#: ../../source/tools_vscode.rst:150
 msgid ""
-"**Draft** — a technical drawing of a part or an assembly, made by a "
-"drawing package the way ``pc render -e`` uses one; draftwright and "
-"CADCraft dimension theirs, SolidCraft does not. **Drawn by** names it: "
-"``//pub/feature/render/draftwright`` unless you choose "
-"``//pub/feature/cad/solidcraft`` or ``//pub/feature/cad/cadcraft``, or "
-"type another, and the formats are whatever it declares (PDF, SVG and DXF;"
-" PNG for SolidCraft and CADCraft, and DWG for CADCraft). The first "
-"drawing takes a few minutes while PartCAD installs the package."
+"**Draft** — a technical drawing of a part, an assembly or a sketch: "
+"``//builtin/draft``'s dimensioned sheet, as ``pc design render -t "
+"//builtin/draft:svg`` draws it. Its toolbar is **Save** alone. Another "
+"package's drawing - ``//pub/feature/render/draftwright``'s, "
+"``//pub/feature/cad/solidcraft``'s or ``//pub/feature/cad/cadcraft``'s, "
+"which dimension theirs too but for SolidCraft - is saved through **Save "
+"to ...** by its type, ``//pub/feature/render/draftwright:pdf`` say; one "
+"of the index's takes a few minutes the first time, while PartCAD installs"
+" the package. What the package says of the format reaches the file as it "
+"reaches ``pc design render``, except that 2D and Draft draw the fast "
+"projection: a tab's picture, and a render saved from a tab, is the fast "
+"one whatever the package says, and the file a package says is "
+"``reproducible`` is the one the command line writes. They also draw the "
+"object on screen even where a package's ``exclude`` leaves it out of a "
+"run."
 msgstr ""
-"**Draft** — технический чертёж детали или сборки, выполненный чертёжным "
-"пакетом так же, как его использует ``pc render -e``; draftwright и "
-"CADCraft проставляют на своих размеры, SolidCraft -- нет. **Drawn by** "
-"называет его: ``//pub/feature/render/draftwright``, если вы не выберете "
-"``//pub/feature/cad/solidcraft`` или ``//pub/feature/cad/cadcraft`` или "
-"не наберёте другой, а форматы -- те, которые он объявляет (PDF, SVG и "
-"DXF; PNG для SolidCraft и CADCraft и DWG для CADCraft). Первый чертёж "
-"занимает несколько минут, пока PartCAD устанавливает пакет."
 
-#: ../../source/tools_vscode.rst:135
+#: ../../source/tools_vscode.rst:161
 msgid ""
 "**CMF** — for a part, an assembly or a scene: the colour, material and "
 "finish of each item it is made of, set by set with a swatch of each "
@@ -422,39 +457,39 @@ msgstr ""
 "которые проверка ``cmf`` команды ``pc qual test`` находит неполными (см. "
 ":doc:`/digital_thread/lifecycle/design_cmf`)."
 
-#: ../../source/tools_vscode.rst:139
+#: ../../source/tools_vscode.rst:165
 msgid ""
-"2D and Draft each have a **Save…** button that saves the file on screen "
-"wherever you choose. A picture is shown on the tab, and can be zoomed "
-"with the mouse wheel, dragged, and put back with a double-click; a PDF or"
-" a DXF cannot be shown there, and is saved and opened in another program "
-"instead."
+"A picture is shown on the tab, and can be zoomed with the mouse wheel, "
+"dragged, and put back with a double-click. On **3D** and **2D**, **Save "
+"to ...** floats at the top right; on **Draft** it is the toolbar. See "
+":ref:`partcad-save-to` for what it saves."
 msgstr ""
-"У вкладок 2D и Draft есть кнопка **Save…**, которая сохраняет показанный "
-"на экране файл в выбранное вами место. Картинка показывается на вкладке, "
-"её можно приближать колесом мыши, перетаскивать и возвращать на место "
-"двойным щелчком; PDF или DXF там показать нельзя, поэтому такой файл "
-"сохраняется и открывается в другой программе."
 
-#: ../../source/tools_vscode.rst:142
+#: ../../source/tools_vscode.rst:168
 msgid "**Analysis** — what engineering analysis says about the object:"
 msgstr "**Analysis** — то, что говорит об объекте инженерный расчёт:"
 
-#: ../../source/tools_vscode.rst:144
+#: ../../source/tools_vscode.rst:170
+#, fuzzy
 msgid ""
-"**FEA**, **Dynamic FEA**, **Heat Transfer** and **CFD** — for a part that"
-" declares scenarios of that analysis: the scenarios, and for the one "
-"selected what :ref:`pc cae <cae>` produced and what it found."
+"**FEA** — for a part that declares ``fea:``, ``dynamic:`` or ``thermal:``"
+" scenarios: the scenarios, in a **Static**, a **Dynamic** and a "
+"**Thermal** group, and for the one selected what :ref:`pc cae <cae>` "
+"produced and what it found."
 msgstr ""
 "**FEA**, **Dynamic FEA**, **Heat Transfer** и **CFD** — для детали, "
 "которая объявляет сценарии этого расчёта: сами сценарии и, для "
 "выбранного, то, что создал :ref:`pc cae <cae>` и что он нашёл."
 
-#: ../../source/tools_vscode.rst:146
+#: ../../source/tools_vscode.rst:173
+msgid "**CFD** — the same, for a part that declares ``cfd:`` scenarios."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:174
 msgid "**Manufacturing** — what making it takes:"
 msgstr "**Manufacturing** — то, чего требует изготовление:"
 
-#: ../../source/tools_vscode.rst:148
+#: ../../source/tools_vscode.rst:176
 msgid ""
 "**Build vs Buy** — for a part or an assembly: every part, piece of stock "
 "and sub-assembly it is made of, with a picture, a count, its size, "
@@ -471,7 +506,7 @@ msgstr ""
 "быть ни тем, ни другим, помечается как **Incomplete**. Выбор хранится на "
 "вашей машине, и ``pc instructions`` тоже его читает."
 
-#: ../../source/tools_vscode.rst:153
+#: ../../source/tools_vscode.rst:181
 msgid ""
 "**Build** — for whatever is built: the order to make it in, with the "
 "instructions for the selected step."
@@ -479,7 +514,7 @@ msgstr ""
 "**Build** — для всего, что изготавливается: порядок изготовления и "
 "инструкции для выбранного шага."
 
-#: ../../source/tools_vscode.rst:154
+#: ../../source/tools_vscode.rst:182
 msgid ""
 "**Buy** — for whatever is bought: what it can be bought from, and a quote"
 " per supplier."
@@ -487,7 +522,7 @@ msgstr ""
 "**Buy** — для всего, что покупается: у кого это можно купить и расценка "
 "по каждому поставщику."
 
-#: ../../source/tools_vscode.rst:155
+#: ../../source/tools_vscode.rst:183
 msgid ""
 "**Bill of Materials** — for a part or an assembly: what has to be "
 "procured to have it, as ``pc bom`` lists it, with the colour, material "
@@ -500,7 +535,7 @@ msgstr ""
 "заготовка, из которой она делается, а подсборка, объявляющая поставщика и"
 " SKU, -- это одна позиция, заказываемая целиком."
 
-#: ../../source/tools_vscode.rst:158
+#: ../../source/tools_vscode.rst:186
 msgid ""
 "**Assembly** — for an assembly: the assembly instructions, as PDF or "
 "HTML, to read and save (``pc instructions``)."
@@ -508,7 +543,7 @@ msgstr ""
 "**Assembly** — для сборки: инструкции по сборке в формате PDF или HTML, "
 "которые можно читать и сохранять (``pc instructions``)."
 
-#: ../../source/tools_vscode.rst:161
+#: ../../source/tools_vscode.rst:189
 msgid ""
 "Manufacturing is for a part or an assembly; for a scene, a sketch or an "
 "interface it is disabled."
@@ -516,7 +551,7 @@ msgstr ""
 "Manufacturing предназначен для детали или сборки; для сцены, эскиза или "
 "интерфейса он отключён."
 
-#: ../../source/tools_vscode.rst:162
+#: ../../source/tools_vscode.rst:190
 msgid ""
 "**Qualification** — whether the object is what it claims to be, and does "
 "what it is supposed to, a tab per subtype of qualification test (see "
@@ -526,7 +561,7 @@ msgstr ""
 "ли то, что должен; вкладка на каждый подтип квалификационного теста (см. "
 ":doc:`/digital_thread/lifecycle/qualification`):"
 
-#: ../../source/tools_vscode.rst:165
+#: ../../source/tools_vscode.rst:193
 msgid ""
 "**Basic** — every basic test ``pc qual test --basic`` runs, with how each"
 " came out on this object: passed, failed, warned, skipped, or not "
@@ -545,7 +580,7 @@ msgstr ""
 "вкладка и всегда включена; у объекта, не принадлежащего ни одному пакету,"
 " нечего спрашивать у PartCAD, и вкладка говорит об этом."
 
-#: ../../source/tools_vscode.rst:170
+#: ../../source/tools_vscode.rst:198
 msgid ""
 "**Topology** — the topology tests, the same way: the parts of an assembly"
 " that overlap, the faces and edges of a part to be made that nothing "
@@ -571,51 +606,53 @@ msgstr ""
 "снова показывает весь объект, а **Back to the Topology tab** возвращает к"
 " объекту с открытым этим тестом."
 
-#: ../../source/tools_vscode.rst:178
+#: ../../source/tools_vscode.rst:206
 msgid ""
 "**Simulation** — for a part, an assembly or a scene that declares "
 "simulations under ``qual: sim:`` (see "
 ":doc:`/digital_thread/lifecycle/simulation`): the simulations it "
 "declares, listed on the left with the first one selected. Selecting one "
 "runs it, as ``pc qual test --simulation -f <name>`` does, and shows "
-"whether its ``validation:`` held, and plays the video of the run the "
-"simulation plugin recorded (see :ref:`sim-video`), in a player with the "
-"usual controls -- play and pause, replay, a step back and forward, a "
-"position to drag, the speed, and full screen. Until it is played, the "
-"player shows two pictures of the scene the plugin took -- before anything"
-" moved on the left, and when the run was over on the right, an arrow "
-"between them -- and a run with no video shows those two side by side. All"
-" of it is from where the scene is looked at when it is rendered. A plugin"
-" that takes no pictures has not failed: a line says so where they would "
-"be."
+"whether its ``validation:`` held, and the run, as a switch over it "
+"chooses: **Video**, its video (see :ref:`sim-video`) in a player with the"
+" usual controls -- play and pause, replay, a step back and forward, a "
+"position to drag, the speed, and full screen -- whose still is the run's "
+"two pictures; **Pictures**, those two side by side -- before anything "
+"moved on the left, when the run was over on the right, an arrow between "
+"them -- each zoomed with the wheel and moved by dragging, with a **time**"
+" slider under them that asks for the frame at the time it is let go at "
+"(``pc qual sim render -t png --at``); and **3D**, for a run whose plugin "
+"hands over its poses or a mesh, the run played on a stage of its own that"
+" turns while it plays (``pc qual sim render -t glb``) -- a mesh bending "
+"as it plays, coloured by its value where it carries one, with the scale "
+"those colours are on beside it, as an analysis's legend stands beside its"
+" result. A run of poses is watched as it happens, too: the page says how "
+"far it has got and plays the video PartCAD draws of it as each frame "
+"lands -- at the size of the pane, and at no more frames a second than it "
+"is drawn at there, so that it keeps up with the run where it can; each of"
+" its pictures is handed to the encoder within a second of its frame "
+"landing, and one not drawn by then is shown as the picture before it, the"
+" video then a preview that says how many of its frames were. A run of a "
+"mesh says how far it has got as it goes, and plays its video once the run"
+" is over and it is drawn. All of it is from where the scene is looked at "
+"when it is rendered. A plugin that takes no pictures has not failed: a "
+"line says so where they would be."
 msgstr ""
-"**Simulation** — для детали, сборки или сцены, которые объявляют "
-"симуляции в разделе ``qual: sim:`` (см. "
-":doc:`/digital_thread/lifecycle/simulation`): объявленные ими симуляции "
-"перечислены слева, первая выбрана. Выбор одной запускает её, как это "
-"делает ``pc qual test --simulation -f <name>``, показывает, выполнилась "
-"ли её ``validation:``, и воспроизводит видео запуска, записанное плагином"
-" симуляции (см. :ref:`sim-video`), в проигрывателе с привычными "
-"элементами управления -- воспроизведение и пауза, повтор, шаг назад и "
-"вперёд, позиция для перетаскивания, скорость и полный экран. Пока оно не "
-"воспроизведено, проигрыватель показывает два снимка сцены, сделанные "
-"плагином, -- до того, как что-либо сдвинулось, слева, и по окончании "
-"запуска, справа, со стрелкой между ними, -- а запуск без видео показывает"
-" их рядом. Всё это -- с той точки, с которой смотрят на сцену при "
-"отображении. Плагин, не делающий снимков, не потерпел сбой: строка "
-"говорит об этом там, где они были бы."
 
-#: ../../source/tools_vscode.rst:188
+#: ../../source/tools_vscode.rst:225
+#, fuzzy
 msgid ""
 "Whether each run held is a green or red mark before its name in the list."
-" Above the pictures, as on the Draft tab, **Simulated by** names the "
+" Above the pictures, as on the analysis tabs, **Simulated by** names the "
 "plugin that runs it -- filled in with the one it names, offering the ones"
 " PartCAD knows of, and taking any other name typed into it; another runs "
-"it with that one, like ``pc qual test --simulation --plugin`` -- and "
-"**Simulate** runs it afresh. Under the pictures, **Criteria**, **Before**"
-" and **After** open on a click: the ``validation:`` expression, and the "
-"``before`` and ``after`` the plugin reported, which are what that "
-"expression is evaluated over."
+"it with that one, like ``pc qual test --simulation --plugin`` -- "
+"**Simulate** runs it afresh, and **Save** after it saves the run (:ref"
+":`partcad-save-to`): its record, as ``pc qual sim export`` writes it, or "
+"a picture or a video of it, as ``pc qual sim render`` draws one. Under "
+"the pictures, **Criteria**, **Before** and **After** open on a click: the"
+" ``validation:`` expression, and the ``before`` and ``after`` the plugin "
+"reported, which are what that expression is evaluated over."
 msgstr ""
 "Выполнился ли каждый запуск -- это зелёная или красная отметка перед его "
 "именем в списке. Над снимками, как и на вкладке Draft, **Simulated by** "
@@ -627,7 +664,7 @@ msgstr ""
 "``validation:`` и значения ``before`` и ``after``, о которых сообщил "
 "плагин, -- именно на них это выражение вычисляется."
 
-#: ../../source/tools_vscode.rst:194
+#: ../../source/tools_vscode.rst:233
 msgid ""
 "**Other** — the tests plugins supply that the object declares under "
 "``qual: other:``, each with the report its tool wrote, drawn as a table; "
@@ -638,11 +675,11 @@ msgstr ""
 "инструментом, нарисованным как таблица; для объекта, не объявляющего ни "
 "одного, -- как объявить."
 
-#: ../../source/tools_vscode.rst:196
+#: ../../source/tools_vscode.rst:235
 msgid "**Process Emulation** — nothing yet; always disabled."
 msgstr "**Process Emulation** — пока ничего; всегда отключён."
 
-#: ../../source/tools_vscode.rst:198
+#: ../../source/tools_vscode.rst:237
 msgid ""
 "Qualification is always enabled, for its Basic tab; Simulation is "
 "disabled for anything that declares no simulation."
@@ -650,7 +687,7 @@ msgstr ""
 "Qualification всегда включена ради своей вкладки Basic; Simulation "
 "отключена для всего, что не объявляет симуляций."
 
-#: ../../source/tools_vscode.rst:200
+#: ../../source/tools_vscode.rst:239
 msgid ""
 "**Operations** — what has become of the object since, as the ``pc ops`` "
 "commands answer it, for every object whose package is known and for a "
@@ -660,7 +697,7 @@ msgstr ""
 "команды ``pc ops``, для каждого объекта, чей пакет известен, и для самого"
 " пакета:"
 
-#: ../../source/tools_vscode.rst:203
+#: ../../source/tools_vscode.rst:242
 msgid ""
 "**Revisions** — its revisions, newest first, and what is on disk and "
 "staged; a row compared side by side with another state, **Stage all**, "
@@ -670,7 +707,7 @@ msgstr ""
 "добавлено в индекс; строка, сравниваемая рядом с другим состоянием, "
 "**Stage all** и **New revision…** (``pc ops rev``)."
 
-#: ../../source/tools_vscode.rst:205
+#: ../../source/tools_vscode.rst:244
 msgid ""
 "**Dependencies** — for a package, what it declares, with **Add "
 "dependency…**, **Update** and **Remove**, and what it uses without "
@@ -680,7 +717,7 @@ msgstr ""
 "**Update** и **Remove**, и что он использует без объявления; для объекта:"
 " объекты, которые он называет (``pc ops deps``)."
 
-#: ../../source/tools_vscode.rst:207
+#: ../../source/tools_vscode.rst:246
 msgid ""
 "**Used By** — what refers to it, how and how many times (``pc ops used-"
 "by``)."
@@ -688,7 +725,7 @@ msgstr ""
 "**Used By** — что на него ссылается, как и сколько раз (``pc ops used-"
 "by``)."
 
-#: ../../source/tools_vscode.rst:208
+#: ../../source/tools_vscode.rst:247
 msgid ""
 "**Impact** — what a change, not yet committed or since a revision, "
 "reaches (``pc ops impact``)."
@@ -696,7 +733,7 @@ msgstr ""
 "**Impact** — чего достигает изменение, ещё не зафиксированное или с "
 "ревизии (``pc ops impact``)."
 
-#: ../../source/tools_vscode.rst:210
+#: ../../source/tools_vscode.rst:249
 msgid ""
 "Every group always shows all of its tabs and disables the ones that do "
 "not apply, and a group none of whose tabs apply is disabled itself, and "
@@ -713,7 +750,7 @@ msgstr ""
 " в ней в прошлый раз, если та применима к объекту, а иначе — на первой "
 "применимой."
 
-#: ../../source/tools_vscode.rst:215
+#: ../../source/tools_vscode.rst:254
 msgid ""
 "The 3D view arrives over the viewer protocol from whichever ``partcad`` "
 "asked for the shape to be shown; the other tabs are questions put to the "
@@ -727,7 +764,7 @@ msgstr ""
 "вкладки и кэшируются до показа следующего объекта. Объект, не "
 "принадлежащий никакому пакету, получает только трёхмерный вид."
 
-#: ../../source/tools_vscode.rst:219
+#: ../../source/tools_vscode.rst:258
 msgid ""
 "The 3D view and the analysis models use the graphics card where the "
 "window can (WebGL, else WebGPU). In a window that cannot -- a virtual "
@@ -745,7 +782,48 @@ msgstr ""
 "Примечание в углу вида об этом говорит, а при наведении на него говорит, "
 "как вернуть графическую карту."
 
-#: ../../source/tools_vscode.rst:224
+#: ../../source/tools_vscode.rst:263
+msgid ""
+"The 3D view is drawn against a background of its own, the editor's "
+"``#1F1F1F`` by default, and lit by PartCAD's own lights. A scene may say "
+"otherwise -- its ``background:`` and ``lighting:``, see :ref:`scenes-"
+"look` -- and so may these settings, for everything a scene leaves unsaid "
+"and everything that is not a scene:"
+msgstr ""
+
+#: ../../source/tools_vscode.rst:267
+msgid ""
+"``partcad.viewer.background`` -- the colour behind the model: any CSS "
+"colour, or ``editor`` for the editor's own background under whichever "
+"colour theme is on."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:269
+msgid ""
+"``partcad.viewer.studioLighting`` -- how strongly PartCAD's own lights "
+"light the model: 1 as they always have, 0 for none, anything else to "
+"scale them."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:271
+msgid ""
+"``partcad.viewer.ambientLight`` -- light falling on every face from "
+"everywhere alike, as a colour; ``#000000``, none, by default."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:274
+msgid ""
+"Empty leaves each to PartCAD: to the ``look:`` section of its "
+"configuration where it says one -- which is what ``pc design render`` "
+"draws a shaded picture or a video with too, see :ref:`scenes-look` -- and"
+" otherwise to its defaults. A colour the view cannot read is said and "
+"left to PartCAD too. Every pane draws its background into the picture "
+"rather than leaving the page behind it to show through, on every backend,"
+" so a clear face -- glass -- adds its light to what is behind it the same"
+" way everywhere."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:280
 msgid ""
 "Down the left of the 3D view is a list of **what is on screen**, with a "
 "checkbox on every line: unticking one hides that line and everything "
@@ -756,7 +834,7 @@ msgstr ""
 "каждой строке: снятие флажка скрывает эту строку и всё под ней, а "
 "повторная установка возвращает ровно то, что показывалось раньше."
 
-#: ../../source/tools_vscode.rst:227
+#: ../../source/tools_vscode.rst:283
 msgid ""
 "Under it are the callout boxes, one per kind of thing written on the "
 "model. **Comments** writes every thread of :ref:`comments <comments>` the"
@@ -783,7 +861,7 @@ msgstr ""
 " в ``partcad.yaml``, который объявляет объект, так, как записал бы его "
 "``pc comment add``."
 
-#: ../../source/tools_vscode.rst:237
+#: ../../source/tools_vscode.rst:293
 msgid ""
 "Down the right of every tab that shows the object -- 3D, 2D and Draft, "
 "each analysis, and Simulation -- is the **view panel**, folded away until"
@@ -797,7 +875,7 @@ msgstr ""
 " \"боковой панели\" редактора); она остаётся вытащенной -- или свёрнутой "
 "-- сразу на всех вкладках. Сверху вниз:"
 
-#: ../../source/tools_vscode.rst:241
+#: ../../source/tools_vscode.rst:297
 msgid ""
 "an **orientation gizmo**, the object's X, Y and Z as they lie from where "
 "it is looked at. Drag it to turn the view, or click an axis to look along"
@@ -809,13 +887,14 @@ msgstr ""
 "щёлкните по оси, чтобы посмотреть вдоль неё; когда гизмо в фокусе, "
 "клавиши со стрелками поворачивают вид по одному шагу;"
 
-#: ../../source/tools_vscode.rst:243
+#: ../../source/tools_vscode.rst:299
+#, fuzzy
 msgid ""
 "a button per axis, **X**, **-X**, **Y**, **-Y**, **Z** and **-Z**, each "
-"looking along that axis from that end. They are the views ``pc render "
-"--view`` names -- X is ``right``, -Y is ``front``, Z is ``top`` with +Y "
-"up -- so the 2D tab's picture after one of them is the picture that "
-"command draws;"
+"looking along that axis from that end. They are the views ``pc design "
+"render --view`` names -- X is ``right``, -Y is ``front``, Z is ``top`` "
+"with +Y up -- so the 2D tab's picture after one of them is the picture "
+"that command draws;"
 msgstr ""
 "по кнопке на каждую ось, **X**, **-X**, **Y**, **-Y**, **Z** и **-Z**, "
 "каждая из которых смотрит вдоль этой оси с этого конца. Это те виды, "
@@ -823,26 +902,27 @@ msgstr ""
 "``front``, Z -- ``top`` с +Y вверх, -- поэтому картинка на вкладке 2D "
 "после одной из них есть та картинка, которую рисует эта команда;"
 
-#: ../../source/tools_vscode.rst:246
+#: ../../source/tools_vscode.rst:302
+#, fuzzy
 msgid ""
 "the **viewpoint**: where the view is looked at from (**Origin**), which "
 "way is up (**Up**) and, in a 3D view, the point it looks at (**Target**),"
 " in millimetres in the object's frame. They are the ``viewport_origin`` "
 "and ``viewport_up`` a ``render:`` section takes, so they can be copied "
-"out into one, or onto ``pc render --viewport-origin``, and typed or "
-"pasted in -- ``1, 2, 3``, ``[1, 2, 3]`` and ``1 2 3`` all read. **Reset**"
-" goes back to the view the tab starts out with, and on the 3D tab **Fit**"
-" brings the camera in or out, over a second and from where it is looking,"
-" until the whole object fits however it turns. Right after its title is "
-"the **projection**: **Perspective**, the default, draws what is nearer "
-"larger, as an eye sees it; **Orthographic** draws without perspective, a "
-"length the same size however far away it is, as a drawing does; and "
-"**Isometric** draws without perspective from the nearest corner, where "
-"all three axes are foreshortened alike. Choosing Isometric turns the view"
-" to that corner; turning the view off it leaves it drawn without "
-"perspective, and the projection then says Orthographic. The 3D view and "
-"an analysis's model offer it; the 2D tab's picture is drawn in the "
-"projection its ``render:`` section gives it;"
+"out into one, or onto ``pc design render --viewport-origin``, and typed "
+"or pasted in -- ``1, 2, 3``, ``[1, 2, 3]`` and ``1 2 3`` all read. "
+"**Reset** goes back to the view the tab starts out with, and on the 3D "
+"tab **Fit** brings the camera in or out, over a second and from where it "
+"is looking, until the whole object fits however it turns. Right after its"
+" title is the **projection**: **Perspective**, the default, draws what is"
+" nearer larger, as an eye sees it; **Orthographic** draws without "
+"perspective, a length the same size however far away it is, as a drawing "
+"does; and **Isometric** draws without perspective from the nearest "
+"corner, where all three axes are foreshortened alike. Choosing Isometric "
+"turns the view to that corner; turning the view off it leaves it drawn "
+"without perspective, and the projection then says Orthographic. The 3D "
+"view and an analysis's model offer it; the 2D tab's picture is drawn in "
+"the projection its ``render:`` section gives it;"
 msgstr ""
 "**точка обзора**: откуда смотрят на вид (**Origin**), какая сторона "
 "вверху (**Up**) и, в 3D-виде, точка, на которую смотрят (**Target**), в "
@@ -863,7 +943,7 @@ msgstr ""
 "Orthographic. Её предлагают 3D-вид и модель анализа; изображение вкладки "
 "2D рисуется в проекции, которую задаёт его раздел ``render:``;"
 
-#: ../../source/tools_vscode.rst:257
+#: ../../source/tools_vscode.rst:313
 msgid ""
 "a **section** slider per axis, each with two ends, which start at the two"
 " faces of the object's bounding box: moving an end inwards cuts that much"
@@ -890,7 +970,7 @@ msgstr ""
 " который хранит только внешнюю часть детали, эту внешнюю часть, "
 "разрезанную полой;"
 
-#: ../../source/tools_vscode.rst:265
+#: ../../source/tools_vscode.rst:321
 msgid ""
 "**Animate**, **Auto-fit** and **Opacity**. Animate turns the 3D view's "
 "model on its own, and is on from the start wherever the view has a "
@@ -901,7 +981,7 @@ msgstr ""
 "3D-виде и включена с самого начала везде, где у вида есть видеокарта для "
 "отрисовки; Auto-fit объясняется ниже; Opacity делает модель прозрачной."
 
-#: ../../source/tools_vscode.rst:269
+#: ../../source/tools_vscode.rst:325
 msgid ""
 "Every object shown after the first keeps the angle the view was at, and "
 "another object is then fitted, gradually, as **Fit** does. So a model "
@@ -920,13 +1000,16 @@ msgstr ""
 "снимите её, пока вы приблизились к детали, и сохранение оставляет вид "
 "точно там, где вы его поставили."
 
-#: ../../source/tools_vscode.rst:274
+#: ../../source/tools_vscode.rst:330
+#, fuzzy
 msgid ""
 "What does not apply on a tab is disabled, and says why: a drawing package"
 " lays its views out itself, an analysis result that is a picture has "
 "nothing to cut, and a picture does not animate. On the Simulation tab the"
-" viewpoint is where the plugin takes its pictures from, so choosing one "
-"runs the simulation again with its pictures taken from there."
+" viewpoint draws the run's pictures again from there, from what the run "
+"left -- it never runs the simulation again -- where those pictures read "
+"one: a run PartCAD draws from its poses does, and a run its plugin "
+"recorded is from where it was recorded, which the panel says."
 msgstr ""
 "То, что на вкладке не применяется, отключено и говорит почему: чертёжный "
 "пакет сам раскладывает свои виды, у результата расчёта, который является "
@@ -934,7 +1017,7 @@ msgstr ""
 "точка зрения -- это то, откуда плагин делает свои снимки, поэтому её "
 "выбор запускает симуляцию заново со снимками, сделанными оттуда."
 
-#: ../../source/tools_vscode.rst:279
+#: ../../source/tools_vscode.rst:336
 msgid ""
 "The list is the object itself. Every object PartCAD can show is a tree, "
 "and the pane is that tree:"
@@ -942,11 +1025,11 @@ msgstr ""
 "Этот список и есть сам объект. Любой объект, который PartCAD может "
 "показать, является деревом, и панель — это и есть то дерево:"
 
-#: ../../source/tools_vscode.rst:281
+#: ../../source/tools_vscode.rst:338
 msgid "a **part** or a **sketch** is one line — itself;"
 msgstr "**деталь** или **эскиз** — это одна строка, он сам;"
 
-#: ../../source/tools_vscode.rst:282
+#: ../../source/tools_vscode.rst:339
 msgid ""
 "an **assembly** or a **scene** is a line per thing it holds, named as the"
 " ``.assy`` file names it, as deeply as the file nests them;"
@@ -955,7 +1038,7 @@ msgstr ""
 "содержит, названная так, как её называет файл ``.assy``, настолько "
 "глубоко, насколько этот файл их вкладывает;"
 
-#: ../../source/tools_vscode.rst:284
+#: ../../source/tools_vscode.rst:341
 msgid ""
 "an **interface** is a line per port it is drawn with, with a line per "
 "interface it inherits holding the whole of that one (see :doc:`/assy`)."
@@ -964,16 +1047,17 @@ msgstr ""
 " строке на каждый интерфейс, который он наследует, содержащей этот "
 "интерфейс целиком (см. :doc:`/assy`)."
 
-#: ../../source/tools_vscode.rst:287
+#: ../../source/tools_vscode.rst:344
+#, fuzzy
 msgid ""
 "Under each of those lines is what that object says about connections: a "
 "line per **interface** instance with the ports it is made of underneath "
 "it, and a ``ports`` line for the ports that belong to no interface. Every"
 " port is listed once and drawn as a coordinate frame — the same frames "
-"``pc render --with-ports`` draws on a projection (see :doc:`/cli`). An "
-"assembly's own ports are the ones it declares and the ones its ``map:`` "
-"externalizes, so they are listed on the assembly's own line rather than "
-"on the things inside it."
+"``pc design render --with-ports`` draws on a projection (see "
+":doc:`/cli`). An assembly's own ports are the ones it declares and the "
+"ones its ``map:`` externalizes, so they are listed on the assembly's own "
+"line rather than on the things inside it."
 msgstr ""
 "Под каждой из этих строк находится то, что этот объект говорит о "
 "соединениях: по строке на каждый экземпляр **интерфейса**, с портами, из "
@@ -985,7 +1069,7 @@ msgstr ""
 "выводит её ``map:``, поэтому они перечислены на собственной строке "
 "сборки, а не на том, что внутри неё."
 
-#: ../../source/tools_vscode.rst:293
+#: ../../source/tools_vscode.rst:350
 msgid ""
 "A port that is drawn with a sketch — the circle of a hole, the profile of"
 " a rail — shows that too, in the blue of the ``+Z`` line of its own "
@@ -1004,7 +1088,7 @@ msgstr ""
 "относится к форме, а не к тому, что нарисовано поверх неё. Он является "
 "частью порта, поэтому флажок порта рисует или скрывает и то и другое."
 
-#: ../../source/tools_vscode.rst:299
+#: ../../source/tools_vscode.rst:356
 msgid ""
 "The ``<ports>`` and ``<interfaces>`` lines start folded up — for an "
 "assembly they run to hundreds of rows, and unfolded they bury the "
@@ -1024,7 +1108,7 @@ msgstr ""
 "3D-виде, и именно так можно понять, какой из форм на экране соответствует"
 " строка, не двигая камеру."
 
-#: ../../source/tools_vscode.rst:305
+#: ../../source/tools_vscode.rst:362
 msgid ""
 "The 3D view, and the model of an FEA or CFD result, can also be navigated"
 " with a `3Dconnexion <https://3dconnexion.com/>`_ **SpaceMouse**: the cap"
@@ -1060,7 +1144,7 @@ msgstr ""
 "``partcad.spaceMouse.invert`` инвертирует отдельные оси, а "
 "``partcad.spaceMouse.enabled`` отключает устройство."
 
-#: ../../source/tools_vscode.rst:316
+#: ../../source/tools_vscode.rst:373
 msgid ""
 "What the Digital Thread is showing can be asked of it from outside: ``pc "
 "ide state`` (see :doc:`/cli`) reports the tab and sub-tab on screen, the "
@@ -1076,7 +1160,7 @@ msgstr ""
 "читает работающий рядом с вами ИИ-агент, чтобы увидеть, на что вы "
 "смотрите."
 
-#: ../../source/tools_vscode.rst:321
+#: ../../source/tools_vscode.rst:378
 msgid ""
 "An object's own ports start out drawn. The ports of everything inside it "
 "do not: an assembly of forty parts has a frame at every hole of every one"
@@ -1091,31 +1175,32 @@ msgstr ""
 " тогда как что-то под ней скрыто; так свёрнутая строка об этом и "
 "сообщает."
 
-#: ../../source/tools_vscode.rst:326
+#: ../../source/tools_vscode.rst:383
+#, fuzzy
 msgid ""
 "The analysis tabs are the exception to \"questions\": looking at one "
 "*runs* the analysis. Each is enabled for a part that declares scenarios "
-"of that analysis, and lists them on the left the way the Simulation tab "
+"of its analyses, and lists them on the left the way the Simulation tab "
 "lists simulations, in the order they are declared and with a mark for how"
 " each one's run went; the first is selected when the tab opens, and "
-"selecting one runs it -- ``pc cae fea -f <scenario>`` -- the first time "
-"it is looked at, and shows its answer from then on. Over the model is the"
-" Simulation tab's toolbar: **Analysed by** is filled in with the solver "
-"the scenario names -- or the configured default -- offers the others "
+"selecting one runs it -- ``pc cae fea -f <scenario>``, or ``pc cae "
+"dynamic`` or ``pc cae thermal`` for one of those -- the first time it is "
+"looked at, and shows its answer from then on. The **FEA** tab lists three"
+" analyses, each a group that folds away -- **Static** (``fea:``), "
+"**Dynamic** (``dynamic:``) and **Thermal** (``thermal:``) -- and a group "
+"appears only for what the part declares. Over the model is the Simulation"
+" tab's toolbar: **Analysed by** is filled in with the solver the scenario"
+" names -- or the configured default -- offers the others "
 "``//pub/feature/cae`` registers for the analysis, and takes any other "
 "name typed into it; another runs the scenario with it, so a machine whose"
 " solver is elsewhere is one choice away from an answer rather than stuck "
-"on an error; **Analyse** runs it afresh. The model is drawn according to "
-"the format the implementation chose: a 3D result is turned and zoomed, a "
-"2D one is panned and zoomed as a picture. Any findings are listed under "
-"it; a scenario with nothing to report gets the whole pane. A 3D result "
-"can be cut with the **section** sliders, to see what the inside of the "
-"part is doing: while one is dragged the model is clipped where it is, and"
-" once it is let go PartCAD cuts the result the solver wrote and draws the"
-" faces of the cut in the colours of the values there. The scenario is not"
-" solved again for it. A solver that writes only the outside of the part "
-"is cut hollow -- its shell, the inside of its walls in their own colours "
-"-- and the note under the sliders says so."
+"on an error; **Analyse** runs it afresh; and **Save**, after it, saves "
+"what the scenario kept, as ``pc cae export`` writes it, or a picture of "
+"its result, as ``pc cae render`` draws one (:ref:`partcad-save-to`). The "
+"model is drawn according to the format the implementation chose: a 3D "
+"result is turned and zoomed, a 2D one is panned and zoomed as a picture. "
+"Any findings are listed under it; a scenario with nothing to report gets "
+"the whole pane."
 msgstr ""
 "Вкладки расчётов -- исключение из \"вопросов\": взгляд на такую вкладку "
 "*выполняет* расчёт. Каждая из них включена для детали, которая объявляет "
@@ -1143,11 +1228,64 @@ msgstr ""
 "полым -- его оболочка, внутренняя сторона её стенок своих собственных "
 "цветов -- и примечание под ползунками говорит об этом."
 
-#: ../../source/tools_vscode.rst:346
+#: ../../source/tools_vscode.rst:398
+msgid ""
+"Beside a 3D result is what it is of, as ``pc cae render -t png`` draws it"
+" beside the picture: its **legend** -- what was analysed and by what, the"
+" field and its unit, how it is deformed and which step or mode it is -- "
+"over a colour bar in the result's colours, with its numbers at both ends "
+"and the limit marked where it falls. Under it are its **conditions**, "
+"each as it is drawn on the model where its port lands: a fixture in blue,"
+" a load as an arrow in red the way PartCAD says it is drawn (along its "
+"direction; down, for a load given as a magnitude, as the solvers pull "
+"one; and a flow's drive into its inlet, along the inward normal of the "
+"part's surface there, worked out from the geometry, or out of it for a "
+"negative drive -- and no arrow where the port is on no face, or on the "
+"edge between two that face apart, since which way it pushes would be a "
+"guess), a held temperature, heat in and cooling by their words -- and a "
+"finding that says where it is is **pinned** there -- red for an error, "
+"amber for a warning, grey for anything else -- numbered as it is in the "
+"findings under the model, which points at its pin when pointed at. A "
+"finding about a peak that names no place of its own (the part yields, it "
+"moves too far) is pinned where the run's record says that peak is, and a "
+"limit's peak no finding is pinned at has a pin of its own."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:412
+msgid ""
+"Under them is what the result can be drawn as -- **Field**, **Step** (a "
+"mode by its number and frequency, or a moment of a transient), **Range** "
+"(its own, up to its limit, or from ... to ...) and **Deformation** (how "
+"many times its displacement the shape is drawn moved by) -- set to what "
+"the run drew. Choosing any of them colours the model again from what the "
+"run kept, as ``pc cae render -t glb`` colours it: in its place, looked at"
+" from where it was, with its legend drawn again, and the scenario is not "
+"solved again. **Play** draws the mode swinging or the steps played as a "
+"video over the model, as ``pc cae render -t webm`` draws it, until "
+"**Stop**. Each control is enabled by what the file type it draws with "
+"reads (its ``reads:``), and one it does not read is disabled, saying "
+"which type does not read what -- a package that replaces ``glb`` with one"
+" that reads no ``--step`` has no step to pick. A section and the controls"
+" work together: a choice made while the result is cut is drawn cut, as "
+"``pc cae render -t glb --section`` draws it -- the cut made where the "
+"model is made, on the whole result's scale -- another section draws the "
+"same choice cut there, and clearing the section draws it whole. **Play** "
+"is of the whole result, since a result that moves is not cut. **Save** "
+"saves the run as the tab shows it. A 3D result can be cut with the "
+"**section** sliders, to see what the inside of the part is doing: while "
+"one is dragged the model is clipped where it is, and once it is let go "
+"PartCAD cuts the result the solver wrote and draws the faces of the cut "
+"in the colours of the values there. The scenario is not solved again for "
+"it. A solver that writes only the outside of the part is cut hollow -- "
+"its shell, the inside of its walls in their own colours -- and the note "
+"under the sliders says so."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:432
 msgid "Terminal"
 msgstr "Терминал"
 
-#: ../../source/tools_vscode.rst:348
+#: ../../source/tools_vscode.rst:434
 msgid ""
 "What PartCAD is busy with -- its log and the progress of a long operation"
 " -- appears in the ``PartCAD`` terminal. It opens the first time there is"
@@ -1163,7 +1301,7 @@ msgstr ""
 "``PATH``, чтобы запускать кодирующего агента рядом с тем, что делает "
 "PartCAD."
 
-#: ../../source/tools_vscode.rst:353
+#: ../../source/tools_vscode.rst:439
 msgid ""
 "Close it whenever you like. It stays closed until you run **PartCAD: Show"
 " Terminal** or pick **PartCAD** from the terminal panel's **+** menu, and"
@@ -1184,11 +1322,11 @@ msgstr ""
 "останавливается, — терминал открывается сам и сообщает причину, а если он"
 " был закрыт, то ещё и во всплывающем сообщении."
 
-#: ../../source/tools_vscode.rst:362
+#: ../../source/tools_vscode.rst:448
 msgid "Edit"
 msgstr "Edit"
 
-#: ../../source/tools_vscode.rst:364
+#: ../../source/tools_vscode.rst:450
 msgid ""
 "PartCAD is Code-CAD: every object is a file, and the file is the thing to"
 " change. So the Explorer does more than list objects -- it puts you in "
@@ -1200,13 +1338,13 @@ msgstr ""
 "объекты -- он помещает вас в нужный файл, а цикл моделирования идёт между"
 " редактором слева и ``Digital Thread`` справа."
 
-#: ../../source/tools_vscode.rst:369
+#: ../../source/tools_vscode.rst:455
 msgid "**Edit**, on an object in the Explorer, opens the file that object *is*:"
 msgstr ""
 "**Edit** на объекте в Explorer открывает тот файл, которым этот объект "
 "*является*:"
 
-#: ../../source/tools_vscode.rst:371
+#: ../../source/tools_vscode.rst:457
 msgid ""
 "a **part** written as a script -- CadQuery, build123d, chili3d or "
 "OpenSCAD -- opens that script;"
@@ -1214,11 +1352,11 @@ msgstr ""
 "**деталь**, написанная как скрипт -- CadQuery, build123d, chili3d или "
 "OpenSCAD, -- открывает этот скрипт;"
 
-#: ../../source/tools_vscode.rst:373
+#: ../../source/tools_vscode.rst:459
 msgid "an **assembly** of type ``assy`` or ``urdf`` opens that file;"
 msgstr "**сборка** типа ``assy`` или ``urdf`` открывает этот файл;"
 
-#: ../../source/tools_vscode.rst:374
+#: ../../source/tools_vscode.rst:460
 msgid ""
 "a **scene** of type ``assy``, or one that is an engine's own world or "
 "model (``sim-gazebo:world``, ``sim-mujoco:mjcf``), opens that file;"
@@ -1226,7 +1364,13 @@ msgstr ""
 "**сцена** типа ``assy`` либо являющаяся собственным миром или моделью "
 "движка (``sim-gazebo:world``, ``sim-mujoco:mjcf``) открывает этот файл;"
 
-#: ../../source/tools_vscode.rst:376
+#: ../../source/tools_vscode.rst:462
+msgid ""
+"a **sketch** read from a DXF or an SVG file, or written as a CadQuery or "
+"build123d script, opens that file;"
+msgstr ""
+
+#: ../../source/tools_vscode.rst:464
 msgid ""
 "a **package** in the tree opens its ``partcad.yaml``, and the button at "
 "the top of the Explorer, **Top level config**, opens the workspace's own."
@@ -1235,15 +1379,13 @@ msgstr ""
 "Explorer, **Top level config**, открывает файл самого рабочего "
 "пространства."
 
-#: ../../source/tools_vscode.rst:379
+#: ../../source/tools_vscode.rst:467
+#, fuzzy
 msgid ""
 "An object with no source of its own -- an ``alias``, an ``enrich``, a "
 "part read from a STEP or an STL file -- does not get the entry. What "
-"*declares* it is its package's ``partcad.yaml``, which is one click "
-"further up the tree. A sketch read from a DXF or an SVG has a file of its"
-" own and is not offered the entry either, today; open it from the "
-"editor's own Explorer, or hand it to a drafting application with **Open "
-"in > CADCraft** below."
+"*declares* it is its package's ``partcad.yaml``, which a double-click on "
+"the object opens."
 msgstr ""
 "Объект, у которого нет собственного источника -- ``alias``, ``enrich``, "
 "деталь, прочитанная из файла STEP или STL, -- такого пункта не получает. "
@@ -1253,7 +1395,81 @@ msgstr ""
 "предлагается; откройте его из собственного Explorer редактора или "
 "передайте его чертёжному приложению через **Open in > CADCraft** ниже."
 
-#: ../../source/tools_vscode.rst:386
+#: ../../source/tools_vscode.rst:471
+msgid ""
+"**Double-click** an object in the Explorer to open the ``partcad.yaml`` "
+"that declares it, with the cursor at the start of its declaration; the "
+"first click has already shown the object in the ``Digital Thread``. "
+"Double-click a package to open the ``partcad.yaml`` of the package it is "
+"listed under, at its entry under ``dependencies:`` -- or, for a "
+"subfolder, which no entry declares, just that file. **Go to Declaration**"
+" on the context menu does the same, from the keyboard too, and is the way"
+" there when ``workbench.list.openMode`` is set to ``doubleClick``. An "
+"object a template makes in a loop is found at the entry the loop is "
+"written as; one the file does not declare by name, at the section it "
+"would be in. Either way the status bar says so."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:482
+msgid ""
+"In the other direction, in any ``partcad.yaml`` the file of every object "
+"**Edit** opens is underlined as a link: its ``path:`` value, or its name "
+"where the file is called after it (``cube:`` of type ``build123d`` is "
+"``cube.py``). **Ctrl+click** a link (**Cmd+click** on macOS) to do what "
+"**Edit** does on that object. A file that is not there is not linked."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:488
+msgid ""
+"In an ASSY file, every ``part:``, ``assembly:`` and ``scene:`` is a link "
+"to the object it places, resolved the way PartCAD resolves it -- in the "
+"file's own package, in the node's ``package:``, or by its full "
+"``//package:name``. **Ctrl+click** one to do what a double-click on that "
+"object in the Explorer does: show it in the ``Digital Thread`` and open "
+"its declaration. A reference written as a template expression is not "
+"linked."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:495
+msgid ""
+"Every other name of an object in a ``partcad.yaml`` is a link too: each "
+"object and each dependency it declares, by its own name, and each object "
+"a declaration points at -- what an ``alias`` or an ``enrich`` is of "
+"(``source:``), the sketch an ``extrude`` is drawn from, a part's "
+"``visual:``, the interfaces it ``implements:`` and an interface "
+"``inherits:`` or ``mates:`` with, a port's ``sketch:``, the colour, "
+"material and finish in ``parameters:`` and ``with:`` (when they are "
+"references, ``:anodised-black`` rather than ``red``), a scene's "
+"``medium:``, and the package's ``cover:``. **Ctrl+click** one to show "
+"that object in the ``Digital Thread`` and, where **Edit** opens a file "
+"for it -- a script, an ASSY file, a dependency's ``partcad.yaml`` -- to "
+"open that file too, as **Edit** does. An object with nothing to edit, "
+"such as a part read from a STEP file, is only shown. A reference with "
+"parameters shows the object it names an instance of."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:509
+msgid ""
+"Every kind of link selects the object in the PartCAD Explorer, too, "
+"expanding the packages above it -- and loading them, if they have not "
+"been opened yet."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:512
+msgid ""
+"Opening an object from the Explorer shows it in the ``Digital Thread`` "
+"and opens its file, but the panel stays on that object while you go on to"
+" other editors. **View in Digital Thread**, the PartCAD icon at the left "
+"of the editor's title bar, takes the panel back to the file in front, as "
+"**Open Preview** does for a Markdown file: in a ``partcad.yaml`` it shows"
+" that package, and in an ASSY file the assembly or the scene its package "
+"declares with that file as its ``path:``, selecting it in the Explorer as"
+" a click would. An ASSY file two declarations read from -- one assembly "
+"declared twice, with other parameters -- asks which. It is in the Command"
+" Palette too, as **PartCAD: View in Digital Thread**."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:522
 msgid ""
 "``partcad.yaml`` and ``.assy`` are languages of their own here, with "
 "their own syntax highlighting and their own icon, which is why an ASSY "
@@ -1263,22 +1479,24 @@ msgstr ""
 "подсветкой синтаксиса и своей иконкой, и именно поэтому файл ASSY не "
 "читается как обычный YAML."
 
-#: ../../source/tools_vscode.rst:390
+#: ../../source/tools_vscode.rst:526
+#, fuzzy
 msgid ""
 "**What a save costs is only what changed.** The PartCAD daemon keeps a "
-"warm context between commands, and at every request it stats the "
-"``partcad.yaml`` of the packages that request is about: one whose "
-"configuration has changed is dropped and read again from disk, together "
-"with the packages under it, while everything beside it -- the other "
-"packages, the sandboxes, whatever they have already built -- stays as it "
-"is. So a declaration edited here is the declaration the next thing you do"
-" sees, with nothing to reload by hand and nothing to restart. A *script* "
-"needs not even that: a built object is cached under a digest of the files"
-" it was built from, so an edited script is a different question with a "
-"different answer, and everything built out of that part -- every assembly"
-" that places it, its bill of materials, its checks -- is asked again "
-"while the rest of the package is read back from the cache (see "
-":ref:`caching`)."
+"warm context between commands, and at every request it compares the "
+"``partcad.yaml`` of the packages that request is about with what it read:"
+" one whose configuration has changed is dropped and read again from disk,"
+" together with the packages under it, while everything beside it -- the "
+"other packages, the sandboxes, whatever they have already built -- stays "
+"as it is. So a declaration edited here is the declaration the next thing "
+"you do sees, with nothing to reload by hand and nothing to restart. An "
+"edited *script* is caught the same way: the package of every object made "
+"from it is read again, and so is the package of every assembly placing "
+"one of those. A built object is cached under a digest of the files it was"
+" built from, so an edited script is a different question with a different"
+" answer, and everything built out of that part -- every assembly that "
+"places it, its bill of materials, its checks -- is asked again while the "
+"rest of the package is read back from the cache (see :ref:`caching`)."
 msgstr ""
 "**Сохранение стоит лишь столько, сколько изменилось.** Демон PartCAD "
 "держит прогретый контекст между командами, и при каждом запросе он "
@@ -1295,14 +1513,16 @@ msgstr ""
 "спецификация материалов, её проверки, -- спрашивается заново, тогда как "
 "остальной пакет читается обратно из кэша (см. :ref:`caching`)."
 
-#: ../../source/tools_vscode.rst:403
+#: ../../source/tools_vscode.rst:541
+#, fuzzy
 msgid ""
 "What a save does **not** do is redraw the panel on its own. Showing the "
 "object again is the other half of the loop: **Display** in the Explorer, "
-"or ``pc ide view`` typed in the ``PartCAD`` terminal beside it. **Reload "
-"the package** and **Restart PartCAD** are there for what a stat cannot "
-"see -- a dependency fetched by hand, a file outside the packages a "
-"request names -- rather than for ordinary editing."
+"**View in Digital Thread** on the title bar of a ``partcad.yaml`` or an "
+"ASSY file, or ``pc ide view`` typed in the ``PartCAD`` terminal beside "
+"it. **Reload the package** and **Restart PartCAD** are there for what a "
+"stat cannot see -- a dependency fetched by hand, a file outside the "
+"packages a request names -- rather than for ordinary editing."
 msgstr ""
 "Чего сохранение **не** делает -- так это не перерисовывает панель само. "
 "Повторный показ объекта -- вторая половина цикла: **Display** в Explorer "
@@ -1311,15 +1531,17 @@ msgstr ""
 "файла увидеть не может -- зависимость, полученная вручную, файл вне тех "
 "пакетов, которые называет запрос, -- а не для обычного редактирования."
 
-#: ../../source/tools_vscode.rst:410
+#: ../../source/tools_vscode.rst:549
 msgid "Two things help while you type, and neither waits for a build:"
 msgstr "Две вещи помогают по ходу набора текста, и ни одна из них не ждёт сборки:"
 
-#: ../../source/tools_vscode.rst:412
+#: ../../source/tools_vscode.rst:551
+#, fuzzy
 msgid ""
 "**Linting.** A ``partcad.yaml`` or an ASSY file is checked *as it "
 "renders* -- the templates expanded, the schema applied, the names "
-"resolved -- on every keystroke and again on every save, and what is wrong"
+"resolved, the ``%...%`` expressions worked out with each object's "
+"defaults -- on every keystroke and again on every save, and what is wrong"
 " is underlined where it is written. It is the same check ``pc lint`` "
 "runs, so the editor and CI cannot disagree."
 msgstr ""
@@ -1330,7 +1552,7 @@ msgstr ""
 "та же проверка, которую выполняет ``pc lint``, поэтому редактор и CI не "
 "могут разойтись."
 
-#: ../../source/tools_vscode.rst:417
+#: ../../source/tools_vscode.rst:557
 msgid ""
 "**Completion from the selection.** Whatever is selected in the Explorer "
 "can be written into the file you are editing. In an ASSY file or a "
@@ -1354,7 +1576,7 @@ msgstr ""
 " и параметрами. Найдите объект в дереве и позвольте автодополнению "
 "написать его. См. :ref:`howto-assembly`."
 
-#: ../../source/tools_vscode.rst:427
+#: ../../source/tools_vscode.rst:567
 msgid ""
 "For a change that is easier made by drawing than by typing, the next "
 "section is the way out of the editor and back."
@@ -1362,11 +1584,11 @@ msgstr ""
 "Для изменения, которое проще сделать рисованием, чем набором текста, "
 "следующий раздел -- это путь из редактора и обратно."
 
-#: ../../source/tools_vscode.rst:433
+#: ../../source/tools_vscode.rst:573
 msgid "Open"
 msgstr "Открытие"
 
-#: ../../source/tools_vscode.rst:435
+#: ../../source/tools_vscode.rst:575
 msgid ""
 "**Open in >**, on an object in the Explorer, opens the object's own "
 "source file in the application that made it -- a design application that "
@@ -1382,17 +1604,17 @@ msgstr ""
 " в ней не приближается к демону PartCAD, который может быть совсем в "
 "другом месте, и метода RPC для открытия окна не существует."
 
-#: ../../source/tools_vscode.rst:441
+#: ../../source/tools_vscode.rst:581
 msgid "Seven applications, each offered for the objects it can actually open:"
 msgstr ""
 "Семь приложений, каждое предлагается для тех объектов, которые оно "
 "действительно может открыть:"
 
-#: ../../source/tools_vscode.rst:443
+#: ../../source/tools_vscode.rst:583
 msgid "**FreeCAD**"
 msgstr "**FreeCAD**"
 
-#: ../../source/tools_vscode.rst:444
+#: ../../source/tools_vscode.rst:584
 msgid ""
 "A part or an assembly. A ``.FCStd`` document is opened as it is, and "
 "anything else is converted to STEP on the way."
@@ -1400,11 +1622,11 @@ msgstr ""
 "Деталь или сборка. Документ ``.FCStd`` открывается как есть, а всё "
 "остальное преобразуется по пути в STEP."
 
-#: ../../source/tools_vscode.rst:447
+#: ../../source/tools_vscode.rst:587
 msgid "**Blender**"
 msgstr "**Blender**"
 
-#: ../../source/tools_vscode.rst:448
+#: ../../source/tools_vscode.rst:588
 msgid ""
 "A part or an assembly. Blender reads meshes and nothing else, so an STL, "
 "an OBJ or a glTF goes as it is and everything else -- a STEP file, a "
@@ -1414,11 +1636,11 @@ msgstr ""
 " или glTF идут как есть, а всё остальное -- файл STEP, скрипт CadQuery --"
 " сначала преобразуется в STL."
 
-#: ../../source/tools_vscode.rst:452
+#: ../../source/tools_vscode.rst:592
 msgid "**SolidCraft**"
 msgstr "**SolidCraft**"
 
-#: ../../source/tools_vscode.rst:453
+#: ../../source/tools_vscode.rst:593
 msgid ""
 "A part or an assembly, in a workspace that imports `partcad-solidcraft "
 "<https://github.com/partcad/partcad-solidcraft>`_, which is what declares"
@@ -1431,11 +1653,11 @@ msgstr ""
 "историей; STEP, IGES и сетки -- как есть; всё остальное преобразуется в "
 "STEP."
 
-#: ../../source/tools_vscode.rst:458
+#: ../../source/tools_vscode.rst:598
 msgid "**CADCraft**"
 msgstr "**CADCraft**"
 
-#: ../../source/tools_vscode.rst:459
+#: ../../source/tools_vscode.rst:599
 msgid ""
 "A drawing: any sketch PartCAD reads from a file, and a part or an "
 "assembly read from a DWG or a DXF -- in a workspace that imports "
@@ -1449,17 +1671,18 @@ msgstr ""
 "cadcraft>`_. DXF или DWG открывается как есть; эскиз SVG или написанный "
 "как скрипт CadQuery или build123d сначала рисуется как DXF."
 
-#: ../../source/tools_vscode.rst:465
+#: ../../source/tools_vscode.rst:605
 msgid "**Gazebo**"
 msgstr "**Gazebo**"
 
-#: ../../source/tools_vscode.rst:466
+#: ../../source/tools_vscode.rst:606
+#, fuzzy
 msgid ""
 "A scene that *is* a Gazebo world -- one of type ``sim-gazebo:world``, "
-"which is also what ``pc export -S -t sim-gazebo:world`` writes out of any"
-" scene. This is how a simulation is looked at rather than only run: the "
-"world the :ref:`Simulation tab <sim-in-the-ui>` hands the engine, open in"
-" the engine's own window. Declared by `partcad-sim-gazebo "
+"which is also what ``pc design export -S -t sim-gazebo:world`` writes out"
+" of any scene. This is how a simulation is looked at rather than only "
+"run: the world the :ref:`Simulation tab <sim-in-the-ui>` hands the "
+"engine, open in the engine's own window. Declared by `partcad-sim-gazebo "
 "<https://github.com/partcad/partcad-sim-gazebo>`_."
 msgstr ""
 "Сцена, которая *является* миром Gazebo -- то есть типа ``sim-"
@@ -1469,17 +1692,18 @@ msgstr ""
 "передаёт движку, открытый в собственном окне движка. Объявляется пакетом "
 "`partcad-sim-gazebo <https://github.com/partcad/partcad-sim-gazebo>`_."
 
-#: ../../source/tools_vscode.rst:473
+#: ../../source/tools_vscode.rst:613
 msgid "**MuJoCo**"
 msgstr "**MuJoCo**"
 
-#: ../../source/tools_vscode.rst:474
+#: ../../source/tools_vscode.rst:614
+#, fuzzy
 msgid ""
-"A scene that *is* an MJCF model -- ``sim-mujoco:mjcf``, which ``pc export"
-" -S -t sim-mujoco:mjcf`` writes out of any scene. MuJoCo reads MJCF and "
-"no other model format, and nothing converts a world into it on the way. "
-"Declared by `partcad-sim-mujoco <https://github.com/partcad/partcad-sim-"
-"mujoco>`_."
+"A scene that *is* an MJCF model -- ``sim-mujoco:mjcf``, which ``pc design"
+" export -S -t sim-mujoco:mjcf`` writes out of any scene. MuJoCo reads "
+"MJCF and no other model format, and nothing converts a world into it on "
+"the way. Declared by `partcad-sim-mujoco <https://github.com/partcad"
+"/partcad-sim-mujoco>`_."
 msgstr ""
 "Сцена, которая *является* моделью MJCF -- ``sim-mujoco:mjcf``, а это "
 "записывает ``pc export -S -t sim-mujoco:mjcf`` из любой сцены. MuJoCo "
@@ -1487,11 +1711,11 @@ msgstr ""
 " него по пути. Объявляется пакетом `partcad-sim-mujoco "
 "<https://github.com/partcad/partcad-sim-mujoco>`_."
 
-#: ../../source/tools_vscode.rst:480
+#: ../../source/tools_vscode.rst:620
 msgid "**KiCad**"
 msgstr "**KiCad**"
 
-#: ../../source/tools_vscode.rst:481
+#: ../../source/tools_vscode.rst:621
 msgid ""
 "A part of type ``kicad``. What opens is the board beside the STEP file "
 "the part is, because that is the file KiCad has anything to say about."
@@ -1500,7 +1724,7 @@ msgstr ""
 " является деталь, потому что именно об этом файле KiCad может что-то "
 "сказать."
 
-#: ../../source/tools_vscode.rst:484
+#: ../../source/tools_vscode.rst:624
 msgid ""
 "SolidCraft, CADCraft, Gazebo and MuJoCo are not PartCAD's own: each one's"
 " ``open:`` entry is declared by the plugin package for it (see "
@@ -1516,7 +1740,7 @@ msgstr ""
 "присутствует всё равно, и его выбор там, где пакет не импортирован, "
 "показывает то, о чём ``pc ide open`` действительно знает, а не угадывает."
 
-#: ../../source/tools_vscode.rst:491
+#: ../../source/tools_vscode.rst:631
 msgid ""
 "An application installed here is started here. Where there is none and "
 "``partcad.open.useDocker`` is on -- it is, by default -- PartCAD runs it "
@@ -1546,16 +1770,43 @@ msgstr ""
 "на которой нет ни приложения, ни Docker, об этом говорят, а не оставляют "
 "ей пункт меню, который тихо ничего не делает."
 
-#: ../../source/tools_vscode.rst:503
+#: ../../source/tools_vscode.rst:643
 msgid ""
 "**While it is open, the editor waits.** A banner fills the editor saying "
 "what is being edited and where, and every PartCAD command is paused, so "
-"that nothing is built from a version that is about to be replaced. Make "
-"the change, save it and close the application: what you saved is brought "
-"back into the object's own file -- converted back into its own format "
-"where it had to be converted to be opened, and kept beside the file where"
-" it cannot be (a drawing made from a script). What PartCAD then has is a "
-"changed file, which is the same thing as a change typed in the editor."
+"that nothing is built from a version that is about to be replaced. Under "
+"**What PartCAD did** the banner lists each step as PartCAD takes it -- "
+"converting the object, and which way it started the application: the one "
+"installed on this machine (and where), or a container (and from which "
+"image, on which display). If no window appears, that is the first thing "
+"to know: whether to look at Docker or at the local installation."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:652
+msgid ""
+"The first time an application runs in a container, its image is "
+"downloaded before anything else happens, and that can take minutes: a "
+"notification of its own shows the download with a progress bar -- the "
+"image, how much of it is in -- and **Cancel** on it stops the whole open."
+" It goes away when the download is done, and the image is reused from "
+"then on."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:658
+#, fuzzy
+msgid ""
+"If the application cannot be opened, the notification says what PartCAD "
+"tried and why it failed; **Show Details** has the rest -- every step, the"
+" command, how the application or ``pc ide open`` exited, and the end of "
+"PartCAD's log -- and **Copy Details** puts it on the clipboard. An "
+"application that exits with an error at once, having changed nothing, "
+"most likely never started, and the message that it closed says so as a "
+"warning rather than a note. Make the change, save it and close the "
+"application: what you saved is brought back into the object's own file --"
+" converted back into its own format where it had to be converted to be "
+"opened, and kept beside the file where it cannot be (a drawing made from "
+"a script). What PartCAD then has is a changed file, which is the same "
+"thing as a change typed in the editor."
 msgstr ""
 "**Пока оно открыто, редактор ждёт.** Редактор заполняет баннер, "
 "говорящий, что и где редактируется, и каждая команда PartCAD "
@@ -1567,27 +1818,139 @@ msgstr ""
 " (чертёж, сделанный из скрипта). У PartCAD после этого оказывается "
 "изменённый файл, а это то же самое, что изменение, набранное в редакторе."
 
-#: ../../source/tools_vscode.rst:513
-msgid "Export"
-msgstr "Экспорт"
-
-#: ../../source/tools_vscode.rst:515
-msgid ""
-"Objects can be exported directly from the extension to any of the "
-"following formats: **SVG**, **PNG**, **JPEG**, **STEP**, **STL**, "
-"**3MF**, **ThreeJS**, **OBJ**, **IGES**, and **glTF**. An engine's own "
-"scene format — a **Gazebo world** (SDFormat), a **MuJoCo model** (MJCF) —"
-" is written by the plugin package that implements it, so it is named "
-"through that package and exported from the command line: ``pc export -t "
-"sim-gazebo:world``."
+#: ../../source/tools_vscode.rst:673
+msgid "Save to ..."
 msgstr ""
-"Объекты можно экспортировать прямо из расширения в любой из следующих "
-"форматов: **SVG**, **PNG**, **JPEG**, **STEP**, **STL**, **3MF**, "
-"**ThreeJS**, **OBJ**, **IGES** и **glTF**. Собственный формат сцен движка"
-" — **мир Gazebo** (SDFormat), **модель MuJoCo** (MJCF) — записывается тем"
-" пакетом плагина, который его реализует, поэтому он называется через этот"
-" пакет и экспортируется из командной строки: ``pc export -t sim-"
-"gazebo:world``."
+
+#: ../../source/tools_vscode.rst:675
+msgid ""
+"Every file the Digital Thread saves is saved through one dialog, **Save "
+"to ...**: from the 3D, 2D and Draft tabs, from an analysis tab and the "
+"Simulation tab (their **Save**), and from **Export...** on an object's "
+"menu in the Explorer."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:679
+msgid ""
+"It lists, first, every file type PartCAD can write of what is saved, each"
+" as ``<nickname> (<package>)`` -- ``PNG (//builtin/render)``, ``Drawing, "
+"PDF (//builtin/draft)``, ``STEP (//builtin/export)`` -- from what the "
+"packages declare: PartCAD's own, the object's package's, and every type a"
+" loaded package implements. It is the daemon's ``output.formats`` (see "
+":doc:`/ai_agents/mcp`), which builds and fetches nothing to answer, so a "
+"package not loaded yet is not in the list. The list opens on what the tab"
+" shows, selected -- the 2D tab's SVG, or its PNG where the picture is "
+"shaded; Draft's drawing, its SVG first; an analysis's or a simulation's "
+"PNG, then MP4 and WebM; the 3D tab's and the Explorer's PNG, then STEP "
+"and STL -- and lists the rest by what sort of file each is: pictures and "
+"drawings, CAD data, models and documents, and videos last, MP4 and WebM "
+"first among them. A type the object's package leaves out of its own runs "
+"for its kind is marked so, and is saved all the same: a tab saves what it"
+" is asked."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:689
+msgid ""
+"Typing narrows the list, and Enter takes the first type left. Text that "
+"names no type listed is offered last, and is taken as ``pc render -t`` "
+"takes a type: by whichever verb its package declares it under, the render"
+" where it declares both -- so ``//pub/feature/render/draftwright:pdf`` "
+"reaches that package before it is loaded."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:693
+msgid ""
+"Then PartCAD makes the file, under a notification that says what is being"
+" saved, whose **Cancel** stops the daemon's work; nothing is written "
+"then, and that is what is said. A render is saved as the tab shows it, as"
+" far as a render can carry it:"
+msgstr ""
+
+#: ../../source/tools_vscode.rst:697
+msgid ""
+"from the **3D** tab: from where it is looked at and which way is up, cut "
+"where its section cuts, with the links it shows, shaded, with the ports, "
+"interfaces and callouts that are ticked, at the view's own size in pixels"
+" (up to the 7680 a side a picture may have). Not its perspective, its pan"
+" or its zoom -- a render frames the whole object, in the projection its "
+"file type gives it -- nor its opacity: it is drawn solid;"
+msgstr ""
+
+#: ../../source/tools_vscode.rst:701
+msgid ""
+"from the **2D** tab: what its panel says -- the viewpoint, the section, "
+"the links and overlays, the callouts, and its picture options (style, "
+"background, size, turn);"
+msgstr ""
+
+#: ../../source/tools_vscode.rst:703
+msgid ""
+"from **Draft**: its section and its links; the drawing lays out its own "
+"views;"
+msgstr ""
+
+#: ../../source/tools_vscode.rst:704
+msgid ""
+"from an **analysis** tab and the **Simulation** tab: the run on screen, "
+"from its viewpoint -- for a simulation the viewpoint is part of which run"
+" it is, and for an analysis what **Remeshed with** says is, with an "
+"export as much as with a picture -- an analysis's section, and what of "
+"the run is drawn: an analysis's field, step, range and deformation where "
+"its controls drew it otherwise than the run did, and a simulation's "
+"moment where its time slider was let go somewhere (``--at``; a video, "
+"which reads no moment, says so and is the whole run)."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:710
+msgid ""
+"A video is saved as the command line writes it, from what the tab shows: "
+"the type's own file -- its own size, rate and codec, exactly what ``pc "
+"qual sim render -t <type>`` or ``pc cae render -t <type>`` writes for the"
+" same run -- with the tab's viewpoint, moment or range, field, step, "
+"deformation, section and remesh carried as above. What the tab plays is a"
+" preview at the pane's size: the pane's width, at no more frames a second"
+" than are drawn there, in VP8, the codec the editor's player plays, and "
+"with no credit line. So a video saved is drawn once, under the "
+"notification, which says so many of so many frames drawn and whose "
+"**Cancel** stops it, and is kept: saved again, it is read back."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:718
+msgid ""
+"An export takes none of that: it is the object's data, as ``pc design "
+"export`` writes it. The file comes back to the editor as bytes, from a "
+"daemon on this machine or another; no path on the daemon's side is named,"
+" in or out."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:721
+msgid ""
+"Last, it asks where: a file, for one; a folder, for several -- a type "
+"that writes files beside its own (a glTF's ``.bin``, a URDF's meshes, an "
+"MJCF's), a run's whole record, or every scenario of an analysis -- which "
+"are written in it under the names ``pc`` gives them. Before it replaces "
+"any file already in that folder it asks, once, naming them; an answer "
+"naming two files one file system takes for one (``Job.inp`` and "
+"``job.inp``) is refused by name, and nothing is written."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:727
+msgid ""
+"Every state is said: that there is nothing to save yet (an analysis or a "
+"simulation that has not run), that a type cannot be written for this "
+"object and why, in the daemon's words, that saving was stopped, that a "
+"file made was not saved because no place was chosen, and a failure as the"
+" daemon put it. An assembly's instructions refused because it is not "
+"manufacturable can be saved all the same, marked so, after it asks."
+msgstr ""
+
+#: ../../source/tools_vscode.rst:732
+msgid ""
+"An engine's own scene format -- a **Gazebo world** (SDFormat), a **MuJoCo"
+" model** (MJCF) -- is written by the plugin package that implements it, "
+"so it is listed once that package is loaded, and can always be typed: "
+"``//pub/feature/simulate/mujoco:mjcf``."
+msgstr ""
 
 #~ msgid "**Add** a part, assembly, scene, sketch, or interface."
 #~ msgstr "**Add** — добавить деталь, сборку, сцену, эскиз или интерфейс."
@@ -1632,3 +1995,161 @@ msgstr ""
 #~ "**Animate** и **Opacity**, которые вращают "
 #~ "модель в 3D-виде саму по себе и"
 #~ " делают её прозрачной."
+
+#~ msgid ""
+#~ "**2D** — the object rendered to a"
+#~ " picture, as ``pc render`` renders "
+#~ "it: PNG, JPEG or SVG, chosen from"
+#~ " a list. For a part, an "
+#~ "assembly, a scene or a sketch."
+#~ msgstr ""
+#~ "**2D** — объект, отрисованный в "
+#~ "картинку, так же как его отрисовывает"
+#~ " ``pc render``: PNG, JPEG или SVG,"
+#~ " выбираемые из списка. Для детали, "
+#~ "сборки, сцены или эскиза."
+
+#~ msgid ""
+#~ "**Draft** — a technical drawing of "
+#~ "a part or an assembly, made by "
+#~ "a drawing package the way ``pc "
+#~ "render -e`` uses one; draftwright and"
+#~ " CADCraft dimension theirs, SolidCraft does"
+#~ " not. **Drawn by** names it: "
+#~ "``//pub/feature/render/draftwright`` unless you "
+#~ "choose ``//pub/feature/cad/solidcraft`` or "
+#~ "``//pub/feature/cad/cadcraft``, or type another, "
+#~ "and the formats are whatever it "
+#~ "declares (PDF, SVG and DXF; PNG "
+#~ "for SolidCraft and CADCraft, and DWG "
+#~ "for CADCraft). The first drawing takes"
+#~ " a few minutes while PartCAD installs"
+#~ " the package."
+#~ msgstr ""
+#~ "**Draft** — технический чертёж детали "
+#~ "или сборки, выполненный чертёжным пакетом "
+#~ "так же, как его использует ``pc "
+#~ "render -e``; draftwright и CADCraft "
+#~ "проставляют на своих размеры, SolidCraft "
+#~ "-- нет. **Drawn by** называет его: "
+#~ "``//pub/feature/render/draftwright``, если вы не "
+#~ "выберете ``//pub/feature/cad/solidcraft`` или "
+#~ "``//pub/feature/cad/cadcraft`` или не наберёте "
+#~ "другой, а форматы -- те, которые "
+#~ "он объявляет (PDF, SVG и DXF; PNG"
+#~ " для SolidCraft и CADCraft и DWG "
+#~ "для CADCraft). Первый чертёж занимает "
+#~ "несколько минут, пока PartCAD устанавливает"
+#~ " пакет."
+
+#~ msgid ""
+#~ "2D and Draft each have a **Save…**"
+#~ " button that saves the file on "
+#~ "screen wherever you choose. A picture"
+#~ " is shown on the tab, and can"
+#~ " be zoomed with the mouse wheel, "
+#~ "dragged, and put back with a "
+#~ "double-click; a PDF or a DXF "
+#~ "cannot be shown there, and is "
+#~ "saved and opened in another program "
+#~ "instead."
+#~ msgstr ""
+#~ "У вкладок 2D и Draft есть кнопка"
+#~ " **Save…**, которая сохраняет показанный на"
+#~ " экране файл в выбранное вами место."
+#~ " Картинка показывается на вкладке, её "
+#~ "можно приближать колесом мыши, перетаскивать"
+#~ " и возвращать на место двойным "
+#~ "щелчком; PDF или DXF там показать "
+#~ "нельзя, поэтому такой файл сохраняется и"
+#~ " открывается в другой программе."
+
+#~ msgid ""
+#~ "**Simulation** — for a part, an "
+#~ "assembly or a scene that declares "
+#~ "simulations under ``qual: sim:`` (see "
+#~ ":doc:`/digital_thread/lifecycle/simulation`): the "
+#~ "simulations it declares, listed on the"
+#~ " left with the first one selected."
+#~ " Selecting one runs it, as ``pc "
+#~ "qual test --simulation -f <name>`` does,"
+#~ " and shows whether its ``validation:`` "
+#~ "held, and plays the video of the"
+#~ " run the simulation plugin recorded "
+#~ "(see :ref:`sim-video`), in a player "
+#~ "with the usual controls -- play "
+#~ "and pause, replay, a step back and"
+#~ " forward, a position to drag, the "
+#~ "speed, and full screen. Until it "
+#~ "is played, the player shows two "
+#~ "pictures of the scene the plugin "
+#~ "took -- before anything moved on "
+#~ "the left, and when the run was "
+#~ "over on the right, an arrow "
+#~ "between them -- and a run with "
+#~ "no video shows those two side by"
+#~ " side. All of it is from where"
+#~ " the scene is looked at when it"
+#~ " is rendered. A plugin that takes "
+#~ "no pictures has not failed: a line"
+#~ " says so where they would be."
+#~ msgstr ""
+#~ "**Simulation** — для детали, сборки или"
+#~ " сцены, которые объявляют симуляции в "
+#~ "разделе ``qual: sim:`` (см. "
+#~ ":doc:`/digital_thread/lifecycle/simulation`): объявленные "
+#~ "ими симуляции перечислены слева, первая "
+#~ "выбрана. Выбор одной запускает её, как"
+#~ " это делает ``pc qual test "
+#~ "--simulation -f <name>``, показывает, "
+#~ "выполнилась ли её ``validation:``, и "
+#~ "воспроизводит видео запуска, записанное "
+#~ "плагином симуляции (см. :ref:`sim-video`), "
+#~ "в проигрывателе с привычными элементами "
+#~ "управления -- воспроизведение и пауза, "
+#~ "повтор, шаг назад и вперёд, позиция "
+#~ "для перетаскивания, скорость и полный "
+#~ "экран. Пока оно не воспроизведено, "
+#~ "проигрыватель показывает два снимка сцены, "
+#~ "сделанные плагином, -- до того, как "
+#~ "что-либо сдвинулось, слева, и по "
+#~ "окончании запуска, справа, со стрелкой "
+#~ "между ними, -- а запуск без видео"
+#~ " показывает их рядом. Всё это -- "
+#~ "с той точки, с которой смотрят на"
+#~ " сцену при отображении. Плагин, не "
+#~ "делающий снимков, не потерпел сбой: "
+#~ "строка говорит об этом там, где "
+#~ "они были бы."
+
+#~ msgid "Export"
+#~ msgstr "Экспорт"
+
+#~ msgid ""
+#~ "Objects can be exported directly from"
+#~ " the extension to any of the "
+#~ "following formats: **SVG**, **PNG**, **JPEG**,"
+#~ " **STEP**, **STL**, **3MF**, **ThreeJS**, "
+#~ "**OBJ**, **IGES**, and **glTF**. An "
+#~ "engine's own scene format — a "
+#~ "**Gazebo world** (SDFormat), a **MuJoCo "
+#~ "model** (MJCF) — is written by the"
+#~ " plugin package that implements it, "
+#~ "so it is named through that "
+#~ "package and exported from the command"
+#~ " line: ``pc export -t sim-"
+#~ "gazebo:world``."
+#~ msgstr ""
+#~ "Объекты можно экспортировать прямо из "
+#~ "расширения в любой из следующих "
+#~ "форматов: **SVG**, **PNG**, **JPEG**, "
+#~ "**STEP**, **STL**, **3MF**, **ThreeJS**, "
+#~ "**OBJ**, **IGES** и **glTF**. Собственный "
+#~ "формат сцен движка — **мир Gazebo** "
+#~ "(SDFormat), **модель MuJoCo** (MJCF) — "
+#~ "записывается тем пакетом плагина, который "
+#~ "его реализует, поэтому он называется "
+#~ "через этот пакет и экспортируется из "
+#~ "командной строки: ``pc export -t sim-"
+#~ "gazebo:world``."
+

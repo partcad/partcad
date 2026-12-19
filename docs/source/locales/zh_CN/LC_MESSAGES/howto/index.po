@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/howto/index.rst:5
 msgid "How-to"
@@ -256,7 +256,8 @@ msgid "Explorer > **Add** > **Add an interface**"
 msgstr "Explorer > **Add** > **Add an interface**"
 
 #: ../../source/howto/index.rst:93
-msgid "``interfaces:``, ``pc render --with-ports``"
+#, fuzzy
+msgid "``interfaces:``, ``pc design render --with-ports``"
 msgstr "``interfaces:``、``pc render --with-ports``"
 
 #: ../../source/howto/index.rst:94
@@ -336,8 +337,9 @@ msgid "Design > **2D**, **Draft**"
 msgstr "Design > **2D**、**Draft**"
 
 #: ../../source/howto/index.rst:113
-msgid "``pc render``"
-msgstr "``pc render``"
+#, fuzzy
+msgid "``pc design render``"
+msgstr "``/pc:des-render``"
 
 #: ../../source/howto/index.rst:114
 msgid "``/pc:des-render``"
@@ -352,8 +354,9 @@ msgid "Explorer > **Export**"
 msgstr "Explorer > **Export**"
 
 #: ../../source/howto/index.rst:117
-msgid "``pc export``"
-msgstr "``pc export``"
+#, fuzzy
+msgid "``pc design export``"
+msgstr "``/pc:des-export``"
 
 #: ../../source/howto/index.rst:118
 msgid "``/pc:des-export``"
@@ -396,7 +399,8 @@ msgid ":ref:`Analyse it <howto-analysis>`"
 msgstr ":ref:`分析它 <howto-analysis>`"
 
 #: ../../source/howto/index.rst:128
-msgid "**Analysis** > FEA, Dynamic FEA, Heat Transfer, CFD"
+#, fuzzy
+msgid "**Analysis** > FEA (Static, Dynamic, Thermal), CFD"
 msgstr "**Analysis** > FEA、Dynamic FEA、Heat Transfer、CFD"
 
 #: ../../source/howto/index.rst:129
@@ -434,7 +438,8 @@ msgid "Design > **CAM**, Manufacturing > **Build**"
 msgstr "Design > **CAM**，Manufacturing > **Build**"
 
 #: ../../source/howto/index.rst:137
-msgid "``pc cam``"
+#, fuzzy
+msgid "``pc design cam``"
 msgstr "``pc cam``"
 
 #: ../../source/howto/index.rst:138
@@ -564,3 +569,10 @@ msgstr "``pc ops impact``、``pc ops rev``"
 #: ../../source/howto/index.rst:170
 msgid "``/pc:ops-impact``"
 msgstr "``/pc:ops-impact``"
+
+#~ msgid "``pc render``"
+#~ msgstr "``pc render``"
+
+#~ msgid "``pc export``"
+#~ msgstr "``pc export``"
+

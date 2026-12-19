@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:2
 msgid "Manufacturing"
@@ -85,17 +85,19 @@ msgid "Made"
 msgstr "Hergestellt"
 
 #: ../../source/digital_thread/lifecycle/manufacturing.rst:44
+#, fuzzy
 msgid ""
 "A part that is made says how, in a ``manufacturing:`` section: the method"
-" (``additive``, ``subtractive``, ``forming``, ``sheet_metal``), the stock"
-" it is made from (``source:``) -- or, for a printed part, the design it "
-"is a print of -- the machines it is cut on (``cnc:``, ``laser:``, "
-"``drill:``, ``cut:``) or the process it is printed by (``fff:``) and what"
-" they are told, and the tolerance it is made to. See :ref:`made-from-"
-"stock`, :ref:`additive`, :ref:`subtractive` and :ref:`sheet-metal`. What "
-"it is made of is its :ref:`material <materials>`, never its manufacturing"
-" section; the firmware a board is flashed with is its :ref:`software "
-"<software>`."
+" (``additive``, ``subtractive``, ``forming``, ``sheet_metal``, or "
+"``engraving`` and ``etching``, which are ``subtractive`` on a router), "
+"the stock it is made from (``source:``) -- or, for a printed part, the "
+"design it is a print of -- the machines it is cut on (``cnc:``, "
+"``laser:``, ``drill:``, ``cut:``) or the process it is printed by "
+"(``fff:``) and what they are told, and the tolerance it is made to. See "
+":ref:`made-from-stock`, :ref:`additive`, :ref:`subtractive` and :ref"
+":`sheet-metal`. What it is made of is its :ref:`material <materials>`, "
+"never its manufacturing section; the firmware a board is flashed with is "
+"its :ref:`software <software>`."
 msgstr ""
 "Ein Teil, das hergestellt wird, sagt in einem Abschnitt "
 "``manufacturing:``, wie: das Verfahren (``additive``, ``subtractive``, "
@@ -110,11 +112,11 @@ msgstr ""
 "manufacturing; die Firmware, mit der eine Platine geflasht wird, ist "
 "seine :ref:`Software <software>`."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:55
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:56
 msgid "Put together"
 msgstr "Zusammengesetzt"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:57
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:58
 msgid ""
 "An assembly is put together by following its own Assembly YAML file: each"
 " link says what it is joined to and how -- pushed, snapped or screwed in "
@@ -128,11 +130,11 @@ msgstr ""
 ":ref:`wie eine Baugruppe gefertigt wird <assembly-manufacturing>` und "
 ":doc:`/assy`)."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:63
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:64
 msgid "In the UI"
 msgstr "In der Benutzeroberfläche"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:65
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:66
 msgid ""
 "**Manufacturing** has five tabs, for a part or an assembly; for a scene, "
 "a sketch or an interface the whole group is disabled. They are in the "
@@ -145,11 +147,11 @@ msgstr ""
 "werden, und der erste entscheidet die übrigen. Jeder hat ein eigenes "
 "Kapitel:"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:69
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:70
 msgid ":doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>`"
 msgstr ":doc:`Build vs Buy </digital_thread/lifecycle/manufacturing_bvb>`"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:70
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:71
 msgid ""
 "Everything the object is made of, and on each a switch: build it, or buy "
 "it. The one decision in the Digital Thread that is kept on the machine of"
@@ -161,11 +163,11 @@ msgstr ""
 " dessen gehalten wird, der sie getroffen hat, und nicht im Paket -- und "
 "die, die die anderen vier Tabs entscheidet."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:75
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:76
 msgid ":doc:`Build </digital_thread/lifecycle/manufacturing_build>`"
 msgstr ":doc:`Build </digital_thread/lifecycle/manufacturing_build>`"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:76
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:77
 msgid ""
 "What is built, in the order it is built in, each step a page of the "
 "instructions -- with the machine route drawn where a part declares one."
@@ -174,21 +176,21 @@ msgstr ""
 " eine Seite der Anweisungen -- mit der eingezeichneten Maschinenbahn, wo "
 "ein Teil eine deklariert."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:79
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:80
 msgid ":doc:`Buy </digital_thread/lifecycle/manufacturing_buy>`"
 msgstr ":doc:`Buy </digital_thread/lifecycle/manufacturing_buy>`"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:80
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:81
 msgid "What is bought: where each line can be obtained, and a quote per supplier."
 msgstr ""
 "Was gekauft wird: wo jede Position zu bekommen ist, und ein Angebot je "
 "Lieferant."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:82
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:83
 msgid ":doc:`Bill of Materials </digital_thread/lifecycle/manufacturing_bom>`"
 msgstr ":doc:`Bill of Materials </digital_thread/lifecycle/manufacturing_bom>`"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:83
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:84
 msgid ""
 "What has to be procured in order to have it, counted -- a made part as "
 "the stock it is cut from."
@@ -196,29 +198,29 @@ msgstr ""
 "Was beschafft werden muss, um es zu haben, gezählt -- ein hergestelltes "
 "Teil als das Rohmaterial, aus dem es geschnitten wird."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:86
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:87
 msgid ":doc:`Assembly </digital_thread/lifecycle/manufacturing_assembly>`"
 msgstr ":doc:`Assembly </digital_thread/lifecycle/manufacturing_assembly>`"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:87
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:88
 msgid "The assembly instruction book, page by page, to read or save."
 msgstr "Das Montageanleitungsbuch, Seite für Seite, zum Lesen oder Speichern."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:89
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:90
 msgid "The Manufacturing group: its five tabs, open on Build vs Buy"
 msgstr "Die Gruppe Manufacturing: ihre fünf Tabs, geöffnet auf Build vs Buy"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:96
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:97
 msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:98
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:99
 msgid "``pc bom`` lists everything the object takes, with how many of each."
 msgstr ""
 "``pc bom`` listet alles auf, was das Objekt braucht, mit der Anzahl jedes"
 " Postens."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:99
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:100
 msgid ""
 "``pc supply find``, ``quote`` and ``order`` find suppliers, ask them for "
 "prices and order from them -- see :ref:`providers and suppliers <supply-"
@@ -228,7 +230,7 @@ msgstr ""
 "sie nach Preisen und bestellen bei ihnen -- siehe :ref:`Anbieter und "
 "Lieferanten <supply-chain>`."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:101
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:102
 msgid ""
 "``pc instructions`` writes the assembly instructions: a page per step, "
 "each drawn. It reads the **Build vs Buy** choices made on this machine, "
@@ -241,17 +243,18 @@ msgstr ""
 "Schritte für das schreiben lässt, was *Sie* bauen, und nicht für alles, "
 "was das Paket bauen könnte."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:105
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:106
+#, fuzzy
 msgid ""
-"``pc cam`` writes the programs the machines cut a part with -- see "
-":ref:`machine routes <cam-routes>` for what it produces and what it "
-"cannot, and :ref:`pc cam <cam>` for the command."
+"``pc design cam`` writes the programs the machines cut a part with -- see"
+" :ref:`machine routes <cam-routes>` for what it produces and what it "
+"cannot, and :ref:`pc design cam <cam>` for the command."
 msgstr ""
 "``pc cam`` schreibt die Programme, mit denen die Maschinen ein Teil "
 "schneiden -- siehe :ref:`Maschinenbahnen <cam-routes>` dazu, was es "
 "erzeugt und was nicht, und :ref:`pc cam <cam>` für den Befehl."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:108
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:109
 msgid ""
 "``pc info`` reports the material, the stock and the tolerances an object "
 "resolved to, which is where a surprising bill of materials line is "
@@ -261,11 +264,11 @@ msgstr ""
 "auf die ein Objekt sich aufgelöst hat, und dort erklärt sich eine "
 "überraschende Stücklistenzeile."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:112
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:113
 msgid "How manufacturing is checked"
 msgstr "Wie die Fertigung geprüft wird"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:114
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:115
 msgid ""
 "``pc qual test`` asks of every manufacturable object what ``pc supply`` "
 "would order and what ``pc instructions`` would tell somebody to do: the "
@@ -282,15 +285,15 @@ msgstr ""
 "es schneiden soll, erzeugt werden kann. Siehe "
 ":doc:`/digital_thread/lifecycle/qualification_tests`."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:122
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:123
 msgid "Agent skills"
 msgstr "Agent-Skills"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:123
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:124
 msgid "``/pc:qual-test``"
 msgstr "``/pc:qual-test``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:124
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:125
 msgid ""
 "Reads the bill of materials and the assembly instructions as part of "
 "giving a requirement its verdict, which is the one skill that exercises "
@@ -300,11 +303,11 @@ msgstr ""
 " Urteil zu geben, und das ist der eine Skill, der diese Phase von Anfang "
 "bis Ende durchspielt."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:128
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:129
 msgid "``/pc:des-export`` and ``/pc:des-convert``"
 msgstr "``/pc:des-export`` und ``/pc:des-convert``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:129
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:130
 msgid ""
 "Write the file a supplier or a machine is given, in the format it asks "
 "for."
@@ -312,11 +315,11 @@ msgstr ""
 "Schreiben die Datei, die ein Lieferant oder eine Maschine erhält, in dem "
 "Format, das sie verlangt."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:131
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:132
 msgid "``/pc:mfg-add``"
 msgstr "``/pc:mfg-add``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:132
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:133
 msgid ""
 "Declares how a part is made -- the method, what it is made from, the "
 "machine's settings -- produces the route, and looks at the result in "
@@ -326,11 +329,11 @@ msgstr ""
 "Einstellungen der Maschine --, erzeugt die Route und betrachtet das "
 "Ergebnis im Schnitt."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:135
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:136
 msgid "``/pc:mfg-bvb``"
 msgstr "``/pc:mfg-bvb``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:136
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:137
 msgid ""
 "Works out, line by line, what can be bought and what can be made, and "
 "records the choices you agree to. Choosing what to build and what to buy "
@@ -346,11 +349,11 @@ msgstr ""
 " statt im Paket, und es ist die eine Eingabe in diese Phase, die niemand "
 "anderes zu raten hat: Der Skill empfiehlt, und Sie entscheiden."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:142
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:143
 msgid "``/pc:mfg-buy`` and ``/pc:mfg-buy-order``"
 msgstr "``/pc:mfg-buy`` und ``/pc:mfg-buy-order``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:143
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:144
 msgid ""
 "List what has to be procured and get it quoted; then lay out exactly what"
 " to order from each supplier, for you to place on your word."
@@ -359,14 +362,15 @@ msgstr ""
 " genau dar, was bei jedem Lieferanten zu bestellen ist, damit Sie es auf "
 "Ihr Wort aufgeben."
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:146
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:147
 msgid "``/pc:mfg-assy-instructions``"
 msgstr "``/pc:mfg-assy-instructions``"
 
-#: ../../source/digital_thread/lifecycle/manufacturing.rst:147
+#: ../../source/digital_thread/lifecycle/manufacturing.rst:148
 msgid ""
 "Writes the assembly instructions and checks them against the bill of "
 "materials and the Build vs Buy choices."
 msgstr ""
 "Schreibt die Montageanweisungen und prüft sie gegen die Stückliste und "
 "die Entscheidungen von Build vs Buy."
+

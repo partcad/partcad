@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/config_assemblies.rst:3
 msgid "Assemblies"
@@ -70,7 +70,7 @@ msgstr ""
 "или пакет Creo View (``.pvz``), используемые непосредственно как сборка, "
 "при этом их компоненты становятся деталями пакета."
 
-#: ../../source/config_assemblies.rst:35 ../../source/config_assemblies.rst:659
+#: ../../source/config_assemblies.rst:35 ../../source/config_assemblies.rst:675
 msgid "glTF"
 msgstr "glTF"
 
@@ -84,11 +84,22 @@ msgstr ""
 "используемая непосредственно как сборка: деталь на каждую сетку, "
 "размещённая так, как её размещают узлы, -- включая сжатые веб-ресурсы."
 
-#: ../../source/config_assemblies.rst:41 ../../source/config_assemblies.rst:370
+#: ../../source/config_assemblies.rst:41 ../../source/config_assemblies.rst:719
+msgid "IFC"
+msgstr ""
+
+#: ../../source/config_assemblies.rst:43
+msgid ""
+"An `IFC <https://technical.buildingsmart.org/standards/ifc/>`_ model "
+"(``.ifc``) of a building or a plant used as an assembly directly, a part "
+"per element, each with the ports the file gives it."
+msgstr ""
+
+#: ../../source/config_assemblies.rst:47 ../../source/config_assemblies.rst:386
 msgid "URDF"
 msgstr "URDF"
 
-#: ../../source/config_assemblies.rst:43
+#: ../../source/config_assemblies.rst:49
 msgid ""
 "A `URDF <https://wiki.ros.org/urdf>`_ robot description used as an "
 "assembly directly. Its links become the same tree of placed parts an ASSY"
@@ -101,7 +112,7 @@ msgstr ""
 "положении каждого шарнира. PartCAD умеет и записывать URDF (вместе с "
 "сетками, на которые он ссылается) из любой сборки."
 
-#: ../../source/config_assemblies.rst:48
+#: ../../source/config_assemblies.rst:54
 msgid ""
 "A URDF is a description of a *simulatable* robot. What it says about a "
 "link itself - mass, inertia, friction and contact, material and colour - "
@@ -123,7 +134,7 @@ msgstr ""
 "<https://github.com/partcad/partcad/blob/devel/docs/design/simulation.md>`__"
 " по симуляции говорит, чего потребовало бы закрытие этого разрыва."
 
-#: ../../source/config_assemblies.rst:57
+#: ../../source/config_assemblies.rst:63
 msgid ""
 "For an assembly defined by a file another tool produced - the STEP, "
 "Fusion, Creo View and URDF files above - nothing is copied into the "
@@ -133,11 +144,11 @@ msgstr ""
 "STEP, Fusion, Creo View и URDF выше, -- в пакет ничего не копируется, так"
 " что файл остаётся источником истины."
 
-#: ../../source/config_assemblies.rst:63
+#: ../../source/config_assemblies.rst:69
 msgid "Declare assemblies"
 msgstr "Объявление сборок"
 
-#: ../../source/config_assemblies.rst:65
+#: ../../source/config_assemblies.rst:71
 msgid ""
 "Assemblies are defined using the ``partcad.yaml`` file in the package "
 "folder. The syntax for defining assemblies is as follows:"
@@ -145,24 +156,25 @@ msgstr ""
 "Сборки определяются с помощью файла ``partcad.yaml`` в папке пакета. "
 "Синтаксис определения сборок следующий:"
 
-#: ../../source/config_assemblies.rst:121
+#: ../../source/config_assemblies.rst:127
+#, fuzzy
 msgid ""
 "The ``assy`` type is used to define assemblies in `Assembly YAML` format,"
 " and the ``step`` type reads the structure out of a STEP file (see "
 ":ref:`assembly_step`). The ``urdf`` type reads a robot description as an "
 "assembly directly (see :ref:`assembly-urdf`), ``gltf`` a glTF scene (see "
-":ref:`assembly-gltf`), and ``f3d`` and ``pvz`` a Fusion design and a Creo"
-" View package (see :ref:`assembly-f3d-pvz`). A format an engine's plugin "
-"package implements is named through that package -- ``sim-mujoco:mjcf`` "
-"for a MuJoCo model, which is also a :ref:`scene <scenes>` type, the "
-"section that declares it being what decides which it is. The ``path`` "
-"parameter specifies the source file path, and the ``parameters`` section "
-"allows for defining parameters that can be used within the assembly. The "
-"source file does not have to be a part of the package: ``fileFrom`` and "
-"``fileUrl`` pull it from a remote location on first use, exactly as they "
-"do for :ref:`parts` (see :ref:`files`). This holds for every assembly "
-"type -- a vendor's STEP assembly is declared with its URL and read from "
-"there."
+":ref:`assembly-gltf`), ``ifc`` an IFC model (see :ref:`assembly-ifc`), "
+"and ``f3d`` and ``pvz`` a Fusion design and a Creo View package (see :ref"
+":`assembly-f3d-pvz`). A format an engine's plugin package implements is "
+"named through that package -- ``sim-mujoco:mjcf`` for a MuJoCo model, "
+"which is also a :ref:`scene <scenes>` type, the section that declares it "
+"being what decides which it is. The ``path`` parameter specifies the "
+"source file path, and the ``parameters`` section allows for defining "
+"parameters that can be used within the assembly. The source file does not"
+" have to be a part of the package: ``fileFrom`` and ``fileUrl`` pull it "
+"from a remote location on first use, exactly as they do for :ref:`parts` "
+"(see :ref:`files`). This holds for every assembly type -- a vendor's STEP"
+" assembly is declared with its URL and read from there."
 msgstr ""
 "Тип ``assy`` используется для определения сборок в формате `Assembly "
 "YAML`, а тип ``step`` читает структуру из файла STEP (см. "
@@ -181,7 +193,7 @@ msgstr ""
 "типа сборки -- сборка STEP поставщика объявляется с её URL и читается "
 "оттуда."
 
-#: ../../source/config_assemblies.rst:135
+#: ../../source/config_assemblies.rst:142
 msgid ""
 "``timeout`` is for an assembly that is known to be slow. PartCAD waits "
 "five minutes for the daemon to say *something* while it works, and one "
@@ -204,7 +216,7 @@ msgstr ""
 " большому дереву в CI (см. :ref:`fast-only`). Сцена принимает тот же "
 "ключ."
 
-#: ../../source/config_assemblies.rst:145
+#: ../../source/config_assemblies.rst:152
 msgid ""
 "``dependencies`` is for the files the source file pulls in by itself -- a"
 " Jinja macro file, another ``.assy`` it includes. The parts and "
@@ -221,11 +233,11 @@ msgstr ""
 "относится к эскизу детали ``extrude`` или ``sweep`` и к сборке, из "
 "которой сделана деталь ``compound``."
 
-#: ../../source/config_assemblies.rst:155
+#: ../../source/config_assemblies.rst:162
 msgid "Ports and interfaces of an assembly"
 msgstr "Порты и интерфейсы сборки"
 
-#: ../../source/config_assemblies.rst:157
+#: ../../source/config_assemblies.rst:164
 msgid ""
 "An assembly is connected to other things the way a part is: by its ports,"
 " and by the interfaces those ports belong to (see :ref:`interfaces`). "
@@ -241,7 +253,7 @@ msgstr ""
 "из деталей, которые уже несут порты и уже размещены, — и порт сборки "
 "является одним из них, увиденным снаружи."
 
-#: ../../source/config_assemblies.rst:163
+#: ../../source/config_assemblies.rst:170
 msgid ""
 "So an assembly does not state a coordinate somebody worked out by hand. "
 "It says which one it means:"
@@ -249,7 +261,7 @@ msgstr ""
 "Поэтому сборка не указывает координату, вычисленную кем-то вручную. Она "
 "говорит, какой порт имеет в виду:"
 
-#: ../../source/config_assemblies.rst:178
+#: ../../source/config_assemblies.rst:185
 msgid ""
 "The key is the new name. The value names what is being externalized: two "
 "elements are **a node and one of its ports**, three are **a node, an "
@@ -271,7 +283,20 @@ msgstr ""
 "предков, так что сборку, выносящую наружу ``m4-thru-3``, можно соединять "
 "как ``m4-thru``, как и всё прочее."
 
-#: ../../source/config_assemblies.rst:187
+#: ../../source/config_assemblies.rst:194
+#, python-brace-format
+msgid ""
+"An interface built from parameters -- ``//pub/std/imperial/dimensional-"
+"lumber:cuboid``, which a board implements under the size it was built "
+"with -- may be named without them, and then stands for the one "
+"parametrization of it the node implements, as it does in a connection "
+"(see :doc:`/assy`): a map of a node whose size the assembly's own "
+"parameters decide cannot spell the size. The long form, ``{node: apron, "
+"interface: //pub/std/imperial/dimensional-lumber:cuboid}``, names the "
+"node's unnamed instance of it."
+msgstr ""
+
+#: ../../source/config_assemblies.rst:200
 msgid ""
 "What the map does **not** do is rename an interface. The interface is "
 "read off the node and kept: it is a contract, and an assembly is in no "
@@ -286,11 +311,11 @@ msgstr ""
 "называет его ``outer``, а узел крепления, частью которого он является, — "
 "``mount``."
 
-#: ../../source/config_assemblies.rst:194
+#: ../../source/config_assemblies.rst:207
 msgid "Which nodes can be named"
 msgstr "Какие узлы можно называть"
 
-#: ../../source/config_assemblies.rst:196
+#: ../../source/config_assemblies.rst:209
 msgid ""
 "The first element is the **node name from the Assembly YAML file** -- a "
 "link's ``name:``, or the part or assembly name where the link has none "
@@ -303,7 +328,7 @@ msgstr ""
 ":doc:`/assy`), а не имя детали. Сборка размещает одну и ту же деталь "
 "шесть раз; пять из этих размещений -- не то, которое выводится наружу."
 
-#: ../../source/config_assemblies.rst:201
+#: ../../source/config_assemblies.rst:214
 msgid ""
 "The anonymous ``links:`` containers an ASSY file is built out of "
 "contribute nothing to the name: they are the file's own structure rather "
@@ -317,7 +342,7 @@ msgstr ""
 "этот файл ни вкладывал бы его. До узла внутри *именованного* контейнера "
 "добираются через него, с помощью ``/``::"
 
-#: ../../source/config_assemblies.rst:209
+#: ../../source/config_assemblies.rst:222
 #, python-brace-format
 msgid ""
 "A node name may be written in terms of the assembly's own parameters, the"
@@ -330,7 +355,7 @@ msgstr ""
 "handle]}``, — именно так сборка, параметризованная тем, что в ней "
 "находится, выносит наружу нужный узел."
 
-#: ../../source/config_assemblies.rst:214
+#: ../../source/config_assemblies.rst:227
 msgid ""
 "A sub-assembly that some package declares is a different matter: it is an"
 " object with a boundary of its own, and the map does not reach inside it."
@@ -346,11 +371,11 @@ msgstr ""
 "именно это позволяет перестраивать сборку изнутри, не ломая того, что к "
 "ней подключается."
 
-#: ../../source/config_assemblies.rst:221
+#: ../../source/config_assemblies.rst:234
 msgid "What a map cannot say"
 msgstr "Чего карта сказать не может"
 
-#: ../../source/config_assemblies.rst:223
+#: ../../source/config_assemblies.rst:236
 msgid ""
 "Some of an assembly's connections are not a port of anything inside it --"
 " the face a fixture is clamped by, a datum the whole product is aligned "
@@ -364,7 +389,7 @@ msgstr ""
 "деталь, — с помощью ``ports:`` и ``implements:``, которые сборка "
 "принимает ровно в той же записи, что и :ref:`детали <parts>`."
 
-#: ../../source/config_assemblies.rst:228
+#: ../../source/config_assemblies.rst:241
 msgid ""
 "The two are read in order: the map first, then ``ports:``, then "
 "``implements:``. So a declaration may refer to what the map produced -- "
@@ -376,7 +401,7 @@ msgstr ""
 "произвела карта: экземпляр ``implements:`` может располагаться на "
 "вынесенном порте вместо координаты:"
 
-#: ../../source/config_assemblies.rst:243
+#: ../../source/config_assemblies.rst:256
 msgid ""
 "A ``ports:`` entry that uses a name the map already produced wins, and "
 "says so in the log: two things under one name is a mistake worth hearing "
@@ -386,23 +411,24 @@ msgstr ""
 "побеждает и сообщает об этом в журнале: две вещи под одним именем — "
 "ошибка, о которой стоит услышать."
 
-#: ../../source/config_assemblies.rst:247
+#: ../../source/config_assemblies.rst:260
 msgid "The boundary"
 msgstr "Граница"
 
-#: ../../source/config_assemblies.rst:249
+#: ../../source/config_assemblies.rst:262
+#, fuzzy
 msgid ""
 "What an assembly externalizes is what it *has*, everywhere: ``pc info`` "
-"lists those ports, the viewer marks them, ``pc render --with-ports`` "
-"draws them, a ``connect:`` in an ASSY file reaches them, and ``pc search "
-"--interface`` finds the assembly by them. What is inside it and not "
-"externalized is its own business. An assembly that declares no ``map:``, "
-"no ``ports:`` and no ``implements:`` therefore has no ports at all -- "
-"which is the answer to \"what can I connect to this\", not a failure. An "
-"alias or an enrich of one is the exception: it has the ports of what it "
-"points at (see `References`_). ``pc render --with-internals`` looks "
-"inside one anyway, for finding the connection that went wrong (see "
-":doc:`/cli`)."
+"lists those ports, the viewer marks them, ``pc design render --with-"
+"ports`` draws them, a ``connect:`` in an ASSY file reaches them, and ``pc"
+" search --interface`` finds the assembly by them. What is inside it and "
+"not externalized is its own business. An assembly that declares no "
+"``map:``, no ``ports:`` and no ``implements:`` therefore has no ports at "
+"all -- which is the answer to \"what can I connect to this\", not a "
+"failure. An alias or an enrich of one is the exception: it has the ports "
+"of what it points at (see `References`_). ``pc design render --with-"
+"internals`` looks inside one anyway, for finding the connection that went"
+" wrong (see :doc:`/cli`)."
 msgstr ""
 "То, что сборка выводит наружу, -- это то, что она *имеет*, и это так "
 "везде: ``pc info`` перечисляет эти порты, просмотрщик их отмечает, ``pc "
@@ -416,11 +442,11 @@ msgstr ""
 "--with-internals`` всё же заглядывает внутрь, чтобы найти соединение, "
 "которое пошло не так (см. :doc:`/cli`)."
 
-#: ../../source/config_assemblies.rst:262
+#: ../../source/config_assemblies.rst:275
 msgid "New names for what an object has"
 msgstr "Новые имена для того, что есть у объекта"
 
-#: ../../source/config_assemblies.rst:264
+#: ../../source/config_assemblies.rst:277
 msgid ""
 "An entry with no node names something the object has of its own, and "
 "gives it a name that says what it is for. That is what a ``map:`` is for "
@@ -442,7 +468,7 @@ msgstr ""
 "``instance``, -- и именно она может назвать интерфейс самого объекта, "
 "поскольку ``[<interface>, <instance>]`` читалось бы как узел и порт."
 
-#: ../../source/config_assemblies.rst:274
+#: ../../source/config_assemblies.rst:287
 msgid ""
 "The long form also places the new name *near* what it names rather than "
 "on it: ``moveX``, ``moveY`` and ``moveZ`` in millimetres and ``turnX``, "
@@ -459,7 +485,7 @@ msgstr ""
 "знает, где находятся её собственные углы; стол, для которого она "
 "предназначена, говорит, где на ней идёт царга:"
 
-#: ../../source/config_assemblies.rst:297
+#: ../../source/config_assemblies.rst:310
 #, python-brace-format
 msgid ""
 "An interface instance is mapped the same way, and the result is a new "
@@ -470,7 +496,7 @@ msgstr ""
 "экземпляр того же интерфейса: ``corner: {interface: m3-thru, instance: "
 "TL, moveX: -1}`` добавляет ``corner`` рядом с ``TL``."
 
-#: ../../source/config_assemblies.rst:301
+#: ../../source/config_assemblies.rst:314
 msgid ""
 "The names a map gives are *added* to what the object has. An enrich of a "
 "part keeps every port and interface of what it points at, as it does "
@@ -486,7 +512,7 @@ msgstr ""
 "которому он следовал всегда. У сборки, у которой нет портов, кроме "
 "названных, есть те, что называет её map."
 
-#: ../../source/config_assemblies.rst:307
+#: ../../source/config_assemblies.rst:320
 msgid ""
 "**An alias takes no** ``map:``, of any kind of object. An alias is the "
 "object it names under another name and nothing more, so a declaration "
@@ -504,7 +530,7 @@ msgstr ""
 "-- это тот же объект, а его ``map:`` означает ровно то, что означал map "
 "алиаса."
 
-#: ../../source/config_assemblies.rst:314
+#: ../../source/config_assemblies.rst:327
 msgid ""
 "An entry that names a port of what an enrich points at follows the "
 "enrich's ``offset:``, since the port moves with the geometry it is on. "
@@ -518,18 +544,19 @@ msgstr ""
 "отображать эти порты: где порт на масштабированной геометрии, map сказать"
 " не может, и об этом сообщается."
 
-#: ../../source/config_assemblies.rst:320
+#: ../../source/config_assemblies.rst:333
 msgid "Other assembly types"
 msgstr "Другие типы сборок"
 
-#: ../../source/config_assemblies.rst:322
+#: ../../source/config_assemblies.rst:335
+#, fuzzy
 msgid ""
 "``map:`` is written for ``assy``, where the node names are the ones "
-"somebody wrote in the file. It works for ``step``, ``gltf``, ``f3d``, "
-"``pvz`` and ``urdf`` assemblies as best it can -- the nodes are then the "
-"components, the meshes or the links, named as the imported file names "
-"them, which is not something this package controls. Where that does not "
-"fit, those assemblies state their ports the way a part does, with "
+"somebody wrote in the file. It works for ``step``, ``gltf``, ``ifc``, "
+"``f3d``, ``pvz`` and ``urdf`` assemblies as best it can -- the nodes are "
+"then the components, the meshes or the links, named as the imported file "
+"names them, which is not something this package controls. Where that does"
+" not fit, those assemblies state their ports the way a part does, with "
 "``ports:`` and ``implements:``."
 msgstr ""
 "``map:`` написан для ``assy``, где имена узлов -- это те, что кто-то "
@@ -539,7 +566,7 @@ msgstr ""
 "пакет не управляет. Там, где это не подходит, такие сборки задают свои "
 "порты так, как деталь, через ``ports:`` и ``implements:``."
 
-#: ../../source/config_assemblies.rst:331
+#: ../../source/config_assemblies.rst:344
 msgid ""
 "**Manufacturing.** ``assy`` is the only manufacturing method an assembly "
 "has: it is put together by following the instructions in its own Assembly"
@@ -553,7 +580,7 @@ msgstr ""
 "``assy`` получает этот способ вместе с типом, поэтому ``manufacturing`` "
 "никогда не приходится выписывать:"
 
-#: ../../source/config_assemblies.rst:344
+#: ../../source/config_assemblies.rst:357
 msgid ""
 "Whether an assembly is *held to* that -- whether ``pc qual test`` checks "
 "that its parts can be obtained and its connection instructions followed "
@@ -563,7 +590,7 @@ msgstr ""
 "test``, что её детали можно получить, а инструкции по соединению "
 "выполнить, -- определяет ``manufacturable``, в точности как для деталей."
 
-#: ../../source/config_assemblies.rst:348
+#: ../../source/config_assemblies.rst:361
 msgid ""
 "The optional ``offset`` parameter specifies the location of the assembly "
 "using an OCCT Location object. See \"Implementation Detail\" for more "
@@ -573,11 +600,18 @@ msgstr ""
 "объекта Location из OCCT. Подробнее об объекте Location из OCCT см. в "
 "разделе «Implementation Detail»."
 
-#: ../../source/config_assemblies.rst:351
+#: ../../source/config_assemblies.rst:364
+msgid ""
+"An assembly's declaration has no ``location:``; it is reported as an "
+"unexpected property and ignored. To move everything an ``.assy`` file "
+"holds, put ``location:`` at the top of that file."
+msgstr ""
+
+#: ../../source/config_assemblies.rst:367
 msgid "Here is an example of an assembly definition:"
 msgstr "Вот пример определения сборки:"
 
-#: ../../source/config_assemblies.rst:365
+#: ../../source/config_assemblies.rst:381
 msgid ""
 "In this example, an assembly named ``example_assembly`` is defined with a"
 " parameter ``length`` and an offset."
@@ -585,7 +619,7 @@ msgstr ""
 "В этом примере сборка с именем ``example_assembly`` определяется с "
 "параметром ``length`` и смещением."
 
-#: ../../source/config_assemblies.rst:372
+#: ../../source/config_assemblies.rst:388
 msgid ""
 "The ``urdf`` type uses a `URDF <https://wiki.ros.org/urdf>`_ file - the "
 "robot description format of ROS - as an assembly directly, with no "
@@ -595,7 +629,7 @@ msgstr ""
 " описания роботов в ROS — непосредственно как сборку, без этапа "
 "преобразования:"
 
-#: ../../source/config_assemblies.rst:386
+#: ../../source/config_assemblies.rst:402
 msgid ""
 "``pc add assembly urdf <path>`` writes that declaration for a URDF that "
 "is already inside the package. ``pc import assembly <path>`` is the other"
@@ -614,7 +648,7 @@ msgstr ""
 "указывает на файл, а ``import`` превращает файл в собственные объекты "
 "PartCAD."
 
-#: ../../source/config_assemblies.rst:394
+#: ../../source/config_assemblies.rst:410
 msgid ""
 "**One part per shape, in one flat list.** A link that has a single "
 "``<visual>`` (or ``<collision>``) becomes the part ``<assembly "
@@ -644,7 +678,7 @@ msgstr ""
 "звенья, включая корневое звено робота; сама она звеном не является и "
 "собственных свойств не несёт."
 
-#: ../../source/config_assemblies.rst:406
+#: ../../source/config_assemblies.rst:422
 msgid ""
 "The joint tree deliberately does not become nesting. A URDF's tree is its"
 " *kinematics*, and an assembly is one static configuration of it, so a "
@@ -670,12 +704,14 @@ msgstr ""
 "вложенность, которая остаётся, -- та, которая что-то значит: звено, "
 "несколько форм которого группируются вместе."
 
-#: ../../source/config_assemblies.rst:417
+#: ../../source/config_assemblies.rst:433
+#, fuzzy
 msgid ""
 "Those parts are ordinary parts. ``pc ide view robot/forearm`` and ``pc "
-"export -t step robot/wrist`` work on them like on any other. They are not"
-" declared in ``partcad.yaml`` - the URDF is what declares them - so a "
-"package handed one of these names builds the assembly that owns it first."
+"design export -t step robot/wrist`` work on them like on any other. They "
+"are not declared in ``partcad.yaml`` - the URDF is what declares them - "
+"so a package handed one of these names builds the assembly that owns it "
+"first."
 msgstr ""
 "Эти детали — обычные детали. ``pc ide view robot/forearm`` и ``pc export "
 "-t step robot/wrist`` работают с ними как с любыми другими. В "
@@ -683,7 +719,7 @@ msgstr ""
 "получивший одно из таких имён, сначала собирает сборку, которой оно "
 "принадлежит."
 
-#: ../../source/config_assemblies.rst:422
+#: ../../source/config_assemblies.rst:438
 msgid ""
 "**Nothing is rewritten that does not have to be.** A ``mesh`` reference "
 "becomes a part that reads the very file the URDF named (``package://``, "
@@ -707,7 +743,7 @@ msgstr ""
 "``box``, ``cylinder`` и ``sphere``, поскольку указывать там не на какой "
 "файл."
 
-#: ../../source/config_assemblies.rst:431
+#: ../../source/config_assemblies.rst:447
 msgid ""
 "A link that states both a visual and a collision shape is built from the "
 "**collision** one: that is what a simulator resolves contact against, and"
@@ -721,7 +757,7 @@ msgstr ""
 "``ignoreCollision: true`` меняет это для каждого звена, а список имён "
 "звеньев — только для этих звеньев."
 
-#: ../../source/config_assemblies.rst:437
+#: ../../source/config_assemblies.rst:453
 msgid ""
 "What a link says about its physics becomes **named PartCAD properties** "
 "of the part, one property per URDF value and in PartCAD's own units: "
@@ -749,7 +785,7 @@ msgstr ""
 "распространяет это и на ``<gazebo>``, словарь которого открыт и где "
 "неизвестная настройка иначе только отмечается в отчёте."
 
-#: ../../source/config_assemblies.rst:448
+#: ../../source/config_assemblies.rst:464
 msgid ""
 "The geometry a link was *not* built from is kept too, as the part "
 "``<assembly name>/<link name>/<visual|collision>``: defined and "
@@ -763,19 +799,20 @@ msgstr ""
 "представить (трансмиссии, датчики, опорные точки калибровки), "
 "подсчитывается и отмечается в отчёте; ``pc info`` показывает итог."
 
-#: ../../source/config_assemblies.rst:454
+#: ../../source/config_assemblies.rst:470
+#, fuzzy
 msgid ""
-"The reverse direction is ``pc export -t urdf``, which writes a ``.urdf`` "
-"file plus a directory of the STL files it references, from any part or "
-"assembly, and ``pc convert assembly`` rewrites the package around the "
-"assembly and switches its declared type:"
+"The reverse direction is ``pc design export -t urdf``, which writes a "
+"``.urdf`` file plus a directory of the STL files it references, from any "
+"part or assembly, and ``pc convert assembly`` rewrites the package around"
+" the assembly and switches its declared type:"
 msgstr ""
 "Обратное направление -- это ``pc export -t urdf``, который записывает "
 "файл ``.urdf`` и каталог тех файлов STL, на которые он ссылается, из "
 "любой детали или сборки, а ``pc convert assembly`` переписывает пакет "
 "вокруг сборки и переключает её объявленный тип:"
 
-#: ../../source/config_assemblies.rst:464
+#: ../../source/config_assemblies.rst:480
 msgid ""
 "What an export writes into each link, how a URDF's joints become "
 "interfaces, and what a round trip keeps and loses are in :ref:`sim-urdf`."
@@ -792,24 +829,24 @@ msgstr ""
 " на детали пакета, а URDF становится деталью на каждое звено, и ни то, ни"
 " другое без пакета ничего не значит."
 
-#: ../../source/config_assemblies.rst:471
+#: ../../source/config_assemblies.rst:487
 msgid "Assembly YAML"
 msgstr "Assembly YAML"
 
-#: ../../source/config_assemblies.rst:473
+#: ../../source/config_assemblies.rst:489
 msgid "Here is an example of an assembly defined using `Assembly YAML`:"
 msgstr "Вот пример сборки, определённой с помощью `Assembly YAML`:"
 
-#: ../../source/config_assemblies.rst:476
-#: ../../source/config_assemblies.rst:754
+#: ../../source/config_assemblies.rst:492
+#: ../../source/config_assemblies.rst:845
 msgid "Configuration"
 msgstr "Конфигурация"
 
-#: ../../source/config_assemblies.rst:476
+#: ../../source/config_assemblies.rst:492
 msgid "Result"
 msgstr "Результат"
 
-#: ../../source/config_assemblies.rst:504
+#: ../../source/config_assemblies.rst:520
 msgid ""
 "The example above shows an assembly created using ``Assembly YAML``. "
 "Other methods to define assemblies are coming soon (e.g. using "
@@ -821,11 +858,11 @@ msgstr ""
 "(например, с помощью ``CadQuery`` или ``build123d``). Синтаксис файла "
 "сборки описан в разделе ``Assembly YAML`` этой документации."
 
-#: ../../source/config_assemblies.rst:511
+#: ../../source/config_assemblies.rst:527
 msgid "STEP"
 msgstr "STEP"
 
-#: ../../source/config_assemblies.rst:513
+#: ../../source/config_assemblies.rst:529
 msgid ""
 "A STEP file that carries an assembly structure already says what an "
 "assembly says: a tree of named components, each placed by a transform. "
@@ -837,7 +874,7 @@ msgstr ""
 "преобразованием. Тип ``step`` читает её и использует как саму сборку, без"
 " промежуточного файла:"
 
-#: ../../source/config_assemblies.rst:525
+#: ../../source/config_assemblies.rst:541
 msgid ""
 "``pc add assembly step <file>.step`` writes that declaration for an "
 "existing file."
@@ -845,7 +882,7 @@ msgstr ""
 "``pc add assembly step <file>.step`` записывает такое объявление для "
 "существующего файла."
 
-#: ../../source/config_assemblies.rst:528
+#: ../../source/config_assemblies.rst:544
 msgid ""
 "Every component of the STEP file becomes an ordinary PartCAD part, named "
 "``<assembly name>/<component name>``. Those parts are inspected, "
@@ -859,7 +896,7 @@ msgstr ""
 " другая деталь, — просто объявлены они файлом STEP, а не "
 "``partcad.yaml``:"
 
-#: ../../source/config_assemblies.rst:538
+#: ../../source/config_assemblies.rst:554
 msgid ""
 "A group inside the STEP file becomes a nested assembly, so the tree "
 "PartCAD shows is the tree the CAD tool exported. Components that are the "
@@ -873,7 +910,7 @@ msgstr ""
 "раз, — именно благодаря этому спецификация материалов получается "
 "правильной."
 
-#: ../../source/config_assemblies.rst:543
+#: ../../source/config_assemblies.rst:559
 msgid ""
 "Nothing is written into the package: the geometry PartCAD extracts for "
 "each component is derived data and lives in PartCAD's own internal state "
@@ -889,11 +926,11 @@ msgstr ""
 ":ref:`files`) сборка STEP от поставщика объявляется своим URL и "
 "загружается при первом использовании:"
 
-#: ../../source/config_assemblies.rst:558
+#: ../../source/config_assemblies.rst:574
 msgid "Compared to ``pc import assembly``"
 msgstr "Сравнение с ``pc import assembly``"
 
-#: ../../source/config_assemblies.rst:560
+#: ../../source/config_assemblies.rst:576
 msgid ""
 "``pc import assembly`` reads the very same file with the very same "
 "reader, but it is a one-shot conversion: it writes a STEP file per "
@@ -905,7 +942,7 @@ msgstr ""
 " каждый компонент и файл ``Assembly YAML``, и с этого момента пакет "
 "владеет ими, а к исходному файлу больше никогда не обращаются."
 
-#: ../../source/config_assemblies.rst:565
+#: ../../source/config_assemblies.rst:581
 msgid ""
 "Use ``type: step`` when the STEP file is to remain the source of truth: a"
 " vendor's file, a file regenerated by another CAD tool, or a file pulled "
@@ -917,7 +954,7 @@ msgstr ""
 "или файл, получаемый по URL. Любое его изменение подхватывается при "
 "следующем использовании, и ничего не нужно синхронизировать вручную."
 
-#: ../../source/config_assemblies.rst:570
+#: ../../source/config_assemblies.rst:586
 msgid ""
 "Use ``pc import assembly`` when the structure is to be taken over: the "
 "resulting parts and ``.assy`` file are ordinary package content that can "
@@ -929,7 +966,7 @@ msgstr ""
 " пакета, которое можно переименовывать, перестраивать, снабжать "
 "интерфейсами и соединениями или заменять по одной детали."
 
-#: ../../source/config_assemblies.rst:574
+#: ../../source/config_assemblies.rst:590
 msgid ""
 "The same holds for a glTF file (see :ref:`assembly-gltf`): ``pc import "
 "assembly scene.glb`` writes a ``.glb`` per mesh, each an ordinary "
@@ -939,11 +976,11 @@ msgstr ""
 "assembly scene.glb`` записывает ``.glb`` на каждую сетку, каждый -- "
 "обычная деталь ``gltf``, и ``.assy``, который их размещает."
 
-#: ../../source/config_assemblies.rst:581
+#: ../../source/config_assemblies.rst:597
 msgid "A STEP file that says how it moves"
 msgstr "Файл STEP, который говорит, как он движется"
 
-#: ../../source/config_assemblies.rst:583
+#: ../../source/config_assemblies.rst:599
 msgid ""
 "AP242 (ISO 10303-242) can carry an assembly's **mechanism** besides its "
 "placements: the kinematics of ISO 10303-105, *Kinematics*, which group "
@@ -959,7 +996,7 @@ msgstr ""
 "между этими двумя системами. Оба способа использования файла STEP читают "
 "его и раскладывают одинаково (``partcad.step_mechanism``):"
 
-#: ../../source/config_assemblies.rst:590
+#: ../../source/config_assemblies.rst:606
 msgid ""
 "every link is an assembly of its own, holding its parts where the file "
 "draws them; the base link of the product's mechanism is placed at the "
@@ -973,7 +1010,7 @@ msgstr ""
 "звеном, ближайшим к базе, через пару между ними, с её видом, осью и "
 "диапазоном как собственными у шарнира;"
 
-#: ../../source/config_assemblies.rst:594
+#: ../../source/config_assemblies.rst:610
 msgid ""
 "where the file draws a pair is where its joint starts, so every link "
 "still comes in where the file draws it; a pair whose two frames disagree "
@@ -984,7 +1021,7 @@ msgstr ""
 "координат которой с этим расходятся или которая нарисована за пределами "
 "своего диапазона, сообщается;"
 
-#: ../../source/config_assemblies.rst:597
+#: ../../source/config_assemblies.rst:613
 msgid ""
 "a pair whose freedoms are bounded one by one -- a spherical pair's yaw, "
 "pitch and roll, a planar pair's two moves and turn -- keeps each "
@@ -995,7 +1032,7 @@ msgstr ""
 "сохраняет диапазон каждой степени свободы в том порядке, в котором их "
 "ограничивает файл;"
 
-#: ../../source/config_assemblies.rst:600
+#: ../../source/config_assemblies.rst:616
 msgid ""
 "the mechanism of a sub-assembly, which no pair joins to the base, moves "
 "with the link that holds the sub-assembly: it is welded to it. The parts "
@@ -1005,7 +1042,7 @@ msgstr ""
 "вместе со звеном, которое держит подсборку: он приварен к нему. Детали, "
 "которые не держит ни одно звено, размещаются там, где их рисует файл;"
 
-#: ../../source/config_assemblies.rst:603
+#: ../../source/config_assemblies.rst:619
 msgid ""
 "a named pose (a ``MECHANISM_STATE_REPRESENTATION``) is reported and not "
 "kept."
@@ -1013,7 +1050,7 @@ msgstr ""
 "именованная поза (``MECHANISM_STATE_REPRESENTATION``) сообщается и не "
 "сохраняется."
 
-#: ../../source/config_assemblies.rst:605
+#: ../../source/config_assemblies.rst:621
 msgid ""
 "``pc import assembly`` writes that into the package: an assembly per "
 "link, ``<file>/links/<link>.assy``, and a top-level ``.assy`` that "
@@ -1037,7 +1074,7 @@ msgstr ""
 "тот, который подразумевает вид. Сварка -- это соединение, не оставляющее "
 "ничего свободным."
 
-#: ../../source/config_assemblies.rst:615
+#: ../../source/config_assemblies.rst:631
 msgid ""
 "Importing the same file again writes over the link files the last import "
 "wrote, and no others: a link's ``.assy`` starts with a comment saying the"
@@ -1074,16 +1111,17 @@ msgstr ""
 "его звенья, возвращает на место каждый записанный файл, включая детали, и"
 " ``partcad.yaml`` таким, каким он был."
 
-#: ../../source/config_assemblies.rst:630
+#: ../../source/config_assemblies.rst:646
+#, fuzzy
 msgid ""
 "A ``type: step`` assembly builds the same layout every time it is used, "
 "with nothing written: its children are the links, each a sub-assembly at "
 "the origin, and each carries the joint that moves it. ``pc info`` lists "
-"the joints of either, and ``pc export -t urdf`` (or the MJCF and SDFormat"
-" exports of the ``sim-mujoco`` and ``sim-gazebo`` packages, which read a "
-"joint the same way) writes the same links and joints for both -- the "
-"frames, the axes and the ranges a simulator moves a mechanism by. Where a"
-" component's or the assembly's product describes it, that is its "
+"the joints of either, and ``pc design export -t urdf`` (or the MJCF and "
+"SDFormat exports of the ``sim-mujoco`` and ``sim-gazebo`` packages, which"
+" read a joint the same way) writes the same links and joints for both -- "
+"the frames, the axes and the ranges a simulator moves a mechanism by. "
+"Where a component's or the assembly's product describes it, that is its "
 "``desc``; ``pc import assembly --desc`` describes the assembly only."
 msgstr ""
 "Сборка ``type: step`` строит ту же раскладку каждый раз, когда "
@@ -1097,7 +1135,7 @@ msgstr ""
 "описывает, это его ``desc``; ``pc import assembly --desc`` описывает "
 "только сборку."
 
-#: ../../source/config_assemblies.rst:640
+#: ../../source/config_assemblies.rst:656
 msgid ""
 "Revolute, prismatic, cylindrical, screw, spherical, planar, universal, "
 "unconstrained and rigid pairs are read, whether a pair is a simple record"
@@ -1120,7 +1158,7 @@ msgstr ""
 "размещённого), и высшая пара -- кулачок, зубчатое зацепление, контакт "
 "качения."
 
-#: ../../source/config_assemblies.rst:649
+#: ../../source/config_assemblies.rst:665
 msgid ""
 "The reading is in ``wrappers/step_kinematics.py``, the layout in "
 "``step_mechanism.py``, and what the import writes in "
@@ -1137,7 +1175,7 @@ msgstr ""
 "скользящими болтами, из образцов `cadaclysm SDK "
 "<https://github.com/rdeioris/cadaclysm-sdk>`_."
 
-#: ../../source/config_assemblies.rst:661
+#: ../../source/config_assemblies.rst:677
 msgid ""
 "The ``gltf`` type uses a `glTF 2.0 <https://www.khronos.org/gltf/>`_ "
 "scene -- a ``.gltf`` with its buffers, or a ``.glb`` -- as an assembly, "
@@ -1147,7 +1185,7 @@ msgstr ""
 " -- ``.gltf`` с его буферами или ``.glb`` -- как сборку и сохраняет её "
 "дерево узлов:"
 
-#: ../../source/config_assemblies.rst:675
+#: ../../source/config_assemblies.rst:691
 msgid ""
 "a node that draws a mesh and has no children is a part, placed where the "
 "node puts it;"
@@ -1155,7 +1193,7 @@ msgstr ""
 "узел, который рисует сетку и не имеет потомков, -- это деталь, "
 "размещённая там, где её помещает узел;"
 
-#: ../../source/config_assemblies.rst:677
+#: ../../source/config_assemblies.rst:693
 msgid ""
 "a node with children is a sub-assembly, holding a part for its own mesh, "
 "if it draws one, and its children; a node drawn many times by "
@@ -1166,7 +1204,7 @@ msgstr ""
 "``EXT_mesh_gpu_instancing``, -- это подсборка, содержащая деталь на "
 "каждую копию;"
 
-#: ../../source/config_assemblies.rst:680
+#: ../../source/config_assemblies.rst:696
 msgid ""
 "a node that does neither is left out, as is one ``KHR_node_visibility`` "
 "hides."
@@ -1174,7 +1212,7 @@ msgstr ""
 "узел, не делающий ни того ни другого, пропускается, как и тот, что "
 "скрывает ``KHR_node_visibility``."
 
-#: ../../source/config_assemblies.rst:682
+#: ../../source/config_assemblies.rst:698
 msgid ""
 "Each distinct mesh is one part, ``<assembly name>/<mesh name>``, placed "
 "as many times as the scene draws it, which is what makes the bill of "
@@ -1198,7 +1236,7 @@ msgstr ""
 "этой сетки, поэтому сетка, масштабированная двумя способами, -- это две "
 "детали."
 
-#: ../../source/config_assemblies.rst:691
+#: ../../source/config_assemblies.rst:707
 msgid ""
 "The compressed glTF the web delivers -- Draco, meshoptimizer, quantized "
 "and instanced -- is read as the ``gltf`` part type reads it. Animations, "
@@ -1210,7 +1248,7 @@ msgstr ""
 " ``gltf``. Анимации, скины и целевые морфинга не читаются: сборка -- это "
 "сцена так, как её размещают узлы, а то, что она пропускает, сообщается."
 
-#: ../../source/config_assemblies.rst:696
+#: ../../source/config_assemblies.rst:712
 msgid ""
 "``pc add assembly gltf scene.glb`` writes the declaration for an existing"
 " file, and ``pc import assembly scene.glb`` converts the file into the "
@@ -1222,11 +1260,88 @@ msgstr ""
 "преобразует файл в собственные детали и ``.assy`` пакета (см. сравнение в"
 " :ref:`assembly_step`)."
 
-#: ../../source/config_assemblies.rst:703
+#: ../../source/config_assemblies.rst:721
+msgid ""
+"The ``ifc`` type uses an `IFC "
+"<https://technical.buildingsmart.org/standards/ifc/>`_ model -- the "
+"elements of a building or a plant -- as an assembly:"
+msgstr ""
+
+#: ../../source/config_assemblies.rst:730
+msgid ""
+"Every element of the file that is a thing of its own - a wall, a beam, a "
+"pipe segment, a fitting, a valve - is a part, ``<assembly name>/<element "
+"name>``, placed where the file places it, side by side in one list. The "
+"spatial structure (the site, the building, the storeys and spaces) is "
+"where the elements are and not one of them; an opening is cut out of the "
+"element it is in; a virtual element is not built. Each part's geometry is"
+" an IFC file holding that element alone - its geometry and its type's, "
+"its material, property sets, styles, ports and openings, at its own "
+"origin - written to PartCAD's internal state directory, and the part is "
+"an ``ifc`` part read from it (see :ref:`IFC files <ifc-files>`), so ``pc "
+"info`` of one shows what the file says of the element. Each part declares"
+" the ports its element has, as the file states them."
+msgstr ""
+
+#: ../../source/config_assemblies.rst:742
+msgid ""
+"``pc import assembly plant-room.ifc`` converts the file into the "
+"package's own objects instead: an ``ifc`` part per element, under "
+"``plant-room/``, each declaring its ports, and a ``plant-"
+"room/<name>.assy`` that places them. Where the file connects two elements"
+" through their ports (``IfcRelConnectsPorts``), the ``.assy`` *connects* "
+"the two parts by those ports rather than placing each by coordinates: the"
+" first part of each connected group is placed where the file places it "
+"(``location:``), and every other one is connected to a part listed before"
+" it (``connectPorts:``):"
+msgstr ""
+
+#: ../../source/config_assemblies.rst:767
+msgid ""
+"Each part is declared with its ports exactly as the file states them, and"
+" ends up exactly where the file puts it. PartCAD meets two ports face to "
+"face, along one axis; a file states where each port is and which way it "
+"faces, and two that it connects can still differ in two ways, which the "
+"connection says in its ``toParams`` (see :doc:`assy`):"
+msgstr ""
+
+#: ../../source/config_assemblies.rst:773
+msgid ""
+"**turned about their axis** -- nothing in IFC makes two connected ports "
+"agree about which way is up, and an elbow turned about the pipe it is on "
+"goes another way. The turn the file has between them is ``turnZ``, in "
+"degrees;"
+msgstr ""
+
+#: ../../source/config_assemblies.rst:776
+msgid ""
+"**apart along it** -- a gasket, a weld gap, a model drawn a millimetre "
+"short. That is ``moveZ``, in millimetres, negative for a gap."
+msgstr ""
+
+#: ../../source/config_assemblies.rst:779
+msgid ""
+"Anything else - two ports apart across their axis, or not facing each "
+"other - is not a connection a part can be placed by as the file draws it:"
+" that part is placed by its location instead, and a warning says how far "
+"off the two were. A connection that closes a loop - two parts both placed"
+" by then - is stated as a further joint (``alsoConnectPorts:``, see "
+":doc:`assy`), which ``pc qual test`` checks."
+msgstr ""
+
+#: ../../source/config_assemblies.rst:786
+msgid ""
+"An element made of layers of several materials - a wall of concrete and "
+"insulation, an ``IfcMaterialLayerSet`` - is one part whose faces name no "
+"material; ``pc info`` lists its layers. Parts made of layers are "
+"`partcad/partcad#1059 <https://github.com/partcad/partcad/issues/1059>`_."
+msgstr ""
+
+#: ../../source/config_assemblies.rst:794
 msgid "Autodesk Fusion and Creo View"
 msgstr "Autodesk Fusion и Creo View"
 
-#: ../../source/config_assemblies.rst:705
+#: ../../source/config_assemblies.rst:796
 msgid ""
 "The ``f3d`` and ``pvz`` types use an Autodesk Fusion design or a Creo "
 "View package as an assembly the way ``step`` uses a STEP file, read "
@@ -1236,7 +1351,7 @@ msgstr ""
 "View как сборку так же, как ``step`` использует файл STEP, читая без "
 "приложения, которое его записало:"
 
-#: ../../source/config_assemblies.rst:718
+#: ../../source/config_assemblies.rst:809
 msgid ""
 "The file is converted to STEP, product structure and all, by the same "
 "cadmpeg the ``f3d`` and ``pvz`` :ref:`part types <cad-files>` read with, "
@@ -1258,7 +1373,7 @@ msgstr ""
 "типы деталей: тело, которое пришло не целым, не собирается, по имени, а "
 "не оставляет сборку молча без одного тела."
 
-#: ../../source/config_assemblies.rst:728
+#: ../../source/config_assemblies.rst:819
 msgid ""
 "The design's history does not survive, and neither do its joints, which "
 "the conversion does not write into the STEP file it makes, though STEP "
@@ -1284,11 +1399,11 @@ msgstr ""
 "намеренно их не открывает, и cadmpeg 0.6.7 не читает дерево компонентов "
 "сборки SolidWorks."
 
-#: ../../source/config_assemblies.rst:741
+#: ../../source/config_assemblies.rst:832
 msgid "References"
 msgstr "Ссылки"
 
-#: ../../source/config_assemblies.rst:743
+#: ../../source/config_assemblies.rst:834
 msgid ""
 "It is also possible to declare assemblies by referencing other assemblies"
 " that are already defined elsewhere. Both methods work the same way they "
@@ -1302,19 +1417,19 @@ msgstr ""
 " с другими значениями — это другой экземпляр той же сборки, и именно его "
 "запрашивает её ``enrich``."
 
-#: ../../source/config_assemblies.rst:753
+#: ../../source/config_assemblies.rst:844
 msgid "Method"
 msgstr "Метод"
 
-#: ../../source/config_assemblies.rst:755
+#: ../../source/config_assemblies.rst:846
 msgid "Description"
 msgstr "Описание"
 
-#: ../../source/config_assemblies.rst:756
+#: ../../source/config_assemblies.rst:847
 msgid "Alias"
 msgstr "Alias"
 
-#: ../../source/config_assemblies.rst:763
+#: ../../source/config_assemblies.rst:854
 msgid ""
 "Create a shallow clone of the existing assembly. For example, to make it "
 "easier to reference it locally."
@@ -1322,11 +1437,11 @@ msgstr ""
 "Создать поверхностный клон существующей сборки. Например, чтобы было "
 "проще ссылаться на неё локально."
 
-#: ../../source/config_assemblies.rst:765
+#: ../../source/config_assemblies.rst:856
 msgid "Enrich"
 msgstr "Enrich"
 
-#: ../../source/config_assemblies.rst:774
+#: ../../source/config_assemblies.rst:865
 msgid ""
 "Create an opinionated alternative to the existing assembly by setting "
 "some of its parameters, the same way a part is enriched."
@@ -1334,7 +1449,7 @@ msgstr ""
 "Создать продуманную альтернативу существующей сборке, задав некоторые из "
 "её параметров, -- так же, как обогащается деталь."
 
-#: ../../source/config_assemblies.rst:777
+#: ../../source/config_assemblies.rst:868
 msgid ""
 "Either one is joined by the ports of the assembly it points at -- the "
 "ones that assembly's ``map:`` externalizes, under the same names -- as an"
@@ -1356,11 +1471,11 @@ msgstr ""
 "``offset:``: порты, на которые она указывает, больше не были бы там, где "
 "сборка."
 
-#: ../../source/config_assemblies.rst:787
+#: ../../source/config_assemblies.rst:878
 msgid "Procurement"
 msgstr "Закупка"
 
-#: ../../source/config_assemblies.rst:789
+#: ../../source/config_assemblies.rst:880
 msgid ""
 "Not every assembly has to be assembled: some are sold assembled, as a kit"
 " or as a pre-built module. Such an assembly is declared purchasable the "
@@ -1370,7 +1485,7 @@ msgstr ""
 "набор или как готовый модуль. Такая сборка объявляется приобретаемой так "
 "же, как деталь (см. :ref:`procurement`):"
 
-#: ../../source/config_assemblies.rst:802
+#: ../../source/config_assemblies.rst:893
 msgid ""
 "``vendor``, ``sku`` and ``count_per_sku`` have the same meaning as they "
 "do for parts, with the assembly itself being what is ordered."
@@ -1378,7 +1493,7 @@ msgstr ""
 "``vendor``, ``sku`` и ``count_per_sku`` имеют тот же смысл, что и для "
 "деталей, только заказывается при этом сама сборка."
 
-#: ../../source/config_assemblies.rst:813
+#: ../../source/config_assemblies.rst:904
 msgid ""
 "An assembly that has both ``vendor`` and ``sku`` set is considered "
 "purchasable, and is not required to declare how it is manufactured: ``pc "
@@ -1394,7 +1509,7 @@ msgstr ""
 "всё, из чего она закупается, -- её детали и подсборки, продаваемые "
 "собранными, -- должно быть само по себе доступно."
 
-#: ../../source/config_assemblies.rst:820
+#: ../../source/config_assemblies.rst:911
 msgid ""
 "Declaring an assembly purchasable does not stop it from being modelled "
 "and rendered as usual: the links between its parts still describe what is"
@@ -1404,7 +1519,7 @@ msgstr ""
 "как обычно: связи между её деталями по-прежнему описывают то, что "
 "находится внутри коробки."
 
-#: ../../source/config_assemblies.rst:824
+#: ../../source/config_assemblies.rst:915
 msgid ""
 "This is also where ``pc supply find`` and ``pc supply quote`` stop "
 "looking inside. An assembly is otherwise procured as the objects it is "
@@ -1423,7 +1538,7 @@ msgstr ""
 " целиком, — например, чтобы сравнить стоимость её изготовления со "
 "стоимостью покупки."
 
-#: ../../source/config_assemblies.rst:841
+#: ../../source/config_assemblies.rst:932
 msgid ""
 "An assembly embedded in the parent's own source file (the nested "
 "``links:`` of an Assembly YAML file) is not an object of any package, so "
@@ -1434,3 +1549,4 @@ msgstr ""
 " ``links:`` файла Assembly YAML), не является объектом какого-либо "
 "пакета, поэтому заказать её не по чему. Такая сборка всегда закупается "
 "как её содержимое, и объявление поставщика для неё ни на что не влияет."
+

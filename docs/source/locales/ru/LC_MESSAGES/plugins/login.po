@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/plugins/login.rst:5
 msgid "Logging in"
@@ -62,11 +62,37 @@ msgstr ""
 "переопределения параметров плагина, так что каждый последующий запрос "
 "передаёт их плагину."
 
-#: ../../source/plugins/login.rst:23
+#: ../../source/plugins/login.rst:22
+msgid ""
+"Name a parameter that holds a credential for what it is -- ``token``, "
+"``api_key``, ``oauth_token``, ``session``, ``password``, "
+"``client_secret`` -- because PartCAD reads that last word of the name "
+"(``partcad_utils.config_report.is_credential_parameter``) and handles "
+"such a parameter in two ways:"
+msgstr ""
+
+#: ../../source/plugins/login.rst:26
+msgid ""
+"``pc config`` and ``pc system status config`` print its value as "
+"``<scrubbed>``, and so does the daemon's ``pc daemon status config``."
+msgstr ""
+
+#: ../../source/plugins/login.rst:28
+msgid ""
+"What PartCAD keeps of a package the plugin serves is keyed on the user's "
+"overrides of the plugin's parameters, but a credential counts there only "
+"by whether it is set, not by its value. Logging in, and logging out, make"
+" PartCAD ask the plugin again. A renewed token does not: a site hands "
+"over the same file whichever token asked for it. A plugin's answer of "
+"nothing is never kept, so a refusal under an expired token is not served "
+"under the next one."
+msgstr ""
+
+#: ../../source/plugins/login.rst:35
 msgid "The script"
 msgstr "Скрипт"
 
-#: ../../source/plugins/login.rst:25
+#: ../../source/plugins/login.rst:37
 msgid ""
 "PartCAD runs the script with ``__name__ == \"login\"``, as it runs "
 "``get`` or ``quote``, with two globals:"
@@ -74,11 +100,11 @@ msgstr ""
 "PartCAD выполняет скрипт с ``__name__ == \"login\"``, как выполняет "
 "``get`` или ``quote``, с двумя глобальными переменными:"
 
-#: ../../source/plugins/login.rst:27
+#: ../../source/plugins/login.rst:39
 msgid "``request``"
 msgstr "``request``"
 
-#: ../../source/plugins/login.rst:28
+#: ../../source/plugins/login.rst:40
 msgid ""
 "As for any api. ``request[\"parameters\"]`` holds the plugin's parameters"
 " with the user's overrides applied -- so the credentials an earlier ``pc "
@@ -89,11 +115,11 @@ msgstr ""
 "данные, сохранённые более ранним ``pc login``, или заданные пользователем"
 " вручную либо через ``--extra-param``."
 
-#: ../../source/plugins/login.rst:31
+#: ../../source/plugins/login.rst:43
 msgid "``partcad_login``"
 msgstr "``partcad_login``"
 
-#: ../../source/plugins/login.rst:32
+#: ../../source/plugins/login.rst:44
 #, python-brace-format
 msgid ""
 "PartCAD's callback. ``partcad_login.open_browser(...)`` opens the user's "
@@ -104,7 +130,7 @@ msgstr ""
 "браузер пользователя и возвращает то, что он собрал, ``{name: value}``. "
 "Три атрибута говорят, какого рода этот запуск:"
 
-#: ../../source/plugins/login.rst:35
+#: ../../source/plugins/login.rst:47
 msgid ""
 "``partcad_login.check`` is true under ``pc login --check``, when "
 "``open_browser`` raises ``partcad_login.CheckOnly`` instead of opening "
@@ -114,7 +140,7 @@ msgstr ""
 "``open_browser`` вместо открытия чего-либо выбрасывает "
 "``partcad_login.CheckOnly``;"
 
-#: ../../source/plugins/login.rst:37
+#: ../../source/plugins/login.rst:49
 msgid ""
 "``partcad_login.non_interactive`` is true under ``pc login --agent`` "
 "(``--non-interactive``) and in the ``login`` tool of ``pc mcp``: nobody "
@@ -128,7 +154,7 @@ msgstr ""
 "``open_browser`` вместо этого выбрасывает "
 "``partcad_login.InstructionsNeeded`` -- см. `With nobody at the screen`_;"
 
-#: ../../source/plugins/login.rst:40
+#: ../../source/plugins/login.rst:52
 msgid ""
 "``partcad_login.values`` is what was handed over with ``pc login --set "
 "NAME=VALUE``, by capture name."
@@ -136,7 +162,7 @@ msgstr ""
 "``partcad_login.values`` -- то, что передано через ``pc login --set "
 "NAME=VALUE``, по имени сбора."
 
-#: ../../source/plugins/login.rst:42
+#: ../../source/plugins/login.rst:54
 #, python-brace-format
 msgid ""
 "and answers ``output = {\"result\": {\"parameters\": {...}, \"message\": "
@@ -149,7 +175,7 @@ msgstr ""
 " или выбрасывает исключение. Скрипт без ветки ``login`` отвечает ``{}``, "
 "и ``pc login`` сообщает, что у плагина нет входа."
 
-#: ../../source/plugins/login.rst:66
+#: ../../source/plugins/login.rst:78
 msgid ""
 "**The callback is replayed.** The plugin runs where every plugin runs, in"
 " a sandbox on the daemon, which may be another machine; the browser "
@@ -176,11 +202,11 @@ msgstr ""
 "дважды, -- а проверка учётных данных и построение URL к такому не "
 "относятся."
 
-#: ../../source/plugins/login.rst:75
+#: ../../source/plugins/login.rst:87
 msgid "What the browser is asked"
 msgstr "О чём просят браузер"
 
-#: ../../source/plugins/login.rst:77
+#: ../../source/plugins/login.rst:89
 msgid ""
 "``open_browser(url, capture, title=None, guide=None, require=\"all\", "
 "done_when=None, timeout=600, instructions=None)``:"
@@ -188,19 +214,19 @@ msgstr ""
 "``open_browser(url, capture, title=None, guide=None, require=\"all\", "
 "done_when=None, timeout=600, instructions=None)``:"
 
-#: ../../source/plugins/login.rst:80
+#: ../../source/plugins/login.rst:92
 msgid "``url``"
 msgstr "``url``"
 
-#: ../../source/plugins/login.rst:81
+#: ../../source/plugins/login.rst:93
 msgid "Where the browser goes, once the extension has been handed the rest."
 msgstr "Куда идёт браузер, когда расширению передано остальное."
 
-#: ../../source/plugins/login.rst:83
+#: ../../source/plugins/login.rst:95
 msgid "``capture``"
 msgstr "``capture``"
 
-#: ../../source/plugins/login.rst:84
+#: ../../source/plugins/login.rst:96
 #, python-brace-format
 msgid ""
 "What to bring back, a list of ``{\"name\": ..., <source>: {...}}`` with "
@@ -209,7 +235,7 @@ msgstr ""
 "Что принести обратно, список ``{\"name\": ..., <source>: {...}}`` ровно с"
 " одним источником у каждого:"
 
-#: ../../source/plugins/login.rst:86
+#: ../../source/plugins/login.rst:98
 #, python-brace-format
 msgid ""
 "``cookie``: ``{\"url\", \"name\"}`` -- read with the browser's cookie "
@@ -218,12 +244,12 @@ msgstr ""
 "``cookie``: ``{\"url\", \"name\"}`` -- читается через API cookie "
 "браузера, включая HttpOnly;"
 
-#: ../../source/plugins/login.rst:87
+#: ../../source/plugins/login.rst:99
 #, python-brace-format
 msgid "``localStorage`` / ``sessionStorage``: ``{\"origin\", \"key\"}``;"
 msgstr "``localStorage`` / ``sessionStorage``: ``{\"origin\", \"key\"}``;"
 
-#: ../../source/plugins/login.rst:88
+#: ../../source/plugins/login.rst:100
 #, python-brace-format
 msgid ""
 "``dom``: ``{\"url\", \"selector\", \"property\"}`` -- off the first "
@@ -234,7 +260,7 @@ msgstr ""
 " соответствующего ``selector``, на странице по ``url`` (по умолчанию "
 "``textContent``, либо ``value``, либо ``attribute``);"
 
-#: ../../source/plugins/login.rst:90
+#: ../../source/plugins/login.rst:102
 #, python-brace-format
 msgid ""
 "``redirect``: ``{\"url\", \"param\"}`` -- from the query or the fragment "
@@ -245,7 +271,7 @@ msgstr ""
 "адреса, соответствующего ``url``, так OAuth implicit grant передаёт свой "
 "токен; страница не обязана загружаться;"
 
-#: ../../source/plugins/login.rst:92
+#: ../../source/plugins/login.rst:104
 #, python-brace-format
 msgid ""
 "``ask``: ``{\"label\", \"secret\"}`` -- an input in the extension's "
@@ -254,7 +280,7 @@ msgstr ""
 "``ask``: ``{\"label\", \"secret\"}`` -- поле ввода в баннере расширения "
 "для того, что пользователь копирует."
 
-#: ../../source/plugins/login.rst:94
+#: ../../source/plugins/login.rst:106
 msgid ""
 "Any source may add ``match``, a regular expression the value has to match"
 " to count, so that what a visitor has is never taken for what a signed-in"
@@ -272,19 +298,19 @@ msgstr ""
 "``(?P<name>...)``, никаких ``\\A`` или ``\\Z``, никаких притяжательных "
 "кванторов."
 
-#: ../../source/plugins/login.rst:98
+#: ../../source/plugins/login.rst:110
 msgid "``require``"
 msgstr "``require``"
 
-#: ../../source/plugins/login.rst:99
+#: ../../source/plugins/login.rst:111
 msgid "``\"all\"`` or ``\"any\"`` of the captures."
 msgstr "``\"all\"`` или ``\"any\"`` из захватов."
 
-#: ../../source/plugins/login.rst:100
+#: ../../source/plugins/login.rst:112
 msgid "``done_when``"
 msgstr "``done_when``"
 
-#: ../../source/plugins/login.rst:101
+#: ../../source/plugins/login.rst:113
 #, python-brace-format
 msgid ""
 "``{\"url\": ...}``, ``{\"selector\": ...}`` or ``{\"fetch\": {\"url\", "
@@ -298,11 +324,11 @@ msgstr ""
 " собственном сеансе пользователя. Без него сигналом служит кнопка "
 "**Done** в баннере."
 
-#: ../../source/plugins/login.rst:104
+#: ../../source/plugins/login.rst:116
 msgid "``guide``"
 msgstr "``guide``"
 
-#: ../../source/plugins/login.rst:105
+#: ../../source/plugins/login.rst:117
 #, python-brace-format
 msgid ""
 "Steps, each ``{\"url\", \"selector\", \"contains\", \"text\"}``. On a "
@@ -323,19 +349,19 @@ msgstr ""
 " указывает стрелка, а рядом выводится ``text``. Щелчки по-прежнему "
 "проходят. ``selector`` в ``done_when`` тоже принимает ``contains``."
 
-#: ../../source/plugins/login.rst:110
+#: ../../source/plugins/login.rst:122
 msgid "``timeout``"
 msgstr "``timeout``"
 
-#: ../../source/plugins/login.rst:111
+#: ../../source/plugins/login.rst:123
 msgid "How many seconds ``pc login`` waits for the browser."
 msgstr "Сколько секунд ``pc login`` ждёт браузер."
 
-#: ../../source/plugins/login.rst:112
+#: ../../source/plugins/login.rst:124
 msgid "``instructions``"
 msgstr "``instructions``"
 
-#: ../../source/plugins/login.rst:113
+#: ../../source/plugins/login.rst:125
 msgid ""
 "For whoever has no browser to use: a few plain sentences on any other way"
 " in -- an API key and the page that makes one, an application of one's "
@@ -347,15 +373,15 @@ msgstr ""
 "приложение, переменная окружения, -- печатаются вместе с тем, что "
 "остальное говорит PartCAD (см. ниже). Никогда не отправляются расширению."
 
-#: ../../source/plugins/login.rst:117
+#: ../../source/plugins/login.rst:129
 msgid "URL patterns are globs over the whole address, ``*`` matching anything."
 msgstr "Шаблоны URL -- это глобы по всему адресу, ``*`` соответствует чему угодно."
 
-#: ../../source/plugins/login.rst:120
+#: ../../source/plugins/login.rst:132
 msgid "With nobody at the screen"
 msgstr "Когда у экрана никого нет"
 
-#: ../../source/plugins/login.rst:122
+#: ../../source/plugins/login.rst:134
 msgid ""
 "``pc login --agent`` -- or ``--non-interactive``, the same switch; "
 "``--interactive``, the default, turns it back -- is for an AI agent or a "
@@ -375,7 +401,7 @@ msgstr ""
 "cookie, ключ хранилища, подпись того, что скопировать, -- всё, что плагин"
 " сказал в ``instructions``, и команду, которая это передаёт:"
 
-#: ../../source/plugins/login.rst:136
+#: ../../source/plugins/login.rst:148
 msgid ""
 "and exits with status 3: not logged in, and not failed either. The agent "
 "asks its user for what is listed and runs that command; ``--set`` answers"
@@ -391,7 +417,7 @@ msgstr ""
 " точно так, как проверяет то, что принёс браузер, так что неверное "
 "значение проваливается там, и ничего не сохраняется."
 
-#: ../../source/plugins/login.rst:141
+#: ../../source/plugins/login.rst:153
 msgid ""
 "``pc mcp`` logs in the same way and only that way, unless the agent says "
 "the user is at the screen: its ``login`` tool answers with the same "
@@ -403,7 +429,7 @@ msgstr ""
 "инструкциями и именами для передачи и принимает их обратно как ``values``"
 " (см. :doc:`/ai_agents/mcp`)."
 
-#: ../../source/plugins/login.rst:145
+#: ../../source/plugins/login.rst:157
 #, python-brace-format
 msgid ""
 "A plugin that knows better than its browser request what to tell an agent"
@@ -415,11 +441,11 @@ msgstr ""
 "``{\"result\": {\"instructions\": \"...\"}}``, не вызывая "
 "``open_browser``."
 
-#: ../../source/plugins/login.rst:150
+#: ../../source/plugins/login.rst:162
 msgid "The browser and the extension"
 msgstr "Браузер и расширение"
 
-#: ../../source/plugins/login.rst:152
+#: ../../source/plugins/login.rst:164
 msgid ""
 "``pc login`` opens the user's default browser -- as Windows, macOS or "
 "Linux record it -- in a profile of PartCAD's own "
@@ -459,7 +485,7 @@ msgstr ""
 "можно, а при его отсутствии ``pc login`` печатает адрес страницы, куда "
 "значения вставляются вручную."
 
-#: ../../source/plugins/login.rst:165
+#: ../../source/plugins/login.rst:177
 msgid ""
 "The browser starts on a page ``pc login``'s listener serves on "
 "``127.0.0.1``, which hands the extension what the plugin asked for. "
@@ -490,7 +516,7 @@ msgstr ""
 "закрывает окно. Слушатель отвечает только на свой адрес и только по "
 "случайному токену, выдаваемому каждому шагу."
 
-#: ../../source/plugins/login.rst:174
+#: ../../source/plugins/login.rst:186
 msgid ""
 "Some sites put a check that a person is there -- \"Verify you are human\""
 " -- in front of their sign-in. The extension's bar says so on such a "
@@ -504,10 +530,11 @@ msgstr ""
 "нажимает за него, а плагин получает только учётные данные, оставленные "
 "входом, но никогда ничего из того, что проверка предоставила браузеру."
 
-#: ../../source/plugins/login.rst:179
+#: ../../source/plugins/login.rst:191
 msgid ""
 "The extension is built and published from the ``browsers/`` directory of "
 "the PartCAD repository (see its ``README.md``)."
 msgstr ""
 "Расширение собирается и публикуется из каталога ``browsers/`` репозитория"
 " PartCAD (см. его ``README.md``)."
+

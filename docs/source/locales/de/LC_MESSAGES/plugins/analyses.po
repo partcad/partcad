@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/plugins/analyses.rst:3
 msgid "Analyses and toolpaths"
@@ -193,14 +193,150 @@ msgid ""
 "**The implementation reports findings.** Beside ``success`` it returns "
 "``findings``, a JSON array of what it has to say about the part. An empty"
 " one is a pass, and is what the analysis checks of ``pc qual test`` "
-"require."
+"require. A summary of the numbers -- the peak stress, the element count "
+"-- is not a finding and not a problem: return it as ``notes``, a list of "
+"sentences PartCAD logs as ``INFO`` and hands a client with the model. "
+"``warnings`` are logged as ``WARNING``, so a summary there reads as "
+"something to fix on every run that passed."
 msgstr ""
-"**Die Implementierung berichtet Befunde.** Neben ``success`` gibt sie "
-"``findings`` zurück, ein JSON-Array dessen, was sie über das Teil zu "
-"sagen hat. Ein leeres ist ein Bestehen, und das ist es, was die "
-"Analyseprüfungen von ``pc qual test`` verlangen."
 
-#: ../../source/plugins/analyses.rst:96
+#: ../../source/plugins/analyses.rst:101
+#, python-brace-format
+msgid ""
+"**The numbers themselves are data.** Return them as ``measurements``, a "
+"map from a name to a number (or a list of numbers), under the names "
+"PartCAD gives each analysis and in its units -- ``peak_von_mises`` in "
+"MPa, ``frequencies`` in Hz, ``peak_temperature`` and ``min_temperature`` "
+"in degrees Celsius, and the rest of ``partcad.cae.MEASUREMENTS``. They "
+"are what a scenario's ``validation:`` reads, and what every client shows:"
+" the editor's Analysis tab draws them above the model, for as long as the"
+" model is on screen, as *Key: value unit* -- a pair as one range "
+"(*Temperature: 21 – 85.3 °C*), a list as its values (*Natural "
+"frequencies: 813.3, 1650 Hz*) -- and ``pc cae --json`` prints the same "
+"rows (``results``, worked out by ``partcad.cae.results``). A number of "
+"the implementation's own is shown too, under its name in words, and with "
+"the unit given for it in ``units``, a map from the name to the unit "
+"(``{\"heat_input\": \"W\"}``). PartCAD's names keep PartCAD's units "
+"whatever ``units`` says."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:116
+msgid ""
+"**It declares its parameters**, on its file type, as a default each "
+"(``mesh_size: 0.05``) or in the long form under ``parameters:``, with a "
+"type, bounds, allowed values and a description. ``pc cae params`` and "
+"``pc cae info`` list them, and ``-I``/``--impl-param`` is checked against"
+" them; see :ref:`cae-section`."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:122
+msgid ""
+"**It hands over its result as values, and PartCAD colours it.** What the "
+"solver worked out goes into the run's record through ``Record.result``: "
+"the surface (points in metres, in the part's frame, Z up), the volume it "
+"is the outside of where the solver has one, each field with its name, "
+"unit, quantity and kind -- scalar, vector or tensor (``xx yy zz xy yz "
+"zx``), per point or per face -- at each step or mode (``result.step(k, "
+"mode=k, frequency=412.0)``), the limits each was judged against with the "
+"peak each reached, and the field a picture shows unless asked (see "
+":ref:`the result, as values <cae-result>`):"
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:145
+msgid ""
+"The script then writes no model of its own: PartCAD writes the one the "
+"analysis hands back -- what ``pc cae fea``, the Analysis tabs and a "
+"qualification read -- from the result, coloured in its default field, and"
+" ``pc cae render`` colours it again for whatever field, range "
+"(``allowable``: up to the limit), step and deformation is asked, with a "
+"legend whose colour bar carries the numbers and the unit and marks the "
+"limit, and whose material row is the limit's own numbers. A value that is"
+" not a finite number is refused by the writer, naming the field and "
+"where: a package leaves such a field out, and says so. Whether a limit "
+"held is worked out from its peak, its threshold and its ``bound`` "
+"(``\"lower\"`` for a floor), never taken from the package: a ``held=`` "
+"that disagrees with those is refused, and so is a peak under the highest "
+"value of the field it is on."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:157
+msgid ""
+"The file type says it hands over its result this way -- ``result: "
+"values`` beside ``path:`` -- and for such a type ``scale_to_allowable`` "
+"is no parameter of the solver: the range is the picture's, and PartCAD "
+"takes it out of the request of a package that still passes it, saying so "
+"once. A package from before results, which writes a coloured binary glTF "
+"(``COLOR_0`` per point, from ``cae_support.write_glb``) and says no "
+"``result:``, goes on working as it did: it is handed "
+"``scale_to_allowable`` as it always was, and its model is drawn as it is,"
+" with a colour bar with no numbers. How the package's results are drawn "
+"is a ``render:`` under its implementation, or a ``cae: render:`` of the "
+"package (see :ref:`how a run's result is drawn <record-render-config>`); "
+"neither is handed to the script, and neither is in the key of a run."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:169
+msgid ""
+"**It keeps what the solver wrote**, for ``pc cae export`` to hand out "
+"byte for byte. PartCAD makes a directory for each run -- its *record* -- "
+"and names it in the request under ``record``; the script keeps files in "
+"it by type, and declares the types on its file type, so that which an "
+"export can ask for is known without running anything (see :ref:`what a "
+"run keeps <cae-keeps>`):"
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:193
+msgid ""
+"Keep them before the solver's working directory is deleted: what is not "
+"in the record is gone. The record is cached whole with the model, so a "
+"run read back from the cache hands out the same files. ``Record`` is part"
+" of PartCAD, in the wrappers its sandbox runs with, from the release that"
+" introduced records on: a script that imports it needs that release, and "
+"its package says so with its ``partcad:`` floor - on an older one, "
+"``import record`` (or ``from cae_support import Record``) fails. Handed "
+"no ``record`` - run outside PartCAD, say - ``Record`` keeps nothing and "
+"writes nothing. A script that keeps nothing, and imports neither, works "
+"with any release, and its record is one file, its model."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:203
+msgid ""
+"A record holds regular files and directories and nothing else: a link is "
+"not kept - ``keep`` refuses one, and a directory is copied without the "
+"links in it - and neither is a named pipe, a socket or a device; each one"
+" left out of a directory is named on standard error, which PartCAD logs. "
+"Two files are not kept under one name: keep the second with ``keep(kind, "
+"source, name=...)``. What PartCAD reads back from a record it reads "
+"through no link, so a link would be handed out as nothing anyway."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:211
+msgid ""
+"**It judges its limits one way.** ``cae_support`` has the verdicts the "
+"solver packages report, each the finding a package has always written -- "
+"its ``severity``, its sentence, ``where`` (a label: ``peak von Mises "
+"stress``) and ``limit`` (the parameter that decided it: "
+"``yield_strength``) -- or ``None``: ``stress`` (the part yields, an "
+"ERROR, or misses its safety factor; ``yields`` and ``safety_factor`` "
+"each), ``displacement``, ``temperature``, ``frequency`` (the first "
+"natural frequency under ``min_frequency``), ``velocity``, "
+"``pressure_drop``, ``flow_rate``, ``turbulent``, ``flow_not_settled`` "
+"(handed whether the flow settled, which the package decides from what its"
+" solver says), ``nothing_covered`` and ``unmatched_surfaces``. Each "
+"threshold finding also carries its numbers -- ``kind``, ``quantity``, "
+"``peak``, ``threshold``, ``unit`` and, where it is known, ``at`` the peak"
+" is on the part -- so that a picture's legend and the Digital Thread can "
+"read any of them. Every comparison is the one the packages make: a value "
+"exactly at its limit is within it, a limit that is not set judges "
+"nothing, and one that is not finite is compared as it is (a NaN or an "
+"infinite ceiling judges nothing). A measured value that is not finite is "
+"an ERROR of its own, whether a limit is set or not -- the solver's answer"
+" cannot be judged, and the finding names no ``limit`` -- and no finding "
+"ever holds a number JSON cannot write. ``verdict`` makes a finding for a "
+"limit of the package's own."
+msgstr ""
+
+#: ../../source/plugins/analyses.rst:232
 msgid ""
 "A plugin that needs a solver ``pip`` cannot install names a "
 "``dockerImage`` carrying it, which is the one case where a check that "
@@ -218,63 +354,63 @@ msgstr ""
 "vollständig dar, denn sie entscheidet, was ein gemeinsam genutztes Paket "
 "jeden kostet, der es öffnet."
 
-#: ../../source/plugins/analyses.rst:103
+#: ../../source/plugins/analyses.rst:239
 msgid "An example"
 msgstr "Ein Beispiel"
 
-#: ../../source/plugins/analyses.rst:105
+#: ../../source/plugins/analyses.rst:241
 msgid "Six solver packages exist, each wrapping one program:"
 msgstr "Es gibt sechs Solver-Pakete, jedes umhüllt ein Programm:"
 
-#: ../../source/plugins/analyses.rst:110
+#: ../../source/plugins/analyses.rst:246
 msgid "package"
 msgstr "Paket"
 
-#: ../../source/plugins/analyses.rst:111
+#: ../../source/plugins/analyses.rst:247
 msgid "solver"
 msgstr "Solver"
 
-#: ../../source/plugins/analyses.rst:112
+#: ../../source/plugins/analyses.rst:248
 msgid "analyses"
 msgstr "Analysen"
 
-#: ../../source/plugins/analyses.rst:113
+#: ../../source/plugins/analyses.rst:249
 msgid "`partcad-cae-calculix <https://github.com/partcad/partcad-cae-calculix>`_"
 msgstr "`partcad-cae-calculix <https://github.com/partcad/partcad-cae-calculix>`_"
 
-#: ../../source/plugins/analyses.rst:114
+#: ../../source/plugins/analyses.rst:250
 msgid "`CalculiX <https://www.calculix.de/>`_"
 msgstr "`CalculiX <https://www.calculix.de/>`_"
 
-#: ../../source/plugins/analyses.rst:115
+#: ../../source/plugins/analyses.rst:251
 msgid "``fea`` (the default)"
 msgstr "``fea`` (der Standard)"
 
-#: ../../source/plugins/analyses.rst:116
+#: ../../source/plugins/analyses.rst:252
 msgid "`partcad-cae-elmer <https://github.com/partcad/partcad-cae-elmer>`_"
 msgstr "`partcad-cae-elmer <https://github.com/partcad/partcad-cae-elmer>`_"
 
-#: ../../source/plugins/analyses.rst:117
+#: ../../source/plugins/analyses.rst:253
 msgid "`Elmer <https://www.elmerfem.org/>`_"
 msgstr "`Elmer <https://www.elmerfem.org/>`_"
 
-#: ../../source/plugins/analyses.rst:118
+#: ../../source/plugins/analyses.rst:254
 msgid "``fea``, ``dynamic`` (the default), ``thermal`` (the default), ``cfd``"
 msgstr "``fea``, ``dynamic`` (der Standard), ``thermal`` (der Standard), ``cfd``"
 
-#: ../../source/plugins/analyses.rst:119
+#: ../../source/plugins/analyses.rst:255
 msgid "`partcad-cae-openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
 msgstr "`partcad-cae-openfoam <https://github.com/partcad/partcad-cae-openfoam>`_"
 
-#: ../../source/plugins/analyses.rst:120
+#: ../../source/plugins/analyses.rst:256
 msgid "`OpenFOAM <https://www.openfoam.com/>`_"
 msgstr "`OpenFOAM <https://www.openfoam.com/>`_"
 
-#: ../../source/plugins/analyses.rst:121
+#: ../../source/plugins/analyses.rst:257
 msgid "``cfd`` (the default)"
 msgstr "``cfd`` (der Standard)"
 
-#: ../../source/plugins/analyses.rst:122
+#: ../../source/plugins/analyses.rst:258
 msgid ""
 "`partcad-cae-code-aster <https://github.com/partcad/partcad-cae-code-"
 "aster>`_"
@@ -282,27 +418,27 @@ msgstr ""
 "`partcad-cae-code-aster <https://github.com/partcad/partcad-cae-code-"
 "aster>`_"
 
-#: ../../source/plugins/analyses.rst:123
+#: ../../source/plugins/analyses.rst:259
 msgid "`Code_Aster <https://www.code-aster.org/>`_"
 msgstr "`Code_Aster <https://www.code-aster.org/>`_"
 
-#: ../../source/plugins/analyses.rst:124
+#: ../../source/plugins/analyses.rst:260
 msgid "``fea``, ``dynamic``, ``thermal``"
 msgstr "``fea``, ``dynamic``, ``thermal``"
 
-#: ../../source/plugins/analyses.rst:125
+#: ../../source/plugins/analyses.rst:261
 msgid "`partcad-cae-moose <https://github.com/partcad/partcad-cae-moose>`_"
 msgstr "`partcad-cae-moose <https://github.com/partcad/partcad-cae-moose>`_"
 
-#: ../../source/plugins/analyses.rst:126
+#: ../../source/plugins/analyses.rst:262
 msgid "`MOOSE <https://mooseframework.inl.gov/>`_"
 msgstr "`MOOSE <https://mooseframework.inl.gov/>`_"
 
-#: ../../source/plugins/analyses.rst:127
+#: ../../source/plugins/analyses.rst:263
 msgid "``fea``, ``dynamic``, ``thermal``, ``cfd``"
 msgstr "``fea``, ``dynamic``, ``thermal``, ``cfd``"
 
-#: ../../source/plugins/analyses.rst:128
+#: ../../source/plugins/analyses.rst:264
 msgid ""
 "`partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-"
 "saturne>`_"
@@ -310,15 +446,15 @@ msgstr ""
 "`partcad-cae-code-saturne <https://github.com/partcad/partcad-cae-code-"
 "saturne>`_"
 
-#: ../../source/plugins/analyses.rst:129
+#: ../../source/plugins/analyses.rst:265
 msgid "`code_saturne <https://www.code-saturne.org/>`_"
 msgstr "`code_saturne <https://www.code-saturne.org/>`_"
 
-#: ../../source/plugins/analyses.rst:130
+#: ../../source/plugins/analyses.rst:266
 msgid "``cfd``"
 msgstr "``cfd``"
 
-#: ../../source/plugins/analyses.rst:132
+#: ../../source/plugins/analyses.rst:268
 msgid ""
 "Each names a ``dockerImage`` carrying its solver and mesher, so a "
 "container runtime is all it asks of a host that has neither installed -- "
@@ -333,7 +469,7 @@ msgstr ""
 "Container-Laufzeitumgebung gibt oder sie abgeschaltet ist. Die README "
 "jedes Pakets sagt, was jeder Parameter bedeutet."
 
-#: ../../source/plugins/analyses.rst:137
+#: ../../source/plugins/analyses.rst:273
 msgid ""
 "``examples/feature_cae`` is the set of cases to check an implementation "
 "against -- a cantilever analysed for stress, for its natural frequencies "
@@ -353,3 +489,21 @@ msgstr ""
 "jede Implementierung gemessen hat. ``examples/feature_cam`` ist dieselbe "
 "Idee für Bahnen: drei Operationen an drei Objekten, und ein viertes, das "
 "nichts deklariert und übergangen wird."
+
+#~ msgid ""
+#~ "**The implementation reports findings.** "
+#~ "Beside ``success`` it returns ``findings``,"
+#~ " a JSON array of what it has"
+#~ " to say about the part. An "
+#~ "empty one is a pass, and is "
+#~ "what the analysis checks of ``pc "
+#~ "qual test`` require."
+#~ msgstr ""
+#~ "**Die Implementierung berichtet Befunde.** "
+#~ "Neben ``success`` gibt sie ``findings`` "
+#~ "zurück, ein JSON-Array dessen, was "
+#~ "sie über das Teil zu sagen hat."
+#~ " Ein leeres ist ein Bestehen, und "
+#~ "das ist es, was die Analyseprüfungen "
+#~ "von ``pc qual test`` verlangen."
+

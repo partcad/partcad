@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PartCAD \n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:5
 msgid "CAM"
@@ -106,9 +106,10 @@ msgstr ""
 "Kavität;"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:39
+#, fuzzy
 msgid ""
-"where its geometry is kept: in the file ``pc cam --materialize`` wrote, "
-"or made on demand;"
+"where its geometry is kept: in the file ``pc design cam --materialize`` "
+"wrote, or made on demand;"
 msgstr ""
 "wo seine Geometrie aufbewahrt wird: in der Datei, die ``pc cam "
 "--materialize`` geschrieben hat, oder bei Bedarf erzeugt;"
@@ -201,10 +202,13 @@ msgid "On the command line"
 msgstr "Auf der Befehlszeile"
 
 #: ../../source/digital_thread/lifecycle/design_cam.rst:83
+#, fuzzy
 msgid ""
 "Save is what editing the ``manufacturing:`` section by hand does, "
-"followed by ``pc cam --materialize`` where the part was materialized."
+"followed by ``pc design cam --materialize`` where the part was "
+"materialized."
 msgstr ""
 "Save ist das, was das Bearbeiten des ``manufacturing:``-Abschnitts von "
 "Hand tut, gefolgt von ``pc cam --materialize``, wo das Teil "
 "materialisiert wurde."
+

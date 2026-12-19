@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/installation.rst:2
 msgid "Installation"
@@ -160,7 +160,7 @@ msgid ""
 "``partcad`` come from the copy inside it, so there is no second download."
 msgstr "安装 IDE 就会连带安装那套命令行工具：``pc`` 和 ``partcad`` 来自它内部的那份副本，所以不需要第二次下载。"
 
-#: ../../source/installation.rst:77 ../../source/installation.rst:245
+#: ../../source/installation.rst:77 ../../source/installation.rst:257
 msgid "Windows"
 msgstr "Windows"
 
@@ -182,11 +182,27 @@ msgstr ""
 
 #: ../../source/installation.rst:86
 msgid ""
+"It also asks for the **PartCAD data folder**: where PartCAD keeps its "
+"sandboxes, caches, git clones and your Build vs Buy choices, which can "
+"grow to tens of gigabytes (see :ref:`state-directory`). It offers the "
+"folder already configured, or ``%USERPROFILE%\\.partcad``, and shows how "
+"much room the drive has; an upgrade does not ask again. A silent install "
+"names it on the command line, as a full path:"
+msgstr ""
+
+#: ../../source/installation.rst:95
+msgid ""
+"Uninstalling leaves that folder, and the setting naming it, where they "
+"are."
+msgstr ""
+
+#: ../../source/installation.rst:97
+msgid ""
 "The installer is not signed, so SmartScreen shows a warning: choose "
 "\"More info\", then \"Run anyway\"."
 msgstr "该安装程序未经签名，因此 SmartScreen 会显示一条警告：请选择“More info”，再选择“Run anyway”。"
 
-#: ../../source/installation.rst:88
+#: ../../source/installation.rst:99
 msgid ""
 "``partcad-ide-<version>-windows-x86_64.zip`` is published next to it, for"
 " unpacking somewhere and running ``partcad-ide.exe`` without installing "
@@ -195,11 +211,11 @@ msgstr ""
 "在它旁边还发布了 ``partcad-ide-<version>-windows-x86_64.zip``，可以把它解包到任意位置并直接运行 "
 "``partcad-ide.exe``，无需安装任何东西。"
 
-#: ../../source/installation.rst:92 ../../source/installation.rst:257
+#: ../../source/installation.rst:103 ../../source/installation.rst:269
 msgid "Linux"
 msgstr "Linux"
 
-#: ../../source/installation.rst:98
+#: ../../source/installation.rst:109
 msgid ""
 "It unpacks into ``~/.local/share/partcad/<version>-ide``, adds an entry "
 "to the applications menu, and links ``partcad-ide`` into ``~/.local/bin``"
@@ -211,11 +227,11 @@ msgstr ""
 "``partcad-ide`` 连同 ``pc`` 和 ``partcad`` 一起链接到 ``~/.local/bin`` 。不会要求 "
 "``sudo`` 。该安装程序接受与 :ref:`命令行打包件 <standalone-cli>` 相同的那些选项。"
 
-#: ../../source/installation.rst:103 ../../source/installation.rst:357
+#: ../../source/installation.rst:114 ../../source/installation.rst:370
 msgid "macOS"
 msgstr "macOS"
 
-#: ../../source/installation.rst:109
+#: ../../source/installation.rst:120
 msgid ""
 "It puts ``PartCAD IDE.app`` into ``/Applications``, or into "
 "``~/Applications`` when the first is not writable; ``--app-dir`` chooses."
@@ -226,7 +242,7 @@ msgstr ""
 "``~/Applications`` ；用 ``--app-dir`` 来选择。``partcad-ide`` 、 ``pc`` 和 "
 "``partcad`` 会被链接到 ``~/.local/bin`` 。"
 
-#: ../../source/installation.rst:112
+#: ../../source/installation.rst:123
 msgid ""
 "``partcad-ide-<version>-macos-arm64.dmg`` is published on the `GitHub "
 "release <https://github.com/partcad/partcad/releases>`_ as well: open it "
@@ -236,7 +252,7 @@ msgstr ""
 "``partcad-ide-<version>-macos-arm64.dmg`` ：打开它，再按通常的方式把应用程序拖到 "
 "Applications 中即可。"
 
-#: ../../source/installation.rst:118 ../../source/installation.rst:201
+#: ../../source/installation.rst:129 ../../source/installation.rst:213
 msgid ""
 "The macOS application is signed ad-hoc rather than notarized. "
 "``install.sh`` clears the quarantine flag on the copy it installs; if you"
@@ -248,11 +264,11 @@ msgstr ""
 "会清除它所安装的那份副本上的隔离（quarantine）标记；如果你改为手动解包归档文件，那么在你自己做同样的事情之前，macOS 会拒绝打开它："
 " ``xattr -dr com.apple.quarantine \"/Applications/PartCAD IDE.app\"``。"
 
-#: ../../source/installation.rst:123
+#: ../../source/installation.rst:134
 msgid "The first start"
 msgstr "首次启动"
 
-#: ../../source/installation.rst:125
+#: ../../source/installation.rst:136
 msgid ""
 "There is nothing to set up after installing. The first time the IDE "
 "starts, it runs ``pc init`` in ``~/.partcad/projects/start`` -- "
@@ -268,7 +284,7 @@ msgstr ""
 "init``，并把该文件夹作为工作区打开，于是你看到的窗口里已经有一个包，而不是一个空编辑器。旁边还会打开一个欢迎窗口，列出最值得先做的几件事：打开一个现成可用的示例、添加你自己的零件、以"
 " 3D 方式查看它、渲染整个包、在终端里使用 ``pc`` ——每一项都附有指向本文档中相应页面的链接。"
 
-#: ../../source/installation.rst:132
+#: ../../source/installation.rst:143
 msgid ""
 "The package is an ordinary one in an ordinary folder. It is under "
 "``~/.partcad`` rather than inside the application, so ``pc`` in any "
@@ -280,7 +296,7 @@ msgstr ""
 "都作用于同一个包，卸载 IDE 也不会把它一并带走。你可以移动它、把它放进 git，也可以就让它待着，另外用 ``pc init`` "
 "在别处创建自己的包。"
 
-#: ../../source/installation.rst:136
+#: ../../source/installation.rst:147
 msgid ""
 "The PartCAD IDE does not ask whether you trust a folder before PartCAD "
 "opens it. PartCAD runs the code in the packages you open -- that is what "
@@ -296,17 +312,17 @@ msgstr ""
 "正是为此而生，所以其中的工作区信任机制是关闭的，对所有文件夹、对整个编辑器都是如此（包括任务和调试，这正是包里的“Render”命令得以运行的前提）。因此，只打开那些你愿意运行其代码的包。在确实会询问的"
 " Visual Studio Code 中， :ref:`该扩展 <vscode-extension>` 会等待你的回答。"
 
-#: ../../source/installation.rst:143
+#: ../../source/installation.rst:154
 msgid "Start from an example"
 msgstr "从示例开始"
 
-#: ../../source/installation.rst:145
+#: ../../source/installation.rst:156
 msgid ""
 "The welcome window's second step, and ``PartCAD IDE: Open an example`` in"
 " the Command Palette, offer packages that already work:"
 msgstr "欢迎窗口的第二步，以及命令面板中的 ``PartCAD IDE: Open an example``，都会提供一些现成可用的包："
 
-#: ../../source/installation.rst:148
+#: ../../source/installation.rst:159
 msgid ""
 "**A part in CadQuery** -- a cube and a cylinder as scripts, and the same "
 "cube declared again at other dimensions, which is how a package reuses a "
@@ -315,13 +331,13 @@ msgstr ""
 "**用 CadQuery 编写的零件** "
 "——以脚本形式给出的一个立方体和一个圆柱体，以及用另一组尺寸再次声明的同一个立方体，这正是一个包复用形状而不是复制形状的做法。"
 
-#: ../../source/installation.rst:150
+#: ../../source/installation.rst:161
 msgid ""
 "**A part in build123d** -- the smallest package there is: one script, one"
 " entry under ``parts:``."
 msgstr "**用 build123d 编写的零件** ——最小的一个包：一个脚本， ``parts:`` 下的一个条目。"
 
-#: ../../source/installation.rst:151
+#: ../../source/installation.rst:162
 msgid ""
 "**A part in OpenSCAD** -- a ``.scad`` file used as it is, and a "
 "parameterized module PartCAD instantiates with arguments from "
@@ -330,13 +346,13 @@ msgstr ""
 "**用 OpenSCAD 编写的零件** ——一个按原样使用的 ``.scad`` 文件，以及一个由 PartCAD 使用 "
 "``partcad.yaml`` 中的参数来实例化的参数化模块。"
 
-#: ../../source/installation.rst:153
+#: ../../source/installation.rst:164
 msgid ""
 "**An assembly** -- parts placed relative to each other in an ``.assy`` "
 "file, taken from *other* packages, which come with it."
 msgstr "**一个装配体** ——在 ``.assy`` 文件中彼此相对放置的零件，它们取自 *其他* 包，而那些包会随之一起提供。"
 
-#: ../../source/installation.rst:156
+#: ../../source/installation.rst:167
 msgid ""
 "They are the examples this project publishes -- the packages under "
 "`examples/ <https://github.com/partcad/partcad/tree/main/examples>`_ -- "
@@ -349,40 +365,40 @@ msgstr ""
 "``~/.partcad/projects/start`` 中，与你自己的包并列；它们会出现在 PartCAD Explorer "
 "里，你可以随意修改。已经被你编辑过的副本永远不会被覆盖。"
 
-#: ../../source/installation.rst:161
+#: ../../source/installation.rst:172
 msgid ""
 "Every step of the welcome window also links to the page of this "
 "documentation that explains it, and the last one lists them all."
 msgstr "欢迎窗口的每一步也都链接到本文档中对其进行说明的页面，而最后一步会把它们全部列出来。"
 
-#: ../../source/installation.rst:164
+#: ../../source/installation.rst:175
 msgid ""
 "This happens once. Afterwards the IDE opens where you left it, like any "
 "editor:"
 msgstr "这只会发生一次。此后，IDE 会像任何编辑器那样，从你上次离开的地方打开："
 
-#: ../../source/installation.rst:166
+#: ../../source/installation.rst:177
 msgid ""
 "``PartCAD IDE: Open the starter package`` in the Command Palette opens "
 "the package again, and creates it if it is not there."
 msgstr "命令面板中的 ``PartCAD IDE: Open the starter package`` 会重新打开该包；如果它不存在，则会创建它。"
 
-#: ../../source/installation.rst:168
+#: ../../source/installation.rst:179
 msgid "``PartCAD IDE: Open an example`` copies another example in beside it."
 msgstr "``PartCAD IDE: Open an example`` 会在它旁边再复制进来一个示例。"
 
-#: ../../source/installation.rst:169
+#: ../../source/installation.rst:180
 msgid "``PartCAD IDE: Welcome`` opens the welcome window again."
 msgstr "``PartCAD IDE: Welcome`` 会重新打开欢迎窗口。"
 
-#: ../../source/installation.rst:170
+#: ../../source/installation.rst:181
 msgid ""
 "``partcadIde.createStarterPackage``, in the settings, turns the whole "
 "thing off for a fresh installation: the IDE then starts in an empty "
 "window."
 msgstr "设置中的 ``partcadIde.createStarterPackage`` 可以为全新安装彻底关闭上述整个行为：此时 IDE 会以空窗口启动。"
 
-#: ../../source/installation.rst:173
+#: ../../source/installation.rst:184
 msgid ""
 "Opening the IDE on a folder of your own -- from \"Open with PartCAD "
 "IDE\", or by starting it with a path -- skips it too. It never takes over"
@@ -391,11 +407,11 @@ msgstr ""
 "如果你是在自己的文件夹上打开 IDE——通过“Open with PartCAD "
 "IDE”，或者启动时带上一个路径——同样会跳过这一步。它绝不会去接管一个已经有内容的窗口。"
 
-#: ../../source/installation.rst:177
+#: ../../source/installation.rst:188
 msgid "What is inside"
 msgstr "里面有什么"
 
-#: ../../source/installation.rst:179
+#: ../../source/installation.rst:190
 msgid ""
 "The editor: `VSCodium <https://vscodium.com/>`_, the freely licensed "
 "build of the same source Visual Studio Code is built from, with its "
@@ -404,7 +420,7 @@ msgstr ""
 "编辑器： `VSCodium <https://vscodium.com/>`_ ，它是用与 Visual Studio Code "
 "相同的源码构建、采用自由许可证的版本，其扩展来自 `Open VSX <https://open-vsx.org/>`_ 。"
 
-#: ../../source/installation.rst:181
+#: ../../source/installation.rst:192
 msgid ""
 "The PartCAD extension -- which carries the Digital Thread itself -- and "
 "the extensions PartCAD works with: Python, YAML and the rest of the list "
@@ -413,7 +429,7 @@ msgstr ""
 "PartCAD 扩展——Digital Thread 本身就包含在其中——以及 PartCAD 配合使用的那些扩展：Python、YAML，还有 "
 "``.vscode/extensions.json`` 中列出的其余扩展。"
 
-#: ../../source/installation.rst:183
+#: ../../source/installation.rst:194
 msgid ""
 "The PartCAD command line tools, the same ones the standalone bundle "
 "installs, including the OpenSCAD they bundle -- on every platform the IDE"
@@ -424,26 +440,29 @@ msgstr ""
 "所发布的每一个平台上都是如此，因为唯一不携带 OpenSCAD 的构建是 Linux arm64，而并不存在 Linux arm64 版的 "
 "IDE。"
 
-#: ../../source/installation.rst:187
+#: ../../source/installation.rst:198
 msgid ""
 "Pylance is not among them: it is proprietary and licensed for use only "
 "with Microsoft's products. Open-source type checking for Python is "
 "included in its place."
 msgstr "Pylance 不在其中：它是专有软件，其许可条款规定只能与微软自家的产品一起使用。作为替代，这里包含的是开源的 Python 类型检查工具。"
 
-#: ../../source/installation.rst:190
+#: ../../source/installation.rst:201
+#, fuzzy
 msgid ""
 "The IDE keeps its settings, its state and any extension you install in "
 "``~/.partcad-ide``, so it shares nothing with a Visual Studio Code or "
-"VSCodium on the same machine. PartCAD's own cache and configuration stay "
-"in ``~/.partcad``, shared with the command line tools, so a package "
-"installed in a terminal is there in the IDE."
+"VSCodium on the same machine. PartCAD's own configuration stays in "
+"``~/.partcad``, and its caches in its :ref:`state directory <state-"
+"directory>` -- ``~/.partcad`` too, unless you chose another -- both "
+"shared with the command line tools, so a package installed in a terminal "
+"is there in the IDE."
 msgstr ""
 "IDE 会把它的设置、状态以及你安装的任何扩展都保存在 ``~/.partcad-ide`` 中，因此它与同一台机器上的 Visual "
 "Studio Code 或 VSCodium 不共享任何内容。而 PartCAD 自身的缓存和配置仍放在 ``~/.partcad`` "
 "中，与命令行工具共享，因此在终端里安装的包在 IDE 里同样存在。"
 
-#: ../../source/installation.rst:195
+#: ../../source/installation.rst:207
 msgid ""
 "On macOS, a ``.dmg`` is published as well -- ``partcad-ide-<version"
 ">-macos-arm64.dmg`` for Apple silicon and ``partcad-"
@@ -454,18 +473,18 @@ msgstr ""
 "arm64.dmg``，Intel 芯片用 ``partcad-"
 "ide-<version>-macos-x86_64.dmg``：打开它，再按通常的方式把应用程序拖到 Applications 中即可。"
 
-#: ../../source/installation.rst:207 ../../source/installation.rst:426
+#: ../../source/installation.rst:219 ../../source/installation.rst:453
 msgid "Upgrade and uninstall"
 msgstr "升级与卸载"
 
-#: ../../source/installation.rst:209
+#: ../../source/installation.rst:221
 msgid ""
 "Upgrading is installing again. Uninstalling is the same command as for "
 "the command line tools, and removes the application, the links and the "
 "menu entry:"
 msgstr "升级就是再安装一次。卸载所用的命令与命令行工具相同，它会删除应用程序、各个链接以及菜单项："
 
-#: ../../source/installation.rst:216
+#: ../../source/installation.rst:228
 msgid ""
 "The IDE does not update itself. It is built from a VSCodium release "
 "rather than being one, and its update server is deliberately absent -- a "
@@ -475,11 +494,11 @@ msgstr ""
 "IDE 不会自我更新。它是基于某个 VSCodium 发布版本构建出来的，而本身并不是一个 VSCodium "
 "发布版本，并且它有意不配置更新服务器——自我更新会把它内部的 PartCAD 扩展和工具替换成一个普通的编辑器。"
 
-#: ../../source/installation.rst:225
+#: ../../source/installation.rst:237
 msgid "Command Line Tools"
 msgstr "命令行工具"
 
-#: ../../source/installation.rst:227
+#: ../../source/installation.rst:239
 msgid ""
 "The standalone build is the same ``pc`` and ``partcad`` commands, "
 "packaged with their own Python interpreter and every dependency they "
@@ -492,7 +511,7 @@ msgstr ""
 "解释器以及所需的每一项依赖打包在了一起。它不会向任何 Python 环境中安装任何东西，因为整个过程根本不涉及 Python "
 "环境：没有需要激活的环境，没有需要保持在正确版本的东西，下次某个其他工具升级 Python 时也不会有任何东西被破坏。"
 
-#: ../../source/installation.rst:232
+#: ../../source/installation.rst:244
 msgid ""
 "Use it if Python is not installed, if the Python that is installed "
 "belongs to the operating system and should be left alone, or if PartCAD "
@@ -506,7 +525,7 @@ msgstr ""
 ":ref:`Python 模块 <python-module>` 。上面的 :ref:`Desktop Application <partcad-"
 "ide>` 带有同样这套工具，所以安装它也就把它们装上了。"
 
-#: ../../source/installation.rst:238
+#: ../../source/installation.rst:250
 msgid ""
 "Most of the bundle is the OpenSCAD it carries, so that is what its size "
 "follows: the Linux arm64 build, which carries none, is roughly half the "
@@ -522,7 +541,7 @@ msgstr ""
 "conda，因此无需预先安装任何东西，得到的也是 ``conda`` 沙箱，而不是 wheel 包在没有 conda 时所用的 ``venv`` "
 "回退方案（参见 :ref:`python-sandbox` ）。 ``pc healthcheck`` 会报告本机还缺少什么。"
 
-#: ../../source/installation.rst:247
+#: ../../source/installation.rst:259
 msgid ""
 "There is no shell script installer for Windows. Download "
 "``partcad-<version>-windows-2022-x86_64.zip`` from the `GitHub release "
@@ -534,7 +553,7 @@ msgstr ""
 "``partcad-<version>-windows-2022-x86_64.zip`` ，把它解包，再把解出来的 ``partcad/`` "
 "目录加入 ``PATH`` 。"
 
-#: ../../source/installation.rst:252
+#: ../../source/installation.rst:264
 msgid ""
 "One build serves every Windows version, because there is nothing to "
 "choose between: the per-OS-version split below exists so that a machine "
@@ -546,7 +565,7 @@ msgstr ""
 "Windows 并不提供这样的比对依据 -- 也没有 glibc 那种会让比对变得有意义的版本下限。它可以在 Windows 10 "
 "及更高版本上运行。"
 
-#: ../../source/installation.rst:263
+#: ../../source/installation.rst:275
 msgid ""
 "That downloads the bundle for this machine's architecture from the latest"
 " `GitHub release <https://github.com/partcad/partcad/releases>`_, "
@@ -561,7 +580,7 @@ msgstr ""
 "``pc`` 和 ``partcad`` 链接到 ``~/.local/bin`` 。系统上的其他任何内容都不会被改动，也不会要求 "
 "``sudo`` 。如果 ``~/.local/bin`` 不在你的 ``PATH`` 中，安装程序会告知这一点，并打印出需要添加的那一行。"
 
-#: ../../source/installation.rst:269
+#: ../../source/installation.rst:281
 msgid ""
 "x86_64 and arm64 are both built, on Ubuntu 22.04 and on Ubuntu 24.04 "
 "each. The Ubuntu names are not a requirement to run Ubuntu: any "
@@ -574,11 +593,11 @@ msgstr ""
 "并不意味着必须运行 Ubuntu：任何发行版都可以运行这些打包件，两者之间的区别只在于所需的最低 glibc 版本。对于安装程序无法识别为 "
 "Ubuntu 的机器，会提供 22.04 构建，因为它的下限更低。传入 ``--platform`` 可以安装指定的那一个。"
 
-#: ../../source/installation.rst:277
+#: ../../source/installation.rst:289
 msgid "Linux (snap)"
 msgstr "Linux（snap）"
 
-#: ../../source/installation.rst:279
+#: ../../source/installation.rst:291
 msgid ""
 "On Linux, the standalone tools are also packaged as a `snap "
 "<https://snapcraft.io/docs>`_, for x86_64 and arm64. It is the same "
@@ -592,32 +611,23 @@ msgstr ""
 "归档文件是同一个打包件，因此关于后者的一切说明在这里同样适用——它携带了什么、它仍然对机器有哪些要求，以及自带的 OpenSCAD。snap "
 "额外带来的只是打包形式：由 snapd 负责安装、保持更新，并干净地卸载。"
 
-#: ../../source/installation.rst:286
+#: ../../source/installation.rst:303
+#, fuzzy
 msgid ""
-"**The snap is not published yet.** It is built by CI, but it is not on "
-"the Snap Store and it is not attached to GitHub releases, so ``snap "
-"install partcad`` does not work today. Publishing needs Snap Store "
-"credentials and, because the snap is classic, a manual store review; both"
-" are still to come."
-msgstr ""
-"**该 snap 尚未发布。** 它由 CI 构建，但既不在 Snap Store 上，也没有附加到 GitHub 发布版本中，因此 ``snap"
-" install partcad`` 目前并不可用。发布需要 Snap Store 凭据，而且由于该 snap 采用 classic "
-"限制级别，还需要人工的商店审核；这两件事都还没有完成。"
-
-#: ../../source/installation.rst:290
-msgid ""
-"To try it now, download the ``partcad-snap-amd64`` (or ``partcad-snap-"
-"arm64``) artifact from a run of the ``Standalone`` workflow on GitHub, "
-"unzip it, and install the ``.snap`` inside as below."
+"Every release uploads the snap to the Snap Store, which publishes a "
+"classic snap only once a person there has reviewed it. If ``snap install "
+"partcad`` finds nothing yet, download the ``partcad-snap-amd64`` (or "
+"``partcad-snap-arm64``) artifact from a run of the ``Standalone`` "
+"workflow on GitHub, unzip it, and install the ``.snap`` inside:"
 msgstr ""
 "若想现在就试用，请从 GitHub 上 ``Standalone`` 工作流的某次运行中下载 ``partcad-snap-amd64`` （或 "
 "``partcad-snap-arm64`` ）制品，将其解压，然后按下面的方式安装其中的 ``.snap`` 文件。"
 
-#: ../../source/installation.rst:299
+#: ../../source/installation.rst:313
 msgid "Two flags need explaining:"
 msgstr "有两个标志需要解释："
 
-#: ../../source/installation.rst:301
+#: ../../source/installation.rst:315
 msgid ""
 "``--classic`` is the confinement. PartCAD works on your own files -- it "
 "reads and writes CAD projects anywhere on disk, clones git repositories, "
@@ -629,63 +639,47 @@ msgstr ""
 "仓库、构建沙箱并在其中运行 CAD 脚本，还会通过套接字提供一个供 Visual Studio Code "
 "扩展连接的守护进程。严格限制（strict）的 snap 做不到这里的任何一件事。"
 
-#: ../../source/installation.rst:305
+#: ../../source/installation.rst:319
 msgid ""
-"``--dangerous`` says the package is not signed by the Snap Store, which a"
-" downloaded file is not. It stops being necessary once the snap is "
-"published."
+"``--dangerous``, for a file you downloaded, says the package is not "
+"signed by the Snap Store."
 msgstr ""
-"``--dangerous`` 表示该软件包没有经过 Snap Store 签名，而自行下载的文件正是如此。等到该 snap "
-"正式发布之后，就不再需要它了。"
 
-#: ../../source/installation.rst:308
+#: ../../source/installation.rst:321
+#, fuzzy
 msgid ""
 "``snap alias`` is there because a snap only gives the bare command name "
 "to the app named after the snap itself. Without it, the commands are "
-"``partcad``, ``partcad.pc`` and ``partcad.json-rpc``."
+"``partcad``, ``partcad.pc`` and ``partcad.json-rpc``. The Snap Store "
+"gives the snap that alias itself once it has granted it."
 msgstr ""
 "需要 ``snap alias``，是因为 snap 只会把不带前缀的命令名给与 snap 同名的那个应用。没有它时，这些命令分别是 "
 "``partcad``、 ``partcad.pc`` 和 ``partcad.json-rpc``。"
 
-#: ../../source/installation.rst:312
+#: ../../source/installation.rst:326
 msgid "Where it keeps its state"
 msgstr "它把状态保存在哪里"
 
-#: ../../source/installation.rst:314
+#: ../../source/installation.rst:328
 msgid ""
-"Everywhere else, PartCAD keeps its cache, its sandboxes and its git "
-"clones in ``~/.partcad``. The snap does not write them there. It sets "
-"``PC_INTERNAL_STATE_DIR`` to the per-user directory snapd gives it, so "
-"all of that lives in ``~/snap/partcad/common`` instead, and ``sudo snap "
-"remove --purge partcad`` takes it away with the snap."
+"Where every other installation of PartCAD keeps it: in its :ref:`state "
+"directory <state-directory>`, ``~/.partcad`` unless you chose another. "
+"The snap, the standalone bundle and a wheel on one machine share it, with"
+" its sandboxes, caches and daemons, and ``pc system set internal-state-"
+"dir <dir>`` moves it for all of them."
 msgstr ""
-"在其他所有安装方式下，PartCAD 都把缓存、沙箱和 git 克隆保存在 ``~/.partcad`` 中。snap 不会往那里写。它会把 "
-"``PC_INTERNAL_STATE_DIR`` 设为 snapd 分配给它的按用户隔离的目录，于是这些内容都改放在 "
-"``~/snap/partcad/common`` 下，而 ``sudo snap remove --purge partcad`` 会把它们连同"
-" snap 一起删除。"
 
-#: ../../source/installation.rst:319
+#: ../../source/installation.rst:333
 msgid ""
-"Your configuration file is the exception, on purpose: "
-"``~/.partcad/config.yaml`` is read from the home directory as usual, so "
-"one configuration keeps applying whether you installed PartCAD from the "
-"snap, the standalone bundle, or a wheel."
+"Earlier snaps kept it in ``~/snap/partcad/common`` instead. Nothing there"
+" is used any more; delete that directory to get the space back."
 msgstr ""
-"你的配置文件是有意保留的例外： ``~/.partcad/config.yaml`` 仍照常从主目录读取，因此无论你是通过 "
-"snap、独立打包件还是 wheel 包安装的 PartCAD，同一份配置都始终生效。"
 
-#: ../../source/installation.rst:323
-msgid ""
-"The telemetry id is kept next to it, for the same reason in reverse: it "
-"identifies you, and an id that moved with the state directory would count"
-" one machine as several."
-msgstr "遥测 id 也保存在它旁边，理由相同但方向相反：它用于标识你，而一个随状态目录一起迁移的 id，会把同一台机器统计成好几台。"
-
-#: ../../source/installation.rst:327
+#: ../../source/installation.rst:337
 msgid "conda and git"
 msgstr "conda 与 git"
 
-#: ../../source/installation.rst:329
+#: ../../source/installation.rst:339
 msgid ""
 "A snap does not carry your shell environment, so a conda installed under "
 "your home directory -- the usual place -- is not visible to it, and "
@@ -694,7 +688,7 @@ msgstr ""
 "snap 不会带上你的 shell 环境，因此安装在你主目录下的 conda——也就是通常的位置——对它是不可见的，位于标准系统前缀之外的 git"
 " 同样如此。"
 
-#: ../../source/installation.rst:332
+#: ../../source/installation.rst:342
 msgid ""
 "conda no longer matters, and that is the one thing to know here that "
 "changed. The snap wraps the standalone bundle, the bundle carries its own"
@@ -708,7 +702,7 @@ msgstr ""
 " shell 怎么设置都对它可见——因此 snap 得到的是 ``conda`` 沙箱（参见 :ref:`python-sandbox` "
 "），而不会退回到虚拟环境。它拿不到的是 *你的* conda，以及随之而来的你的包缓存：snap 第一次会从零开始构建自己的沙箱。"
 
-#: ../../source/installation.rst:338
+#: ../../source/installation.rst:348
 msgid ""
 "git is still expected and accepted rather than worked around. Packages "
 "imported from git repositories are still cloned, through ``libgit2`` as "
@@ -718,7 +712,7 @@ msgstr ""
 "对 git 则仍然是照常期待并接受，而不是绕开它。从 git 仓库导入的包依然会被克隆下来，和其他场合一样通过 ``libgit2`` "
 "进行；snap 看不到的是你的 git *配置* （参见 :ref:`git-configuration` ）。"
 
-#: ../../source/installation.rst:346
+#: ../../source/installation.rst:356
 msgid ""
 "If you need your own git configuration, or want the snap to share the "
 "conda package cache you already have, use the :ref:`standalone bundle "
@@ -727,11 +721,19 @@ msgstr ""
 "如果你需要使用自己的 git 配置，或者希望共享你已有的 conda 包缓存，请改用 :ref:`独立打包件 <standalone-cli>` "
 "或 wheel 包，它们运行在你自己的环境中。"
 
-#: ../../source/installation.rst:349
-msgid "To remove the snap, including its data:"
+#: ../../source/installation.rst:359
+#, fuzzy
+msgid "To remove the snap:"
 msgstr "要卸载该 snap 并一并删除其数据："
 
-#: ../../source/installation.rst:363
+#: ../../source/installation.rst:365
+msgid ""
+"That leaves PartCAD's state directory and ``~/.partcad/config.yaml``, as "
+"uninstalling any other PartCAD does: delete them too to leave nothing "
+"behind, unless another PartCAD on the machine uses them."
+msgstr ""
+
+#: ../../source/installation.rst:376
 msgid ""
 "Apple silicon and Intel are both built. There is one build per "
 "architecture rather than one per macOS version, because a bundle built on"
@@ -744,11 +746,11 @@ msgstr ""
 "macOS 15 和 macOS 26 上同样可以运行 -- 每次发布之前，两者都会在这两个系统版本上构建并做安装测试。在 Apple "
 "芯片上用的是 ``arm64`` 归档文件；在 Intel 芯片的 Mac 上则是 ``x86_64`` 的那个。"
 
-#: ../../source/installation.rst:369
+#: ../../source/installation.rst:382
 msgid "Which build, and why there is more than one"
 msgstr "该用哪个构建，以及为什么会有不止一个"
 
-#: ../../source/installation.rst:373
+#: ../../source/installation.rst:386
 msgid ""
 "There is one build per supported *operating system version*, not one per "
 "operating system. A frozen bundle links against the C library and the "
@@ -764,7 +766,7 @@ msgstr ""
 " Linux”。每个发布版本都会发布一份清单 "
 "``platforms.json``，说明它携带了哪些构建；安装程序会读取这份清单，判断本机能运行其中的哪一个，然后下载它："
 
-#: ../../source/installation.rst:386
+#: ../../source/installation.rst:399
 msgid ""
 "Releases made before ``platforms.json`` existed cannot be resolved this "
 "way: there is no way to know from this machine which builds such a "
@@ -775,126 +777,140 @@ msgstr ""
 "出现之前发布的版本无法用这种方式解析：从本机无从得知这样的发布版本携带了哪些构建。请安装最新的发布版本，或者用 ``--platform`` "
 "指明构建。"
 
-#: ../../source/installation.rst:391
+#: ../../source/installation.rst:404
 msgid "Options"
 msgstr "选项"
 
-#: ../../source/installation.rst:393
+#: ../../source/installation.rst:406
 msgid "Options go after ``sh -s --``:"
 msgstr "选项写在 ``sh -s --`` 之后："
 
-#: ../../source/installation.rst:408
+#: ../../source/installation.rst:425
 msgid "Option"
 msgstr "选项"
 
-#: ../../source/installation.rst:408
+#: ../../source/installation.rst:425
 msgid "Environment variable"
 msgstr "环境变量"
 
-#: ../../source/installation.rst:408
+#: ../../source/installation.rst:425
 msgid "Default"
 msgstr "默认值"
 
-#: ../../source/installation.rst:410
+#: ../../source/installation.rst:427
 msgid "``--version <version>``"
 msgstr "``--version <version>``"
 
-#: ../../source/installation.rst:410
+#: ../../source/installation.rst:427
 msgid "``PARTCAD_VERSION``"
 msgstr "``PARTCAD_VERSION``"
 
-#: ../../source/installation.rst:410
+#: ../../source/installation.rst:427
 msgid "the latest release"
 msgstr "最新发布版本"
 
-#: ../../source/installation.rst:411
+#: ../../source/installation.rst:428
 msgid "``--install-dir <dir>``"
 msgstr "``--install-dir <dir>``"
 
-#: ../../source/installation.rst:411
+#: ../../source/installation.rst:428
 msgid "``PARTCAD_INSTALL_DIR``"
 msgstr "``PARTCAD_INSTALL_DIR``"
 
-#: ../../source/installation.rst:411
+#: ../../source/installation.rst:428
 #, python-brace-format
 msgid "``${XDG_DATA_HOME:-~/.local/share}/partcad``"
 msgstr "``${XDG_DATA_HOME:-~/.local/share}/partcad``"
 
-#: ../../source/installation.rst:412
+#: ../../source/installation.rst:429
 msgid "``--bin-dir <dir>``"
 msgstr "``--bin-dir <dir>``"
 
-#: ../../source/installation.rst:412
+#: ../../source/installation.rst:429
 msgid "``PARTCAD_BIN_DIR``"
 msgstr "``PARTCAD_BIN_DIR``"
 
-#: ../../source/installation.rst:412
+#: ../../source/installation.rst:429
 msgid "``~/.local/bin``"
 msgstr "``~/.local/bin``"
 
-#: ../../source/installation.rst:413
+#: ../../source/installation.rst:430
 msgid "``--base-url <url>``"
 msgstr "``--base-url <url>``"
 
-#: ../../source/installation.rst:413
+#: ../../source/installation.rst:430
 msgid "``PARTCAD_BASE_URL``"
 msgstr "``PARTCAD_BASE_URL``"
 
-#: ../../source/installation.rst:413
+#: ../../source/installation.rst:430
 msgid "the GitHub release for the version"
 msgstr "对应版本的 GitHub 发布版本"
 
-#: ../../source/installation.rst:414
+#: ../../source/installation.rst:431
 msgid "``--repository <owner/name>``"
 msgstr "``--repository <owner/name>``"
 
-#: ../../source/installation.rst:414
+#: ../../source/installation.rst:431
 msgid "``PARTCAD_REPOSITORY``"
 msgstr "``PARTCAD_REPOSITORY``"
 
-#: ../../source/installation.rst:414
+#: ../../source/installation.rst:431
 msgid "``partcad/partcad``"
 msgstr "``partcad/partcad``"
 
-#: ../../source/installation.rst:415
+#: ../../source/installation.rst:432
 msgid "``--platform <id>``"
 msgstr "``--platform <id>``"
 
-#: ../../source/installation.rst:415
+#: ../../source/installation.rst:432
 msgid "``PARTCAD_PLATFORM``"
 msgstr "``PARTCAD_PLATFORM``"
 
-#: ../../source/installation.rst:415
+#: ../../source/installation.rst:432
 msgid "detected from this machine"
 msgstr "由本机自动检测"
 
-#: ../../source/installation.rst:416
+#: ../../source/installation.rst:433
 msgid "``--ide``"
 msgstr "``--ide``"
 
-#: ../../source/installation.rst:416
+#: ../../source/installation.rst:433
 msgid "``PARTCAD_IDE``"
 msgstr "``PARTCAD_IDE``"
 
-#: ../../source/installation.rst:416
+#: ../../source/installation.rst:433
 msgid "off, the command line tools alone"
 msgstr "关闭，仅安装命令行工具"
 
-#: ../../source/installation.rst:417
+#: ../../source/installation.rst:434
 msgid "``--app-dir <dir>``"
 msgstr "``--app-dir <dir>``"
 
-#: ../../source/installation.rst:417
+#: ../../source/installation.rst:434
 msgid "``PARTCAD_APP_DIR``"
 msgstr "``PARTCAD_APP_DIR``"
 
-#: ../../source/installation.rst:417
+#: ../../source/installation.rst:434
 msgid ""
 "macOS, with ``--ide``: ``/Applications`` when it is writable, "
 "``~/Applications`` otherwise"
 msgstr "在 macOS 上配合 ``--ide`` 使用时：若 ``/Applications`` 可写则用它，否则用 ``~/Applications``"
 
-#: ../../source/installation.rst:422
+#: ../../source/installation.rst:437
+#, fuzzy
+msgid "``--internal-state-dir <dir>``"
+msgstr "``--install-dir <dir>``"
+
+#: ../../source/installation.rst:437
+#, fuzzy
+msgid "``PARTCAD_INTERNAL_STATE_DIR``"
+msgstr "``PARTCAD_INSTALL_DIR``"
+
+#: ../../source/installation.rst:437
+msgid "left as configured: ``~/.partcad``, unless you chose another"
+msgstr ""
+
+#: ../../source/installation.rst:441
 msgid ""
 "Installing several versions side by side is fine: each one unpacks into "
 "its own directory, and the last install wins the ``pc`` and ``partcad`` "
@@ -903,25 +919,43 @@ msgstr ""
 "并排安装多个版本是没有问题的：每个版本都会解压到各自的目录中，而最后一次安装会赢得 ``pc`` 和 ``partcad`` "
 "链接的指向。安装一个已经安装过的版本会将其替换。"
 
-#: ../../source/installation.rst:428
+#: ../../source/installation.rst:444
+msgid ""
+"``--internal-state-dir`` chooses where PartCAD keeps its sandboxes, "
+"caches, git clones and Build vs Buy choices -- tens of gigabytes, given "
+"time -- for every PartCAD of yours, not only the one being installed (see"
+" :ref:`state-directory`). A relative path or one starting with ``~`` is "
+"taken from where you ran the installer. The ``pc`` just installed saves "
+"it, with ``pc system set internal-state-dir``, and the install fails, "
+"saying why, if it cannot be used. Without the option nothing is changed, "
+"and the installer ends by saying which directory PartCAD will use and how"
+" much room is left there -- with a warning when that is less than 5 GB."
+msgstr ""
+
+#: ../../source/installation.rst:455
 msgid "Upgrading is installing again: re-run the same command."
 msgstr "升级就是再安装一次：重新运行相同的命令即可。"
 
-#: ../../source/installation.rst:434
+#: ../../source/installation.rst:461
+#, fuzzy
 msgid ""
 "Uninstalling removes the bundle and the two links, and only the links "
 "that point at the bundle, so a ``pc`` installed from a wheel is left "
-"alone. The PartCAD cache and configuration in ``~/.partcad`` are kept; "
-"delete that directory as well to leave nothing behind."
+"alone. First it stops your PartCAD daemons running from it, in the state "
+"directory PartCAD is configured with; pass ``--internal-state-dir <dir>``"
+" as well for daemons started with another. PartCAD's caches in its "
+":ref:`state directory <state-directory>` and its configuration in "
+"``~/.partcad`` are kept, and the uninstaller says where they are: delete "
+"them as well to leave nothing behind."
 msgstr ""
 "卸载会移除该捆绑包和那两个链接，但只会移除指向该捆绑包的链接，因此从 wheel 包安装的 ``pc`` 不会受影响。位于 "
 "``~/.partcad`` 中的 PartCAD 缓存和配置会被保留；如果想不留下任何残余，也请一并删除该目录。"
 
-#: ../../source/installation.rst:439
+#: ../../source/installation.rst:468
 msgid "Installing a development build"
 msgstr "安装开发版本"
 
-#: ../../source/installation.rst:441
+#: ../../source/installation.rst:470
 msgid ""
 "The installer is a file in the repository, so any branch, tag, or pull "
 "request has its own copy of it, and the URL selects which one runs. To "
@@ -930,11 +964,11 @@ msgstr ""
 "安装程序是仓库中的一个文件，因此任何分支、标签或 pull request 都拥有它各自的副本，而 URL 决定了运行的是哪一个。要使用 "
 "``devel`` 分支上现有的脚本进行安装："
 
-#: ../../source/installation.rst:448
+#: ../../source/installation.rst:477
 msgid "For a pull request, use the branch it comes from, or its head commit:"
 msgstr "对于 pull request，请使用它所来自的分支，或其头部提交（head commit）："
 
-#: ../../source/installation.rst:456
+#: ../../source/installation.rst:485
 msgid ""
 "The URL only decides which *installer* runs. By default that installer "
 "still downloads the bundle of the latest release, because bundles are "
@@ -954,17 +988,17 @@ msgstr ""
 "指明是哪个构建：一个制品只包含它名字所对应的那一个构建，并且不含 "
 "``platforms.json``，因此那里没有清单可供安装程序据以判定本机该用哪个构建。"
 
-#: ../../source/installation.rst:471
+#: ../../source/installation.rst:500
 msgid ""
 "``--base-url`` accepts any URL, so a bundle published anywhere else (an "
 "internal mirror, a file server) installs the same way."
 msgstr "``--base-url`` 接受任意 URL，因此发布在其他任何位置（内部镜像、文件服务器）的捆绑包也能以同样的方式安装。"
 
-#: ../../source/installation.rst:477
+#: ../../source/installation.rst:506
 msgid "Manual installation"
 msgstr "手动安装"
 
-#: ../../source/installation.rst:479
+#: ../../source/installation.rst:508
 msgid ""
 "The archives are attached to every `GitHub release "
 "<https://github.com/partcad/partcad/releases>`_ next to the wheels, "
@@ -974,7 +1008,7 @@ msgstr ""
 "<https://github.com/partcad/partcad/releases>`_ 中，并且每个归档文件都附带一个 "
 "``.sha256`` 文件："
 
-#: ../../source/installation.rst:482
+#: ../../source/installation.rst:511
 msgid ""
 "``partcad-<version>-ubuntu-22.04-x86_64.tar.xz``, "
 "``partcad-<version>-ubuntu-22.04-arm64.tar.xz``"
@@ -982,7 +1016,7 @@ msgstr ""
 "``partcad-<version>-ubuntu-22.04-x86_64.tar.xz``, "
 "``partcad-<version>-ubuntu-22.04-arm64.tar.xz``"
 
-#: ../../source/installation.rst:483
+#: ../../source/installation.rst:512
 msgid ""
 "``partcad-<version>-ubuntu-24.04-x86_64.tar.xz``, "
 "``partcad-<version>-ubuntu-24.04-arm64.tar.xz``"
@@ -990,7 +1024,7 @@ msgstr ""
 "``partcad-<version>-ubuntu-24.04-x86_64.tar.xz``, "
 "``partcad-<version>-ubuntu-24.04-arm64.tar.xz``"
 
-#: ../../source/installation.rst:484
+#: ../../source/installation.rst:513
 msgid ""
 "``partcad-<version>-macos-15-arm64.tar.xz``, "
 "``partcad-<version>-macos-15-x86_64.tar.xz``"
@@ -998,11 +1032,11 @@ msgstr ""
 "``partcad-<version>-macos-15-arm64.tar.xz``, "
 "``partcad-<version>-macos-15-x86_64.tar.xz``"
 
-#: ../../source/installation.rst:485
+#: ../../source/installation.rst:514
 msgid "``partcad-<version>-windows-2022-x86_64.zip``"
 msgstr "``partcad-<version>-windows-2022-x86_64.zip``"
 
-#: ../../source/installation.rst:487
+#: ../../source/installation.rst:516
 msgid ""
 "Pick the newest one your machine is not older than -- see :ref:`the note "
 "above <standalone-os-versions>` on why there is more than one. When in "
@@ -1012,7 +1046,7 @@ msgstr ""
 "请挑选你的机器不比其更旧的那个最新构建——关于为什么会有多个构建，参见 :ref:`上面的说明 <standalone-os-versions>`"
 " 。拿不准时就选你所用操作系统的最旧构建：凡是较新构建能运行的地方，它都能运行。"
 
-#: ../../source/installation.rst:491
+#: ../../source/installation.rst:520
 msgid ""
 "Each one unpacks into a single ``partcad/`` directory holding ``pc``, "
 "``partcad``, and everything they need. Put that directory anywhere and "
@@ -1024,7 +1058,7 @@ msgstr ""
 "以及它们所需的一切。你可以把该目录放在任何位置并从中运行命令，或者将其添加到 ``PATH`` 中。在 Windows 上，请解压 "
 "``.zip`` 并将解压得到的目录添加到 ``PATH`` 中 —— Windows 没有 shell 脚本安装程序。"
 
-#: ../../source/installation.rst:495
+#: ../../source/installation.rst:524
 msgid ""
 "The ``tar`` on macOS and on every Linux distribution reads xz without "
 "being told to, which is why the command below passes no compression flag."
@@ -1036,7 +1070,7 @@ msgstr ""
 " Linux 系统可能需要为此安装 ``xz`` 工具（在 Debian 和 Ubuntu 上是 ``xz-utils``，在 Fedora 和 "
 "Alpine 上是 ``xz`` ）；如果缺少它， ``install.sh`` 会指名道姓地说明。"
 
-#: ../../source/installation.rst:507
+#: ../../source/installation.rst:536
 msgid ""
 "On macOS, downloading the archive with a browser marks it as quarantined,"
 " and Gatekeeper then refuses to run the unpacked commands. Installing "
@@ -1047,11 +1081,11 @@ msgstr ""
 " ``install.sh`` 安装，或使用 ``curl`` 下载，可以避免这一问题。若要事后清除该标记： ``xattr -dr "
 "com.apple.quarantine <directory>`` 。"
 
-#: ../../source/installation.rst:512
+#: ../../source/installation.rst:541
 msgid "What is included, and what is not"
 msgstr "包含哪些内容，不包含哪些内容"
 
-#: ../../source/installation.rst:514
+#: ../../source/installation.rst:543
 msgid ""
 "The bundle carries the optional extras that the wheels leave to the user,"
 " because a frozen bundle cannot be extended afterwards: the Python linter"
@@ -1060,7 +1094,7 @@ msgstr ""
 "该打包件携带了 wheel 包留给用户自行选择的可选附加项，因为冻结的打包件事后无法再扩展：Python 代码检查器（ ``lint`` "
 "）已包含在内，开箱即用。"
 
-#: ../../source/installation.rst:517
+#: ../../source/installation.rst:546
 msgid ""
 "What it does **not** carry is a CAD kernel. The bundle is three console "
 "programs, not a library to import, and every shape those programs build, "
@@ -1073,7 +1107,7 @@ msgstr ""
 "PartCAD 自行准备的沙箱中生成的，再以几何数据的形式返回，命令本身从不直接打开它们。把 OpenCASCADE "
 "排除在打包件之外，正是它只有约 200MB 而不是约 1GB 的主要原因。"
 
-#: ../../source/installation.rst:522
+#: ../../source/installation.rst:551
 msgid ""
 "It does carry the **conda** that builds that sandbox. Elsewhere conda is "
 "optional -- without it PartCAD builds a plain virtual environment instead"
@@ -1090,7 +1124,7 @@ msgstr ""
 "<https://mamba.readthedocs.io/>`_ ，这是一个约 12-22MB 的自包含可执行文件；当机器上没有自己的 "
 "conda 时，PartCAD 就会使用它。"
 
-#: ../../source/installation.rst:528
+#: ../../source/installation.rst:557
 msgid ""
 "If you already have ``conda`` or ``mamba``, yours is used and the bundled"
 " copy is ignored. That is deliberate: your conda has the channels you "
@@ -1104,19 +1138,21 @@ msgstr ""
 "内容的包缓存，改用我们这一份会让那个缓存被闲置，并把这些内容重新下载一遍。无论哪种情况都不需要做任何配置； ``pc healthcheck`` "
 "会说明找到的是哪个 conda。"
 
-#: ../../source/installation.rst:533
+#: ../../source/installation.rst:562
+#, fuzzy
 msgid ""
-"By default the bundled conda keeps its package cache in "
-"``~/.partcad/conda``, beside the sandboxes it creates in "
-"``~/.partcad/sandbox``. Deleting ``~/.partcad`` removes both, ``pc system"
-" status`` reports their size and ``pc system reset`` clears them, and the"
-" next command rebuilds them."
+"By default the bundled conda keeps its package cache in ``conda`` in "
+"PartCAD's :ref:`state directory <state-directory>` (``~/.partcad/conda``,"
+" unless you chose another), beside the sandboxes it creates in "
+"``sandbox``. Deleting the state directory removes both, ``pc system "
+"status`` reports their size and ``pc system reset`` clears them, and the "
+"next command rebuilds them."
 msgstr ""
 "默认情况下，打包件自带的 conda 会把包缓存放在 ``~/.partcad/conda``，与它在 "
 "``~/.partcad/sandbox`` 中创建的沙箱相邻。删除 ``~/.partcad`` 会把两者一并清除； ``pc system "
 "status`` 会报告它们的大小， ``pc system reset`` 会将其清空，而下一条命令会重新构建它们。"
 
-#: ../../source/installation.rst:537
+#: ../../source/installation.rst:567
 msgid ""
 "The exception is ``MAMBA_ROOT_PREFIX``: if you already have that set -- "
 "because you run micromamba yourself -- the bundled copy uses your prefix "
@@ -1128,7 +1164,7 @@ msgstr ""
 "micromamba——那么打包件中的副本会使用你的前缀，而不会另建一份自己的缓存，于是上面那段话对它全不适用。那是你的缓存，放在你指定的位置，PartCAD"
 " 既不会报告它，也不会删除它。"
 
-#: ../../source/installation.rst:541
+#: ../../source/installation.rst:571
 msgid ""
 "Every bundle but Linux arm64 also carries **OpenSCAD**, which PartCAD "
 "runs as an external program to build ``.scad`` parts. The bundled copy is"
@@ -1140,7 +1176,7 @@ msgstr ""
 "``.scad`` 零件。相比机器上已安装的任何 "
 "OpenSCAD，都会优先使用打包件中的这一份，这样打包件在任何地方的行为都保持一致，而不取决于某台主机恰好装了哪个版本。有三点后果值得了解："
 
-#: ../../source/installation.rst:546
+#: ../../source/installation.rst:576
 msgid ""
 "A newer OpenSCAD installed on the machine is *not* used by default. To "
 "use the host's OpenSCAD instead of the bundled one, pass ``--ignore-"
@@ -1152,7 +1188,7 @@ msgstr ""
 "``--ignore-bundled-openscad`` ，或在环境中设置 ``IGNORE_BUNDLED_OPENSCAD=1`` "
 "。（在独立构建版本之外并不存在捆绑的 OpenSCAD，因此该选项不起任何作用。）"
 
-#: ../../source/installation.rst:549
+#: ../../source/installation.rst:579
 msgid ""
 "On Linux the bundled OpenSCAD is the upstream AppImage, which resolves a "
 "few libraries from the host (``libGL``, ``libX11``, ``libxcb``, "
@@ -1167,7 +1203,7 @@ msgstr ""
 "``harfbuzz`` ）。桌面环境的安装通常具备这些库；而精简过的容器或最小化的服务器可能没有，此时捆绑的 OpenSCAD 将无法启动 ——"
 " 如果你有主机上的 OpenSCAD，可以传入 ``--ignore-bundled-openscad`` 来回退到它。"
 
-#: ../../source/installation.rst:554
+#: ../../source/installation.rst:584
 msgid ""
 "The bundled OpenSCAD is a development snapshot rather than the last "
 "release, and it is the *same* snapshot on every platform, so a ``.scad`` "
@@ -1183,7 +1219,7 @@ msgstr ""
 "芯片出现，只提供 Intel 构建，会悄悄地要求 Rosetta 2；而且 Homebrew 已于 2026 年 9 月因其无法通过 macOS "
 "Gatekeeper 检查而将其停用。这个快照比 2021.01 新得多，因此某个零件的渲染结果可能与你此前安装的 2021.01 有所不同。"
 
-#: ../../source/installation.rst:561
+#: ../../source/installation.rst:591
 msgid ""
 "The Linux arm64 bundles carry no OpenSCAD: upstream builds no current "
 "arm64 snapshot. Install OpenSCAD yourself there and PartCAD will use it."
@@ -1191,7 +1227,7 @@ msgstr ""
 "Linux arm64 打包件不携带 OpenSCAD：上游没有构建当前的 arm64 快照。在这类机器上请自行安装 "
 "OpenSCAD，PartCAD 会使用它。"
 
-#: ../../source/installation.rst:564
+#: ../../source/installation.rst:594
 msgid ""
 "One thing is deliberately not in the bundle, because PartCAD runs it as "
 "an external program rather than importing it, exactly as the wheels do: "
@@ -1201,11 +1237,11 @@ msgstr ""
 "有一样东西是故意不放进打包件的，因为 PartCAD 是把它作为外部程序来运行、而不是导入它，这与 wheel 包的做法完全相同： "
 "**git**，它用于在从 git 仓库获取包时读取你的 git 配置。无论有没有它，包都会通过 ``libgit2`` 克隆下来。"
 
-#: ../../source/installation.rst:568
+#: ../../source/installation.rst:598
 msgid "Run ``pc healthcheck`` to see what is missing on the current machine."
 msgstr "运行 ``pc healthcheck`` 可以查看当前机器上缺少了哪些东西。"
 
-#: ../../source/installation.rst:570
+#: ../../source/installation.rst:600
 msgid ""
 "The bundle provides the command line tools only. The ``partcad`` Python "
 "module for CAD-as-code scripts is a wheel: ``python -m pip install -U "
@@ -1214,11 +1250,11 @@ msgstr ""
 "该捆绑包仅提供命令行工具。用于代码化 CAD 脚本的 ``partcad`` Python 模块是一个 wheel 包： ``python -m "
 "pip install -U partcad`` 。"
 
-#: ../../source/installation.rst:578
+#: ../../source/installation.rst:608
 msgid "Python Module"
 msgstr "Python 模块"
 
-#: ../../source/installation.rst:580
+#: ../../source/installation.rst:610
 msgid ""
 "PartCAD command line tools are implemented in Python and, in theory, "
 "available on all platforms where Python is available. However, it is only"
@@ -1227,7 +1263,7 @@ msgstr ""
 "PartCAD 命令行工具使用 Python 实现，理论上可在所有支持 Python 的平台上使用。不过，目前仅在 Linux、macOS 和 "
 "Windows 上进行过测试。"
 
-#: ../../source/installation.rst:590
+#: ../../source/installation.rst:620
 msgid ""
 "One package is everything: the ``pc`` command line tool, the Python "
 "module, and the ``partcad-json-rpc`` service the editor extensions talk "
@@ -1239,19 +1275,28 @@ msgstr ""
 "``partcad-cli`` 过去是一个独立的包，现在则是一个只负责把 ``partcad`` 拉进来的薄包，因此如果你在什么地方记下的是 "
 "``pip install partcad-cli``，它依然可用。"
 
-#: ../../source/installation.rst:598
+#: ../../source/installation.rst:628
+#, fuzzy
 msgid ""
 "No Python on the machine, or no interest in maintaining a Python "
 "environment? Install the :ref:`standalone command line tools <standalone-"
 "cli>` instead. They are the same tools, shipped with their own "
 "interpreter. There is also a :ref:`snap package <snap-package>` for "
-"Linux, not published yet."
+"Linux."
 msgstr ""
 "机器上没有 Python，或者不想维护一套 Python 环境？那就改为安装 :ref:`独立命令行工具 <standalone-cli>` "
 "。它们是完全相同的工具，只是随附了自带的解释器。此外还有面向 Linux 的 :ref:`snap 包 <snap-package>` "
 "，不过尚未发布。"
 
-#: ../../source/installation.rst:605
+#: ../../source/installation.rst:635
+msgid ""
+"PartCAD keeps its sandboxes and caches in ``~/.partcad``, and they grow "
+"to tens of gigabytes. To put them on another drive, run ``pc system set "
+"internal-state-dir <dir>`` once; every PartCAD of yours uses that "
+"directory from then on (see :ref:`state-directory`)."
+msgstr ""
+
+#: ../../source/installation.rst:641
 msgid ""
 "PartCAD works best when `conda <https://docs.conda.io/>`_ is installed. "
 "If that doesn't help (e.g. macOS+arm64) then try ``mamba``. On Windows, "
@@ -1260,7 +1305,7 @@ msgstr ""
 "在安装了 `conda <https://docs.conda.io/>`_ 的情况下，PartCAD 的效果最好。如果这没有帮助（例如 "
 "macOS+arm64），那么可以尝试 ``mamba`` 。在 Windows 上，PartCAD 必须在 ``conda`` 环境中使用。"
 
-#: ../../source/installation.rst:609
+#: ../../source/installation.rst:645
 msgid ""
 "This applies to the wheels. The :ref:`standalone command line tools "
 "<standalone-cli>`, the :ref:`snap <snap-package>` and the :ref:`PartCAD "
@@ -1269,7 +1314,7 @@ msgstr ""
 "这适用于 wheel 包。 :ref:`独立命令行工具 <standalone-cli>` 、 :ref:`snap 包 <snap-"
 "package>` 和 :ref:`PartCAD IDE <partcad-ide>` 都自带了一份 conda，无需另行安装。"
 
-#: ../../source/installation.rst:615
+#: ../../source/installation.rst:651
 msgid ""
 "On **Windows**, install `Miniforge3 <https://github.com/conda-"
 "forge/miniforge>`_ with ``Register Miniforge3 as my default Python X.XX``"
@@ -1284,7 +1329,7 @@ msgstr ""
 "``HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\FileSystem`` 下的"
 " ``LongPathsEnabled`` 设为 ``1`` 。"
 
-#: ../../source/installation.rst:620
+#: ../../source/installation.rst:656
 msgid ""
 "On **Ubuntu**, try ``apt install libcairo2-dev python3-dev`` if ``pip "
 "install`` fails to install ``cairo``."
@@ -1292,11 +1337,11 @@ msgstr ""
 "在 **Ubuntu** 上，如果 ``pip install`` 无法安装 ``cairo`` ，可以试试 ``apt install "
 "libcairo2-dev python3-dev`` 。"
 
-#: ../../source/installation.rst:622
+#: ../../source/installation.rst:658
 msgid "On **macOS**, make sure Xcode and its command line tools are installed."
 msgstr "在 **macOS** 上，请确保已经安装了 Xcode 及其命令行工具。"
 
-#: ../../source/installation.rst:626
+#: ../../source/installation.rst:662
 msgid ""
 "Git does not need to be installed. PartCAD talks to git servers itself, "
 "through the ``libgit2`` library that comes with its dependencies, so "
@@ -1308,7 +1353,7 @@ msgstr ""
 "``git`` 命令行工具即可完成克隆和更新。在已安装 git 的情况下，PartCAD 仍会读取它的配置：请参见 :ref:`git-"
 "configuration` 。"
 
-#: ../../source/installation.rst:632
+#: ../../source/installation.rst:668
 msgid ""
 "PartCAD provides Python modules that can be used in CAD as code scripts "
 "(such as ``CadQuery``, ``build123d`` and ``sdf``). They come with the "
@@ -1318,17 +1363,17 @@ msgstr ""
 "PartCAD 提供了可在代码即 CAD 脚本（例如 ``CadQuery``、 ``build123d`` 和 ``sdf`` ）中使用的 "
 "Python 模块。它们与命令行工具同属一个包，因此无需额外安装任何东西。"
 
-#: ../../source/installation.rst:646
+#: ../../source/installation.rst:682
 msgid "Linting"
 msgstr "代码检查（Linting）"
 
-#: ../../source/installation.rst:648
+#: ../../source/installation.rst:684
 msgid ""
 "The linter used by ``pc lint`` to check Python files is optional. Install"
 " the ``lint`` extra to enable it:"
 msgstr "``pc lint`` 用于检查 Python 文件的代码检查器是可选的。安装 ``lint`` 附加项即可启用它："
 
-#: ../../source/installation.rst:655
+#: ../../source/installation.rst:691
 msgid ""
 "Without the extra, linting Python files reports an error naming the "
 "package to install. Everything else in PartCAD, including linting of YAML"
@@ -1337,11 +1382,11 @@ msgstr ""
 "如果没有安装该附加项，对 Python 文件进行代码检查时会报出需要安装哪个包的错误。PartCAD 中的其他一切功能（包括对 YAML "
 "文件的代码检查）在没有它的情况下也都能正常工作。"
 
-#: ../../source/installation.rst:660
+#: ../../source/installation.rst:696
 msgid "Shared caching tiers"
 msgstr "共享缓存层"
 
-#: ../../source/installation.rst:662
+#: ../../source/installation.rst:698
 msgid ""
 "Beyond memory and the local filesystem, PartCAD can keep its cache of "
 "built geometry on a memcached server shared by a team or a CI fleet "
@@ -1352,29 +1397,29 @@ msgstr ""
 "``cacheRemote`` ），以及保存在比两者都更持久的 S3 存储桶中（ ``cacheS3`` "
 "）。这两个客户端只有在相应的缓存层被启用时才会被导入。"
 
-#: ../../source/installation.rst:667
+#: ../../source/installation.rst:703
 msgid ""
 "``cacheRemote`` needs nothing installed: its client (``aiomcache``) is an"
 " ordinary dependency, so switching the tier on is all there is to it."
 msgstr "``cacheRemote`` 无需安装任何东西：它的客户端（ ``aiomcache`` ）是一个普通依赖，因此只要启用该缓存层就够了。"
 
-#: ../../source/installation.rst:670
+#: ../../source/installation.rst:706
 msgid ""
 "``cacheS3`` is an extra, because its client pulls in ``botocore``, which "
 "is larger than the rest of PartCAD put together:"
 msgstr "``cacheS3`` 是一个可选附加项，因为它的客户端会引入 ``botocore``，而后者比 PartCAD 的其余部分加起来还要大："
 
-#: ../../source/installation.rst:677
+#: ../../source/installation.rst:713
 msgid ""
 "Enabling ``cacheS3`` without it reports an error naming the package to "
 "install and leaves the remaining tiers working."
 msgstr "在未安装它的情况下启用 ``cacheS3`` 会报错，并指明需要安装哪个包，同时其余缓存层仍然正常工作。"
 
-#: ../../source/installation.rst:684
+#: ../../source/installation.rst:720
 msgid "Docker"
 msgstr "Docker"
 
-#: ../../source/installation.rst:686
+#: ../../source/installation.rst:722
 msgid ""
 "PartCAD is also an image, ``ghcr.io/partcad/partcad``: the ``pc`` command"
 " line, the MCP server and the daemon, with conda and OpenSCAD in it, for "
@@ -1390,12 +1435,13 @@ msgstr ""
 "脚本此时运行在容器内而不是你的机器上，以及 CI 作业。它不适合手工设计零件，那需要 :ref:`PartCAD IDE <partcad-"
 "ide>` 或 :ref:`扩展 <vscode-extension>` 的编辑器和 3D 视图。"
 
-#: ../../source/installation.rst:698
+#: ../../source/installation.rst:734
+#, fuzzy
 msgid ""
 "What follows the image is ``pc``'s command line: ``... "
-"ghcr.io/partcad/partcad render my_part`` is ``pc render my_part``, and "
-"``... ghcr.io/partcad/partcad --help`` lists the commands. Anything that "
-"is not one of ``pc``'s commands runs as it is, so ``... "
+"ghcr.io/partcad/partcad render my_part`` is ``pc design render my_part``,"
+" and ``... ghcr.io/partcad/partcad --help`` lists the commands. Anything "
+"that is not one of ``pc``'s commands runs as it is, so ``... "
 "ghcr.io/partcad/partcad bash`` is a shell in the image."
 msgstr ""
 "镜像之后的内容就是 ``pc`` 的命令行：``... ghcr.io/partcad/partcad render my_part`` 就是 "
@@ -1403,11 +1449,11 @@ msgstr ""
 "会列出各个命令。凡不是 ``pc`` 命令的内容都会原样运行，所以 ``... ghcr.io/partcad/partcad bash`` "
 "就是镜像中的一个 shell。"
 
-#: ../../source/installation.rst:703
+#: ../../source/installation.rst:739
 msgid "Your files, and PartCAD's"
 msgstr "你的文件，以及 PartCAD 的文件"
 
-#: ../../source/installation.rst:705
+#: ../../source/installation.rst:741
 msgid ""
 "``-v \"$PWD:$PWD\" -w \"$PWD\"`` mounts the directory you are in at the "
 "same path inside the container and works there. The same path is "
@@ -1424,7 +1470,7 @@ msgstr ""
 "<directory>``，则以拥有该包的用户身份运行。``-e PC_UID=<uid> -e PC_GID=<gid>`` "
 "可以另行指定，``--user`` 也会被采纳。"
 
-#: ../../source/installation.rst:711
+#: ../../source/installation.rst:747
 msgid ""
 "``-v partcad-home:/home/pc/.partcad`` keeps what PartCAD keeps between "
 "runs -- its sandboxes, its conda package cache, its caches -- in a named "
@@ -1435,18 +1481,18 @@ msgstr ""
 "conda 包缓存、它的各种缓存——保存在一个具名卷中。没有它，每次运行都要从零构建一个 CAD 沙箱，需要好几分钟。``docker "
 "volume rm partcad-home`` 可以重新开始。"
 
-#: ../../source/installation.rst:715
+#: ../../source/installation.rst:751
 msgid ""
 "CAD scripts run in a conda sandbox inside the container, so a package "
 "asking for a particular Python version gets that version, as it does on a"
 " machine with conda."
 msgstr "CAD 脚本在容器内的 conda 沙箱中运行，所以要求特定 Python 版本的包会得到那个版本，就像在装有 conda 的机器上一样。"
 
-#: ../../source/installation.rst:719
+#: ../../source/installation.rst:755
 msgid "With the host's Docker"
 msgstr "使用宿主机的 Docker"
 
-#: ../../source/installation.rst:721
+#: ../../source/installation.rst:757
 msgid ""
 "Mounted like that, the container cannot start containers of its own, and "
 "three things need one: a KiCad PCB, a plugin that declares a "
@@ -1456,7 +1502,7 @@ msgstr ""
 "像这样挂载时，容器无法自行启动容器，而有三样东西需要这样做：KiCad PCB、声明了 ``container:`` 的插件，以及指名了 "
 "``dockerImage`` 的包。把宿主机的 Docker 交给它，它们就能工作："
 
-#: ../../source/installation.rst:732
+#: ../../source/installation.rst:768
 msgid ""
 "PartCAD then runs its sandboxes, KiCad and plugins in containers beside "
 "this one, on the host's Docker, and sends them the files they need "
@@ -1468,7 +1514,7 @@ msgstr ""
 "和插件，并把它们需要的文件发送给它们，而不是挂载。无需再配置其他任何东西：镜像会找到套接字，加入可以使用它的组，并设置 "
 "``useDockerRemote`` （参见 :ref:`python-sandbox` ）。"
 
-#: ../../source/installation.rst:738
+#: ../../source/installation.rst:774
 msgid ""
 "The Docker socket is control of the host's Docker, which is as good as "
 "root on the host. Give it only to a container you would trust with that "
@@ -1479,13 +1525,13 @@ msgstr ""
 "Docker 套接字意味着对宿主机 Docker 的控制权，这等同于宿主机上的 root。只把它交给你信得过这一点的容器——并且在把它交给 AI "
 "智能体的 MCP 服务器之前要三思，否则后者的脚本运行在容器内，除了你的工作区和那个卷之外什么都碰不到。"
 
-#: ../../source/installation.rst:742
+#: ../../source/installation.rst:778
 msgid ""
 "Where the socket is somewhere else, mount it at ``/var/run/docker.sock`` "
 "all the same:"
 msgstr "如果套接字在别处，也要把它挂载到 ``/var/run/docker.sock``："
 
-#: ../../source/installation.rst:744
+#: ../../source/installation.rst:780
 msgid ""
 "**Docker Desktop** on macOS and Windows: as above. From PowerShell or "
 "``cmd``, write the source as ``//var/run/docker.sock``."
@@ -1493,7 +1539,7 @@ msgstr ""
 "macOS 和 Windows 上的 **Docker Desktop**：如上所述。在 PowerShell 或 ``cmd`` 中，把源写作 "
 "``//var/run/docker.sock``。"
 
-#: ../../source/installation.rst:746
+#: ../../source/installation.rst:782
 msgid ""
 "**Rootless Docker**: ``-v "
 "\"$XDG_RUNTIME_DIR/docker.sock:/var/run/docker.sock\"``."
@@ -1501,7 +1547,7 @@ msgstr ""
 "**无根 Docker**：``-v "
 "\"$XDG_RUNTIME_DIR/docker.sock:/var/run/docker.sock\"``。"
 
-#: ../../source/installation.rst:747
+#: ../../source/installation.rst:783
 msgid ""
 "**Podman**: ``-v "
 "\"$XDG_RUNTIME_DIR/podman/podman.sock:/var/run/docker.sock\"``, after "
@@ -1511,17 +1557,17 @@ msgstr ""
 "\"$XDG_RUNTIME_DIR/podman/podman.sock:/var/run/docker.sock\"``，在 "
 "``systemctl --user start podman.socket`` 之后。"
 
-#: ../../source/installation.rst:750
+#: ../../source/installation.rst:786
 msgid ""
 "``pc healthcheck --filters docker`` in the container says whether it has "
 "a Docker to use, and what to add if not."
 msgstr "在容器中运行 ``pc healthcheck --filters docker`` 会说明它有没有可用的 Docker，以及没有的话要添加什么。"
 
-#: ../../source/installation.rst:753
+#: ../../source/installation.rst:789
 msgid "As an MCP server"
 msgstr "作为 MCP 服务器"
 
-#: ../../source/installation.rst:755
+#: ../../source/installation.rst:791
 msgid ""
 "``pc mcp`` serves the Model Context Protocol on stdio in the image as it "
 "does anywhere else (see :doc:`/ai_agents/mcp`), so the client starts "
@@ -1532,7 +1578,7 @@ msgstr ""
 ":doc:`/ai_agents/mcp` ），所以客户端在本来会启动 ``pc`` 的地方启动 ``docker run -i``。Cursor"
 " 和 Visual Studio Code 会自行填入工作区："
 
-#: ../../source/installation.rst:772
+#: ../../source/installation.rst:808
 msgid ""
 "(Visual Studio Code's ``.vscode/mcp.json`` calls the object ``servers`` "
 "rather than ``mcpServers``.) In Claude Code, from the package's "
@@ -1541,14 +1587,14 @@ msgstr ""
 "（Visual Studio Code 的 ``.vscode/mcp.json`` 把这个对象称为 ``servers``，而不是 "
 "``mcpServers``。）在 Claude Code 中，从包的目录运行，这样 shell 就会把它写入配置："
 
-#: ../../source/installation.rst:780
+#: ../../source/installation.rst:816
 #, python-brace-format
 msgid ""
 "Claude Desktop starts servers from no particular directory, so write the "
 "package's absolute path in place of ``${workspaceFolder}``."
 msgstr "Claude Desktop 不是从任何特定目录启动服务器的，所以请写入包的绝对路径来取代 ``${workspaceFolder}``。"
 
-#: ../../source/installation.rst:783
+#: ../../source/installation.rst:819
 #, python-brace-format
 msgid ""
 "``pc init`` run in the image writes such an entry into the ``.mcp.json`` "
@@ -1578,7 +1624,7 @@ msgstr ""
 "Desktop、OpenCode）在其配置中无法指名项目目录，而 Docker 需要挂载它，所以对这些智能体，``pc init`` "
 "会这样说明，而不是写入一个无法启动的条目；请手工添加服务器，并用项目的绝对路径取代 ``${workspaceFolder}``。"
 
-#: ../../source/installation.rst:795
+#: ../../source/installation.rst:831
 msgid ""
 "The first tool call that builds something builds the sandbox too, which "
 "is minutes on a new volume and may be longer than your client waits. "
@@ -1588,19 +1634,19 @@ msgstr ""
 "第一次构建某样东西的工具调用也会构建沙箱，在新卷上这需要好几分钟，可能比你的客户端等待的时间还长。用同一个卷运行一次任何 "
 "``render``，就能把这件事先解决掉。"
 
-#: ../../source/installation.rst:799
+#: ../../source/installation.rst:835
 msgid "In CI"
 msgstr "在 CI 中"
 
-#: ../../source/installation.rst:801
+#: ../../source/installation.rst:837
 msgid "In GitHub Actions, run the job in the image:"
 msgstr "在 GitHub Actions 中，让作业在镜像中运行："
 
-#: ../../source/installation.rst:813
+#: ../../source/installation.rst:849
 msgid "In GitLab CI:"
 msgstr "在 GitLab CI 中："
 
-#: ../../source/installation.rst:822
+#: ../../source/installation.rst:858
 msgid ""
 "Both run their steps in the image as root and without its entrypoint, "
 "which in a throwaway CI container is what you want. Cache "
@@ -1615,11 +1661,11 @@ msgstr ""
 "守护进程：把套接字交给作业的运行器能提供一个，带有指向它的 ``DOCKER_HOST`` 的 ``docker:dind`` "
 "服务也能——无论哪种方式，PartCAD 都会把文件发送给容器。"
 
-#: ../../source/installation.rst:828
+#: ../../source/installation.rst:864
 msgid "Versions and upgrading"
 msgstr "版本与升级"
 
-#: ../../source/installation.rst:830
+#: ../../source/installation.rst:866
 msgid ""
 "Every release is published for ``linux/amd64`` and ``linux/arm64`` under "
 "three tags: ``<version>``, which never changes and is the one to pin; "
@@ -1630,7 +1676,7 @@ msgstr ""
 "以三个标签发布：``<version>``，永远不变，是用于固定的那个；``<major>.<minor>``，该系列的最新版本；以及 "
 "``latest``。升级就是拉取："
 
-#: ../../source/installation.rst:838
+#: ../../source/installation.rst:874
 msgid ""
 "``pc upgrade`` inside the container refuses and says so, because it would"
 " change that one container and the next ``docker run`` would start the "
@@ -1639,11 +1685,11 @@ msgstr ""
 "容器内的 ``pc upgrade`` 会拒绝并说明原因，因为它只会改变那一个容器，而下一次 ``docker run`` 又会启动旧的 "
 "PartCAD。"
 
-#: ../../source/installation.rst:842
+#: ../../source/installation.rst:878
 msgid "What it does not do"
 msgstr "它不做什么"
 
-#: ../../source/installation.rst:844
+#: ../../source/installation.rst:880
 msgid ""
 "There is no editor and no 3D view in a container. ``pc ide view`` shows a"
 " part in the IDE or the extension on the machine that runs it, and ``pc "
@@ -1655,17 +1701,17 @@ msgstr ""
 " 在那里打开 CAD 应用程序；这些请使用 :ref:`PartCAD IDE <partcad-ide>`、:ref:`扩展 <vscode-"
 "extension>` 或 :ref:`命令行工具 <standalone-cli>` 。"
 
-#: ../../source/installation.rst:853
+#: ../../source/installation.rst:889
 msgid "Visual Studio Code extension"
 msgstr "Visual Studio Code 扩展"
 
-#: ../../source/installation.rst:855
+#: ../../source/installation.rst:891
 msgid ""
 "For an editor you already have. To get the extension, the tools and an "
 "editor in one download instead, see :ref:`the PartCAD IDE <partcad-ide>`."
 msgstr "适用于你已经拥有的编辑器。如果你想一次下载就同时获得扩展、工具和编辑器，请参见 :ref:`PartCAD IDE <partcad-ide>` 。"
 
-#: ../../source/installation.rst:858
+#: ../../source/installation.rst:894
 msgid ""
 "Running ``/pc:sys-setup`` from a terminal inside Visual Studio Code or "
 "VSCodium installs this extension along with the command line tools. The "
@@ -1674,7 +1720,7 @@ msgstr ""
 "在 Visual Studio Code 或 VSCodium 内部的终端中运行 ``/pc:sys-"
 "setup``，会把该扩展连同命令行工具一起装好。本节余下的内容讲的是如何手动完成这件事。"
 
-#: ../../source/installation.rst:861
+#: ../../source/installation.rst:897
 msgid ""
 "This extension is available through the VS Code marketplace. The "
 "corresponding marketplace page is `here "
@@ -1686,7 +1732,7 @@ msgstr ""
 "<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
 "official>`_ 。可以在扩展视图中安装，也可以在终端里按 id 安装："
 
-#: ../../source/installation.rst:869
+#: ../../source/installation.rst:905
 msgid ""
 "Every `GitHub release <https://github.com/partcad/partcad/releases>`_ "
 "also carries the packaged extension as ``partcad-<version>.vsix``, next "
@@ -1697,7 +1743,7 @@ msgstr ""
 "中还带有打包好的扩展 ``partcad-<version>.vsix``，与 wheel "
 "包和独立打包件放在一起。可以在命令行中安装它，也可以在扩展视图中使用“Install from VSIX...”："
 
-#: ../../source/installation.rst:877
+#: ../../source/installation.rst:913
 msgid ""
 "Use it to pin a particular version, to install where the marketplace is "
 "not reachable, or to try a release before the marketplace has it. One "
@@ -1707,7 +1753,7 @@ msgstr ""
 "在需要锁定某个特定版本、在访问不到市场的环境中安装，或者想在市场上架之前先试用某个发布版本时，就用它。一个包适用于所有平台：该扩展是一个 "
 "JSON-RPC 客户端，其中既没有 Python，也没有任何编译产物。"
 
-#: ../../source/installation.rst:883
+#: ../../source/installation.rst:919
 msgid ""
 "**VSCodium** installs it from `Open VSX <https://open-vsx.org/>`_, the "
 "gallery VSCodium comes configured with and where PartCAD publishes the "
@@ -1724,11 +1770,11 @@ msgstr ""
 "--install-extension PartCAD.partcad-official``；上面的 ``.vsix`` 在那里同样可用。 "
 ":ref:`PartCAD IDE <partcad-ide>` 这两个扩展库都不需要——它把该扩展直接打包在应用程序里。"
 
-#: ../../source/installation.rst:893
+#: ../../source/installation.rst:929
 msgid "CAD add-ons"
 msgstr "CAD 附加组件"
 
-#: ../../source/installation.rst:895
+#: ../../source/installation.rst:931
 msgid ""
 "PartCAD can also live *inside* a CAD application, as an add-on to it. "
 "Like the :ref:`Desktop Application <partcad-ide>` and the :ref:`Visual "
@@ -1742,15 +1788,15 @@ msgstr ""
 "一样，附加组件自身不带任何 PartCAD：它是 ``partcad-json-rpc`` 服务的客户端，所以它看到的包和缓存与同一台机器上的 "
 "``pc`` 完全相同。"
 
-#: ../../source/installation.rst:901
+#: ../../source/installation.rst:937
 msgid "There is one today."
 msgstr "目前有一个。"
 
-#: ../../source/installation.rst:906
+#: ../../source/installation.rst:942
 msgid "FreeCAD"
 msgstr "FreeCAD"
 
-#: ../../source/installation.rst:908
+#: ../../source/installation.rst:944
 msgid ""
 "The ``PartCAD`` workbench browses packages, parts and assemblies inside "
 "FreeCAD and imports them into the open document. It lives in the "
@@ -1761,7 +1807,7 @@ msgstr ""
 "``cad/freecad`` 目录下；请把该目录复制或链接到 FreeCAD 的 ``Mod`` 文件夹中并命名为 "
 "``PartCAD``，然后重启 FreeCAD："
 
-#: ../../source/installation.rst:917
+#: ../../source/installation.rst:953
 msgid ""
 "The ``Mod`` folder is ``~/Library/Preferences/FreeCAD/Mod/`` on macOS and"
 " ``%APPDATA%\\FreeCAD\\Mod\\`` on Windows. No Python setup is needed: the"
@@ -1774,6 +1820,190 @@ msgstr ""
 " ``%APPDATA%\\FreeCAD\\Mod\\``。无需任何 Python 设置：该附加组件驱动的是独立版 ``partcad-"
 "json-rpc`` 服务；如果已有独立安装就直接使用，没有的话则会提示下载一份打包件。关于它的功能以及它读取哪些环境变量，请参见 "
 "``cad/freecad/README.md``。"
+
+#: ../../source/installation.rst:958
+msgid ""
+"It uses PartCAD's :ref:`state directory <state-directory>` like "
+"everything else. To give it one of its own, set **Data folder** in **Edit"
+" > Preferences > PartCAD** to an absolute path; leave it empty for the "
+"default."
+msgstr ""
+
+#: ../../source/installation.rst:966
+#, fuzzy
+msgid "Where PartCAD keeps its data"
+msgstr "它把状态保存在哪里"
+
+#: ../../source/installation.rst:968
+msgid ""
+"PartCAD keeps what it builds and downloads in one directory, its "
+"*internal state directory*: the CAD sandboxes and the conda package cache"
+" they are built from, its caches, the git and tar clones of the packages "
+"it imports, the sockets of its daemons, and your Build vs Buy choices. "
+"Given time that is tens of gigabytes, so it belongs on a drive with room."
+" It is ``~/.partcad`` (``%USERPROFILE%\\.partcad`` on Windows) unless you"
+" choose another, and every PartCAD of yours -- the IDE, the command line "
+"tools, the snap, a wheel, the FreeCAD add-on -- uses the same one, so "
+"they share their sandboxes and daemons."
+msgstr ""
+
+#: ../../source/installation.rst:975
+msgid "Choose it as you install:"
+msgstr ""
+
+#: ../../source/installation.rst:977
+msgid ""
+"``install.sh --internal-state-dir <dir>``, or "
+"``PARTCAD_INTERNAL_STATE_DIR`` (see :ref:`standalone-cli`);"
+msgstr ""
+
+#: ../../source/installation.rst:978
+msgid ""
+"the Windows installer's \"PartCAD data folder\" page, or "
+"``/INTERNALSTATEDIR=<dir>`` for a silent install (see :ref:`partcad-"
+"ide`);"
+msgstr ""
+
+#: ../../source/installation.rst:981
+msgid "or at any time after, whichever way PartCAD was installed:"
+msgstr ""
+
+#: ../../source/installation.rst:990
+msgid ""
+"``pc system set internal-state-dir`` creates the directory, checks it can"
+" write there, warns when the drive has less than 5 GB free, stops your "
+"PartCAD daemons running in the old directory, and saves the new one as "
+"``internalStateDir`` in ``~/.partcad/config.yaml``. It copies your Build "
+"vs Buy choices over, unless the new directory has choices of its own, and"
+" moves nothing else: sandboxes are built again and dependencies fetched "
+"again as they are next used, and the old directory is left for you to "
+"delete (``pc --internal-state-dir <old> system reset``)."
+msgstr ""
+
+#: ../../source/installation.rst:997
+msgid "Which directory a command uses is decided in this order:"
+msgstr ""
+
+#: ../../source/installation.rst:999
+msgid ""
+"``pc --internal-state-dir <dir>``, which is also how an editor or add-on "
+"passes a setting of its own on -- the IDE's and Visual Studio Code's "
+"``partcad.internalStateDir``, the FreeCAD add-on's \"Data folder\";"
+msgstr ""
+
+#: ../../source/installation.rst:1001
+msgid "the ``PC_INTERNAL_STATE_DIR`` environment variable;"
+msgstr ""
+
+#: ../../source/installation.rst:1002
+msgid "``internalStateDir`` in ``~/.partcad/config.yaml``;"
+msgstr ""
+
+#: ../../source/installation.rst:1003
+#, fuzzy
+msgid "``~/.partcad``."
+msgstr "``PARTCAD_IDE``"
+
+#: ../../source/installation.rst:1005
+msgid "``pc system get internal-state-dir --json`` says which of those it was."
+msgstr ""
+
+#: ../../source/installation.rst:1007
+msgid ""
+"Two things stay in ``~/.partcad`` whichever directory is chosen: "
+"``config.yaml``, because it is what names the directory, and the "
+"telemetry id, because it identifies you, and an id that moved with the "
+"directory would count you as several people."
+msgstr ""
+
+#: ../../source/installation.rst:1011
+msgid ""
+"A daemon serves one workspace, for one user, out of one state directory. "
+"So two editors given two directories for the same folder run a daemon "
+"each, with caches of their own -- which is how different kinds of work on"
+" one machine can be kept on different drives, or under different quotas. "
+"``pc daemon stop --all`` stops your daemons in the directory it resolves;"
+" name another with ``--internal-state-dir``. Uninstalling PartCAD, "
+"whichever way it was installed, leaves the state directory and "
+"``~/.partcad/config.yaml`` where they are."
+msgstr ""
+
+#: ../../source/installation.rst:1017
+msgid ""
+"A daemon's socket is in ``<dir>/workspaces/<user id>/``, and a socket's "
+"path has a length limit: 107 bytes on Linux and 103 on macOS. That leaves"
+" a state directory about 65 characters on Linux and 60 on macOS. In one "
+"that is longer, where that ``<user id>`` directory is not yours alone, or"
+" in one other users can write to that is not sticky (see below), no "
+"daemon is started -- commands still run, each in a process of its own and"
+" without the warm caches a daemon keeps, and each says why; ``pc system "
+"get internal-state-dir --json`` reports it as ``daemonProblem``. A "
+"command also refuses a daemon that turns out to run as another user, "
+"whatever its path."
+msgstr ""
+
+#: ../../source/installation.rst:1025
+msgid "Sharing a state directory"
+msgstr ""
+
+#: ../../source/installation.rst:1027
+msgid ""
+"Several users can share one state directory, so that a sandbox or a clone"
+" one of them built is not built again for the next. Each user's daemons "
+"stay their own -- in a directory of theirs inside it, which nobody else "
+"can enter -- so what is shared is the caches. Three things to know first:"
+msgstr ""
+
+#: ../../source/installation.rst:1031
+msgid ""
+"**Everything in it is readable by everyone sharing it**, including clones"
+" of private repositories one of them fetched with their own credentials. "
+"Share a state directory only among people who may see each other's "
+"dependencies."
+msgstr ""
+
+#: ../../source/installation.rst:1034
+msgid ""
+"**PartCAD does not change the permissions of what it writes.** The "
+"directory has to be set up so that what anyone creates in it stays "
+"writable for the others -- with an inherited ACL. On Linux, for a group "
+"``cad``:"
+msgstr ""
+
+#: ../../source/installation.rst:1043
+msgid ""
+"On macOS, the same with an inherited access control entry: ``sudo chmod "
+"+a \"group:cad allow "
+"list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,file_inherit,directory_inherit\""
+" /srv/partcad``. The ``chmod 3770`` is the same there, and is run with "
+"``sudo`` for a reason: the ``2`` (set-group-ID) is kept only for root or "
+"a member of the directory's group, and dropped without a word for anyone "
+"else. On macOS the ``2`` changes nothing anyway, since a new file or "
+"directory there always takes its parent's group; the ``1`` is what "
+"matters. On Windows, a folder whose permissions grant the group modify "
+"rights is inherited by what is created in it."
+msgstr ""
+
+#: ../../source/installation.rst:1050
+msgid ""
+"**It has to be sticky** -- the ``1`` of ``3770``, ``chmod +t`` on its "
+"own. Without it anyone who can write to the directory can rename what is "
+"in it, and put a directory of their own where another user's daemon is "
+"looked for. No daemon is started in a directory others can write to that "
+"is not sticky; one you own is made sticky the first time a daemon starts "
+"in it. What sticky stops is renaming and removing what somebody else "
+"created directly in it: ``pc system reset`` empties ``git/`` or ``tar/`` "
+"rather than removing it when another user made it, and what is *inside* "
+"them stays writable for everyone."
+msgstr ""
+
+#: ../../source/installation.rst:1057
+msgid ""
+"``pc healthcheck --filters shared`` checks a shared state directory for "
+"what this user cannot write to. ``pc system reset`` and ``pc daemon "
+"reset`` empty it for everybody, so in a shared directory they ask first, "
+"and refuse in a script unless given ``--yes``."
+msgstr ""
 
 #~ msgid ""
 #~ "The bundle is around 875MB unpacked "
@@ -1984,3 +2214,72 @@ msgstr ""
 #~ "investigate and to determine the "
 #~ "location of the cached files."
 #~ msgstr "不过，如果你怀疑本地缓存的文件出了什么问题，可以使用 ``pc system status`` 来排查，并确定缓存文件所在的位置。"
+
+#~ msgid ""
+#~ "**The snap is not published yet.** "
+#~ "It is built by CI, but it is"
+#~ " not on the Snap Store and it"
+#~ " is not attached to GitHub releases,"
+#~ " so ``snap install partcad`` does not"
+#~ " work today. Publishing needs Snap "
+#~ "Store credentials and, because the snap"
+#~ " is classic, a manual store review;"
+#~ " both are still to come."
+#~ msgstr ""
+#~ "**该 snap 尚未发布。** 它由 CI 构建，但既不在 "
+#~ "Snap Store 上，也没有附加到 GitHub 发布版本中，因此 "
+#~ "``snap install partcad`` 目前并不可用。发布需要 Snap "
+#~ "Store 凭据，而且由于该 snap 采用 classic "
+#~ "限制级别，还需要人工的商店审核；这两件事都还没有完成。"
+
+#~ msgid ""
+#~ "``--dangerous`` says the package is not"
+#~ " signed by the Snap Store, which "
+#~ "a downloaded file is not. It stops"
+#~ " being necessary once the snap is "
+#~ "published."
+#~ msgstr ""
+#~ "``--dangerous`` 表示该软件包没有经过 Snap Store "
+#~ "签名，而自行下载的文件正是如此。等到该 snap 正式发布之后，就不再需要它了。"
+
+#~ msgid ""
+#~ "Everywhere else, PartCAD keeps its "
+#~ "cache, its sandboxes and its git "
+#~ "clones in ``~/.partcad``. The snap does"
+#~ " not write them there. It sets "
+#~ "``PC_INTERNAL_STATE_DIR`` to the per-user "
+#~ "directory snapd gives it, so all "
+#~ "of that lives in ``~/snap/partcad/common`` "
+#~ "instead, and ``sudo snap remove --purge"
+#~ " partcad`` takes it away with the "
+#~ "snap."
+#~ msgstr ""
+#~ "在其他所有安装方式下，PartCAD 都把缓存、沙箱和 git 克隆保存在 "
+#~ "``~/.partcad`` 中。snap 不会往那里写。它会把 "
+#~ "``PC_INTERNAL_STATE_DIR`` 设为 snapd "
+#~ "分配给它的按用户隔离的目录，于是这些内容都改放在 ``~/snap/partcad/common`` 下，而 "
+#~ "``sudo snap remove --purge partcad`` "
+#~ "会把它们连同 snap 一起删除。"
+
+#~ msgid ""
+#~ "Your configuration file is the "
+#~ "exception, on purpose: ``~/.partcad/config.yaml``"
+#~ " is read from the home directory "
+#~ "as usual, so one configuration keeps "
+#~ "applying whether you installed PartCAD "
+#~ "from the snap, the standalone bundle,"
+#~ " or a wheel."
+#~ msgstr ""
+#~ "你的配置文件是有意保留的例外： ``~/.partcad/config.yaml`` "
+#~ "仍照常从主目录读取，因此无论你是通过 snap、独立打包件还是 wheel 包安装的 "
+#~ "PartCAD，同一份配置都始终生效。"
+
+#~ msgid ""
+#~ "The telemetry id is kept next to"
+#~ " it, for the same reason in "
+#~ "reverse: it identifies you, and an "
+#~ "id that moved with the state "
+#~ "directory would count one machine as "
+#~ "several."
+#~ msgstr "遥测 id 也保存在它旁边，理由相同但方向相反：它用于标识你，而一个随状态目录一起迁移的 id，会把同一台机器统计成好几台。"
+

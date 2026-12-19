@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/digital_thread/introduction.rst:5
 msgid "Introduction"
@@ -106,7 +106,8 @@ msgid ""
 msgstr "零件的脚本或文件、它的参数、端口和接口；装配体的各条链接和各个连接；草图、场景"
 
 #: ../../source/digital_thread/introduction.rst:43
-msgid "``pc info``, ``pc render``, ``pc export``"
+#, fuzzy
+msgid "``pc info``, ``pc design render``, ``pc design export``"
 msgstr "``pc info``、``pc render``、``pc export``"
 
 #: ../../source/digital_thread/introduction.rst:44
@@ -144,7 +145,8 @@ msgid ""
 msgstr "``manufacturing:``、``vendor:`` 和 ``sku:``、材料、公差、软件、装配体的装配说明"
 
 #: ../../source/digital_thread/introduction.rst:53
-msgid "``pc bom``, ``pc supply``, ``pc instructions``, ``pc cam``"
+#, fuzzy
+msgid "``pc bom``, ``pc supply``, ``pc instructions``, ``pc design cam``"
 msgstr "``pc bom``、``pc supply``、``pc instructions``、``pc cam``"
 
 #: ../../source/digital_thread/introduction.rst:54
@@ -247,3 +249,4 @@ msgid ""
 msgstr ""
 "一个包会导入其他包 -- 标准紧固件、某个供应商的目录册、某位同事的子装配体 -- 并按名称使用它们的对象（ ``//pub/std/...`` "
 "）。一个产品的主线贯穿它所由之构成的每一个包：螺钉的接口属于螺钉那个包，它的供应商属于供应商那个包，而两者都是在它们被声明的地方读取的，而不是被复制进来的。"
+

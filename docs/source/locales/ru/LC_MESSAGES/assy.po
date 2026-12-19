@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -18,7 +18,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/assy.rst:2
 msgid "Assembly YAML"
@@ -185,7 +185,7 @@ msgstr ""
 "Следующий синтаксис используется для создания узла, размещающего деталь в"
 " сборке:"
 
-#: ../../source/assy.rst:133
+#: ../../source/assy.rst:134
 msgid ""
 "The `name` a node is given is how everything else in and around this "
 "assembly refers to it: the `name` of a `connect`/`connectPorts` names a "
@@ -203,23 +203,31 @@ msgstr ""
 "сборки, которую он размещает, и этого достаточно, пока одна и та же из "
 "них не размещена дважды."
 
-#: ../../source/assy.rst:140
+#: ../../source/assy.rst:141
 msgid ""
 "One and only one method for placing the object is acceptable. Therefore "
 "the sections `location`, `connectPorts` and `connect` are mutually "
-"exclusive. Both `connectPorts` and `connect` are used to connect parts to"
-" each other by matching their ports. `connect` is universal, while "
-"`connectPorts` is specific to connecting with ports and without interface"
-" mating."
+"exclusive."
 msgstr ""
-"Допустим один и только один способ размещения объекта. Поэтому секции "
-"`location`, `connectPorts` и `connect` являются взаимоисключающими. И "
-"`connectPorts`, и `connect` используются для соединения деталей друг с "
-"другом путём сопоставления их портов. `connect` универсален, тогда как "
-"`connectPorts` предназначен именно для соединения через порты без "
-"стыковки интерфейсов."
 
-#: ../../source/assy.rst:145
+#: ../../source/assy.rst:144
+msgid ""
+"Whichever places it, an object is moved *from where it already is*. A "
+"part whose own geometry is somewhere else than its origin - a build123d "
+"script that returns ``Pos(10, 0, 0) * Box(2, 2, 2)``, a glTF file whose "
+"node is moved and whose Y up is turned to PartCAD's Z up - keeps that, "
+"and the placement is applied on top of it: `location: [[0,0,0], [0,0,1], "
+"0]` leaves such a part exactly where it is drawn on its own, and "
+"`[[0,100,0], [0,0,1], 0]` moves it 100 mm along Y from there. That holds "
+"everywhere the assembly is used - drawn, exported, measured, weighed, "
+"cut, and in the IDE - and for the ports the part declares, which are "
+"where its geometry is. Both `connectPorts` and `connect` are used to "
+"connect parts to each other by matching their ports. `connect` is "
+"universal, while `connectPorts` is specific to connecting with ports and "
+"without interface mating."
+msgstr ""
+
+#: ../../source/assy.rst:155
 msgid ""
 "The `with` and `to` fields are used to specify the names of interfaces. "
 "Where `with` is the interface of the part that is getting added to the "
@@ -234,14 +242,15 @@ msgstr ""
 "`toInstance` используются для указания имён экземпляров интерфейсов. Поля"
 " `withPort` и `toPort` используются для указания имён портов."
 
-#: ../../source/assy.rst:151
+#: ../../source/assy.rst:161
+#, fuzzy
 msgid ""
 "The `exploded` field does not affect the assembly itself: it is how far "
 "apart the two parts are drawn in the exploded view of this step in the "
-"assembly instruction book (`pc render -t pdf` and `pc render -t html`), "
-"and in the assembly drawn whole with its `exploded` parameter set (see "
-":doc:`config_objects`). Without it, the two are spaced by half of the "
-"largest dimension of the two."
+"assembly instruction book (`pc design render -t pdf` and `pc design "
+"render -t html`), and in the assembly drawn whole with its `exploded` "
+"parameter set (see :doc:`config_objects`). Without it, the two are spaced"
+" by half of the largest dimension of the two."
 msgstr ""
 "Поле `exploded` не влияет на саму сборку: оно задаёт, насколько далеко "
 "друг от друга рисуются две детали на разнесённом виде этого шага в "
@@ -250,7 +259,7 @@ msgstr ""
 ":doc:`config_objects`). Без него две детали разносятся на половину "
 "наибольшего из их размеров."
 
-#: ../../source/assy.rst:158
+#: ../../source/assy.rst:168
 msgid ""
 "An interface built from parameters is implemented under the name it was "
 "built with - a post of one length implements `//pub/std/imperial"
@@ -269,15 +278,19 @@ msgstr ""
 "Детали, которая реализует две из них, надо сказать, какую именно, по "
 "имени."
 
-#: ../../source/assy.rst:166
+#: ../../source/assy.rst:176
+#, fuzzy
 msgid ""
 "`toParams` and `withParams` give values to the freedom-of-movement "
-"parameters of the two interfaces (see :ref:`interface-parameters`), and "
-"both are read in the **contact frame** - the frame where the two ports "
-"meet, which is the port of the part being added (`with`), and the port of"
-" the part it is added to (`to`) turned round to face it. So a `turnZ` in "
-"`toParams` turns the part about the target port's Z axis *reversed*: "
-"`turnZ: 30` turns it -30 degrees about the target port's own Z."
+"parameters of the two interfaces (see :ref:`interface-parameters`) - or, "
+"in `connectPorts`, which joins two ports and no interfaces, to the six "
+"predefined ones (`moveX`, `moveY`, `moveZ`, `turnX`, `turnY`, `turnZ`) - "
+"and both are read in the **contact frame** - the frame where the two "
+"ports meet, which is the port of the part being added (`with`), and the "
+"port of the part it is added to (`to`) turned round to face it. So a "
+"`turnZ` in `toParams` turns the part about the target port's Z axis "
+"*reversed*: `turnZ: 30` turns it -30 degrees about the target port's own "
+"Z."
 msgstr ""
 "`toParams` и `withParams` задают значения параметрам свободы движения "
 "двух интерфейсов (см. :ref:`interface-parameters`), и оба читаются в "
@@ -288,11 +301,29 @@ msgstr ""
 "другую сторону*: `turnZ: 30` поворачивает её на -30 градусов вокруг "
 "собственной Z порта цели."
 
-#: ../../source/assy.rst:177
+#: ../../source/assy.rst:186
+msgid ""
+"In `connectPorts` they say where two ports do not quite meet as they are."
+" Two ports that face each other along one axis can still be turned "
+"differently about it - nothing about a round pipe's end says which way is"
+" up - and `turnZ` turns the part about that axis; and they can be apart "
+"along it - a gasket, a weld gap - and `moveZ` moves the part along it: "
+"negative away from the port it is connected to, positive into it. This is"
+" how `pc import assembly` connects the parts of an IFC model where the "
+"file places them (see :ref:`assembly-ifc`):"
+msgstr ""
+
+#: ../../source/assy.rst:199
+msgid ""
+"They place the part and keep no freedom: a connection by ports is not a "
+"joint."
+msgstr ""
+
+#: ../../source/assy.rst:204
 msgid "Joints"
 msgstr "Шарниры"
 
-#: ../../source/assy.rst:179
+#: ../../source/assy.rst:206
 msgid ""
 "A connection is a **joint** when it keeps a degree of freedom once it is "
 "made - a hinge, a slide, a bearing. Which of the two interfaces' "
@@ -306,7 +337,7 @@ msgstr ""
 "(полностью см. :ref:`joints`) -- на интерфейсах, на сопряжении между ними"
 " и на самом соединении, и побеждает самое частное из них:"
 
-#: ../../source/assy.rst:198
+#: ../../source/assy.rst:225
 msgid ""
 "`motion` takes everything an interface's `motion` takes. Its `axis` is in"
 " the contact frame, where `toParams` are read too; `motion: fixed` locks "
@@ -318,7 +349,7 @@ msgstr ""
 "fixed` запирает шарнир, который интерфейсы позволили бы двигать, -- для "
 "одного теста или одного варианта продукта."
 
-#: ../../source/assy.rst:201
+#: ../../source/assy.rst:228
 msgid ""
 "`physics` is what moving the joint costs (damping, friction, effort and "
 "velocity limits, a spring), and outranks the mating's and the "
@@ -328,7 +359,7 @@ msgstr ""
 "трение, пределы усилия и скорости, пружина), и оно важнее того, что "
 "говорят сопряжение и интерфейсы."
 
-#: ../../source/assy.rst:203
+#: ../../source/assy.rst:230
 msgid ""
 "`joint` names the joint: what a simulation reports it under, and what "
 "another joint's `mimic` points at. It is not `name`, which is the link "
@@ -345,7 +376,7 @@ msgstr ""
 "становится `<name>-2`, третий `<name>-3`, в порядке звеньев, и `pc qual "
 "test` требует `joint:` на каждом."
 
-#: ../../source/assy.rst:210
+#: ../../source/assy.rst:237
 msgid ""
 "`toParams` and `withParams` place the joint where it **starts**, and a "
 "parameter at zero is the joint's zero. The assembly as drawn - rendered, "
@@ -360,7 +391,7 @@ msgstr ""
 "не является степенью свободы, тоже остаётся тем, чем был всегда: "
 "регулировкой, зафиксированной на своём значении."
 
-#: ../../source/assy.rst:216
+#: ../../source/assy.rst:243
 msgid ""
 "A connection that keeps no degree of freedom attaches the part rigidly: "
 "there are no fixed joints. A scene's connections make no joints at all - "
@@ -375,7 +406,7 @@ msgstr ""
 "тело и что относительно чего движется, следует из этого: см. :ref:`sim-"
 "bodies`."
 
-#: ../../source/assy.rst:222
+#: ../../source/assy.rst:249
 msgid ""
 "`pc info <assembly>` lists the joints under ``Joints``: the two links "
 "each one joins, every degree of freedom it keeps - its kind, axis, range,"
@@ -387,7 +418,7 @@ msgstr ""
 "-- её вид, ось, диапазон, начальное значение, а также то, из какого "
 "параметра и из какого объявления она пришла, -- и его физику."
 
-#: ../../source/assy.rst:226
+#: ../../source/assy.rst:253
 msgid ""
 "A link is placed once, against a link already placed, so a closed chain -"
 " a four-bar linkage - cannot be *placed* by its connections: closing it "
@@ -404,11 +435,11 @@ msgstr ""
 "указывается иначе -- как дополнительный шарнир (см. «Дополнительные "
 "шарниры» ниже)."
 
-#: ../../source/assy.rst:235
+#: ../../source/assy.rst:262
 msgid "Further joints"
 msgstr "Дополнительные шарниры"
 
-#: ../../source/assy.rst:237
+#: ../../source/assy.rst:264
 msgid ""
 "A link is placed by one connection, and many make more joints than that "
 "once they are where it puts them. A rail placed against the left leg of a"
@@ -423,7 +454,7 @@ msgstr ""
 "замыкает контур, имеет шарнир, который не размещало ни одно соединение. "
 "`alsoConnectPorts` их указывает, в словах `connectPorts`:"
 
-#: ../../source/assy.rst:254
+#: ../../source/assy.rst:281
 msgid ""
 "It places nothing. Once every link of the list is placed, the two ports "
 "have to be in one place, facing each other - which is what makes a joint "
@@ -440,7 +471,7 @@ msgstr ""
 " идёт позже, когда оба уже на месте, и книга инструкций по сборке говорит"
 " об этом на том шаге, который его размещает."
 
-#: ../../source/assy.rst:261
+#: ../../source/assy.rst:288
 msgid ""
 "A rigid assembly is all a further joint is checked for so far. A "
 "mechanism with a closed chain - a four-bar linkage - states it the same "
@@ -453,11 +484,11 @@ msgstr ""
 " его замкнутым по ходу движения (см. docs/design/simulation.md, раздел "
 "8.9)."
 
-#: ../../source/assy.rst:267
+#: ../../source/assy.rst:294
 msgid "Expected overlaps"
 msgstr "Ожидаемые перекрытия"
 
-#: ../../source/assy.rst:269
+#: ../../source/assy.rst:296
 msgid ""
 "`pc qual test` checks that the parts of an assembly do not share space - "
 "except where a joint says they must. A pin snapped into its hole, a screw"
@@ -472,7 +503,7 @@ msgstr ""
 "которой нет пружин, держит его с перекрытием. Об этом говорят две вещи, и"
 " обе читаются из шарнира, а не объявляются для пары деталей:"
 
-#: ../../source/assy.rst:275
+#: ../../source/assy.rst:302
 msgid ""
 "the mating or the `how` of the connection says `snapIn` or `selfScrew`, "
 "or an interface or a port it joins cuts its own way in (`selfScrew`). The"
@@ -486,7 +517,7 @@ msgstr ""
 "предоставляют соединяемые порты, прослеженное через любой `map:` "
 "подсборки до той детали внутри неё, которая предоставляет порт;"
 
-#: ../../source/assy.rst:280
+#: ../../source/assy.rst:307
 msgid ""
 "`interferes` lists the further nodes the same act of joining drives into:"
 " a screw connected to the part its head bears on cuts its thread in the "
@@ -499,7 +530,7 @@ msgstr ""
 "посаженная одним из своих штифтов, вгоняет остальные свои штифты в того "
 "же соседа."
 
-#: ../../source/assy.rst:285
+#: ../../source/assy.rst:312
 msgid ""
 "`interferes` names nodes of the same `links:` list as the connection, by "
 "the :ref:`name of the link <assy-link-names>`, which every link has: a "
@@ -521,7 +552,7 @@ msgstr ""
 "портом, а не та деталь внутри неё, которая этот порт предоставляет, "
 "поскольку сажается именно подсборка."
 
-#: ../../source/assy.rst:294
+#: ../../source/assy.rst:321
 msgid ""
 "An assembly answers only for what it puts together. A sub-assembly "
 "declared in `partcad.yaml` and placed in it has a verdict of its own, "
@@ -537,11 +568,11 @@ msgstr ""
 "объявленная или контейнер `links:` — сначала сравнивается по габаритному "
 "ящику вокруг всего, что в ней есть."
 
-#: ../../source/assy.rst:301
+#: ../../source/assy.rst:328
 msgid "Assemblies"
 msgstr "Сборки"
 
-#: ../../source/assy.rst:303
+#: ../../source/assy.rst:330
 msgid ""
 "The following syntax is used to create a node that places an assembly in "
 "the assembly:"
@@ -549,7 +580,7 @@ msgstr ""
 "Следующий синтаксис используется для создания узла, размещающего сборку "
 "внутри сборки:"
 
-#: ../../source/assy.rst:310
+#: ../../source/assy.rst:337
 msgid ""
 "A scene places a scene the same way, with ``scene:``, and may mark what "
 "any of its links places ``fixed:``; an assembly may do neither (see :ref"
@@ -559,11 +590,11 @@ msgstr ""
 "размещает любое её звено, как ``fixed:``; сборка не может ни того, ни "
 "другого (см. :ref:`assy-scenes`)."
 
-#: ../../source/assy.rst:314
+#: ../../source/assy.rst:341
 msgid "Description"
 msgstr "Описание"
 
-#: ../../source/assy.rst:316
+#: ../../source/assy.rst:343
 msgid ""
 "The `description` field of any node is free form text about that node: "
 "the part or the assembly it places, or - on a container node - the sub-"
@@ -573,22 +604,23 @@ msgstr ""
 "детали или сборке, которую он размещает, либо — у контейнерного узла — о "
 "подсборке, которую он объявляет."
 
-#: ../../source/assy.rst:328
+#: ../../source/assy.rst:355
+#, fuzzy
 msgid ""
-"It is used when the assembly is documented (`pc render -t pdf` and `pc "
-"render -t html`): the description of the file's own root node is what the"
-" assembly instruction book says about the assembly as a whole, unless the"
-" package that declares the assembly gives it a `desc` of its own; the "
-"description of a container node is what the book says about that sub-"
-"assembly; and the description of a part or assembly node is shown with "
-"the step that adds it, as the instruction for that step - the book "
-"composes a sentence out of the connection only for a node that has no "
-"description, and sets it apart, smaller, for one that does. The "
+"It is used when the assembly is documented (`pc design render -t pdf` and"
+" `pc design render -t html`): the description of the file's own root node"
+" is what the assembly instruction book says about the assembly as a "
+"whole, unless the package that declares the assembly gives it a `desc` of"
+" its own; the description of a container node is what the book says about"
+" that sub-assembly; and the description of a part or assembly node is "
+"shown with the step that adds it, as the instruction for that step - the "
+"book composes a sentence out of the connection only for a node that has "
+"no description, and sets it apart, smaller, for one that does. The "
 "description of a fastener that goes in at the step of the item it holds "
-"(see `pc render` in :doc:`/cli`) is shown at that step, once however many"
-" fasteners say the same thing. Write it for whoever builds the thing: "
-"which faces meet, what is flush, how far in, which way up. Nothing else "
-"in PartCAD parses it or acts upon it."
+"(see `pc design render` in :doc:`/cli`) is shown at that step, once "
+"however many fasteners say the same thing. Write it for whoever builds "
+"the thing: which faces meet, what is flush, how far in, which way up. "
+"Nothing else in PartCAD parses it or acts upon it."
 msgstr ""
 "Оно используется при документировании сборки (`pc render -t pdf` и `pc "
 "render -t html`): описание корневого узла самого файла -- это то, что "
@@ -606,11 +638,11 @@ msgstr ""
 "насколько глубоко, какой стороной вверх. Больше ничто в PartCAD его не "
 "разбирает и на него не реагирует."
 
-#: ../../source/assy.rst:343
+#: ../../source/assy.rst:370
 msgid "Comment"
 msgstr "Комментарий"
 
-#: ../../source/assy.rst:345
+#: ../../source/assy.rst:372
 msgid ""
 "The `comment` field of a `connect` or `connectPorts` section is free form"
 " text."
@@ -618,7 +650,7 @@ msgstr ""
 "Поле `comment` раздела `connect` или `connectPorts` — это произвольный "
 "текст."
 
-#: ../../source/assy.rst:354
+#: ../../source/assy.rst:381
 msgid ""
 "It is supplementary context for a human, or for an LLM, that is reading "
 "the assembly. PartCAD never parses it and never acts upon it; it is shown"
@@ -630,7 +662,7 @@ msgstr ""
 "он показывается как примечание рядом с тем шагом, который делает это "
 "соединение, в книге инструкций по сборке, и выводится командой `pc info`."
 
-#: ../../source/assy.rst:361
+#: ../../source/assy.rst:388
 msgid ""
 "`comment` is **not** a place for assembly instructions. Everything that "
 "is required to perform the assembly must be codified in the other ASSY "
@@ -644,11 +676,11 @@ msgstr ""
 "людей — была полная картина. Всё, что указано только в `comment`, для них"
 " невидимо."
 
-#: ../../source/assy.rst:368
+#: ../../source/assy.rst:395
 msgid "How"
 msgstr "Как это делается"
 
-#: ../../source/assy.rst:370
+#: ../../source/assy.rst:397
 msgid ""
 "The `how` field of a `connect` or `connectPorts` section describes how "
 "the object is expected to be brought into place. All of its fields are "
@@ -660,7 +692,7 @@ msgstr ""
 " и сам раздел: опущенное поле означает значение по умолчанию, указанное "
 "ниже."
 
-#: ../../source/assy.rst:396
+#: ../../source/assy.rst:423
 msgid ""
 "The units are SI, with the exception of lengths, which are in millimetres"
 " like everywhere else in PartCAD:"
@@ -668,63 +700,63 @@ msgstr ""
 "Единицы — СИ, за исключением длин, которые задаются в миллиметрах, как и "
 "везде в PartCAD:"
 
-#: ../../source/assy.rst:400
+#: ../../source/assy.rst:427
 msgid "Field"
 msgstr "Поле"
 
-#: ../../source/assy.rst:400
+#: ../../source/assy.rst:427
 msgid "Quantity"
 msgstr "Величина"
 
-#: ../../source/assy.rst:400
+#: ../../source/assy.rst:427
 msgid "Unit"
 msgstr "Единица"
 
-#: ../../source/assy.rst:402
+#: ../../source/assy.rst:429
 msgid "``pushForceMax``"
 msgstr "``pushForceMax``"
 
-#: ../../source/assy.rst:402 ../../source/assy.rst:410
+#: ../../source/assy.rst:429 ../../source/assy.rst:437
 msgid "force"
 msgstr "сила"
 
-#: ../../source/assy.rst:402 ../../source/assy.rst:410
+#: ../../source/assy.rst:429 ../../source/assy.rst:437
 msgid "``N`` (newton)"
 msgstr "``N`` (ньютон)"
 
-#: ../../source/assy.rst:404
+#: ../../source/assy.rst:431
 msgid "``pushDistance``"
 msgstr "``pushDistance``"
 
-#: ../../source/assy.rst:404 ../../source/assy.rst:408
+#: ../../source/assy.rst:431 ../../source/assy.rst:435
 msgid "length"
 msgstr "длина"
 
-#: ../../source/assy.rst:404 ../../source/assy.rst:408
+#: ../../source/assy.rst:431 ../../source/assy.rst:435
 msgid "``mm`` (millimetre)"
 msgstr "``mm`` (миллиметр)"
 
-#: ../../source/assy.rst:406
+#: ../../source/assy.rst:433
 msgid "``turnTorqueMax``"
 msgstr "``turnTorqueMax``"
 
-#: ../../source/assy.rst:406
+#: ../../source/assy.rst:433
 msgid "torque"
 msgstr "момент"
 
-#: ../../source/assy.rst:406
+#: ../../source/assy.rst:433
 msgid "``N*m`` (newton-metre)"
 msgstr "``N*m`` (ньютон-метр)"
 
-#: ../../source/assy.rst:408
+#: ../../source/assy.rst:435
 msgid "``threadStep``"
 msgstr "``threadStep``"
 
-#: ../../source/assy.rst:410
+#: ../../source/assy.rst:437
 msgid "``hold*Force`` ``hold*ForceMin`` ``hold*ForceMax``"
 msgstr "``hold*Force`` ``hold*ForceMin`` ``hold*ForceMax``"
 
-#: ../../source/assy.rst:415
+#: ../../source/assy.rst:442
 msgid ""
 "Pushing an object into place is a linear motion, so ``pushForceMax`` "
 "bounds a **force** in newtons. Turning it is a rotation, so "
@@ -735,7 +767,7 @@ msgstr ""
 "вращение, поэтому ``turnTorqueMax`` ограничивает **момент** в "
 "ньютон-метрах."
 
-#: ../../source/assy.rst:421
+#: ../../source/assy.rst:448
 msgid ""
 "``pushForceMax`` was called ``pushTorqueMax`` in the first draft of this "
 "section. The old spelling is still accepted, with a warning, and means "
@@ -745,7 +777,7 @@ msgstr ""
 "``pushTorqueMax``. Старое написание по-прежнему принимается, с "
 "предупреждением, и означает то же самое."
 
-#: ../../source/assy.rst:425
+#: ../../source/assy.rst:452
 msgid ""
 "`threadStep` is the **lead**: the axial distance the object advances per "
 "full turn. For a multi-start thread that is the pitch multiplied by the "
@@ -765,7 +797,7 @@ msgstr ""
 "`turnTorqueMax`. Значение по умолчанию `0.00` означает прямое "
 "проталкивание без вращения."
 
-#: ../../source/assy.rst:433
+#: ../../source/assy.rst:460
 msgid ""
 "A thread belongs to the interfaces rather than to any one connection, so "
 "it is normally declared there and left out here - see :ref:`interface-"
@@ -777,7 +809,7 @@ msgstr ""
 "thread` ниже. Указанная на соединении, она переопределяет то, что говорят"
 " интерфейсы, для этого одного шага."
 
-#: ../../source/assy.rst:437
+#: ../../source/assy.rst:464
 msgid ""
 "`pushDirection` is not a field: it is deduced from the connection itself "
 "and reported alongside the rest. It is the direction, in the assembly's "
@@ -789,7 +821,7 @@ msgstr ""
 "которому движется объект, пока его вдавливают на место, — так что объект "
 "начинает движение на `pushDistance` назад вдоль него."
 
-#: ../../source/assy.rst:442
+#: ../../source/assy.rst:469
 msgid ""
 "The interfaces are what it is deduced from. The positive Z axis of an "
 "interface points **into** the object the interface belongs to, which is "
@@ -813,7 +845,7 @@ msgstr ""
 "выведенное направление указывает от винта через кронштейн к двигателю, "
 "разворачиваясь, как и должно, когда двигатель ставится с другой стороны."
 
-#: ../../source/assy.rst:452
+#: ../../source/assy.rst:479
 msgid ""
 "`pushDistance` is how far away from its final place the object starts: "
 "the distance, along `pushDirection`, between the staging pose and the "
@@ -838,7 +870,7 @@ msgstr ""
 "Если геометрию вообще нельзя построить, расстояние сообщается как "
 "незаданное, а не угадывается."
 
-#: ../../source/assy.rst:463
+#: ../../source/assy.rst:490
 msgid ""
 "`stage` names a group of steps that are expected to be connected **at the"
 " same time** rather than one after another: consecutive nodes carrying "
@@ -854,7 +886,7 @@ msgstr ""
 "другим и затем возобновляется, сообщается, поскольку названные им шаги "
 "тогда не идут подряд и не будут выполнены вместе."
 
-#: ../../source/assy.rst:491
+#: ../../source/assy.rst:518
 msgid ""
 "`holdWith` names the interface of the object that is getting added to the"
 " assembly, to be used to hold that object while it is connected. `holdTo`"
@@ -877,7 +909,7 @@ msgstr ""
 "отверстие, что и `m-thru;depth=3,size=4`. То же верно и для поля `hold` "
 "ниже."
 
-#: ../../source/assy.rst:516
+#: ../../source/assy.rst:543
 msgid ""
 "When `holdWith` is omitted, it defaults to the `hold` field of the "
 "`connect` section of the part or the assembly being added (see "
@@ -891,7 +923,7 @@ msgstr ""
 "выполняется присоединение. Когда не задано ни то ни другое, сборщик волен"
 " удерживать объект так, как сочтёт нужным."
 
-#: ../../source/assy.rst:521
+#: ../../source/assy.rst:548
 msgid ""
 "`holdWithInstance` and `holdToInstance` select which instance of the "
 "interface to hold by, for the cases where the object implements more than"
@@ -906,7 +938,7 @@ msgstr ""
 "Если они опущены, экземпляр по умолчанию берётся из поля `holdInstance` "
 "того же раздела, а при его отсутствии — это первый экземпляр интерфейса."
 
-#: ../../source/assy.rst:527
+#: ../../source/assy.rst:554
 msgid ""
 "`holdWithForceMin` and `holdWithForceMax` bound the force each end is "
 "held with, in newtons - enough to keep the object from moving, not so "
@@ -921,15 +953,15 @@ msgstr ""
 "которому присоединяются. Каждая граница определяется отдельно, по первому"
 " из перечисленного, что её задаёт:"
 
-#: ../../source/assy.rst:533
+#: ../../source/assy.rst:560
 msgid "the bound itself, `holdWithForceMin` or `holdWithForceMax`;"
 msgstr "сама граница, `holdWithForceMin` или `holdWithForceMax`;"
 
-#: ../../source/assy.rst:534
+#: ../../source/assy.rst:561
 msgid "`holdWithForce`, which sets both;"
 msgstr "`holdWithForce`, который задаёт обе;"
 
-#: ../../source/assy.rst:535
+#: ../../source/assy.rst:562
 msgid ""
 "the `holdForceMin`/`holdForceMax` field of the `connect` section of the "
 "part or the assembly (see :ref:`hold`);"
@@ -937,15 +969,15 @@ msgstr ""
 "поле `holdForceMin`/`holdForceMax` раздела `connect` детали или сборки "
 "(см. :ref:`hold`);"
 
-#: ../../source/assy.rst:537
+#: ../../source/assy.rst:564
 msgid "the `holdForce` field of that same section, which sets both;"
 msgstr "поле `holdForce` того же раздела, которое задаёт обе;"
 
-#: ../../source/assy.rst:538
+#: ../../source/assy.rst:565
 msgid "the defaults, **3 N** for the minimum and **7 N** for the maximum."
 msgstr "значения по умолчанию: **3 Н** для минимума и **7 Н** для максимума."
 
-#: ../../source/assy.rst:540
+#: ../../source/assy.rst:567
 msgid ""
 "A minimum that ends up above its maximum is a contradiction rather than a"
 " range: it is reported, and both bounds fall back to the defaults."
@@ -954,11 +986,11 @@ msgstr ""
 "диапазон: о нём сообщается, и обе границы откатываются к значениям по "
 "умолчанию."
 
-#: ../../source/assy.rst:546
+#: ../../source/assy.rst:573
 msgid "The thread of an interface"
 msgstr "Резьба интерфейса"
 
-#: ../../source/assy.rst:548
+#: ../../source/assy.rst:575
 msgid ""
 "An interface may declare the thread that connections made through it "
 "advance along, and whether it cuts its own:"
@@ -966,7 +998,7 @@ msgstr ""
 "Интерфейс может объявить ту резьбу, вдоль которой продвигаются сделанные "
 "через него соединения, и то, нарезает ли он собственную резьбу:"
 
-#: ../../source/assy.rst:559
+#: ../../source/assy.rst:586
 msgid ""
 "Both are inherited by the interfaces that inherit this one, so a thread "
 "is spelled out once, on the interface that introduces it. In "
@@ -982,7 +1014,7 @@ msgstr ""
 "отверстие, винт и рисунок отверстий, производные от них, соединяются с "
 "правильной резьбой, не повторяя её."
 
-#: ../../source/assy.rst:566
+#: ../../source/assy.rst:593
 msgid ""
 "A connection inherits `threadStep` from the two interfaces it mates. They"
 " have to agree on it: two different threads cannot be screwed together, "
@@ -1000,11 +1032,11 @@ msgstr ""
 "идёт. Тогда резьбой становится та, которую нарезают, а при её отсутствии "
 "-- та, которую приносит с собой самонарезающий конец."
 
-#: ../../source/assy.rst:574
+#: ../../source/assy.rst:601
 msgid "A port may say `selfScrew` of itself:"
 msgstr "Порт может сказать `selfScrew` о себе самом:"
 
-#: ../../source/assy.rst:584
+#: ../../source/assy.rst:611
 msgid ""
 "It says what the interface's says, for every joint made through that port"
 " - and it is what a connection naming the port alone (`withPort:`, "
@@ -1020,11 +1052,11 @@ msgstr ""
 "это сохраняет: и `tip` каждой детали, которая реализует `nail-point`, и "
 "тот порт, который делает из него `map:` сборки."
 
-#: ../../source/assy.rst:591
+#: ../../source/assy.rst:618
 msgid "How a mating goes together"
 msgstr "Как собирается сопряжение"
 
-#: ../../source/assy.rst:593
+#: ../../source/assy.rst:620
 msgid ""
 "A pair of interfaces that always goes together the same way - an M3 screw"
 " into an M3 tapped hole, a clip onto its rail - says so once, in a "
@@ -1034,7 +1066,7 @@ msgstr ""
 "резьбовое отверстие M3, защёлка на свой рельс, — говорит об этом один "
 "раз, в разделе ``how`` своего сопряжения, а не на каждом соединении:"
 
-#: ../../source/assy.rst:614
+#: ../../source/assy.rst:641
 msgid ""
 "It takes the fields of a connection's ``how`` that say how the object "
 "goes in: ``pushForceMax``, ``pushDistance``, ``turnDirection``, "
@@ -1049,7 +1081,7 @@ msgstr ""
 "в их число не входит — то, какие шаги выполняются вместе, говорит сборка,"
 " — как и поля ``hold*``, которые принадлежат объектам (см. :ref:`hold`)."
 
-#: ../../source/assy.rst:620
+#: ../../source/assy.rst:647
 msgid ""
 "Every connection made through the pair gets them, and an ASSY file "
 "overrides them **field by field**: a step whose own ``how`` gives only "
@@ -1067,11 +1099,11 @@ msgstr ""
 "сопряжения, ``threadStep`` и ``selfScrew`` интерфейсов, ``selfScrew`` "
 "портов и значения по умолчанию."
 
-#: ../../source/assy.rst:628
+#: ../../source/assy.rst:655
 msgid "Reading the instructions back"
 msgstr "Чтение инструкций обратно"
 
-#: ../../source/assy.rst:630
+#: ../../source/assy.rst:657
 msgid ""
 "Everything resolved from the sections above - the inherited threads, the "
 "deduced push direction, the forces each end is held with - is reported by"
@@ -1080,7 +1112,7 @@ msgstr ""
 "выведенное направление проталкивания, силы, с которыми удерживается "
 "каждый конец, — выводит команда"
 
-#: ../../source/assy.rst:637
+#: ../../source/assy.rst:664
 msgid ""
 "under ``Connections``, one entry per connected object. That is the "
 "assembly's own account of how it is built, for a person or for whatever "
@@ -1090,11 +1122,11 @@ msgstr ""
 "объект. Это собственный отчёт сборки о том, как она строится, — для "
 "человека или для того, что будет её выполнять."
 
-#: ../../source/assy.rst:641
+#: ../../source/assy.rst:668
 msgid "Testing the instructions"
 msgstr "Тестирование инструкций"
 
-#: ../../source/assy.rst:643
+#: ../../source/assy.rst:670
 msgid ""
 "Everything above is resolved leniently: a field that is missing takes its"
 " default, and one that contradicts itself is reported and replaced with a"
@@ -1113,11 +1145,11 @@ msgstr ""
 "сборку, у которой с ними всё в порядке, -- **включая ту, которая вообще "
 "ничего не говорит** и принимает все значения по умолчанию."
 
-#: ../../source/assy.rst:650
+#: ../../source/assy.rst:677
 msgid "What it rejects today:"
 msgstr "Что он отвергает сегодня:"
 
-#: ../../source/assy.rst:652
+#: ../../source/assy.rst:679
 msgid ""
 "a ``*Min`` above its corresponding ``*Max`` - ``holdWithForceMin`` above "
 "``holdWithForceMax``, or ``holdToForceMin`` above ``holdToForceMax``. A "
@@ -1127,7 +1159,7 @@ msgstr ""
 "``holdWithForceMax`` или ``holdToForceMin`` выше ``holdToForceMax``. "
 "Минимум выше максимума — это противоречие, а не диапазон."
 
-#: ../../source/assy.rst:655
+#: ../../source/assy.rst:682
 msgid ""
 "two interfaces that disagree about their `threadStep` with neither "
 "declaring `selfScrew`."
@@ -1135,7 +1167,7 @@ msgstr ""
 "два интерфейса, расходящиеся в своём `threadStep`, при том что ни один из"
 " них не объявляет `selfScrew`."
 
-#: ../../source/assy.rst:657
+#: ../../source/assy.rst:684
 msgid ""
 "a `motion:` that contradicts itself - a `type` and a `dof` that describe "
 "different degrees of freedom (the `type` is the short form of the `dof`, "
@@ -1151,11 +1183,11 @@ msgstr ""
 "одном из поворотов `ball` (шар ограничивается одним углом), -- на "
 "интерфейсах, на сопряжении или на соединении."
 
-#: ../../source/assy.rst:663
+#: ../../source/assy.rst:690
 msgid "a `dof` naming no freedom-of-movement parameter."
 msgstr "`dof`, который не называет ни одного параметра свободы движения."
 
-#: ../../source/assy.rst:664
+#: ../../source/assy.rst:691
 #, python-brace-format
 msgid ""
 "a joint that starts outside its own bounds - a `toParams` beyond the "
@@ -1173,7 +1205,7 @@ msgstr ""
 " `toParams: {turnZ: 20}` запускает его за пределами, в 20 при диапазоне "
 "от -30 до 10."
 
-#: ../../source/assy.rst:669
+#: ../../source/assy.rst:696
 msgid ""
 "two interfaces stating different `physics` for the joint they make "
 "together, when the mating states none (see :ref:`joints`)."
@@ -1182,15 +1214,15 @@ msgstr ""
 "они создают вместе, когда сопряжение не указывает ничего (см. "
 ":ref:`joints`)."
 
-#: ../../source/assy.rst:671
+#: ../../source/assy.rst:698
 msgid "two joints of one name (see \"Joints\" above)."
 msgstr "два шарнира с одним именем (см. \"Шарниры\" выше)."
 
-#: ../../source/assy.rst:672
+#: ../../source/assy.rst:699
 msgid "a screw motion with no `threadStep` to advance by."
 msgstr "винтовое движение, у которого нет `threadStep`, на который продвигаться."
 
-#: ../../source/assy.rst:673
+#: ../../source/assy.rst:700
 msgid ""
 "a connection that would close a loop, or that places a link already "
 "placed."
@@ -1198,7 +1230,7 @@ msgstr ""
 "соединение, которое замкнуло бы контур или которое размещает уже "
 "размещённое звено."
 
-#: ../../source/assy.rst:675
+#: ../../source/assy.rst:702
 msgid ""
 "It is `pc qual test` rather than `pc lint` because each of these is a "
 "finding about what a connection *resolved* to: which interfaces and which"
@@ -1219,11 +1251,11 @@ msgstr ""
 "вердикта по сборке, а её ключ покрывает те интерфейсы, которые она "
 "соединяет."
 
-#: ../../source/assy.rst:688
+#: ../../source/assy.rst:715
 msgid "Steps that can be followed"
 msgstr "Шаги, которым можно следовать"
 
-#: ../../source/assy.rst:690
+#: ../../source/assy.rst:717
 msgid ""
 "Defaults are enough for an assembly to build, and they are not enough for"
 " a person to put it together. So an assembly that is meant to be made "
@@ -1240,7 +1272,7 @@ msgstr ""
 " что-то должно сказать, **как** он встаёт на место -- вдавливается, "
 "защёлкивается или вворачивается. Это говорит любое из следующего:"
 
-#: ../../source/assy.rst:697
+#: ../../source/assy.rst:724
 msgid ""
 "the connection's own ``how``, with at least one of ``pushForceMax``, "
 "``pushDistance``, ``turnDirection``, ``turnTorqueMax``, ``threadStep``, "
@@ -1252,7 +1284,7 @@ msgstr ""
 " ``threadStep``, ``selfScrew`` или ``snapIn`` (``stage`` и поля ``hold*``"
 " говорят, когда и чем, а не как);"
 
-#: ../../source/assy.rst:701
+#: ../../source/assy.rst:728
 msgid ""
 "the mating of the two interfaces it connects through: any field of its "
 "``how`` (see \"How a mating goes together\" above), or its own ``snapIn``"
@@ -1264,7 +1296,7 @@ msgstr ""
 "собственные ``snapIn`` или ``selfScrew``, которые затем говорят это за "
 "каждое соединение, образующее эту пару;"
 
-#: ../../source/assy.rst:704
+#: ../../source/assy.rst:731
 msgid ""
 "the interfaces themselves, with a ``threadStep`` or ``selfScrew``, or the"
 " ports that meet, with a ``selfScrew``: a thread is screwed in, and a way"
@@ -1274,7 +1306,7 @@ msgstr ""
 "порты, с ``selfScrew``: резьба вворачивается, а прорезанный путь "
 "продавливается."
 
-#: ../../source/assy.rst:708
+#: ../../source/assy.rst:735
 msgid ""
 "The ``manufacturability`` test reports each step that says none of these;"
 " an item placed by ``location:`` is the ``connectivity`` test's to "
@@ -1286,11 +1318,11 @@ msgstr ""
 "тест ``connectivity``. Таблица Build vs Buy в IDE показывает сборку с "
 "такими шагами как **Incomplete**, перечисляя их, пока они не исправлены."
 
-#: ../../source/assy.rst:716
+#: ../../source/assy.rst:743
 msgid "Holding an object"
 msgstr "Удержание объекта"
 
-#: ../../source/assy.rst:718
+#: ../../source/assy.rst:745
 msgid ""
 "The defaults for the `how` fields above are declared once, next to the "
 "part or the assembly itself, in `partcad.yaml`:"
@@ -1298,7 +1330,7 @@ msgstr ""
 "Значения по умолчанию для описанных выше полей `how` объявляются один "
 "раз, рядом с самой деталью или сборкой, в `partcad.yaml`:"
 
-#: ../../source/assy.rst:739
+#: ../../source/assy.rst:766
 msgid ""
 "Everything an object contributes to every connection it takes part in "
 "lives in that one `connect` section, rather than among the fields that "
@@ -1308,11 +1340,11 @@ msgstr ""
 "находится в этом одном разделе `connect`, а не среди полей, описывающих "
 "сам объект."
 
-#: ../../source/assy.rst:747
+#: ../../source/assy.rst:774
 msgid "Scenes"
 msgstr "Сцены"
 
-#: ../../source/assy.rst:749
+#: ../../source/assy.rst:776
 msgid ""
 "The same file format defines a **scene**: a placed arrangement of "
 "objects, such as a workcell, a table with parts laid out on it, or a "
@@ -1327,7 +1359,7 @@ msgstr ""
 "``scenes:``, а не ``assemblies:`` (см. :ref:`scenes`); промежуточного "
 "объекта-сборки нет, и ничто в самом файле не говорит, чем он является."
 
-#: ../../source/assy.rst:761
+#: ../../source/assy.rst:788
 msgid ""
 "Everything above applies, but for one thing it may not say: **a scene may"
 " not use** ``how``. An assembly is a product and says how it is put "
@@ -1343,7 +1375,7 @@ msgstr ""
 "собиралось, поэтому о сборке сказать нечего. Объявление ``how`` в сцене "
 "является ошибкой -- и при построении сцены, и в редакторе."
 
-#: ../../source/assy.rst:768
+#: ../../source/assy.rst:795
 msgid ""
 "The ``connect`` and ``connectPorts`` sections themselves stay. Placing a "
 "gripper against the fixture it holds is a statement about where things "
@@ -1359,7 +1391,7 @@ msgstr ""
 " они не прикрепляют, и соединение, которое оставляет степень свободы, в "
 "сцене не создаёт шарнира."
 
-#: ../../source/assy.rst:774
+#: ../../source/assy.rst:801
 msgid ""
 "Two things a scene may say that an assembly may not, and both follow from"
 " the same difference -- everything in an assembly is attached to it, and "
@@ -1370,7 +1402,7 @@ msgstr ""
 "одного и того же различия: всё в сборке к ней прикреплено, а каждый "
 "элемент сцены является отдельным твёрдым телом (см. :ref:`sim-bodies`):"
 
-#: ../../source/assy.rst:784
+#: ../../source/assy.rst:811
 msgid ""
 "``scene:`` places another scene. Every element of it is a body of its own"
 " in turn, as every element of this one is. An assembly cannot hold one: a"
@@ -1384,7 +1416,7 @@ msgstr ""
 "попыталась бы, была бы прикреплённой и свободной одновременно. Это "
 "отвергается при построении сборки и в редакторе."
 
-#: ../../source/assy.rst:788
+#: ../../source/assy.rst:815
 msgid ""
 "``fixed: true`` welds what the link places to the world -- a table, a "
 "tank's walls, a robot bolted to the floor -- where otherwise it would "
@@ -1406,11 +1438,11 @@ msgstr ""
 "берётся из узла верхнего уровня файла, которым является сама сцена: "
 "закреплена ли сцена, говорит то, что её размещает."
 
-#: ../../source/assy.rst:819
+#: ../../source/assy.rst:846
 msgid "Part of an assembly"
 msgstr "Часть сборки"
 
-#: ../../source/assy.rst:821
+#: ../../source/assy.rst:848
 msgid ""
 "A sub-assembly worth looking at on its own is often not an object of its "
 "own: the head of the logo, one bay of a rack, the parts that arrive in "
@@ -1421,7 +1453,7 @@ msgstr ""
 "приезжающие в одной коробке. **Фильтр** называет звенья, которые нужно "
 "оставить, и исключает остальные."
 
-#: ../../source/assy.rst:825
+#: ../../source/assy.rst:852
 msgid ""
 "A filter is a tree of link names mirroring the tree the ASSY file already"
 " is:"
@@ -1429,21 +1461,21 @@ msgstr ""
 "Фильтр — это дерево имён звеньев, повторяющее то дерево, которым уже "
 "является файл ASSY:"
 
-#: ../../source/assy.rst:833
+#: ../../source/assy.rst:860
 msgid "Three rules, and nothing else:"
 msgstr "Три правила, и ничего больше:"
 
-#: ../../source/assy.rst:835
+#: ../../source/assy.rst:862
 msgid "a link the filter names is kept, and a link it does not name is dropped;"
 msgstr ""
 "звено, названное фильтром, сохраняется, а звено, которое он не называет, "
 "отбрасывается;"
 
-#: ../../source/assy.rst:836
+#: ../../source/assy.rst:863
 msgid "a link named with nothing under it keeps everything under it;"
 msgstr "звено, названное без чего-либо под ним, сохраняет всё, что под ним;"
 
-#: ../../source/assy.rst:837
+#: ../../source/assy.rst:864
 msgid ""
 "a link named with at least one child under it keeps those children and "
 "drops its other ones."
@@ -1451,7 +1483,7 @@ msgstr ""
 "звено, названное хотя бы с одним потомком под ним, сохраняет этих "
 "потомков и отбрасывает остальных."
 
-#: ../../source/assy.rst:840
+#: ../../source/assy.rst:867
 msgid ""
 "A link is named the way :ref:`everything else names it <assy-link-"
 "names>`: its ``name:``, the part or the assembly it places, or its "
@@ -1463,7 +1495,7 @@ msgstr ""
 "либо своим положением в списке ``links:``. Поэтому нет такого звена, "
 "которое фильтр не мог бы назвать."
 
-#: ../../source/assy.rst:844
+#: ../../source/assy.rst:871
 msgid ""
 "A filter may equally be written as a list, which is the convenient form "
 "when nothing below the names matters:"
@@ -1471,25 +1503,26 @@ msgstr ""
 "Фильтр можно с тем же успехом записать списком, и это удобная форма, "
 "когда то, что находится ниже имён, не имеет значения:"
 
-#: ../../source/assy.rst:852
+#: ../../source/assy.rst:879
 msgid "There are three ways to use one, and they do different things."
 msgstr "Использовать фильтр можно тремя способами, и делают они разное."
 
-#: ../../source/assy.rst:855
+#: ../../source/assy.rst:882
 msgid "Filtering for one picture"
 msgstr "Фильтрация ради одной картинки"
 
-#: ../../source/assy.rst:857
+#: ../../source/assy.rst:884
+#, fuzzy
 msgid ""
-"``pc render`` and ``pc export`` take ``--filter``, and write nothing into"
-" the package: the assembly is built as it always is and the filter is "
-"applied to the result, for this one file."
+"``pc design render`` and ``pc design export`` take ``--filter``, and "
+"write nothing into the package: the assembly is built as it always is and"
+" the filter is applied to the result, for this one file."
 msgstr ""
 "``pc render`` и ``pc export`` принимают ``--filter`` и ничего не "
 "записывают в пакет: сборка строится как обычно, а фильтр применяется к "
 "результату — для этого одного файла."
 
-#: ../../source/assy.rst:867
+#: ../../source/assy.rst:894
 msgid ""
 "The argument is a **filename first**: a file somebody keeps beside the "
 "package and edits. Only when there is no such file is the text read as "
@@ -1505,7 +1538,7 @@ msgstr ""
 "является ни тем ни другим, отвергается с указанием обеих причин, так что "
 "имя файла с опечаткой не будет молча прочитано как имя звена."
 
-#: ../../source/assy.rst:874
+#: ../../source/assy.rst:901
 msgid ""
 "Everything kept stays where the whole assembly put it. A filter never re-"
 "resolves a ``connect:``, which is the only reading of \"part of this "
@@ -1519,7 +1552,7 @@ msgstr ""
 "результат строится, а не записывается, фильтр здесь может выбирать и "
 "*внутри* звена, которое размещает сборку из другого пакета."
 
-#: ../../source/assy.rst:880
+#: ../../source/assy.rst:907
 msgid ""
 "The same options are available in the `PartCAD extension for VS Code "
 "<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
@@ -1544,11 +1577,11 @@ msgstr ""
 "на трёхмерном виде, рисуют и вкладки 2D и Draft, а снятый на одной "
 "вкладке флажок снят и на остальных."
 
-#: ../../source/assy.rst:891
+#: ../../source/assy.rst:918
 msgid "Filtering every time the file is written"
 msgstr "Фильтрация при каждой записи файла"
 
-#: ../../source/assy.rst:893
+#: ../../source/assy.rst:920
 msgid ""
 "A ``filter:`` on a ``render:`` or ``export:`` file type says the same "
 "thing permanently, so a package can keep a picture of one sub-assembly "
@@ -1562,23 +1595,24 @@ msgstr ""
 "каждого типа файла, в любом из тех мест, где настраивается тип файла, — в"
 " собственном разделе пакета и в разделе объекта:"
 
-#: ../../source/assy.rst:916
+#: ../../source/assy.rst:943
+#, fuzzy
 msgid ""
-"``pc render --filter`` and ``pc export --filter`` override it for one "
-"run, the way ``--view`` overrides a configured viewport. A part and a "
-"sketch have no links, so a filter over one of them is reported rather "
-"than ignored."
+"``pc design render --filter`` and ``pc design export --filter`` override "
+"it for one run, the way ``--view`` overrides a configured viewport. A "
+"part and a sketch have no links, so a filter over one of them is reported"
+" rather than ignored."
 msgstr ""
 "``pc render --filter`` и ``pc export --filter`` переопределяют его на "
 "один запуск — так же, как ``--view`` переопределяет настроенную область "
 "просмотра. У детали и эскиза звеньев нет, поэтому о фильтре по одному из "
 "них сообщается, а не игнорируется."
 
-#: ../../source/assy.rst:921
+#: ../../source/assy.rst:948
 msgid "Filtering into a new object"
 msgstr "Фильтрация в новый объект"
 
-#: ../../source/assy.rst:923
+#: ../../source/assy.rst:950
 msgid ""
 "``pc filter`` writes a declaration instead: the ASSY file of ``SRC`` with"
 " everything the filter drops taken out of it, as ``DST.assy``, declared "
@@ -1588,7 +1622,7 @@ msgstr ""
 "``SRC``, из которого изъято всё, что отбрасывает фильтр, в виде "
 "``DST.assy``, объявленный рядом с ``SRC``."
 
-#: ../../source/assy.rst:932
+#: ../../source/assy.rst:959
 msgid ""
 "``DST`` is then an object like any other: it renders, it exports, it has "
 "a bill of materials, suppliers quote for it, and it is a file somebody "
@@ -1607,7 +1641,7 @@ msgstr ""
 "оно уже указывает на тот же файл, поэтому настроенные для него типы "
 "файлов переживают повторный запуск."
 
-#: ../../source/assy.rst:939
+#: ../../source/assy.rst:966
 msgid ""
 "The **file** is filtered rather than the built assembly, which is what "
 "makes the result an assembly somebody can build: every link kept keeps "
@@ -1628,7 +1662,7 @@ msgstr ""
 "внутри звена, которое размещает деталь или сборку из другого пакета; он "
 "сообщает об этом и сохраняет такое звено целиком."
 
-#: ../../source/assy.rst:947
+#: ../../source/assy.rst:974
 msgid ""
 "A link whose name was its position has that position **written into** the"
 " copy as a ``name:``. Filtering moves links -- the second of five is the "
@@ -1641,7 +1675,7 @@ msgstr ""
 "иначе положение переименовало бы его, и всё, что его называло, указывало "
 "бы в пустоту."
 
-#: ../../source/assy.rst:952
+#: ../../source/assy.rst:979
 msgid ""
 "What filtering can break is exactly one thing, and it is checked: **a "
 "link that is kept may be connected to a link that was dropped**. ``pc "
@@ -1653,7 +1687,7 @@ msgstr ""
 "сообщает о каждом таком случае с указанием строки, и то же делает "
 ":ref:`pc lint <assy-lint>` по этому файлу впоследствии."
 
-#: ../../source/assy.rst:961
+#: ../../source/assy.rst:988
 msgid ""
 "Name those links in the filter too, or place the kept ones with "
 "``location:``."
@@ -1661,11 +1695,11 @@ msgstr ""
 "Назовите эти звенья в фильтре тоже либо разместите сохранённые с помощью "
 "``location:``."
 
-#: ../../source/assy.rst:967
+#: ../../source/assy.rst:994
 msgid "Validation"
 msgstr "Проверка"
 
-#: ../../source/assy.rst:969
+#: ../../source/assy.rst:996
 msgid ""
 "ASSY files are checked against a JSON schema "
 "(``src/partcad_utils/schema/assy.json``) that describes the document "
@@ -1681,7 +1715,7 @@ msgstr ""
 "``connect`` -- равно как ``part``, ``assembly``, ``scene`` и ``links`` --"
 " исключают друг друга."
 
-#: ../../source/assy.rst:975
+#: ../../source/assy.rst:1002
 msgid ""
 "One thing is checked beside the schema, because no schema can describe "
 "it: a ``connect:``/``connectPorts:`` names a link of the **same** "
@@ -1699,7 +1733,7 @@ msgstr ""
 " Иначе на неверное имя ответили бы, причём гораздо позже, сообщением "
 "«Target part not found» и деталью в начале координат."
 
-#: ../../source/assy.rst:982
+#: ../../source/assy.rst:1009
 msgid ""
 "A file read as a **scene** is checked against that schema with ``how`` "
 "forbidden, and one read as an **assembly** with ``scene`` and ``fixed`` "
@@ -1711,7 +1745,7 @@ msgstr ""
 "``fixed``. Оба варианта выводятся из одной схемы, а не хранятся рядом с "
 "ней, поэтому они не могут разойтись; различаются только эти правила."
 
-#: ../../source/assy.rst:987
+#: ../../source/assy.rst:1014
 #, python-brace-format, python-format
 msgid ""
 "Because the file on disk is a template rather than the YAML it renders "
@@ -1740,7 +1774,7 @@ msgstr ""
 "сообщением), сообщается в той строке, на которой он упал, поскольку "
 "PartCAD остановился бы там же."
 
-#: ../../source/assy.rst:999
+#: ../../source/assy.rst:1026
 #, python-brace-format, python-format
 msgid ""
 "A file no package declares has no known parameters, so it is checked "
@@ -1761,11 +1795,11 @@ msgstr ""
 "маска делает непознаваемым -- во что вычисляется выражение, какая ветвь "
 "``{% if %}`` будет выбрана, -- остаётся без сообщений, а не угадывается."
 
-#: ../../source/assy.rst:1008
+#: ../../source/assy.rst:1035
 msgid "What is to be made"
 msgstr "То, что собираются изготавливать"
 
-#: ../../source/assy.rst:1010
+#: ../../source/assy.rst:1037
 msgid ""
 "An assembly marked ``manufacturable: true`` -- on its declaration, or on "
 "its package or a package above it -- is held to more. Somebody has to "
@@ -1798,7 +1832,7 @@ msgstr ""
 "для сборки, объявление которой говорит ``connectivity:`` с "
 "``requireAnchored: false`` или ``skip: true``."
 
-#: ../../source/assy.rst:1024
+#: ../../source/assy.rst:1051
 msgid ""
 "The same goes for a ``partcad.yaml``: a part marked manufacturable (on "
 "the part, on the package, or on a package above it) that is not an "
@@ -1812,7 +1846,7 @@ msgstr ""
 "``manufacturing:``, чтобы её изготовить, либо и ``vendor:``, и ``sku:``, "
 "чтобы её купить."
 
-#: ../../source/assy.rst:1029
+#: ../../source/assy.rst:1056
 msgid ""
 "Both are errors, and both apply only to what is *marked*. PartCAD takes "
 "an object as manufacturable unless something says otherwise, but a "
@@ -1826,15 +1860,15 @@ msgstr ""
 "пакет, который ещё только набрасывают, и подчёркивать в нём всё означало "
 "бы подчёркивать работу в процессе. ``pc init`` спрашивает об этом."
 
-#: ../../source/assy.rst:1034
+#: ../../source/assy.rst:1061
 msgid "Run the checks over a package from the command line with:"
 msgstr "Запустите проверки по пакету из командной строки так:"
 
-#: ../../source/assy.rst:1040
+#: ../../source/assy.rst:1067
 msgid "or narrow it to ASSY files only:"
 msgstr "или сузьте их только до файлов ASSY:"
 
-#: ../../source/assy.rst:1046
+#: ../../source/assy.rst:1073
 msgid ""
 "To check individual files instead, name them. This runs in the ``pc`` "
 "process itself -- no daemon, no package to load -- so it answers even "
@@ -1844,7 +1878,7 @@ msgstr ""
 "выполняется в самом процессе ``pc`` — без демона, без загрузки пакета, — "
 "поэтому отвечает даже тогда, когда пакет не отвечает:"
 
-#: ../../source/assy.rst:1054
+#: ../../source/assy.rst:1081
 msgid ""
 "Add ``--json`` for machine-readable findings (zero-based line and column "
 "numbers), and ``--stdin`` to check content that has not been saved, which"
@@ -1854,7 +1888,7 @@ msgstr ""
 "столбцов с нуля) и ``--stdin``, чтобы проверить несохранённое содержимое,"
 " — именно так редактор проверяет буфер на экране:"
 
-#: ../../source/assy.rst:1062
+#: ../../source/assy.rst:1089
 msgid ""
 "Whether a single file is checked as an assembly or as a scene is not "
 "something the file says, so ``pc lint --file`` works it out from the "
@@ -1873,7 +1907,7 @@ msgstr ""
 "являются ошибкой сборки, и посоветуют объявить её в ``scenes:``. Скажите "
 "это прямо через ``--schema``:"
 
-#: ../../source/assy.rst:1074
+#: ../../source/assy.rst:1101
 msgid ""
 "The same ``partcad.yaml`` files say what the file is rendered with: the "
 "defaults of the parameters its declaration gives it, overridden -- "
@@ -1897,7 +1931,7 @@ msgstr ""
 "каталог, из которого включать файлы, -- для ``includePaths``, который "
 "объявляет пакет, импортирующий этот пакет откуда-то ещё:"
 
-#: ../../source/assy.rst:1088
+#: ../../source/assy.rst:1115
 msgid ""
 "The `PartCAD extension for VS Code "
 "<https://marketplace.visualstudio.com/items?itemName=PartCAD.partcad-"
@@ -1917,7 +1951,7 @@ msgstr ""
 "который не упоминает ни один загруженный пакет. Установите "
 "``partcad.lint.enabled`` в ``false``, чтобы это отключить."
 
-#: ../../source/assy.rst:1095
+#: ../../source/assy.rst:1122
 msgid ""
 "``partcad.yaml`` is checked the same way, by the same checker, against "
 "the configuration schema (``src/partcad_utils/schema/partcad.json``) -- "
@@ -1942,3 +1976,27 @@ msgstr ""
 #~ "Узел верхнего уровня файла ASSY является"
 #~ " узлом-контейнером. Узлы-контейнеры имеют "
 #~ "следующий синтаксис:"
+
+#~ msgid ""
+#~ "One and only one method for "
+#~ "placing the object is acceptable. "
+#~ "Therefore the sections `location`, "
+#~ "`connectPorts` and `connect` are mutually "
+#~ "exclusive. Both `connectPorts` and `connect`"
+#~ " are used to connect parts to "
+#~ "each other by matching their ports. "
+#~ "`connect` is universal, while `connectPorts`"
+#~ " is specific to connecting with ports"
+#~ " and without interface mating."
+#~ msgstr ""
+#~ "Допустим один и только один способ "
+#~ "размещения объекта. Поэтому секции `location`,"
+#~ " `connectPorts` и `connect` являются "
+#~ "взаимоисключающими. И `connectPorts`, и "
+#~ "`connect` используются для соединения деталей"
+#~ " друг с другом путём сопоставления их"
+#~ " портов. `connect` универсален, тогда как"
+#~ " `connectPorts` предназначен именно для "
+#~ "соединения через порты без стыковки "
+#~ "интерфейсов."
+

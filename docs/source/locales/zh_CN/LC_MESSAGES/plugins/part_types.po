@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  PartCAD\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-06 20:55+0000\n"
+"POT-Creation-Date: 2026-12-19 06:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: zh_CN\n"
@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../source/plugins/part_types.rst:3
 msgid "Part types"
@@ -140,6 +140,7 @@ msgid "``CACHE_VERSION``"
 msgstr "``CACHE_VERSION``"
 
 #: ../../source/plugins/part_types.rst:97
+#, fuzzy
 msgid ""
 "A part built by a part type is cached like any other, keyed on the "
 "version the script reports as well as on the part's own configuration -- "
@@ -147,28 +148,32 @@ msgid ""
 "script**. Raise it whenever a change to the script changes the parts it "
 "builds; an edit that does not -- a comment, a refactoring -- then costs "
 "nobody a rebuild. Forgetting to raise it is the one failure mode here, "
-"and it shows up as a stale shape."
+"and it shows up as a stale shape. The part is keyed on a number of "
+"PartCAD's beside it, too: what PartCAD hands the script and the modules "
+"of its own the script may import can change what the script builds "
+"without the script changing, and PartCAD raises that number when they do,"
+" so such a change is not left to every part type's author to notice."
 msgstr ""
 "由零件类型构建出来的零件会像其他零件一样被缓存，而它的缓存键既取决于零件自身的配置，也取决于脚本所报告的版本 -- 也就是一个模块级的 "
 "``CACHE_VERSION = <int>`` ，它是在 **不运行脚本** "
 "的情况下被读取的。只要对脚本的改动会改变它构建出来的零件，就把它提高；而不会改变零件的修改 -- 一条注释、一次重构 -- "
 "就不会让任何人付出重新构建的代价。忘了提高它是这里唯一的失效方式，而它表现出来就是一个过期的形状。"
 
-#: ../../source/plugins/part_types.rst:104
+#: ../../source/plugins/part_types.rst:108
 msgid "``pythonRequirements`` belongs to the plugin"
 msgstr "``pythonRequirements`` 属于插件"
 
-#: ../../source/plugins/part_types.rst:105
+#: ../../source/plugins/part_types.rst:109
 msgid ""
 "It is read from the package that ships the script and from nowhere else, "
 "so a part type's dependencies never reach the package using it."
 msgstr "它只从附带该脚本的那个包读取，别处一概不读，所以零件类型的依赖绝不会波及到使用它的那个包。"
 
-#: ../../source/plugins/part_types.rst:111
+#: ../../source/plugins/part_types.rst:115
 msgid "Running in a container"
 msgstr "在容器中运行"
 
-#: ../../source/plugins/part_types.rst:113
+#: ../../source/plugins/part_types.rst:117
 msgid ""
 "A part type -- or a sketch type, which declares it the same way (see "
 ":doc:`/plugins/sketch_types`) -- whose script drives a **native program**"
@@ -182,7 +187,7 @@ msgstr ""
 "所能安装的范围。它可以在首次使用时把该程序下载到 ``request[\"cache_dir\"]`` "
 "中，也可以声明携带该程序的镜像，并让它的脚本在那里运行："
 
-#: ../../source/plugins/part_types.rst:135
+#: ../../source/plugins/part_types.rst:139
 msgid ""
 "The script runs in that image **as it is**: no sandbox environment is "
 "built in it, nothing from ``pythonRequirements`` is installed into it, "
@@ -199,11 +204,11 @@ msgstr ""
 "），由所有使用该镜像构建的零件共享，并且在 PartCAD "
 "运行期间一直保留。没有容器运行时的机器无法构建这样的零件，并且会指名该镜像并这样说明；不会回退到沙箱。"
 
-#: ../../source/plugins/part_types.rst:144
+#: ../../source/plugins/part_types.rst:148
 msgid "What the image needs"
 msgstr "镜像需要什么"
 
-#: ../../source/plugins/part_types.rst:146
+#: ../../source/plugins/part_types.rst:150
 msgid ""
 "**A ``python3``**, which PartCAD runs its own service on, and the "
 "allowlist entry the type runs with (``python`` unless ``command:`` names "
@@ -212,7 +217,7 @@ msgstr ""
 "**一个 ``python3``**，PartCAD 在其上运行它自己的服务，以及该类型运行时所用的允许列表条目（``python``，除非 "
 "``command:`` 指名了别的）——``PC_CONTAINER_ALLOWED_COMMANDS``。"
 
-#: ../../source/plugins/part_types.rst:149
+#: ../../source/plugins/part_types.rst:153
 msgid ""
 "**OCP**, importable by that interpreter. What runs in the container is "
 "PartCAD's own wrapper, sent with every command rather than baked into the"
@@ -223,7 +228,7 @@ msgstr ""
 "**OCP**，可被该解释器导入。在容器中运行的是 PartCAD 自己的包装器，它随每条命令一起发送，而不是烘焙进镜像，并且它把形状作为 OCP"
 " 形状交回；脚本同样离不开它，因为它构建的就是形状。没有它的镜像会让每个零件都失败，并在脚本运行之前给出说明这一点的消息。"
 
-#: ../../source/plugins/part_types.rst:154
+#: ../../source/plugins/part_types.rst:158
 msgid ""
 "**The program**, anywhere the script can run it from: the script runs as "
 "an ordinary process in the container, and the allowlist only says what "
@@ -232,7 +237,7 @@ msgstr ""
 "**程序本身**，位于脚本能够从中运行它的任何位置：脚本在容器中作为普通进程运行，而允许列表只规定 PartCAD "
 "可以启动什么，并不规定被启动的东西又可以启动什么。"
 
-#: ../../source/plugins/part_types.rst:158
+#: ../../source/plugins/part_types.rst:162
 msgid ""
 "The way to get the first two is to build ``FROM`` PartCAD's own base "
 "image and install build123d at the version PartCAD pins "
@@ -242,28 +247,28 @@ msgstr ""
 "获得前两项的办法是基于 PartCAD 自己的基础镜像来构建（``FROM``），并安装 PartCAD 所固定的版本的 "
 "build123d（``sandbox_versions.BUILD123D``），这会带来 PartCAD 的包装器所使用的 OCP 构建："
 
-#: ../../source/plugins/part_types.rst:174
+#: ../../source/plugins/part_types.rst:178
 msgid "and the script, which writes nothing PartCAD has to know about:"
 msgstr "以及脚本，它不写入任何 PartCAD 必须知道的东西："
 
-#: ../../source/plugins/part_types.rst:193
+#: ../../source/plugins/part_types.rst:197
 msgid ""
 "A closed shell, which is what a mesh comes back as, is stated as the "
 "solid it bounds before it is handed over, so the script need not do that "
 "itself."
 msgstr "闭合的壳（网格返回的就是这种东西）在交出之前会被声明为它所围成的实体，所以脚本无需自己做这件事。"
 
-#: ../../source/plugins/part_types.rst:197
+#: ../../source/plugins/part_types.rst:201
 msgid "Files"
 msgstr "文件"
 
-#: ../../source/plugins/part_types.rst:199
+#: ../../source/plugins/part_types.rst:203
 msgid ""
 "What the script reads reaches it whichever way files reach the container "
 "(``useDockerRemote``, ``PC_USE_DOCKER_REMOTE``):"
 msgstr "脚本所读取的内容，无论文件以哪种方式到达容器（``useDockerRemote``、``PC_USE_DOCKER_REMOTE``），都会送达它："
 
-#: ../../source/plugins/part_types.rst:202
+#: ../../source/plugins/part_types.rst:206
 msgid ""
 "in **mount** mode, the default, the home and temporary directories, the "
 "context root and PartCAD's installation are mounted at the paths they "
@@ -273,7 +278,7 @@ msgstr ""
 "在默认的 **mount** 模式下，主目录和临时目录、上下文根目录以及 PartCAD 的安装目录都挂载到它们在这里所在的路径，所以 "
 "``request[\"path\"]`` 和 ``request[\"cache_dir\"]`` 就是它们在沙箱中会有的路径；"
 
-#: ../../source/plugins/part_types.rst:206
+#: ../../source/plugins/part_types.rst:210
 msgid ""
 "in **upload** mode nothing is mounted: the type's package, the part's "
 "file and the cache directory are sent (by content, so once per "
@@ -288,11 +293,11 @@ msgstr ""
 "``request[\"cache_dir\"]`` "
 "的内容在它结束时会被送回。所以脚本总是通过请求找到每个文件，而绝不通过自己的路径，并把它必须保留的东西保存在缓存目录中，那是它写入的唯一一个会被送回的目录。"
 
-#: ../../source/plugins/part_types.rst:214
+#: ../../source/plugins/part_types.rst:218
 msgid "Caching"
 msgstr "缓存"
 
-#: ../../source/plugins/part_types.rst:216
+#: ../../source/plugins/part_types.rst:220
 msgid ""
 "A part built in a container is keyed on the image as it was declared and "
 "on the name it runs with -- in place of the interpreter and requirements "
@@ -304,25 +309,25 @@ msgstr ""
 "在容器中构建的零件，其键取决于所声明的镜像以及运行它所用的名称——取代沙箱化零件所依据的解释器和依赖——此外还有它自己的配置和脚本的 "
 "``CACHE_VERSION``。所以新的镜像就是新的标签：在同一个标签下重新构建的镜像会得到同一个键，而被提供的是旧镜像所构建出来的形状。请固定它。"
 
-#: ../../source/plugins/part_types.rst:223
+#: ../../source/plugins/part_types.rst:227
 msgid "An example"
 msgstr "一个例子"
 
-#: ../../source/plugins/part_types.rst:225
+#: ../../source/plugins/part_types.rst:229
 msgid ""
 "``examples/produce_part_wrapper`` is the whole thing in two files. The "
 "package declares one part type and one part built with it:"
 msgstr "``examples/produce_part_wrapper`` 用两个文件讲完了整件事。该包声明了一种零件类型，以及一个用它构建出来的零件："
 
-#: ../../source/plugins/part_types.rst:244
+#: ../../source/plugins/part_types.rst:248
 msgid "``box_wrapper.py`` is the script above. From that directory:"
 msgstr "``box_wrapper.py`` 就是上面那个脚本。在该目录下："
 
-#: ../../source/plugins/part_types.rst:254
+#: ../../source/plugins/part_types.rst:258
 msgid "The part built by the box partType, shown in the Digital Thread"
 msgstr "由 box partType 构建出来的那个零件，显示在 Digital Thread 中"
 
-#: ../../source/plugins/part_types.rst:259
+#: ../../source/plugins/part_types.rst:263
 msgid ""
 "``box`` is absent from ``pc list parts``, because it is a ``partType`` "
 "and not a part -- PartCAD counts the two as different kinds of object "
@@ -332,8 +337,9 @@ msgstr ""
 "``box`` 不会出现在 ``pc list parts`` 里，因为它是一个 ``partType`` 而不是一个零件——PartCAD "
 "把这两者算作不同种类的对象（``partType`` 是 ``Project.OBJECT_KINDS`` 中的种类之一），而其中只有一种是形状。"
 
-#: ../../source/plugins/part_types.rst:263
+#: ../../source/plugins/part_types.rst:267
 msgid ""
 "A sketch is built by a package-defined type the same way, through a "
 "``sketchTypes:`` section: see :doc:`/plugins/sketch_types`."
 msgstr "草图同样由包自己定义的类型通过 ``sketchTypes:`` 小节来构建：参见 :doc:`/plugins/sketch_types` 。"
+
