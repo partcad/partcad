@@ -205,6 +205,10 @@ def test_at_most(asked, maximum, expected):
 @pytest.mark.parametrize(
     "asked, expected",
     [
+        # Below the floor no wheel of the stack exists either.
+        ("3.9", False),
+        ("3.9.18", False),
+        (sandbox_versions.MIN_PYTHON_VERSION_CAD, True),
         ("3.10", True),
         ("3.11", True),
         (sandbox_versions.MAX_PYTHON_VERSION_CAD, True),
@@ -236,6 +240,10 @@ def test_the_cad_ceiling_is_above_the_cadquery_floor():
     """
     assert sandbox_versions.is_at_least(
         sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.MIN_PYTHON_VERSION_CADQUERY
+    )
+    # And CadQuery's floor is inside the stack's: a CadQuery sandbox has a stack.
+    assert sandbox_versions.is_at_least(
+        sandbox_versions.MIN_PYTHON_VERSION_CADQUERY, sandbox_versions.MIN_PYTHON_VERSION_CAD
     )
 
 

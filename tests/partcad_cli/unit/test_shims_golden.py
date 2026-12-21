@@ -173,11 +173,18 @@ _ANNOUNCED = (
 _ANY_LOGGED = re.compile(r"^(?:\S+Z )?[A-Z]+:")
 
 # What click begins the lines of a usage error with.
-_CLICK = ("\u256d", "Error:", "Usage:", "Try '", "Aborted")
+_CLICK = ("\u256d", "\u250c", "Error:", "Usage:", "Try '", "Aborted")
 
 # A duration a run measured - '... took 1.25s' - which differs from run to run;
 # not a duration the run was told ('after 300s'), which is what it says.
 _MEASURED = re.compile(r"\btook \d+(?:\.\d+)?s\b")
+
+
+# The corners of click's error box: rounded, and square where rich draws the
+# box it can be sure of - on Windows, which is where the rounded ones were not
+# found and the error went unsaid.
+_BOX_STARTS = ("\u256d", "\u250c")
+_BOX_ENDS = ("\u2570", "\u2514")
 
 
 def _said(output, replacements):
@@ -201,13 +208,13 @@ def _said(output, replacements):
             continue
         continued = False
         if box is not None:
-            if line.startswith("\u2570"):
+            if line.startswith(_BOX_ENDS):
                 said.append("Error: " + " ".join(" ".join(box).split()))
                 box = None
             else:
                 box.append(line.strip("\u2502 "))
             continue
-        if line.startswith("\u256d") and "Error" in line:
+        if line.startswith(_BOX_STARTS) and "Error" in line:
             box = []
             continue
         logged = _LOGGED.match(line)

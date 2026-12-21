@@ -1148,17 +1148,30 @@ async def pictures_async(ctx, result, directory: str, video: bool = True) -> dic
             if size.get("width") and size.get("height"):
                 request["size"] = "%dx%d" % (int(size["width"]), int(size["height"]))
             path = os.path.join(directory, "%s.%s" % (moment, impl.extension(fmt)))
-            drawn = await _draw_afterwards(
-                ctx,
-                scene,
-                wrapped,
-                impl,
-                request,
-                path,
-                result,
-                fuser,
-                who="%s: the simulation '%s'" % (result.object_name, declaration.name),
-            )
+            try:
+                drawn = await _draw_afterwards(
+                    ctx,
+                    scene,
+                    wrapped,
+                    impl,
+                    request,
+                    path,
+                    result,
+                    fuser,
+                    who="%s: the simulation '%s'" % (result.object_name, declaration.name),
+                )
+            except Exception as e:  # pylint: disable=broad-except
+                if moment != "video":
+                    raise
+                # A recording this machine cannot encode - no GStreamer and no
+                # FFmpeg - is left out, and said, as one whose frames are gone
+                # is: the pictures drawn before it are the tab's all the same,
+                # and were thrown away with it.
+                pc_logging.warning(
+                    "%s: the simulation '%s' is shown without its recording, which could not be drawn: %s"
+                    % (result.object_name, declaration.name, e)
+                )
+                continue
             if drawn is _MISSED:
                 pc_logging.warning(
                     "%s: the simulation '%s': the cache no longer holds the frames of its run, so it is shown "

@@ -39,6 +39,10 @@ import test_cae_result_reader as crafted  # noqa: E402
 
 sys.path.pop(0)
 
+# A test marked 'cad' draws a picture, a model or a video, and its renderer runs
+# in the interpreter running the test ('sim_fixtures.HostRuntime'), which on
+# Python 3.15 has no build123d to draw with (see "Tests" in CLAUDE.md).
+
 # What the daemon's work may grow by over a result, past what it held after an honest one: the requests' own
 # bookkeeping, logs and the answers' few bytes - nothing of the size of a result.
 GROWTH = 48 << 20
@@ -112,6 +116,7 @@ def _grown(line, cold) -> str:
     return "%.1f MB over %.1f MB cold" % ((line["high_water"] - cold["cold"]) / 2**20, cold["cold"] / 2**20)
 
 
+@pytest.mark.cad
 @pytest.mark.slow
 def test_the_daemon_holds_what_it_held_whatever_the_result_says(tmp_path):
     requests, lines, cold = _peaks(
@@ -137,6 +142,7 @@ def test_the_daemon_holds_what_it_held_whatever_the_result_says(tmp_path):
     assert by_name["every-stop.glb"]["analyze"] == "ok" and by_name["every-stop.glb"]["render"] == "failed"
 
 
+@pytest.mark.cad
 @pytest.mark.slow
 def test_a_model_sent_to_a_client_or_cut_is_never_read_by_the_daemon(tmp_path):
     """Review N1: 'cae.analyze inline', a section of it, and 'pc cae render --section' read in the drawing process."""
@@ -163,6 +169,7 @@ def test_a_model_sent_to_a_client_or_cut_is_never_read_by_the_daemon(tmp_path):
     assert sections and all(line.get("copied", 0) == 0 for line in sections)
 
 
+@pytest.mark.cad
 @pytest.mark.slow
 def test_what_the_file_cache_packs_and_puts_back_is_never_held_by_the_daemon(tmp_path):
     """Review R2 of the N re-check: over a cached run of half a million points that compress badly, the daemon grew

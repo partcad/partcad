@@ -6617,7 +6617,21 @@ def _hold_cae_model(pc, filepath, extension, session=None, ctx=None):
     except BaseException:
         pc.records.remove_staging(held)
         raise
-    return pc.records.held_file(os.path.join(str(held), name))
+    path = pc.records.held_file(os.path.join(str(held), name))
+    # Where no directory is held by a descriptor (Windows), 'held_file' answers
+    # the bare path, and the copy has to carry its directory all the same:
+    # '_release_cae_model' removes what a copy carries, and a bare path carried
+    # nothing, so on Windows every copy stayed in the temporary directory.
+    return path if getattr(path, "held", None) is not None else _HeldModel(path, held)
+
+
+class _HeldModel(str):
+    """The path of a model copy, carrying the directory '_hold_cae_model' made for it, where no descriptor holds it."""
+
+    def __new__(cls, path, held):
+        self = super().__new__(cls, path)
+        self.held = held
+        return self
 
 
 def _client_model(pc, ctx, shape, model, extension, section) -> dict:

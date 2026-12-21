@@ -180,6 +180,11 @@ class Solver:
         return answer
 
 
+# A test marked 'cad' draws a picture, a model or a video, and its renderer runs
+# in the interpreter running the test ('sim_fixtures.HostRuntime'), which on
+# Python 3.15 has no build123d to draw with (see "Tests" in CLAUDE.md).
+
+
 class Renders:
     """What ran the renderers: each file type's runs, counted."""
 
@@ -308,6 +313,7 @@ def test_the_legend_of_a_part_loaded_past_its_yield_says_the_test_and_the_materi
     assert _joined(result, "passed") == ""
 
 
+@pytest.mark.cad
 def test_a_run_that_passed_says_so_and_nothing_of_a_material_it_handed_no_peak_of(solver, answers, monkeypatch):
     # The material states a yield strength, and the run found nothing: it has
     # not said the material held - it handed over no peak to have held under.
@@ -329,6 +335,7 @@ YIELDS_IN_WORDS = {
 }
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize("findings", [[YIELDS_IN_WORDS], [{"severity": "warning", "message": "the mesh is coarse"}]])
 def test_a_finding_without_numbers_says_the_verdict_and_nothing_of_the_material_beside_it(
     solver, answers, monkeypatch, findings
@@ -350,6 +357,7 @@ def test_a_finding_without_numbers_says_the_verdict_and_nothing_of_the_material_
         assert _texts(result, "line") == ["Warning: the mesh is coarse"]
 
 
+@pytest.mark.cad
 def test_each_finding_says_its_kind_in_a_word_where_it_is_no_error(solver, answers, monkeypatch):
     # Not by its colour alone: an error's red and a warning's black are lost in
     # grey, and to a reader who cannot tell red.
@@ -371,6 +379,7 @@ def test_each_finding_says_its_kind_in_a_word_where_it_is_no_error(solver, answe
     ]
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize(
     "findings",
     [
@@ -407,6 +416,7 @@ def test_the_legend_s_verdict_is_the_command_s_exit(solver, answers, monkeypatch
     assert (exited == 0) == headline.startswith("Passed:"), (headline, exited)
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize("peak, holds", [(412.0, True), (612.0, False)], ids=["holds", "does-not-hold"])
 def test_under_a_validation_the_legend_s_verdict_is_still_the_command_s_exit(solver, answers, monkeypatch, peak, holds):
     """A scenario that states a 'validation:' is judged by it ('cae.judge'): a finding of the solver's own
@@ -464,6 +474,7 @@ def _steel(monkeypatch):
     )
 
 
+@pytest.mark.cad
 def test_the_finding_the_material_row_says_is_not_said_again_and_the_others_are_said_once(solver, answers, monkeypatch):
     session, fake, _renders = solver
     fake.findings = [MOVES, YIELDS]
@@ -482,6 +493,7 @@ def test_the_finding_the_material_row_says_is_not_said_again_and_the_others_are_
     assert sum("412 MPa" in text for text in texts) == 1
 
 
+@pytest.mark.cad
 def test_findings_are_listed_worst_first_each_once_and_a_few_of_them(solver, answers, monkeypatch):
     session, fake, _renders = solver
     fake.findings = [
@@ -524,6 +536,7 @@ def _faces(picture):
     return found
 
 
+@pytest.mark.cad
 def test_no_legend_draws_the_result_across_the_whole_picture(solver):
     session, _fake, _renders = solver
     with_legend = _picture(_render(session, format="png", scenario="loaded", credit=False))
@@ -539,6 +552,7 @@ def test_no_legend_draws_the_result_across_the_whole_picture(solver):
     assert (covered & ~_faces(without)).sum() < 0.08 * covered.sum()
 
 
+@pytest.mark.cad
 def test_the_legend_is_laid_out_beside_the_result_inside_the_picture(solver):
     session, _fake, _renders = solver
     picture = _picture(_render(session, format="png", scenario="loaded", credit=False))
@@ -555,6 +569,7 @@ def test_the_legend_is_laid_out_beside_the_result_inside_the_picture(solver):
 # --- Specification 16: colours are the answer -------------------------------
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize(
     "viewpoint",
     [None, {"view": "front"}, {"viewport_origin": [-1, 2, -1.5], "viewport_up": [0, 0, 1]}, {"turn": [20, 35, 70]}],
@@ -578,6 +593,7 @@ def test_a_pixel_inside_a_face_is_the_colour_of_the_value_there_whatever_the_vie
     assert (covered & ~exact).sum() < 0.08 * covered.sum()
 
 
+@pytest.mark.cad
 def test_the_coloured_model_is_the_solver_s_own_bytes_with_no_legend_and_no_credit(solver):
     session, fake, _renders = solver
     answer = _render(session, format="glb", scenario="loaded")
@@ -598,6 +614,7 @@ def test_another_viewpoint_size_or_look_draws_again_and_solves_nothing(solver):
     assert renders.runs == ["png", "png", "jpeg"]
 
 
+@pytest.mark.cad
 def test_a_render_is_cached_on_its_own(solver):
     session, fake, renders = solver
     first = _render(session, format="png", scenario="loaded")
@@ -637,6 +654,7 @@ def _under_the_scenario(text):
     )
 
 
+@pytest.mark.cad
 def test_how_a_result_is_looked_at_is_in_no_key_of_the_analysis(solver, monkeypatch):
     session, fake, _renders = solver
     _render(session, format="png", scenario="loaded")
@@ -671,6 +689,7 @@ OBJECT_DRAWN = [
 ]
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize("edits,size", [case[1:] for case in OBJECT_DRAWN], ids=[case[0] for case in OBJECT_DRAWN])
 def test_how_an_object_is_drawn_or_written_is_in_no_key_of_the_shape_or_its_analysis(solver, monkeypatch, edits, size):
     session, fake, _renders = solver
@@ -689,12 +708,14 @@ def test_how_an_object_is_drawn_or_written_is_in_no_key_of_the_shape_or_its_anal
 # --- Configuration: nested, and layered as a design's -----------------------
 
 
+@pytest.mark.cad
 def test_a_scenario_s_own_render_is_a_layer_and_the_command_line_is_over_it(solver):
     session, _fake, _renders = solver
     assert _picture(_render(session, format="png", scenario="sized")).size == (320, 240)
     assert _picture(_render(session, format="png", scenario="sized", size="160x120")).size == (160, 120)
 
 
+@pytest.mark.cad
 def test_a_package_s_cae_render_section_and_an_object_s_render_view_are_layers(solver, answers):
     session, _fake, _renders = solver
     project = session.partcad_ctx.get_project("//")
@@ -742,6 +763,7 @@ def test_an_option_the_type_reads_not_is_said(solver, caplog):
     assert any("'glb' reads no --no-legend" in line for line in said), said
 
 
+@pytest.mark.cad
 def test_what_the_type_of_a_result_s_picture_says_is_in_the_answer_said_of_the_scenario(solver, monkeypatch, caplog):
     # Review V3 of stage 9: 'cae.render' answered no warnings, and the IDE's
     # Save dialog shows an answer's. Said as the log says it, of the scenario,
@@ -791,6 +813,7 @@ def test_a_method_that_answers_nothing_else_answers_what_its_types_said(monkeypa
     assert found == []
 
 
+@pytest.mark.cad
 def test_bytes_cross_and_paths_do_not(solver, tmp_path):
     session, _fake, _renders = solver
     answer = _render(session, format="png", scenario="loaded")
@@ -800,6 +823,7 @@ def test_bytes_cross_and_paths_do_not(solver, tmp_path):
     assert [name for name, _data in files] == ["bracket.fea.loaded.png"]
 
 
+@pytest.mark.cad
 def test_a_render_is_written_by_the_client_as_its_run_names_it(solver, tmp_path):
     session, _fake, _renders = solver
     answer = _render(session, format="jpeg")
@@ -920,6 +944,7 @@ def _mostly(picture, box, colour, share=0.9, tolerance=12):
     return close.mean() >= share
 
 
+@pytest.mark.cad
 def test_the_sheet_of_a_run_has_its_desc_before_and_after_and_whether_it_held(simulated, answers):
     session, runs = simulated
     answer = _sim_render(session, format="png")
@@ -952,6 +977,7 @@ def test_the_sheet_of_a_run_has_its_desc_before_and_after_and_whether_it_held(si
     assert _runs(runs) == 1
 
 
+@pytest.mark.cad
 def test_a_validation_that_did_not_hold_is_what_the_sheet_says_and_no_failure_of_the_render(simulated, answers):
     session, _runs_file = simulated
     project = session.partcad_ctx.get_project("//sim")
@@ -964,6 +990,7 @@ def test_a_validation_that_did_not_hold_is_what_the_sheet_says_and_no_failure_of
     assert _joined(result, "failed") == "Validation failed"
 
 
+@pytest.mark.cad
 def test_a_validation_that_could_not_be_evaluated_is_said_once_without_the_names_the_title_says(simulated, answers):
     session, _runs_file = simulated
     project = session.partcad_ctx.get_project("//sim")
@@ -975,6 +1002,7 @@ def test_a_validation_that_could_not_be_evaluated_is_said_once_without_the_names
     assert not [text for text in _texts(result) if "the 'validation' of the simulation" in text]
 
 
+@pytest.mark.cad
 def test_no_legend_leaves_the_sheet_without_its_legend(simulated):
     session, _runs_file = simulated
     full = _picture(_sim_render(session, format="png", credit=False))
@@ -989,6 +1017,7 @@ def test_no_legend_leaves_the_sheet_without_its_legend(simulated):
     assert ink_under(bare) < 0.6 * ink_under(full)
 
 
+@pytest.mark.cad
 def test_a_frame_at_before_is_the_picture_on_the_left_of_the_sheet(simulated):
     session, _runs_file = simulated
     answer = _sim_render(session, format="png", at="before", credit=False)
@@ -998,6 +1027,7 @@ def test_a_frame_at_before_is_the_picture_on_the_left_of_the_sheet(simulated):
     assert _mostly(picture, (0, 0, 160, 120), (220, 30, 30), share=1.0, tolerance=0)
 
 
+@pytest.mark.cad
 def test_a_frame_at_a_time_is_the_recording_s_frame_then(simulated):
     session, runs = simulated
     early = _picture(_sim_render(session, format="png", at=1.0, credit=False))
@@ -1006,6 +1036,7 @@ def test_a_frame_at_a_time_is_the_recording_s_frame_then(simulated):
     assert _runs(runs) == 1
 
 
+@pytest.mark.cad
 def test_a_time_past_the_end_is_refused_with_the_run_s_length(simulated, caplog):
     session, _runs_file = simulated
     with caplog.at_level(logging.ERROR):
@@ -1014,6 +1045,7 @@ def test_a_time_past_the_end_is_refused_with_the_run_s_length(simulated, caplog)
     assert any("is 4 s long, so there is no frame at 9 s" in r.getMessage() for r in caplog.records)
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize("encoder", ["gstreamer", "ffmpeg"])
 def test_a_recording_trimmed_and_transcoded_is_as_long_as_was_asked(simulated, monkeypatch, tmp_path, encoder):
     if encoder == "gstreamer" and not video_encode.find_tool():
@@ -1036,6 +1068,7 @@ def test_a_recording_trimmed_and_transcoded_is_as_long_as_was_asked(simulated, m
     assert _runs(runs) == 1
 
 
+@pytest.mark.cad
 def test_a_viewpoint_names_the_run_made_from_there_and_a_look_is_refused_saying_where_it_is_from(simulated):
     """A recording is from one viewpoint, so the viewpoint is part of which run it is (review T2 of stage 8 B1).
 
@@ -1060,6 +1093,7 @@ def test_a_viewpoint_names_the_run_made_from_there_and_a_look_is_refused_saying_
     assert _runs(runs) == 1
 
 
+@pytest.mark.cad
 def test_save_from_the_simulation_tab_is_the_run_it_shows_from_its_viewpoint(simulated):
     """Review T2: the tab runs the simulation from its viewpoint ('qual.simulate'), then saves a PNG and an MP4 of it.
 
@@ -1077,6 +1111,7 @@ def test_save_from_the_simulation_tab_is_the_run_it_shows_from_its_viewpoint(sim
     assert _runs(runs) == 1
 
 
+@pytest.mark.cad
 def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_recorded_from(simulated, caplog):
     """The review of T, U3: a recording's pictures are picked, not drawn (specification 13). A viewpoint a cached run
     was recorded from is served; one no cached run was recorded from is refused, naming the viewpoints recorded - and
@@ -1129,6 +1164,7 @@ def test_a_viewpoint_no_run_was_recorded_from_is_refused_naming_where_runs_are_r
     assert _sim_render(session, format="png", at="after")["failed"] == [] and _runs(runs) == 2
 
 
+@pytest.mark.cad
 def test_the_way_the_refusal_names_to_record_from_another_viewpoint_is_one_that_works(simulated, tmp_path, monkeypatch):
     """Review D13: refused a viewpoint no run was recorded from, a reader is told how a run comes to be recorded from
     another: a scene of the package's own, its 'render: png:' saying the viewpoint, and the simulation run again.
@@ -1186,6 +1222,7 @@ def _recorded_from(session):
     return answer["simulations"][0]["viewport"]
 
 
+@pytest.mark.cad
 def test_a_simulation_s_own_render_says_where_its_run_is_recorded_from_before_its_scene(
     simulated, tmp_path, monkeypatch
 ):
@@ -1239,6 +1276,7 @@ def test_a_simulation_s_own_render_says_where_its_run_is_recorded_from_before_it
     assert _recorded_from(session) == scene and _runs(runs) == 4
 
 
+@pytest.mark.cad
 def test_a_render_of_a_simulation_no_run_of_is_recorded_runs_it_and_says_so(simulated, caplog):
     """Asked from nowhere, a render of a simulation no run of is recorded runs it - from where its declaration says -
     and says so; asked from a viewpoint no run was recorded from, it is refused, whether runs of it are recorded from
@@ -1285,6 +1323,7 @@ def test_a_render_of_a_simulation_no_run_of_is_recorded_runs_it_and_says_so(simu
     assert _runs(runs) == 2
 
 
+@pytest.mark.cad
 def test_a_render_asked_for_no_viewpoint_is_of_the_run_the_declaration_describes_never_of_another(simulated, caplog):
     """Review H3 of the G re-check: after 'render: png: {viewport_origin: [-100,-300,150], viewport_up: [0,0,1]}' was
     put under 'qual: sim: stands:', 'pc qual sim render -t png --at before' answered in 0.14 s with the picture of an
@@ -1322,6 +1361,7 @@ def test_a_section_is_refused_for_a_recording(simulated):
     assert _runs(runs) == 0
 
 
+@pytest.mark.cad
 def test_a_recording_is_encoded_again_in_the_codec_asked_and_in_its_type_s_own_otherwise(simulated):
     """Review E1 of the N re-check: the Digital Thread plays a plugin's recording by asking its run's 'webm' in VP8,
     which the editor plays - never the plugin's file as it came (VP9 from MuJoCo). A WebM not asked a codec - what is
@@ -1382,6 +1422,7 @@ ASSEMBLY_DRAWN = [
 ]
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize("edit", [case[1] for case in ASSEMBLY_DRAWN], ids=[case[0] for case in ASSEMBLY_DRAWN])
 def test_how_an_assembly_under_simulation_is_drawn_is_in_no_key_of_its_run(simulated, monkeypatch, tmp_path, edit):
     session, runs = simulated
@@ -1464,6 +1505,7 @@ def test_a_picture_swapped_for_a_link_after_the_run_is_not_followed(simulated, t
     assert any("is no longer a regular file of its record" in r.getMessage() for r in caplog.records)
 
 
+@pytest.mark.cad
 def test_a_producer_that_leaves_only_its_video_is_served(simulated, monkeypatch, tmp_path):
     """Specification 13: a plugin from before pictures - its recording alone - is trimmed, transcoded and sampled."""
     if not video_encode.find_tool() and not video_encode.find_ffmpeg():
@@ -1485,6 +1527,7 @@ def test_a_producer_that_leaves_only_its_video_is_served(simulated, monkeypatch,
     assert _runs(runs) == 1
 
 
+@pytest.mark.cad
 def test_the_implementation_s_own_render_is_a_layer_under_the_scenario_s(solver, answers):
     """How a solver's results are drawn is its package's to say first: 'cae: <type>: render:', under the declaration."""
     session, fake, _renders = solver
@@ -1502,6 +1545,7 @@ def test_the_implementation_s_own_render_is_a_layer_under_the_scenario_s(solver,
 # --- One budget for everything a method hands out -----------------------------
 
 
+@pytest.mark.cad
 def test_a_render_is_held_to_the_budget_an_export_is(solver, monkeypatch):
     """With PC_EXPORT_MAX_SIZE=1000 'pc cae export' was refused and 'pc cae render -t glb' handed out 164412 bytes."""
     session, fake, _renders = solver
@@ -1517,6 +1561,7 @@ def test_a_render_is_held_to_the_budget_an_export_is(solver, monkeypatch):
     assert answer["exports"][0]["files"][0]["content"] == fake.glb
 
 
+@pytest.mark.cad
 def test_a_run_s_render_is_held_to_the_budget_an_export_is(simulated, monkeypatch):
     session, _runs_file = simulated
     monkeypatch.setattr(session.partcad_ctx.user_config, "export_max_size", 1000, raising=False)
@@ -1529,6 +1574,7 @@ def test_a_run_s_render_is_held_to_the_budget_an_export_is(simulated, monkeypatc
     assert answer["exports"] and answer["failed"] == []
 
 
+@pytest.mark.cad
 def test_the_object_s_package_cae_analysis_render_is_a_layer_over_the_solver_s(solver, answers, monkeypatch, tmp_path):
     """'cae: fea: render:' written where the parts are - "pictures of the FEA of my parts" - was silently ignored.
 
@@ -1576,6 +1622,7 @@ def test_the_object_s_package_cae_analysis_render_is_a_layer_over_the_solver_s(s
 # --- What a request says that the type does not read, or cannot be ------------
 
 
+@pytest.mark.cad
 def test_an_option_the_type_reads_not_is_said_once_and_not_used(simulated, caplog):
     """'-t mp4 --at 2' warned "'mp4' reads no --at; it is not used" and then failed because of '--at'."""
     session, _runs_file = simulated
@@ -1634,6 +1681,7 @@ def _package_in(root, name, text):
         f.write(text)
 
 
+@pytest.mark.cad
 def test_the_options_package_is_over_the_package_a_type_names(solver, monkeypatch):
     """Layer 4 ('-e') over layer 3 (the '<package>:<type>' named): swapped, the named package's size won."""
     session, _fake, _renders = solver
@@ -1647,6 +1695,7 @@ def test_the_options_package_is_over_the_package_a_type_names(solver, monkeypatc
     assert picture.size == (210, 140) and picture.getpixel((0, 0)) == (0x40, 0x50, 0x60)
 
 
+@pytest.mark.cad
 def test_the_scenario_s_render_is_over_the_object_s_cae_render(solver, monkeypatch):
     """Layer 6 (the declaration) over the object's own 'cae: render:': swapped, the object's size won."""
     session, _fake, _renders = solver
@@ -1658,6 +1707,7 @@ def test_the_scenario_s_render_is_over_the_object_s_cae_render(solver, monkeypat
 # --- A section of a record that holds a model only (review N1) ----------------------
 
 
+@pytest.mark.cad
 def test_a_section_of_a_model_only_record_is_cut_by_a_drawing_process_from_a_copy(solver, monkeypatch):
     from partcad import cae
 

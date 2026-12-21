@@ -144,13 +144,22 @@ def test_pc_system_prune_removes_a_dead_process_s_copies_and_says_what_a_live_on
         _kill(live)
 
 
-def test_a_session_s_copies_go_with_the_session_not_only_as_the_process_ends(tmp_path):
+@pytest.mark.parametrize("by_descriptor", [True, False], ids=["held-by-descriptor", "as-on-windows"])
+def test_a_session_s_copies_go_with_the_session_not_only_as_the_process_ends(tmp_path, monkeypatch, by_descriptor):
     """Review G10 of the D re-check: the sessions holding copies were known only as weak references, so a session let
     go before the process ended - every test's - took its copies out of reach of the release at exit, and they stayed
-    in the temporary directory: 25 from one run of the daemon's tests. A session's copies now go as it does."""
+    in the temporary directory: 25 from one run of the daemon's tests. A session's copies now go as it does.
+
+    And where no directory is held by a descriptor - Windows, where 'held_file'
+    answers the bare path - as well: a copy that was a bare path carried no
+    directory to remove, and every one stayed.
+    """
     import collections
     import gc
     import threading
+
+    if not by_descriptor:
+        monkeypatch.setattr(pc.records, "held_file", lambda path: str(path))
 
     source = tmp_path / "model.glb"
     source.write_bytes(b"glTF" + bytes(60))

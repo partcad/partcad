@@ -467,7 +467,8 @@ def test_ffmpeg_is_chosen_where_gstreamer_is_missing_and_named_both_where_neithe
     with pytest.raises(video_encode.GStreamerError) as e:
         video_encode.backend(nothing)
     assert "Neither GStreamer nor FFmpeg" in str(e.value) and "imageio-ffmpeg" in str(e.value)
-    fake = tmp_path / "ffmpeg"
+    # An executable is a file with an extension on Windows (PATHEXT).
+    fake = tmp_path / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
     fake.write_text("#!/bin/sh\n")
     fake.chmod(0o755)
     assert video_encode.backend({"PATH": str(tmp_path)}) == "ffmpeg"

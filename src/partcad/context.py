@@ -2634,16 +2634,28 @@ class Context:
                     "Python %s was asked for, but the CAD packages PartCAD pins are built for %s at the newest;"
                     " using %s instead" % (requested, sandbox_versions.MAX_PYTHON_VERSION_CAD, version)
                 )
-            if not cad and not sandbox_versions.carries_cad_stack(version) and version not in self.python_versions_bare:
+            if not sandbox_versions.carries_cad_stack(version) and version not in self.python_versions_bare:
                 # Said, because what fails without it is a script's own import of
                 # cadquery or build123d, and that names neither the version nor
-                # the reason. Not a warning: asking for it is not a mistake.
+                # the reason. Not a warning above the ceiling, where only what
+                # needs no stack arrives: asking for it is not a mistake. Below
+                # the floor (sandbox_versions.MIN_PYTHON_VERSION_CAD) nothing is
+                # held up, so what renders arrives too, and for that it is one.
                 self.python_versions_bare.add(version)
-                pc_logging.info(
-                    "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the newest, so it has none"
-                    " of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s or older"
-                    % (version, sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.MAX_PYTHON_VERSION_CAD)
-                )
+                if sandbox_versions.is_at_least(version, sandbox_versions.MIN_PYTHON_VERSION_CAD):
+                    pc_logging.info(
+                        "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the newest, so it has"
+                        " none of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s"
+                        " or older"
+                        % (version, sandbox_versions.MAX_PYTHON_VERSION_CAD, sandbox_versions.MAX_PYTHON_VERSION_CAD)
+                    )
+                else:
+                    (pc_logging.warning if cad else pc_logging.info)(
+                        "Python %s sandbox: the CAD packages PartCAD pins are built for %s at the oldest, so it has"
+                        " none of them (OCP, build123d, CadQuery); a script that imports them needs pythonVersion %s"
+                        " or newer"
+                        % (version, sandbox_versions.MIN_PYTHON_VERSION_CAD, sandbox_versions.MIN_PYTHON_VERSION_CAD)
+                    )
 
             requested = python_runtime is not None
             if python_runtime is None:

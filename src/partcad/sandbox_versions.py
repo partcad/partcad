@@ -361,6 +361,15 @@ MIN_PYTHON_VERSION_SAFE_PATH = "3.11"
 # sandbox with none of the stack in it (see carries_cad_stack()).
 MAX_PYTHON_VERSION_CAD = "3.14"
 
+# The oldest Python these pins have a wheel for, which is ocp-tessellate's floor
+# (3.4.1 declares 3.10 and newer). Below it a sandbox is given none of the stack,
+# for the reason above the ceiling is: there is nothing for pip to find, and
+# since a failed install fails the sandbox (review U3 of stage 5), asking for it
+# was a 3.9 sandbox that could not even run 'python --version'. Unlike the
+# ceiling it holds nothing up: what renders in such a sandbox fails on an import
+# of what is missing, and Context.get_python_runtime says why first.
+MIN_PYTHON_VERSION_CAD = "3.10"
+
 # The first Python CPython publishes a free-threaded ("no-GIL") build of, and so
 # the first for which conda-forge carries two ABI variants of one and the same
 # release. See python_abi_requirement() for why that has to be disambiguated.
@@ -423,7 +432,8 @@ def carries_cad_stack(python_version: str) -> bool:
     wheel of the stack for pip to find, so a sandbox there holds none of it.
     Only what exchanges no shapes with PartCAD is ever given one: everything
     else is held down to the ceiling before a sandbox is chosen (see
-    Context.get_python_runtime).
+    Context.get_python_runtime). Below MIN_PYTHON_VERSION_CAD there is none
+    either, and nothing is held up to it.
 
     Decided from the version asked for, not from the interpreter a sandbox
     comes out with. A 'venv' sandbox asked for 3.11 on a host with only a newer
@@ -436,7 +446,8 @@ def carries_cad_stack(python_version: str) -> bool:
     stack, as every sandbox was before there was a ceiling.
     """
     try:
-        return is_at_least(MAX_PYTHON_VERSION_CAD, _major_minor(python_version))
+        version = _major_minor(python_version)
+        return is_at_least(MAX_PYTHON_VERSION_CAD, version) and is_at_least(version, MIN_PYTHON_VERSION_CAD)
     except ValueError:
         return True
 

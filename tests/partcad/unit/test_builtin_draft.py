@@ -1316,7 +1316,10 @@ def test_the_diameter_sign_is_not_the_font_s_zero(draft, monkeypatch):
 def test_the_dxf_says_its_extents_and_draws_each_hole_once(draft, tmp_path):
     """Z13: $EXTMIN and $EXTMAX are the paper's corners, and the exact projection's far rim is not drawn on the near one."""
     _layout, _sheet, render_draft = draft
+    # ezdxf writes in text mode, so a DXF has the platform's line ends, as every
+    # DXF '//builtin/render' writes does: on Windows each line ends in "\r\n".
     data = _write(render_draft, tmp_path / "plate.dxf", _request(_plate(), reproducible=True)).decode()
+    data = data.replace("\r\n", "\n")
 
     def header(name):
         at = data.index("$" + name)

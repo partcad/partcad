@@ -65,6 +65,11 @@ def cube_result(kept, threshold=250.0, peak=100.0, modes=False):
     return result
 
 
+# A test marked 'cad' draws a picture, a model or a video, and its renderer runs
+# in the interpreter running the test ('sim_fixtures.HostRuntime'), which on
+# Python 3.15 has no build123d to draw with (see "Tests" in CLAUDE.md).
+
+
 # What a package that has moved says of its implementation ('result: values'): it hands over its result as values.
 DECLARED = "    nickname: Fixture solver\n"
 
@@ -151,6 +156,7 @@ def test_the_model_and_its_result_come_back_from_the_cache_together(valued):
     assert _model_beside() == first
 
 
+@pytest.mark.cad
 def test_an_analysis_says_beside_its_model_what_a_picture_s_legend_says_and_what_else_there_is_to_draw(valued, answers):
     """The Analysis tabs draw the legend of 5.1 beside the model ('cae.analyze' answers it, 10.2 item 4): the rows a
     picture of the same run says, the scale the model's colours are - its quantity, unit, ends and limit - and the
@@ -210,6 +216,7 @@ def _peaked(kept, **_said):
     return result
 
 
+@pytest.mark.cad
 def test_the_answer_of_an_overloaded_run_says_where_its_peak_is_as_its_record_does(valued, monkeypatch):
     """Review D1: the record had the place of the limit's peak, and the answer 'at: null' - the scale was cut off one
     level above it - so the Analysis tab had nowhere to pin the peak. From the run, from the cache, and in a glb
@@ -306,6 +313,7 @@ def test_a_mode_is_offered_by_its_number_and_said_with_its_frequency(valued):
     assert entry["scale"]["step"] == "Mode 1, 412 Hz"
 
 
+@pytest.mark.cad
 def test_a_glb_render_says_its_legend_scale_and_choices_for_a_client_to_draw_beside_it(valued, answers):
     session, _fake, _renders = valued
     answer = _render(session, format="glb", scenario="loaded", field="displacement", deformation=5.0)
@@ -373,6 +381,7 @@ def test_the_choices_a_drawing_process_answers_are_held_to_what_they_may_say():
 # --- Coloured again for what is asked, and solved once ------------------------------
 
 
+@pytest.mark.cad
 def test_another_field_range_deformation_or_step_draws_again_and_solves_nothing(valued, answers):
     session, fake, _renders = valued
     pictures = []
@@ -386,6 +395,7 @@ def test_another_field_range_deformation_or_step_draws_again_and_solves_nothing(
     assert scales[4]["deformation"] == 5.0
 
 
+@pytest.mark.cad
 def test_the_colour_bar_carries_its_numbers_its_unit_and_the_limit(valued, answers):
     session, _fake, _renders = valued
     _render(session, format="png", scenario="loaded", credit=False, range="0:300")
@@ -400,6 +410,7 @@ def test_the_colour_bar_carries_its_numbers_its_unit_and_the_limit(valued, answe
     assert [item for item in drawn if item.get("region") == "limit"]
 
 
+@pytest.mark.cad
 def test_a_material_that_held_says_so_with_its_peak_its_limit_and_its_margin(valued, answers):
     session, _fake, _renders = valued
     _render(session, format="png", scenario="loaded", credit=False)
@@ -411,6 +422,7 @@ def test_a_material_that_held_says_so_with_its_peak_its_limit_and_its_margin(val
     ) in rows
 
 
+@pytest.mark.cad
 def test_a_material_that_failed_says_its_numbers_from_the_record_once(valued, answers):
     session, fake, _renders = valued
     fake.result_options = {"threshold": 250.0, "peak": 412.0}
@@ -434,6 +446,7 @@ def test_a_material_that_failed_says_its_numbers_from_the_record_once(valued, an
     assert ("Failed: 1 finding", "failed") in rows or any(role == "failed" for _text, role in rows)
 
 
+@pytest.mark.cad
 def test_a_limit_not_held_that_no_finding_says_is_a_warning_never_under_nothing_to_report(valued, answers, caplog):
     """Review D14: a run that reported no finding and wrote a record whose limit is not held. Its verdict is its
     findings' - it passes - and the legend said "Passed: ... found nothing to report" beside "Material failed". Now
@@ -496,6 +509,7 @@ def test_a_field_or_a_step_the_result_has_not_is_refused_with_what_it_has(valued
     assert "this result holds no field 'strain'; it holds displacement, von_mises" in caplog.text
 
 
+@pytest.mark.cad
 def test_a_glb_is_the_field_asked_coloured_by_partcad(valued):
     session, _fake, _renders = valued
     answer = _render(session, format="glb", scenario="loaded", field="displacement")
@@ -505,6 +519,7 @@ def test_a_glb_is_the_field_asked_coloured_by_partcad(valued):
     assert cae_section.extras_of(document)["field"]["field"] == "displacement"
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize("encoder", ["ffmpeg"])
 def test_a_video_of_a_mode_is_that_mode_swinging(valued, answers, monkeypatch, encoder):
     import shutil
@@ -523,6 +538,7 @@ def test_a_video_of_a_mode_is_that_mode_swinging(valued, answers, monkeypatch, e
     assert fake.runs == 1
 
 
+@pytest.mark.cad
 def test_a_video_of_a_result_is_drawn_in_the_codec_asked(valued):
     """Review E1 of the N re-check: 'Play' on an Analysis tab asks its WebM in VP8, which the editor plays; a WebM
     not asked one is its type's own, VP9."""
@@ -537,6 +553,7 @@ def test_a_video_of_a_result_is_drawn_in_the_codec_asked(valued):
 # --- A record of a coloured model only is drawn as it was -------------------------
 
 
+@pytest.mark.cad
 def test_a_record_holding_a_coloured_model_alone_is_drawn_as_stage_4_drew_it(solver, answers, caplog):
     session, _fake, _renders = solver
     with caplog.at_level(logging.WARNING):
@@ -720,6 +737,7 @@ def test_a_vtu_of_a_run_whose_solver_hands_over_a_coloured_model_says_why_there_
     assert "'vtu' is written from the result a run's record holds, and '//:fea' wrote none" in caplog.text
 
 
+@pytest.mark.cad
 def test_a_limit_drawn_is_said_once_with_its_numbers_in_the_words_of_its_finding(valued, answers):
     session, fake, _renders = valued
 
@@ -772,6 +790,7 @@ def test_a_run_asked_for_the_allowable_and_one_not_are_two_models(valued, monkey
     assert cae_section.extras_of(_coloured(_model_beside())[0])["field"]["range"] == "allowable"
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize(
     "bound, held, said",
     [
@@ -803,6 +822,7 @@ def test_a_floor_is_said_as_one_whatever_field_is_drawn(valued, answers, bound, 
     assert (said, "passed") in rows
 
 
+@pytest.mark.cad
 def test_a_limit_of_the_run_is_said_whatever_its_quantity_is_called(valued, answers):
     """Of the run, not of a field: said in its own row by what the record says it is - not by matching its words."""
     session, fake, _renders = valued
@@ -820,6 +840,7 @@ def test_a_limit_of_the_run_is_said_whatever_its_quantity_is_called(valued, answ
     )
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize("where, said", [("inside the flow", "inside the flow"), (None, "inside the part")])
 def test_a_peak_that_is_not_on_what_is_drawn_is_said_to_be_where_it_is(valued, answers, where, said):
     """A flow's speed over every cell, drawn on its boundary: the peak is past the colours, and the legend says so."""
@@ -846,6 +867,7 @@ def test_a_peak_that_is_not_on_what_is_drawn_is_said_to_be_where_it_is(valued, a
     ), texts
 
 
+@pytest.mark.cad
 def test_a_peak_on_what_is_drawn_says_nothing_of_where_it_is(valued, answers):
     session, fake, _renders = valued
     _render(session, format="png", scenario="loaded", credit=False)
@@ -887,6 +909,7 @@ def _solving(fake, monkeypatch, model, spoiled):
     monkeypatch.setattr(fake, "run", run)
 
 
+@pytest.mark.cad
 def test_a_result_that_cannot_be_read_fails_its_own_scenario_and_the_others_are_drawn(
     solver, answers, caplog, monkeypatch
 ):
@@ -901,6 +924,7 @@ def test_a_result_that_cannot_be_read_fails_its_own_scenario_and_the_others_are_
     assert "no model beside it" in caplog.text
 
 
+@pytest.mark.cad
 def test_whatever_is_raised_drawing_one_scenario_fails_that_one_named_and_the_others_are_drawn(
     solver, answers, caplog, monkeypatch
 ):
@@ -940,6 +964,7 @@ def test_whatever_is_raised_drawing_one_scenario_fails_that_one_named_and_the_ot
     assert all(named not in export["files"][0]["path"] for export in answer["exports"] if "path" in export["files"][0])
 
 
+@pytest.mark.cad
 def test_render_draws_the_model_beside_a_result_it_cannot_read_and_says_why_once(solver, answers, caplog, monkeypatch):
     session, fake, _renders = solver
     _solving(fake, monkeypatch, model=True, spoiled=lambda run: True)
@@ -995,6 +1020,7 @@ def _overloaded(kept, **_said):
     return result
 
 
+@pytest.mark.cad
 @pytest.mark.parametrize(
     "result_options, findings, step",
     [
@@ -1058,6 +1084,7 @@ def _contradicting(kept):
         f.write(cae_support.pack_glb(document, binary))
 
 
+@pytest.mark.cad
 def test_a_limit_that_contradicts_itself_is_a_warning_row_and_is_never_drawn_as_held(
     solver, answers, caplog, monkeypatch
 ):
@@ -1092,6 +1119,7 @@ def test_a_limit_that_contradicts_itself_is_a_warning_row_and_is_never_drawn_as_
 # --- 'scale_to_allowable' of a package that has not moved, and of one that has (review Y5) ---------
 
 
+@pytest.mark.cad
 def test_a_package_that_has_not_moved_is_asked_scale_to_allowable_as_it_always_was(
     solver, answers, caplog, monkeypatch
 ):
@@ -1121,6 +1149,7 @@ def test_a_package_that_has_not_moved_is_asked_scale_to_allowable_as_it_always_w
     assert len(asked) == 2 and asked[1]["scale_to_allowable"] is False
 
 
+@pytest.mark.cad
 def test_a_package_that_has_moved_draws_the_range_scale_to_allowable_asked_in_both_commands(
     valued, answers, caplog, monkeypatch
 ):
@@ -1148,6 +1177,7 @@ def test_a_package_that_has_moved_draws_the_range_scale_to_allowable_asked_in_bo
     assert fake.runs == 1
 
 
+@pytest.mark.cad
 def test_scale_to_allowable_on_the_command_line_of_a_package_that_no_longer_declares_it_is_taken_as_the_range(
     valued, answers, caplog, monkeypatch
 ):
@@ -1200,6 +1230,7 @@ def test_a_package_that_declares_values_and_writes_only_a_model_says_so(valued, 
     assert len([r for r in caplog.records if "says it hands back its result as values" in r.getMessage()]) == 1
 
 
+@pytest.mark.cad
 def test_a_range_a_render_type_declares_draws_the_picture_as_it_does_the_video(valued, answers, monkeypatch):
     """The type's 'range:' reached the video's renderer, which reads its parameters, and not the picture coloured here."""
     session, _fake, _renders = valued
@@ -1213,6 +1244,7 @@ def test_a_range_a_render_type_declares_draws_the_picture_as_it_does_the_video(v
     assert (scale["range"], scale["low"], scale["high"]) == ("given", 0.0, 300.0)
 
 
+@pytest.mark.cad
 def test_a_link_left_at_the_result_s_name_is_said_once_and_the_model_beside_it_drawn(
     solver, answers, caplog, monkeypatch
 ):
@@ -1256,6 +1288,7 @@ def _xs(model):
     return points[0::3]
 
 
+@pytest.mark.cad
 def test_a_section_of_a_result_is_cut_by_the_process_that_makes_its_model(valued, monkeypatch):
     session, fake, _renders = valued
     asked = []
@@ -1282,6 +1315,7 @@ def test_a_section_of_a_result_is_cut_by_the_process_that_makes_its_model(valued
     assert [entry for entry in asked if entry[0] == "model"] == [("model", None), ("model", {"x": [0.0, 5.0]})]
 
 
+@pytest.mark.cad
 def test_a_choice_of_the_analysis_tab_made_while_it_is_cut_is_drawn_cut_on_the_whole_one_s_scale(valued):
     """Review D9: the tab sends its section with each choice - a field, a range and a deformation - and the cut
     is coloured as the whole result is by the same choice, not by the run's own colours."""
@@ -1356,6 +1390,7 @@ def _operations(monkeypatch):
     return asked
 
 
+@pytest.mark.cad
 def test_a_render_draws_its_own_model_and_not_the_run_s_as_well(valued, monkeypatch):
     """Review N13: 'pc cae render' drew the run's model, which it never reads, and then its own - one command
     drawing twice. It asks for the record alone; the run's model is drawn from it when 'pc cae fea' asks."""

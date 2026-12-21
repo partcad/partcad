@@ -532,6 +532,18 @@ class _Decoder:
         return self.returncode
 
 
+def _with_gstreamer(monkeypatch):
+    """GStreamer, with every element, wherever the test runs - the encoder a video is then written with.
+
+    'backend' as well as the tools: 'render_video.process' asks it which
+    encoder to write with before anything else, and on a machine with neither
+    (CI's Windows, the dev container) it finds none, and the video fails there.
+    """
+    monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
+    monkeypatch.setattr(video_encode, "has_element", lambda name: True)
+    monkeypatch.setattr(video_encode, "backend", lambda environ=None: "gstreamer")
+
+
 def _decoding(monkeypatch, *decoders):
     """'decode_frames' handed 'decoders', one per call, for the 'gst-launch-1.0' it starts."""
     started = list(decoders)
@@ -978,8 +990,7 @@ def test_a_frame_of_a_video_is_the_picture_pc_render_draws(monkeypatch, tmp_path
                 stream.write(b"video")
             return 0, len(captured)
 
-    monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
-    monkeypatch.setattr(video_encode, "has_element", lambda name: True)
+    _with_gstreamer(monkeypatch)
     monkeypatch.setattr(video_encode, "Pipeline", Pipeline)
     shape = _box()
     result = render_video.process(
@@ -1120,8 +1131,7 @@ def test_an_append_that_reads_nothing_back_leaves_the_video_alone(monkeypatch, t
                 stream.write(b"the new part alone")
             return before, written
 
-    monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
-    monkeypatch.setattr(video_encode, "has_element", lambda name: True)
+    _with_gstreamer(monkeypatch)
     monkeypatch.setattr(video_encode, "Pipeline", Pipeline)
     monkeypatch.setattr(
         video_encode, "discover", lambda path: {"duration": 1.0, "video": True, "audio": False, "text": ""}
@@ -1505,8 +1515,7 @@ def test_a_video_too_small_for_the_credit_line_says_so_once(monkeypatch, tmp_pat
                 stream.write(b"video")
             return 0, count
 
-    monkeypatch.setattr(video_encode, "launcher", lambda: "gst-launch-1.0")
-    monkeypatch.setattr(video_encode, "has_element", lambda name: True)
+    _with_gstreamer(monkeypatch)
     monkeypatch.setattr(video_encode, "Pipeline", Pipeline)
     request = {"wrapped": _box(), "container_format": "mp4", "size": "40x30", "fps": 2, "duration": 1, "antialias": 1}
 

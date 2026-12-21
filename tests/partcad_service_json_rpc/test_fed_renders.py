@@ -848,12 +848,36 @@ def test_the_simulation_tab_is_shown_pictures_and_a_recording_partcad_drew(fed, 
         np.asarray(Image.open(io.BytesIO(images[moment]["content"])).convert("RGB")) for moment in ("before", "after")
     ]
     assert pictures[0].shape == pictures[1].shape and (pictures[0] != pictures[1]).any()
+    assert _runs(runs) == 1
+    try:
+        video_encode.backend()
+    except video_encode.GStreamerError:
+        # No encoder here (the dev container, a runner without one): the
+        # pictures are the tab's all the same, and the recording is left out.
+        assert entry.get("recording") is None
+        return
     assert entry["recording"]["extension"] == "webm"
     path = os.path.join(os.path.dirname(str(runs)), "tab.webm")
     with open(path, "wb") as f:
         f.write(entry["recording"]["content"])
     found = video_encode.discover(path)
     assert (found["width"], found["height"]) == (854, 480)
+
+
+def test_a_tab_on_a_machine_that_encodes_no_video_is_shown_its_pictures_without_the_recording(fed, monkeypatch, caplog):
+    """The recording failing to encode took the two pictures drawn before it down with it: the tab opened on nothing."""
+    session, runs = fed
+    # An encoder that is none of the two, in the process that encodes - the
+    # sandbox's, which is told by its environment: the video fails there as it
+    # does on a machine with neither, and the pictures need no encoder.
+    monkeypatch.setenv(video_encode.ENCODER_VAR, "none-here")
+    with caplog.at_level(logging.WARNING):
+        answer = handed_out.read(operations.qual_simulate(session, {"object": "block", "inline": True}))
+    (entry,) = answer["simulations"]
+    assert sorted(entry["images"]) == ["after", "before"]
+    assert entry.get("recording") is None
+    said = [record.getMessage() for record in caplog.records if "without its recording" in record.getMessage()]
+    assert len(said) == 1 and "'none-here'" in said[0], said
     assert _runs(runs) == 1
 
 

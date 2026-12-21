@@ -440,14 +440,17 @@ the version asked for.
 Every sandbox a part, an assembly or a file type is made in holds the CAD stack
 PartCAD pins -- OCP and build123d, and CadQuery for a script that imports it --
 so a version newer than the newest that stack is built for (Python 3.14 today)
-is held down to that one, with a warning that says so.
+is held down to that one, with a warning that says so. Nothing is held up to the
+oldest (Python 3.10): a sandbox asked for an older Python has none of the stack,
+and PartCAD warns once, as it creates the sandbox, that what is made in it needs
+3.10 or newer.
 
 A plugin, a simulation and a qualification check are the exception. What they
 answer is data, not a shape, so they get the version they asked for even above
 3.14 -- in a sandbox with **none** of the CAD stack in it, since none of it can be
 installed there. A script in such a sandbox that imports CadQuery or build123d
-fails on the import, and PartCAD says once, as it creates the sandbox, why. At
-3.14 or older they share a sandbox with everything else, stack and all.
+fails on the import, and PartCAD says once, as it creates the sandbox, why. From
+3.10 to 3.14 they share a sandbox with everything else, stack and all.
 
 ==========
 Validation
