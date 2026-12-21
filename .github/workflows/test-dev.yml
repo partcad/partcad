@@ -28,15 +28,15 @@ permissions:
   contents: read
 
 env:
-  # The public index's "devel", except on "main". See the note in "test.yml".
-  PC_DEVEL_INDEX: ${{ github.ref != 'refs/heads/main' }}
-  VERSION: 0.10.111
+  VERSION: 0.10.113
   CONTAINER_REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}-devcontainer
   TOTAL_TIMEOUT: 900
   INSTALL_TIMEOUT: 300
   PC_TELEMETRY_ENV: test
   PC_TELEMETRY_PERFORMANCE: false
+  # The public index's "devel", except on "main". See the note in "test.yml".
+  PC_DEVEL_INDEX: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # What this change can say anything about. Every job below reads it; see

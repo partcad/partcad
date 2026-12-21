@@ -15,11 +15,30 @@ a dependency in the *file* rather than in the cache:
    now. That is the whole of the update: a change to ``partcad.yaml`` that
    ``git diff`` shows, that can be reviewed, committed and reverted, and that
    every other checkout of the package builds from as soon as it has it.
-2. Every package is loaded again from the files as they now are, with every
-   import fetched anew. The new pins are downloaded, and a dependency that still
-   names a branch the old way (``revision: main``, or no revision at all) is
-   moved to that branch's newest commit -- which is what ``pc update`` always did
-   for those, and still the most it can do for one that tracks nothing.
+2. What the workspace imports -- every dependency it declares on a package
+   outside it, tracked or not, or the ones the update was narrowed to -- is
+   loaded again from the files as they now are, each import fetched anew. The
+   new pins are downloaded, and a dependency that still names a branch the old
+   way (``revision: main``, or no revision at all) is moved to that branch's
+   newest commit -- which is what ``pc update`` always did for those, and still
+   the most it can do for one that tracks nothing.
+
+   That is the first level only: what those dependencies import in turn is
+   loaded when something asks for it, from whatever was downloaded of it
+   before. ``recursive`` fetches all of that anew as well -- every package
+   below them, the whole tree for an update of the workspace, which is what
+   ``pc update`` did before there was a choice, and which for a workspace
+   importing ``//pub`` is every package of the public index.
+
+Neither step asks a package what objects it holds. Listing a plugin-backed
+package's parts is a round trip to its plugin, which a refresh makes again
+rather than read from the cache, and across ``//pub`` that is millions of parts
+listed only to be counted.
+
+Both steps do their waiting side by side, on PartCAD's own pools
+(``sync_threads``): one question to each remote at once for where its branches
+are, and every import fetched at once -- with ``recursive``, each walked the
+moment it has loaded rather than once all the others have.
 
 "This workspace" is the packages whose files are the user's to edit: the root,
 and every package reached from it through ``local`` dependencies and
@@ -28,6 +47,7 @@ Its pins are its maintainers' to move, and its files are a copy in the cache
 that the next download replaces, so nothing below an import is edited.
 """
 
+import asyncio
 import os
 
 from partcad_utils import config_yaml, pcignore
@@ -35,7 +55,9 @@ from partcad_utils import config_yaml, pcignore
 from ... import edit_lock
 from ... import logging as pc_logging
 from ... import project_factory_git as rfg
+from ...context import dependency_path
 from ...dependency_pin import TrackChanged, set_dependency_revision, yaml_scalar
+from ...sync_threads import threadpool_manager
 from ...utils import get_child_project_path
 
 
@@ -50,13 +72,6 @@ def _dependency_type(config: dict):
     return None
 
 
-def _dependency_path(project, name: str, config: dict) -> str:
-    """The package path a dependency of 'project' is loaded at."""
-    if config.get("onlyInRoot", False):
-        return "//" + name
-    return get_child_project_path(project.name, name)
-
-
 def _local_children(project, is_root: bool) -> list[str]:
     """The packages below 'project' that are read from this workspace rather than imported."""
     children = []
@@ -67,7 +82,7 @@ def _local_children(project, is_root: bool) -> list[str]:
             # Loaded only when the package declaring it is the root, as the
             # traversal does ('Context._import_all_recursive').
             continue
-        children.append(_dependency_path(project, name, config))
+        children.append(dependency_path(project.name, name, config))
 
     config_dir = getattr(project, "config_dir", None)
     if config_dir and os.path.isdir(config_dir):
@@ -102,16 +117,74 @@ def workspace_packages(ctx) -> list:
     return packages
 
 
-def tracked_dependencies(ctx) -> list[tuple]:
-    """Every git dependency this workspace declares with a 'track:', as (package, name, config)."""
-    tracked = []
-    for project in workspace_packages(ctx):
+def _declared_dependencies(ctx, package=None, names=None):
+    """Every dependency a package of the workspace declares on something outside it, as (package, name, config, is_root).
+
+    Git, tar, or served by a plugin: a 'local' one is a package of the
+    workspace already. With 'package', only that package's; with 'names', only
+    those declared under these names.
+    """
+    packages = workspace_packages(ctx)
+    for project in packages:
+        if package is not None and project.name != package:
+            continue
         for name, config in (project.dependencies() or {}).items():
-            if not isinstance(config, dict) or _dependency_type(config) != "git":
+            if names and name not in names:
                 continue
-            if config.get("track"):
-                tracked.append((project, name, config))
-    return tracked
+            if not isinstance(config, dict) or _dependency_type(config) == "local":
+                continue
+            yield project, name, config, project is packages[0]
+
+
+def imported_dependencies(ctx, package=None, names=None) -> list[tuple]:
+    """What this workspace imports, as (package, name, config): the first level of what it is built from.
+
+    The dependencies '_declared_dependencies' finds, narrowed by 'package' and
+    'names' as it is, but for an 'onlyInRoot' one of a package that is not the
+    root: that is imported only where that package is the root, as the
+    traversal has it ('Context._import_all_recursive').
+    """
+    return [
+        (project, name, config)
+        for project, name, config, is_root in _declared_dependencies(ctx, package=package, names=names)
+        if is_root or not config.get("onlyInRoot", False)
+    ]
+
+
+def tracked_dependencies(ctx, package=None, names=None) -> list[tuple]:
+    """Every git dependency this workspace declares with a 'track:', as (package, name, config).
+
+    Narrowed by 'package' and 'names' as '_declared_dependencies' is.
+    """
+    return [
+        (project, name, config)
+        for project, name, config, _ in _declared_dependencies(ctx, package=package, names=names)
+        if _dependency_type(config) == "git" and config.get("track")
+    ]
+
+
+def _branch_tips(ctx, branches) -> dict:
+    """Where each '(url, track)' of 'branches' is now: what 'rfg.tracked_commit' answers, or the git error it raised.
+
+    Every remote is asked at once, and each branch once however many
+    declarations track it. A question is the network's time and nothing of
+    this machine's, so it waits on the pool for work that only waits
+    ('run_detached'), as an assembly waits for its parts.
+    """
+    branches = list(branches)
+    if not branches:
+        return {}
+
+    async def tip(url, track):
+        try:
+            return await threadpool_manager.run_detached(rfg.tracked_commit, ctx.user_config, url, track)
+        except rfg.GIT_ERRORS as e:
+            return e
+
+    async def ask():
+        return await asyncio.gather(*(tip(url, track) for url, track in branches))
+
+    return dict(zip(branches, asyncio.run(ask())))
 
 
 def pin_tracked_dependencies(ctx, package=None, names=None) -> dict:
@@ -124,18 +197,15 @@ def pin_tracked_dependencies(ctx, package=None, names=None) -> dict:
     which has been reported.
     """
     stats = {"pinned": 0, "current": 0, "failed": 0}
-    tracked = tracked_dependencies(ctx)
-    if package is not None:
-        tracked = [entry for entry in tracked if entry[0].name == package]
-    if names:
-        tracked = [entry for entry in tracked if entry[1] in names]
+    tracked = tracked_dependencies(ctx, package=package, names=names)
     if tracked and ctx.user_config.offline:
         pc_logging.error("Not moving %d tracked dependencies: PartCAD is configured to work offline" % len(tracked))
         stats["failed"] += len(tracked)
         return stats
 
+    wanted = []
     for project, name, config in tracked:
-        dependency = _dependency_path(project, name, config)
+        dependency = dependency_path(project.name, name, config)
         url = config.get("url")
         try:
             # As loading reads it, so that 'track: 2024' is the branch '2024'
@@ -149,13 +219,20 @@ def pin_tracked_dependencies(ctx, package=None, names=None) -> dict:
             pc_logging.error("Failed to update %s: it tracks '%s' but names no 'url'" % (dependency, track))
             stats["failed"] += 1
             continue
+        wanted.append((project, name, config, dependency, url, track))
 
-        try:
-            _, commit = rfg.tracked_commit(ctx.user_config, url, track)
-        except rfg.GIT_ERRORS as e:
-            pc_logging.error("Failed to find where '%s' of %s is: %s" % (track, url, e))
+    # Asked all at once, and written one at a time, in the order they are
+    # declared in: the writing is a moment's work on local files, several of
+    # them to one 'partcad.yaml', and the log says what was pinned in an order
+    # that does not depend on which remote answered first.
+    tips = _branch_tips(ctx, {(url, track) for *_, url, track in wanted})
+    for project, name, config, dependency, url, track in wanted:
+        tip = tips[(url, track)]
+        if isinstance(tip, Exception):
+            pc_logging.error("Failed to find where '%s' of %s is: %s" % (track, url, tip))
             stats["failed"] += 1
             continue
+        _, commit = tip
 
         current = config.get("revision")
         # 'spelling' rather than 'ref_text', which would refuse a pin YAML made
@@ -195,21 +272,23 @@ def pin_tracked_dependencies(ctx, package=None, names=None) -> dict:
     return stats
 
 
-def update(ctx, package=None, names=None) -> dict:
-    """Move every tracked dependency's pin to its branch, then fetch every import again.
+def update(ctx, package=None, names=None, recursive: bool = False) -> dict:
+    """Move every tracked dependency's pin to its branch, then fetch the dependencies again.
 
-    'package' and 'names' narrow what is moved, as 'pin_tracked_dependencies'
-    says. Returns the counts it returns, and "count", how many packages there
-    are once it is done.
+    'package' and 'names' narrow what is moved and what is fetched, as
+    'imported_dependencies' says; 'recursive' fetches everything below them
+    anew as well. Returns the counts 'pin_tracked_dependencies' returns, and
+    "count", how many packages were fetched again.
     """
     stats = pin_tracked_dependencies(ctx, package=package, names=names)
 
-    # From the files as they are now, and every import resolved anew: a warm
+    # From the files as they are now, and each import resolved anew: a warm
     # context has packages loaded long before, at what were the pins then.
     ctx.reload_all_packages()
+    imported = imported_dependencies(ctx, package=package, names=names)
     ctx.refresh_imports = True
     try:
-        stats["count"] = len(list(ctx.get_all_packages()))
+        stats["count"] = len(ctx.import_dependencies(imported, recursive=recursive))
     finally:
         ctx.refresh_imports = False
     return stats

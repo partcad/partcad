@@ -219,15 +219,15 @@ export function failureReport(
         facts.push(`${application} exited with status ${failure.exitCode}.`);
     }
     if (typeof failure.status === 'number') {
-        facts.push(`pc ide open exited with status ${failure.status}.`);
+        facts.push(`pc adhoc ide open exited with status ${failure.status}.`);
     } else if (typeof failure.status === 'string') {
-        facts.push(`pc ide open could not be run: ${failure.status}.`);
+        facts.push(`pc adhoc ide open could not be run: ${failure.status}.`);
     }
     if (facts.length) {
         sections.push(facts.join('\n'));
     }
     if (failure.log) {
-        sections.push(`The end of what pc ide open logged:\n${failure.log}`);
+        sections.push(`The end of what pc adhoc ide open logged:\n${failure.log}`);
     }
     if (failure.unexpected) {
         sections.push('This looks like a bug in PartCAD. Please report it, with these details.');
