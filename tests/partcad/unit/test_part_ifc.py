@@ -104,8 +104,9 @@ def test_part_ports_is_a_key_of_the_declaration_and_not_a_parameter_of_the_reade
 
 
 def test_the_scripts_are_keyed():
-    # The part type's script is at 2 since it sews the faces that bound a solid into it.
-    for script, version in (("part_ifc.py", 2), ("import_ifc.py", 1)):
+    # The part type's script is at 2 since it sews the faces that bound a solid into it, and both are
+    # one further since every port is turned to face into its part ('ifc_model.FACING_IN').
+    for script, version in (("part_ifc.py", 3), ("import_ifc.py", 2)):
         assert code_version.declared(os.path.join(BUILTIN_IMPORT, script)) == version, script
 
 
@@ -1747,9 +1748,14 @@ def test_a_part_is_its_element_in_millimetres_with_what_the_file_says_of_it(ctx)
         "ModelReference": "GV-50",
     }
     ports = metadata[shape_envelope.METADATA_PORTS]
+    # As the file states them, turned to face into the valve.
+    assert _faces_in(
+        {name: port["location"] for name, port in ports.items()},
+        {"A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0], "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]},
+    )
     assert {name: port["location"] for name, port in ports.items()} == {
-        "A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0],
-        "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0],
+        "A": [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 90.0],
+        "B": [[0.0, 0.0, 150.0], [0.0, 1.0, 0.0], 180.0],
     }
     assert ports["A"]["file"]["FlowDirection"] == "SINK"
     # Each face in the brass the file draws it in, made of the brass it names.
@@ -1762,7 +1768,7 @@ def test_pc_info_shows_the_declared_ports_and_apart_from_them_the_file_s_others(
     info = ctx.get_part(":valve_declared").info()
     assert set(info["Ports"]["ports"]) == {"A"}
     assert set(info["UndeclaredPorts"]) == {"B"}
-    assert info["UndeclaredPorts"]["B"]["location"] == [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]
+    assert info["UndeclaredPorts"]["B"]["location"] == [[0.0, 0.0, 150.0], [0.0, 1.0, 0.0], 180.0]
     assert info["IfcElement"]["Material"] == "Brass"
 
 
