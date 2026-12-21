@@ -121,7 +121,7 @@ steps is the sign of this.
 | A step's instruction | the link's `description:`, written for whoever builds it: which faces meet, what is flush, how far in, which way up |
 | The book's introduction | the assembly's `desc:` in `partcad.yaml` (else the ASSY file's top `description:`) |
 | A sub-assembly's text | that container node's `description:` |
-| How a part goes on | the `connect:` or `connectPorts:` of its link and its `how:` (`stage`, `pushForceMax`, `pushDistance`, `turnDirection`, `turnTorqueMax`, `snapIn`, `selfScrew`, `threadStep`, `holdWith…`, `holdTo…`) |
+| How a part goes on | the `connect:` or `connectPorts:` of its link and its `how:` (`stage`, `pushForceMin`, `pushForceMax`, `pushDistance`, `turnDirection`, `turnTorqueMax`, `snapIn`, `selfScrew`, `threadStep`, `holdWith…`, `holdTo…`) |
 | A step drawn crowded or far apart | the connection's `exploded:` gap, in mm |
 | A link placed by coordinates | a `connect:` or `connectPorts:` (`/pc:des-assy-gen`, `/pc:des-interfaces-add`) |
 | Two links of one part told apart badly | each link's `name:` |

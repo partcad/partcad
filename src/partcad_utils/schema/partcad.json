@@ -2378,6 +2378,11 @@
               "description": "How every connection that joins these two interfaces is made, unless the connection says otherwise: each field an ASSY file's 'how' states overrides the same field here, and only that one. The motion fields of an ASSY 'how' only - 'stage' belongs to the assembly and the 'hold*' fields to the objects. See docs/source/assy.rst.",
               "type": "object",
               "properties": {
+                "pushForceMin": {
+                  "description": "The least force every connection by this mating presses the object against the other with, in newtons (N); see 'pushForceMin' in docs/source/assy.rst.",
+                  "type": "number",
+                  "minimum": 0
+                },
                 "pushForceMax": {
                   "description": "The maximum linear force to push the object into place with, in newtons (N).",
                   "type": "number",

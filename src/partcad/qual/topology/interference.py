@@ -63,9 +63,18 @@ class InterferenceTest(TopologyQualification):
     - a connection whose 'how' declares either of those says it of this joint
       alone: an ordinary screw driven into soft material cuts a thread there
       too, which is a fact about the joint and not about the screw;
+    - a connection whose 'how' states a 'pushForceMin', and whose 'moveZ' is
+      negative, taking the item into the other past where their ports meet,
+      says the two are pressed that far into each other and held there - a
+      press fit, or two parts squeezed together by what holds them - and so
+      deformed from the shape they are designed as, which the overlap of their
+      designed shapes stands for;
     - a connection's 'interferes' names the further items the same act of
       joining drives through, which nothing about the connection can imply: a
       bolt is connected to one part and passes through the three behind it.
+      Never the part it is connected to: the joint's own two ends are what
+      the five above speak for, and naming one there is warned about (see
+      '_Plan.misdeclared').
 
     An overlap between two parts joined in any of those ways is expected, and
     is not reported. Every other overlap between them still is: a screw may
@@ -117,6 +126,8 @@ class InterferenceTest(TopologyQualification):
         verdict = self.TEST_PASSED
         for problem in plan.problems:
             verdict = self.failed(shape, problem)
+        for misdeclared in plan.misdeclared:
+            self.warned(shape, "%s", misdeclared)
 
         # Every declared sub-assembly answers for its own inside, with its own
         # verdict - cached against its own hash, so asked of a sub-assembly
@@ -180,26 +191,30 @@ class InterferenceTest(TopologyQualification):
                 "%d part(s) are not valid solids and were not checked: %s" % (len(unchecked), shown),
             )
 
-        # A pair whose boolean did not come back is not a pair that does not
-        # overlap. Saying so is the difference between a check that found
-        # nothing and a check that could not look.
-        for pair in indeterminate:
-            self.info(
-                shape,
-                "could not decide whether '%s' and '%s' overlap: %s"
-                % (pair["a"], pair["b"], pair.get("reason", "the boolean failed")),
-            )
-
-        overlaps = result.get("overlaps") or []
-        reported = [o for o in overlaps if not _is_expected(o, expected)]
-        if not reported:
-            return self.passed(shape) if verdict else verdict
-
         # An assembly that says it is not manufacturable is a record of
         # something rather than something being built - an import kept as it
         # arrived, a model of what somebody else makes. It is still told what
         # it contains; it is not failed for it. See 'Qualification.warned'.
         say = self.failed if getattr(shape, "is_manufacturable", True) else self.warned
+
+        # A pair whose boolean did not come back is not a pair that does not
+        # overlap, and it fails as one that does. Passed, it made the verdict
+        # depend on the machine: the same OpenCASCADE, built for another
+        # platform, completes a boolean this one gives up on, so goBILDA's worm
+        # failed on Windows over 10 mm^3 that Linux passed for not having
+        # looked. Whatever cannot be decided is said, and fails, everywhere.
+        for pair in indeterminate:
+            said = say(
+                shape,
+                "could not decide whether '%s' and '%s' overlap: %s"
+                % (pair["a"], pair["b"], pair.get("reason", "the boolean failed")),
+            )
+            verdict = verdict and said
+
+        overlaps = result.get("overlaps") or []
+        reported = [o for o in overlaps if not _is_expected(o, expected)]
+        if not reported:
+            return self.passed(shape) if verdict else verdict
         for overlap in reported:
             said = say(
                 shape,
@@ -232,6 +247,12 @@ class _Plan:
 
     'problems' are declarations that cannot be honoured: an 'interferes:'
     naming something that is not a named link where it is written.
+
+    'misdeclared' are declarations that are honoured and should not be
+    written: an 'interferes:' naming the very link its connection is to,
+    which says of the joint's own two ends what 'interferes' says of the
+    links beyond them. Warned about, not failed, until the packages that
+    write it have moved off it.
     """
 
     def __init__(self):
@@ -239,6 +260,7 @@ class _Plan:
         self.opaque = []
         self.subassemblies = []
         self.problems = []
+        self.misdeclared = []
 
 
 def _children(assembly):
@@ -374,6 +396,8 @@ async def _joint_overlaps(ctx, child, connection):
     how = getattr(child, "how", None)
     if how is not None and (getattr(how, "self_screw", False) or getattr(how, "snap_in", False)):
         return True
+    if how is not None and (getattr(how, "push_force_min", None) or 0) > 0 and _pressed_into(connection) > PRESSED:
+        return True
     for key in ("with_interface", "to_interface"):
         if await _cuts_its_own_thread(ctx, connection.get(key)):
             return True
@@ -447,7 +471,47 @@ async def _plan_level(ctx, level, prefix, plan, root):
                     % (here, name, " of '%s'" % prefix if prefix else "")
                 )
                 continue
+            if target is not None and other == paths[id(target)]:
+                # The link this one is connected to: the two ends of the joint
+                # itself. 'interferes' is for the third parties the joining
+                # drives into, and an overlap of the joint's own ends is the
+                # joint's to say - a 'selfScrew' or 'snapIn' of the
+                # interfaces, their mating, the ports or this 'how', or a
+                # 'pushForceMin' in this 'how' with a negative 'moveZ' - or a
+                # sign the two are drawn wrong. Honoured still, as packages in
+                # the index write it, and said, so that they can move off it
+                # before it stops being honoured.
+                plan.misdeclared.append(
+                    "'%s' names '%s' in 'interferes:', the link it is connected to: 'interferes' names the"
+                    " further links the joining drives into, and an overlap of the joint's own two ends is the"
+                    " joint's to say ('selfScrew' or 'snapIn' on an interface, the mating, a port or 'how', or a"
+                    " 'pushForceMin' in 'how' with a negative 'moveZ') -- or the two are drawn overlapping where"
+                    " they should not; this will fail in a later release" % (here, name)
+                )
             plan.expected.add((here, other))
+
+
+# How far past where their ports meet, in mm, a pressed joint has to put its two
+# ends into each other to say they share space: anything less is the arithmetic
+# of placing one on the other.
+PRESSED = 1e-6
+
+
+def _pressed_into(connection) -> float:
+    """How far, in mm, the connection put the item into its target past where their two ports meet.
+
+    Read off where the item's port ended up ('contact', once 'toParams' and
+    'withParams' moved it) against the target's port ('point'), along the
+    target port's +Z ('direction'), which points into the target. Every port
+    faces into its part, so a negative 'moveZ' - an overlap - comes out
+    positive here, and a positive one - a gap - negative, whether an
+    interface's parameter or 'connectPorts' moved it. Nought where the
+    connection recorded no such place.
+    """
+    point, direction, contact = (connection.get(key) for key in ("point", "direction", "contact"))
+    if not (point and direction and contact):
+        return 0.0
+    return sum((c - p) * d for c, p, d in zip(contact, point, direction))
 
 
 async def _cuts_its_own_thread(ctx, interface_spec):

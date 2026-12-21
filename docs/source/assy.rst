@@ -106,7 +106,7 @@ The following syntax is used to create a node that places a part in the assembly
       with: <(optional) name of the port in this part, if more than one exists>
       name: <the name of the target part in this assembly to connect to>
       to: <(optional) name of the port in the target part to connect to, if more than one exists>
-      toParams: <(optional) where the two ports do not quite meet: turnZ in degrees, moveZ in mm, see below>
+      toParams: <(optional) where the two ports do not quite meet: turnZ in degrees, moveZ in mm (positive a gap, negative an overlap), see below>
       comment: <(optional) free form text, see "Comment" below>
       how: <(optional) assembly instructions, see "How" below>
       exploded: <(optional) the gap to show in the exploded view of this step, in mm>
@@ -183,18 +183,26 @@ round to face it. So a `turnZ` in `toParams` turns the part about the target
 port's Z axis *reversed*: `turnZ: 30` turns it -30 degrees about the target
 port's own Z.
 
+`moveZ` moves the part along the axis the two ports share. Every port's +Z
+points into its own part, so a **positive** `moveZ` takes the part away from the
+one it is connected to and leaves a **gap** between them, and a **negative**
+`moveZ` takes it into that part, an **overlap**. Two real parts do not go through
+each other: an overlap stands for one or both of them deformed - pressed, bent,
+squeezed - so that in the assembly they are not the shape they are designed as.
+A connection that means it says what presses them there (`how: pushForceMin`, see
+"Expected overlaps" below).
+
 In `connectPorts` they say where two ports do not quite meet as they are. Two
 ports that face each other along one axis can still be turned differently about
 it - nothing about a round pipe's end says which way is up - and `turnZ` turns
 the part about that axis; and they can be apart along it - a gasket, a weld
-gap - and `moveZ` moves the part along it: negative away from the port it is
-connected to, positive into it. This is how `pc import assembly` connects the
-parts of an IFC model where the file places them (see :ref:`assembly-ifc`):
+gap - which is a positive `moveZ`. This is how `pc import assembly` connects
+the parts of an IFC model where the file places them (see :ref:`assembly-ifc`):
 
   .. code-block:: yaml
 
     - part: valve
-      connectPorts: { with: A, name: pipe, to: Outlet, toParams: { turnZ: 90, moveZ: -3 } }
+      connectPorts: { with: A, name: pipe, to: Outlet, toParams: { turnZ: 90, moveZ: 3 } }
 
 They place the part and keep no freedom: a connection by ports is not a joint.
 
@@ -304,6 +312,15 @@ the joint, never declared against a pair of parts:
   expected is between the two parts that provide the joined ports - followed
   through any `map:` of a sub-assembly to the part inside it that provides the
   port;
+* the `how` of the connection (or its mating) states a `pushForceMin`, and the
+  `moveZ` of its `toParams` or `withParams` is negative, taking the item into
+  the other past where their ports meet: the two are pressed that far into each
+  other, and held there. The ports are where the two just touch, and the `moveZ`
+  how far the force takes one into the other from there: how much one or both
+  are deformed from the shape they are designed as, which the drawing of the
+  assembly does not show - it draws the parts as designed, overlapping. The
+  overlap expected is, as above, between the two parts that provide the joined
+  ports;
 * `interferes` lists the further nodes the same act of joining drives into: a
   screw connected to the part its head bears on cuts its thread in the ones
   underneath as well, and a sub-assembly fitted by one of its pins drives its
@@ -317,6 +334,16 @@ or an assembly. Naming an assembly excuses every overlap between the two, which
 is as precise as the declaration is: a sub-assembly with a mapped port is named
 rather than the part inside it that provides the port, since it is the
 sub-assembly that is fitted.
+
+`interferes` must not name the node the connection is to: its two ends are the
+joint itself, and what the joint says of them is the first point above. A screw
+whose modelled thread overlaps the modelled thread of the hole it is connected
+to is not a third party driven into: either the joint cuts its own way in
+(`selfScrew`, `snapIn`), or the two are pressed into each other and held there
+(`pushForceMin` with a negative `moveZ`), or the two are drawn wrong -- placed,
+turned or shaped so that they overlap where the real ones do not -- and the fix
+is to the geometry or to the ports that place it. `pc qual test` warns about such an
+entry; it is honoured for now and will fail in a later release.
 
 An assembly answers only for what it puts together. A sub-assembly declared in
 `partcad.yaml` and placed in it has a verdict of its own, which the assembly
@@ -402,6 +429,7 @@ and so is the section itself: an omitted field means the default below.
 
     how:
       stage: <(optional) name of the group of steps performed at the same time>
+      pushForceMin: <(optional) least force the object stays pressed against the other with, in N, at most pushForceMax; with a negative moveZ, the overlap it presses them into>
       pushForceMax: <(optional) maximum linear force, in N, default: 5>
       pushDistance: <(optional) staging distance, in mm, derived from the object by default>
       turnDirection: <(optional) "cw" (clockwise) or "ccw" (counterclockwise), default: "cw">
@@ -426,6 +454,8 @@ everywhere else in PartCAD:
 +-------------------------+------------------------+-----------------------------------------+
 | Field                   | Quantity               | Unit                                    |
 +=========================+========================+=========================================+
+| ``pushForceMin``        | force                  | ``N`` (newton)                          |
++-------------------------+------------------------+-----------------------------------------+
 | ``pushForceMax``        | force                  | ``N`` (newton)                          |
 +-------------------------+------------------------+-----------------------------------------+
 | ``pushDistance``        | length                 | ``mm`` (millimetre)                     |

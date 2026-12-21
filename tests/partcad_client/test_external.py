@@ -732,7 +732,10 @@ def test_a_local_display_s_socket_is_asked_whether_anything_answers(monkeypatch)
         server.bind(os.path.join(directory, "X5"))
         # A socket left by an X server that is gone: there, and refusing.
         assert REAL_DISPLAY_PROBLEM(":5").startswith("nothing answers on %s" % os.path.join(directory, "X5"))
-        server.listen(1)
+        # Room for both probes: nothing accepts them, so each stays queued, and
+        # macOS refuses a connection past a full backlog where Linux queues one
+        # more -- with a backlog of one, the second probe was refused there.
+        server.listen(4)
         assert REAL_DISPLAY_PROBLEM(":5") is None
         assert REAL_DISPLAY_PROBLEM("unix:5.0") is None
     finally:

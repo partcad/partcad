@@ -51,6 +51,22 @@ def _module(script):
 ifc_model = _module("ifc_model.py")
 
 
+def _facing_in(packed):
+    """A port where the file states it, turned to face into its part, as the reader declares it ('FACING_IN')."""
+    where = Location(packed)
+    x, y, z = (where.rotate_vector(axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
+    t = where.translation
+    matrix = [[x[i], y[i], z[i], t[i]] for i in range(3)] + [[0.0, 0.0, 0.0, 1.0]]
+    return ifc_model.packed(ifc_model.multiply(matrix, ifc_model.FACING_IN))
+
+
+def _faces_in(declared, stated):
+    """Whether every port 'declared' is the one the file 'stated', turned to face into its part."""
+    return set(declared) == set(stated) and all(
+        _same_packed(declared[name], _facing_in(stated[name])) for name in stated
+    )
+
+
 @pytest.fixture(scope="module")
 def declared():
     with open(os.path.join(BUILTIN_IMPORT, "partcad.yaml")) as f:
@@ -88,8 +104,9 @@ def test_part_ports_is_a_key_of_the_declaration_and_not_a_parameter_of_the_reade
 
 
 def test_the_scripts_are_keyed():
-    # The part type's script is at 2 since it sews the faces that bound a solid into it.
-    for script, version in (("part_ifc.py", 2), ("import_ifc.py", 1)):
+    # The part type's script is at 2 since it sews the faces that bound a solid into it, and both are
+    # one further since every port is turned to face into its part ('ifc_model.FACING_IN').
+    for script, version in (("part_ifc.py", 3), ("import_ifc.py", 2)):
         assert code_version.declared(os.path.join(BUILTIN_IMPORT, script)) == version, script
 
 
@@ -345,13 +362,15 @@ def test_a_gap_the_file_has_between_two_ports_is_the_connection_s_move_z():
     joint = Location((10, 0, 0), (0, 1, 0), 90)
     valve = Location((13, 0, 0), (0, 0, 1), 0)
     # The valve's port 3 mm on along the pipe's axis - a gasket - facing the
-    # pipe's, and turned about it as well.
+    # pipe's, and turned about it as well. Each faces into its part, as the
+    # reader declares them: the pipe's back into the pipe, the valve's into the
+    # valve.
     gasket = Location((3, 0, 0), (0, 0, 1), 0)
-    links = [_link("pipe", Location(), {"out": joint}), _link("valve", valve, {"in": gasket * joint * _flip()})]
+    links = [_link("pipe", Location(), {"out": joint * _flip()}), _link("valve", valve, {"in": gasket * joint})]
     result = plan(links, [_connection("pipe", "out", "valve", "in")])
     params = result.placements["valve"]["connectPorts"]["toParams"]
-    # Away from the pipe: along the valve port's own axis, the other way.
-    assert params["moveZ"] == pytest.approx(-3.0)
+    # Away from the pipe: a gap, which is a positive 'moveZ'.
+    assert params["moveZ"] == pytest.approx(3.0)
     assert abs(params["turnZ"]) == pytest.approx(90.0)
     assert result.warnings == []
     assert "3.000 mm away from" in result.notes[0] and "moveZ" in result.notes[0]
@@ -525,6 +544,8 @@ def test_a_connection_by_ports_is_turned_and_moved_apart_by_its_to_params(tmp_pa
 
 # The same, between parts whose ports are all an interface's: the connection
 # is taken to be by that interface, which declares no parameter of its own.
+# Each flange faces into its part, as every port does: the pipe's down into the
+# pipe from its top, the valve's up into the valve from its underside.
 BY_AN_INTERFACE = {
     "partcad.yaml": """
 interfaces:
@@ -536,12 +557,12 @@ parts:
     type: basic
     cylinder: {radius: 10, height: 100}
     implements:
-      flange: [[0, 0, 100], [0, 0, 1], 0]
+      flange: [[0, 0, 100], [1, 0, 0], 180]
   valve:
     type: basic
     box: {length: 30, width: 30, height: 40}
     implements:
-      flange: [[0, 0, 0], [1, 0, 0], 180]
+      flange: [[0, 0, 0], [0, 0, 1], 0]
 assemblies:
   run:
     type: assy
@@ -554,7 +575,7 @@ links:
       with: face
       name: pipe
       to: face
-      toParams: {moveZ: -3}
+      toParams: {moveZ: 3}
 """,
 }
 
@@ -566,10 +587,11 @@ def test_a_connection_by_ports_of_an_interface_is_moved_apart_by_its_to_params_t
     assembly = ctx.get_assembly(":run")
     asyncio.run(assembly.do_instantiate())
     valve = {child.name: child for child in assembly.children}["valve"].location
-    # 3 mm short of the pipe's end, facing it.
-    port = valve * Location([[0, 0, 0], [1, 0, 0], 180])
+    # 3 mm on from the pipe's end, which a positive 'moveZ' is: a gap. Its
+    # flange faces up into the valve, away from the pipe.
+    port = valve * Location([[0, 0, 0], [0, 0, 1], 0])
     assert port.translation == pytest.approx((0, 0, 103))
-    assert port.rotate_vector((0, 0, 1)) == pytest.approx((0, 0, -1))
+    assert port.rotate_vector((0, 0, 1)) == pytest.approx((0, 0, 1))
 
 
 def test_a_side_s_own_parameters_keep_their_names_and_win_over_the_predefined_ones():
@@ -940,10 +962,13 @@ def test_the_ports_of_an_element_are_where_the_file_places_them_in_its_own_frame
     piping = _open("piping.ifc")
     elements, frame, names = ifc_model.part_of(piping, "Elbow")
     ports = ifc_model.part_ports(piping, elements, frame, names)
-    assert _locations(ports) == {
-        "Inlet": [[0.0, 0.0, 0.0], [0.707107, 0.707107, 0.0], 180.0],
-        "Outlet": [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0],
-    }
+    assert _faces_in(
+        _locations(ports),
+        {
+            "Inlet": [[0.0, 0.0, 0.0], [0.707107, 0.707107, 0.0], 180.0],
+            "Outlet": [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0],
+        },
+    )
     outlet = ports["Outlet"]["file"]
     assert (outlet["Class"], outlet["FlowDirection"], outlet["PredefinedType"], outlet["SystemType"]) == (
         "IfcDistributionPort",
@@ -991,7 +1016,7 @@ def test_a_port_the_file_neither_names_nor_places_is_at_its_element_and_is_numbe
     port.Description = "A spare connection"
     assert port.ObjectPlacement is None and port.Name is None
     ports = ifc_model.element_ports(pipe, ifc_model.identity(), 1.0)
-    assert _locations(ports) == {"port1": [[250.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]}
+    assert _faces_in(_locations(ports), {"port1": [[250.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]})
     assert ports["port1"]["file"] == {
         "GlobalId": port.GlobalId,
         "Class": "IfcDistributionPort",
@@ -1202,10 +1227,13 @@ def test_an_ifc_model_is_read_as_a_part_per_element_and_the_ports_they_meet_at(i
     assert valve["location"] == [[1100.0, 603.0, 0.0], [-1.0, 0.0, 0.0], 90.0]
     assert valve["part_desc"] == "IfcValve: DN50 gate valve - Gate valve"
     assert links["Pipe_B"]["part_desc"] == "IfcPipeSegment: Pipe B"
-    assert valve["ports"] == {
-        "A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0],
-        "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0],
-    }
+    assert _faces_in(
+        valve["ports"],
+        {
+            "A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0],
+            "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0],
+        },
+    )
     assert valve["port_facts"]["A"]["ConnectedTo"]["Element"] == "Pipe_B"
     # Each connection once, from the port the medium flows out of.
     assert read["connections"] == [
@@ -1277,14 +1305,14 @@ def test_the_reader_says_of_a_part_the_ports_the_part_type_reads(import_ifc, tmp
         "valve",
         "IfcValve: DN50 gate valve - Gate valve",
     )
-    assert valve["ports"]["B"] == [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]
+    assert _same_packed(valve["ports"]["B"], _facing_in([[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]))
     assert valve["port_facts"]["B"]["FlowDirection"] == "SOURCE"
     piping = os.path.join(DATA, "piping.ifc")
     # All of it: every element's ports, by element, and no one element to describe it as.
     whole = import_ifc.process(None, {"as_part": True, "source_file": piping})["root"]
     assert "part_desc" not in whole and whole["ports"]["Gate_valve/B"][0] == [1100.0, 753.0, 0.0]
     elbow = import_ifc.process(None, {"as_part": True, "source_file": piping, "element": "Elbow"})["root"]
-    assert elbow["ports"]["Outlet"] == [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0]
+    assert _same_packed(elbow["ports"]["Outlet"], _facing_in([[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0]))
     assert elbow["part_desc"] == "IfcPipeFitting: 90 degree long-radius bend - Elbow"
     # And without 'as_part', the assembly.
     read = import_ifc.process(None, {"source_file": piping, "output_folder": str(tmp_path), "precision": 3})
@@ -1320,10 +1348,13 @@ def test_a_part_is_read_here_as_the_sandbox_reads_it(part_ifc):
     assert BRepCheck_Analyzer(shape).IsValid()
     assert cmf["convention"] == "ifc" and _looks(cmf) == [BRASS]
     assert sections["IFC"]["Project"] == "Piping demo" and sections["IfcElement"]["Material"] == "Brass"
-    assert _locations(ports) == {
-        "A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0],
-        "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0],
-    }
+    assert _faces_in(
+        _locations(ports),
+        {
+            "A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0],
+            "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0],
+        },
+    )
 
 
 @pytest.mark.cad
@@ -1338,7 +1369,9 @@ def test_a_whole_file_is_read_here_as_one_part_of_every_element(part_ifc):
     assert "IfcElement" not in sections and len(ports) == 8
     elbow, cmf, sections, ports = part_ifc.read(os.path.join(DATA, "piping.ifc"), element="Elbow")
     assert sections["IfcElement"]["PredefinedType"] == "BEND" and _looks(cmf) == [STEEL]
-    assert ports["Outlet"]["location"] == [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0]
+    assert _same_packed(
+        ports["Outlet"]["location"], _facing_in([[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0])
+    )
     assert _volume(elbow) < _volume(shape)
 
 
@@ -1754,9 +1787,14 @@ def test_a_part_is_its_element_in_millimetres_with_what_the_file_says_of_it(ctx)
         "ModelReference": "GV-50",
     }
     ports = metadata[shape_envelope.METADATA_PORTS]
+    # As the file states them, turned to face into the valve.
+    assert _faces_in(
+        {name: port["location"] for name, port in ports.items()},
+        {"A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0], "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]},
+    )
     assert {name: port["location"] for name, port in ports.items()} == {
-        "A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0],
-        "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0],
+        "A": [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 90.0],
+        "B": [[0.0, 0.0, 150.0], [0.0, 1.0, 0.0], 180.0],
     }
     assert ports["A"]["file"]["FlowDirection"] == "SINK"
     # Each face in the brass the file draws it in, made of the brass it names.
@@ -1769,7 +1807,7 @@ def test_pc_info_shows_the_declared_ports_and_apart_from_them_the_file_s_others(
     info = ctx.get_part(":valve_declared").info()
     assert set(info["Ports"]["ports"]) == {"A"}
     assert set(info["UndeclaredPorts"]) == {"B"}
-    assert info["UndeclaredPorts"]["B"]["location"] == [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]
+    assert info["UndeclaredPorts"]["B"]["location"] == [[0.0, 0.0, 150.0], [0.0, 1.0, 0.0], 180.0]
     assert info["IfcElement"]["Material"] == "Brass"
 
 
@@ -1846,10 +1884,13 @@ def test_the_ports_of_one_element_of_a_file_are_in_that_element_s_frame(package)
 
     project = pc.Context(str(package)).get_project("//")
     ports = file_ports(project, "ifc", os.path.join(DATA, "piping.ifc"), "Elbow")
-    assert ports == {
-        "Inlet": [[0.0, 0.0, 0.0], [0.707107, 0.707107, 0.0], 180.0],
-        "Outlet": [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0],
-    }
+    assert _faces_in(
+        ports,
+        {
+            "Inlet": [[0.0, 0.0, 0.0], [0.707107, 0.707107, 0.0], 180.0],
+            "Outlet": [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0],
+        },
+    )
 
 
 @pytest.mark.slow
@@ -1861,7 +1902,7 @@ def test_an_ifc_assembly_is_a_part_per_element_placed_where_the_file_places_it(c
     assert children["Gate_valve"].location.translation == pytest.approx((1100, 603, 0), abs=1e-6)
     # Each part declares the ports its element has, as the file states them.
     valve = children["Gate_valve"].item
-    assert valve.config["ports"]["B"] == [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]
+    assert _same_packed(valve.config["ports"]["B"], _facing_in([[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]))
     assert valve.config["type"] == "ifc"
 
 
@@ -1985,10 +2026,13 @@ def test_pc_import_part_reads_the_ports_of_one_element_in_its_frame(package, rea
     from partcad.actions.part.import_part import file_ports
 
     project = pc.Context(str(package)).get_project("//")
-    assert file_ports(project, "ifc", os.path.join(DATA, "piping.ifc"), "Elbow") == {
-        "Inlet": [[0.0, 0.0, 0.0], [0.707107, 0.707107, 0.0], 180.0],
-        "Outlet": [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0],
-    }
+    assert _faces_in(
+        file_ports(project, "ifc", os.path.join(DATA, "piping.ifc"), "Elbow"),
+        {
+            "Inlet": [[0.0, 0.0, 0.0], [0.707107, 0.707107, 0.0], 180.0],
+            "Outlet": [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0],
+        },
+    )
 
 
 def test_a_file_whose_ports_cannot_be_read_is_imported_without_them(package, monkeypatch, caplog):
@@ -2053,10 +2097,13 @@ def test_pc_import_part_declares_the_ports_the_file_defines(package):
     import_part_action(project, "ifc", "valve", os.path.join(DATA, "valve.ifc"))
     valve = _declared_in(package)["parts"]["valve"]
     assert valve["type"] == "ifc"
-    assert valve["ports"] == {
-        "A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0],
-        "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0],
-    }
+    assert _faces_in(
+        valve["ports"],
+        {
+            "A": [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0],
+            "B": [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0],
+        },
+    )
     assert valve["desc"] == "IfcValve: DN50 gate valve - Gate valve"
     assert (package / "valve.ifc").is_file()
 
@@ -2073,7 +2120,7 @@ def test_one_element_converted_is_that_element_in_the_frame_its_ports_are_in(pac
     )
     elbow = _declared_in(package)["parts"]["elbow"]
     assert elbow["type"] == "step" and "parameters" not in elbow
-    assert elbow["ports"]["Outlet"] == [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0]
+    assert _same_packed(elbow["ports"]["Outlet"], _facing_in([[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0]))
     # The bend alone, from its inlet at the origin to its outlet - not the
     # whole run, nor the bend where the run puts it, 1000 mm along.
     # (A box measured around a revolved surface is not a tight one.)
@@ -2106,19 +2153,20 @@ def test_pc_import_assembly_connects_the_parts_by_the_ports_the_file_connects(pa
     assert [link["name"] for link in assy["links"]] == ["Pipe_A", "Elbow", "Pipe_B", "Gate_valve"]
     assert "location" in links["Pipe_A"] and "connectPorts" not in links["Pipe_A"]
     # The bend's ports agree with the pipe's; the second pipe's are turned a
-    # quarter turn about the bend's; the valve is 3 mm on, past a gasket.
+    # quarter turn about the bend's; the valve is 3 mm on, past a gasket: a
+    # positive 'moveZ', a gap, as the ports face into their parts.
     assert links["Elbow"]["connectPorts"] == {"with": "Inlet", "name": "Pipe_A", "to": "Outlet"}
     assert links["Pipe_B"]["connectPorts"] == {
         "with": "Inlet",
         "name": "Elbow",
         "to": "Outlet",
-        "toParams": {"turnZ": 90.0},
+        "toParams": {"turnZ": -90.0},
     }
     assert links["Gate_valve"]["connectPorts"] == {
         "with": "A",
         "name": "Pipe_B",
         "to": "Outlet",
-        "toParams": {"moveZ": -3.0},
+        "toParams": {"moveZ": 3.0},
     }
     parts = _declared_in(package)["parts"]
     assert set(parts["%s/Gate_valve" % stem]["ports"]) == {"A", "B"}

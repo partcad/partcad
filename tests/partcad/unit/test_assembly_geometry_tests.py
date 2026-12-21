@@ -371,20 +371,34 @@ def test_an_envelope_carrying_bytes_can_still_be_sent():
     assert child["brep"] == b"\x00\x01 not text"
 
 
-def test_an_indeterminate_pair_is_not_reported_as_no_overlap(caplog):
+def test_an_indeterminate_pair_fails(caplog):
     """A boolean that did not come back is not an answer of "they are clear".
 
     Dropping such a pair silently is how a check comes to certify what it never
-    looked at, which is the failure mode this whole set of tests exists for.
+    looked at, which is the failure mode this whole set of tests exists for. It
+    fails: passed, the verdict turned on the machine, since one platform's
+    build of the same OpenCASCADE completes what another's gives up on.
     """
     import logging
 
     shape = _Assembly(overlaps=[])
     shape._indeterminate = [{"a": "shaft", "b": "hub", "reason": "the boolean did not complete"}]
     with caplog.at_level(logging.INFO):
-        assert _run(InterferenceTest(), shape)
+        assert not _run(InterferenceTest(), shape)
     assert "could not decide" in caplog.text
     assert "shaft" in caplog.text
+
+
+def test_an_indeterminate_pair_of_what_is_not_made_is_warned_about(caplog):
+    """As an overlap is: an object that is not manufacturable is told, not failed."""
+    import logging
+
+    shape = _Assembly(overlaps=[])
+    shape.is_manufacturable = False
+    shape._indeterminate = [{"a": "shaft", "b": "hub", "reason": "the boolean did not complete"}]
+    with caplog.at_level(logging.INFO):
+        assert _run(InterferenceTest(), shape)
+    assert "could not decide" in caplog.text
 
 
 def test_the_interference_cache_key_covers_whether_it_is_being_made():
@@ -412,12 +426,15 @@ def test_a_pass_reached_without_looking_at_everything_is_not_remembered():
     """A cached verdict is returned before the test runs, so remembering this
     would hand back a pass that was never earned and would not even repeat
     what had gone unexamined."""
-    for partial in ({"indeterminate": [{"a": "x", "b": "y", "reason": "boom"}]}, {"unchecked": ["x"]}):
+    for partial, passes in (
+        ({"indeterminate": [{"a": "x", "b": "y", "reason": "boom"}]}, False),
+        ({"unchecked": ["x"]}, True),
+    ):
         shape = _Assembly(overlaps=[])
         shape._indeterminate = partial.get("indeterminate", [])
         shape._unchecked = partial.get("unchecked", [])
         ctx = {}
-        assert asyncio.run(InterferenceTest().test([], None, shape, ctx))
+        assert asyncio.run(InterferenceTest().test([], None, shape, ctx)) is passes
         assert ctx.get(InterferenceTest.NOT_CACHEABLE) is True, partial
 
     # ...while a check that looked at everything and found nothing is kept.

@@ -93,8 +93,8 @@ parts:
     type: ifc
     desc: 'IfcValve: DN50 gate valve - Gate valve'
     ports:
-      A: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0]
-      B: [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]
+      A: [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 90.0]
+      B: [[0.0, 0.0, 150.0], [0.0, 1.0, 0.0], 180.0]
   # As 'pc add part ifc valve.ifc' declares it: 'pc info' lists the ports.
   valve_added:
     type: ifc

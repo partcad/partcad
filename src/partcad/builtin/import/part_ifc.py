@@ -51,7 +51,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # including to what 'ifc_model' reads and to the IfcOpenShell it is read with.
 #
 # 2: faces that bound a solid are made into it.
-CACHE_VERSION = 2
+# 3: every port is turned to face into its part (see 'ifc_model.FACING_IN').
+CACHE_VERSION = 3
 
 # How far apart two vertices of the faces may be and still be sewn into one
 # edge, in millimetres, tried in turn. A faceted B-rep shares its points

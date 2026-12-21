@@ -1448,6 +1448,16 @@ def test_how_a_step_goes_on_is_said_in_words():
     assert assembly_guide._how_words(ConnectHow({"snapIn": True})) == "pushed in until it snaps"
     assert assembly_guide._how_words(ConnectHow({"turnTorqueMax": 2})) == "turned in, up to 2 N*m"
     assert assembly_guide._how_words(ConnectHow({"pushForceMax": 20})) == "pushed into place, up to 20 N"
+    assert assembly_guide._how_words(ConnectHow({"pushForceMin": 2.5})) == "pressed into place, with 2.5 to 5 N"
+    # The force it is pressed with is not left out when it goes on another way.
+    assert (
+        assembly_guide._how_words(ConnectHow({"turnTorqueMax": 2, "pushForceMin": 2.5}))
+        == "turned in, up to 2 N*m, and pressed there with 2.5 to 5 N"
+    )
+    assert (
+        assembly_guide._how_words(ConnectHow({"snapIn": True, "pushForceMin": 1, "pushForceMax": 3}))
+        == "pushed in until it snaps, and pressed there with 1 to 3 N"
+    )
 
 
 class _Box:
