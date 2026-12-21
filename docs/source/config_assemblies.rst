@@ -737,7 +737,8 @@ alone - its geometry and its type's, its material, property sets, styles, ports
 and openings, at its own origin - written to PartCAD's internal state directory,
 and the part is an ``ifc`` part read from it (see :ref:`IFC files <ifc-files>`), so
 ``pc info`` of one shows what the file says of the element. Each part declares
-the ports its element has, as the file states them.
+the ports its element has, where the file states them, each turned to face into
+the part as every PartCAD port does: an IFC port faces out of its element.
 
 ``pc import assembly plant-room.ifc`` converts the file into the package's own
 objects instead: an ``ifc`` part per element, under ``plant-room/``, each
@@ -759,13 +760,14 @@ before it (``connectPorts:``):
       connectPorts: {with: Inlet, name: Pipe_A, to: Outlet}
     - part: plant-room/Pipe_B
       name: Pipe_B
-      connectPorts: {with: Inlet, name: Elbow, to: Outlet, toParams: {turnZ: 90.0}}
+      connectPorts: {with: Inlet, name: Elbow, to: Outlet, toParams: {turnZ: -90.0}}
     - part: plant-room/Gate_valve
       name: Gate_valve
-      connectPorts: {with: A, name: Pipe_B, to: Outlet, toParams: {moveZ: -3.0}}
+      connectPorts: {with: A, name: Pipe_B, to: Outlet, toParams: {moveZ: 3.0}}
 
-Each part is declared with its ports exactly as the file states them, and ends
-up exactly where the file puts it. PartCAD meets two ports face to face, along
+Each part is declared with its ports where the file states them, each turned
+round to face into the part (an IFC port faces out of its element), and ends up
+exactly where the file puts it. PartCAD meets two ports face to face, along
 one axis; a file states where each port is and which way it faces, and two that
 it connects can still differ in two ways, which the connection says in its
 ``toParams`` (see :doc:`assy`):
@@ -774,7 +776,8 @@ it connects can still differ in two ways, which the connection says in its
   about which way is up, and an elbow turned about the pipe it is on goes another
   way. The turn the file has between them is ``turnZ``, in degrees;
 - **apart along it** -- a gasket, a weld gap, a model drawn a millimetre short.
-  That is ``moveZ``, in millimetres, negative for a gap.
+  That is ``moveZ``, in millimetres: positive for a gap, as it is wherever two
+  ports face into their parts, and negative for two drawn into each other.
 
 Anything else - two ports apart across their axis, or not facing each other -
 is not a connection a part can be placed by as the file draws it: that part is

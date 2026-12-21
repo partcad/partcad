@@ -116,10 +116,12 @@ pc --no-ansi import scene -t sim-mujoco:mjcf ~/Downloads/world.xml 2>&1
   is declared with the ports the file gives it (`ports:`) and described as the
   file describes it; one of several elements is an assembly.
 - `import assembly` takes STEP, glTF, IFC and URDF. An IFC file becomes an
-  `ifc` part per element, each declaring its ports as the file states them,
+  `ifc` part per element, each declaring the ports the file gives it (turned
+  to face into the part, as every PartCAD port does),
   and the ASSY connects the parts the file connects with `connectPorts:`,
   with `toParams: {turnZ: ..., moveZ: ...}` where the two ports are turned
-  about their axis or apart along it (one part of each connected group is
+  about their axis or apart along it (`moveZ` is positive for a gap: a
+  port's Z points into its part; one part of each connected group is
   placed with `location:`); the warnings say which connections could not be
   made and were placed by `location:` instead. It creates the folder
   `<stem>/` holding a file per item, declares each as the part `<stem>/<item>`,

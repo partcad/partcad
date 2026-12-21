@@ -12,8 +12,8 @@ links:
   - type: part
     name: Pipe_B
     part: piping/Pipe_B
-    connectPorts: {with: Inlet, name: Elbow, to: Outlet, toParams: {turnZ: 90.0}}
+    connectPorts: {with: Inlet, name: Elbow, to: Outlet, toParams: {turnZ: -90.0}}
   - type: part
     name: Gate_valve
     part: piping/Gate_valve
-    connectPorts: {with: A, name: Pipe_B, to: Outlet, toParams: {moveZ: -3.0}}
+    connectPorts: {with: A, name: Pipe_B, to: Outlet, toParams: {moveZ: 3.0}}

@@ -40,7 +40,9 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 # Raise with any change to what this produces (see 'partcad.code_version'),
 # including to what 'ifc_model' reads and to the IfcOpenShell it is read with.
-CACHE_VERSION = 1
+#
+# 2: every port is turned to face into its part (see 'ifc_model.FACING_IN').
+CACHE_VERSION = 2
 
 
 def _description(element):
