@@ -72,6 +72,9 @@ class InterferenceTest(TopologyQualification):
     - a connection's 'interferes' names the further items the same act of
       joining drives through, which nothing about the connection can imply: a
       bolt is connected to one part and passes through the three behind it.
+      Never the part it is connected to: the joint's own two ends are what
+      the five above speak for, and naming one there is warned about (see
+      '_Plan.misdeclared').
 
     An overlap between two parts joined in any of those ways is expected, and
     is not reported. Every other overlap between them still is: a screw may
@@ -123,6 +126,8 @@ class InterferenceTest(TopologyQualification):
         verdict = self.TEST_PASSED
         for problem in plan.problems:
             verdict = self.failed(shape, problem)
+        for misdeclared in plan.misdeclared:
+            self.warned(shape, "%s", misdeclared)
 
         # Every declared sub-assembly answers for its own inside, with its own
         # verdict - cached against its own hash, so asked of a sub-assembly
@@ -242,6 +247,12 @@ class _Plan:
 
     'problems' are declarations that cannot be honoured: an 'interferes:'
     naming something that is not a named link where it is written.
+
+    'misdeclared' are declarations that are honoured and should not be
+    written: an 'interferes:' naming the very link its connection is to,
+    which says of the joint's own two ends what 'interferes' says of the
+    links beyond them. Warned about, not failed, until the packages that
+    write it have moved off it.
     """
 
     def __init__(self):
@@ -249,6 +260,7 @@ class _Plan:
         self.opaque = []
         self.subassemblies = []
         self.problems = []
+        self.misdeclared = []
 
 
 def _children(assembly):
@@ -459,6 +471,23 @@ async def _plan_level(ctx, level, prefix, plan, root):
                     % (here, name, " of '%s'" % prefix if prefix else "")
                 )
                 continue
+            if target is not None and other == paths[id(target)]:
+                # The link this one is connected to: the two ends of the joint
+                # itself. 'interferes' is for the third parties the joining
+                # drives into, and an overlap of the joint's own ends is the
+                # joint's to say - a 'selfScrew' or 'snapIn' of the
+                # interfaces, their mating, the ports or this 'how', or a
+                # 'pushForceMin' in this 'how' with a negative 'moveZ' - or a
+                # sign the two are drawn wrong. Honoured still, as packages in
+                # the index write it, and said, so that they can move off it
+                # before it stops being honoured.
+                plan.misdeclared.append(
+                    "'%s' names '%s' in 'interferes:', the link it is connected to: 'interferes' names the"
+                    " further links the joining drives into, and an overlap of the joint's own two ends is the"
+                    " joint's to say ('selfScrew' or 'snapIn' on an interface, the mating, a port or 'how', or a"
+                    " 'pushForceMin' in 'how' with a negative 'moveZ') -- or the two are drawn overlapping where"
+                    " they should not; this will fail in a later release" % (here, name)
+                )
             plan.expected.add((here, other))
 
 

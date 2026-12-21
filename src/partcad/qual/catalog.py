@@ -694,8 +694,9 @@ past a feature), a connection whose `how:` says either,
 a connection whose `how:` states a `pushForceMin` and whose `moveZ` is
 negative, taking the item into the other past where their ports meet (two parts
 pressed into each other and held there, and so deformed from their designed
-shape), and a connection's `interferes:`, naming the further
-items the same act of joining drives through. Nothing is ever excused for a pair of parts by name.
+shape), and a connection's `interferes:`, naming the further items the same act
+of joining drives through -- never the item the connection is to, whose overlap
+is the joint's own to say. Nothing is ever excused for a pair of parts by name.
 
 ### When it does not apply
 
@@ -721,6 +722,13 @@ Anything but an assembly or a scene.
   size of its hole's, a shaft the size of its bore - that the real parts clear.
 - `'...' names '...' in 'interferes:', which is not a link`: correct the name; it
   is a link of the same `links:` list as the connection.
+- `'...' names '...' in 'interferes:', the link it is connected to` -- a warning
+  for now, honoured, and a failure in a later release: the connection names its
+  own target as a third party. Say the overlap where the joint is (`selfScrew` or
+  `snapIn` on an interface, the mating, a port or the connection's `how:`, or a
+  `pushForceMin` in its `how:` with a negative `moveZ`), or, if none of these is
+  true, the two are drawn overlapping where they should not be: fix the
+  geometry, or the ports that place it.
 - An object marked `manufacturable: false` (a scene, unless it says otherwise) is
   told what overlaps rather than failed for it.
 
