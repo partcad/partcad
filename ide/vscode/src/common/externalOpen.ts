@@ -5,7 +5,7 @@
  */
 
 /**
- * What `pc ide open --json` says, read.
+ * What `pc adhoc ide open --json` says, read -- and `pc ide open --json`, which says the same of an object.
  *
  * Two streams. Standard output is one JSON object, printed when the application
  * closes: `ok` and what became of the edit, or `ok: false`, the error, and what
@@ -168,6 +168,21 @@ function ended(status: number | string | null | undefined): string {
     return 'ended';
 }
 
+/** What a `pc` says about a command it does not have: click's own words, or PartCAD's command loader's. */
+const UNKNOWN_COMMAND = /No such (command|option)|Unknown command/;
+
+/**
+ * Whether a run printed no result because its `pc` does not have the command it was asked to run.
+ *
+ * Opening a file is `pc adhoc ide open` since `pc ide open` took the name of an
+ * object; a PartCAD from before that has `pc ide open` alone, and says so in a
+ * usage error before it prints anything -- which is what tells the editor to
+ * ask again in the older spelling rather than report a failure.
+ */
+export function commandUnknown(run: Pick<OpenRun, 'stdout' | 'stderr'>): boolean {
+    return answerIn(run.stdout) === undefined && UNKNOWN_COMMAND.test(run.stderr);
+}
+
 /**
  * The outcome of an open that worked, or an `OpenFailed` thrown with all there is to say about one that did not.
  *
@@ -182,11 +197,11 @@ export function readOpenAnswer(run: OpenRun): OpenOutcome {
     if (parsed === undefined) {
         // A `pc` too old to know the command says so in click's usage error and
         // prints nothing here. Anything else died before it could answer.
-        const tooOld = /No such (command|option)/.test(run.stderr);
+        const tooOld = UNKNOWN_COMMAND.test(run.stderr);
         throw new OpenFailed({
             error: tooOld
                 ? 'This PartCAD cannot open files in other applications; update PartCAD and try again.'
-                : `pc ide open ${ended(run.status)} and printed no result.`,
+                : `pc adhoc ide open ${ended(run.status)} and printed no result.`,
             steps: run.steps,
             status: run.status,
             log,

@@ -5,7 +5,8 @@ Applications
 ############
 
 An **application plugin** teaches PartCAD which third-party program opens a
-file, and how. ``pc ide open`` launches one on the object or file it is given,
+file, and how. ``pc ide open`` launches one on the object it is given, and
+``pc adhoc ide open`` on a file,
 and which applications it knows is an ``open:`` section -- one entry per
 application, and **data all the way down**: where the application is on each
 operating system, what to run it as, which container to fall back to when it is
@@ -36,13 +37,18 @@ Using one
 
 .. code-block:: shell
 
-  pc ide open :bracket                   # whatever suits it
-  pc ide open --with freecad :bracket     # a particular application
-  pc ide open --with democad ./cell.demo  # a file, in a workspace that imports the plugin
+  pc ide open :bracket                          # in FreeCAD
+  pc ide open --with blender :bracket            # a particular application
+  pc adhoc ide open --with democad ./cell.demo   # a file, in a workspace that imports the plugin
+  pc ide open --list-supported                   # which applications can be named here, and what each opens
 
-``pc ide open`` **blocks until the application closes**, and an edit to a
-converted copy is converted back over the object's source when that source is a
-file. The VS Code extension's per-part "Open in..." menu runs the same command.
+Both **block until the application closes**, and an edit to a converted copy is
+converted back over the object's source when that source is a file. An object
+with no file of its own the application can take -- a script, an assembly, a
+scene -- is written by its package in a format the application opens, and an
+edit to that copy is kept under a name of its own, which the next open does not
+write over. The VS Code extension's per-part "Open in..." menu
+runs ``pc adhoc ide open`` on the object's file.
 
 Writing one
 ===========
@@ -78,8 +84,15 @@ MuJoCo reads MJCF, kept in ``.xml``. A scene in that language -- by its declared
 type, or else by one of those extensions, since the file itself is not read --
 is handed over as it is, and one in any other is refused rather than converted,
 with the export that writes it -- the language is the engine plugin's, and a
-file handed to ``pc ide open`` has no package around it to reach that plugin
-through.
+file handed to ``pc adhoc ide open`` has no package around it to reach that plugin
+through. ``pc ide open`` on a scene asks the package that declares the application
+for one instead (``<package>:mjcf``).
+
+``optionalArgs:`` are arguments, after ``args:``, that some releases of the
+application refuse: one that exits with an error at once, having changed nothing,
+is started again without them. FreeCAD's are ``--disable-addon Start`` -- its
+Start page is a module of its own, which comes up over the file it was handed,
+and FreeCAD 1.0 does not have the option.
 
 ``container:`` has the shape a plugin's implementation gives it -- ``image``, and
 ``python`` for an image whose ``python3`` is not on ``PATH`` -- and the container
@@ -95,13 +108,14 @@ plugin for a simulation engine comes to own the application for it.
 What it is, and is not
 ======================
 
-``pc ide open`` is otherwise a **client-side** command and stays one: it is handed a
-path, the file is already on disk, and the window belongs to whoever ran the
-command -- a daemon can be remote. So the built-in entries are read straight out
-of the wheel the client is running from, with no context and no daemon, and only
-the applications a *package* declares are asked of the daemon (``open.tools``).
-It answers which applications exist; it never opens one, and there is no method
-for opening a file.
+``pc ide open`` and ``pc adhoc ide open`` are **client-side** commands and stay
+that way: the window belongs to whoever ran the command, and a daemon can be
+remote. So the built-in entries are read straight out of the wheel the client is
+running from, with no context and no daemon, and only the applications a
+*package* declares are asked of the daemon (``open.tools``, which also says which
+package declares each). The daemon answers which applications exist, which object
+a name is (``object.source``) and what a copy of it is (``render.inline``); it
+never opens one, and there is no method for opening a file.
 
 An example
 ==========
@@ -115,6 +129,7 @@ cover every interesting case:
   project file first, then what a part already is when PartCAD reads it from a
   file, with **STEP leading the conversions** so that a script converted for
   FreeCAD arrives as the solid it is rather than as triangles. Its
+  ``optionalArgs:`` keep its Start page from coming up over the file. Its
   ``container:`` image is ``:latest`` rather than pinned, because somebody
   asking for a container wants the current FreeCAD.
 
@@ -152,12 +167,14 @@ Both of the simulator packages declare an entry of their own:
 
 .. code-block:: shell
 
-  pc ide open --with freecad :bracket     # converted to STEP first, if it is a script
-  pc ide open --with blender :bracket     # meshed to STL on the way in
-  pc ide open --with mujoco ./cell.xml    # handed over as it is
-  pc system status                        # among other things, which applications were found
+  pc ide open --with freecad :bracket           # written as STEP by its package, if it is a script
+  pc ide open --with blender :bracket           # meshed to STL on the way in
+  pc ide open --with mujoco :cell               # a scene, written as MJCF by the MuJoCo package
+  pc adhoc ide open --with mujoco ./cell.xml    # a file, handed over as it is
+  pc ide open --list-supported                  # which applications there are, and whether each is installed
 
-A scene in a language the application does not read is **refused rather than
-converted**, naming the export that would write it: the language belongs to the
-engine's plugin, and a file handed to ``pc ide open`` has no package around it to
-reach that plugin through.
+A file in a language the application does not read is **refused rather than
+converted** by ``pc adhoc ide open``, naming the export that would write it: the
+language belongs to the engine's plugin, and a file on its own has no package
+around it to reach that plugin through. ``pc ide open`` on the scene is how that
+plugin is reached.

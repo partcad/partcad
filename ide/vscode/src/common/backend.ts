@@ -29,7 +29,15 @@ import { Disposable } from 'vscode';
 import { createMessageConnection, MessageConnection } from 'vscode-jsonrpc/node';
 
 import { RequestCancelledError } from './cancellation';
-import { downloadOf, ImageDownload, OpenFailed, OpenOutcome, readOpenAnswer, stepOf } from './externalOpen';
+import {
+    commandUnknown,
+    downloadOf,
+    ImageDownload,
+    OpenFailed,
+    OpenOutcome,
+    readOpenAnswer,
+    stepOf,
+} from './externalOpen';
 import { AttachmentMessageReader, AttachmentMessageWriter } from './framing';
 import { traceError, traceInfo } from './log/logging';
 import { identity, INSTANTIATE_METHOD, pendingSubassemblies, requestParams } from './staging';
@@ -491,7 +499,7 @@ class JsonRpcBackend implements PartcadBackend {
     }
 
     /**
-     * Open one file in a third-party application with `pc ide open`.
+     * Open one file in a third-party application with `pc adhoc ide open`.
      *
      * Never over this connection, and there is no RPC method for it: the daemon
      * can be remote, where the window would open on somebody else's screen and
@@ -513,6 +521,10 @@ class JsonRpcBackend implements PartcadBackend {
      * container -- and a failure is thrown as an `OpenFailed` carrying all of
      * it (see `externalOpen.ts`). `onDownload` is told how far the download of
      * a container's image has got, while it runs.
+     *
+     * A PartCAD from before `pc adhoc ide open` opened a file with `pc ide
+     * open`, and says it has no such command before it does anything else; it
+     * is then asked again in that spelling (`commandUnknown`).
      */
     private async openExternal(arg: {
         path?: string;
@@ -525,10 +537,7 @@ class JsonRpcBackend implements PartcadBackend {
     }): Promise<OpenOutcome> {
         const config = vscode.workspace.getConfiguration('partcad');
         const image = (config.get<string>('open.dockerImage') ?? '').trim();
-        const args = [
-            ...this.globalArgs,
-            'ide',
-            'open',
+        const options = [
             '--with',
             arg?.tool ?? 'freecad',
             // What the object was declared as. It matters for an application
@@ -545,26 +554,38 @@ class JsonRpcBackend implements PartcadBackend {
             '--json',
         ];
         const steps: string[] = [];
-        const run = await runCliCapturing(this.cliPath, args, this.cwd, this.outputChannel, undefined, {
-            // The reason for a failure is in the JSON -- which X server to
-            // install, how to allow a container -- and it is the whole answer.
-            // Rejecting on the exit code would throw it away and leave the user
-            // with "the command failed".
-            allowFailure: true,
-            signal: arg?.signal,
-            onStderrLine: (line) => {
-                const step = stepOf(line);
-                if (step !== undefined) {
-                    steps.push(step);
-                    arg?.onStep?.(step);
-                    return;
-                }
-                const download = downloadOf(line);
-                if (download !== undefined) {
-                    arg?.onDownload?.(download);
-                }
-            },
-        });
+        const open = (command: string[]) =>
+            runCliCapturing(
+                this.cliPath,
+                [...this.globalArgs, ...command, ...options],
+                this.cwd,
+                this.outputChannel,
+                undefined,
+                {
+                    // The reason for a failure is in the JSON -- which X server to
+                    // install, how to allow a container -- and it is the whole answer.
+                    // Rejecting on the exit code would throw it away and leave the user
+                    // with "the command failed".
+                    allowFailure: true,
+                    signal: arg?.signal,
+                    onStderrLine: (line) => {
+                        const step = stepOf(line);
+                        if (step !== undefined) {
+                            steps.push(step);
+                            arg?.onStep?.(step);
+                            return;
+                        }
+                        const download = downloadOf(line);
+                        if (download !== undefined) {
+                            arg?.onDownload?.(download);
+                        }
+                    },
+                },
+            );
+        let run = await open(['adhoc', 'ide', 'open']);
+        if (commandUnknown(run) && !arg?.signal?.aborted) {
+            run = await open(['ide', 'open']);
+        }
         try {
             return readOpenAnswer({ ...run, steps });
         } catch (e) {
@@ -573,7 +594,7 @@ class JsonRpcBackend implements PartcadBackend {
                 // it is dismissed, and this is what somebody asks for afterwards.
                 const failure = e.failure;
                 this.outputChannel.error(
-                    [`pc ide open ${arg?.path ?? ''} failed: ${failure.error}`, failure.attempted ?? '']
+                    [`pc adhoc ide open ${arg?.path ?? ''} failed: ${failure.error}`, failure.attempted ?? '']
                         .filter((line) => line)
                         .join('\n'),
                 );

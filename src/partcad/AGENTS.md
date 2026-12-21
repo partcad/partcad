@@ -1699,13 +1699,18 @@ at all).
   blocks until the application closes. An entry's `container:` goes through `partcad_utils.containers` like
   every other container, so it supports both transfer modes; `{path_repr}` (a path quoted inside a script) is
   the one template upload mode cannot honour, and Blender's own entry uses `{path}` after `--` instead.
+  `optionalArgs:` are arguments some releases refuse -- FreeCAD's `--disable-addon Start`, which 1.0 does not
+  have -- and an application that exits with an error at once, having changed nothing, is run again without them.
 
-  The subtlety is where the table is read. `pc ide open` deliberately needs **no package graph** (it is handed a
-  path; the window belongs to whoever ran the command; a daemon can be remote), so the built-in entries are
-  read straight off disk out of the wheel — `partcad_client` locates them with `importlib.util.find_spec`
-  without importing `partcad`, the same reason `object_types` holds its own copy of PartCAD's tables. Only a
-  tool a *package* declares needs the graph, and that is the `open.tools` method: the daemon says **which**
-  applications exist, and never opens one. Do not add a method that opens a file.
+  The subtlety is where the table is read. Opening a file (`pc adhoc ide open`) deliberately needs **no package
+  graph** (it is handed a path; the window belongs to whoever ran the command; a daemon can be remote), so the
+  built-in entries are read straight off disk out of the wheel — `partcad_client` locates them with
+  `importlib.util.find_spec` without importing `partcad`, the same reason `object_types` holds its own copy of
+  PartCAD's tables. Only a tool a *package* declares needs the graph, and that is the `open.tools` method (with
+  which package declares each, for a scene written in that package's format): the daemon says **which**
+  applications exist, and never opens one. `pc ide open <object>` asks the graph one thing more, which object a
+  name is (`object.source`), and a copy of one with no file it can hand over (`render.inline`). Do not add a
+  method that opens a file.
 
 - **A part's physics is resolved once, in core** (`physics.py`, `material.py`, `wrappers/mass_properties.py`). A
   part states what it states under `properties: physics:`; `physics.resolve()` fills in the rest, in one order
