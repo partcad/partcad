@@ -180,26 +180,30 @@ class InterferenceTest(TopologyQualification):
                 "%d part(s) are not valid solids and were not checked: %s" % (len(unchecked), shown),
             )
 
-        # A pair whose boolean did not come back is not a pair that does not
-        # overlap. Saying so is the difference between a check that found
-        # nothing and a check that could not look.
-        for pair in indeterminate:
-            self.info(
-                shape,
-                "could not decide whether '%s' and '%s' overlap: %s"
-                % (pair["a"], pair["b"], pair.get("reason", "the boolean failed")),
-            )
-
-        overlaps = result.get("overlaps") or []
-        reported = [o for o in overlaps if not _is_expected(o, expected)]
-        if not reported:
-            return self.passed(shape) if verdict else verdict
-
         # An assembly that says it is not manufacturable is a record of
         # something rather than something being built - an import kept as it
         # arrived, a model of what somebody else makes. It is still told what
         # it contains; it is not failed for it. See 'Qualification.warned'.
         say = self.failed if getattr(shape, "is_manufacturable", True) else self.warned
+
+        # A pair whose boolean did not come back is not a pair that does not
+        # overlap, and it fails as one that does. Passed, it made the verdict
+        # depend on the machine: the same OpenCASCADE, built for another
+        # platform, completes a boolean this one gives up on, so goBILDA's worm
+        # failed on Windows over 10 mm^3 that Linux passed for not having
+        # looked. Whatever cannot be decided is said, and fails, everywhere.
+        for pair in indeterminate:
+            said = say(
+                shape,
+                "could not decide whether '%s' and '%s' overlap: %s"
+                % (pair["a"], pair["b"], pair.get("reason", "the boolean failed")),
+            )
+            verdict = verdict and said
+
+        overlaps = result.get("overlaps") or []
+        reported = [o for o in overlaps if not _is_expected(o, expected)]
+        if not reported:
+            return self.passed(shape) if verdict else verdict
         for overlap in reported:
             said = say(
                 shape,

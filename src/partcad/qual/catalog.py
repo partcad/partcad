@@ -710,6 +710,12 @@ Anything but an assembly or a scene.
   joint, say so on the joint.
 - `'...' does not pass on its own`: a sub-assembly has overlaps of its own; test
   it.
+- `could not decide whether 'a' and 'b' overlap`: the kernel's boolean of the two
+  did not complete, which is not an answer of "they are clear". It fails, on
+  every platform: the same OpenCASCADE built for another one can complete what
+  this one gave up on, and a pass here was a verdict that turned on the machine.
+  It is usually two surfaces drawn on each other - a screw's thread at the very
+  size of its hole's, a shaft the size of its bore - that the real parts clear.
 - `'...' names '...' in 'interferes:', which is not a link`: correct the name; it
   is a link of the same `links:` list as the connection.
 - An object marked `manufacturable: false` (a scene, unless it says otherwise) is
