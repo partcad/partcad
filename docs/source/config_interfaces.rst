@@ -435,6 +435,14 @@ There is a list of predefined parameters that are easy to use:
   - moveX, moveY, moveZ: offset along X, Y, and Z axes
   - turnX, turnY, turnZ: rotation around X, Y, and Z axes
 
+A port's Z points into the part it belongs to, so a positive ``moveZ`` of a
+connection moves the part being added away from the one it is connected to and
+leaves a **gap** between them, and a negative one moves it in, into an
+**overlap**. An overlap is not a part passing through another: it stands for a
+deformation -- a part pressed, bent or squeezed, whose actual state in the
+assembly differs from its designed geometry, which is still what is drawn (see
+``pushForceMin`` in :doc:`assy`).
+
 .. code-block:: yaml
 
   interfaces:

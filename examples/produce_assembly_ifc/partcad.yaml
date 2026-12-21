@@ -21,13 +21,14 @@ docs:
 
     `piping/piping` is what `pc import assembly piping.ifc` made of it: an `ifc`
     part per element under `piping/`, an IFC file each, declared with its ports
-    as the file states them, and `piping/piping.assy`, which places the first
-    pipe where the file does and connects every other part to the one before it
-    by the ports the file connects (`connectPorts:`). Where the file has two
-    connected ports turned about their axis, the connection says so with
-    `turnZ`; where it has them apart along it, with `moveZ` - so every part
-    ends up exactly where the file puts it, and the assembly is a chain of
-    connections rather than of coordinates.
+    where the file states them - each turned to face into its part, as every
+    PartCAD port does, where an IFC port faces out - and `piping/piping.assy`,
+    which places the first pipe where the file does and connects every other
+    part to the one before it by the ports the file connects (`connectPorts:`).
+    Where the file has two connected ports turned about their axis, the
+    connection says so with `turnZ`; where it has them apart along it, with a
+    positive `moveZ`, a gap - so every part ends up exactly where the file puts
+    it, and the assembly is a chain of connections rather than of coordinates.
 
   usage: |
     ```shell
@@ -67,32 +68,33 @@ colors:
       ifc: Polished brass
 
 # What 'pc import assembly piping.ifc' wrote: a part per element, an IFC file
-# each under 'piping/', with its ports as the file states them.
+# each under 'piping/', with its ports where the file states them, each turned
+# to face into its part as every PartCAD port does (an IFC port faces out).
 parts:
   piping/Pipe_A:
     type: ifc
     desc: 'IfcPipeSegment: DN50 steel pipe - Pipe A'
     ports:
-      Inlet: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0]
-      Outlet: [[0.0, 0.0, 1000.0], [0.0, 0.0, 1.0], 0.0]
+      Inlet: [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 90.0]
+      Outlet: [[0.0, 0.0, 1000.0], [0.707107, 0.707107, 0.0], 180.0]
   piping/Elbow:
     type: ifc
     desc: 'IfcPipeFitting: 90 degree long-radius bend - Elbow'
     ports:
-      Inlet: [[0.0, 0.0, 0.0], [0.707107, 0.707107, 0.0], 180.0]
-      Outlet: [[100.0, 0.0, 100.0], [0.707107, 0.0, 0.707107], 180.0]
+      Inlet: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+      Outlet: [[100.0, 0.0, 100.0], [0.57735, -0.57735, -0.57735], 120.0]
   piping/Pipe_B:
     type: ifc
     desc: 'IfcPipeSegment: Pipe B'
     ports:
-      Inlet: [[0.0, 0.0, 0.0], [0.707107, 0.707107, 0.0], 180.0]
-      Outlet: [[0.0, 0.0, 500.0], [0.0, 0.0, 1.0], 0.0]
+      Inlet: [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0]
+      Outlet: [[0.0, 0.0, 500.0], [0.707107, 0.707107, 0.0], 180.0]
   piping/Gate_valve:
     type: ifc
     desc: 'IfcValve: DN50 gate valve - Gate valve'
     ports:
-      A: [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], 180.0]
-      B: [[0.0, 0.0, 150.0], [0.0, 0.0, 1.0], 90.0]
+      A: [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 90.0]
+      B: [[0.0, 0.0, 150.0], [0.0, 1.0, 0.0], 180.0]
 
 assemblies:
   # As 'pc add assembly ifc piping.ifc' declares it: the file stays the source.

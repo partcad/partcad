@@ -350,6 +350,18 @@ def port_facts(port, element_names=None):
     return facts
 
 
+# What turns a port of IFC's, whose Z faces out of its element, into one of
+# PartCAD's, whose Z faces into its part: a half turn about the line halfway
+# between its X and its Y, so its Z is reversed and its X and Y swapped. That is
+# how PartCAD turns one port round to face another ('joint.FACING'), so two
+# connected ports both turned this way still face each other, and are turned
+# about their axis by the turn the file has between them, the other way round:
+# a connection's 'turnZ' is the file's with its sign changed, and nought where
+# the file's is. (A half turn about X instead would add half a turn to every
+# connection's, nought included.)
+FACING_IN = [[0.0, 1.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+
+
 def element_ports(element, frame, scale, prefix="", element_names=None):
     """{name: {"location": packed, "file": facts}} of the ports of 'element', placed in 'frame'.
 
@@ -359,6 +371,14 @@ def element_ports(element, frame, scale, prefix="", element_names=None):
     A port that states no placement is at its element's origin. 'prefix' is put
     before each name: the element's name and a '/' when several elements make
     one part.
+
+    Where the file puts each port, facing the way PartCAD's ports face: into
+    the part. An IFC port's Z faces out of its element - a pipe's outlet faces
+    on along the pipe, and the inlet of what it is connected to faces back at
+    it - so each is turned round, as PartCAD turns a port to face another (see
+    'FACING_IN'). That keeps the two of a connection facing each other, and
+    makes what moves one part along their axis ('moveZ') mean what it means
+    everywhere else: positive apart, negative into each other.
     """
     ports = ports_of(element)
     names = port_names(ports)
@@ -367,7 +387,7 @@ def element_ports(element, frame, scale, prefix="", element_names=None):
     for port in ports:
         where = world_matrix(port, scale) if port.ObjectPlacement is not None else element_world
         found[prefix + names[port]] = {
-            "location": packed(multiply(frame, where)),
+            "location": packed(multiply(multiply(frame, where), FACING_IN)),
             "file": port_facts(port, element_names),
         }
     return found
