@@ -29,6 +29,7 @@ from .operations import (
     _invalidate_context,
     _package_of_request,
     _qualified,
+    _request,
     _resolve_object,
     _said_kind,
 )
@@ -574,11 +575,13 @@ def deps_remove(session, params):
 
 
 def deps_update(session, params):
-    """Move tracked dependencies' pins to the tip of their branches, then fetch every import again.
+    """Move tracked dependencies' pins to the tip of their branches, then fetch the dependencies again.
 
     Of the package the request names, and of only the dependencies 'names'
     lists when it lists any; with 'all', of every package of the workspace,
-    which is what 'pc update' did.
+    which is what 'pc update' did. What is fetched is those dependencies alone,
+    and with 'recursive' everything below them as well (see
+    'partcad.actions.package.update').
     """
     ctx = _ctx(session, params)
     if ctx is None:
@@ -587,9 +590,15 @@ def deps_update(session, params):
     names = params.get("names") or None
     if names is not None and (not isinstance(names, list) or not all(isinstance(each, str) for each in names)):
         raise JsonRpcError(USAGE_ERROR, "'names' is a list of dependency names")
+    recursive = params.get("recursive") or False
+    if not isinstance(recursive, bool):
+        raise JsonRpcError(USAGE_ERROR, "'recursive' is true or false")
     package = None
     if not params.get("all"):
-        project, _kind, _name = _subject(ctx, pc, params, "ops.deps.update")
+        # '-P //lib...' is '-P //lib -r', as for every operation that takes a
+        # package: '_request' reads both spellings into one answer.
+        selected, _object, recursive = _request(params)
+        project, _kind, _name = _subject(ctx, pc, {**params, "package": selected}, "ops.deps.update")
         _writable(project)
         from partcad.actions.package.update import workspace_packages
 
@@ -601,7 +610,7 @@ def deps_update(session, params):
             )
         package = project.name
     with pc.logging.Process("Update", package or "this"):
-        stats = pc.actions.package.update(ctx, package=package, names=names)
+        stats = pc.actions.package.update(ctx, package=package, names=names, recursive=recursive)
     if stats["pinned"] or stats["current"]:
         pc.logging.info(
             "Pinned %d tracked dependencies to the tip of their branch, %d were there already"
