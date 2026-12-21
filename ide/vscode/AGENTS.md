@@ -1719,6 +1719,16 @@ The first two are the ones `build-ide-standalone.yml` uses, and neither hardcode
 first version of that step wrote `Contents/MacOS/VSCodium` and was right about today's bundle and wrong in
 principle; `ide/standalone/AGENTS.md` has which plist field means what.
 
+**In that run the extension connects to the service the IDE carries**, and registers its `partcad.*` server
+commands once it has -- the very names the tests of the Digital Thread's host register stand-ins under, to
+answer its requests themselves. So a test registers a stand-in for a `partcad.*` command with `standIn`
+(`src/test/suite/standIn.ts`), never with `vscode.commands.registerCommand`: in a test run the extension
+offers `standAside` as its exports, and lets go of a name while a stand-in holds it. `mocha.require` in
+`.vscode-test.js` activates the extension before the first suite (`src/test/activateFirst.ts`), so that every
+stand-in is one it knows of whenever its service connects. Registered directly, a stand-in fails with "command
+'partcad.qualReport' already exists" in whichever suites happen to come after the service connected, which is
+how eleven of them failed once the suites before them took longer.
+
 **CI runs this on macOS and Linux only.** The `install` job drops Windows from its matrix -- there is no shell
 installer there, and `install-windows` runs the setup program instead -- so the Windows form above is the one
 to use by hand and the one nothing checks. Do not reach it by running the Bash recipe under Git Bash: there is

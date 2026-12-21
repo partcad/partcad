@@ -519,10 +519,47 @@ export class CloseWatch {
     }
 }
 
+/**
+ * The `partcad.*` commands a test has put a stand-in under, which the service
+ * connected in the same editor leaves to it (see `standAside`).
+ */
+const standingIn = new Set<string>();
+
+/**
+ * The backends whose commands are registered: the ones a stand-in takes a name
+ * from. More than one while a restart overlaps another.
+ */
+const serving = new Set<JsonRpcBackend>();
+
+/**
+ * Let a test register a stand-in under the server command 'name', and give the
+ * name back to the service when the returned disposable is disposed.
+ *
+ * Only a test run asks for it (`activate` offers it only in
+ * `vscode.ExtensionMode.Test`). The tests of the Digital Thread's host answer
+ * its requests themselves, by registering the `partcad.*` command each request
+ * goes through. In the editor that ships, the extension finds the service the
+ * IDE carries and registers those same names once it connects, some seconds
+ * into the run, and every suite that registered one after that failed in its
+ * setup with "command 'partcad.qualReport' already exists": which suites those
+ * were was down to how long the ones before them took. A service that connects
+ * while a stand-in holds a name leaves that name alone too, until it is given
+ * back.
+ */
+export function standAside(name: string): Disposable {
+    standingIn.add(name);
+    const yielded = [...serving].filter((backend) => backend.yieldCommand(name));
+    return new Disposable(() => {
+        standingIn.delete(name);
+        yielded.filter((backend) => serving.has(backend)).forEach((backend) => backend.reclaimCommand(name));
+    });
+}
+
 /** Talks to the standalone `partcad-json-rpc` service over a framed connection. */
 class JsonRpcBackend implements PartcadBackend {
     private readonly handlers = new Map<string, ((params: any) => void)[]>();
-    private readonly commandDisposables: Disposable[] = [];
+    /** Each server command this backend answers, and its registration while it is registered (`standAside`). */
+    private readonly commands = new Map<string, { fn: (...args: any[]) => Thenable<any>; registration?: Disposable }>();
     private running = false;
     private readonly closeWatch = new CloseWatch();
     /** Whether the service is drawing the log display for us (see `requestRenderedLogs`). */
@@ -636,8 +673,9 @@ class JsonRpcBackend implements PartcadBackend {
         // other windows/CLI invocations for the workspace stay served.
         this.closeWatch.expect();
         this.running = false;
-        this.commandDisposables.forEach((d) => d.dispose());
-        this.commandDisposables.length = 0;
+        this.commands.forEach((command) => command.registration?.dispose());
+        this.commands.clear();
+        serving.delete(this);
         try {
             this.connection.dispose();
         } catch {
@@ -930,14 +968,50 @@ class JsonRpcBackend implements PartcadBackend {
         }
     }
 
+    /** Take this backend's registration of 'name' away, for a stand-in to be registered under it; whether it had one. */
+    yieldCommand(name: string): boolean {
+        const command = this.commands.get(name);
+        if (command?.registration === undefined) {
+            return false;
+        }
+        command.registration.dispose();
+        command.registration = undefined;
+        return true;
+    }
+
+    /** Register 'name' again, once the stand-in that held it is gone. */
+    reclaimCommand(name: string): void {
+        const command = this.commands.get(name);
+        if (command && command.registration === undefined) {
+            command.registration = vscode.commands.registerCommand(name, command.fn);
+        }
+    }
+
     /**
      * Register the `partcad.*` commands the extension invokes, mapping each to
      * the CLI-shaped JSON-RPC method with translated parameters. This replaces
      * what the LanguageClient's ExecuteCommandFeature did for the LSP backend.
      */
     private registerServerCommands(): void {
+        try {
+            this.registerEachServerCommand();
+        } catch (e) {
+            // A name another backend still holds - a restart that overlapped
+            // another. This one is never used, so it keeps none of the names
+            // it did get, which would otherwise answer from its connection.
+            this.commands.forEach((command) => command.registration?.dispose());
+            this.commands.clear();
+            throw e;
+        }
+        serving.add(this);
+    }
+
+    private registerEachServerCommand(): void {
         const reg = (name: string, fn: (...args: any[]) => Thenable<any>) => {
-            this.commandDisposables.push(vscode.commands.registerCommand(name, fn));
+            this.commands.set(name, {
+                fn,
+                registration: standingIn.has(name) ? undefined : vscode.commands.registerCommand(name, fn),
+            });
         };
 
         // `a.cancellation`, here and below, is the token a caller that may

@@ -50,13 +50,14 @@ import {
 } from '../../common/backend';
 import { PartcadViewer, inFlightKey } from '../../viewer/PartcadViewer';
 import { ANALYSES } from '../../webview/messages';
+import { standIn } from './standIn';
 
 suite('The Digital Thread host, asked to render', () => {
     const sent: Record<string, unknown>[] = [];
     let registration: vscode.Disposable | undefined;
 
     suiteSetup(() => {
-        registration = vscode.commands.registerCommand('partcad.renderInline', (args: Record<string, unknown>) => {
+        registration = standIn('partcad.renderInline', (args: Record<string, unknown>) => {
             sent.push(args);
             return { object: '//pkg:logo', format: 'svg', filename: 'logo.svg', extension: 'svg', content: '' };
         });
@@ -210,7 +211,7 @@ suite('The Digital Thread host, asked what the components cost', () => {
     let registration: vscode.Disposable | undefined;
 
     suiteSetup(() => {
-        registration = vscode.commands.registerCommand('partcad.componentPrices', (args: Record<string, unknown>) => {
+        registration = standIn('partcad.componentPrices', (args: Record<string, unknown>) => {
             asked.push(args);
             // eslint-disable-next-line @typescript-eslint/naming-convention
             return { object: '//pkg:logo', prices: { '//pkg:bolt': { price: 0.25, currency: 'USD' } } };
@@ -262,7 +263,7 @@ suite('The Digital Thread host, asked where each material is', () => {
     const cluster = { material: '//pkg:abs', name: 'abs', at: [5, 0, 0], nodes: [[0], [1]], faces: 12 };
 
     suiteSetup(() => {
-        registration = vscode.commands.registerCommand('partcad.materialClusters', (args: Record<string, unknown>) => {
+        registration = standIn('partcad.materialClusters', (args: Record<string, unknown>) => {
             asked.push(args);
             return { object: '//pkg:logo', distance: 10, clusters: [cluster] };
         });
@@ -321,7 +322,7 @@ suite('The Digital Thread host, asked to analyse', () => {
 
     suiteSetup(() => {
         registrations.push(
-            vscode.commands.registerCommand('partcad.cae', (args: Record<string, unknown>) => {
+            standIn('partcad.cae', (args: Record<string, unknown>) => {
                 sent.push(args);
                 const entry = {
                     object: '//pkg:bracket',
@@ -336,7 +337,7 @@ suite('The Digital Thread host, asked to analyse', () => {
                 };
                 return { object: '//pkg:bracket', analysis: args.analysis, analyses: [entry], findings: [] };
             }),
-            vscode.commands.registerCommand('partcad.caeList', (args: Record<string, unknown>) => {
+            standIn('partcad.caeList', (args: Record<string, unknown>) => {
                 listed.push(args);
                 return {
                     object: '//pkg:bracket',
@@ -345,7 +346,7 @@ suite('The Digital Thread host, asked to analyse', () => {
                     errors: {},
                 };
             }),
-            vscode.commands.registerCommand('partcad.caeDefaults', () => defaults),
+            standIn('partcad.caeDefaults', () => defaults),
         );
     });
 
@@ -533,13 +534,10 @@ suite('The Digital Thread host, and the view panel', () => {
 
     test('a render carries where it is looked at from and what it is cut to', async () => {
         const sent: Record<string, unknown>[] = [];
-        const registration = vscode.commands.registerCommand(
-            'partcad.renderInline',
-            (args: Record<string, unknown>) => {
-                sent.push(args);
-                return { object: '//pkg:bracket', format: 'png', filename: 'b.png', extension: 'png', content: '' };
-            },
-        );
+        const registration = standIn('partcad.renderInline', (args: Record<string, unknown>) => {
+            sent.push(args);
+            return { object: '//pkg:bracket', format: 'png', filename: 'b.png', extension: 'png', content: '' };
+        });
         try {
             const { viewer, host } = bracket();
             await host.fetchTab({
@@ -562,7 +560,7 @@ suite('The Digital Thread host, and the view panel', () => {
     test('a section of the 3D view is the object on screen shown again, cut, and answered once shown', async () => {
         const asked: Record<string, unknown>[] = [];
         let fail = false;
-        const registration = vscode.commands.registerCommand('partcad.showSection', (args: Record<string, unknown>) => {
+        const registration = standIn('partcad.showSection', (args: Record<string, unknown>) => {
             asked.push(args);
             if (fail) {
                 throw new Error('the boolean did not complete');
@@ -593,7 +591,7 @@ suite('The Digital Thread host, and the view panel', () => {
     });
 
     test('a drawing a newer one replaced on the daemon is answered as done, not as a failure', async () => {
-        const registration = vscode.commands.registerCommand('partcad.showSection', () => {
+        const registration = standIn('partcad.showSection', () => {
             // What the daemon answers a show its client sent again, cut elsewhere ('core.lanes').
             throw Object.assign(new Error('Request cancelled: a newer request asked for the same thing'), {
                 code: -32800,
@@ -611,7 +609,7 @@ suite('The Digital Thread host, and the view panel', () => {
 
     test('how it is drawn goes with a section: the Extra details box, and what the CAM tab tries', async () => {
         const asked: Record<string, unknown>[] = [];
-        const registration = vscode.commands.registerCommand('partcad.showSection', (args: Record<string, unknown>) => {
+        const registration = standIn('partcad.showSection', (args: Record<string, unknown>) => {
             asked.push(args);
             return args.cam ? { stats: { layers: 25 } } : null;
         });
@@ -641,7 +639,7 @@ suite('The Digital Thread host, and the view panel', () => {
 
     test("the CAM tab's Save is the daemon's, and its answer goes back", async () => {
         const asked: Record<string, unknown>[] = [];
-        const registration = vscode.commands.registerCommand('partcad.camSave', (args: Record<string, unknown>) => {
+        const registration = standIn('partcad.camSave', (args: Record<string, unknown>) => {
             asked.push(args);
             return { object: '//pkg:bracket', config: '/w/partcad.yaml', materialized: null };
         });
@@ -671,16 +669,13 @@ suite('The Digital Thread host, and the view panel', () => {
         const asked: Record<string, unknown>[] = [];
         let refuse = false;
         let answer: unknown = { object: '//pkg:bracket', kind: 'part', changed: "the physical property 'mass'" };
-        const registration = vscode.commands.registerCommand(
-            'partcad.requirementsEdit',
-            (args: Record<string, unknown>) => {
-                asked.push(args);
-                if (refuse) {
-                    throw new Error("The physical property 'mass' is required already: say '--replace' to replace it");
-                }
-                return answer;
-            },
-        );
+        const registration = standIn('partcad.requirementsEdit', (args: Record<string, unknown>) => {
+            asked.push(args);
+            if (refuse) {
+                throw new Error("The physical property 'mass' is required already: say '--replace' to replace it");
+            }
+            return answer;
+        });
         try {
             const { viewer, host, posted } = bracket();
             const edit = host as unknown as {
@@ -748,7 +743,7 @@ suite('The Digital Thread host, moving on', () => {
     suiteSetup(() => {
         for (const command of ['partcad.bom', 'partcad.cae', 'partcad.supplyQuote']) {
             registrations.push(
-                vscode.commands.registerCommand(
+                standIn(
                     command,
                     (args: Record<string, unknown>) =>
                         new Promise((resolve) =>
@@ -761,7 +756,7 @@ suite('The Digital Thread host, moving on', () => {
                 ),
             );
         }
-        registrations.push(vscode.commands.registerCommand('partcad.caeDefaults', () => ({})));
+        registrations.push(standIn('partcad.caeDefaults', () => ({})));
     });
 
     suiteTeardown(() => registrations.forEach((registration) => registration.dispose()));
@@ -894,7 +889,7 @@ suite('The Digital Thread host, and CMF', () => {
     let registration: vscode.Disposable | undefined;
 
     suiteSetup(() => {
-        registration = vscode.commands.registerCommand('partcad.cmfInfo', (args: Record<string, unknown>) => {
+        registration = standIn('partcad.cmfInfo', (args: Record<string, unknown>) => {
             sent.push(args);
             return { object: `${args.pkg}:${args.name}`, kind: args.kind, items: [] };
         });
@@ -989,7 +984,7 @@ suite('The Digital Thread host, asked by an Operations tab', () => {
             'partcad.opsUsedBy',
         ]) {
             registrations.push(
-                vscode.commands.registerCommand(command, (args: Record<string, unknown>) => {
+                standIn(command, (args: Record<string, unknown>) => {
                     const error = failing.get(command);
                     if (error !== undefined) {
                         failing.delete(command);
@@ -1223,7 +1218,7 @@ suite("The Digital Thread host, asked what a tab's file types read", () => {
 
     suiteSetup(() => {
         registrations = [
-            vscode.commands.registerCommand('partcad.outputFormats', (args: Record<string, unknown>) => {
+            standIn('partcad.outputFormats', (args: Record<string, unknown>) => {
                 asked.push(args);
                 return { subject: 'design', formats: [], groups: {} };
             }),
@@ -1312,11 +1307,11 @@ suite("The Digital Thread host, asked to draw an analysis's run again", () => {
 
     suiteSetup(() => {
         registrations.push(
-            vscode.commands.registerCommand(
+            standIn(
                 'partcad.caeDraw',
                 (args: Record<string, unknown>) => new Promise((answer) => drew.push({ args, answer })),
             ),
-            vscode.commands.registerCommand('partcad.cae', (args: Record<string, unknown>) => {
+            standIn('partcad.cae', (args: Record<string, unknown>) => {
                 ran.push(args);
                 return { object: '//pkg:bracket', analysis: args.analysis, analyses: [], findings: [] };
             }),
@@ -1526,7 +1521,7 @@ suite('The Digital Thread host, and what a request is kept in flight under (revi
     let registration: vscode.Disposable | undefined;
 
     suiteSetup(() => {
-        registration = vscode.commands.registerCommand(
+        registration = standIn(
             'partcad.simulateDraw',
             (args: Record<string, unknown>) =>
                 new Promise((answer, fail) => {

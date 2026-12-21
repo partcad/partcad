@@ -31,6 +31,7 @@ import * as vscode from 'vscode';
 import { simulateDrawRequest } from '../../common/backend';
 import { PartcadViewer } from '../../viewer/PartcadViewer';
 import { MSG_SHOW, ViewerMessage } from '../../viewer/protocol';
+import { standIn } from './standIn';
 
 /** The extension's own directory: where the Digital Thread's page and its code are built ('dist'). */
 const EXTENSION_ROOT = path.join(__dirname, '..', '..', '..');
@@ -121,7 +122,7 @@ suite('The Simulation tab, in this editor: a watched run plays (review E1)', () 
         const shown = new PartcadViewer(vscode.Uri.file(EXTENSION_ROOT));
         viewer = shown;
         const answer = (command: string, reply: (args: Record<string, unknown>) => unknown) =>
-            registrations.push(vscode.commands.registerCommand(command, reply));
+            registrations.push(standIn(command, reply));
         answer('partcad.simulateList', () => record['qual.simulations']);
         answer('partcad.outputFormats', (args) =>
             args.subject === 'simulation' ? record['output.formats'] : { types: [] },

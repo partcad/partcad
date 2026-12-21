@@ -34,6 +34,7 @@ import {
     summaryOf,
 } from '../../webview/test';
 import { PartcadViewer } from '../../viewer/PartcadViewer';
+import { standIn } from './standIn';
 
 /** Just enough of an element for 'dom.ts' and the Qualification tabs. */
 class FakeElement {
@@ -441,7 +442,7 @@ suite('The Digital Thread host, asked for a Qualification tab', () => {
     let registration: vscode.Disposable | undefined;
 
     suiteSetup(() => {
-        registration = vscode.commands.registerCommand('partcad.qualReport', (args: Record<string, unknown>) => {
+        registration = standIn('partcad.qualReport', (args: Record<string, unknown>) => {
             sent.push(args);
             return { object: '//pkg:gearbox', kind: 'assembly', verified: args.verify, tests: [] };
         });

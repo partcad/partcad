@@ -8,7 +8,7 @@
 //
 
 import * as vscode from 'vscode';
-import { PartcadBackend, restartBackend, setDefaultStateDir, terminalText } from './common/backend';
+import { PartcadBackend, restartBackend, setDefaultStateDir, standAside, terminalText } from './common/backend';
 import { declare } from './common/declare';
 import { registerLogger, traceError, traceInfo, traceLog, traceVerbose } from './common/log/logging';
 import {
@@ -206,7 +206,15 @@ async function installPackageOnOpen(
     await context.workspaceState.update(INSTALLED_PACKAGES_KEY, [...installed, configPath]);
 }
 
-export async function activate(context: vscode.ExtensionContext): Promise<void> {
+/**
+ * What `activate` hands a test run, and nothing else: the extension's
+ * `exports` there (see `src/test/suite/standIn.ts`).
+ */
+export interface TestingApi {
+    standAside(name: string): vscode.Disposable;
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<TestingApi | undefined> {
     // A list of words for Code Spell Checker, where it is installed: data, not
     // code, so there is nothing about it that waits for trust.
     registerSpellingDictionary(context);
@@ -218,6 +226,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // asks for trust (a `viewsWelcome` on `!isWorkspaceTrusted`) and everything
     // below runs once it is granted. See `common/trust.ts`.
     await activateWhenTrusted(context, activateTrusted);
+    return context.extensionMode === vscode.ExtensionMode.Test ? { standAside } : undefined;
 }
 
 async function activateTrusted(context: vscode.ExtensionContext): Promise<void> {
